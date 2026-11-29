@@ -341,6 +341,7 @@ my-friend-is-a-coach/
 ├── backend/
 │   ├── app/
 │   │   ├── api/           # HTTP routes
+│   │   ├── auth/          # password hash, session, login rate limit
 │   │   ├── ingestion/     # Intervals.icu client, sync, deduplication
 │   │   ├── athlete/       # thresholds, load, curves, recovery
 │   │   ├── methodology/   # schema, loader, primitives
