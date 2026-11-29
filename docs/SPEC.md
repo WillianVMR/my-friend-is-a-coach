@@ -357,7 +357,8 @@ my-friend-is-a-coach/
 ├── methodologies/         # one YAML file per methodology
 ├── docs/
 │   └── SPEC.md
-└── docker-compose.yml
+├── Dockerfile             # multi-stage: frontend build, then the API image (D21)
+└── docker-compose.yml     # local development
 ```
 
 ### 5.4 Hosting

@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+#
+# One deployable unit (decision D21): the frontend is built first, then copied
+# into the Python image, which serves it next to the API.
+#
+#   docker build -t my-friend-is-a-coach .        # production image
+#   docker compose up                             # development, uses `backend-dev`
+
+# --- Frontend build -------------------------------------------------------------
+FROM node:24-alpine AS frontend-build
+WORKDIR /app/frontend
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm build
+
+# --- Python base: interpreter, uv and the lock file ------------------------------
+FROM python:3.14-slim AS backend-base
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
+# The virtual environment lives outside /app/backend so that the development
+# bind mount of ./backend does not hide it.
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    PATH="/opt/venv/bin:$PATH"
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
+
+# --- Development image: dev dependencies, source mounted by Compose --------------
+FROM backend-base AS backend-dev
+RUN uv sync --frozen
+COPY backend/ ./
+EXPOSE 8000
+CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
+
+# --- Production image (default target) ---------------------------------------------
+FROM backend-base AS production
+RUN uv sync --frozen --no-dev
+COPY backend/alembic.ini ./
+COPY backend/app ./app
+COPY --from=frontend-build /app/frontend/dist /app/frontend_dist
+ENV FRONTEND_DIST_DIR=/app/frontend_dist
+RUN useradd --system --no-create-home app
+USER app
+EXPOSE 8000
+# Hosts such as Render pass the port to listen on in $PORT.
+CMD ["sh", "-c", "exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]

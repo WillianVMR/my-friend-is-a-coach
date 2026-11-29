@@ -1,0 +1,19 @@
+# Keep secrets, local data and build leftovers out of the build context.
+.git
+.github
+.claude
+.env
+.env.*
+!.env.example
+data
+extracts
+backups
+docs
+**/node_modules
+**/.venv
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.hypothesis
+frontend/dist

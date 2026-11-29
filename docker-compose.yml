@@ -1,0 +1,69 @@
+# Local development: PostgreSQL, the backend with reload, the frontend dev server.
+#
+#   cp .env.example .env      # then fill it in, see the README
+#   docker compose up
+#
+# Open http://localhost:5173. Ports are bound to localhost only.
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: coach
+      POSTGRES_PASSWORD: coach # local development only, not a secret
+      POSTGRES_DB: coach
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coach -d coach"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      target: backend-dev
+    # Apply migrations, then serve with reload.
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
+             --reload --reload-dir app"
+    env_file: .env
+    environment:
+      # Inside Compose the database host is the service name.
+      DATABASE_URL: postgresql+psycopg://coach:coach@db:5432/coach
+      TEST_DATABASE_URL: postgresql+psycopg://coach:coach@db:5432/coach_test
+    volumes:
+      - ./backend:/app/backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:24-alpine
+    working_dir: /app/frontend
+    command: >
+      sh -c "corepack enable &&
+             pnpm install --frozen-lockfile &&
+             pnpm dev --host 0.0.0.0"
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # The dev server forwards /api and /health here (see vite.config.ts).
+      BACKEND_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app/frontend
+      # Linux builds of the dependencies, kept apart from the host's.
+      - frontend-node-modules:/app/frontend/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
+  frontend-node-modules:
