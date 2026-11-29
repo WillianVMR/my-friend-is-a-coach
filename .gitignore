@@ -1,0 +1,48 @@
+# --- Secrets: never commit ---------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# --- Personal and health data: never commit ----------------------------------
+# Extracts, exports and database dumps stay on the local machine (spec 1.4).
+data/
+extracts/
+backups/
+*.dump
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.fit
+*.fit.gz
+*.gpx
+*.tcx
+
+# --- Python -------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# --- Node ---------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# --- Editors, OS, local tooling -----------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

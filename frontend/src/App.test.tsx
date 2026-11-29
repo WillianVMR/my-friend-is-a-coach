@@ -1,0 +1,211 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
+import { renderApp } from './test/render'
+
+const ME = 'GET /api/v1/auth/me'
+const LOGIN = 'POST /api/v1/auth/login'
+const LOGOUT = 'POST /api/v1/auth/logout'
+
+const SCREENS = ['Calendar', 'Planning', 'Statistics', 'Settings']
+
+describe('without a session', () => {
+  it('shows the login page instead of the requested screen', async () => {
+    stubBackend({ [ME]: loggedOut })
+
+    renderApp('/planning')
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('logs in with the password and opens the screen that was requested', async () => {
+    const user = userEvent.setup()
+    const calls = stubBackend({ [ME]: loggedOut, [LOGIN]: noContent })
+    renderApp('/planning')
+
+    await user.type(await screen.findByLabelText('Password'), 'open sesame')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Planning' }),
+    ).toBeInTheDocument()
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: { password: 'open sesame' },
+    })
+  })
+
+  it('says so when the password is wrong, and stays on the login page', async () => {
+    const user = userEvent.setup()
+    stubBackend({
+      [ME]: loggedOut,
+      [LOGIN]: () =>
+        Response.json({ detail: 'Wrong password' }, { status: 401 }),
+    })
+    renderApp('/calendar')
+
+    await user.type(await screen.findByLabelText('Password'), 'not it')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Wrong password.',
+    )
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
+
+  it('says how long to wait when there were too many attempts', async () => {
+    const user = userEvent.setup()
+    stubBackend({
+      [ME]: loggedOut,
+      [LOGIN]: () =>
+        Response.json(
+          { detail: 'Too many login attempts' },
+          { status: 429, headers: { 'Retry-After': '541' } },
+        ),
+    })
+    renderApp('/calendar')
+
+    await user.type(await screen.findByLabelText('Password'), 'anything')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again in 10 minutes.',
+    )
+  })
+
+  it('says the server may be waking up when the login request fails', async () => {
+    const user = userEvent.setup()
+    stubBackend({
+      [ME]: loggedOut,
+      [LOGIN]: () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    renderApp('/calendar')
+
+    await user.type(await screen.findByLabelText('Password'), 'anything')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Can't reach the server. It may be waking up; try again in a minute.",
+    )
+  })
+})
+
+describe('with a session', () => {
+  it('opens the calendar by default', async () => {
+    stubBackend({ [ME]: loggedIn })
+
+    renderApp('/')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calendar' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers the four screens in the navigation, in the spec order', async () => {
+    stubBackend({ [ME]: loggedIn })
+
+    renderApp('/')
+
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    expect(
+      within(navigation)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(SCREENS)
+  })
+
+  it.each(SCREENS)(
+    'opens %s from the navigation and marks it current',
+    async (name) => {
+      const user = userEvent.setup()
+      stubBackend({ [ME]: loggedIn })
+      renderApp('/')
+      const navigation = await screen.findByRole('navigation', {
+        name: 'Screens',
+      })
+
+      await user.click(within(navigation).getByRole('link', { name }))
+
+      expect(
+        screen.getByRole('heading', { level: 1, name }),
+      ).toBeInTheDocument()
+      expect(within(navigation).getByRole('link', { name })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      expect(
+        within(navigation)
+          .getAllByRole('link')
+          .filter((link) => link.hasAttribute('aria-current')),
+      ).toHaveLength(1)
+    },
+  )
+
+  it('sends an unknown address to the calendar', async () => {
+    stubBackend({ [ME]: loggedIn })
+
+    renderApp('/no-such-screen')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calendar' }),
+    ).toBeInTheDocument()
+  })
+
+  it('skips the login page', async () => {
+    stubBackend({ [ME]: loggedIn })
+
+    renderApp('/login')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calendar' }),
+    ).toBeInTheDocument()
+  })
+
+  it('logs out and returns to the login page', async () => {
+    const user = userEvent.setup()
+    const calls = stubBackend({ [ME]: loggedIn, [LOGOUT]: noContent })
+    renderApp('/statistics')
+
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: '/api/v1/auth/logout',
+      body: undefined,
+    })
+  })
+})
+
+describe('when the session check cannot reach the server', () => {
+  it('says so and checks again on request', async () => {
+    const user = userEvent.setup()
+    let serverIsUp = false
+    stubBackend({
+      [ME]: () => {
+        if (!serverIsUp) throw new TypeError('Failed to fetch')
+        return loggedIn()
+      },
+    })
+    renderApp('/calendar')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Can't reach the server. It may be waking up.",
+    )
+
+    serverIsUp = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calendar' }),
+    ).toBeInTheDocument()
+  })
+})

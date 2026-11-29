@@ -1,0 +1,10 @@
+.notice {
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 4rem 1.25rem;
+  color: var(--ink-soft);
+}
+
+.notice p {
+  margin: 0 0 1rem;
+}

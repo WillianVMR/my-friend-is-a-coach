@@ -1,0 +1,58 @@
+/* Design tokens. The palette comes from the pool: tile, water, lane rope. */
+:root {
+  --paper: #f1f5f6;
+  --surface: #ffffff;
+  --ink: #12262e;
+  --ink-soft: #4a5f67;
+  --line: #d5dee2;
+  --line-strong: #9fb0b7;
+  --lane: #0b6b80;
+  --lane-deep: #084f5f;
+  --buoy: #f2b705;
+  --danger: #a4262c;
+
+  --bar-height: 3.5rem;
+
+  font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+.button {
+  padding: 0.625rem 1.25rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--lane);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--lane-deep);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
