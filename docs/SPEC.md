@@ -327,9 +327,11 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, NumPy |
-| Tests | pytest, Hypothesis (property-based tests) |
-| Frontend | TypeScript, React, Vite; data fetching with a query-caching library; chart library chosen in stage 1 |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx, NumPy |
+| Backend tooling | uv, Ruff (lint and format), mypy (strict) |
+| Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
+| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
+| Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
 | CI | GitHub Actions: lint, type check, tests on every push |
