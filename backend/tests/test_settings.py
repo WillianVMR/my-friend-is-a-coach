@@ -2,12 +2,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.settings import Settings
-from tests.conftest import PLACEHOLDER_PASSWORD_HASH, TEST_SESSION_SECRET, make_settings
+from tests.conftest import TEST_PASSWORD_HASH, TEST_SESSION_SECRET, make_settings
 
 REQUIRED_ENV = {
     "DATABASE_URL": "postgresql+psycopg://user:pw@example.test:5432/coach",
     "SESSION_SECRET": TEST_SESSION_SECRET,
-    "PASSWORD_HASH": PLACEHOLDER_PASSWORD_HASH,
+    "PASSWORD_HASH": TEST_PASSWORD_HASH,
 }
 
 
@@ -30,7 +30,7 @@ def test_reads_values_from_environment(clean_env: pytest.MonkeyPatch) -> None:
 
     assert settings.database_url.get_secret_value() == REQUIRED_ENV["DATABASE_URL"]
     assert settings.session_secret.get_secret_value() == TEST_SESSION_SECRET
-    assert settings.password_hash.get_secret_value() == PLACEHOLDER_PASSWORD_HASH
+    assert settings.password_hash.get_secret_value() == TEST_PASSWORD_HASH
 
 
 @pytest.mark.parametrize("missing", sorted(REQUIRED_ENV))
@@ -56,12 +56,31 @@ def test_session_cookie_is_secure_unless_switched_off(clean_env: pytest.MonkeyPa
     assert settings_from_env().session_cookie_secure is False
 
 
+def test_login_defaults() -> None:
+    settings = make_settings()
+
+    assert settings.session_max_age_days == 30
+    assert settings.login_rate_limit_attempts == 5
+    assert settings.login_rate_limit_window_seconds == 15 * 60
+
+
 def test_session_secret_shorter_than_32_characters_is_rejected() -> None:
     with pytest.raises(ValidationError, match="session_secret"):
         make_settings(session_secret="x" * 31)
 
 
-@pytest.mark.parametrize("value", ["", "plaintext-password", "$2b$12$bcryptlookinghash"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "plaintext-password",
+        "$2b$12$bcryptlookinghash",
+        # Cut short, as happens when a shell or Compose expands the `$` signs.
+        "$argon2id$v=19$m=65536,t=3,p=4",
+        # Argon2i, not Argon2id.
+        "$argon2i$v=19$m=8,t=1,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",
+    ],
+)
 def test_password_hash_must_be_an_argon2id_hash(value: str) -> None:
     with pytest.raises(ValidationError, match="password_hash"):
         make_settings(password_hash=value)
@@ -96,7 +115,7 @@ def test_secrets_do_not_appear_in_repr() -> None:
 
     assert "hunter2" not in text
     assert TEST_SESSION_SECRET not in text
-    assert PLACEHOLDER_PASSWORD_HASH not in text
+    assert TEST_PASSWORD_HASH not in text
 
 
 def test_validation_error_does_not_echo_the_rejected_value() -> None:

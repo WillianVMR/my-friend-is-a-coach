@@ -8,12 +8,13 @@ win over it.
 from functools import lru_cache
 from pathlib import Path
 
+from argon2 import extract_parameters
+from argon2.exceptions import InvalidHashError
+from argon2.low_level import Type
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
-
-_ARGON2ID_PREFIX = "$argon2id$"
 
 
 class Settings(BaseSettings):
@@ -29,6 +30,11 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=32)
     password_hash: SecretStr
     session_cookie_secure: bool = True
+    # The session ends this long after login; the cookie is not renewed by use.
+    session_max_age_days: int = Field(default=30, ge=1)
+    # Login attempts allowed per client address inside the window (spec 5.6).
+    login_rate_limit_attempts: int = Field(default=5, ge=1)
+    login_rate_limit_window_seconds: int = Field(default=15 * 60, ge=1)
     # Directory with the built frontend. Set in the production image, where the
     # API also serves the frontend (decision D21); unset in development.
     frontend_dist_dir: Path | None = None
@@ -47,8 +53,16 @@ class Settings(BaseSettings):
     @field_validator("password_hash")
     @classmethod
     def _require_an_argon2id_hash(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().startswith(_ARGON2ID_PREFIX):
-            raise ValueError("must be an Argon2id hash; generate one with `python -m app.auth.cli`")
+        """Fail at start-up, not at the first login, when the hash is unusable."""
+        try:
+            hash_type = extract_parameters(value.get_secret_value()).type
+        except InvalidHashError:
+            hash_type = None
+        if hash_type is not Type.ID:
+            raise ValueError(
+                "must be a complete Argon2id hash; generate one with `python -m app.auth.cli` "
+                "and keep it in single quotes in .env files"
+            )
         return value
 
 

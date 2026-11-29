@@ -7,8 +7,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import health
+from app.api import auth, health
+from app.auth.rate_limit import LoginRateLimiter
 from app.db.session import create_db_engine
 from app.settings import Settings, get_settings
 
@@ -33,7 +35,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.login_rate_limiter = LoginRateLimiter(
+        max_attempts=settings.login_rate_limit_attempts,
+        window_seconds=settings.login_rate_limit_window_seconds,
+    )
+
+    # Signed session cookie: HttpOnly always, SameSite=Lax, Secure unless
+    # switched off for local http (spec 5.6).
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.session_secret.get_secret_value(),
+        session_cookie="session",
+        max_age=settings.session_max_age_days * 24 * 60 * 60,
+        same_site="lax",
+        https_only=settings.session_cookie_secure,
+    )
 
     app.include_router(health.router)
+    app.include_router(auth.router)
 
     return app

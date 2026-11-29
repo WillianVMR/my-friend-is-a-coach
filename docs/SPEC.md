@@ -410,10 +410,16 @@ queuing the work in a background task.
 
 ### 5.6 Authentication and secrets
 
-- **Login:** one account. The password hash is an environment secret. A successful
-  login sets a session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Because the API
-  serves the frontend (D21), everything is same-origin and no CORS setup is needed.
-- **Brute-force protection:** rate limit on the login route.
+- **Login:** one account, password only (no username). The password's Argon2id hash
+  is an environment secret. A successful login sets a signed session cookie
+  (`HttpOnly`, `Secure`, `SameSite=Lax`) that lasts 30 days from login. `Secure` can be
+  switched off by configuration for local development over plain HTTP and is on
+  everywhere else. Because the API serves the frontend (D21), everything is
+  same-origin and no CORS setup is needed.
+- **Brute-force protection:** at most 5 login attempts per client address in any
+  15 minutes; further attempts are answered `429` with `Retry-After`. A successful
+  login clears the count. The count is held in memory, which is enough for the single
+  instance the application runs on.
 - **Secrets** live in the host's environment settings: session signing key, password
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
@@ -1276,7 +1282,8 @@ is sent to the provider.
 
 ## 16. API
 
-REST under `/api/v1`, JSON, session-cookie auth. The API is generated into an OpenAPI
+REST, JSON, session-cookie auth. Routes in the table are relative to `/api/v1`, except
+the job routes, which are written in full. The API is generated into an OpenAPI
 document that the frontend's TypeScript types are built from.
 
 | Area | Routes |
@@ -1297,8 +1304,8 @@ document that the frontend's TypeScript types are built from.
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (shared secret header) |
 
-`GET /health` answers without touching the database, so the frontend can tell "waking
-up" from "broken".
+`GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
+without touching the database, so the frontend can tell "waking up" from "broken".
 
 ---
 
