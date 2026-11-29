@@ -1,0 +1,1439 @@
+# My Friend Is a Coach — Application Specification
+
+| | |
+|---|---|
+| **Status** | Draft v0.1 |
+| **Date** | 2026-11-29 |
+| **Scope** | Single-athlete version (v1), built to grow into multi-user |
+
+This document specifies a training engine for triathletes and single-sport endurance
+athletes. It reads the athlete's data, estimates current fitness in each sport, and
+generates the next week of workouts under a training methodology the athlete chooses.
+
+Statements about third-party services (Intervals.icu, Garmin, Google, hosting providers)
+were checked on 2026-11-29. Where the source was a forum post or a third-party
+comparison, the statement is marked **Verify** and must be confirmed by a real test
+before the code depends on it. Sources are listed in [Appendix B](#appendix-b-references).
+
+## Contents
+
+1. [Overview and scope](#1-overview-and-scope)
+2. [Decision log](#2-decision-log)
+3. [User inputs](#3-user-inputs)
+4. [The application: screens and flows](#4-the-application-screens-and-flows)
+5. [Architecture and infrastructure](#5-architecture-and-infrastructure)
+6. [Data model](#6-data-model)
+7. [Ingestion](#7-ingestion)
+8. [Athlete model](#8-athlete-model)
+9. [Methodologies](#9-methodologies)
+10. [Planner](#10-planner)
+11. [Plan validation](#11-plan-validation)
+12. [Plan editing and history](#12-plan-editing-and-history)
+13. [Weekly adaptation](#13-weekly-adaptation)
+14. [Publishing and destinations](#14-publishing-and-destinations)
+15. [Conversation layer](#15-conversation-layer)
+16. [API](#16-api)
+17. [Stages and acceptance criteria](#17-stages-and-acceptance-criteria)
+18. [Risks and open items](#18-risks-and-open-items)
+
+- [Appendix A. Glossary](#appendix-a-glossary)
+- [Appendix B. References](#appendix-b-references)
+
+---
+
+## 1. Overview and scope
+
+### 1.1 What the system does
+
+1. **Ingests** activities and health data from Intervals.icu, which already aggregates
+   Garmin, Zwift and Polar.
+2. **Models the athlete**: thresholds per sport (bike FTP, run threshold pace, swim
+   CSS), training load, fitness, fatigue, form and recovery signals.
+3. **Plans** training from the athlete's goals, availability and chosen methodology:
+   a periodized outline, then a detailed week with per-step targets.
+4. **Validates** every plan against the methodology's rules.
+5. **Adapts** each week by comparing planned with executed training.
+6. **Publishes** workouts to the Intervals.icu calendar, from where they reach Zwift,
+   the Garmin watch and Google Calendar.
+7. **Presents** all of this in a web application: calendar, planning with manual and
+   chat-based editing, statistics, and settings.
+
+### 1.2 Who it is for
+
+Version 1 has exactly one user: the author, a developer and triathlete with a long
+competitive swimming background and more recent cycling and running. Every record is
+tied to an athlete from day one so that multi-user support later is an addition, not
+a rewrite.
+
+### 1.3 Project goals
+
+- Learn by building: LLMs, backend, data, frontend.
+- Possibly become a product or a portfolio piece.
+
+### 1.4 Constraints
+
+- **Zero budget.** No hardware purchases, no paid services.
+- **Available equipment:** Garmin Fenix 6 (GPS pace, swim splits and strokes, sleep,
+  resting HR, overnight HRV), Elite Direto smart trainer with built-in power meter
+  (used with Zwift), Polar arm HR sensor (used on Zwift). No power meter on the road
+  bike, no lactate meter.
+- **Public repository.** No secrets, personal data or health data may be committed.
+
+### 1.5 Non-goals for v1
+
+- Sending workouts directly to Garmin. Direct push requires Garmin's business developer
+  program; workouts reach the watch through Intervals.icu instead (section 14).
+- User registration and multiple accounts.
+- Lactate-based prescription. The Norwegian methodology is approximated with power,
+  pace and heart rate.
+- Two-way sync with the Intervals.icu calendar. The application is the source of truth
+  for the plan.
+- A native mobile app. The web application is responsive.
+- Strength training, nutrition and race-day fueling plans.
+- Medical advice. Recovery signals are decision support only.
+
+---
+
+## 2. Decision log
+
+| # | Topic | Decision | Rationale |
+|---|---|---|---|
+| D1 | Where numbers come from | Deterministic code (rules and formulas) | Testable, auditable, reproducible |
+| D2 | Role of the LLM | Conversation only: explain, negotiate changes, summarize | The LLM never writes a training number |
+| D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
+| D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
+| D5 | Users | Single user, all data athlete-scoped | Simple now, cheap to extend |
+| D6 | Languages | Python backend; TypeScript + React frontend | Best data and LLM ecosystem; chosen by the author |
+| D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis | *Proposed, open to change* |
+| D8 | Hosting | Free cloud tier from the start | Always reachable, can receive webhooks |
+| D9 | Database | PostgreSQL from the start | Closer to a real product backend |
+| D10 | LLM provider | Provider-neutral contract; choose in stage 4 | Zero budget; options change quickly |
+| D11 | Goals | User-defined; all four types supported (section 3.2) | Nothing about the target is hard-coded |
+| D12 | Availability | Time windows per weekday, plus date overrides | Needed for scheduling and calendar events |
+| D13 | Methodology format | YAML data validated by schema + named Python primitives | Files stay declarative and comparable |
+| D14 | Plan validation | Invariants + property-based tests + reviewed reference weeks | Broad coverage plus regression safety |
+| D15 | Edits that break a rule | Warn and allow | The athlete has the final say |
+| D16 | Source of truth | The application; one-way publish; outside edits flagged | Avoids conflict resolution |
+| D17 | Chat-driven changes | Preview, then explicit confirmation | No silent changes to the plan |
+| D18 | Layout | Responsive: full calendar on desktop, week view on phone | Used on both |
+| D19 | Google Calendar | Intervals.icu calendar export now; own API integration later | Works without code in stage 2 |
+| D20 | Garmin watch | Intervals.icu "Upload planned workouts" | No Garmin business program needed |
+| D21 | Deployable unit | One service: the API also serves the built frontend | Same origin, one deploy, simple auth |
+| D22 | Spec language | English | Chosen by the author |
+
+---
+
+## 3. User inputs
+
+Nothing about the athlete's target is fixed in code. Everything in this section is
+entered in the application (Settings screen, section 4.4).
+
+### 3.1 Athlete profile
+
+- Time zone (default `America/Sao_Paulo`) and units (metric).
+- Sports practiced: any subset of bike, run, swim.
+- Thresholds per sport. Each can be entered by hand, imported from Intervals.icu, or
+  accepted from an estimate proposed by the athlete model (section 8). A threshold
+  never changes without the athlete confirming it.
+- Heart-rate anchors: maximum HR and lactate-threshold HR (LTHR) per sport.
+
+### 3.2 Goals
+
+| Type | Fields | Example |
+|---|---|---|
+| `event` | discipline, distances, date, priority (A/B/C), optional target time | Olympic triathlon on 2027-04-18, priority A |
+| `marker` | sport, marker (FTP, run threshold pace, CSS), optional target value, optional deadline | Raise FTP, no deadline |
+| `base` | sports, no date | Structured training with no event in sight |
+
+- **Disciplines for `event`:** triathlon (sprint, Olympic, 70.3, full distance, or
+  custom distances per leg), or a single sport (cycling, running, swimming) with a
+  distance or duration.
+- **Season:** any number of `event` goals may coexist. Priority decides how the plan
+  treats each one: A events get a full taper, B events a short one, C events are
+  trained through.
+- **Conflicts** are reported, not silently resolved. Example: two A events closer
+  together than the minimum taper-plus-rebuild span.
+- A plan always has at least one goal. With no goal set, the default is `base` on all
+  practiced sports.
+
+### 3.3 Availability
+
+Availability is a weekly template of time windows, with overrides for specific dates.
+
+```json
+{
+  "weekly_template": {
+    "mon": [{"start": "06:00", "end": "07:15", "sports": ["swim"]}],
+    "tue": [{"start": "06:00", "end": "07:30"}, {"start": "18:30", "end": "19:30"}],
+    "wed": [{"start": "06:00", "end": "07:15", "sports": ["swim"]}],
+    "thu": [{"start": "18:30", "end": "20:00"}],
+    "fri": [],
+    "sat": [{"start": "07:00", "end": "11:00"}],
+    "sun": [{"start": "07:00", "end": "09:30"}]
+  },
+  "overrides": [
+    {"date": "2027-01-14", "windows": []},
+    {"date": "2027-01-16", "windows": [{"start": "08:00", "end": "09:00"}]}
+  ],
+  "max_sessions_per_day": 2,
+  "weekly_hours": {"min": 6, "max": 10}
+}
+```
+
+- A window may restrict which sports fit in it (pool opening hours, for example). A
+  window with no `sports` field accepts any sport.
+- An override with an empty list marks the day as unavailable.
+- Two windows on one day allow two sessions that day.
+- `weekly_hours` is optional. Without it, the sum of the windows is the upper limit.
+
+### 3.4 Methodology and preferences
+
+- One methodology per plan, chosen from the installed files (section 9).
+- Preferences: preferred day for the long ride and the long run, preferred rest day,
+  whether easy rides default to the trainer or outdoors.
+
+---
+
+## 4. The application: screens and flows
+
+Four screens behind a single login. Navigation is a top bar on desktop and a bottom
+bar on phones.
+
+### 4.1 Calendar
+
+**Purpose:** monitor training. Planned against completed, and the load picture.
+
+| | Desktop | Phone |
+|---|---|---|
+| Default view | Month grid | One week as a vertical list |
+| Each day | Session cards with planned and completed side by side | Same cards, stacked |
+| Week summary | Row at the end of each week | Card at the top of the week |
+
+- **Session card:** sport, title, planned duration and load, completed duration and
+  load, and a compliance mark (done as planned, partial, exceeded, missed, unplanned).
+- **Week summary:** planned and completed hours and load, fitness, fatigue and form at
+  the end of the week, and intensity distribution against the methodology target.
+- **Session detail** (click or tap): the step-by-step structure with targets, the
+  completed activity's key numbers, and the reason the engine scheduled it.
+- **Markers:** goals, phase boundaries, sessions edited by hand, sessions edited
+  outside the application (section 14.4).
+- Read-mostly. Editing lives on the Planning screen; a session card links there.
+
+### 4.2 Planning
+
+**Purpose:** shape future training, by hand or by chat.
+
+- **Outline:** the periodized timeline (phases, target load per week, goals).
+- **Week editor:** upcoming weeks with sessions placed inside availability windows.
+  Manual actions: move, swap, replace with another session type, change duration,
+  change intensity level, skip, add, delete, lock or unlock, regenerate the week.
+- **Impact panel:** before any change is applied, shows the week's load, hours,
+  intensity distribution and every rule the change would break (section 12).
+- **Chat panel** (stage 4): a side panel on desktop, a bottom sheet on phones. Requests
+  such as "move Thursday's intervals to Saturday" produce the same preview as a manual
+  edit and need the same confirmation.
+- **History:** every change with who made it (engine, athlete, chat), when, and why.
+  Any change can be undone.
+
+Until stage 4 this screen works with manual editing only.
+
+### 4.3 Statistics and progress
+
+**Purpose:** long-term trends, with no planning controls.
+
+- Thresholds over time: FTP, run threshold pace, CSS, with a mark at each change.
+- Power curve: last 90 days against the previous 90 days and all-time.
+- Fitness, fatigue and form over time, combined and per sport.
+- Weekly volume by sport, in hours and in load.
+- Intensity distribution, actual against the methodology's target, per week and per
+  four-week block.
+- Compliance: share of planned sessions completed as planned.
+- Recovery: overnight HRV with its baseline band, resting HR, sleep duration.
+- **Data check** (from stage 1): our numbers next to Intervals.icu's for each activity
+  and each day, with differences highlighted (section 8.8).
+
+### 4.4 Settings
+
+Athlete profile, goals, availability, methodology and preferences (section 3); the
+Intervals.icu connection status and last sync time; and the destination checklist
+(section 14.5).
+
+### 4.5 Main flows
+
+1. **First run:** log in → connect Intervals.icu → backfill history → review proposed
+   thresholds → set a goal, availability and methodology → generate the first week.
+2. **Weekly cycle:** the adaptation job runs at the end of the week → the athlete
+   reviews the report and next week's plan → edits if needed → the plan is published.
+3. **Manual edit:** choose an action → preview → confirm → the affected workouts are
+   republished.
+4. **Chat edit** (stage 4): ask → preview → confirm → republish.
+5. **Outside edit detected:** the session is flagged → the athlete chooses to
+   overwrite the remote copy or to acknowledge the difference.
+
+---
+
+## 5. Architecture and infrastructure
+
+### 5.1 Components
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    GC["Garmin Connect"]
+    ZW["Zwift"]
+    PF["Polar Flow"]
+  end
+  ICU["Intervals.icu"]
+  GC --> ICU
+  ZW --> ICU
+  PF --> ICU
+
+  subgraph APP["Application (one service)"]
+    ING["Ingestion"]
+    DB[("PostgreSQL")]
+    AM["Athlete model"]
+    PL["Planner"]
+    VAL["Validator"]
+    ED["Edit commands"]
+    AD["Adaptation"]
+    PUB["Publisher"]
+    CHAT["Chat layer"]
+    API["REST API + static frontend"]
+  end
+  METH["Methodology YAML files"]
+  UI["React app in the browser"]
+
+  ICU -->|"activities, wellness"| ING
+  ING --> DB
+  DB --> AM
+  AM --> PL
+  METH --> PL
+  PL --> VAL
+  ED --> VAL
+  AD --> ED
+  CHAT --> ED
+  VAL --> DB
+  DB --> PUB
+  PUB -->|"planned workouts"| ICU
+  UI <--> API
+  API <--> DB
+
+  ICU --> OUT1["Zwift workouts"]
+  ICU --> OUT2["Garmin Connect and watch"]
+  ICU --> OUT3["Google Calendar"]
+```
+
+### 5.2 Stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx, NumPy |
+| Tests | pytest, Hypothesis (property-based tests) |
+| Frontend | TypeScript, React, Vite; data fetching with a query-caching library; chart library chosen in stage 1 |
+| Database | PostgreSQL |
+| Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
+| CI | GitHub Actions: lint, type check, tests on every push |
+
+### 5.3 Repository layout
+
+```text
+my-friend-is-a-coach/
+├── backend/
+│   ├── app/
+│   │   ├── api/           # HTTP routes
+│   │   ├── ingestion/     # Intervals.icu client, sync, deduplication
+│   │   ├── athlete/       # thresholds, load, curves, recovery
+│   │   ├── methodology/   # schema, loader, primitives
+│   │   ├── planner/       # periodization, week builder, scheduler
+│   │   ├── validation/    # invariants
+│   │   ├── editing/       # commands, preview, history
+│   │   ├── adaptation/    # planned vs completed, weekly rules
+│   │   ├── publishing/    # workout text renderer, Intervals.icu events
+│   │   ├── chat/          # provider interface and tools (stage 4)
+│   │   └── db/            # models and migrations
+│   └── tests/
+├── frontend/              # React + TypeScript
+├── methodologies/         # one YAML file per methodology
+├── docs/
+│   └── SPEC.md
+└── docker-compose.yml
+```
+
+### 5.4 Hosting
+
+Free-tier facts below come from third-party comparisons published between September
+and November 2026. **Verify** each one on the provider's own pricing page at sign-up.
+
+| Provider | What is free | Catch | Card needed |
+|---|---|---|---|
+| **Render** (web service) | 512 MB instance, 750 instance-hours and 5 GB bandwidth per month | Sleeps after 15 idle minutes; waking takes about a minute | No |
+| **Neon** (PostgreSQL) | 1 GB storage per project, 100 CU-hours (compute-unit hours) per project per month, no expiry | Compute scales to zero after 5 idle minutes; suspended for the month if the CU-hours run out | No |
+| Render (PostgreSQL) | 1 GB | **Expires 30 days after creation** | No |
+| Google Cloud Run | 2M requests, 180k vCPU-seconds, 360k GiB-seconds per month | Usage above the free quota is billed | Yes |
+| Koyeb | One 512 MB service | Reports conflict on whether new accounts still get it; card hold reported | Yes |
+| Fly.io | No free tier since October 2024 | | |
+
+**Choice:** the application on a **Render free web service** and the database on
+**Neon Free**. Neither needs a card, and Neon does not expire. Render's free
+PostgreSQL is ruled out because it is deleted after 30 days.
+
+The service is one container. A multi-stage Docker build compiles the frontend and
+copies the static files into the Python image, which serves them next to the API.
+
+Consequences the design must absorb:
+
+- **Cold starts.** The first request after idle waits about a minute, plus the
+  database wake-up. The frontend shows a "waking up" state instead of an error.
+- **No in-process scheduler.** A sleeping service cannot run its own cron. Scheduled
+  work is triggered from outside (section 5.5).
+- **512 MB of memory.** Activity streams are processed one activity at a time; no
+  job loads the full history into memory.
+- **1 GB of storage.** Streams are stored as one compressed array per activity and
+  channel, not one row per second (section 6).
+
+### 5.5 Scheduled jobs
+
+A GitHub Actions scheduled workflow calls authenticated job endpoints on the service.
+GitHub Actions is free for public repositories; schedules are best-effort and are
+disabled after 60 days without repository activity (**Verify**).
+
+| Job | Frequency | Endpoint |
+|---|---|---|
+| Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` |
+| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` |
+| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` |
+| Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` |
+
+Job endpoints require a shared secret header, are idempotent, and return quickly after
+queuing the work in a background task.
+
+### 5.6 Authentication and secrets
+
+- **Login:** one account. The password hash is an environment secret. A successful
+  login sets a session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Because the API
+  serves the frontend (D21), everything is same-origin and no CORS setup is needed.
+- **Brute-force protection:** rate limit on the login route.
+- **Secrets** live in the host's environment settings: session signing key, password
+  hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
+  carries only `.env.example`.
+- **Multi-user later:** per-user credentials move into an encrypted database column
+  and Intervals.icu access switches from a personal API key to OAuth.
+- **Health data** stays in the database. It is never logged and never committed.
+
+---
+
+## 6. Data model
+
+Every table carries `athlete_id` directly or through its parent. Timestamps are stored
+in UTC; "local date" always means the date in the athlete's time zone.
+
+| Entity | Key fields | Notes |
+|---|---|---|
+| `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
+| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
+| `activity` | sport, start time, local date, durations, distance, average and normalized power, average HR, load, Intervals.icu load, indoor flag, source, raw payload | `dedup_group_id` and `is_canonical` support deduplication |
+| `activity_stream` | activity, channel (power, heart rate, speed, cadence, distance), sample rate, compressed array | One row per activity and channel |
+| `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
+| `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score | From Intervals.icu wellness |
+| `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
+| `goal` | type, discipline, distances, date, priority, target, status | Section 3.2 |
+| `availability_window` | weekday, start, end, allowed sports | Weekly template |
+| `availability_override` | date, windows | Empty list means unavailable |
+| `plan` | methodology id, methodology file hash, parameters, status | The hash makes a plan reproducible |
+| `plan_phase` | name (base, build, peak, taper, recovery, maintenance), start, end, focus | The outline |
+| `plan_week` | week start, phase, target load, target hours, recovery flag | |
+| `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
+| `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
+| `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
+| `sync_state` | last reconciliation time, cursors | |
+| `webhook_event` | payload hash, received at, processed at | Idempotency |
+| `chat_message` | role, content, tool calls | Stage 4 |
+
+**Storage estimate.** One hour of 1 Hz data across six channels is roughly 90 kB
+before compression. Ten hours a week is about 45 MB a year, which fits the 1 GB limit
+for many years. Raw streams can always be fetched again from Intervals.icu.
+
+---
+
+## 7. Ingestion
+
+### 7.1 Intervals.icu API basics
+
+- Base URL `https://intervals.icu/api/v1`.
+- **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
+  personal API key as the password. The key is generated under Settings → Developer
+  Settings.
+- Athlete id `0` in a path means "the athlete this key belongs to".
+- **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC).
+  Each response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the limit
+  the API answers `429` with `Retry-After`. The client reads these headers, backs off,
+  and never retries blindly.
+
+| Data | Call | Notes |
+|---|---|---|
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | |
+| Activity streams | `GET /activity/{id}/streams` | **Verify** path and channel names in the API docs |
+| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing |
+| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | Resting HR, HRV, sleep |
+| Sport settings | See API docs | FTP, LTHR, threshold pace, zones. **Verify** path |
+
+### 7.2 Triggers
+
+**Baseline: scheduled reconciliation.** Every run pulls activities and wellness for the
+last 14 days and upserts them. This alone must keep the system correct.
+
+**Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
+`ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
+one), `CALENDAR_UPDATED` and `SPORT_SETTINGS_UPDATED`. The body carries a `secret` to
+check and an `events` array. A handler that does not answer `2xx` is retried with
+exponential backoff.
+
+- The handler verifies the secret, stores the event, answers `2xx` at once and
+  processes it in the background.
+- Processing is idempotent: the same event twice changes nothing.
+- **Verify:** webhooks are configured on an app's "Manage App" page in Intervals.icu
+  settings. The documentation does not say whether a personal API key alone can
+  register one. If an app registration is required, webhooks wait until OAuth is
+  adopted; the baseline covers everything meanwhile.
+
+**Backfill.** On first connection the system imports history: 24 months by default,
+all history on request. Fitness needs at least 120 days of load to be meaningful.
+
+### 7.3 Deduplication
+
+The same workout can arrive twice, typically a Zwift ride that also reaches
+Intervals.icu through Garmin Connect.
+
+1. **Candidates:** two activities of the same athlete and sport family whose time
+   ranges overlap by at least 80%, or whose start times are within 5 minutes with
+   durations within 5% of each other.
+2. **Canonical choice:** prefer, in order, the file with trainer power, the file with
+   heart rate, the longer recording, the earlier arrival.
+3. **Storage:** both rows are kept and share a `dedup_group_id`; only the canonical one
+   has `is_canonical = true`. Load, curves and compliance use canonical rows only.
+4. **Override:** the athlete can mark two activities as "not duplicates" or pick a
+   different canonical one. Manual choices survive later syncs.
+
+### 7.4 Data quality
+
+- Activities imported into Intervals.icu from Strava come back from the API as empty
+  stubs, and their webhooks are not sent. Garmin and Zwift must be connected to
+  Intervals.icu directly. The Settings screen warns when a stub is seen.
+- Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
+  flagged segment is excluded from curves and threshold estimates, and the activity is
+  marked on the Calendar.
+- An activity with no usable stream still counts for load through its summary values.
+
+---
+
+## 8. Athlete model
+
+All formulas here are deterministic and unit-tested. Parameter values marked "default"
+live in configuration, not in code.
+
+### 8.1 Three-zone model
+
+Methodologies describe intensity distribution in three physiological zones. Each
+sport's own zones are used for workout targets and are mapped to the three zones for
+distribution checks.
+
+| Zone | Meaning | Bike (power) | Run (speed) | Swim (pace per 100 m) | Any sport (HR) |
+|---|---|---|---|---|---|
+| Low | Below the first threshold | ≤ 75% of FTP | ≤ 88% of threshold speed | Slower than CSS + 6 s | ≤ 89% of LTHR |
+| Moderate | Between thresholds | 76–100% of FTP | 89–100% of threshold speed | CSS + 6 s to CSS | 90–99% of LTHR |
+| High | Above the second threshold | > 100% of FTP | > 100% of threshold speed | Faster than CSS | ≥ 100% of LTHR |
+
+These boundaries are **defaults** based on common threshold-anchored zone systems.
+They approximate the first threshold, which this system cannot measure. They are
+configurable and should be reviewed (item R9 in section 18).
+
+### 8.2 Bike
+
+- **Power curve.** For each ride with trainer power, compute the best average power
+  for a fixed set of about 40 log-spaced durations from 5 seconds to 4 hours. The
+  athlete's curve is the per-duration maximum over a rolling 90 days, and all-time.
+- **Normalized power.** Take a 30-second rolling average of 1 Hz power, raise each
+  value to the fourth power, average, take the fourth root.
+- **FTP.** The working value is whatever the athlete confirmed. The model proposes a
+  new one when the evidence changes:
+  - primary estimate: 95% of the best 20-minute power in the last 90 days;
+  - cross-check: critical power from a linear fit of work against time for best
+    efforts between 3 and 20 minutes (`work = CP × t + W′`).
+  - A proposal appears when the two agree within 3% and differ from the current FTP by
+    more than 2%.
+- Outdoor rides have no power. They contribute to load through heart rate (8.5).
+
+### 8.3 Run
+
+- **Threshold pace.** Confirmed by the athlete. Proposed from critical speed: a linear
+  fit of distance against time for best efforts between 3 and 30 minutes on runs
+  flagged as flat enough.
+- **LTHR.** Entered by the athlete (for example, average HR of the last 20 minutes of
+  a 30-minute time trial).
+- Pace is used as recorded. Grade-adjusted pace is a later improvement (R12).
+
+### 8.4 Swim
+
+- **Critical swim speed** from a 400 m and a 200 m best effort:
+
+  ```text
+  CSS (m/s) = (400 − 200) / (T400 − T200)        pace per 100 m = 100 / CSS
+  ```
+
+- Test times are entered by hand in v1. Detection from pool-swim lap data comes with
+  automatic threshold detection in stage 5.
+- Swim prescription and load use pace only.
+
+### 8.5 Load per session
+
+"Load" is a single number per session where one hour at threshold scores 100.
+
+```text
+intensity = session intensity / threshold intensity
+load      = hours × intensity^k × 100
+```
+
+| Sport and data | Session intensity | Threshold | k |
+|---|---|---|---|
+| Bike with power | Normalized power | FTP | 2 |
+| Run with pace | Average speed (later: grade-adjusted) | Threshold speed | 2 |
+| Swim with pace | Average moving speed | CSS | 3 |
+| Anything with HR only | See below | LTHR | – |
+
+**HR-based load** is a heart-rate impulse: each second is weighted by an exponential
+function of its HR reserve fraction, summed, and scaled so that one hour at LTHR
+scores 100.
+
+Source priority within a session: power, then pace, then heart rate. The exact
+variants (for example, moving time against elapsed time for swims) are fixed in
+stage 1 by matching Intervals.icu (8.8).
+
+### 8.6 Fitness, fatigue and form
+
+Exponentially weighted averages of daily load, computed per sport and combined:
+
+```text
+fitness_t = fitness_{t−1} + (load_t − fitness_{t−1}) × (1 − e^(−1/42))
+fatigue_t = fatigue_{t−1} + (load_t − fatigue_{t−1}) × (1 − e^(−1/7))
+form_t    = fitness − fatigue
+ramp_t    = fitness_t − fitness_{t−7}
+```
+
+Whether form uses same-day or previous-day values is fixed by matching Intervals.icu.
+Days with no activity have load 0. Planned sessions feed the same formulas to project
+the future.
+
+### 8.7 Recovery signals
+
+Inputs: overnight HRV, resting HR and sleep duration from the wellness record.
+
+| Signal | Baseline | Flag |
+|---|---|---|
+| HRV | 60-day mean ± 1 SD of ln(HRV) | 7-day mean below the band |
+| Resting HR | 60-day mean ± 1 SD | 7-day mean above the band |
+| Sleep | 30-day mean | Last night more than 90 minutes below |
+
+Readiness is a deterministic combination with defaults:
+
+- **Green:** no flag.
+- **Amber:** one flag.
+- **Red:** HRV and resting HR both flagged, or any flag on three consecutive days.
+
+With fewer than 21 days of data a signal is "not enough data" and never raises a flag.
+Readiness feeds the adaptation rules (section 13) and is shown on the Calendar. It is
+decision support, not a medical judgment.
+
+### 8.8 Validation against Intervals.icu
+
+Stage 1 is accepted only when our numbers match Intervals.icu's.
+
+| Quantity | Compared with | Tolerance |
+|---|---|---|
+| Load, rides with power | Activity training load | Within 3% or 2 points for 95% of rides |
+| Fitness and fatigue | Daily values from Intervals.icu | Within 1.0 on every day after a 90-day warm-up |
+| Power curve | Intervals.icu power curve at 5 s, 1, 5, 20 and 60 min | Within 1% |
+| Load, run and swim | Activity training load | Reported; a systematic difference is documented, not chased |
+| Load, HR only | Activity training load | Reported only |
+
+The comparison runs as an automated test against a stored extract and is shown on the
+Statistics screen. Any formula variant chosen to close a gap is recorded in the code
+next to the formula.
+
+---
+
+## 9. Methodologies
+
+### 9.1 Principle
+
+A methodology is a **YAML file of data**, validated by a schema when it loads. It names
+**primitives**: small, typed, unit-tested Python functions for progression, session
+structure and constraints. A file can only refer to primitives that exist; it contains
+no formulas and no code.
+
+- A file that fails schema validation stops the application at start-up with a
+  message that points at the field.
+- A plan stores the hash of the methodology file that produced it.
+- Every bound in the file is automatically an invariant for the validator
+  (section 11). Nothing is declared twice.
+
+Methodologies planned: Polarized 80/20 (first), Pyramidal, Long distance, Norwegian.
+
+### 9.2 File structure
+
+| Block | Content |
+|---|---|
+| Header | `schema_version`, `id`, `name`, `version`, `summary`, `sports` |
+| `intensity_distribution` | Basis (time in zone or session count), scope, and target, min and max share for each of the three zones |
+| `key_sessions` | How many per week, per-sport caps, and the template library |
+| `fill_sessions` | Low-intensity templates and long-session limits |
+| `progression` | Named strategy and parameters for weekly load |
+| `phases` | Per-phase overrides of any block above |
+| `constraints` | List of named rules with values |
+
+A **session template** has a sport, an environment (trainer, outdoor, pool, any), a
+zone category, a list of steps, and optionally a list of **levels** with a progression
+strategy. A **step** has a type (warm-up, work, recovery, cool-down, repeat), a
+duration or distance, and a target expressed against an anchor:
+
+| Anchor | Target form | Used for |
+|---|---|---|
+| `ftp` | Fraction range of FTP | Trainer rides |
+| `lthr` | Fraction range of LTHR | Outdoor rides, HR-capped steps |
+| `threshold_pace` | Fraction range of threshold speed | Runs |
+| `css` | Offset range in seconds per 100 m | Swims |
+
+### 9.3 Example: Polarized 80/20
+
+The numbers below illustrate the format. They are starting defaults and must be
+reviewed before the file ships (R9).
+
+```yaml
+schema_version: 1
+id: polarized_80_20
+name: Polarized 80/20
+version: 1
+summary: >
+  Most training time at low intensity, a small share at high intensity,
+  and as little as possible in between.
+sports: [bike, run, swim]
+
+intensity_distribution:
+  basis: time_in_zone          # time_in_zone | session_count
+  scope: week                  # all sports combined
+  zones:
+    low:      {target: 0.80, min: 0.75, max: 0.90}
+    moderate: {target: 0.05, min: 0.00, max: 0.10}
+    high:     {target: 0.15, min: 0.08, max: 0.20}
+
+key_sessions:
+  per_week: {min: 2, max: 3}
+  per_sport_max: {bike: 2, run: 1, swim: 1}
+  templates:
+    - id: bike_vo2_intervals
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: ftp, range: [0.55, 0.70]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work,     duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.12]}}
+            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 10m, target: {anchor: ftp, range: [0.50, 0.60]}}
+      levels:
+        - {reps: 4, work: 4m, rest: 3m}
+        - {reps: 5, work: 4m, rest: 3m}
+        - {reps: 6, work: 4m, rest: 3m}
+        - {reps: 5, work: 5m, rest: 3m}
+        - {reps: 6, work: 5m, rest: 3m}
+      progression: {strategy: ladder, params: {advance_after: 2, hold_on_miss: true}}
+
+    - id: run_vo2_intervals
+      sport: run
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.72, 0.82]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work,     duration: 3m, target: {anchor: threshold_pace, range: [1.03, 1.08]}}
+            - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.75]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.70, 0.80]}}
+      levels: [{reps: 4}, {reps: 5}, {reps: 6}]
+      progression: {strategy: ladder, params: {advance_after: 2, hold_on_miss: true}}
+
+fill_sessions:
+  templates:
+    - id: bike_endurance_trainer
+      sport: bike
+      environment: trainer
+      category: low
+      duration: {min: 45m, max: 2h}
+      target: {anchor: ftp, range: [0.56, 0.72]}
+    - id: bike_endurance_outdoor
+      sport: bike
+      environment: outdoor
+      category: low
+      duration: {min: 1h, max: 5h}
+      target: {anchor: lthr, range: [0.70, 0.86]}
+    - id: run_easy
+      sport: run
+      category: low
+      duration: {min: 30m, max: 2h30m}
+      target: {anchor: threshold_pace, range: [0.72, 0.85]}
+    - id: swim_aerobic
+      sport: swim
+      environment: pool
+      category: low
+      duration: {min: 30m, max: 1h30m}
+      target: {anchor: css, offset_s_per_100m: [8, 15]}
+  long_session:
+    bike: {max_share_of_week: 0.40}
+    run:  {max_share_of_week: 0.35}
+
+progression:
+  weekly_load:
+    strategy: step_cycle
+    params: {build_weeks: 3, recovery_weeks: 1, increase: 0.06, recovery_factor: 0.65}
+
+phases:
+  base:
+    intensity_distribution: {zones: {low: {target: 0.85}, high: {target: 0.10, min: 0.05}}}
+    key_sessions: {per_week: {min: 1, max: 2}}
+  build: {}
+  taper:
+    progression:
+      weekly_load: {strategy: taper, params: {weeks: 2, volume_factors: [0.75, 0.55], keep_intensity: true}}
+
+constraints:
+  - {rule: max_hard_days_in_row, value: 1}
+  - {rule: min_hours_between_key_sessions, value: 48}
+  - {rule: max_fitness_ramp_per_week, value: 5}
+  - {rule: max_sessions_per_day, value: 2}
+  - {rule: no_key_run_after_key_bike_within_hours, value: 24}
+  - {rule: key_bike_power_sessions_on_trainer}
+```
+
+### 9.4 Primitive catalog (initial)
+
+| Kind | Name | Parameters | Behavior |
+|---|---|---|---|
+| Load progression | `step_cycle` | build weeks, recovery weeks, increase, recovery factor | N building weeks, then a lighter week |
+| | `linear` | increase | Constant weekly increase |
+| | `hold` | – | Keep last week's load |
+| | `taper` | weeks, volume factors, keep intensity | Cut volume before an event, keep intensity |
+| Template progression | `ladder` | advance after, hold on miss | Move to the next level after N completed sessions |
+| | `extend_duration` | step, cap | Lengthen the main set |
+| Constraint | `max_hard_days_in_row` | value | |
+| | `min_hours_between_key_sessions` | value | |
+| | `max_fitness_ramp_per_week` | value | Projected fitness gain per week |
+| | `max_sessions_per_day` | value | |
+| | `no_key_run_after_key_bike_within_hours` | value | |
+| | `key_bike_power_sessions_on_trainer` | – | Enforces D3 |
+| | `long_run_not_after_long_ride` | – | Unless the template is a brick |
+| | `recovery_week_every` | weeks | |
+
+Each primitive has a typed parameter model, a docstring that states its behavior, and
+its own unit tests. Adding a methodology that needs new behavior means adding a
+primitive first.
+
+### 9.5 Norwegian approximation
+
+The Norwegian model controls threshold work by blood lactate, which this system does
+not have. The file approximates it:
+
+- Threshold intervals sit just below the second threshold. Default targets: 88–94% of
+  FTP on the trainer, 92–97% of threshold speed on the run.
+- An HR ceiling (default LTHR − 5 bpm) applies to every work step. The watch and Zwift
+  cannot enforce it, so it is checked afterwards: a session that broke the ceiling is
+  marked "over-reached" and holds its progression level.
+- Double-threshold days need two availability windows on the same day. Without them
+  the planner schedules single threshold sessions.
+- The distribution has a large moderate-zone share compared with the polarized file.
+
+The file's `summary` states that this is an approximation without lactate control.
+
+### 9.6 Pyramidal and Long distance
+
+- **Pyramidal** uses the same structure as the polarized file with a different
+  distribution: most time low, a clear moderate share, the smallest share high. Its
+  key templates are threshold-type sessions.
+- **Long distance** puts aerobic volume first. It adds long-session progressions
+  (`extend_duration`), brick templates, race-pace templates anchored to the event's
+  target intensity, and durability sessions (quality work late in a long session). It
+  is meant for 70.3 and full-distance event goals; the planner warns when it is chosen
+  for anything else.
+
+---
+
+## 10. Planner
+
+### 10.1 Inputs and outputs
+
+**Inputs:** goals, availability, methodology, preferences, current athlete state
+(thresholds, fitness, fatigue, recent weeks, template levels), and the current date.
+
+**Outputs:** the outline (phases and weekly load targets up to the last goal date, or
+a rolling 8 weeks with no dated goal), the next week in full detail, and a rationale
+for every session.
+
+The planner is a pure function of its inputs: the same inputs give the same plan. Ties
+are broken by a fixed ordering, never by chance.
+
+### 10.2 Pipeline
+
+1. **Resolve goals into phases.**
+   - *A event:* count back from the date: taper (length by event duration), peak,
+     build, base. Whatever time remains beyond that is base.
+   - *B event:* a short taper of 3 to 5 days inside the running phase.
+   - *C event:* replaces that day's key session; no taper.
+   - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
+     sessions, ending in a test session.
+   - *Base goal:* repeating cycles with no end date.
+   - *Several goals:* A events shape the timeline; marker goals become the emphasis of
+     base and build phases; conflicts are reported.
+2. **Set the weekly load target** from last week's *completed* load, the progression
+   strategy for the phase, and the ramp limit.
+3. **Split by sport.** For triathlon, start from the event's typical time split and
+   shift it by per-sport weights the athlete can adjust (a strong swimmer may lower the
+   swim share). For a single sport, 100%.
+4. **Choose key sessions:** how many the phase allows, which templates, at which
+   level.
+5. **Fill** with low-intensity sessions until the first limit is reached: load target,
+   weekly hours, or window capacity. The binding limit is reported ("limited by
+   availability").
+6. **Schedule into windows** (10.3).
+7. **Resolve targets:** turn every anchor-relative target into watts, pace or HR using
+   the thresholds valid that day, and store the threshold snapshot on the session.
+8. **Validate** (section 11). A plan that fails a hard invariant is not saved.
+
+### 10.3 Scheduling
+
+Placing sessions in windows is a constraint problem solved by ordered search with
+backtracking:
+
+1. Place key sessions first, hardest first, on days whose windows fit them and whose
+   neighbors satisfy the spacing rules.
+2. Place long sessions on the longest windows, honoring the preferred days.
+3. Place swims in windows that allow swimming.
+4. Place remaining fill sessions, spreading load across the week.
+
+Each session gets a start time at the beginning of its window.
+
+If no arrangement satisfies every constraint, the planner relaxes in a fixed order and
+reports what it did: shorten fill sessions, drop fill sessions, lower the key-session
+count to the methodology's minimum. If it is still infeasible it stops and explains
+which inputs conflict. It never drops a constraint silently.
+
+### 10.4 Cross-sport rules for triathlon
+
+Defaults; each methodology may tighten them:
+
+- No key run within 24 hours after a key bike session.
+- The long run is not scheduled the day after the long ride, unless the template is a
+  brick (bike then run in one window).
+- A swim may share a day with a bike or run session.
+- At most two sessions per day.
+- At least one day per week with no key session.
+
+### 10.5 Session environment
+
+- Key bike sessions are trainer sessions with power targets.
+- Outdoor rides are low-intensity sessions with HR targets.
+- Easy rides follow the athlete's indoor or outdoor preference and the window length.
+
+---
+
+## 11. Plan validation
+
+### 11.1 Invariants
+
+An invariant is a named check with a scope and a severity. For **engine output** every
+invariant below is hard: a violation is a bug and the plan is rejected. For **manual
+and chat edits** the same checks produce warnings (D15).
+
+| ID | Scope | Check |
+|---|---|---|
+| `W-DIST` | Week | Share of planned time in each zone is within the methodology's min and max |
+| `W-KEYS` | Week | Number of key sessions within bounds, overall and per sport |
+| `W-SPACING` | Week | Hours between key sessions at least the minimum |
+| `W-HARDROW` | Week | Consecutive hard days at most the maximum |
+| `W-RAMP` | Week | Projected weekly fitness gain at most the maximum |
+| `W-HOURS` | Week | Planned time within the weekly hours limit |
+| `W-CROSS` | Week | Cross-sport rules hold |
+| `S-WINDOW` | Session | Inside an availability window that allows its sport; no overlap |
+| `S-DAYMAX` | Day | Sessions per day at most the maximum |
+| `S-ENV` | Session | Key bike power sessions on the trainer; outdoor rides use HR targets |
+| `S-TARGET` | Step | Target derived from the stored threshold snapshot and inside sane bounds |
+| `B-RECOVERY` | Block | A recovery week at least every N weeks |
+| `B-TAPER` | Block | Load decreases through the taper |
+| `P-PHASES` | Plan | Phases are contiguous and end on the goal date |
+
+Very short weeks (under about four hours) cannot always meet percentage targets. The
+distribution check then uses an absolute tolerance in minutes defined by the
+methodology.
+
+### 11.2 Property-based tests
+
+Hypothesis generates random but valid inputs: thresholds, fitness levels,
+availability templates, goal sets and dates. For every generated case the tests
+assert:
+
+- every invariant holds;
+- no session is outside a window;
+- the same inputs produce an identical plan;
+- publishing the same plan twice sends nothing the second time;
+- applying a command and then undoing it restores the previous plan exactly.
+
+An infeasible case must end in a clear infeasibility report, never in an exception or
+an invalid plan.
+
+### 11.3 Reference weeks
+
+For each methodology, a few fixed athletes (for example: beginner on 6 hours,
+intermediate on 10, single-sport cyclist) have a generated week that a human has
+reviewed. These are stored as fixtures. A test compares fresh output with the fixture;
+a difference fails the build until the fixture is updated on purpose, with the reason
+in the commit message.
+
+### 11.4 Conformance in the product
+
+The same checks run on real plans and on completed training. The Calendar week summary
+and the Statistics screen show actual distribution against target, so the athlete sees
+whether the executed training, not only the plan, followed the methodology.
+
+---
+
+## 12. Plan editing and history
+
+### 12.1 One path for every change
+
+Manual edits, chat requests and the weekly adaptation all change the plan the same
+way: by submitting **commands**. Nothing writes to planned sessions directly.
+
+| Command | Effect |
+|---|---|
+| `MoveSession` | Change date, window or start time |
+| `SwapSessions` | Exchange two sessions' slots |
+| `ReplaceSession` | Use a different template |
+| `ResizeSession` | Change duration |
+| `ChangeLevel` | Move the template level up or down |
+| `SkipSession` | Mark as not to be done; keeps the record |
+| `AddSession` / `DeleteSession` | |
+| `LockSession` / `UnlockSession` | Protect from, or expose to, the engine |
+| `RegenerateWeek` | Rebuild a week around its locked sessions |
+| `ApplyThreshold` | Accept a proposed threshold and recompute future targets |
+
+### 12.2 Preview, confirm, apply
+
+1. **Preview.** The command runs against a copy of the plan. The result is a diff:
+   sessions before and after, week load and hours, intensity distribution, projected
+   fitness and form, and the list of violated invariants with plain explanations.
+2. **Confirm.** The athlete accepts or cancels. Confirmation is always a user action
+   in the interface. The chat layer cannot confirm (section 15).
+3. **Apply.** The plan is updated in one transaction, a `plan_change` row records the
+   command, actor, snapshots and violations, and affected sessions are queued for
+   republishing.
+
+### 12.3 Manual sessions and the engine
+
+- A session changed by the athlete gets `origin = manual` and is **locked**.
+- The engine and the weekly adaptation never modify or remove a locked session. They
+  plan around it.
+- A locked session that breaks a rule keeps its warning visible on the Calendar and
+  in the week summary.
+- Unlocking hands the session back to the engine.
+
+### 12.4 Undo
+
+Every change can be reverted from the History list. Reverting is itself a recorded
+change, so history is never rewritten. Reverting an old change that later changes
+depend on shows a preview like any other command.
+
+---
+
+## 13. Weekly adaptation
+
+### 13.1 Matching planned with completed
+
+A completed activity matches a planned session when the sport is the same, the local
+date is the same (or adjacent, if the planned day has no other candidate), and the
+start times are the closest pair. Each match gets a class:
+
+| Class | Rule (defaults) |
+|---|---|
+| Done as planned | Duration and load both within 80–120% of planned |
+| Partial | Either below 80% |
+| Exceeded | Either above 120% |
+| Missed | No match by the end of the next day |
+| Unplanned | Activity with no planned session |
+
+For key sessions, compliance also measures the share of work-step time spent inside
+the target range.
+
+### 13.2 Rules
+
+The adaptation job runs at the end of each week and produces commands, which go
+through the same preview as any edit. In v1 the athlete confirms the adaptation as a
+whole from the report.
+
+| Situation | Response |
+|---|---|
+| Key session missed | Reschedule once within the week if spacing rules allow; otherwise drop it. Never stack missed sessions |
+| Week's load below 85% of target | Next week's target is built from completed load. No catching up |
+| Week's load above 115% of target | Hold progression for one week |
+| Key session partial or over the HR ceiling | Template level holds |
+| Key session done as planned the required number of times | Template level advances |
+| Readiness red | Next key session becomes low intensity or moves 24–48 hours later |
+| Readiness amber | Plan unchanged; flag shown |
+| Threshold evidence changed | Create a threshold proposal for the athlete |
+| Day marked unavailable | Replan the remaining days of the week |
+| Locked session present | Plan around it |
+
+### 13.3 Report
+
+Each run stores a report: what was planned, what was done, each change made and the
+rule that caused it. The report appears on the Planning screen. In stage 4 the chat
+layer summarizes it in plain language, using only the report's content.
+
+---
+
+## 14. Publishing and destinations
+
+### 14.1 One writer, one target
+
+The application writes planned workouts to **one** place: the Intervals.icu calendar.
+Zwift, Garmin and Google Calendar receive them from Intervals.icu.
+
+### 14.2 Writing events
+
+| Operation | Call |
+|---|---|
+| Create or update | `POST /athlete/0/events/bulk?upsert=true` with an array of events |
+| Delete | `PUT /athlete/0/events/bulk-delete` with an array of `{"external_id": ...}` |
+
+Event fields used: `category: "WORKOUT"`, `start_date_local` (the session's start time
+in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.3) and
+`external_id` (our planned session id).
+
+- **Idempotent.** Each session stores a hash of what was last sent. A publish run
+  sends only sessions whose hash changed, so running it twice sends nothing new.
+- **Window.** Sessions for the next 14 days are published. Garmin only receives about
+  a week ahead in any case.
+- **Verify:** the guide says `external_id` is matched only against events created "by
+  your application". Confirm that upserts match correctly when authenticating with a
+  personal API key; if they do not, fall back to storing and using the remote event id.
+- **Verify:** how trainer sessions are flagged as indoor so that destination filters
+  work (14.5).
+
+### 14.3 Workout text
+
+Workouts are sent as Intervals.icu's plain-text workout format. A step is a line
+starting with `-`, followed by a duration or distance, a target and optional cadence.
+A repeat is a line such as `5x` followed by its steps. In durations, `m` means
+minutes.
+
+```text
+Warm-up
+- 15m 55-70%
+
+5x
+- 4m 106-112%
+- 3m 45-55%
+
+Cool-down
+- 10m 50-60%
+```
+
+| Target kind | Rendered as | Example |
+|---|---|---|
+| Bike power | Percent of FTP | `- 4m 106-112%` |
+| HR | Percent of LTHR | `- 2h 70-86% LTHR` |
+| Run pace | Absolute pace | `- 3m 3:54/km-4:05/km Pace` |
+| Swim pace | Absolute pace per 100 m | `- 400mtr 1:33/100m-1:38/100m Pace` |
+
+- The renderer is a pure function from a planned session to text, with unit tests for
+  every template.
+- One target kind per workout. Reports conflict on whether mixed kinds display well.
+- Run and swim use **absolute** paces computed from the athlete's thresholds, because
+  absolute paces are reported to be the most compatible with devices. **Verify** on
+  the Fenix 6.
+- Bike uses percent of FTP. Zwift applies its own FTP setting to percentages, so the
+  FTP in Zwift, Intervals.icu and this application must match. The Settings screen
+  shows a reminder whenever FTP changes.
+
+### 14.4 Edits made outside the application
+
+The application is the source of truth (D16). A drift check lists the remote events
+that carry our `external_id` and compares them with what was last sent.
+
+- A remote event that differs, or is missing, marks the session "edited outside" on
+  the Calendar and Planning screens.
+- The athlete chooses: **overwrite** (republish our version) or **acknowledge** (keep
+  the flag, stop warning).
+- Remote changes are never imported into the plan.
+
+### 14.5 Destinations
+
+| Destination | How it gets the workout | Known limits |
+|---|---|---|
+| **Zwift** | Bike workouts on the Intervals.icu calendar appear in Zwift (confirmed by the author, November 2026) | Bike only |
+| **Garmin watch** | Intervals.icu setting "Upload planned workouts", after authorizing Garmin Connect. Changes to the plan update automatically. A filter selects what is uploaded (indoor, outdoor, by sport) | About one week ahead only. Forum reports of uploads stopping, and of one API-created event that did not sync |
+| **Google Calendar** | Subscribe to the URL from Calendar → Options → Export Calendar in Intervals.icu | Events reported to appear as all-day; refresh timing is up to Google |
+
+**Setup checklist** (shown in Settings, done once in stage 2):
+
+1. Connect Garmin Connect and Zwift directly to Intervals.icu (not through Strava).
+2. Turn on "Upload planned workouts" and set its filter.
+3. Subscribe Google Calendar to the export URL.
+4. Make FTP match in Zwift, Intervals.icu and the application.
+
+**Test matrix** (each row must pass before stage 2 is accepted):
+
+| Published session | Expected result |
+|---|---|
+| Trainer ride with power targets | Appears in Zwift with correct targets |
+| Outdoor ride with HR targets | Appears on the watch; not needed in Zwift |
+| Run with pace targets | Appears on the watch with correct paces |
+| Pool swim | Appears on the watch; if not, record the limit and show the swim as text |
+| Any session edited and republished | Updates everywhere; no duplicate |
+| Any session deleted | Disappears everywhere |
+| Any session | Appears in Google Calendar on the right day |
+
+### 14.6 Later: own Google Calendar integration (stage 5)
+
+- A dedicated "Training" calendar. One event per session with real start and end
+  times from the availability window, the targets in the description and a link back
+  to the application.
+- One-way: the application creates, updates and deletes events; it reads nothing back.
+- OAuth with the narrowest calendar scope. While the Google Cloud project is in
+  "Testing" status, authorizations expire after 7 days; the project must be moved to
+  "In production" for the connection to last.
+
+---
+
+## 15. Conversation layer
+
+Built in stage 4. The contract is fixed now so the rest of the system is shaped for it.
+
+### 15.1 What the LLM does
+
+- **Explains** a session or a week: why it is there, what it is for.
+- **Negotiates** changes: turns a request in plain language into commands.
+- **Summarizes** the weekly adaptation report.
+
+### 15.2 What the LLM cannot do
+
+- It never produces a training number. Every watt, pace, duration and load in a reply
+  comes from a tool result.
+- It never changes the plan. It can only ask the engine for a **preview**. Applying a
+  change needs the athlete's confirmation in the interface (section 12.2).
+- It gives no medical advice.
+
+### 15.3 Tools
+
+| Tool | Kind | Returns |
+|---|---|---|
+| `get_week`, `get_session` | Read | Sessions with targets and rationale |
+| `get_athlete_state` | Read | Thresholds, fitness, fatigue, form, readiness |
+| `get_adaptation_report` | Read | The stored report |
+| `list_templates` | Read | Templates the methodology allows |
+| `preview_commands` | Propose | The diff and violations for one or more commands |
+
+Tool arguments are validated against typed schemas. An invalid call is returned to the
+model as an error, not executed.
+
+### 15.4 Grounding
+
+- Every session stores a **rationale**: the phase, the rule that selected the
+  template, the level and why, the constraint that fixed the day. Explanations are
+  built from it.
+- A post-check compares the numbers in a reply with the numbers in that turn's tool
+  results. A reply with an unsupported number is regenerated or shown with a warning.
+- Activity names and notes are untrusted text. They are passed as data and never as
+  instructions.
+
+### 15.5 Provider interface
+
+```python
+class ChatProvider(Protocol):
+    def complete(self, messages: list[Message], tools: list[ToolSpec]) -> Reply: ...
+```
+
+Requirements for any provider: tool calling, and enough context for a week of
+sessions plus the report. The choice is made in stage 4 between a local model (free,
+private, quality depends on the machine) and a hosted free tier (better quality,
+usage limits, training data leaves the machine). The Settings screen states which data
+is sent to the provider.
+
+---
+
+## 16. API
+
+REST under `/api/v1`, JSON, session-cookie auth. The API is generated into an OpenAPI
+document that the frontend's TypeScript types are built from.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds`, `GET /athlete/threshold-proposals` |
+| Goals | `GET/POST /goals`, `PUT/DELETE /goals/{id}` |
+| Availability | `GET/PUT /availability`, `GET/PUT /availability/overrides` |
+| Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
+| Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
+| Sessions | `GET /sessions/{id}` |
+| Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
+| Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
+| Statistics | `GET /stats/load`, `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
+| Sync | `GET /sync/status`, `POST /sync/run`, `GET /destinations/checklist` |
+| Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
+| Webhooks | `POST /webhooks/intervals` (secret in payload) |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (shared secret header) |
+
+`GET /health` answers without touching the database, so the frontend can tell "waking
+up" from "broken".
+
+---
+
+## 17. Stages and acceptance criteria
+
+Each stage ships a working slice: backend, tests and screen.
+
+### Stage 1 — Data
+
+**Builds:** project skeleton, CI, deployment, login; Intervals.icu client; backfill and
+reconciliation; deduplication; bike athlete model, load, fitness, fatigue and form;
+Statistics screen with the data check; Calendar showing completed activities only.
+
+**Done when:**
+
+- The application is deployed on the free tier and reachable behind the login.
+- At least 12 months of history are imported; rerunning the sync changes nothing.
+- A known Zwift and Garmin duplicate is detected and counted once.
+- Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
+  power curve.
+- The webhook question (7.2) is answered and recorded in this document.
+
+### Stage 2 — First methodology, bike only
+
+**Builds:** Settings (goal types `base` and single `event`, availability windows,
+methodology); methodology schema, loader and primitives; Polarized 80/20 file; planner
+for bike; validator; publisher; Calendar with planned against completed; destination
+checklist.
+
+**Done when:**
+
+- A generated bike week passes every invariant and shows in the Calendar.
+- Property-based tests and one reviewed reference week pass in CI.
+- The test matrix rows for bike in 14.5 pass, including edit and delete.
+- Publishing twice creates no duplicate event.
+
+### Stage 3 — Full triathlon
+
+**Builds:** run and swim athlete models; cross-sport rules; goal types `marker` and
+multi-event seasons; Pyramidal, Long distance and Norwegian files; Planning screen with
+manual commands, impact panel, warnings and history.
+
+**Done when:**
+
+- A triathlon week for each methodology passes every invariant.
+- Every command can be previewed, applied and undone from the Planning screen.
+- An edit that breaks a rule shows the warning before it is applied and is kept after.
+- The test matrix rows for run and swim in 14.5 pass, or their limits are recorded.
+
+### Stage 4 — Adaptation and conversation
+
+**Builds:** planned-to-completed matching; adaptation rules and report; recovery
+signals; chat provider, tools and panel.
+
+**Done when:**
+
+- The weekly job produces a report whose every change names its rule.
+- Locked sessions survive adaptation untouched.
+- A chat request to move a session produces the same preview as the manual action and
+  changes nothing until confirmed.
+- No reply in the test conversations contains a number absent from tool results.
+
+### Stage 5 — Later
+
+Automatic threshold detection (including CSS from lap data), race-day plan, own Google
+Calendar integration (14.6), grade-adjusted run pace, and the groundwork for more than
+one user (OAuth with Intervals.icu, per-user credentials).
+
+---
+
+## 18. Risks and open items
+
+| # | Item | Impact | Handling |
+|---|---|---|---|
+| R1 | Webhooks may need a registered app, not just a personal API key | No push updates | Reconciliation is the baseline; answer in stage 1 |
+| R2 | `external_id` upsert may not match with a personal API key | Duplicate events | Test in stage 2; fall back to remote event ids |
+| R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
+| R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
+| R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
+| R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
+| R7 | Scheduled GitHub workflows are best-effort | Late sync or adaptation | Jobs are idempotent and catch up; manual "sync now" button |
+| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 1 |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
+| R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
+| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
+| R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
+| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits |
+| R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
+| R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report |
+| R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
+
+---
+
+## Appendix A. Glossary
+
+| Term | Meaning |
+|---|---|
+| **FTP** | Functional threshold power: the highest power sustainable for about an hour. Anchor for bike targets |
+| **Threshold pace** | Run pace sustainable for about an hour. Anchor for run targets |
+| **CSS** | Critical swim speed, from a 400 m and a 200 m test. Anchor for swim targets |
+| **LTHR** | Heart rate at the lactate threshold |
+| **Normalized power** | Power average weighted toward hard efforts (30-second smoothing, fourth-power mean) |
+| **Load** | One number per session; one hour at threshold scores 100. Intervals.icu calls it training load |
+| **Fitness** | 42-day exponentially weighted average of daily load |
+| **Fatigue** | 7-day exponentially weighted average of daily load |
+| **Form** | Fitness minus fatigue |
+| **Ramp** | Change in fitness over seven days |
+| **Three-zone model** | Low, moderate and high intensity, split at the two physiological thresholds |
+| **Key session** | A session whose main set is in the moderate or high zone |
+| **Fill session** | A low-intensity session that completes the week's volume |
+| **Brick** | A bike session followed immediately by a run |
+| **Template** | A parametrized session defined in a methodology file |
+| **Level** | A step on a template's progression ladder |
+| **Primitive** | A named, tested Python function that a methodology file can refer to |
+| **Invariant** | A check a plan must satisfy |
+| **Command** | The only way to change a plan; previewable, recorded, reversible |
+| **Locked session** | A session the engine will not change |
+| **Readiness** | Green, amber or red, from HRV, resting HR and sleep |
+
+## Appendix B. References
+
+Checked on 2026-11-29.
+
+**Intervals.icu**
+
+- API access, authentication and rate limits: <https://forum.intervals.icu/t/api-access-to-intervals-icu/609>
+- API integration cookbook (activities, wellness, webhooks): <https://forum.intervals.icu/t/intervals-icu-api-integration-cookbook/80090>
+- Uploading planned workouts (events, upsert, delete): <https://forum.intervals.icu/t/uploading-planned-workouts-to-intervals-icu/63624>
+- Workout builder syntax quick guide: <https://forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701>
+- Upload planned workouts to Garmin Connect: <https://forum.intervals.icu/t/upload-planned-workouts-to-garmin-connect/1521>
+- Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
+- Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
+- API reference: <https://intervals.icu/api-docs.html>
+
+**Hosting free tiers** (third-party comparisons; confirm on provider pages)
+
+- <https://flaviocopes.com/hosting-free-tiers/>
+- <https://gregale.dev/articles/free-backend-hosting-tiers-compared>
+- <https://snapdeploy.dev/blog/free-cloud-deployment-platforms-2026-comparison>
+
+**Google OAuth**
+
+- App audience and publishing status: <https://support.google.com/cloud/answer/15549945>
