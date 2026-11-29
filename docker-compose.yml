@@ -13,7 +13,8 @@ services:
       POSTGRES_PASSWORD: coach # local development only, not a secret
       POSTGRES_DB: coach
     ports:
-      - "127.0.0.1:5432:5432"
+      # 5433 on the host, so a PostgreSQL installed on the machine can keep 5432.
+      - "127.0.0.1:5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -27,10 +28,13 @@ services:
       context: .
       target: backend-dev
     # Apply migrations, then serve with reload.
-    command: >
-      sh -c "alembic upgrade head &&
-             uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
-             --reload --reload-dir app"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        alembic upgrade head
+        exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --reload --reload-dir app
     env_file: .env
     environment:
       # Inside Compose the database host is the service name.
@@ -47,18 +51,26 @@ services:
   frontend:
     image: node:24-alpine
     working_dir: /app/frontend
-    command: >
-      sh -c "corepack enable &&
-             pnpm install --frozen-lockfile &&
-             pnpm dev --host 0.0.0.0"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        corepack enable
+        pnpm install --frozen-lockfile
+        exec pnpm dev --host 0.0.0.0
     environment:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # Keep pnpm's package store in a volume. Left alone, pnpm creates it
+      # inside the mounted ./frontend directory.
+      npm_config_store_dir: /pnpm-store
       # The dev server forwards /api and /health here (see vite.config.ts).
       BACKEND_URL: http://backend:8000
     volumes:
       - ./frontend:/app/frontend
       # Linux builds of the dependencies, kept apart from the host's.
       - frontend-node-modules:/app/frontend/node_modules
+      - frontend-pnpm-store:/pnpm-store
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
@@ -67,3 +79,4 @@ services:
 volumes:
   db-data:
   frontend-node-modules:
+  frontend-pnpm-store:

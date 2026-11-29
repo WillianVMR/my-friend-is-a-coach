@@ -47,7 +47,7 @@ You need Docker with Compose.
 | -------- | ----------------------- | -------------------------------------------------- |
 | Frontend | <http://localhost:5173> | Vite dev server; forwards `/api` to the backend    |
 | Backend  | <http://localhost:8000> | Reloads on change; `/health`, `/api/docs`          |
-| Database | `localhost:5432`        | PostgreSQL 17; user, password and database `coach` |
+| Database | `localhost:5433`        | PostgreSQL 17; user, password and database `coach` |
 
 The backend container applies database migrations each time it starts.
 

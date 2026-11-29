@@ -17,7 +17,7 @@ from sqlalchemy.engine import make_url
 from tests.conftest import make_settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://coach:coach@localhost:5432/coach_test"
+DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://coach:coach@localhost:5433/coach_test"
 
 
 def alembic_config(database_url: str) -> Config:

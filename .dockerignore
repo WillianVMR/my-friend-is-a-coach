@@ -10,6 +10,7 @@ extracts
 backups
 docs
 **/node_modules
+**/.pnpm-store
 **/.venv
 **/__pycache__
 **/.mypy_cache

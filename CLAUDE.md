@@ -27,7 +27,7 @@
 ### Run
 
 ```bash
-docker compose up            # db :5432, backend :8000, frontend :5173
+docker compose up            # db :5433, backend :8000, frontend :5173
 ```
 
 Needs a `.env` at the repository root (copy `.env.example`; the README explains the
