@@ -1,0 +1,106 @@
+import pytest
+from pydantic import ValidationError
+
+from app.settings import Settings
+from tests.conftest import PLACEHOLDER_PASSWORD_HASH, TEST_SESSION_SECRET, make_settings
+
+REQUIRED_ENV = {
+    "DATABASE_URL": "postgresql+psycopg://user:pw@example.test:5432/coach",
+    "SESSION_SECRET": TEST_SESSION_SECRET,
+    "PASSWORD_HASH": PLACEHOLDER_PASSWORD_HASH,
+}
+
+
+@pytest.fixture
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    for name in (*REQUIRED_ENV, "SESSION_COOKIE_SECURE", "FRONTEND_DIST_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+def settings_from_env() -> Settings:
+    return Settings(_env_file=None)
+
+
+def test_reads_values_from_environment(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+
+    settings = settings_from_env()
+
+    assert settings.database_url.get_secret_value() == REQUIRED_ENV["DATABASE_URL"]
+    assert settings.session_secret.get_secret_value() == TEST_SESSION_SECRET
+    assert settings.password_hash.get_secret_value() == PLACEHOLDER_PASSWORD_HASH
+
+
+@pytest.mark.parametrize("missing", sorted(REQUIRED_ENV))
+def test_missing_required_value_names_the_field(
+    clean_env: pytest.MonkeyPatch, missing: str
+) -> None:
+    for name, value in REQUIRED_ENV.items():
+        if name != missing:
+            clean_env.setenv(name, value)
+
+    with pytest.raises(ValidationError) as error:
+        settings_from_env()
+
+    assert [e["loc"] for e in error.value.errors()] == [(missing.lower(),)]
+
+
+def test_session_cookie_is_secure_unless_switched_off(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    assert settings_from_env().session_cookie_secure is True
+
+    clean_env.setenv("SESSION_COOKIE_SECURE", "false")
+    assert settings_from_env().session_cookie_secure is False
+
+
+def test_session_secret_shorter_than_32_characters_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="session_secret"):
+        make_settings(session_secret="x" * 31)
+
+
+@pytest.mark.parametrize("value", ["", "plaintext-password", "$2b$12$bcryptlookinghash"])
+def test_password_hash_must_be_an_argon2id_hash(value: str) -> None:
+    with pytest.raises(ValidationError, match="password_hash"):
+        make_settings(password_hash=value)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "postgres://user:pw@example.test/coach?sslmode=require",
+        "postgresql://user:pw@example.test/coach?sslmode=require",
+        "postgresql+psycopg://user:pw@example.test/coach?sslmode=require",
+    ],
+)
+def test_database_url_always_uses_the_psycopg_driver(given: str) -> None:
+    settings = make_settings(database_url=given)
+
+    assert (
+        settings.database_url.get_secret_value()
+        == "postgresql+psycopg://user:pw@example.test/coach?sslmode=require"
+    )
+
+
+def test_database_url_for_another_database_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="database_url"):
+        make_settings(database_url="sqlite:///coach.db")
+
+
+def test_secrets_do_not_appear_in_repr() -> None:
+    settings = make_settings(database_url="postgresql://user:hunter2@example.test/coach")
+
+    text = repr(settings)
+
+    assert "hunter2" not in text
+    assert TEST_SESSION_SECRET not in text
+    assert PLACEHOLDER_PASSWORD_HASH not in text
+
+
+def test_validation_error_does_not_echo_the_rejected_value() -> None:
+    with pytest.raises(ValidationError) as error:
+        make_settings(database_url="mysql://user:hunter2@example.test/coach")
+
+    assert "hunter2" not in str(error.value)
