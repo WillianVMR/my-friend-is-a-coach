@@ -23,11 +23,18 @@ from sqlalchemy.orm import Session
 
 from app.athlete.check import (
     DAILY_POINTS,
+    LOAD_POINTS,
+    LOAD_RIDES_REQUIRED,
+    LOAD_SHARE,
+    NORMALIZED_POWER_WATTS,
     WARM_UP_DAYS,
     count_agreeing_days,
+    count_agreeing_rides,
     count_load_sources,
     day_comparisons,
+    enough_rides_agree,
     every_day_agrees,
+    ride_comparisons,
 )
 from app.athlete.check import Agreement as Counted
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
@@ -235,6 +242,46 @@ class DailyCheck(BaseModel):
     days: list[DayCheck]
 
 
+class Count(BaseModel):
+    """How many of the things compared are within tolerance, where the spec asks for no share."""
+
+    compared: int
+    agreeing: int
+
+
+class RideCheck(BaseModel):
+    day: date
+    name: str | None
+    # The activity's id at Intervals.icu, to find the ride there.
+    intervals_id: str
+    normalized_watts: float
+    intervals_normalized_watts: int
+    # Ours minus theirs.
+    normalized_watts_difference: float
+    normalized_watts_agrees: bool
+    load: float
+    intervals_load: int
+    load_difference: float
+    load_agrees: bool
+
+
+class RidesCheck(BaseModel):
+    """Normalized power and load of the rides with trainer power against Intervals.icu's."""
+
+    # Normalized power agrees within this many watts, once ours is rounded to whole watts.
+    normalized_power_tolerance_watts: int
+    # Load agrees within this share of Intervals.icu's or this many points, whichever is more.
+    load_tolerance_share: float
+    load_tolerance_points: float
+    # The share of rides that has to agree on load.
+    load_required_share: float
+    # Reported only: spec 8.8 has no row for it.
+    normalized_power: Count
+    load: Agreement
+    # Every ride compared, newest first.
+    rides: list[RideCheck]
+
+
 class DataCheck(BaseModel):
     """Our numbers next to Intervals.icu's (spec 8.8)."""
 
@@ -242,14 +289,21 @@ class DataCheck(BaseModel):
     model_version: int
     load_sources: LoadSources
     daily: DailyCheck
+    rides: RidesCheck
 
 
 @router.get("/data-check")
 def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
-    """Our fitness and fatigue next to Intervals.icu's, day by day, and how many days agree."""
+    """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
+
+    Everything here is compared from what is stored. The power curve needs
+    Intervals.icu itself and has a route of its own.
+    """
     days = day_comparisons(session)
     fitness, fatigue = count_agreeing_days(days)
     ours, total = count_load_sources(session)
+    rides = ride_comparisons(session)
+    normalized_power, load = count_agreeing_rides(rides)
     return DataCheck(
         model_version=MODEL_VERSION,
         load_sources=LoadSources(ours=ours, total=total),
@@ -272,6 +326,34 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                     fatigue_agrees=day.fatigue_agrees,
                 )
                 for day in days
+            ],
+        ),
+        rides=RidesCheck(
+            normalized_power_tolerance_watts=NORMALIZED_POWER_WATTS,
+            load_tolerance_share=LOAD_SHARE,
+            load_tolerance_points=LOAD_POINTS,
+            load_required_share=LOAD_RIDES_REQUIRED,
+            normalized_power=Count(
+                compared=normalized_power.compared, agreeing=normalized_power.agreeing
+            ),
+            load=Agreement(
+                compared=load.compared, agreeing=load.agreeing, met=enough_rides_agree(load)
+            ),
+            rides=[
+                RideCheck(
+                    day=ride.day,
+                    name=ride.name,
+                    intervals_id=ride.intervals_id,
+                    normalized_watts=ride.normalized_watts,
+                    intervals_normalized_watts=ride.intervals_normalized_watts,
+                    normalized_watts_difference=ride.normalized_watts_difference,
+                    normalized_watts_agrees=ride.normalized_watts_agrees,
+                    load=ride.load,
+                    intervals_load=ride.intervals_load,
+                    load_difference=ride.load_difference,
+                    load_agrees=ride.load_agrees,
+                )
+                for ride in rides
             ],
         ),
     )

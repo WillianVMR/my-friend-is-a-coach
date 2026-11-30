@@ -4,6 +4,7 @@ import type {
   DayCheck,
   LoadDay,
   LoadSeries,
+  RideCheck,
   SeriesName,
 } from '../src/api/types.ts'
 
@@ -92,9 +93,41 @@ function dayCheck(index: number): DayCheck {
   }
 }
 
+const RIDE_NAMES = [
+  'Sweet spot on the trainer',
+  'Easy spin',
+  'Threshold intervals',
+  'Long ride indoors',
+  'Short and hard',
+]
+
+/** Invented ride number `index`: one every third day, newest first. */
+function rideCheck(index: number): RideCheck {
+  const watts = 150 + ((index * 37) % 90)
+  const load = 35 + ((index * 23) % 70)
+  // Close on nearly every ride. Two are off, on purpose.
+  const off = index === 7 || index === 40
+  const wattsDifference = round(off ? 2.6 : 0.4 * Math.sin(index))
+  const loadDifference = round(off ? 3.4 : 0.6 * Math.cos(index))
+  return {
+    day: dayBefore(index * 3 + 1),
+    name: RIDE_NAMES[index % RIDE_NAMES.length] ?? null,
+    intervals_id: `i${9000000 + index}`,
+    normalized_watts: round(watts + wattsDifference),
+    intervals_normalized_watts: watts,
+    normalized_watts_difference: wattsDifference,
+    normalized_watts_agrees: !off,
+    load: round(load + loadDifference),
+    intervals_load: load,
+    load_difference: loadDifference,
+    load_agrees: !off,
+  }
+}
+
 function dataCheck(): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
+  const rides = Array.from({ length: 120 }, (_, index) => rideCheck(index))
   const agreement = (agreeing: number) => ({
     compared: counted.length,
     agreeing,
@@ -109,6 +142,22 @@ function dataCheck(): DataCheck {
       fitness: agreement(counted.filter((day) => day.fitness_agrees).length),
       fatigue: agreement(counted.filter((day) => day.fatigue_agrees).length),
       days,
+    },
+    rides: {
+      normalized_power_tolerance_watts: 1,
+      load_tolerance_share: 0.03,
+      load_tolerance_points: 2,
+      load_required_share: 0.95,
+      normalized_power: {
+        compared: rides.length,
+        agreeing: rides.filter((ride) => ride.normalized_watts_agrees).length,
+      },
+      load: {
+        compared: rides.length,
+        agreeing: rides.filter((ride) => ride.load_agrees).length,
+        met: true,
+      },
+      rides,
     },
   }
 }

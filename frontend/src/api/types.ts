@@ -53,6 +53,42 @@ export interface DayCheck {
   fatigue_agrees: boolean
 }
 
+/** How many of the things compared agree, where nothing asks for a share of them. */
+export interface Count {
+  compared: number
+  agreeing: number
+}
+
+export interface RideCheck {
+  day: string
+  name: string | null
+  /** The activity's id at Intervals.icu, to find the ride there. */
+  intervals_id: string
+  normalized_watts: number
+  intervals_normalized_watts: number
+  /** Ours minus theirs. */
+  normalized_watts_difference: number
+  normalized_watts_agrees: boolean
+  load: number
+  intervals_load: number
+  load_difference: number
+  load_agrees: boolean
+}
+
+export interface RidesCheck {
+  normalized_power_tolerance_watts: number
+  /** Load agrees within this share of Intervals.icu's or this many points, whichever is more. */
+  load_tolerance_share: number
+  load_tolerance_points: number
+  /** The share of rides that has to agree on load. */
+  load_required_share: number
+  /** Reported only: nothing asks for a share of the rides here. */
+  normalized_power: Count
+  load: Agreement
+  /** Every ride compared, newest first. */
+  rides: RideCheck[]
+}
+
 export interface DataCheck {
   model_version: number
   /** Of the activities behind the daily series, how many bring a load of ours. */
@@ -65,4 +101,5 @@ export interface DataCheck {
     /** Oldest day first. */
     days: DayCheck[]
   }
+  rides: RidesCheck
 }

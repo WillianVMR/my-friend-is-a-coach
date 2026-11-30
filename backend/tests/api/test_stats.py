@@ -412,6 +412,15 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "fatigue": nothing,
             "days": [],
         },
+        "rides": {
+            "normalized_power_tolerance_watts": 1,
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "load_required_share": 0.95,
+            "normalized_power": {"compared": 0, "agreeing": 0},
+            "load": nothing,
+            "rides": [],
+        },
     }
 
 
@@ -478,3 +487,94 @@ def test_the_data_check_says_how_many_activities_bring_a_load_of_ours(
         add_activity(session, athlete, "a swim", ours=None, theirs=30)
 
     assert api.get(DATA_CHECK).json()["load_sources"] == {"ours": 1, "total": 3}
+
+
+def add_compared_ride(
+    session: Session,
+    athlete: Athlete,
+    name: str,
+    days_ago: int,
+    *,
+    ours: tuple[float, float],
+    theirs: tuple[int, int],
+    curve: dict[int, float] | None = None,
+) -> None:
+    """A ride with our normalized power and load, and Intervals.icu's."""
+    add_ride(
+        session,
+        athlete,
+        name,
+        days_ago,
+        curve,
+        normalized_watts=ours[0],
+        load=ours[1],
+        model_version=MODEL_VERSION,
+        intervals_weighted_watts=theirs[0],
+        intervals_load=theirs[1],
+    )
+
+
+def test_the_data_check_gives_each_ride_with_both_sides_newest_first(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(session, athlete, "older ride", 9, ours=(201.6, 64.5), theirs=(200, 62))
+        add_compared_ride(session, athlete, "newer ride", 2, ours=(180.2, 50.0), theirs=(180, 50))
+
+    rides = api.get(DATA_CHECK).json()["rides"]["rides"]
+
+    assert rides == [
+        {
+            "day": "2026-11-28",
+            "name": "newer ride",
+            "intervals_id": "newer ride",
+            "normalized_watts": 180.2,
+            "intervals_normalized_watts": 180,
+            "normalized_watts_difference": pytest.approx(0.2),
+            "normalized_watts_agrees": True,
+            "load": 50.0,
+            "intervals_load": 50,
+            "load_difference": 0.0,
+            "load_agrees": True,
+        },
+        {
+            "day": "2026-11-21",
+            "name": "older ride",
+            "intervals_id": "older ride",
+            "normalized_watts": 201.6,
+            "intervals_normalized_watts": 200,
+            "normalized_watts_difference": pytest.approx(1.6),
+            "normalized_watts_agrees": False,
+            "load": 64.5,
+            "intervals_load": 62,
+            "load_difference": 2.5,
+            "load_agrees": False,
+        },
+    ]
+
+
+def test_the_data_check_counts_the_rides_and_asks_for_95_in_100_on_load(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        for number in range(19):
+            add_compared_ride(
+                session, athlete, f"ride {number}", number, ours=(200.0, 60.0), theirs=(200, 60)
+            )
+        # Load five points off; normalized power the same on both sides.
+        add_compared_ride(session, athlete, "the odd one", 30, ours=(200.0, 65.0), theirs=(200, 60))
+
+    rides = api.get(DATA_CHECK).json()["rides"]
+
+    assert rides["normalized_power"] == {"compared": 20, "agreeing": 20}
+    assert rides["load"] == {"compared": 20, "agreeing": 19, "met": True}
+
+    with Session(engine) as session, session.begin():
+        add_compared_ride(session, athlete, "another", 31, ours=(200.0, 70.0), theirs=(200, 60))
+
+    # 19 of 21 is under 95%.
+    assert api.get(DATA_CHECK).json()["rides"]["load"] == {
+        "compared": 21,
+        "agreeing": 19,
+        "met": False,
+    }

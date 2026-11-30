@@ -1,11 +1,22 @@
 {
   "model_version": 1,
-  "load_sources": { "ours": 12, "total": 30 },
+  "load_sources": {
+    "ours": 12,
+    "total": 30
+  },
   "daily": {
     "tolerance": 1.0,
     "warm_up_days": 90,
-    "fitness": { "compared": 3, "agreeing": 3, "met": true },
-    "fatigue": { "compared": 3, "agreeing": 2, "met": false },
+    "fitness": {
+      "compared": 3,
+      "agreeing": 3,
+      "met": true
+    },
+    "fatigue": {
+      "compared": 3,
+      "agreeing": 2,
+      "met": false
+    },
     "days": [
       {
         "day": "2026-11-27",
@@ -54,6 +65,62 @@
         "intervals_fatigue": 51.5,
         "fatigue_difference": -0.5,
         "fatigue_agrees": true
+      }
+    ]
+  },
+  "rides": {
+    "normalized_power_tolerance_watts": 1,
+    "load_tolerance_share": 0.03,
+    "load_tolerance_points": 2.0,
+    "load_required_share": 0.95,
+    "normalized_power": {
+      "compared": 3,
+      "agreeing": 2
+    },
+    "load": {
+      "compared": 3,
+      "agreeing": 2,
+      "met": false
+    },
+    "rides": [
+      {
+        "day": "2026-11-29",
+        "name": "Sweet spot on the trainer",
+        "intervals_id": "i9000003",
+        "normalized_watts": 212.4,
+        "intervals_normalized_watts": 212,
+        "normalized_watts_difference": 0.4,
+        "normalized_watts_agrees": true,
+        "load": 71.3,
+        "intervals_load": 71,
+        "load_difference": 0.3,
+        "load_agrees": true
+      },
+      {
+        "day": "2026-11-26",
+        "name": "Easy spin",
+        "intervals_id": "i9000002",
+        "normalized_watts": 143.6,
+        "intervals_normalized_watts": 141,
+        "normalized_watts_difference": 2.6,
+        "normalized_watts_agrees": false,
+        "load": 38.9,
+        "intervals_load": 36,
+        "load_difference": 2.9,
+        "load_agrees": false
+      },
+      {
+        "day": "2026-11-23",
+        "name": null,
+        "intervals_id": "i9000001",
+        "normalized_watts": 198.0,
+        "intervals_normalized_watts": 198,
+        "normalized_watts_difference": 0.0,
+        "normalized_watts_agrees": true,
+        "load": 62.0,
+        "intervals_load": 62,
+        "load_difference": 0.0,
+        "load_agrees": true
       }
     ]
   }

@@ -13,10 +13,13 @@ import type { DataCheck, LoadSeries, SeriesName } from './types'
 
 export type {
   Agreement,
+  Count,
   DataCheck,
   DayCheck,
   LoadDay,
   LoadSeries,
+  RideCheck,
+  RidesCheck,
   SeriesName,
 } from './types'
 
