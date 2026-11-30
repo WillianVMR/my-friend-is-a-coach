@@ -493,7 +493,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
@@ -635,17 +635,49 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
 ### 7.3 Deduplication
 
 The same workout can arrive twice, typically a Zwift ride that also reaches
-Intervals.icu through Garmin Connect.
+Intervals.icu through Garmin Connect, or one that the watch recorded as well.
 
-1. **Candidates:** two activities of the same athlete and sport family whose time
-   ranges overlap by at least 80%, or whose start times are within 5 minutes with
-   durations within 5% of each other.
-2. **Canonical choice:** prefer, in order, the file with trainer power, the file with
-   heart rate, the longer recording, the earlier arrival.
-3. **Storage:** both rows are kept and share a `dedup_group_id`; only the canonical one
-   has `is_canonical = true`. Load, curves and compliance use canonical rows only.
-4. **Override:** the athlete can mark two activities as "not duplicates" or pick a
-   different canonical one. Manual choices survive later syncs.
+1. **Candidates:** two activities of the same athlete and sport family that share
+   some time, and either share at least 80% of the longer one, or start within
+   5 minutes of each other with durations within 5%.
+   - A recording runs from its start for its elapsed time, pauses included, because
+     devices pause differently.
+   - The 80% is measured against the longer recording. Against the shorter, a
+     warm-up file inside a long ride would be taken for a copy and dropped.
+   - Recordings that share no time are never copies. Otherwise two short recordings
+     made one after the other would pass the second rule.
+   - Road and virtual rides are one family, and so are the kinds of run and of swim.
+     Among all other activities, only two of the same Intervals.icu type are.
+   - Copies of copies are one workout: everything that is linked forms one group.
+2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
+   indoors with measured power), the file with heart rate, the longer recording, the
+   earlier arrival at Intervals.icu. With nothing left to tell two copies apart, the
+   one stored first.
+3. **Storage:** both rows are kept and share a `dedup_group_id`, which is the id of
+   the copy stored first; among them only the canonical one has `is_canonical = true`.
+   An activity with no copy is canonical and in no group. Load, curves and compliance
+   use canonical rows only, through one shared definition of what counts: canonical
+   and not deleted.
+4. **When:** at the end of every reconciliation, sync or backfill, in the same
+   transaction, so there is never a moment in which both copies count.
+   - The rules are applied to the athlete's whole history each time, from a few
+     stored fields. A copy and its original can sit either side of any window, and a
+     group must never be left half updated.
+   - A row is written only when its group or its flag changes, so a second run
+     writes nothing.
+   - A deleted activity leaves its group, and is judged again if it comes back.
+   - Streams are fetched for every copy, because which one counts can change.
+5. **Override:** the athlete can mark two activities as "not duplicates" or pick a
+   different canonical one. Manual choices survive later syncs. **Not built yet:** it
+   arrives with the activity listing (`GET /activities`), since until then nobody can
+   name the two activities. Choices will be the athlete's own rows, which the pass
+   reads and never writes, so that no sync can undo one.
+
+**What Intervals.icu does itself.** When the same workout reaches it through two
+direct connections, it is reported to keep both and to count both; it only replaces a
+Strava copy with a direct one (**Verify**: forum reports, Appendix B; the account
+used so far holds no duplicate at all). Where that holds, our fitness differs from
+Intervals.icu's on those days by design, and the data check (8.8) has to allow for it.
 
 ### 7.4 Data quality
 
@@ -1526,6 +1558,8 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
+| R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
+| R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 
 ---
 
@@ -1568,6 +1602,8 @@ Checked on 2026-11-29.
 - Upload planned workouts to Garmin Connect: <https://forum.intervals.icu/t/upload-planned-workouts-to-garmin-connect/1521>
 - Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
+- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
+- FAQ, on duplicates from several sources (checked on 2026-11-30): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
 - API reference: <https://intervals.icu/api-docs.html>
 - OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
 

@@ -35,7 +35,34 @@ TRAINER_RIDE: dict[str, Any] = {
     "device_name": "Zwift",
     "external_id": "zwift-123456",
     "file_type": "fit",
+    # When the activity reached Intervals.icu.
+    "created": "2026-11-21T11:07:30.000+00:00",
     "a_field_added_by_the_api_later": {"anything": 1},
+}
+
+# The same trainer ride as the watch recorded it. It started half a minute
+# later and was stopped later, so it is the longer of the two. It has heart
+# rate but no power, and reached Intervals.icu after Zwift's.
+WATCH_COPY_OF_TRAINER_RIDE: dict[str, Any] = {
+    "id": "i100003",
+    "icu_athlete_id": "i0001",
+    "start_date_local": "2026-11-21T07:05:40",
+    "start_date": "2026-11-21T10:05:40Z",
+    "type": "Ride",
+    "name": "Indoor Cycling",
+    "moving_time": 3590,
+    "elapsed_time": 3790,
+    "distance": 0.0,
+    "icu_average_watts": None,
+    "icu_weighted_avg_watts": None,
+    "average_heartrate": 139,
+    "icu_training_load": 58,
+    "trainer": True,
+    "device_watts": False,
+    "source": "GARMIN_CONNECT",
+    "device_name": "Garmin fenix 6",
+    "file_type": "fit",
+    "created": "2026-11-21T11:20:00.000+00:00",
 }
 
 # An outdoor ride with heart rate only: no power fields at all.

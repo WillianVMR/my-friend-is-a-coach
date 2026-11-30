@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import DEFAULT_TIMEZONE, Activity, Athlete, SyncState, WellnessDay
 from app.ingestion import schemas
+from app.ingestion.dedup import mark_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.sport import clean_text, sport_of, without_nul
 
@@ -190,6 +191,10 @@ def _reconcile(
     counts: Counter[str] = Counter()
     _store_activities(session, athlete, activities, oldest, today, now, counts, guard_deletions)
     _store_wellness(session, athlete, days, counts)
+    # Last, in the same transaction: there is never a committed moment in which
+    # both copies of one workout count (spec 7.3).
+    session.flush()
+    mark_duplicates(session, athlete.id)
     return athlete, SyncResult(**counts), oldest
 
 

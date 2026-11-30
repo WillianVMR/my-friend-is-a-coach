@@ -148,6 +148,14 @@ nothing and answers 409 with the numbers. When the activities really were delete
 there, repeat it with `?confirm_deletions=true` (`--confirm-deletions` for the
 command).
 
+### Duplicates
+
+The same workout can arrive twice: a trainer ride recorded by Zwift and by the watch,
+for one. Both are stored, and one is set aside so that it is not counted twice. This
+happens at the end of every sync and every backfill. `duplicates` in the replies and in
+`GET /api/v1/sync/status` says how many activities are set aside. Choosing by hand
+which copy counts is not built yet.
+
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
 connection string belongs only in the host's settings. As a safeguard, the

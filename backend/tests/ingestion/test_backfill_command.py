@@ -55,6 +55,7 @@ def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
         "Last 24 months: 2 activities new, 0 changed, 0 unchanged, 0 marked deleted; "
         "1 without data (Strava import)",
         "Wellness: 2 days new, 0 changed, 0 unchanged",
+        "Copies of another activity, set aside: 0",
         "Streams: 1 activities read, 0 refused, 1 waiting",
         "Streams: 1 activities read, 0 refused, 0 waiting",
     ]
@@ -79,9 +80,25 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
         "Last 24 months: 0 activities new, 0 changed, 2 unchanged, 0 marked deleted; "
         "1 without data (Strava import)",
         "Wellness: 0 days new, 0 changed, 2 unchanged",
+        "Copies of another activity, set aside: 0",
         "Streams: 0 activities read, 0 refused, 0 waiting",
     ]
     assert len(server.requests) == 3  # the profile and the two lists
+
+
+def test_the_command_says_how_many_copies_are_set_aside(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.TRAINER_RIDE, payloads.WATCH_COPY_OF_TRAINER_RIDE])
+    server.reply([])
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    lines = run(engine, client)
+
+    assert lines[2] == "Copies of another activity, set aside: 1"
+    assert lines[-1] == "Streams: 2 activities read, 0 refused, 0 waiting"
 
 
 def test_the_command_takes_the_number_of_months(

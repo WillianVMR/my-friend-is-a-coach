@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.auth.session import require_session
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
+from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import (
     IntervalsAuthError,
     IntervalsClient,
@@ -76,10 +77,14 @@ class SyncRun(SyncCounts):
     # Null when the streams could not be fetched this time. The sync itself
     # went through, and the streams stay pending for the next run.
     streams: StreamCounts | None
+    # Activities set aside because another copy of the same workout counts
+    # (spec 7.3). The number there is now, not what this run changed.
+    duplicates: int
 
 
 class Backfill(SyncCounts):
     streams_pending: int
+    duplicates: int
 
 
 class LastBackfill(SyncCounts):
@@ -106,6 +111,8 @@ class SyncStatus(BaseModel):
     streams_pending: int
     # Activities whose streams Intervals.icu refused.
     streams_failed: int
+    # Activities set aside because another copy of the same workout counts.
+    duplicates: int
     # Null unless the last sync or the last backfill saw such activities.
     strava_stubs: StravaStubs | None
 
@@ -122,9 +129,12 @@ def run(request: Request) -> SyncRun:
             # The sync is done and recorded. Streams are fetched one activity at
             # a time, so whatever is missing is simply still pending.
             streams = None
-    return SyncRun(
-        **asdict(result), streams=StreamCounts(**asdict(streams)) if streams is not None else None
-    )
+    with Session(engine) as session:
+        return SyncRun(
+            **asdict(result),
+            streams=StreamCounts(**asdict(streams)) if streams is not None else None,
+            duplicates=count_duplicates(session),
+        )
 
 
 @router.post("/backfill", responses=_CANNOT_RUN)
@@ -150,7 +160,11 @@ def backfill(
             confirm_deletions=confirm_deletions,
         )
     with Session(engine) as session:
-        return Backfill(**asdict(result), streams_pending=count_pending(session))
+        return Backfill(
+            **asdict(result),
+            streams_pending=count_pending(session),
+            duplicates=count_duplicates(session),
+        )
 
 
 @router.post("/streams", responses=_CANNOT_RUN)
@@ -189,6 +203,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
         streams_pending=count_pending(session),
         streams_failed=count_refused(session),
+        duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
     )
 
