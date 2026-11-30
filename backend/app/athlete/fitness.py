@@ -11,7 +11,7 @@ it was made by measuring which variant gives Intervals.icu's daily values
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -27,6 +27,9 @@ FATIGUE_DAYS = 7
 # fitness left theirs by more than 1.0 around each such session; without it,
 # it stayed within 0.11 on every day of a year. A default (spec 8).
 FITNESS_SHARE = {"WeightTraining": 0.0}
+
+# Ramp is how far fitness moved over this many days.
+RAMP_DAYS = 7
 
 # The series that sums every sport.
 ALL_SPORTS = "all"
@@ -105,3 +108,16 @@ def daily_series(activities: Iterable[ActivityLoad], *, last_day: date) -> list[
                 )
             )
     return series
+
+
+def ramp(fitness: Mapping[date, float]) -> dict[date, float]:
+    """How far fitness moved in the seven days up to each day of one series (spec 8.6).
+
+    Not stored: it follows from the fitness of two days, so it is worked out
+    when a series is read. A series starts from zero on its first day, so a
+    day with no day a week before it is measured against zero.
+    """
+    return {
+        day: value - fitness.get(day - timedelta(days=RAMP_DAYS), 0.0)
+        for day, value in fitness.items()
+    }

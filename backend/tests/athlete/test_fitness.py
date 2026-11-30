@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series
+from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series, ramp
 
 MONDAY = date(2026, 11, 2)
 # What one day adds: 1 - e^(-1/42) of the gap to fitness, 1 - e^(-1/7) to fatigue.
@@ -183,3 +183,27 @@ def test_a_day_with_a_ride_and_weights_counts_the_ride_alone_toward_fitness() ->
     assert combined.fitness == pytest.approx(80 * FITNESS_STEP)
     assert combined.fatigue == pytest.approx(110 * FATIGUE_STEP)
     assert (other.load, other.fitness_load, other.fitness) == (30, 0, 0)
+
+
+# --- ramp ---------------------------------------------------------------------------------
+
+
+def test_ramp_is_the_change_in_fitness_over_seven_days() -> None:
+    values = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 15.0]
+    fitness = {MONDAY + timedelta(days=number): value for number, value in enumerate(values)}
+
+    ramps = ramp(fitness)
+
+    assert ramps[MONDAY + timedelta(days=7)] == 18.0 - 10.0
+    assert ramps[MONDAY + timedelta(days=8)] == 15.0 - 11.0
+
+
+def test_ramp_in_the_first_week_is_measured_against_zero() -> None:
+    # Every series starts from zero on its first day, so before that day it stood at zero.
+    fitness = {MONDAY: 2.0, MONDAY + timedelta(days=6): 9.5}
+
+    assert ramp(fitness) == {MONDAY: 2.0, MONDAY + timedelta(days=6): 9.5}
+
+
+def test_ramp_of_no_days_is_empty() -> None:
+    assert ramp({}) == {}
