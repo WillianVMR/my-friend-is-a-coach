@@ -1,0 +1,495 @@
+import base64
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+
+import httpx2
+import pytest
+
+from app.ingestion.intervals import (
+    IntervalsAuthError,
+    IntervalsClient,
+    IntervalsError,
+    IntervalsNotConfigured,
+    IntervalsRateLimited,
+    IntervalsRequestError,
+    IntervalsUnavailable,
+    IntervalsUnexpectedResponse,
+    RateLimitStatus,
+)
+from tests.conftest import make_settings
+from tests.ingestion import payloads
+from tests.ingestion.conftest import API_KEY, FakeIntervals
+
+NOV_1 = date(2026, 11, 1)
+NOV_21 = date(2026, 11, 21)
+
+
+# --- what is sent ---------------------------------------------------------------------
+
+
+def test_requests_use_basic_auth_with_the_literal_user_api_key(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+
+    client.get_athlete()
+
+    expected = base64.b64encode(f"API_KEY:{API_KEY}".encode()).decode()
+    assert server.last_request.headers["authorization"] == f"Basic {expected}"
+
+
+def test_requests_name_a_neutral_client(client: IntervalsClient, server: FakeIntervals) -> None:
+    # Intervals.icu sits behind Cloudflare, which may challenge default library
+    # user agents. The name says nothing about the athlete or the project.
+    server.reply(payloads.ATHLETE)
+
+    client.get_athlete()
+
+    assert server.last_request.headers["user-agent"] == "training-engine/0.1"
+    assert server.last_request.headers["accept"] == "application/json"
+
+
+def test_athlete_0_means_the_owner_of_the_key(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+
+    client.get_athlete()
+
+    assert str(server.last_request.url) == "https://intervals.icu/api/v1/athlete/0"
+
+
+def test_list_activities_asks_for_the_local_date_range(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([])
+
+    client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    request = server.last_request
+    assert request.method == "GET"
+    assert request.url.path == "/api/v1/athlete/0/activities"
+    assert dict(request.url.params) == {"oldest": "2026-11-01", "newest": "2026-11-21"}
+
+
+def test_list_wellness_asks_for_the_local_date_range(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([])
+
+    client.list_wellness(oldest=NOV_1, newest=NOV_21)
+
+    request = server.last_request
+    assert request.url.path == "/api/v1/athlete/0/wellness"
+    assert dict(request.url.params) == {"oldest": "2026-11-01", "newest": "2026-11-21"}
+
+
+def test_get_activity_streams_names_the_streams_it_wants(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.STREAMS)
+
+    client.get_activity_streams("i100001", types=["watts", "heartrate"])
+
+    request = server.last_request
+    assert request.url.path == "/api/v1/activity/i100001/streams"
+    assert dict(request.url.params) == {"types": "watts,heartrate"}
+
+
+def test_get_activity_streams_without_types_asks_for_whatever_exists(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.STREAMS)
+
+    client.get_activity_streams("i100001")
+
+    assert dict(server.last_request.url.params) == {}
+
+
+def test_list_sport_settings_path(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.SPORT_SETTINGS)
+
+    client.list_sport_settings()
+
+    assert server.last_request.url.path == "/api/v1/athlete/0/sport-settings"
+
+
+# --- what comes back ------------------------------------------------------------------
+
+
+def test_athlete(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.ATHLETE)
+
+    athlete = client.get_athlete()
+
+    assert (athlete.id, athlete.name, athlete.timezone) == (
+        "i0001",
+        "Test Athlete",
+        "America/Sao_Paulo",
+    )
+
+
+def test_trainer_ride(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply([payloads.TRAINER_RIDE])
+
+    (ride,) = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert ride.id == "i100001"
+    assert ride.type == "VirtualRide"
+    assert ride.name == "Morning trainer ride"
+    assert ride.start_date_local == datetime(2026, 11, 21, 7, 5, 12)
+    assert ride.start_date == datetime(2026, 11, 21, 10, 5, 12, tzinfo=UTC)
+    assert ride.moving_time == 3600
+    assert ride.elapsed_time == 3725
+    assert ride.distance == 31250.5
+    assert ride.average_watts == 182
+    assert ride.weighted_average_watts == 195
+    assert ride.average_heartrate == 141
+    assert ride.training_load == 62
+    assert ride.trainer is True
+    assert ride.device_watts is True
+    assert ride.source == "ZWIFT"
+    assert ride.device_name == "Zwift"
+    assert ride.external_id == "zwift-123456"
+    assert ride.is_stub is False
+
+
+def test_ride_without_power_has_no_watts(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply([payloads.OUTDOOR_RIDE])
+
+    (ride,) = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert ride.average_watts is None
+    assert ride.weighted_average_watts is None
+    assert ride.average_heartrate == 133
+    assert ride.trainer is False
+
+
+def test_strava_import_comes_back_as_a_stub(client: IntervalsClient, server: FakeIntervals) -> None:
+    # Spec 7.4: activities that reached Intervals.icu through Strava carry no data.
+    server.reply([payloads.STRAVA_STUB, payloads.TRAINER_RIDE])
+
+    stub, ride = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert stub.is_stub is True
+    assert stub.id == "9000000001"
+    assert stub.source == "STRAVA"
+    assert stub.type is None
+    assert stub.moving_time is None
+    assert ride.is_stub is False
+
+
+def test_wellness_day(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply([payloads.WELLNESS_DAY, payloads.WELLNESS_EMPTY_DAY])
+
+    full, empty = client.list_wellness(oldest=NOV_1, newest=NOV_21)
+
+    assert full.day == date(2026, 11, 21)
+    assert full.resting_hr == 47
+    assert full.hrv == 68.5
+    assert full.sleep_seconds == 27000
+    assert full.sleep_score == 81.0
+    # Intervals.icu's own fitness and fatigue, for the stage 1 data check (spec 8.8).
+    assert (full.fitness, full.fatigue, full.ramp_rate) == (55.2, 61.7, 1.4)
+
+    assert empty.day == date(2026, 11, 22)
+    assert empty.resting_hr is None
+    assert empty.hrv is None
+    assert empty.sleep_seconds is None
+
+
+def test_streams_keep_gaps_as_none(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.STREAMS)
+
+    watts, heartrate = client.get_activity_streams("i100001", types=["watts", "heartrate"])
+
+    assert watts.type == "watts"
+    assert watts.data == [0, 120, 180, None, 200]
+    assert heartrate.type == "heartrate"
+    assert heartrate.data == [100, 101, 103, 104, 106]
+
+
+def test_stream_that_is_not_a_plain_number_series_is_listed_without_data(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Asking for every stream also returns ones this application has no use for,
+    # such as positions. They must not make the whole reply unreadable.
+    server.reply(
+        [
+            {"type": "latlng", "data": [[-23.5, -46.6], [-23.5, -46.7]], "valueTypeIsArray": True},
+            {"type": "heartrate", "data": [100, 101]},
+        ]
+    )
+
+    position, heartrate = client.get_activity_streams("i100001")
+
+    assert (position.type, position.data) == ("latlng", None)
+    assert heartrate.data == [100, 101]
+
+
+def test_sport_settings(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.SPORT_SETTINGS)
+
+    ride, run = client.list_sport_settings()
+
+    assert ride.types == ["Ride", "VirtualRide"]
+    assert (ride.ftp, ride.indoor_ftp, ride.lthr, ride.max_hr) == (250, 245, 165, 188)
+    assert ride.threshold_pace is None
+    assert run.types == ["Run"]
+    assert run.ftp is None
+    assert (run.lthr, run.threshold_pace) == (172, 4.1)
+
+
+# --- rate limits (spec 7.1) -------------------------------------------------------------
+
+
+def test_rate_limit_is_read_from_the_headers(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    assert client.rate_limit is None
+    server.reply(
+        [],
+        headers={"X-RateLimit-Limit": "2500,5000", "X-RateLimit-Remaining": "2493,4871"},
+    )
+
+    client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert client.rate_limit == RateLimitStatus(
+        window_limit=2500, window_remaining=2493, daily_limit=5000, daily_remaining=4871
+    )
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"X-RateLimit-Limit": "2500,5000"},
+        {"X-RateLimit-Limit": "soon", "X-RateLimit-Remaining": "plenty"},
+        {"X-RateLimit-Limit": "2500", "X-RateLimit-Remaining": "2493"},
+    ],
+)
+def test_missing_or_odd_rate_limit_headers_are_not_an_error(
+    client: IntervalsClient, server: FakeIntervals, headers: dict[str, str]
+) -> None:
+    server.reply([], headers=headers)
+
+    assert client.list_activities(oldest=NOV_1, newest=NOV_21) == []
+    assert client.rate_limit is None
+
+
+def test_429_with_a_short_wait_is_retried_once_after_waiting(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(status=429, headers={"Retry-After": "7"})
+    server.reply([payloads.TRAINER_RIDE])
+
+    activities = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert [a.id for a in activities] == ["i100001"]
+    assert server.sleeps == [7]
+    assert len(server.requests) == 2
+
+
+def test_429_with_a_long_wait_is_handed_to_the_caller(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # A job should stop and come back later rather than sleep for minutes.
+    server.reply(status=429, headers={"Retry-After": "370"})
+
+    with pytest.raises(IntervalsRateLimited) as error:
+        client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert error.value.retry_after_seconds == 370
+    assert server.sleeps == []
+    assert len(server.requests) == 1
+
+
+def test_429_again_after_waiting_is_not_retried_a_second_time(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(status=429, headers={"Retry-After": "5"})
+    server.reply(status=429, headers={"Retry-After": "5"})
+
+    with pytest.raises(IntervalsRateLimited) as error:
+        client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert error.value.retry_after_seconds == 5
+    assert server.sleeps == [5]
+    assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize("retry_after", [None, "", "soon", "-3"])
+def test_429_without_a_usable_retry_after_is_never_retried_blindly(
+    client: IntervalsClient, server: FakeIntervals, retry_after: str | None
+) -> None:
+    server.reply(status=429, headers={} if retry_after is None else {"Retry-After": retry_after})
+
+    with pytest.raises(IntervalsRateLimited) as error:
+        client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert error.value.retry_after_seconds is None
+    assert server.sleeps == []
+    assert len(server.requests) == 1
+
+
+def test_the_longest_wait_worth_sleeping_through_is_configurable(
+    make_client: Callable[..., IntervalsClient], server: FakeIntervals
+) -> None:
+    client = make_client(max_wait_seconds=600)
+    server.reply(status=429, headers={"Retry-After": "370"})
+    server.reply([])
+
+    assert client.list_activities(oldest=NOV_1, newest=NOV_21) == []
+    assert server.sleeps == [370]
+
+
+# --- failures ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_rejected_key_is_an_auth_error(
+    client: IntervalsClient, server: FakeIntervals, status: int
+) -> None:
+    server.reply({"error": "nope"}, status=status)
+
+    with pytest.raises(IntervalsAuthError):
+        client.get_athlete()
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_server_error_is_unavailable_and_not_retried(
+    client: IntervalsClient, server: FakeIntervals, status: int
+) -> None:
+    server.reply(status=status, text="upstream trouble")
+
+    with pytest.raises(IntervalsUnavailable):
+        client.get_athlete()
+
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx2.ConnectError("no route"), httpx2.ReadTimeout("too slow"), httpx2.ConnectTimeout("x")],
+)
+def test_network_failure_is_unavailable(
+    client: IntervalsClient, server: FakeIntervals, failure: Exception
+) -> None:
+    server.fail_with(failure)
+
+    with pytest.raises(IntervalsUnavailable):
+        client.get_athlete()
+
+
+def test_other_client_errors_carry_their_status(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply({"error": "no such activity"}, status=404)
+
+    with pytest.raises(IntervalsRequestError) as error:
+        client.get_activity_streams("i404")
+
+    assert error.value.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"not": "a list"},
+        [{"name": "an activity without an id"}],
+        [{"id": "i1", "moving_time": "an hour or so"}],
+        ["not an object"],
+    ],
+)
+def test_reply_of_the_wrong_shape_is_reported_as_such(
+    client: IntervalsClient, server: FakeIntervals, payload: object
+) -> None:
+    server.reply(payload)
+
+    with pytest.raises(IntervalsUnexpectedResponse):
+        client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+
+def test_reply_that_is_not_json_is_reported_as_such(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(text="<html>Just a moment...</html>")
+
+    with pytest.raises(IntervalsUnexpectedResponse):
+        client.get_athlete()
+
+
+def test_every_failure_is_an_intervals_error() -> None:
+    for error in (
+        IntervalsAuthError,
+        IntervalsRateLimited,
+        IntervalsRequestError,
+        IntervalsUnavailable,
+        IntervalsUnexpectedResponse,
+        IntervalsNotConfigured,
+    ):
+        assert issubclass(error, IntervalsError)
+
+
+# --- nothing private leaks into errors or logs (spec 5.6) -----------------------------------
+
+
+def describe(error: BaseException) -> str:
+    """Everything a log line or traceback would show for this error."""
+    chain = [error]
+    while (cause := chain[-1].__cause__ or chain[-1].__context__) is not None:
+        chain.append(cause)
+    return " | ".join(f"{e!r} {e}" for e in chain)
+
+
+def test_server_error_does_not_carry_the_response_body(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(status=500, text="resting HR 47 for Test Athlete")
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        client.list_wellness(oldest=NOV_1, newest=NOV_21)
+
+    assert "47" not in describe(error.value)
+    assert "Test Athlete" not in describe(error.value)
+
+
+def test_wrong_shape_error_names_the_field_but_not_the_values(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([{**payloads.TRAINER_RIDE, "moving_time": "an hour or so"}])
+
+    with pytest.raises(IntervalsUnexpectedResponse) as error:
+        client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    text = describe(error.value)
+    assert "moving_time" in text
+    assert "an hour or so" not in text
+    assert "Morning trainer ride" not in text
+
+
+def test_api_key_is_never_in_an_error_or_the_client_repr(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply({"error": "nope"}, status=401)
+
+    with pytest.raises(IntervalsAuthError) as error:
+        client.get_athlete()
+
+    assert API_KEY not in describe(error.value)
+    assert API_KEY not in repr(client)
+
+
+# --- construction ---------------------------------------------------------------------------
+
+
+def test_client_is_built_from_settings() -> None:
+    settings = make_settings(intervals_api_key="key-from-settings")
+
+    with IntervalsClient.from_settings(settings) as client:
+        assert isinstance(client, IntervalsClient)
+
+
+def test_without_a_key_in_settings_the_client_says_what_is_missing() -> None:
+    with pytest.raises(IntervalsNotConfigured, match="INTERVALS_API_KEY"):
+        IntervalsClient.from_settings(make_settings())

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Reverse proxies in front of the application that append the caller to
     # X-Forwarded-For. 0 means the header is never trusted. See app/auth/client.py.
     trusted_proxy_hops: int = Field(default=0, ge=0)
+    # Personal API key for Intervals.icu (spec 7.1). Optional: the application
+    # starts without it, and what needs it says that it is missing.
+    intervals_api_key: SecretStr | None = None
     # Directory with the built frontend. Set in the production image, where the
     # API also serves the frontend (decision D21); unset in development.
     frontend_dist_dir: Path | None = None
@@ -55,6 +58,11 @@ class Settings(BaseSettings):
         if scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
             raise ValueError("must be a PostgreSQL URL (postgresql://...)")
         return f"postgresql+psycopg://{rest}"
+
+    @field_validator("intervals_api_key", mode="before")
+    @classmethod
+    def _empty_key_means_not_set(cls, value: object) -> object:
+        return None if value == "" else value
 
     @field_validator("password_hash")
     @classmethod

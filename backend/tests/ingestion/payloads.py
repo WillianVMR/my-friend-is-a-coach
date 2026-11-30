@@ -1,0 +1,122 @@
+"""Made-up Intervals.icu responses.
+
+Shaped after the API's OpenAPI document (https://intervals.icu/api/v1/docs), with
+invented values. Real responses hold personal and health data and never go into
+the repository (spec 1.4).
+"""
+
+from typing import Any
+
+ATHLETE: dict[str, Any] = {
+    "id": "i0001",
+    "name": "Test Athlete",
+    "timezone": "America/Sao_Paulo",
+    "sex": "M",
+    "sportSettings": [],
+}
+
+TRAINER_RIDE: dict[str, Any] = {
+    "id": "i100001",
+    "icu_athlete_id": "i0001",
+    "start_date_local": "2026-11-21T07:05:12",
+    "start_date": "2026-11-21T10:05:12Z",
+    "type": "VirtualRide",
+    "name": "Morning trainer ride",
+    "moving_time": 3600,
+    "elapsed_time": 3725,
+    "distance": 31250.5,
+    "icu_average_watts": 182,
+    "icu_weighted_avg_watts": 195,
+    "average_heartrate": 141,
+    "icu_training_load": 62,
+    "trainer": True,
+    "device_watts": True,
+    "source": "ZWIFT",
+    "device_name": "Zwift",
+    "external_id": "zwift-123456",
+    "file_type": "fit",
+    "a_field_added_by_the_api_later": {"anything": 1},
+}
+
+# An outdoor ride with heart rate only: no power fields at all.
+OUTDOOR_RIDE: dict[str, Any] = {
+    "id": "i100002",
+    "start_date_local": "2026-11-22T08:30:00",
+    "start_date": "2026-11-22T11:30:00Z",
+    "type": "Ride",
+    "name": "Long ride",
+    "moving_time": 9000,
+    "elapsed_time": 9900,
+    "distance": 71000.0,
+    "icu_average_watts": None,
+    "icu_weighted_avg_watts": None,
+    "average_heartrate": 133,
+    "icu_training_load": 118,
+    "trainer": False,
+    "device_watts": False,
+    "source": "GARMIN_CONNECT",
+    "device_name": "Garmin fenix 6",
+}
+
+# What the API returns for an activity that reached Intervals.icu through Strava.
+STRAVA_STUB: dict[str, Any] = {
+    "id": "9000000001",
+    "icu_athlete_id": "i0001",
+    "start_date_local": "2026-11-20T18:00:00",
+    "source": "STRAVA",
+    "_note": "STRAVA activities are not available via the API",
+}
+
+WELLNESS_DAY: dict[str, Any] = {
+    "id": "2026-11-21",
+    "restingHR": 47,
+    "hrv": 68.5,
+    "hrvSDNN": None,
+    "sleepSecs": 27000,
+    "sleepScore": 81.0,
+    "ctl": 55.2,
+    "atl": 61.7,
+    "rampRate": 1.4,
+    "ctlLoad": 62.0,
+    "atlLoad": 62.0,
+    "weight": 72.4,
+    "updated": "2026-11-21T08:00:00.000+00:00",
+}
+
+# A day on which the watch recorded nothing.
+WELLNESS_EMPTY_DAY: dict[str, Any] = {"id": "2026-11-22", "ctl": 56.0, "atl": 65.1}
+
+STREAMS: list[dict[str, Any]] = [
+    {
+        "type": "watts",
+        "name": None,
+        "data": [0, 120, 180, None, 200],
+        "valueTypeIsArray": False,
+        "allNull": False,
+        "custom": False,
+    },
+    {"type": "heartrate", "data": [100, 101, 103, 104, 106]},
+]
+
+SPORT_SETTINGS: list[dict[str, Any]] = [
+    {
+        "id": 11,
+        "types": ["Ride", "VirtualRide"],
+        "ftp": 250,
+        "indoor_ftp": 245,
+        "lthr": 165,
+        "max_hr": 188,
+        "threshold_pace": None,
+        "power_zones": [55, 75, 90, 105, 120, 150, 999],
+        "hr_zones": [135, 150, 157, 164, 169, 174, 188],
+    },
+    {
+        "id": 12,
+        "types": ["Run"],
+        "ftp": None,
+        "lthr": 172,
+        "max_hr": 192,
+        "threshold_pace": 4.1,
+        "pace_units": "MINS_KM",
+    },
+]

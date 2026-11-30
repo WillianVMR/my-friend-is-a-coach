@@ -45,6 +45,7 @@ uv run mypy                        # type check, strict
 uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
+uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 ```
 
 ### Frontend (run from `frontend/`)
@@ -77,6 +78,10 @@ both sides on every push.
 - The caller's address comes from `app.auth.client.client_address`, which trusts
   only `TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For`. Do not read that header or
   `request.client` directly.
+- Intervals.icu is reached only through `app.ingestion.intervals.IntervalsClient`.
+  Its errors never carry response bodies, and test payloads are made up
+  (`tests/ingestion/payloads.py`): real responses are health data and are never
+  committed or logged.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts.
 - The frontend calls the API on its own origin. In development Vite proxies `/api`

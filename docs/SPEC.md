@@ -327,7 +327,7 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx, NumPy |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, NumPy |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
@@ -335,6 +335,12 @@ flowchart LR
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
 | CI | GitHub Actions: lint, type check, tests on every push |
+
+httpx2 is the continuation of httpx maintained by Pydantic; the only difference in use
+is the import name. It replaced httpx on 2026-11-30 because Starlette's test client,
+which every backend test goes through, now expects it and deprecates httpx. It checks
+TLS certificates against the operating system's store, so the production image must
+carry CA certificates.
 
 ### 5.3 Repository layout
 
@@ -510,23 +516,47 @@ for many years. Raw streams can always be fetched again from Intervals.icu.
 
 ### 7.1 Intervals.icu API basics
 
+Paths, parameters and field names below come from the API's OpenAPI document, read on
+2026-11-30 (Appendix B). The athlete, activity list, wellness and sport-settings calls
+were then made with a real key on the same day and answered as described. The account
+had no activities yet, so the activity and wellness lists came back empty: their
+fields, and everything about streams, are still to be seen on real data and stay
+marked **Verify**.
+
 - Base URL `https://intervals.icu/api/v1`.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
   personal API key as the password. The key is generated under Settings → Developer
   Settings.
 - Athlete id `0` in a path means "the athlete this key belongs to".
-- **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC).
-  Each response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the limit
-  the API answers `429` with `Retry-After`. The client reads these headers, backs off,
-  and never retries blindly.
+- **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC),
+  and a separate limit of 10 calls per second per address. Over a limit the API answers
+  `429` with `Retry-After` in seconds.
+- **Rate-limit headers:** the forum post on API access describes a pair on every
+  response, `X-RateLimit-Limit: <15 min>,<day>` and `X-RateLimit-Remaining:
+  <15 min>,<day>`. The replies to a personal key on 2026-11-30 carried neither header.
+  The client reads them when they are there and does not depend on them.
+- **How the client behaves:** it records what the headers report, if anything. On a
+  `429` it waits and retries once, and only when `Retry-After` is given and is at most
+  a minute; otherwise it hands the wait to its caller. It retries nothing else, because
+  the sync that uses it is idempotent and runs again on its own schedule.
+- **User agent:** Cloudflare sits in front of the API and may challenge a library's
+  default user agent. The client sends a neutral one that names neither the athlete
+  nor the project.
+- **Errors** carry a path and a status, never a response body, since bodies are
+  health data and errors end up in logs.
 
 | Data | Call | Notes |
 |---|---|---|
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | |
-| Activity streams | `GET /activity/{id}/streams` | **Verify** path and channel names in the API docs |
-| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing |
-| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | Resting HR, HRV, sleep |
-| Sport settings | See API docs | FTP, LTHR, threshold pace, zones. **Verify** path |
+| Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. **Verify** the fields on real activities |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`, one sample per second. **Verify** on the first real activity: the stream names (the API document does not list them) and that `types` takes a comma-separated list |
+| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
+| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`. **Verify** the fields on real days |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
+| Power curve | `GET /athlete/0/power-curves?type=&curves=` | For the stage 1 data check (section 8.8) |
+
+`uv run python -m app.ingestion.check` makes these calls with the configured key and
+reports what came back as counts and names of things, with no personal values.
 
 ### 7.2 Triggers
 
@@ -1479,6 +1509,7 @@ Checked on 2026-11-29.
 - Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
 - API reference: <https://intervals.icu/api-docs.html>
+- OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
 
 **Hosting, provider pages** (checked on 2026-11-30)
 

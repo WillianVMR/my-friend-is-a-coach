@@ -1,0 +1,105 @@
+"""What the Intervals.icu API returns, reduced to the fields this application uses.
+
+Field names follow the API's OpenAPI document (https://intervals.icu/api/v1/docs).
+Unknown fields are ignored, so additions on their side do not break us. Almost
+everything is optional: activities imported through Strava come back as stubs
+with no data (spec 7.4), and wellness days are often partly empty.
+"""
+
+from datetime import date, datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _ApiModel(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",
+        frozen=True,
+        populate_by_name=True,
+        coerce_numbers_to_str=True,
+        # Validation errors must not repeat what the API sent: it is health data.
+        hide_input_in_errors=True,
+    )
+
+
+class Athlete(_ApiModel):
+    id: str
+    name: str | None = None
+    timezone: str | None = None
+
+
+class Activity(_ApiModel):
+    id: str
+    # Local wall-clock time where the activity happened, and the same instant in UTC.
+    start_date_local: datetime | None = None
+    start_date: datetime | None = None
+    type: str | None = None
+    name: str | None = None
+    moving_time: int | None = None  # seconds
+    elapsed_time: int | None = None  # seconds
+    distance: float | None = None  # metres
+    average_watts: int | None = Field(default=None, alias="icu_average_watts")
+    # Intervals.icu's name for normalized power.
+    weighted_average_watts: int | None = Field(default=None, alias="icu_weighted_avg_watts")
+    average_heartrate: int | None = None
+    # Intervals.icu's own load for the activity, kept to compare ours against (spec 8.8).
+    training_load: int | None = Field(default=None, alias="icu_training_load")
+    trainer: bool | None = None
+    device_watts: bool | None = None
+    source: str | None = None
+    device_name: str | None = None
+    external_id: str | None = None
+    file_type: str | None = None
+
+    @property
+    def is_stub(self) -> bool:
+        """True for the empty record the API returns for a Strava import."""
+        return self.type is None
+
+
+class WellnessDay(_ApiModel):
+    # The API uses the local day as the record's id.
+    day: date = Field(alias="id")
+    resting_hr: int | None = Field(default=None, alias="restingHR")
+    hrv: float | None = None
+    hrv_sdnn: float | None = Field(default=None, alias="hrvSDNN")
+    sleep_seconds: int | None = Field(default=None, alias="sleepSecs")
+    sleep_score: float | None = Field(default=None, alias="sleepScore")
+    # Intervals.icu's own fitness, fatigue and ramp, kept for the data check (spec 8.8).
+    fitness: float | None = Field(default=None, alias="ctl")
+    fatigue: float | None = Field(default=None, alias="atl")
+    ramp_rate: float | None = Field(default=None, alias="rampRate")
+
+
+class ActivityStream(_ApiModel):
+    """One channel of an activity, one sample per second. Gaps are None."""
+
+    type: str
+    data: list[float | None] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_only_plain_number_series(cls, value: Any) -> Any:
+        # Some streams (positions, for one) hold a pair per sample. Nothing here
+        # uses them, and they must not make the whole reply unreadable.
+        if isinstance(value, dict):
+            data = value.get("data")
+            plain = isinstance(data, list) and all(
+                sample is None or (isinstance(sample, int | float) and not isinstance(sample, bool))
+                for sample in data
+            )
+            if not plain:
+                return {**value, "data": None}
+        return value
+
+
+class SportSettings(_ApiModel):
+    id: int | None = None
+    types: list[str] = Field(default_factory=list)
+    ftp: int | None = None
+    indoor_ftp: int | None = None
+    lthr: int | None = None
+    max_hr: int | None = None
+    threshold_pace: float | None = None
+    pace_units: str | None = None

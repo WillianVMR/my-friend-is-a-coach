@@ -6,6 +6,7 @@ dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
     "fastapi>=0.165.0",
+    "httpx2>=2.16.2",
     "itsdangerous>=2.2.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
@@ -15,7 +16,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
@@ -45,10 +45,5 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
-filterwarnings = [
-    "error",
-    # Starlette's test client now prefers httpx2 over httpx. Spec 5.2 lists
-    # httpx; whether to move is an open decision for the Intervals.icu client.
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
-]
+filterwarnings = ["error"]
 markers = ["db: needs a running PostgreSQL (docker compose up -d db)"]
