@@ -7,14 +7,21 @@ win over it.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
+from urllib.parse import parse_qs, urlsplit
 
 from argon2 import extract_parameters
 from argon2.exceptions import InvalidHashError
 from argon2.low_level import Type
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+# Database hosts that are this machine: plain local addresses and `db`, the name
+# of the PostgreSQL service in docker-compose.yml.
+_LOCAL_DATABASE_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "db", "host.docker.internal"})
 
 
 class Settings(BaseSettings):
@@ -27,6 +34,10 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
+    # A database on another machine is refused unless this is true. It is off
+    # by default so that a working tree cannot migrate or write to production
+    # because its .env names the wrong database; the production image turns it on.
+    allow_remote_database: bool = False
     # How long to wait for the database to accept a connection. A stalled
     # database then fails requests instead of hanging them. libpq's floor is 2.
     database_connect_timeout_seconds: int = Field(default=10, ge=2)
@@ -78,6 +89,26 @@ class Settings(BaseSettings):
                 "and keep it in single quotes in .env files"
             )
         return value
+
+    @model_validator(mode="after")
+    def _keep_to_a_local_database_unless_allowed(self) -> Self:
+        host = _database_host(self.database_url.get_secret_value())
+        if host is None or host in _LOCAL_DATABASE_HOSTS or self.allow_remote_database:
+            return self
+        raise ValueError(
+            f"DATABASE_URL names a database on {host!r}, not on this machine. "
+            "For local development point it at the local database (see .env.example). "
+            "Where a remote database is intended, set ALLOW_REMOTE_DATABASE=true."
+        )
+
+
+def _database_host(url: str) -> str | None:
+    """The machine a database URL points at, or None for a local socket."""
+    parts = urlsplit(url)
+    # libpq also accepts the host in the query string; a path there is a socket.
+    in_query = parse_qs(parts.query).get("host", [None])[-1]
+    host = parts.hostname or in_query
+    return None if host is None or host.startswith("/") else host
 
 
 @lru_cache

@@ -77,6 +77,8 @@ both sides on every push.
   `DATABASE_URL` from `.env`. Check which host it names before running one, or run
   it through Compose, which pins the local database. Production changes only by a
   merge to `main`; never run a migration or a write against it from a working tree.
+  The settings refuse a remote database unless `ALLOW_REMOTE_DATABASE=true`, which
+  only the production image sets. Do not set it in a working tree to get past that.
 - The sync (`app/ingestion/sync.py`) must stay idempotent: the same data twice writes
   nothing. "Changed" means a stored field differs, not the raw record.
 - `GET /health` must never touch the database (spec 16).

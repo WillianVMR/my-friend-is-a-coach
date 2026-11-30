@@ -472,6 +472,11 @@ queuing the work in a background task.
 - **Multi-user later:** per-user credentials move into an encrypted database column
   and Intervals.icu access switches from a personal API key to OAuth.
 - **Health data** stays in the database. It is never logged and never committed.
+- **Local and production databases are kept apart.** The application refuses a
+  database on another machine unless `ALLOW_REMOTE_DATABASE` is set, and only the
+  production image sets it. A working tree whose `.env` names the production database
+  therefore cannot migrate or write to it. Production changes only through a merge to
+  `main`.
 
 ---
 
