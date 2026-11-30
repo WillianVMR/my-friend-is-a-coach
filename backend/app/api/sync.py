@@ -20,19 +20,14 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.api.intervals import intervals_client
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
 from app.auth.session import require_session
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion.dedup import count_duplicates
-from app.ingestion.intervals import (
-    IntervalsAuthError,
-    IntervalsClient,
-    IntervalsError,
-    IntervalsNotConfigured,
-    IntervalsRateLimited,
-)
+from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.streams import (
     StreamsAlreadyRunning,
     count_pending,
@@ -251,21 +246,9 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
 
 @contextmanager
 def _intervals(request: Request) -> Iterator[IntervalsClient]:
-    """The Intervals.icu client, with every way the work can fail as an HTTP error.
-
-    The details are fixed sentences. Intervals errors hold no response data
-    either, but nothing from the far side should reach a browser unasked.
-    """
+    """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
     try:
-        client = request.app.state.intervals_client_factory()
-    except IntervalsNotConfigured:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Intervals.icu is not connected: INTERVALS_API_KEY is not set",
-        ) from None
-
-    try:
-        with client:
+        with intervals_client(request) as client:
             yield client
     except SyncAlreadyRunning:
         raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running") from None
@@ -277,19 +260,4 @@ def _intervals(request: Request) -> Iterator[IntervalsClient]:
             f"{refusal.gone} of the {refusal.stored} activities stored for this period are "
             "missing from Intervals.icu. Nothing was changed. If they really are gone, "
             "repeat with confirm_deletions=true.",
-        ) from None
-    except IntervalsAuthError:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Intervals.icu did not accept the API key"
-        ) from None
-    except IntervalsRateLimited as error:
-        wait = error.retry_after_seconds
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Intervals.icu rate limit reached",
-            headers={"Retry-After": str(wait)} if wait is not None else None,
-        ) from None
-    except IntervalsError:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Intervals.icu could not be reached"
         ) from None

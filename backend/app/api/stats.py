@@ -18,23 +18,31 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.api.intervals import CANNOT_ASK, intervals_client
 from app.athlete.check import (
+    CHECK_DURATIONS,
+    CURVE_SHARE,
     DAILY_POINTS,
     LOAD_POINTS,
     LOAD_RIDES_REQUIRED,
     LOAD_SHARE,
     NORMALIZED_POWER_WATTS,
     WARM_UP_DAYS,
+    RideCurves,
+    best_of_each_side,
+    count_agreeing_curves,
     count_agreeing_days,
     count_agreeing_rides,
     count_load_sources,
+    curve_is_met,
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
     ride_comparisons,
+    ride_curves,
 )
 from app.athlete.check import Agreement as Counted
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
@@ -362,4 +370,117 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
 def _every_day(counted: Counted) -> Agreement:
     return Agreement(
         compared=counted.compared, agreeing=counted.agreeing, met=every_day_agrees(counted)
+    )
+
+
+class CurveDuration(BaseModel):
+    """One checked duration: each side's best over all the rides, and how the rides agree."""
+
+    seconds: int
+    # Null where no ride has a value on both sides.
+    ours: float | None
+    intervals: int | None
+    # Ours minus theirs.
+    difference: float | None
+    agrees: bool | None
+    # Rides with a value on both sides at this duration, and how many are within tolerance.
+    rides_compared: int
+    rides_agreeing: int
+
+
+class RideCurveValue(BaseModel):
+    seconds: int
+    ours: float
+    intervals: int
+    difference: float
+    agrees: bool
+
+
+class RideCurveCheck(BaseModel):
+    day: date
+    name: str | None
+    intervals_id: str
+    # The ride's value at every checked duration both sides have, not only those outside.
+    values: list[RideCurveValue]
+
+
+class PowerCurveCheck(BaseModel):
+    """Our power curve next to Intervals.icu's, at the durations spec 8.8 names."""
+
+    # A value agrees within this share of Intervals.icu's.
+    tolerance_share: float
+    # The row of spec 8.8: each side's best over all rides agrees at every duration.
+    met: bool
+    durations: list[CurveDuration]
+    # Rides with a value outside the tolerance at some duration, newest first.
+    rides_outside: list[RideCurveCheck]
+
+
+@router.get("/data-check/power-curve", responses=CANNOT_ASK)
+def get_power_curve_check(request: Request) -> PowerCurveCheck:
+    """Our power curve next to Intervals.icu's, which has to be asked for its own.
+
+    The one part of the data check that is not compared from stored data: what
+    Intervals.icu stores of a ride holds no curve. So this makes one read-only
+    call to it, and can fail where the rest of the check cannot. With no ride
+    to compare, Intervals.icu is not asked.
+    """
+    engine: Engine = request.app.state.engine
+    # No database connection is held while Intervals.icu is asked.
+    with Session(engine) as session:
+        athlete = session.scalars(select(Athlete)).first()
+        compared = ride_comparisons(session)
+    if athlete is None or not compared:
+        return _curve_check([])
+
+    today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
+    with intervals_client(request) as client:
+        theirs = client.list_activity_power_curves(
+            # Stored by the first sync; asked for only if it somehow is not there.
+            athlete.intervals_athlete_id or client.get_athlete().id,
+            oldest=min(ride.day for ride in compared),
+            newest=today,
+            secs=list(CHECK_DURATIONS),
+        )
+    with Session(engine) as session:
+        return _curve_check(ride_curves(session, theirs))
+
+
+def _curve_check(rides: list[RideCurves]) -> PowerCurveCheck:
+    by_ride = count_agreeing_curves(rides)
+    best = best_of_each_side(rides)
+    return PowerCurveCheck(
+        tolerance_share=CURVE_SHARE,
+        met=curve_is_met(best),
+        durations=[
+            CurveDuration(
+                seconds=seconds,
+                ours=value.ours if value else None,
+                intervals=value.theirs if value else None,
+                difference=value.difference if value else None,
+                agrees=value.agrees if value else None,
+                rides_compared=by_ride[seconds].compared,
+                rides_agreeing=by_ride[seconds].agreeing,
+            )
+            for seconds, value in best.items()
+        ],
+        rides_outside=[
+            RideCurveCheck(
+                day=ride.day,
+                name=ride.name,
+                intervals_id=ride.intervals_id,
+                values=[
+                    RideCurveValue(
+                        seconds=value.seconds,
+                        ours=value.ours,
+                        intervals=value.theirs,
+                        difference=value.difference,
+                        agrees=value.agrees,
+                    )
+                    for value in ride.values
+                ],
+            )
+            for ride in rides
+            if not all(value.agrees for value in ride.values)
+        ],
     )

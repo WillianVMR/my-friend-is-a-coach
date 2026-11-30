@@ -1,6 +1,13 @@
-import type { DataCheck, LoadSeries } from '../api/types'
+import type {
+  DataCheck,
+  LoadSeries,
+  PowerCurve,
+  PowerCurveCheck,
+} from '../api/types'
+import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
+import powerCurve from './examples/stats-power-curve.json'
 
 /**
  * Made-up answers of the API, one per route. Every value is invented.
@@ -21,7 +28,11 @@ type AsJson<T> = T extends string
       : T
 
 const checkedLoad: AsJson<LoadSeries> = load
+const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
+const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 
 export const loadExample = checkedLoad as LoadSeries
+export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
+export const curveCheckExample = checkedCurveCheck as PowerCurveCheck

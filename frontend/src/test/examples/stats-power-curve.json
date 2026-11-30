@@ -1,0 +1,104 @@
+{
+  "today": "2026-11-30",
+  "curves": [
+    {
+      "window": "last_90_days",
+      "first_day": "2026-09-02",
+      "last_day": "2026-11-30",
+      "rides": 12,
+      "points": [
+        {
+          "seconds": 5,
+          "watts": 742.5,
+          "day": "2026-11-12"
+        },
+        {
+          "seconds": 60,
+          "watts": 418.2,
+          "day": "2026-10-03"
+        },
+        {
+          "seconds": 300,
+          "watts": 301.6,
+          "day": "2026-11-21"
+        },
+        {
+          "seconds": 1200,
+          "watts": 262.4,
+          "day": "2026-11-21"
+        },
+        {
+          "seconds": 3600,
+          "watts": 228.9,
+          "day": "2026-09-19"
+        }
+      ]
+    },
+    {
+      "window": "previous_90_days",
+      "first_day": "2026-06-04",
+      "last_day": "2026-09-01",
+      "rides": 9,
+      "points": [
+        {
+          "seconds": 5,
+          "watts": 760.0,
+          "day": "2026-07-08"
+        },
+        {
+          "seconds": 60,
+          "watts": 402.7,
+          "day": "2026-08-15"
+        },
+        {
+          "seconds": 300,
+          "watts": 288.3,
+          "day": "2026-08-15"
+        },
+        {
+          "seconds": 1200,
+          "watts": 249.8,
+          "day": "2026-06-27"
+        }
+      ]
+    },
+    {
+      "window": "all_time",
+      "first_day": null,
+      "last_day": null,
+      "rides": 40,
+      "points": [
+        {
+          "seconds": 5,
+          "watts": 781.3,
+          "day": "2026-02-14"
+        },
+        {
+          "seconds": 60,
+          "watts": 418.2,
+          "day": "2026-10-03"
+        },
+        {
+          "seconds": 300,
+          "watts": 305.0,
+          "day": "2026-03-22"
+        },
+        {
+          "seconds": 1200,
+          "watts": 262.4,
+          "day": "2026-11-21"
+        },
+        {
+          "seconds": 3600,
+          "watts": 231.4,
+          "day": "2026-04-11"
+        },
+        {
+          "seconds": 7200,
+          "watts": 203.5,
+          "day": "2026-04-11"
+        }
+      ]
+    }
+  ]
+}

@@ -53,6 +53,34 @@ export interface DayCheck {
   fatigue_agrees: boolean
 }
 
+/** A period the power curve is shown for. */
+export type CurveWindow = 'last_90_days' | 'previous_90_days' | 'all_time'
+
+export interface CurvePoint {
+  seconds: number
+  watts: number
+  /** The day of the ride that held it. */
+  day: string
+}
+
+export interface WindowCurve {
+  window: CurveWindow
+  /** The period's first and last day; neither for all of the history. */
+  first_day: string | null
+  last_day: string | null
+  /** How many rides with a curve the period holds. */
+  rides: number
+  /** Shortest duration first, up to the longest any ride of the period reaches. */
+  points: CurvePoint[]
+}
+
+export interface PowerCurve {
+  /** The day the periods end on. Null before the first sync. */
+  today: string | null
+  /** The last 90 days, the 90 before them, and all of the history, in that order. */
+  curves: WindowCurve[]
+}
+
 /** How many of the things compared agree, where nothing asks for a share of them. */
 export interface Count {
   compared: number
@@ -102,4 +130,42 @@ export interface DataCheck {
     days: DayCheck[]
   }
   rides: RidesCheck
+}
+
+export interface CurveDuration {
+  seconds: number
+  /** Each side's best over all the rides. Null where no ride has a value on both sides. */
+  ours: number | null
+  intervals: number | null
+  /** Ours minus theirs. */
+  difference: number | null
+  agrees: boolean | null
+  /** Rides with a value on both sides at this duration, and how many are within tolerance. */
+  rides_compared: number
+  rides_agreeing: number
+}
+
+export interface RideCurveValue {
+  seconds: number
+  ours: number
+  intervals: number
+  difference: number
+  agrees: boolean
+}
+
+export interface RideCurveCheck {
+  day: string
+  name: string | null
+  intervals_id: string
+  /** The ride's value at every checked duration both sides have. */
+  values: RideCurveValue[]
+}
+
+export interface PowerCurveCheck {
+  /** A value agrees within this share of Intervals.icu's. */
+  tolerance_share: number
+  met: boolean
+  durations: CurveDuration[]
+  /** Rides with a value outside the tolerance at some duration, newest first. */
+  rides_outside: RideCurveCheck[]
 }
