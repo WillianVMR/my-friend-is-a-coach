@@ -13,9 +13,13 @@ from sqlalchemy.orm import Session
 from app.athlete import compute
 from app.athlete.check import (
     Agreement,
+    DayComparison,
     compare_curves,
     compare_days,
     compare_numbers,
+    count_load_sources,
+    day_comparisons,
+    every_day_agrees,
     run_check,
 )
 from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
@@ -264,6 +268,93 @@ def test_days_without_a_value_from_intervals_and_other_series_are_not_compared(
 def test_no_series_no_days_to_compare(engine: Engine, athlete: Athlete) -> None:
     with Session(engine) as session:
         assert compare_days(session) == (Agreement(0, 0), Agreement(0, 0))
+
+
+def test_each_day_comes_with_both_sides_oldest_first_and_says_if_it_is_warm_up(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_day(session, athlete, 90, ours=(50.5, 61.0), theirs=(50.0, 60.0))
+        for number in range(90):
+            add_day(session, athlete, number, ours=(10.0, 12.0), theirs=(40.0, 44.0))
+
+    with Session(engine) as session:
+        days = day_comparisons(session)
+
+    assert [day.day for day in days] == [FIRST_DAY + timedelta(days=n) for n in range(91)]
+    assert days[89] == DayComparison(
+        day=FIRST_DAY + timedelta(days=89),
+        in_warm_up=True,
+        fitness=10.0,
+        intervals_fitness=40.0,
+        fatigue=12.0,
+        intervals_fatigue=44.0,
+    )
+    assert days[90] == DayComparison(
+        day=FIRST_DAY + timedelta(days=90),
+        in_warm_up=False,
+        fitness=50.5,
+        intervals_fitness=50.0,
+        fatigue=61.0,
+        intervals_fatigue=60.0,
+    )
+
+
+def test_a_day_knows_how_far_apart_the_two_sides_are_and_whether_that_is_within_a_point() -> None:
+    def day(ours: tuple[float, float], theirs: tuple[float, float]) -> DayComparison:
+        return DayComparison(
+            day=FIRST_DAY,
+            in_warm_up=False,
+            fitness=ours[0],
+            intervals_fitness=theirs[0],
+            fatigue=ours[1],
+            intervals_fatigue=theirs[1],
+        )
+
+    lower = day(ours=(49.0, 62.5), theirs=(50.0, 60.0))
+    assert lower.fitness_difference == -1.0  # ours minus theirs
+    assert lower.fatigue_difference == 2.5
+    assert lower.fitness_agrees  # exactly one point: still fine
+    assert not lower.fatigue_agrees
+
+    higher = day(ours=(51.5, 59.5), theirs=(50.0, 60.0))
+    assert not higher.fitness_agrees
+    assert higher.fatigue_agrees
+
+
+def test_days_without_a_value_from_intervals_and_other_series_are_left_out_of_the_days(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_day(session, athlete, 0)
+        add_day(session, athlete, 1, theirs=(None, 60.0))
+        add_day(session, athlete, 2, theirs=(50.0, None))
+        add_day(session, athlete, 0, ours=(5.0, 5.0), sport="bike")
+
+    with Session(engine) as session:
+        days = day_comparisons(session)
+
+    assert [day.day for day in days] == [FIRST_DAY]
+
+
+def test_every_day_must_agree_and_there_must_be_days() -> None:
+    assert every_day_agrees(Agreement(compared=5, agreeing=5))
+    assert not every_day_agrees(Agreement(compared=5, agreeing=4))
+    assert not every_day_agrees(Agreement(compared=0, agreeing=0))
+
+
+def test_load_sources_count_the_activities_whose_load_is_our_own(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "ours")
+        add_ride(session, athlete, "theirs only", ours=(None, None))
+        add_ride(session, athlete, "from older formulas", model_version_override=True)
+        add_ride(session, athlete, "no load at all", ours=(None, None), theirs=(None, None))
+        add_ride(session, athlete, "a copy", is_canonical=False, dedup_group_id=uuid.uuid7())
+
+    with Session(engine) as session:
+        assert count_load_sources(session) == (1, 3)
 
 
 # --- the command -------------------------------------------------------------------------------

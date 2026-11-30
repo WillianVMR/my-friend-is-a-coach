@@ -58,6 +58,37 @@ class Agreement:
         return f"{self.agreeing} of {self.compared} ({100 * self.agreeing // self.compared}%)"
 
 
+@dataclass(frozen=True)
+class DayComparison:
+    """Our fitness and fatigue of one day next to Intervals.icu's."""
+
+    day: date
+    # Both series start from nothing, so the first days say little. They are
+    # shown and not counted (spec 8.8).
+    in_warm_up: bool
+    fitness: float
+    intervals_fitness: float
+    fatigue: float
+    intervals_fatigue: float
+
+    @property
+    def fitness_difference(self) -> float:
+        """Ours minus theirs."""
+        return self.fitness - self.intervals_fitness
+
+    @property
+    def fatigue_difference(self) -> float:
+        return self.fatigue - self.intervals_fatigue
+
+    @property
+    def fitness_agrees(self) -> bool:
+        return abs(self.fitness_difference) <= DAILY_POINTS
+
+    @property
+    def fatigue_agrees(self) -> bool:
+        return abs(self.fatigue_difference) <= DAILY_POINTS
+
+
 def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
     """Normalized power and load of every ride that counts and has both sides' numbers."""
     rides = [
@@ -124,21 +155,30 @@ def compare_curves(
     return by_ride, best
 
 
-def compare_days(session: Session) -> tuple[Agreement, Agreement]:
-    """Fitness and fatigue of all sports together, day by day, after the warm-up.
+def day_comparisons(session: Session) -> list[DayComparison]:
+    """Fitness and fatigue of all sports together next to Intervals.icu's, oldest day first.
 
-    Both series start from nothing, so the first days say little; spec 8.8
-    leaves them out. Days for which Intervals.icu gave no value are skipped.
+    Days for which Intervals.icu gave no value are left out. The first
+    WARM_UP_DAYS days of the series are marked: spec 8.8 does not count them.
     """
     first_day = session.scalars(
         select(func.min(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
     ).one()
     if first_day is None:
-        return Agreement(0, 0), Agreement(0, 0)
-    days = [
-        (fitness, their_fitness, fatigue, their_fatigue)
-        for fitness, their_fitness, fatigue, their_fatigue in session.execute(
+        return []
+    compared_from = first_day + timedelta(days=WARM_UP_DAYS)
+    return [
+        DayComparison(
+            day=day,
+            in_warm_up=day < compared_from,
+            fitness=fitness,
+            intervals_fitness=their_fitness,
+            fatigue=fatigue,
+            intervals_fatigue=their_fatigue,
+        )
+        for day, fitness, their_fitness, fatigue, their_fatigue in session.execute(
             select(
+                DailyLoad.local_date,
                 DailyLoad.fitness,
                 WellnessDay.intervals_fitness,
                 DailyLoad.fatigue,
@@ -151,16 +191,47 @@ def compare_days(session: Session) -> tuple[Agreement, Agreement]:
                     WellnessDay.local_date == DailyLoad.local_date,
                 ),
             )
-            .where(
-                DailyLoad.sport == ALL_SPORTS,
-                DailyLoad.local_date >= first_day + timedelta(days=WARM_UP_DAYS),
-            )
+            .where(DailyLoad.sport == ALL_SPORTS)
+            .order_by(DailyLoad.local_date)
         )
         if their_fitness is not None and their_fatigue is not None
     ]
-    fitness_agreeing = sum(abs(ours - theirs) <= DAILY_POINTS for ours, theirs, _, _ in days)
-    fatigue_agreeing = sum(abs(ours - theirs) <= DAILY_POINTS for _, _, ours, theirs in days)
-    return Agreement(len(days), fitness_agreeing), Agreement(len(days), fatigue_agreeing)
+
+
+def compare_days(session: Session) -> tuple[Agreement, Agreement]:
+    """How many days agree on fitness and on fatigue, after the warm-up."""
+    return count_agreeing_days(day_comparisons(session))
+
+
+def count_agreeing_days(days: list[DayComparison]) -> tuple[Agreement, Agreement]:
+    compared = [day for day in days if not day.in_warm_up]
+    return (
+        Agreement(len(compared), sum(day.fitness_agrees for day in compared)),
+        Agreement(len(compared), sum(day.fatigue_agrees for day in compared)),
+    )
+
+
+def every_day_agrees(agreement: Agreement) -> bool:
+    """The fitness and fatigue row of spec 8.8: every day, and at least one."""
+    return agreement.compared > 0 and agreement.agreeing == agreement.compared
+
+
+def count_load_sources(session: Session) -> tuple[int, int]:
+    """Of the activities that count and bring a load: how many bring ours, and how many there are.
+
+    The rest of the load behind the daily series is Intervals.icu's own (spec 8.9).
+    """
+    ours, either = session.execute(
+        select(
+            func.count().filter(
+                Activity.load.is_not(None), Activity.model_version == MODEL_VERSION
+            ),
+            func.count(),
+        ).where(
+            Activity.counts, or_(Activity.load.is_not(None), Activity.intervals_load.is_not(None))
+        )
+    ).one()
+    return ours, either
 
 
 def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: TextIO) -> bool:
@@ -172,23 +243,12 @@ def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: Text
 
 
 def _check_days(session: Session, out: TextIO) -> bool:
-    ours, either = session.execute(
-        select(
-            func.count().filter(
-                Activity.load.is_not(None), Activity.model_version == MODEL_VERSION
-            ),
-            func.count(),
-        ).where(
-            Activity.counts, or_(Activity.load.is_not(None), Activity.intervals_load.is_not(None))
-        )
-    ).one()
-    # The rest of the load behind the days below is Intervals.icu's own (spec 8.9).
+    ours, either = count_load_sources(session)
     print(f"Activities whose load is our own: {ours} of {either}", file=out)
 
     met = True
     for name, agreement in zip(("Fitness", "Fatigue"), compare_days(session), strict=True):
-        # Every day, the spec says.
-        this_met = agreement.compared > 0 and agreement.agreeing == agreement.compared
+        this_met = every_day_agrees(agreement)
         print(
             f"{name} within {DAILY_POINTS} after {WARM_UP_DAYS} days: {agreement}; "
             f"spec 8.8: {_met(this_met)}",
