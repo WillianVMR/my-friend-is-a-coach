@@ -67,3 +67,23 @@ export function formatDuration(seconds: number): string {
   const hours = `${Math.floor(seconds / 3600)} h`
   return rest === 0 ? hours : `${hours} ${rest} min`
 }
+
+const signedWhole = new Intl.NumberFormat('en-GB', {
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+})
+
+/** A difference in whole watts, with its direction: +3 W, \u22122 W, 0 W. */
+export function formatWattsChange(watts: number): string {
+  return `${withMinus(signedWhole.format(watts))} W`
+}
+
+const percent = new Intl.NumberFormat('en-GB', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+})
+
+/** A share as a percentage: 0.95 as 95%. */
+export function formatShare(share: number): string {
+  return percent.format(share)
+}

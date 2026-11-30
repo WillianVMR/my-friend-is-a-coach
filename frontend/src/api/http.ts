@@ -3,12 +3,19 @@ export class ApiError extends Error {
   readonly status: number
   /** Seconds from a Retry-After header, when the server sent one. */
   readonly retryAfterSeconds: number | null
+  /** The sentence the API gave as its reason, when it gave one. */
+  readonly detail: string | null
 
-  constructor(status: number, retryAfterSeconds: number | null) {
+  constructor(
+    status: number,
+    retryAfterSeconds: number | null,
+    detail: string | null = null,
+  ) {
     super(`Request failed with status ${status}`)
     this.name = 'ApiError'
     this.status = status
     this.retryAfterSeconds = retryAfterSeconds
+    this.detail = detail
   }
 }
 
@@ -38,9 +45,24 @@ export async function request(
     throw new NetworkError()
   }
   if (!response.ok) {
-    throw new ApiError(response.status, retryAfterSeconds(response))
+    throw new ApiError(
+      response.status,
+      retryAfterSeconds(response),
+      await detail(response),
+    )
   }
   return response
+}
+
+/** The API explains a refusal as `{"detail": "..."}`. Anything else explains nothing. */
+async function detail(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json()
+    const said = (body as { detail?: unknown } | null)?.detail
+    return typeof said === 'string' ? said : null
+  } catch {
+    return null
+  }
 }
 
 /**

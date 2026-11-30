@@ -837,6 +837,382 @@ describe('the data check of the days', () => {
   })
 })
 
+describe('the data check of the rides', () => {
+  async function ridesSection() {
+    return screen.findByRole('region', { name: 'Data check: rides' })
+  }
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const headers = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+
+  async function open(routes = {}) {
+    const calls = backend(routes)
+    renderApp('/statistics')
+    const section = await ridesSection()
+    await within(section).findByRole('group', {
+      name: 'Rides that agree with Intervals.icu',
+    })
+    return { section, calls }
+  }
+
+  const withRides = (rides: typeof dataCheckExample.rides.rides) => ({
+    ...dataCheckExample,
+    rides: { ...dataCheckExample.rides, rides },
+  })
+
+  it('says how many rides agree, and whether that is enough for load', async () => {
+    const { section } = await open()
+
+    expect(
+      figures(
+        within(section).getByRole('group', {
+          name: 'Rides that agree with Intervals.icu',
+        }),
+      ),
+    ).toEqual({
+      Load: '2 of 3 rides Not met',
+      // Counted, and nothing is asked of it.
+      'Normalized power': '2 of 3 rides',
+    })
+  })
+
+  it('counts load and normalized power each on its own', async () => {
+    const { section } = await open({
+      [DATA_CHECK]: json({
+        ...dataCheckExample,
+        rides: {
+          ...dataCheckExample.rides,
+          normalized_power: { compared: 20, agreeing: 20 },
+          load: { compared: 20, agreeing: 19, met: true },
+        },
+      }),
+    })
+
+    expect(
+      figures(
+        within(section).getByRole('group', {
+          name: 'Rides that agree with Intervals.icu',
+        }),
+      ),
+    ).toEqual({
+      Load: '19 of 20 rides Met',
+      'Normalized power': '20 of 20 rides',
+    })
+  })
+
+  it('says what agreeing means, in the tolerances the backend gives', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        "Load agrees within 3% or 2 points of Intervals.icu's, whichever is more, and 95% of the rides have to agree. Normalized power agrees within 1 W, with ours rounded to whole watts as theirs is; it is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('lists the rides outside the tolerance, differences first, with a way to the ride', async () => {
+    const { section } = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Rides outside the tolerance',
+    })
+    expect(headers(table)).toEqual([
+      'Day',
+      'Ride',
+      'Load difference',
+      'Power difference',
+      'Load',
+      'Intervals.icu',
+      'Normalized power',
+      'Intervals.icu',
+    ])
+    expect(rows(table)).toEqual([
+      [
+        '26 Nov 2026',
+        'Easy spin',
+        '+2.9',
+        '+3 W',
+        '38.9',
+        '36',
+        '144 W',
+        '141 W',
+      ],
+    ])
+    expect(within(table).getByText('+2.9').tagName).toBe('STRONG')
+    expect(within(table).getByText('+3 W').tagName).toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Easy spin' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000002')
+  })
+
+  it('marks only what is outside on a ride', async () => {
+    const [, off] = dataCheckExample.rides.rides
+    const { section } = await open({
+      [DATA_CHECK]: json(
+        withRides([
+          {
+            ...off!,
+            // Load within tolerance, power not.
+            load: 36.4,
+            load_difference: 0.4,
+            load_agrees: true,
+          },
+        ]),
+      ),
+    })
+
+    const table = within(section).getByRole('table', {
+      name: 'Rides outside the tolerance',
+    })
+    expect(within(table).getByText('+0.4').tagName).not.toBe('STRONG')
+    expect(within(table).getByText('+3 W').tagName).toBe('STRONG')
+  })
+
+  it('shows every ride when asked, newest first', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show all 3 rides' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'All rides compared',
+    })
+    expect(rows(table)).toEqual([
+      [
+        '29 Nov 2026',
+        'Sweet spot on the trainer',
+        '+0.3',
+        '0 W',
+        '71.3',
+        '71',
+        '212 W',
+        '212 W',
+      ],
+      [
+        '26 Nov 2026',
+        'Easy spin',
+        '+2.9',
+        '+3 W',
+        '38.9',
+        '36',
+        '144 W',
+        '141 W',
+      ],
+      // A ride without a name still has a way to it.
+      [
+        '23 Nov 2026',
+        'Untitled ride',
+        '0.0',
+        '0 W',
+        '62.0',
+        '62',
+        '198 W',
+        '198 W',
+      ],
+    ])
+    expect(
+      within(table).getByRole('link', { name: 'Untitled ride' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000001')
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show only the rides outside the tolerance',
+      }),
+    )
+    expect(
+      within(section).getByRole('table', {
+        name: 'Rides outside the tolerance',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('says so when no ride is outside the tolerance', async () => {
+    const { section } = await open({
+      [DATA_CHECK]: json(
+        withRides(
+          dataCheckExample.rides.rides.filter(
+            (ride) => ride.load_agrees && ride.normalized_watts_agrees,
+          ),
+        ),
+      ),
+    })
+
+    expect(
+      within(section).getByText('No ride is outside the tolerance.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('table', {
+        name: 'Rides outside the tolerance',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says so when there is no ride to compare', async () => {
+    const { section } = await open({ [DATA_CHECK]: json(withRides([])) })
+
+    expect(
+      within(section).getByText('No ride to compare yet.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('button', { name: /^Show all/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  describe('the power curve, asked of Intervals.icu', () => {
+    const curveTable = (section: HTMLElement) =>
+      within(section).findByRole('table', {
+        name: 'Best power over all rides',
+      })
+
+    it("compares each side's best at the five durations, and gives the verdict", async () => {
+      const { section } = await open()
+
+      const table = await curveTable(section)
+      expect(headers(table)).toEqual([
+        'Duration',
+        'Ours',
+        'Intervals.icu',
+        'Difference',
+        'Within 1%',
+        'Rides within 1%',
+      ])
+      expect(rows(table)).toEqual([
+        ['5 s', '781 W', '781 W', '+0.3 W', 'Yes', '40 of 40'],
+        ['1 min', '418 W', '418 W', '+0.2 W', 'Yes', '39 of 40'],
+        ['5 min', '305 W', '305 W', '0.0 W', 'Yes', '38 of 38'],
+        ['20 min', '262 W', '268 W', '\u22125.6 W', 'No', '34 of 35'],
+        ['1 h', 'Nothing to compare', '', '', '', '0 of 0'],
+      ])
+      expect(
+        figures(
+          within(section).getByRole('group', {
+            name: 'Power curve against Intervals.icu',
+          }),
+        ),
+      ).toEqual({ 'Within 1% at every duration': 'Not met' })
+    })
+
+    it('lists each value of a ride that is outside, newest ride first', async () => {
+      const { section } = await open()
+      await curveTable(section)
+
+      const table = within(section).getByRole('table', {
+        name: 'Values outside the tolerance',
+      })
+      expect(headers(table)).toEqual([
+        'Day',
+        'Ride',
+        'Duration',
+        'Difference',
+        'Ours',
+        'Intervals.icu',
+      ])
+      // Only the durations that are outside: the first ride agrees at 5 seconds.
+      expect(rows(table)).toEqual([
+        [
+          '21 Nov 2026',
+          'Threshold intervals',
+          '20 min',
+          '\u22125.6 W',
+          '262 W',
+          '268 W',
+        ],
+        ['3 Oct 2026', 'Untitled ride', '1 min', '+7.2 W', '418 W', '411 W'],
+      ])
+    })
+
+    it('says so when every ride agrees at every duration', async () => {
+      const { section } = await open({
+        [CURVE_CHECK]: json({ ...curveCheckExample, rides_outside: [] }),
+      })
+      await curveTable(section)
+
+      expect(
+        within(section).getByText(
+          'No ride is outside the tolerance at any duration.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('says that Intervals.icu could not be reached, and leaves the rest standing', async () => {
+      const user = userEvent.setup()
+      let reachable = false
+      const { section, calls } = await open({
+        [CURVE_CHECK]: () =>
+          reachable
+            ? Response.json(curveCheckExample)
+            : Response.json(
+                { detail: 'Intervals.icu could not be reached' },
+                { status: 502 },
+              ),
+        [HEALTH]: awake,
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu could not be reached.',
+      )
+      // Our server answered, so it is not asleep: one look, no waiting.
+      expect(calls.filter((call) => call.path === '/health')).toHaveLength(1)
+      expect(
+        within(section).getByRole('table', {
+          name: 'Rides outside the tolerance',
+        }),
+      ).toBeInTheDocument()
+
+      reachable = true
+      await user.click(
+        within(section).getByRole('button', { name: 'Try again' }),
+      )
+
+      expect(await curveTable(section)).toBeInTheDocument()
+    })
+
+    it('says how long to wait when Intervals.icu limits the calls', async () => {
+      const { section } = await open({
+        [CURVE_CHECK]: () =>
+          Response.json(
+            { detail: 'Intervals.icu rate limit reached' },
+            { status: 503, headers: { 'Retry-After': '370' } },
+          ),
+        [HEALTH]: awake,
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu rate limit reached. Try again in 7 minutes.',
+      )
+    })
+
+    it('says that no API key is set', async () => {
+      const { section, calls } = await open({
+        [CURVE_CHECK]: () =>
+          Response.json(
+            {
+              detail:
+                'Intervals.icu is not connected: INTERVALS_API_KEY is not set',
+            },
+            { status: 409 },
+          ),
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu is not connected: INTERVALS_API_KEY is not set.',
+      )
+      // A refusal is an answer: nothing asks whether the server is awake.
+      expect(calls.filter((call) => call.path === '/health')).toHaveLength(0)
+    })
+  })
+})
+
 describe('when the server sleeps', () => {
   it('says it is waking up when an answer takes long, and shows the answer when it comes', async () => {
     timing.slowMs = 10
