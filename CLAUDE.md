@@ -108,7 +108,10 @@ both sides on every push.
   with the measurement that settled it. Change what a formula returns and you must
   raise `MODEL_VERSION` in `compute.py`, which makes every activity due again.
   Numbers are computed by a bounded pass like the streams, never inside a request
-  for something else.
+  for something else. A read may work out what follows at once from stored numbers
+  and cannot be stored for good: ramp, a difference, and the athlete's power curve
+  (`curve.py`), which is the best of the rides' stored curves over periods that end
+  today.
 - `daily_load` (`app/athlete/daily.py`, spec 8.9) is derived and never updated piece
   by piece: it is rebuilt whole from the activities that count and written only
   where it differs. Do not add code that edits a day on its own. An activity brings
@@ -138,18 +141,28 @@ both sides on every push.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
+- A route that asks Intervals.icu does it inside `intervals_client`
+  (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
+  error with a fixed sentence, and holds no database connection meanwhile. The
+  frontend repeats those sentences, and only those, to the user.
+- The comparison with Intervals.icu (`app/athlete/check.py`) is built from records
+  that know their own difference and verdict. The command and the routes use the
+  same ones, so a tolerance is changed in one place.
 - The frontend's types (`src/api/types.ts`) are written by hand after the response
   models. The made-up answers in `frontend/src/test/examples` hold the two together:
   `backend/tests/api/test_examples.py` checks each against its response model, and
   the frontend's type check against its type. Change a response model, and you
-  change its example and its type in the same commit.
+  change its example and its type in the same commit. Every route of the Statistics
+  screen has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4).
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
-  the arithmetic and nothing else (spec 5.2). A chart shows the numbers of one day
+  the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
+  over lengths of time on a logarithmic axis. A chart shows the numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in
-  `frontend/mock` is invented.
+  `frontend/mock` is invented. Look at phone width too: the tests have no layout,
+  and both screens so far had a fault only a narrow screen showed.

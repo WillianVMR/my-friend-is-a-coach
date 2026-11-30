@@ -252,19 +252,34 @@ Until stage 4 this screen works with manual editing only.
 - **Data check** (from stage 1): our numbers next to Intervals.icu's for each activity
   and each day, with differences highlighted (section 8.8).
 
-**Built so far** (stage 1): fitness, fatigue and form, with all sports together or
-one of them and a choice of period; and the data check of the days, which says how
-many days agree, draws how far apart the two sides are on each day, and lists the
-days outside the tolerance. The power curve and the data check of the rides follow.
+**Built so far** (stage 1):
+
+- Fitness, fatigue and form, with all sports together or one of them and a choice
+  of period.
+- The power curve: the last 90 days, the 90 before them and all time, opening on the
+  best twenty minutes.
+- The data check of the days: how many agree, how far apart the two sides are on
+  each day, and the days outside the tolerance.
+- The data check of the rides: how many agree on load and on normalized power, the
+  rides outside a tolerance with every ride on request, and the power curve next to
+  Intervals.icu's at the five durations of 8.8. A ride is named by its day and
+  title and leads to the same ride at Intervals.icu.
+
+How the screen behaves:
 
 - Until a sport has a model of its own, its series is built from Intervals.icu's
   loads (8.9), and the screen says how many activities bring a load of ours.
 - The series ends on the day of the last sync, and the screen says which day that
   is. It is not carried forward to today: a fitness that fades over days nobody
   synced would change again as soon as the sync runs.
-- Every chart shows the numbers of one day as text beside it, can be stepped through
-  from the keyboard, and has its numbers as a table. On a phone the charts take the
-  full width, and a finger moving sideways chooses the day.
+- Every chart shows the numbers of one point as text beside it, can be stepped
+  through from the keyboard, and has its numbers as a table. On a phone the charts
+  take the full width, and a finger moving sideways chooses the point.
+- In a table that is wider than a phone, the differences stand before the values
+  they come from: what scrolls out of sight is the detail, not the finding.
+- Each part loads and fails by itself. The power curve of the data check is the one
+  part that needs Intervals.icu at that moment (8.8), and says so when it cannot be
+  reached.
 
 ### 4.4 Settings
 
@@ -786,6 +801,12 @@ configurable and should be reviewed (item R9 in section 18).
   for a fixed set of 38 durations from 5 seconds to 4 hours, closer together where
   the curve bends most. The athlete's curve is the per-duration maximum over a
   rolling 90 days, and all-time.
+  - It is worked out when it is read, from the stored curves of the rides, and not
+    stored itself: the 90 days end today on the athlete's calendar, so a best effort
+    leaves them as the days pass, whether or not anything was synced.
+  - The last 90 days are today and the 89 days before it; the 90 before them end
+    the day before those start.
+  - When two rides tie at a duration, the later one holds the best.
 - **Normalized power.** Take a 30-second rolling average of 1 Hz power, raise each
   value to the fourth power, average, take the fourth root. Streams have no samples
   for the seconds a recording was paused (section 7.1). Two choices were fixed by
@@ -938,8 +959,14 @@ comparison is not an automated test against a stored extract. It has two parts:
     also the values themselves, of single days and later of single rides: that is
     the athlete's own data shown to the athlete, like everything else on the
     screens. It is also the only place the comparison can be read on the deployed
-    data, since the host gives no shell. The days are there now
-    (`GET /stats/data-check`); the rides follow with the power curve.
+    data, since the host gives no shell.
+  - Days and rides are compared from what is stored (`GET /stats/data-check`). The
+    power curve cannot be: what Intervals.icu stores of a ride holds no curve of its
+    own, so that part asks Intervals.icu, once, when it is looked at
+    (`GET /stats/data-check/power-curve`), and may fail where the rest cannot.
+  - Normalized power is compared in whole watts, ours rounded as theirs is, and the
+    difference shown is that one. It is counted and has no row above: nothing is
+    asked of it.
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
@@ -1632,7 +1659,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
@@ -1664,10 +1691,9 @@ Statistics screen with the data check; Calendar showing completed activities onl
 
 **State on 2026-11-30.** Met: deployed behind the login; twelve months imported, and
 a second sync changes nothing; the tolerances of 8.8, measured on the local copy of
-the data (the Statistics screen now shows the row for fitness and fatigue on the
-deployed data as well); the webhook question, answered in 7.2. Open: the duplicate,
-which waits for a real pair (R17). Still to build from the list above: the power
-curve and the data check of the rides on the Statistics screen, and the Calendar.
+the data (the Statistics screen shows every row of them, on the deployed data as
+well); the webhook question, answered in 7.2. Open: the duplicate, which waits for a
+real pair (R17). Still to build from the list above: the Calendar.
 
 ### Stage 2 — First methodology, bike only
 
