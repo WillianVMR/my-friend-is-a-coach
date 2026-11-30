@@ -252,6 +252,20 @@ Until stage 4 this screen works with manual editing only.
 - **Data check** (from stage 1): our numbers next to Intervals.icu's for each activity
   and each day, with differences highlighted (section 8.8).
 
+**Built so far** (stage 1): fitness, fatigue and form, with all sports together or
+one of them and a choice of period; and the data check of the days, which says how
+many days agree, draws how far apart the two sides are on each day, and lists the
+days outside the tolerance. The power curve and the data check of the rides follow.
+
+- Until a sport has a model of its own, its series is built from Intervals.icu's
+  loads (8.9), and the screen says how many activities bring a load of ours.
+- The series ends on the day of the last sync, and the screen says which day that
+  is. It is not carried forward to today: a fitness that fades over days nobody
+  synced would change again as soon as the sync runs.
+- Every chart shows the numbers of one day as text beside it, can be stepped through
+  from the keyboard, and has its numbers as a table. On a phone the charts take the
+  full width, and a finger moving sideways chooses the day.
+
 ### 4.4 Settings
 
 Athlete profile, goals, availability, methodology and preferences (section 3); the
@@ -330,7 +344,7 @@ flowchart LR
 | Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2 |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
-| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
+| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
 | Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
@@ -347,6 +361,26 @@ is the import name. It replaced httpx on 2026-11-30 because Starlette's test cli
 which every backend test goes through, now expects it and deprecates httpx. It checks
 TLS certificates against the operating system's store, so the production image must
 carry CA certificates.
+
+**Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
+takes only the arithmetic of a chart from three small modules: d3-scale (axes and
+ticks, including the logarithmic one the power curve needs), d3-shape (line, area and
+stack paths) and d3-array. Together they add about 22 kB to the page, gzipped. Nine
+candidates were compared on size, licence, accessibility and how they test:
+
+- Libraries that draw on a canvas (Chart.js, uPlot, ECharts by default) leave nothing
+  in the page for a test or a screen reader to read, and need a canvas stand-in to
+  run in the test environment at all.
+- Recharts is the strongest ready-made choice: SVG, every chart form declared, and
+  keyboard navigation built in. It costs about 135 kB for a line and a bar chart,
+  brings a state library with it, and needs fixed sizes and timer care in tests.
+- Victory, Nivo and Observable Plot weigh about 100 kB for the same SVG, and visx
+  saves little over writing the axes ourselves.
+
+With our own SVG every value a chart shows is text in the page, tests need no
+stand-in, and the reading aids are ours to write: each chart has its figures as text
+beside it, a table of the same numbers, and can be stepped through day by day from
+the keyboard. The price is the chart code itself, which later chart forms reuse.
 
 ### 5.3 Repository layout
 
@@ -414,7 +448,14 @@ Consequences the design must absorb:
 - **Cold starts.** The first request after idle waits about a minute while Render
   spins the service up; a browser sees Render's own loading page meanwhile. The
   database resumes in well under a second. The frontend's "waking up" state covers
-  calls from a page that was already open.
+  calls from a page that was already open: when a read gets no answer from the
+  application, the frontend asks `/health` until the service is up and then asks
+  once more, and after two minutes it gives up and offers to try again. An error
+  status while `/health` answers is reported at once, because the service is up and
+  failing, not asleep. **Verify:** what such a call receives from a sleeping service
+  has not been measured (no answer, an error status, the host's loading page, or a
+  request held until the service is up); two attempts on 2026-11-30 found the
+  service awake. The frontend handles all four.
 - **Migrations at start.** With no pre-deploy command, the container runs the
   migrations each time it starts, before it serves. A failed migration stops the
   container, and Render keeps the previous deploy running.
@@ -604,10 +645,21 @@ exponential backoff.
 - The handler verifies the secret, stores the event, answers `2xx` at once and
   processes it in the background.
 - Processing is idempotent: the same event twice changes nothing.
-- **Verify:** webhooks are configured on an app's "Manage App" page in Intervals.icu
-  settings. The documentation does not say whether a personal API key alone can
-  register one. If an app registration is required, webhooks wait until OAuth is
-  adopted; the baseline covers everything meanwhile.
+- **Answered on 2026-11-30, by reading: a personal API key cannot register a
+  webhook.** Webhooks belong to an OAuth application: they are set on the app's
+  "Manage App" page, and the API itself has no call that registers one. An
+  application is applied for through an online form and waits for approval. Asked
+  on the forum for a webhook for API-key users, the developer answered on
+  2026-10-13 that they are thinking about it, with no date (Appendix B).
+- So webhooks wait until OAuth is adopted (stage 5), and the scheduled
+  reconciliation is the only trigger until then. Look again if a webhook for API
+  keys ships.
+- Not stated anywhere, and only to be learned by applying: whether an application
+  registered for one's own use is approved, and whether events for the owner's own
+  account need the owner to authorize the application first.
+- Read at the same time: a handler that fails is retried 8 times, the first after
+  2 seconds and the last after 256, about eight and a half minutes in all, which a
+  service that takes a minute to wake would still answer (R6).
 
 **Backfill.** On first connection the system imports history: 24 months by default,
 more on request. Fitness needs at least 120 days of load to be meaningful.
@@ -833,7 +885,9 @@ Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-1
   With it counted, our fitness left theirs by more than 1.0 around each such session;
   without it, it stayed within 0.12 on every day. How much of a type's load counts
   toward fitness is a default: none for weight training, all for everything else.
-- **Ramp** as written equals Intervals.icu's on every day.
+- **Ramp** as written equals Intervals.icu's on every day. It is not stored: it is
+  worked out when a series is read. A day with no day a week before it is measured
+  against zero, which is where every series starts.
 - **Form** is fitness minus fatigue of the same day. Intervals.icu's API carries no
   form value, so this could not be matched and stays as defined here.
 - Intervals.icu offers no fitness per sport, so only the combined series is compared.
@@ -875,10 +929,17 @@ comparison is not an automated test against a stored extract. It has two parts:
 
 - **The formulas** are tested on made-up rides whose expected values are worked out
   from the definitions. These tests run in CI.
-- **The comparison** runs against a database: from a command now
-  (`python -m app.athlete.check`), and behind the Statistics screen later. It reports
-  agreement as counts only, how many rides are within tolerance, never a watt or a
-  load, so its output can be shown anywhere.
+- **The comparison** runs against a database, in two places:
+  - A command, `python -m app.athlete.check`. It reports agreement as counts only,
+    how many rides and days are within tolerance, never a watt or a load, because
+    its output leaves the application: it ends up in terminals, logs and pull
+    requests.
+  - The Statistics screen (4.3), behind the login. It shows the same counts and
+    also the values themselves, of single days and later of single rides: that is
+    the athlete's own data shown to the athlete, like everything else on the
+    screens. It is also the only place the comparison can be read on the deployed
+    data, since the host gives no shell. The days are there now
+    (`GET /stats/data-check`); the rides follow with the power curve.
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
@@ -1544,8 +1605,20 @@ is sent to the provider.
 ## 16. API
 
 REST, JSON, session-cookie auth. Routes in the table are relative to `/api/v1`, except
-the job routes, which are written in full. The API is generated into an OpenAPI
-document that the frontend's TypeScript types are built from.
+the job routes, which are written in full. The API describes itself in an OpenAPI
+document.
+
+**The frontend's types are written by hand** after the response models. Building
+them from the OpenAPI document was the plan, but the usual generator needs
+TypeScript 5 and the frontend is on TypeScript 7, whose package no longer carries
+the compiler interface the generator uses (checked on 2026-11-30). What keeps the
+two sides together instead is a set of made-up example answers, one per route, in
+`frontend/src/test/examples`: a backend test says each is exactly what its route's
+response model sends, and the frontend's type check says each has the shape its
+types expect. Look again when a generator runs on TypeScript 7.
+
+Every answer of the API, and `/health`, carries `Cache-Control: no-store`: the
+answers hold health data, and a stored `/health` would call a sleeping service awake.
 
 | Area | Routes |
 |---|---|
@@ -1559,7 +1632,7 @@ document that the frontend's TypeScript types are built from.
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
-| Statistics | `GET /stats/load`, `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
@@ -1588,6 +1661,13 @@ Statistics screen with the data check; Calendar showing completed activities onl
 - Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
   power curve.
 - The webhook question (7.2) is answered and recorded in this document.
+
+**State on 2026-11-30.** Met: deployed behind the login; twelve months imported, and
+a second sync changes nothing; the tolerances of 8.8, measured on the local copy of
+the data (the Statistics screen now shows the row for fitness and fatigue on the
+deployed data as well); the webhook question, answered in 7.2. Open: the duplicate,
+which waits for a real pair (R17). Still to build from the list above: the power
+curve and the data check of the rides on the Statistics screen, and the Calendar.
 
 ### Stage 2 — First methodology, bike only
 
@@ -1641,7 +1721,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 
 | # | Item | Impact | Handling |
 |---|---|---|---|
-| R1 | Webhooks may need a registered app, not just a personal API key | No push updates | Reconciliation is the baseline; answer in stage 1 |
+| R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted in stage 5. Look again if a webhook for API keys ships |
 | R2 | `external_id` upsert may not match with a personal API key | Duplicate events | Test in stage 2; fall back to remote event ids |
 | R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
@@ -1659,6 +1739,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
+| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R19 | In stage 1 half of the load behind fitness and fatigue is Intervals.icu's own: only rides with trainer power have a load of ours, and the run and swim models are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own run and swim loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 
 ---
@@ -1704,6 +1785,9 @@ Checked on 2026-11-29.
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
 - Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
 - FAQ, on duplicates from several sources (checked on 2026-11-30): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
+- Webhooks need an OAuth application; a webhook for API-key users is only being considered (checked on 2026-11-30): <https://forum.intervals.icu/t/132953>
+- OAuth support, with the online application form since 2026-08-28 (checked on 2026-11-30): <https://forum.intervals.icu/t/2759>
+- Garmin data through the API, in the first post of the API access topic above (checked on 2026-11-30)
 - API reference: <https://intervals.icu/api-docs.html>
 - OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
 

@@ -64,6 +64,7 @@ pnpm lint                          # oxlint, warnings fail
 pnpm format                        # Prettier (CI runs: pnpm format:check)
 pnpm typecheck                     # tsc -b
 pnpm build                         # type check and production build
+pnpm dev:mock                      # :5174, no backend: a stand-in answers with invented data
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests for
@@ -130,4 +131,25 @@ both sides on every push.
   and `/health` to the backend; in production the API serves the built frontend
   (D21). Do not add CORS.
 - Frontend tests render the whole app with a stubbed `fetch`
-  (`src/test/backend.ts`, `src/test/render.tsx`).
+  (`src/test/backend.ts`, `src/test/render.tsx`). A request the test gave no route
+  for fails that test.
+- The frontend formats numbers and computes none (decisions D1 and D2). A verdict,
+  such as whether a day is within tolerance, comes from the API too.
+- The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
+  after a sync stored and write nothing. Every answer under `/api`, and `/health`,
+  carries `Cache-Control: no-store` (`app/api/no_store.py`).
+- The frontend's types (`src/api/types.ts`) are written by hand after the response
+  models. The made-up answers in `frontend/src/test/examples` hold the two together:
+  `backend/tests/api/test_examples.py` checks each against its response model, and
+  the frontend's type check against its type. Change a response model, and you
+  change its example and its type in the same commit.
+- A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
+  a sleeping server by asking `/health` (spec 5.4).
+- Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
+  the arithmetic and nothing else (spec 5.2). A chart shows the numbers of one day
+  as text beside it, can be stepped through from the keyboard, and has a table of
+  the same numbers. A series keeps its color on every chart (`--series-N` in
+  `src/styles/global.css`); a new color is checked with the others before it is used.
+- Look at a screen with `pnpm dev:mock`, never against a database that holds real
+  training: screenshots and page dumps are output like any other. Everything in
+  `frontend/mock` is invented.

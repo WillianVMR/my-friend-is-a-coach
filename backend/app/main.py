@@ -10,8 +10,9 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import auth, health, sync
+from app.api import auth, health, stats, sync
 from app.api.frontend import mount_frontend
+from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
@@ -54,6 +55,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         https_only=settings.session_cookie_secure,
     )
 
+    app.add_middleware(NoStoreMiddleware)
+
     # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time.
     app.state.intervals_client_factory = lambda: IntervalsClient.from_settings(settings)
     app.state.clock = lambda: datetime.now(UTC)
@@ -61,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(sync.router)
+    app.include_router(stats.router)
 
     if settings.frontend_dist_dir is not None:
         # Last, so the catch-all never shadows an API route.

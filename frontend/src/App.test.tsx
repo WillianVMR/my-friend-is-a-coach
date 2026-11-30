@@ -2,11 +2,18 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
+import { dataCheckExample, loadExample } from './test/examples'
 import { renderApp } from './test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const LOGIN = 'POST /api/v1/auth/login'
 const LOGOUT = 'POST /api/v1/auth/logout'
+
+/** What the Statistics screen reads as soon as it opens. */
+const STATISTICS = {
+  'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
+}
 
 const SCREENS = ['Calendar', 'Planning', 'Statistics', 'Settings']
 
@@ -126,7 +133,7 @@ describe('with a session', () => {
     'opens %s from the navigation and marks it current',
     async (name) => {
       const user = userEvent.setup()
-      stubBackend({ [ME]: loggedIn })
+      stubBackend({ [ME]: loggedIn, ...STATISTICS })
       renderApp('/')
       const navigation = await screen.findByRole('navigation', {
         name: 'Screens',
@@ -171,7 +178,11 @@ describe('with a session', () => {
 
   it('logs out and returns to the login page', async () => {
     const user = userEvent.setup()
-    const calls = stubBackend({ [ME]: loggedIn, [LOGOUT]: noContent })
+    const calls = stubBackend({
+      [ME]: loggedIn,
+      [LOGOUT]: noContent,
+      ...STATISTICS,
+    })
     renderApp('/statistics')
 
     await user.click(await screen.findByRole('button', { name: 'Log out' }))

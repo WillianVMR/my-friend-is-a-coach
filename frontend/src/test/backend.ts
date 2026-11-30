@@ -12,7 +12,8 @@ export interface RecordedCall {
  * Replace `fetch` with a fake backend for one test.
  *
  * `routes` maps "METHOD /path" to a handler. A request to any other route
- * fails the test, so the frontend cannot quietly call something unexpected.
+ * fails the test (see `takeUnexpectedRequests`), so the frontend cannot
+ * quietly call something unexpected.
  */
 export function stubBackend(routes: Record<string, Handler>): RecordedCall[] {
   const calls: RecordedCall[] = []
@@ -28,12 +29,26 @@ export function stubBackend(routes: Record<string, Handler>): RecordedCall[] {
       })
       const handler = routes[`${method} ${path}`]
       if (!handler) {
+        unexpected.push(`${method} ${path}`)
         throw new Error(`Unexpected request: ${method} ${path}`)
       }
       return handler()
     }),
   )
   return calls
+}
+
+const unexpected: string[] = []
+
+/**
+ * The requests no test had a route for, since this was last asked.
+ *
+ * The application catches a failed request and shows a message, so the error
+ * thrown above would go unseen. `setup.ts` asks after every test and fails the
+ * one that made such a request.
+ */
+export function takeUnexpectedRequests(): string[] {
+  return unexpected.splice(0)
 }
 
 export const loggedIn: Handler = () =>

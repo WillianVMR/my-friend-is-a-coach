@@ -1,0 +1,9 @@
+.pending {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.problem p {
+  margin: 0 0 0.75rem;
+  color: var(--danger);
+}
