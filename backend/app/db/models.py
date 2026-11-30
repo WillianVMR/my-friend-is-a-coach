@@ -9,8 +9,20 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, Text, UniqueConstraint, func
+from sqlalchemy import (
+    ColumnElement,
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    and_,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -80,10 +92,30 @@ class Activity(Base):
     # Why Intervals.icu refused the streams of this one activity. While it is
     # set the activity is not asked about again. Never holds response data.
     streams_error: Mapped[str | None] = mapped_column(Text)
+    # The copies of one workout share this (spec 7.3): the id of the copy that
+    # was stored first. Empty for an activity that has no copy.
+    dedup_group_id: Mapped[uuid.UUID | None]
+    # False for a copy that is set aside because another one counts. Both are
+    # written by the reconciliation alone, from `app.ingestion.dedup`.
+    is_canonical: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @hybrid_property
+    def counts(self) -> bool:
+        """Whether this activity counts: still in Intervals.icu and not a copy of another.
+
+        Anything that sums or ranks activities (load, curves, compliance) asks
+        this, in a query or on a row, instead of spelling the two conditions out.
+        """
+        return self.deleted_at is None and self.is_canonical
+
+    @counts.inplace.expression
+    @classmethod
+    def _counts_expression(cls) -> ColumnElement[bool]:
+        return and_(cls.deleted_at.is_(None), cls.is_canonical)
 
 
 class ActivityStream(Base):
