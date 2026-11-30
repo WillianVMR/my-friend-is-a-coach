@@ -73,7 +73,12 @@ class WellnessDay(_ApiModel):
 
 
 class ActivityStream(_ApiModel):
-    """One channel of an activity, one sample per second. Gaps are None."""
+    """One channel of an activity, one sample per recorded second.
+
+    The `time` channel holds each sample's offset from the start in seconds. A
+    paused recording shows as a jump in `time`, not as empty samples (spec 7.1).
+    A sample the device missed is None.
+    """
 
     type: str
     data: list[float | None] | None = None
