@@ -350,6 +350,222 @@ describe('the chart of fitness, fatigue and form', () => {
   })
 })
 
+describe('the data check of the days', () => {
+  async function checkSection() {
+    return screen.findByRole('region', {
+      name: 'Data check: fitness and fatigue',
+    })
+  }
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  async function open(check = dataCheckExample) {
+    backend({ [DATA_CHECK]: json(check) })
+    renderApp('/statistics')
+    const section = await checkSection()
+    await within(section).findByRole('group', {
+      name: "Days within 1.0 of Intervals.icu's",
+    })
+    return section
+  }
+
+  const withDays = (days: typeof dataCheckExample.daily.days) => ({
+    ...dataCheckExample,
+    daily: { ...dataCheckExample.daily, days },
+  })
+
+  it('says how many days agree, and whether that is enough', async () => {
+    const section = await open()
+
+    expect(
+      figures(
+        within(section).getByRole('group', {
+          name: "Days within 1.0 of Intervals.icu's",
+        }),
+      ),
+    ).toEqual({
+      Fitness: '3 of 3 days Met',
+      Fatigue: '2 of 3 days Not met',
+    })
+  })
+
+  it('shows both sides and their difference for the last day', async () => {
+    const section = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Day shown: 30 Nov 2026',
+    })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['', 'Ours', 'Intervals.icu', 'Difference'])
+    expect(rows(table)).toEqual([
+      ['Fitness', '43.2', '43.5', '\u22120.3'],
+      ['Fatigue', '51.0', '51.5', '\u22120.5'],
+    ])
+  })
+
+  it('draws the differences of the days that count, and steps through them', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+    const chart = within(section).getByRole('slider', {
+      name: 'Day shown in the chart of differences',
+    })
+
+    const lines = [...chart.querySelectorAll('path[data-series]')]
+    expect(lines.map((line) => line.getAttribute('data-series'))).toEqual([
+      'Fitness',
+      'Fatigue',
+    ])
+    // Three days: the one inside the warm-up is not drawn.
+    expect(
+      lines.map((line) => line.getAttribute('d')?.match(/[ML]/g)?.length),
+    ).toEqual([3, 3])
+    // The tolerance is marked behind the lines, as a band with some height.
+    expect(
+      Number(chart.querySelector('rect')?.getAttribute('height')),
+    ).toBeGreaterThan(0)
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '30 Nov 2026: fitness \u22120.3, fatigue \u22120.5 from Intervals.icu',
+    )
+
+    chart.focus()
+    await user.keyboard('{ArrowLeft}')
+
+    const table = within(section).getByRole('table', {
+      name: 'Day shown: 29 Nov 2026',
+    })
+    expect(rows(table)).toEqual([
+      ['Fitness', '43.4', '43.0', '+0.4'],
+      ['Fatigue', '57.1', '55.0', '+2.1'],
+    ])
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Back to the last day' }),
+    )
+    expect(
+      within(section).getByRole('table', { name: 'Day shown: 30 Nov 2026' }),
+    ).toBeInTheDocument()
+  })
+
+  it('lists the days outside the tolerance, with what is outside marked', async () => {
+    const section = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Days outside the tolerance',
+    })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      'Day',
+      'Fitness difference',
+      'Fatigue difference',
+      'Fitness',
+      'Intervals.icu',
+      'Fatigue',
+      'Intervals.icu',
+    ])
+    // The differences come first: on a phone the rest scrolls sideways.
+    // The day in the warm-up is off too, and is not listed: it is not counted.
+    expect(rows(table)).toEqual([
+      ['29 Nov 2026', '+0.4', '+2.1', '43.4', '43.0', '57.1', '55.0'],
+    ])
+    expect(within(table).getByText('+2.1').tagName).toBe('STRONG')
+    expect(within(table).getByText('+0.4').tagName).not.toBe('STRONG')
+  })
+
+  it('lists the newest day outside the tolerance first', async () => {
+    const [warmUp, first, second, third] = dataCheckExample.daily.days
+    const section = await open(
+      withDays([
+        warmUp!,
+        { ...first!, fitness_difference: -1.4, fitness_agrees: false },
+        second!,
+        third!,
+      ]),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Days outside the tolerance',
+    })
+    expect(rows(table).map((row) => row[0])).toEqual([
+      '29 Nov 2026',
+      '28 Nov 2026',
+    ])
+    expect(within(table).getByText('\u22121.4').tagName).toBe('STRONG')
+  })
+
+  it('says so when no day is outside the tolerance', async () => {
+    const section = await open(
+      withDays(
+        dataCheckExample.daily.days.filter((day) => day.day !== '2026-11-29'),
+      ),
+    )
+
+    expect(
+      within(section).getByText('No day is outside the tolerance.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('table', {
+        name: 'Days outside the tolerance',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says where the load behind the series comes from, and what is left out', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        "12 of 30 activities bring a load of our own. The others bring Intervals.icu's, until their sport has a model.",
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'The first 90 days of the series are not counted: both sides start from nothing and need time to meet.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('has nothing to draw while every day is still warm-up', async () => {
+    const section = await open(
+      withDays(dataCheckExample.daily.days.filter((day) => day.in_warm_up)),
+    )
+
+    expect(
+      within(section).getByText('No day to compare yet.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('slider')).not.toBeInTheDocument()
+  })
+
+  it('fails on its own, without taking the chart above with it', async () => {
+    backend({
+      [DATA_CHECK]: () =>
+        Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      [HEALTH]: awake,
+    })
+
+    renderApp('/statistics')
+
+    expect(
+      await within(await checkSection()).findByRole('alert'),
+    ).toHaveTextContent('The server answered with an error.')
+    expect(
+      await within(await fitnessSection()).findByRole('group', {
+        name: 'Day shown',
+      }),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('when the server sleeps', () => {
   it('says it is waking up when an answer takes long, and shows the answer when it comes', async () => {
     timing.slowMs = 10

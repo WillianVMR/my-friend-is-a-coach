@@ -2,7 +2,7 @@ import { useQuery, type keepPreviousData } from '@tanstack/react-query'
 import { getJson } from './http'
 import { whenAwake } from './wake'
 
-import type { LoadSeries, SeriesName } from './types'
+import type { DataCheck, LoadSeries, SeriesName } from './types'
 
 /**
  * What the Statistics screen reads (spec 4.3 and 16).
@@ -32,5 +32,13 @@ export function useLoadSeries(
         signal,
       ),
     ...options,
+  })
+}
+
+export function useDataCheck() {
+  return useQuery({
+    queryKey: ['stats', 'data-check'],
+    queryFn: ({ signal }) =>
+      whenAwake(() => getJson<DataCheck>('/api/v1/stats/data-check'), signal),
   })
 }

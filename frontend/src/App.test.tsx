@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
-import { loadExample } from './test/examples'
+import { dataCheckExample, loadExample } from './test/examples'
 import { renderApp } from './test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -12,6 +12,7 @@ const LOGOUT = 'POST /api/v1/auth/logout'
 /** What the Statistics screen reads as soon as it opens. */
 const STATISTICS = {
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
 }
 
 const SCREENS = ['Calendar', 'Planning', 'Statistics', 'Settings']
