@@ -365,35 +365,59 @@ my-friend-is-a-coach/
 
 ### 5.4 Hosting
 
-Free-tier facts below come from third-party comparisons published between September
-and November 2026. **Verify** each one on the provider's own pricing page at sign-up.
+The Render and Neon rows were read on the providers' own pages on 2026-11-30
+(Appendix B). The other rows still come from third-party comparisons and were not
+re-checked, because they are not the chosen providers.
 
 | Provider | What is free | Catch | Card needed |
 |---|---|---|---|
-| **Render** (web service) | 512 MB instance, 750 instance-hours and 5 GB bandwidth per month | Sleeps after 15 idle minutes; waking takes about a minute | No |
-| **Neon** (PostgreSQL) | 1 GB storage per project, 100 CU-hours (compute-unit hours) per project per month, no expiry | Compute scales to zero after 5 idle minutes; suspended for the month if the CU-hours run out | No |
-| Render (PostgreSQL) | 1 GB | **Expires 30 days after creation** | No |
+| **Render** (web service) | 0.1 CPU and 512 MB; 750 instance-hours per workspace per month; 5 GB of outbound bandwidth per month for the workspace | Spins down after 15 minutes without inbound traffic; spinning up takes about a minute. If the hours or the bandwidth run out, every free service is suspended until the next month. May restart at any time, and local files are lost on every restart, redeploy and spin-down. No pre-deploy command, no shell access, no one-off jobs | No. **Verify** at sign-up: the pages describe working without a payment method but do not say it outright |
+| **Neon** (PostgreSQL) | 1 GB of storage per project (20 GB per account); 100 CU-hours (compute-unit hours) per project per month, enough to run the smallest compute for 400 hours; 5 GB of egress per project per month. Not paused or deleted for inactivity | Compute scales to zero after 5 idle minutes, fixed on the free plan, and resumes within a few hundred milliseconds. If the CU-hours or the egress run out, compute is suspended until the next billing period. Over the storage limit, writes fail and reads still work | No |
+| Render (PostgreSQL) | 1 GB | **Expires 30 days after creation**, deleted 14 days later | No |
 | Google Cloud Run | 2M requests, 180k vCPU-seconds, 360k GiB-seconds per month | Usage above the free quota is billed | Yes |
 | Koyeb | One 512 MB service | Reports conflict on whether new accounts still get it; card hold reported | Yes |
 | Fly.io | No free tier since October 2024 | | |
 
 **Choice:** the application on a **Render free web service** and the database on
-**Neon Free**. Neither needs a card, and Neon does not expire. Render's free
-PostgreSQL is ruled out because it is deleted after 30 days.
+**Neon Free**. Neon does not expire. Render's free PostgreSQL is ruled out because it
+is deleted after 30 days.
+
+- **Regions:** Render `virginia` and Neon's AWS US East (N. Virginia), so the service
+  sits next to its database. Render has no region in South America.
+- **PostgreSQL version:** Neon creates projects on PostgreSQL 18 by default. The
+  project is created on PostgreSQL 17, the version development and CI use.
+- **Connection string:** Neon's direct one, not the pooled one. Migrations need a
+  direct connection, and one small instance stays far below the connection limit.
+  It carries `sslmode=require` and `channel_binding=require`.
+- **Blueprint:** `render.yaml` at the repository root describes the service. Secrets
+  are typed into the Render dashboard, never committed.
 
 The service is one container. A multi-stage Docker build compiles the frontend and
 copies the static files into the Python image, which serves them next to the API.
 
 Consequences the design must absorb:
 
-- **Cold starts.** The first request after idle waits about a minute, plus the
-  database wake-up. The frontend shows a "waking up" state instead of an error.
+- **Cold starts.** The first request after idle waits about a minute while Render
+  spins the service up; a browser sees Render's own loading page meanwhile. The
+  database resumes in well under a second. The frontend's "waking up" state covers
+  calls from a page that was already open.
+- **Migrations at start.** With no pre-deploy command, the container runs the
+  migrations each time it starts, before it serves. A failed migration stops the
+  container, and Render keeps the previous deploy running.
+- **A stalled database.** Connections give up after 10 seconds instead of hanging,
+  and `/health` needs no worker thread, so it answers even then (section 16).
+- **Behind proxies.** The connection the application sees comes from Render's
+  proxies, which terminate TLS and redirect HTTP to HTTPS. The real caller is read
+  from `X-Forwarded-For` (section 5.6). **Verify:** Render's documentation does not
+  describe that header; the number of proxies is read from the security log of the
+  running service and then set in `render.yaml`.
 - **No in-process scheduler.** A sleeping service cannot run its own cron. Scheduled
   work is triggered from outside (section 5.5).
 - **512 MB of memory.** Activity streams are processed one activity at a time; no
   job loads the full history into memory.
 - **1 GB of storage.** Streams are stored as one compressed array per activity and
   channel, not one row per second (section 6).
+- **Nothing on local disk.** The container's filesystem does not survive a restart.
 
 ### 5.5 Scheduled jobs
 
@@ -1450,7 +1474,20 @@ Checked on 2026-11-29.
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
 - API reference: <https://intervals.icu/api-docs.html>
 
-**Hosting free tiers** (third-party comparisons; confirm on provider pages)
+**Hosting, provider pages** (checked on 2026-11-30)
+
+- Render free instances: <https://render.com/docs/free>
+- Render pricing: <https://render.com/pricing>
+- Render Blueprint reference: <https://render.com/docs/blueprint-spec>
+- Render deploys and pre-deploy command: <https://render.com/docs/deploys>
+- Render health checks: <https://render.com/docs/health-checks>
+- Render web services (port, TLS): <https://render.com/docs/web-services>
+- Neon pricing: <https://neon.com/pricing>
+- Neon plans: <https://neon.com/docs/introduction/plans>
+- Neon scale to zero: <https://neon.com/docs/introduction/scale-to-zero>
+- Neon connection pooling: <https://neon.com/docs/connect/connection-pooling>
+
+**Hosting free tiers** (third-party comparisons; used only for providers not chosen)
 
 - <https://flaviocopes.com/hosting-free-tiers/>
 - <https://gregale.dev/articles/free-backend-hosting-tiers-compared>

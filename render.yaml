@@ -1,0 +1,36 @@
+# Render Blueprint (spec 5.4): one free web service built from the Dockerfile.
+# The API serves the frontend from the same container (decision D21).
+#
+# The database is not here: it lives on Neon, and its connection string is
+# typed into the Render dashboard as DATABASE_URL. See the README.
+services:
+  - type: web
+    name: my-friend-is-a-coach
+    runtime: docker
+    plan: free
+    # Keep the service next to the database (Neon: AWS US East, N. Virginia).
+    region: virginia
+    branch: main
+    dockerfilePath: ./Dockerfile
+    # Answers without the database, so a slow database does not fail a deploy
+    # that is otherwise fine (spec 16).
+    healthCheckPath: /health
+    # Deploy a commit only after its CI checks pass.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Secrets. `sync: false` makes Render ask for the value; it is never in git.
+      - key: DATABASE_URL
+        sync: false
+      - key: PASSWORD_HASH
+        sync: false
+      # Render generates a random 256-bit value once and keeps it.
+      - key: SESSION_SECRET
+        generateValue: true
+      # The port Render routes to; the container's start command reads it.
+      - key: PORT
+        value: "10000"
+      # How many of Render's proxies append to X-Forwarded-For (spec 5.6).
+      # 0 until the chain has been read from the live service's log: with 0 the
+      # login limit counts every caller together, which is safe but strict.
+      - key: TRUSTED_PROXY_HOPS
+        value: "0"
