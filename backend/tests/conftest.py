@@ -3,6 +3,7 @@ from collections.abc import Iterator
 import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from app.main import create_app
 from app.settings import Settings
@@ -18,6 +19,25 @@ TEST_PASSWORD_HASH = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).h
 UNREACHABLE_DATABASE_URL = "postgresql+psycopg://coach:coach@127.0.0.1:1/unreachable"
 
 
+class _IsolatedSettings(Settings):
+    """Settings that take values only from the arguments they are given.
+
+    Plain `Settings` also reads environment variables and the developer's .env,
+    whichever way it is built. Tests must not: that file holds real secrets.
+    """
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings,)
+
+
 def make_settings(**overrides: object) -> Settings:
     """Build settings from explicit values only: no environment, no .env file."""
     values: dict[str, object] = {
@@ -27,7 +47,7 @@ def make_settings(**overrides: object) -> Settings:
         "session_cookie_secure": False,
     }
     values.update(overrides)
-    return Settings.model_validate(values)
+    return _IsolatedSettings.model_validate(values)
 
 
 @pytest.fixture

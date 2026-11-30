@@ -28,6 +28,21 @@ def settings_from_env() -> Settings:
     return Settings(_env_file=None)
 
 
+def test_settings_made_for_tests_ignore_the_environment_and_the_env_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A developer's .env holds real secrets, such as the Intervals.icu key. No
+    # test may pick them up: tests would differ between machines, and a real
+    # key could end up in a request.
+    monkeypatch.setenv("INTERVALS_API_KEY", "a-real-key-from-the-shell")
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "7")
+
+    settings = make_settings()
+
+    assert settings.intervals_api_key is None
+    assert settings.trusted_proxy_hops == 0
+
+
 def test_reads_values_from_environment(clean_env: pytest.MonkeyPatch) -> None:
     for name, value in REQUIRED_ENV.items():
         clean_env.setenv(name, value)
