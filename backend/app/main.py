@@ -12,6 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import auth, health, stats, sync
 from app.api.frontend import mount_frontend
+from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
@@ -53,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         same_site="lax",
         https_only=settings.session_cookie_secure,
     )
+
+    app.add_middleware(NoStoreMiddleware)
 
     # Both replaceable, so tests can supply a fake Intervals.icu and a fixed time.
     app.state.intervals_client_factory = lambda: IntervalsClient.from_settings(settings)
