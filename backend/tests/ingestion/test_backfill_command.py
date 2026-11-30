@@ -1,0 +1,128 @@
+"""The command that backfills a development database (spec 7.2)."""
+
+import io
+import re
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from app.db.models import Activity, ActivityStream
+from app.ingestion.backfill import backfill_to_the_end, main
+from app.ingestion.intervals import IntervalsClient
+from tests.conftest import make_settings
+from tests.ingestion import payloads
+from tests.ingestion.fake import FakeIntervals
+
+pytestmark = pytest.mark.db
+
+NOW = datetime(2026, 11, 22, 15, 0, tzinfo=UTC)
+
+
+def serve_the_history(server: FakeIntervals) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE, payloads.STRAVA_STUB])
+    server.reply([payloads.WELLNESS_DAY, payloads.WELLNESS_EMPTY_DAY])
+
+
+def run(
+    engine: Engine, client: IntervalsClient, *, months: int = 24, batch_activities: int = 50
+) -> list[str]:
+    output = io.StringIO()
+    backfill_to_the_end(
+        engine,
+        client,
+        clock=lambda: NOW,
+        out=output,
+        months=months,
+        batch_activities=batch_activities,
+    )
+    return output.getvalue().splitlines()
+
+
+def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve_the_history(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    # One activity per batch, to see it go round more than once.
+    lines = run(engine, client, batch_activities=1)
+
+    assert lines == [
+        "Last 24 months: 2 activities new, 0 changed, 0 unchanged, 0 marked deleted; "
+        "1 without data (Strava import)",
+        "Wellness: 2 days new, 0 changed, 0 unchanged",
+        "Streams: 1 activities read, 0 refused, 1 waiting",
+        "Streams: 1 activities read, 0 refused, 0 waiting",
+    ]
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Activity)) == 2
+        assert session.scalar(select(func.count(ActivityStream.activity_id.distinct()))) == 2
+
+
+def test_the_command_run_again_changes_nothing_and_fetches_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve_the_history(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+    run(engine, client)
+    server.requests.clear()
+
+    serve_the_history(server)
+    lines = run(engine, client)
+
+    assert lines == [
+        "Last 24 months: 0 activities new, 0 changed, 2 unchanged, 0 marked deleted; "
+        "1 without data (Strava import)",
+        "Wellness: 0 days new, 0 changed, 2 unchanged",
+        "Streams: 0 activities read, 0 refused, 0 waiting",
+    ]
+    assert len(server.requests) == 3  # the profile and the two lists
+
+
+def test_the_command_takes_the_number_of_months(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve_the_history(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    lines = run(engine, client, months=6)
+
+    assert lines[0].startswith("Last 6 months: ")
+    assert server.requests[1].url.params["oldest"] == "2026-05-22"
+
+
+def test_the_command_prints_no_names_and_no_measurements(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Like the connection check, its output is meant to be safe to paste.
+    serve_the_history(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    output = "\n".join(run(engine, client))
+
+    for private in ("Test Athlete", "i0001", "i100001", "Morning trainer ride", "Long ride"):
+        assert private not in output
+    for measurement in ("182", "195", "141", "47", "68.5", "27000", "31250"):
+        assert not re.search(rf"\b{re.escape(measurement)}\b", output), measurement
+
+
+def test_the_command_says_which_database_it_works_on_before_anything_else(
+    migrated_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # No API key, so it stops right after saying where it would have written.
+    settings = make_settings(database_url=migrated_database, intervals_api_key=None)
+
+    exit_code = main([], settings=settings)
+
+    printed = capsys.readouterr()
+    assert printed.out.splitlines()[0] == "Database: coach_test on localhost"
+    assert "coach:coach" not in printed.out + printed.err
+    assert exit_code == 1
+    assert "INTERVALS_API_KEY is not set" in printed.err

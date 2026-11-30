@@ -48,6 +48,13 @@ uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 ```
 
+The history backfill of a development database runs through Compose, which pins the
+local database, and prints counts only:
+
+```bash
+docker compose exec backend python -m app.ingestion.backfill
+```
+
 ### Frontend (run from `frontend/`)
 
 ```bash
@@ -81,6 +88,14 @@ both sides on every push.
   only the production image sets. Do not set it in a working tree to get past that.
 - The sync (`app/ingestion/sync.py`) must stay idempotent: the same data twice writes
   nothing. "Changed" means a stored field differs, not the raw record.
+- The history backfill (`run_backfill`) is the sync's reconciliation over a longer
+  window. Old activities never get an upsert of their own.
+- Streams (`app/ingestion/streams.py`) are fetched one activity per transaction, in
+  batches bounded in number and time: the host may cut a long request, and nothing
+  runs in the background. There is no cursor; `activity.streams_fetched_at` being
+  empty is what "still to fetch" means. Only the channels in `CHANNELS` are stored,
+  and positions never are. A channel's bytes are written and read by
+  `app/ingestion/encoding.py` (float64, NaN for a missing sample).
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - The caller's address comes from `app.auth.client.client_address`, which trusts
