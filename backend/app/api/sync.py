@@ -1,9 +1,10 @@
 """Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
 - `POST /sync/run`: the last 14 days, then the streams of what is new, then our
-  own numbers for what has streams.
+  own numbers for what has streams, then the daily series of load and fitness.
 - `POST /sync/backfill`: the history, summaries only.
-- `POST /sync/streams`: one bounded batch of streams, then one of numbers.
+- `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
+  the daily series.
   Repeated until nothing is pending, it finishes a backfill on a host that may
   cut a long request short.
 """
@@ -20,6 +21,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
+from app.athlete.daily import count_days, rebuild_daily_load
 from app.auth.session import require_session
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
@@ -130,6 +132,8 @@ class SyncStatus(BaseModel):
     streams_failed: int
     # Activities with streams whose numbers of ours are still to be computed.
     model_pending: int
+    # Days covered by the stored series of load, fitness, fatigue and form.
+    daily_load_days: int
     # Activities set aside because another copy of the same workout counts.
     duplicates: int
     # Null unless the last sync or the last backfill saw such activities.
@@ -148,7 +152,7 @@ def run(request: Request) -> SyncRun:
             # The sync is done and recorded. Streams are fetched one activity at
             # a time, so whatever is missing is simply still pending.
             streams = None
-    model = _compute(engine)
+    model = _compute(engine, now)
     with Session(engine) as session:
         return SyncRun(
             **asdict(result),
@@ -196,10 +200,10 @@ def streams(request: Request) -> StreamsBatch:
     `pending` and `model.pending` are both 0. Each activity is stored on its
     own, so a batch that fails or is cut off keeps what it had already done.
     """
-    engine = request.app.state.engine
+    engine, now = request.app.state.engine, request.app.state.clock()
     with _intervals(request) as client:
-        result = fetch_missing_streams(engine, client, now=request.app.state.clock())
-    return StreamsBatch(**asdict(result), model=_compute(engine))
+        result = fetch_missing_streams(engine, client, now=now)
+    return StreamsBatch(**asdict(result), model=_compute(engine, now))
 
 
 @router.get("/status")
@@ -224,17 +228,25 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         streams_pending=count_pending(session),
         streams_failed=count_refused(session),
         model_pending=count_to_compute(session),
+        daily_load_days=count_days(session),
         duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
     )
 
 
-def _compute(engine: Engine) -> ModelCounts | None:
-    """One bounded batch of our own numbers. It needs nothing from Intervals.icu."""
+def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
+    """One bounded batch of our own numbers, then the daily series that follows from them.
+
+    Neither needs anything from Intervals.icu. The series is rebuilt whole and
+    written only where it differs (spec 8.9), so it is brought up to date here
+    whatever the batch did.
+    """
     try:
-        return ModelCounts(**asdict(compute_missing(engine)))
+        model = ModelCounts(**asdict(compute_missing(engine)))
     except ModelAlreadyRunning:
-        return None
+        model = None
+    rebuild_daily_load(engine, now=now)
+    return model
 
 
 @contextmanager

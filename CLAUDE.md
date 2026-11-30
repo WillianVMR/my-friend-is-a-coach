@@ -108,6 +108,10 @@ both sides on every push.
   raise `MODEL_VERSION` in `compute.py`, which makes every activity due again.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else.
+- `daily_load` (`app/athlete/daily.py`, spec 8.9) is derived and never updated piece
+  by piece: it is rebuilt whole from the activities that count and written only
+  where it differs. Do not add code that edits a day on its own. An activity brings
+  our load when the current formulas produced one, Intervals.icu's otherwise.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).

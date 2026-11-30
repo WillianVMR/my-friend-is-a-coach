@@ -202,6 +202,38 @@ class WellnessDay(Base):
     )
 
 
+class DailyLoad(Base):
+    """One day of the athlete's load, fitness, fatigue and form (spec 6 and 8.6).
+
+    One row per day and per sport, plus the series of all sports together
+    (sport "all"). Derived from the activities that count, and nothing else:
+    the whole table can be rebuilt at any time (`app.athlete.daily`).
+    """
+
+    __tablename__ = "daily_load"
+    __table_args__ = (
+        UniqueConstraint(
+            "athlete_id", "local_date", "sport", name="uq_daily_load_athlete_id_local_date_sport"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    local_date: Mapped[date]
+    sport: Mapped[str] = mapped_column(Text)
+    # The day's load, which all counts toward fatigue, and the part of it that
+    # counts toward fitness: strength work does not.
+    load: Mapped[float]
+    fitness_load: Mapped[float]
+    fitness: Mapped[float]
+    fatigue: Mapped[float]
+    form: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class SyncState(Base):
     """When the athlete's data was last reconciled, and how that went (spec 6)."""
 

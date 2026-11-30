@@ -59,6 +59,8 @@ def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
         "Streams: 1 activities read, 0 refused, 1 waiting",
         "Streams: 1 activities read, 0 refused, 0 waiting",
         "Numbers: 2 activities computed, 0 waiting",
+        # The 21st and the 22nd, for all sports together and for the bike.
+        "Daily load: 2 days, 4 rows written",
     ]
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Activity)) == 2
@@ -84,6 +86,7 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
         "Copies of another activity, set aside: 0",
         "Streams: 0 activities read, 0 refused, 0 waiting",
         "Numbers: 0 activities computed, 0 waiting",
+        "Daily load: 2 days, 0 rows written",
     ]
     assert len(server.requests) == 3  # the profile and the two lists
 
@@ -100,9 +103,11 @@ def test_the_command_says_how_many_copies_are_set_aside(
     lines = run(engine, client)
 
     assert lines[2] == "Copies of another activity, set aside: 1"
-    assert lines[-2:] == [
+    assert lines[-3:] == [
         "Streams: 2 activities read, 0 refused, 0 waiting",
         "Numbers: 2 activities computed, 0 waiting",
+        # The copy does not count, so the series holds the one ride.
+        "Daily load: 2 days, 4 rows written",
     ]
 
 

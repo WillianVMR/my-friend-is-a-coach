@@ -355,6 +355,8 @@ def test_streams_goes_on_to_compute_the_numbers_of_what_it_fetched(
 
     assert response.json()["model"] == {"computed": 1, "pending": 0}
     assert api.get(STATUS).json()["model_pending"] == 0
+    # The series of fitness and fatigue follows: the 21st and today.
+    assert api.get(STATUS).json()["daily_load_days"] == 2
     engine = create_engine(migrated_database)
     with engine.connect() as connection:
         watts, load = connection.execute(text("select normalized_watts, load from activity")).one()
@@ -431,6 +433,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "streams_pending": 0,
         "duplicates": 0,
         "model_pending": 0,
+        "daily_load_days": 0,
         "streams_failed": 0,
         "strava_stubs": None,
     }
@@ -446,6 +449,8 @@ def test_status_after_a_sync(api: TestClient, server: FakeIntervals) -> None:
     assert datetime.fromisoformat(status["last_succeeded_at"]) == NOW
     assert status["last_error"] is None
     assert status["last_result"] == {**NOTHING, "activities_created": 2, "wellness_created": 1}
+    # The two rides are on the 21st and the 22nd, and today is the 22nd.
+    assert status["daily_load_days"] == 2
 
 
 def test_status_after_a_failed_sync_keeps_the_last_success(

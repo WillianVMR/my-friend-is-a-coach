@@ -503,7 +503,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
-| `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
+| `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
 | `goal` | type, discipline, distances, date, priority, target, status | Section 3.2 |
 | `availability_window` | weekday, start, end, allowed sports | Weekly template |
 | `availability_override` | date, windows | Empty list means unavailable |
@@ -592,7 +592,8 @@ last 14 days and upserts them. This alone must keep the system correct.
   `POST /sync/run`, which answers with what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
-- Last, it computes our own numbers for the activities that have streams (8.9).
+- Last, it computes our own numbers for the activities that have streams, and
+  brings the daily series of load and fitness up to date (8.9).
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -819,9 +820,23 @@ form_t    = fitness − fatigue
 ramp_t    = fitness_t − fitness_{t−7}
 ```
 
-Whether form uses same-day or previous-day values is fixed by matching Intervals.icu.
-Days with no activity have load 0. Planned sessions feed the same formulas to project
-the future.
+Days with no activity have load 0, and every series starts from zero on the day of
+the first activity. There is one series per sport that has an activity and one for all
+of them together. Planned sessions feed the same formulas to project the future.
+
+Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-11-30):
+
+- **A day's own load is part of that day's fitness and fatigue.** Fed with the same
+  loads, the formulas above gave Intervals.icu's fatigue exactly on every day.
+- **Strength work counts toward fatigue, not toward fitness.** Intervals.icu keeps two
+  loads per day and by default leaves weight training out of the one behind fitness.
+  With it counted, our fitness left theirs by more than 1.0 around each such session;
+  without it, it stayed within 0.12 on every day. How much of a type's load counts
+  toward fitness is a default: none for weight training, all for everything else.
+- **Ramp** as written equals Intervals.icu's on every day.
+- **Form** is fitness minus fatigue of the same day. Intervals.icu's API carries no
+  form value, so this could not be matched and stays as defined here.
+- Intervals.icu offers no fitness per sport, so only the combined series is compared.
 
 ### 8.7 Recovery signals
 
@@ -876,9 +891,17 @@ Any formula variant chosen to close a gap is recorded in the code next to the fo
 | Power curve at 5 s, 1 min, 5 min | 134, 134 and 133 of 134 |
 | Power curve at 20 min, 60 min | 130 of 131, 49 of 50 |
 | Best power over all rides, at all five durations | within 1% at each |
+| Fitness, within 1.0 after 90 days | 275 of 275 days |
+| Fatigue, within 1.0 after 90 days | 275 of 275 days |
 
-So the rows for load on rides with power and for the power curve are met. The rows
-for fitness and fatigue and for the other sports are still open (R19).
+So the rows for load on rides with power, for the power curve and for fitness and
+fatigue are met. The rows for the other sports are reported once their models exist.
+
+**What the fitness row tests in stage 1.** The daily values are built from our load
+for rides with trainer power and from Intervals.icu's own load for every other
+activity (8.9): 134 of the 269 activities brought a load of ours. So the row tests
+our bike load and the formulas of 8.6 together, on a series that is partly borrowed
+(R19). It tests more of ours as the run and swim models arrive.
 
 ### 8.9 Computing and recomputing
 
@@ -895,6 +918,18 @@ bounded in number and in time, at the end of every sync and every stream batch.
 - Only measured power on a ride is used, and only when the recording has one sample
   per second, because the formulas count samples as seconds (7.1). An activity with
   no usable power is marked as looked at and gets no numbers.
+
+The daily series (8.6) follows from the activities and holds nothing of its own, so
+it is not kept up piece by piece. At the end of every sync and stream batch it is
+worked out again, from a few columns of the activities that count, up to today on the
+athlete's calendar, and compared with what is stored; only the rows that differ are
+written. A new activity, a changed load, a copy set aside and a deletion all reach it
+this way, and a second run writes nothing.
+
+- **Which load.** An activity brings our load when the current formulas produced
+  one, and Intervals.icu's otherwise. In stage 1 that is ours for rides with trainer
+  power and Intervals.icu's for everything else, until the run and swim models exist.
+- A year is a few hundred activities and under two thousand rows.
 
 ---
 
@@ -1624,7 +1659,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
-| R19 | Fitness and fatigue need a load for every activity, and in stage 1 only rides with power have one of ours; the run and swim models are stage 3. Fed with Intervals.icu's own loads, the formula of 8.6 gives its fatigue exactly and its fitness within 1.0 on 275 of 277 days, two days sitting at 1.03 (measured 2026-11-30) | The stage 1 criterion on fitness and fatigue cannot be met from our numbers alone, and "every day" fails by a hair even with theirs | Decide in the fitness step: use Intervals.icu's load for activities without one of ours until their models exist, and look into the two days |
+| R19 | In stage 1 half of the load behind fitness and fatigue is Intervals.icu's own: only rides with trainer power have a load of ours, and the run and swim models are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own run and swim loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 
 ---
 
