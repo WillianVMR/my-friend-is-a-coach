@@ -45,6 +45,8 @@ class Activity(_ApiModel):
     average_heartrate: int | None = None
     # Intervals.icu's own load for the activity, kept to compare ours against (spec 8.8).
     training_load: int | None = Field(default=None, alias="icu_training_load")
+    # The FTP Intervals.icu used for the activity, in watts.
+    ftp: int | None = Field(default=None, alias="icu_ftp")
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None

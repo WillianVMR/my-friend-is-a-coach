@@ -102,6 +102,17 @@ def test_first_sync_stores_activities(
     assert outdoor.measured_power is False
 
 
+def test_the_ftp_intervals_used_for_a_ride_is_stored(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+
+    sync(engine, client)
+
+    assert activity(engine, "i100001").intervals_ftp == 250
+    assert activity(engine, "i100002").intervals_ftp is None  # the payload has none
+
+
 def test_every_activity_belongs_to_the_athlete(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

@@ -29,6 +29,8 @@ TRAINER_RIDE: dict[str, Any] = {
     "icu_weighted_avg_watts": 195,
     "average_heartrate": 141,
     "icu_training_load": 62,
+    # The FTP Intervals.icu used for this ride.
+    "icu_ftp": 250,
     "trainer": True,
     "device_watts": True,
     "source": "ZWIFT",
