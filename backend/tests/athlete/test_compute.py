@@ -109,6 +109,23 @@ def test_a_pause_in_the_recording_is_skipped(
     assert activity(engine, TRAINER_RIDE).normalized_watts == pytest.approx(200.0)
 
 
+def test_a_pause_counts_as_no_power_in_the_curve(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # The same ride as above. On the clock it lasts 130 seconds, and any 60 of
+    # them hold some of the break: at best 30 s of riding out of 60.
+    paused = streams([200.0] * 60, time=[*range(30), *range(100, 130)])
+    store(engine, client, server, payloads.TRAINER_RIDE, paused)
+
+    compute_missing(engine)
+
+    stored = curve(engine, TRAINER_RIDE)
+    assert stored is not None
+    assert stored[30] == pytest.approx(200.0)
+    assert stored[60] == pytest.approx(100.0)
+    assert max(stored) == 120
+
+
 def test_an_activity_without_power_gets_no_numbers_and_is_not_looked_at_again(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

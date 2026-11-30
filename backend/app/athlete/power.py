@@ -1,9 +1,11 @@
 """Normalized power, load and the power curve of one ride (spec 8.2 and 8.5).
 
-Pure functions of the power samples of a trainer ride, which carry one sample
-per recorded second (spec 7.1). Where the spec left a choice open, it was made
-by measuring which variant gives what Intervals.icu gives for the same rides
-(spec 8.8); each choice is marked here, next to the formula.
+Pure functions of the samples of a trainer ride, which carry one sample per
+recorded second (spec 7.1). Where the spec left a choice open, it was made by
+measuring which variant gives what Intervals.icu gives for the same rides
+(spec 8.8); each choice is marked here, next to the formula. The measurements
+did not all point the same way: normalized power skips pauses, and the power
+curve counts them as zero.
 """
 
 import math
@@ -60,12 +62,17 @@ def load(
     return moving_seconds / 3600 * (normalized_watts / ftp) ** 2 * 100
 
 
-def power_curve(power: Sequence[float]) -> dict[int, float]:
+def power_curve(time: Sequence[float], power: Sequence[float]) -> dict[int, float]:
     """The best average power for each of CURVE_DURATIONS the ride is long enough for.
 
-    Like normalized power, over samples taken in a row.
+    Matched to Intervals.icu: unlike normalized power, the curve runs on the
+    clock. A pause counts as zero watts, so a rest in the middle of an effort
+    is part of the effort, and a ride is as long as the time from its first
+    sample to its last. With pauses skipped, as in normalized power, the
+    20-minute value agreed on 69 of 131 rides and the 60-minute one on 11 of
+    50; on the clock, on 130 and 49.
     """
-    watts = _watts(power)
+    watts = _on_the_clock(time, power)
     sums = [0.0]
     for sample in watts:
         sums.append(sums[-1] + sample)
@@ -88,6 +95,17 @@ def sampled_once_a_second(time: Sequence[float]) -> bool:
     if len(time) < 2:
         return False
     return median(later - earlier for earlier, later in pairwise(time)) == 1
+
+
+def _on_the_clock(time: Sequence[float], power: Sequence[float]) -> list[float]:
+    """A value for every second from the first sample to the last; zero where none was recorded."""
+    if not time:
+        return []
+    first = int(time[0])
+    seconds = [0.0] * (int(time[-1]) - first + 1)
+    for offset, sample in zip(time, _watts(power), strict=True):
+        seconds[int(offset) - first] = sample
+    return seconds
 
 
 def _watts(power: Sequence[float]) -> list[float]:

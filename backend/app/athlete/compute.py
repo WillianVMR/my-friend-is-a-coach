@@ -96,9 +96,9 @@ def _pending() -> tuple[ColumnElement[bool], ...]:
 
 def _compute(session: Session, activity: Activity) -> None:
     """Set one activity's numbers from its streams; clear them when it has no usable power."""
-    power = _trainer_power(session, activity)
-    curve = power_curve(power) if power is not None else {}
-    activity.normalized_watts = normalized_power(power) if power is not None else None
+    recording = _trainer_recording(session, activity)
+    curve = power_curve(*recording) if recording is not None else {}
+    activity.normalized_watts = normalized_power(recording[1]) if recording is not None else None
     activity.load = load(activity.moving_seconds, activity.normalized_watts, activity.intervals_ftp)
 
     stored = session.scalars(
@@ -125,8 +125,10 @@ def _compute(session: Session, activity: Activity) -> None:
         stored.best_values = best_values
 
 
-def _trainer_power(session: Session, activity: Activity) -> list[float] | None:
-    """The power samples of a ride, when they can be trusted and counted as seconds."""
+def _trainer_recording(
+    session: Session, activity: Activity
+) -> tuple[list[float], list[float]] | None:
+    """A ride's time and power samples, when the power can be trusted and counted as seconds."""
     # Only measured power is used (decision D3): an estimate is not a measurement.
     if activity.sport != "bike" or not activity.measured_power:
         return None
@@ -143,6 +145,7 @@ def _trainer_power(session: Session, activity: Activity) -> list[float] | None:
         return None
     # The formulas count samples as seconds. The watch records some activities
     # at uneven steps (spec 7.1), and for those they would be wrong.
-    if not sampled_once_a_second(decode_samples(channels["time"])):
+    time = decode_samples(channels["time"])
+    if not sampled_once_a_second(time):
         return None
-    return decode_samples(channels["power"])
+    return time, decode_samples(channels["power"])

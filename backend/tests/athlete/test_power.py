@@ -90,9 +90,13 @@ def test_no_load_without_a_duration_a_power_and_a_threshold(
 # --- power curve ----------------------------------------------------------------------------
 
 
+def seconds(count: int) -> list[int]:
+    return list(range(count))
+
+
 def test_the_curve_holds_the_best_average_for_each_duration() -> None:
     # A minute at 100 W, ten seconds at 400 W, a minute at 100 W.
-    curve = power_curve([100.0] * 60 + [400.0] * 10 + [100.0] * 60)
+    curve = power_curve(seconds(130), [100.0] * 60 + [400.0] * 10 + [100.0] * 60)
 
     assert curve[5] == pytest.approx(400.0)
     assert curve[10] == pytest.approx(400.0)
@@ -102,19 +106,42 @@ def test_the_curve_holds_the_best_average_for_each_duration() -> None:
 
 
 def test_the_curve_stops_where_the_ride_does() -> None:
-    curve = power_curve([180.0] * 100)
+    curve = power_curve(seconds(100), [180.0] * 100)
 
     assert max(curve) == 90
     assert set(curve) == {duration for duration in CURVE_DURATIONS if duration <= 100}
     assert all(watts == pytest.approx(180.0) for watts in curve.values())
 
 
+def test_a_pause_counts_as_no_power_in_the_curve() -> None:
+    # A minute at 200 W, a minute stopped, a minute at 200 W. Unlike normalized
+    # power, the curve runs on the clock: resting in the middle of an effort
+    # is part of the effort.
+    time = [*range(60), *range(120, 180)]
+    curve = power_curve(time, [200.0] * 120)
+
+    assert curve[60] == pytest.approx(200.0)  # a whole minute of riding fits
+    assert curve[120] == pytest.approx(100.0)  # any two minutes hold the pause
+    assert curve[180] == pytest.approx(200 * 120 / 180)
+    # Three minutes on the clock, though only two were recorded.
+    assert max(curve) == 180
+
+
+def test_the_curve_counts_time_from_the_first_sample() -> None:
+    late = power_curve([1000 + second for second in range(60)], [250.0] * 60)
+
+    assert late == power_curve(seconds(60), [250.0] * 60)
+
+
 def test_a_ride_shorter_than_five_seconds_has_no_curve() -> None:
-    assert power_curve([300.0] * 4) == {}
+    assert power_curve(seconds(4), [300.0] * 4) == {}
+    assert power_curve([], []) == {}
 
 
 def test_a_missing_sample_counts_as_no_power_in_the_curve() -> None:
-    assert power_curve([300.0, 300.0, math.nan, 300.0, 300.0])[5] == pytest.approx(240.0)
+    curve = power_curve(seconds(5), [300.0, 300.0, math.nan, 300.0, 300.0])
+
+    assert curve[5] == pytest.approx(240.0)
 
 
 def test_the_durations_run_from_five_seconds_to_four_hours() -> None:

@@ -731,7 +731,11 @@ configurable and should be reviewed (item R9 in section 18).
     in a row. This agreed within 1 W on 132 of 134 rides; counting pauses as zero
     agreed on 46.
   - Averages start at the 30th sample; the first 29 get no shorter window.
-  The power curve takes its samples in a row in the same way.
+- **The power curve runs on the clock**, unlike normalized power: a pause counts as
+  zero watts, so a rest in the middle of an effort is part of the effort, and a ride
+  is as long as the time from its first sample to its last. Also fixed by matching
+  Intervals.icu: with pauses skipped the 20-minute value agreed on 69 of 131 rides
+  and the 60-minute one on 11 of 50; on the clock, on 130 and 49.
 - **FTP.** The working value is whatever the athlete confirmed. The model proposes a
   new one when the evidence changes:
   - primary estimate: 95% of the best 20-minute power in the last 90 days;
