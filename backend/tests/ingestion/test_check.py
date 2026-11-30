@@ -5,7 +5,7 @@ from datetime import date
 from app.ingestion.check import run_check
 from app.ingestion.intervals import IntervalsClient
 from tests.ingestion import payloads
-from tests.ingestion.conftest import FakeIntervals
+from tests.ingestion.fake import FakeIntervals
 
 TODAY = date(2026, 11, 22)
 LIMITS = {"X-RateLimit-Limit": "2500,5000", "X-RateLimit-Remaining": "2493,4871"}

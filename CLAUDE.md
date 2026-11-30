@@ -73,6 +73,12 @@ both sides on every push.
 - Database tests use a real PostgreSQL, never SQLite. They drop and recreate the
   database in `TEST_DATABASE_URL`, whose name must end in `_test`.
   `tests/db/test_migrations.py` fails when models and migrations drift apart.
+- Host-side commands that touch a database (`uv run alembic ...`, scripts) use
+  `DATABASE_URL` from `.env`. Check which host it names before running one, or run
+  it through Compose, which pins the local database. Production changes only by a
+  merge to `main`; never run a migration or a write against it from a working tree.
+- The sync (`app/ingestion/sync.py`) must stay idempotent: the same data twice writes
+  nothing. "Changed" means a stored field differs, not the raw record.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - The caller's address comes from `app.auth.client.client_address`, which trusts

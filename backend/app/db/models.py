@@ -6,9 +6,11 @@ safe to match on even if the database is rebuilt from scratch.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import DateTime, Text, func
+from sqlalchemy import DateTime, ForeignKey, Index, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -29,3 +31,89 @@ class Athlete(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Activity(Base):
+    """One completed activity, as Intervals.icu reports it (spec 6 and 7).
+
+    The `intervals_` columns are Intervals.icu's own figures, kept next to ours
+    so the two can be compared (spec 8.8). Ours arrive with the athlete model.
+    """
+
+    __tablename__ = "activity"
+    __table_args__ = (
+        UniqueConstraint("athlete_id", "intervals_id", name="uq_activity_athlete_id_intervals_id"),
+        Index("ix_activity_athlete_id_local_date", "athlete_id", "local_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    intervals_id: Mapped[str] = mapped_column(Text)
+    # bike, run, swim or other; `type` is Intervals.icu's finer name (VirtualRide, ...).
+    sport: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    start_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The date on the athlete's own calendar when the activity started.
+    local_date: Mapped[date]
+    moving_seconds: Mapped[int | None]
+    elapsed_seconds: Mapped[int | None]
+    distance_m: Mapped[float | None]
+    average_watts: Mapped[int | None]
+    intervals_weighted_watts: Mapped[int | None]
+    average_heartrate: Mapped[int | None]
+    intervals_load: Mapped[int | None]
+    indoor: Mapped[bool | None]
+    # True when the power came from a meter rather than an estimate.
+    measured_power: Mapped[bool | None]
+    source: Mapped[str | None] = mapped_column(Text)
+    device_name: Mapped[str | None] = mapped_column(Text)
+    external_id: Mapped[str | None] = mapped_column(Text)
+    # The record as the API sent it, as of the last time a stored field changed.
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Set when the activity is no longer in Intervals.icu. Kept, but not counted.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class WellnessDay(Base):
+    """What the watch recorded about one day on the athlete's calendar (spec 6)."""
+
+    __tablename__ = "wellness_day"
+    __table_args__ = (
+        UniqueConstraint("athlete_id", "local_date", name="uq_wellness_day_athlete_id_local_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    local_date: Mapped[date]
+    resting_hr: Mapped[int | None]
+    hrv: Mapped[float | None]
+    sleep_seconds: Mapped[int | None]
+    sleep_score: Mapped[float | None]
+    # Intervals.icu's own fitness and fatigue for the day, for the data check (spec 8.8).
+    intervals_fitness: Mapped[float | None]
+    intervals_fatigue: Mapped[float | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SyncState(Base):
+    """When the athlete's data was last reconciled, and how that went (spec 6)."""
+
+    __tablename__ = "sync_state"
+
+    athlete_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("athlete.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why the last attempt failed; cleared by a success. Never holds response data.
+    last_error: Mapped[str | None] = mapped_column(Text)
+    # Counts from the last successful run.
+    last_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

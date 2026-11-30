@@ -18,7 +18,7 @@ from app.ingestion.intervals import (
 )
 from tests.conftest import make_settings
 from tests.ingestion import payloads
-from tests.ingestion.conftest import API_KEY, FakeIntervals
+from tests.ingestion.fake import API_KEY, FakeIntervals
 
 NOV_1 = date(2026, 11, 1)
 NOV_21 = date(2026, 11, 21)
@@ -152,6 +152,19 @@ def test_trainer_ride(client: IntervalsClient, server: FakeIntervals) -> None:
     assert ride.device_name == "Zwift"
     assert ride.external_id == "zwift-123456"
     assert ride.is_stub is False
+
+
+def test_activity_keeps_the_payload_it_was_built_from(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Stored with the activity (spec 6), so later steps can read more fields
+    # without fetching everything again.
+    server.reply([payloads.TRAINER_RIDE])
+
+    (ride,) = client.list_activities(oldest=NOV_1, newest=NOV_21)
+
+    assert ride.raw == payloads.TRAINER_RIDE
+    assert "a_field_added_by_the_api_later" not in repr(ride)
 
 
 def test_ride_without_power_has_no_watts(client: IntervalsClient, server: FakeIntervals) -> None:

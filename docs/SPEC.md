@@ -488,10 +488,10 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
-| `activity` | sport, start time, local date, durations, distance, average and normalized power, average HR, load, Intervals.icu load, indoor flag, source, raw payload | `dedup_group_id` and `is_canonical` support deduplication |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
 | `activity_stream` | activity, channel (power, heart rate, speed, cadence, distance), sample rate, compressed array | One row per activity and channel |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
-| `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score | From Intervals.icu wellness |
+| `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
 | `goal` | type, discipline, distances, date, priority, target, status | Section 3.2 |
 | `availability_window` | weekday, start, end, allowed sports | Weekly template |
@@ -502,7 +502,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
-| `sync_state` | last reconciliation time, cursors | |
+| `sync_state` | last success, last failure and its reason, counts from the last success | One row per athlete. Backfill cursors arrive with the backfill |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
@@ -517,11 +517,11 @@ for many years. Raw streams can always be fetched again from Intervals.icu.
 ### 7.1 Intervals.icu API basics
 
 Paths, parameters and field names below come from the API's OpenAPI document, read on
-2026-11-30 (Appendix B). The athlete, activity list, wellness and sport-settings calls
-were then made with a real key on the same day and answered as described. The account
-had no activities yet, so the activity and wellness lists came back empty: their
-fields, and everything about streams, are still to be seen on real data and stay
-marked **Verify**.
+2026-11-30 (Appendix B), and were then checked with a real key the same day, against
+an account holding a year of Zwift rides, wellness days from a Garmin watch, and
+activities recorded by that watch (pool swims, runs and others). Every call answered
+as described and every record was read without error. Strava imports were not in the
+account, so that case stays marked **Verify**.
 
 - Base URL `https://intervals.icu/api/v1`.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
@@ -548,10 +548,10 @@ marked **Verify**.
 | Data | Call | Notes |
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. **Verify** the fields on real activities |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`, one sample per second. **Verify** on the first real activity: the stream names (the API document does not list them) and that `types` takes a comma-separated list |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. **Verify** on Strava stubs |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. One sample per **recorded** second: `time` holds each sample's offset from the start, and a pause shows as a jump in it, not as empty samples |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
-| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`. **Verify** the fields on real days |
+| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
 | Power curve | `GET /athlete/0/power-curves?type=&curves=` | For the stage 1 data check (section 8.8) |
 
@@ -562,6 +562,18 @@ reports what came back as counts and names of things, with no personal values.
 
 **Baseline: scheduled reconciliation.** Every run pulls activities and wellness for the
 last 14 days and upserts them. This alone must keep the system correct.
+
+- The 14 days are counted on the athlete's own calendar. The athlete row itself is
+  created from the Intervals.icu profile on the first run and follows it afterwards.
+- A second run on the same data writes nothing. An activity counts as changed only
+  when a stored field differs, because Intervals.icu keeps recomputing other fields.
+- An activity that is no longer in Intervals.icu is marked deleted and stops counting;
+  it is not removed. This applies only inside the 14 days that were asked about, and
+  an activity that comes back is restored.
+- Strava stubs (7.4) are counted in the result and not stored.
+- One run at a time, in one transaction: a failed call leaves the data as it was.
+- Until the scheduled job exists (5.5), a run is started by hand with
+  `POST /sync/run`, which answers with what it did.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -604,6 +616,8 @@ Intervals.icu through Garmin Connect.
   flagged segment is excluded from curves and threshold estimates, and the activity is
   marked on the Calendar.
 - An activity with no usable stream still counts for load through its summary values.
+- Text from devices is not clean: some device names arrive with stray control
+  characters. Such characters are removed before text is stored or shown.
 
 ---
 
@@ -634,7 +648,10 @@ configurable and should be reviewed (item R9 in section 18).
   for a fixed set of about 40 log-spaced durations from 5 seconds to 4 hours. The
   athlete's curve is the per-duration maximum over a rolling 90 days, and all-time.
 - **Normalized power.** Take a 30-second rolling average of 1 Hz power, raise each
-  value to the fourth power, average, take the fourth root.
+  value to the fourth power, average, take the fourth root. Streams have no samples
+  for the seconds a recording was paused (section 7.1), so the computation has to
+  decide whether a pause counts as zero power or is skipped. That choice is one of
+  the variants fixed by matching Intervals.icu (8.8).
 - **FTP.** The working value is whatever the athlete confirmed. The model proposes a
   new one when the evidence changes:
   - primary estimate: 95% of the best 20-minute power in the last 90 days;

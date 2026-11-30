@@ -51,6 +51,16 @@ class Activity(_ApiModel):
     device_name: str | None = None
     external_id: str | None = None
     file_type: str | None = None
+    # The record exactly as the API sent it, stored with the activity (spec 6).
+    # Left out of the repr: it is large, and it is the athlete's data.
+    raw: dict[str, Any] = Field(default_factory=dict, repr=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_the_payload(cls, value: Any) -> Any:
+        if isinstance(value, dict) and "raw" not in value:
+            return {**value, "raw": value}
+        return value
 
     @property
     def is_stub(self) -> bool:
@@ -73,7 +83,12 @@ class WellnessDay(_ApiModel):
 
 
 class ActivityStream(_ApiModel):
-    """One channel of an activity, one sample per second. Gaps are None."""
+    """One channel of an activity, one sample per recorded second.
+
+    The `time` channel holds each sample's offset from the start in seconds. A
+    paused recording shows as a jump in `time`, not as empty samples (spec 7.1).
+    A sample the device missed is None.
+    """
 
     type: str
     data: list[float | None] | None = None
