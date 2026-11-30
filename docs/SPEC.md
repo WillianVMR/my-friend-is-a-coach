@@ -592,7 +592,8 @@ last 14 days and upserts them. This alone must keep the system correct.
   `POST /sync/run`, which answers with what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
-- Last, it computes our own numbers for the activities that have streams (8.9).
+- Last, it computes our own numbers for the activities that have streams, and
+  brings the daily series of load and fitness up to date (8.9).
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -909,6 +910,18 @@ bounded in number and in time, at the end of every sync and every stream batch.
 - Only measured power on a ride is used, and only when the recording has one sample
   per second, because the formulas count samples as seconds (7.1). An activity with
   no usable power is marked as looked at and gets no numbers.
+
+The daily series (8.6) follows from the activities and holds nothing of its own, so
+it is not kept up piece by piece. At the end of every sync and stream batch it is
+worked out again, from a few columns of the activities that count, up to today on the
+athlete's calendar, and compared with what is stored; only the rows that differ are
+written. A new activity, a changed load, a copy set aside and a deletion all reach it
+this way, and a second run writes nothing.
+
+- **Which load.** An activity brings our load when the current formulas produced
+  one, and Intervals.icu's otherwise. In stage 1 that is ours for rides with trainer
+  power and Intervals.icu's for everything else, until the run and swim models exist.
+- A year is a few hundred activities and under two thousand rows.
 
 ---
 

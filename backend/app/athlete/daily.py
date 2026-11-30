@@ -1,0 +1,113 @@
+"""Keep the stored daily series in step with the activities (spec 8.6 and 8.9).
+
+`daily_load` holds nothing of its own: every row follows from the activities
+that count. So it is not kept up piece by piece. Each time, the whole series is
+worked out again from a few columns and compared with what is stored, and only
+the rows that differ are written. A new activity, a changed load, a copy set
+aside and a deletion all reach it this way, with nothing to track.
+
+A year is a few hundred activities and under two thousand rows.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import Engine, func, select, text
+from sqlalchemy.orm import Session
+
+from app.athlete.compute import MODEL_VERSION
+from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series
+from app.db.models import Activity, Athlete, DailyLoad
+
+_LOCK_NAME = "athlete-daily"
+
+_VALUES = ("load", "fitness_load", "fitness", "fatigue", "form")
+
+
+@dataclass(frozen=True)
+class DailyResult:
+    # Days in the series of all sports together, over every athlete.
+    days: int = 0
+    # Rows added, changed or removed by this rebuild.
+    written: int = 0
+
+
+def rebuild_daily_load(engine: Engine, *, now: datetime) -> DailyResult:
+    """Make the stored series of every athlete agree with their activities, up to today."""
+    days = written = 0
+    with Session(engine) as session, session.begin():
+        locked = session.execute(
+            text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
+        ).scalar_one()
+        if not locked:
+            # Another rebuild is doing the same work from the same activities.
+            return DailyResult()
+        for athlete in session.scalars(select(Athlete)):
+            today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+            series = daily_series(_loads(session, athlete), last_day=today)
+            days += sum(day.sport == ALL_SPORTS for day in series)
+            written += _store(session, athlete, series)
+    return DailyResult(days=days, written=written)
+
+
+def count_days(session: Session) -> int:
+    """How many days the stored series of all sports together covers."""
+    return session.scalars(
+        select(func.count()).select_from(DailyLoad).where(DailyLoad.sport == ALL_SPORTS)
+    ).one()
+
+
+def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
+    """The load of every activity that counts: ours where we have one, Intervals.icu's otherwise.
+
+    In stage 1 only rides with trainer power have a load of ours (spec 8.5);
+    the run and swim models come later. A load of ours is used only when the
+    current formulas produced it.
+    """
+    activities = session.execute(
+        select(
+            Activity.local_date,
+            Activity.sport,
+            Activity.type,
+            Activity.load,
+            Activity.model_version,
+            Activity.intervals_load,
+        ).where(Activity.athlete_id == athlete.id, Activity.counts)
+    )
+    loads = []
+    for day, sport, kind, ours, version, theirs in activities:
+        load = ours if ours is not None and version == MODEL_VERSION else theirs
+        if load is not None:
+            loads.append(ActivityLoad(day=day, sport=sport, type=kind, load=float(load)))
+    return loads
+
+
+def _store(session: Session, athlete: Athlete, series: list[Day]) -> int:
+    """Write the rows of one athlete that differ from the series. How many were written."""
+    stored = {
+        (row.local_date, row.sport): row
+        for row in session.scalars(select(DailyLoad).where(DailyLoad.athlete_id == athlete.id))
+    }
+    written = 0
+    for day in series:
+        row = stored.pop((day.day, day.sport), None)
+        if row is None:
+            session.add(
+                DailyLoad(
+                    athlete_id=athlete.id,
+                    local_date=day.day,
+                    sport=day.sport,
+                    **{name: getattr(day, name) for name in _VALUES},
+                )
+            )
+            written += 1
+        elif any(getattr(row, name) != getattr(day, name) for name in _VALUES):
+            for name in _VALUES:
+                setattr(row, name, getattr(day, name))
+            written += 1
+    # Days and sports that are no longer part of the series.
+    for row in stored.values():
+        session.delete(row)
+        written += 1
+    return written
