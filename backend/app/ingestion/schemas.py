@@ -45,6 +45,8 @@ class Activity(_ApiModel):
     average_heartrate: int | None = None
     # Intervals.icu's own load for the activity, kept to compare ours against (spec 8.8).
     training_load: int | None = Field(default=None, alias="icu_training_load")
+    # The FTP Intervals.icu used for the activity, in watts.
+    ftp: int | None = Field(default=None, alias="icu_ftp")
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None
@@ -108,6 +110,19 @@ class ActivityStream(_ApiModel):
             if not plain:
                 return {**value, "data": None}
         return value
+
+
+class ActivityPowerCurve(_ApiModel):
+    """The best power of one activity at each of the durations that were asked for."""
+
+    id: str
+    # In step with `ActivityPowerCurves.secs`; None where the activity is too short.
+    watts: list[int | None] = Field(default_factory=list)
+
+
+class ActivityPowerCurves(_ApiModel):
+    secs: list[int] = Field(default_factory=list)
+    curves: list[ActivityPowerCurve] = Field(default_factory=list)
 
 
 class SportSettings(_ApiModel):

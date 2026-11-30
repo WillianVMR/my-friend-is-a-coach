@@ -1,9 +1,11 @@
 """Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
-- `POST /sync/run`: the last 14 days, then the streams of what is new.
+- `POST /sync/run`: the last 14 days, then the streams of what is new, then our
+  own numbers for what has streams.
 - `POST /sync/backfill`: the history, summaries only.
-- `POST /sync/streams`: one bounded batch of streams. Repeated until nothing is
-  pending, it finishes a backfill on a host that may cut a long request short.
+- `POST /sync/streams`: one bounded batch of streams, then one of numbers.
+  Repeated until nothing is pending, it finishes a backfill on a host that may
+  cut a long request short.
 """
 
 from collections.abc import Iterator
@@ -14,9 +16,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.auth.session import require_session
 from app.db.models import Athlete, SyncState
 from app.db.session import get_session
@@ -73,10 +76,24 @@ class StreamCounts(BaseModel):
     pending: int
 
 
+class ModelCounts(BaseModel):
+    """Our own numbers for an activity: normalized power, load and curve (spec 8)."""
+
+    # Activities looked at in this batch, and those still waiting.
+    computed: int
+    pending: int
+
+
+class StreamsBatch(StreamCounts):
+    # Null when another batch was computing at the same moment.
+    model: ModelCounts | None
+
+
 class SyncRun(SyncCounts):
     # Null when the streams could not be fetched this time. The sync itself
     # went through, and the streams stay pending for the next run.
     streams: StreamCounts | None
+    model: ModelCounts | None
     # Activities set aside because another copy of the same workout counts
     # (spec 7.3). The number there is now, not what this run changed.
     duplicates: int
@@ -111,6 +128,8 @@ class SyncStatus(BaseModel):
     streams_pending: int
     # Activities whose streams Intervals.icu refused.
     streams_failed: int
+    # Activities with streams whose numbers of ours are still to be computed.
+    model_pending: int
     # Activities set aside because another copy of the same workout counts.
     duplicates: int
     # Null unless the last sync or the last backfill saw such activities.
@@ -129,10 +148,12 @@ def run(request: Request) -> SyncRun:
             # The sync is done and recorded. Streams are fetched one activity at
             # a time, so whatever is missing is simply still pending.
             streams = None
+    model = _compute(engine)
     with Session(engine) as session:
         return SyncRun(
             **asdict(result),
             streams=StreamCounts(**asdict(streams)) if streams is not None else None,
+            model=model,
             duplicates=count_duplicates(session),
         )
 
@@ -168,18 +189,17 @@ def backfill(
 
 
 @router.post("/streams", responses=_CANNOT_RUN)
-def streams(request: Request) -> StreamCounts:
-    """Fetch the streams of activities that have none yet, one bounded batch.
+def streams(request: Request) -> StreamsBatch:
+    """Fetch the streams of activities that have none yet, then compute, one batch each.
 
-    Newest first, and it stops after some seconds. Repeat it until `pending`
-    is 0. Each activity is stored on its own, so a batch that fails or is cut
-    off keeps what it had already done.
+    Newest first, and each part stops after some seconds. Repeat it until
+    `pending` and `model.pending` are both 0. Each activity is stored on its
+    own, so a batch that fails or is cut off keeps what it had already done.
     """
+    engine = request.app.state.engine
     with _intervals(request) as client:
-        result = fetch_missing_streams(
-            request.app.state.engine, client, now=request.app.state.clock()
-        )
-    return StreamCounts(**asdict(result))
+        result = fetch_missing_streams(engine, client, now=request.app.state.clock())
+    return StreamsBatch(**asdict(result), model=_compute(engine))
 
 
 @router.get("/status")
@@ -203,9 +223,18 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
         streams_pending=count_pending(session),
         streams_failed=count_refused(session),
+        model_pending=count_to_compute(session),
         duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
     )
+
+
+def _compute(engine: Engine) -> ModelCounts | None:
+    """One bounded batch of our own numbers. It needs nothing from Intervals.icu."""
+    try:
+        return ModelCounts(**asdict(compute_missing(engine)))
+    except ModelAlreadyRunning:
+        return None
 
 
 @contextmanager

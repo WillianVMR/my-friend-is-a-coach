@@ -106,6 +106,31 @@ def test_get_activity_streams_without_types_asks_for_whatever_exists(
     assert dict(server.last_request.url.params) == {}
 
 
+def test_list_activity_power_curves_asks_for_rides_in_a_range_at_given_durations(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ACTIVITY_POWER_CURVES)
+
+    curves = client.list_activity_power_curves(
+        "i0001", oldest=NOV_1, newest=NOV_21, secs=[5, 60, 3600]
+    )
+
+    request = server.last_request
+    # Seen with a real key: this call answers 403 for athlete 0, unlike the
+    # others, so it names the athlete.
+    assert request.url.path == "/api/v1/athlete/i0001/activity-power-curves"
+    assert dict(request.url.params) == {
+        "oldest": "2026-11-01",
+        "newest": "2026-11-21",
+        "type": "Ride",
+        "secs": "5,60,3600",
+    }
+    assert curves.secs == [5, 60, 300, 1200, 3600]
+    first, second = curves.curves
+    assert (first.id, first.watts) == ("i100001", [603, 395, 300, 251, None])
+    assert (second.id, second.watts) == ("i100002", [])
+
+
 def test_list_sport_settings_path(client: IntervalsClient, server: FakeIntervals) -> None:
     server.reply(payloads.SPORT_SETTINGS)
 

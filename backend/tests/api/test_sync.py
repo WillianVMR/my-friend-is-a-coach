@@ -71,6 +71,7 @@ def api(make_app_client: Callable[..., TestClient]) -> TestClient:
 
 
 NO_STREAMS = {"fetched": 0, "failed": 0, "pending": 0}
+NO_MODEL = {"computed": 0, "pending": 0}
 
 # A ride from March, far outside the 14 days a sync asks about.
 OLD_RIDE = {
@@ -134,6 +135,7 @@ def test_run_reconciles_and_reports_what_it_did(api: TestClient, server: FakeInt
         "wellness_created": 1,
         # New activities do not wait for a second call to get their streams.
         "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "model": {"computed": 2, "pending": 0},
         "duplicates": 0,
     }
 
@@ -151,6 +153,7 @@ def test_running_again_changes_nothing(api: TestClient, server: FakeIntervals) -
         "activities_unchanged": 2,
         "wellness_unchanged": 1,
         "streams": NO_STREAMS,
+        "model": NO_MODEL,
         "duplicates": 0,
     }
     assert len(server.requests) == 3  # the profile and the two lists; no streams
@@ -170,6 +173,7 @@ def test_a_sync_succeeds_even_when_the_streams_cannot_be_fetched(
         "activities_created": 2,
         "wellness_created": 1,
         "streams": None,
+        "model": NO_MODEL,
         "duplicates": 0,
     }
     status = api.get(STATUS).json()
@@ -294,6 +298,7 @@ def test_run_says_how_many_copies_are_set_aside(api: TestClient, server: FakeInt
         **NOTHING,
         "activities_created": 2,
         "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "model": {"computed": 2, "pending": 0},
         "duplicates": 1,
     }
     assert api.get(STATUS).json()["duplicates"] == 1
@@ -327,8 +332,34 @@ def test_streams_fetches_what_is_waiting_and_says_what_is_left(
     response = api.post(STREAMS)
 
     assert response.status_code == 200
-    assert response.json() == {"fetched": 2, "failed": 0, "pending": 0}
+    assert response.json() == {
+        "fetched": 2,
+        "failed": 0,
+        "pending": 0,
+        "model": {"computed": 2, "pending": 0},
+    }
     assert api.get(STATUS).json()["streams_pending"] == 0
+
+
+def test_streams_goes_on_to_compute_the_numbers_of_what_it_fetched(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    # A minute at 200 W, for a ride with an hour of moving time and an FTP of 250.
+    server.reply(
+        [{"type": "time", "data": list(range(60))}, {"type": "watts", "data": [200.0] * 60}]
+    )
+
+    response = api.post(STREAMS)
+
+    assert response.json()["model"] == {"computed": 1, "pending": 0}
+    assert api.get(STATUS).json()["model_pending"] == 0
+    engine = create_engine(migrated_database)
+    with engine.connect() as connection:
+        watts, load = connection.execute(text("select normalized_watts, load from activity")).one()
+    engine.dispose()
+    assert (watts, load) == (pytest.approx(200.0), pytest.approx(64.0))
 
 
 def test_streams_with_nothing_waiting_asks_for_nothing(
@@ -336,7 +367,7 @@ def test_streams_with_nothing_waiting_asks_for_nothing(
 ) -> None:
     response = api.post(STREAMS)
 
-    assert response.json() == NO_STREAMS
+    assert response.json() == {**NO_STREAMS, "model": NO_MODEL}
     assert server.requests == []
 
 
@@ -399,6 +430,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "last_backfill": None,
         "streams_pending": 0,
         "duplicates": 0,
+        "model_pending": 0,
         "streams_failed": 0,
         "strava_stubs": None,
     }
@@ -460,7 +492,12 @@ def test_status_counts_the_activities_whose_streams_were_refused(
 
     response = api.post(STREAMS)
 
-    assert response.json() == {"fetched": 1, "failed": 1, "pending": 0}
+    assert response.json() == {
+        "fetched": 1,
+        "failed": 1,
+        "pending": 0,
+        "model": {"computed": 1, "pending": 0},
+    }
     status = api.get(STATUS).json()
     assert (status["streams_pending"], status["streams_failed"]) == (0, 1)
 

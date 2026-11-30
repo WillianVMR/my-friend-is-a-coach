@@ -53,6 +53,10 @@ _RECORDING_FIELDS = frozenset(
     }
 )
 
+# Stored fields that our own numbers are computed from, besides the streams
+# (`app.athlete.compute`). When one changes, the numbers are due again.
+_MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "intervals_ftp", "measured_power", "sport"})
+
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
 
@@ -286,6 +290,8 @@ def _store_activities(
         row.streams_error = None
         if changed & _RECORDING_FIELDS:
             row.streams_fetched_at = None
+        if changed & _MODEL_INPUT_FIELDS:
+            row.model_version = None
         counts["activities_updated"] += 1
 
 
@@ -339,6 +345,7 @@ def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any]
         "intervals_weighted_watts": item.weighted_average_watts,
         "average_heartrate": item.average_heartrate,
         "intervals_load": item.training_load,
+        "intervals_ftp": item.ftp,
         "indoor": item.trainer,
         "measured_power": item.device_watts,
         "source": clean_text(item.source),

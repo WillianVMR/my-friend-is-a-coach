@@ -12,8 +12,10 @@ from typing import Any
 from sqlalchemy import (
     ColumnElement,
     DateTime,
+    Double,
     ForeignKey,
     Index,
+    Integer,
     LargeBinary,
     Text,
     UniqueConstraint,
@@ -21,7 +23,7 @@ from sqlalchemy import (
     func,
     true,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -75,6 +77,9 @@ class Activity(Base):
     intervals_weighted_watts: Mapped[int | None]
     average_heartrate: Mapped[int | None]
     intervals_load: Mapped[int | None]
+    # The FTP Intervals.icu used for this activity, in watts. Until thresholds
+    # are kept here (spec 6), it stands for the FTP valid on the activity's day.
+    intervals_ftp: Mapped[int | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -98,6 +103,13 @@ class Activity(Base):
     # False for a copy that is set aside because another one counts. Both are
     # written by the reconciliation alone, from `app.ingestion.dedup`.
     is_canonical: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Our own normalized power and load, from the stored streams (spec 8.2 and
+    # 8.5). They are set next to Intervals.icu's so the two can be compared.
+    normalized_watts: Mapped[float | None]
+    load: Mapped[float | None]
+    # The version of the formulas that produced those two and the activity's
+    # curve (`app.athlete.compute`). Empty means they are still to be computed.
+    model_version: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -137,6 +149,29 @@ class ActivityStream(Base):
     # Every channel of an activity has as many samples as its `time` channel.
     sample_count: Mapped[int]
     data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ActivityCurve(Base):
+    """The best average of one quantity over a set of durations, for one activity (spec 6).
+
+    For kind "power": the best average power, in watts, over each duration in
+    seconds (spec 8.2). The two lists run side by side.
+    """
+
+    __tablename__ = "activity_curve"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "kind", name="uq_activity_curve_activity_id_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    durations: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    best_values: Mapped[list[float]] = mapped_column(ARRAY(Double))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

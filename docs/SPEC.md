@@ -327,7 +327,7 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, NumPy |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2 |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
@@ -335,6 +335,12 @@ flowchart LR
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
 | CI | GitHub Actions: lint, type check, tests on every push |
+
+NumPy was planned for the athlete model and is not installed. Measured on 2026-11-30,
+normalized power, load and the power curve of a whole year of rides take about a
+second in plain Python, so it would cost memory in a 512 MB service for nothing. It
+arrives when a computation needs it; stored streams are already in the layout it
+reads (section 6).
 
 httpx2 is the continuation of httpx maintained by Pydantic; the only difference in use
 is the import name. It replaced httpx on 2026-11-30 because Starlette's test client,
@@ -493,7 +499,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
@@ -535,7 +541,9 @@ account, so that case stays marked **Verify**.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
   personal API key as the password. The key is generated under Settings → Developer
   Settings.
-- Athlete id `0` in a path means "the athlete this key belongs to".
+- Athlete id `0` in a path means "the athlete this key belongs to". One call found
+  so far refuses it with a 403 and needs the athlete's own id: the activity power
+  curves below.
 - **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC),
   and a separate limit of 10 calls per second per address. Over a limit the API answers
   `429` with `Retry-After` in seconds.
@@ -561,7 +569,7 @@ account, so that case stays marked **Verify**.
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
-| Power curve | `GET /athlete/0/power-curves?type=&curves=` | For the stage 1 data check (section 8.8) |
+| Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
 
 `uv run python -m app.ingestion.check` makes these calls with the configured key and
 reports what came back as counts and names of things, with no personal values.
@@ -584,6 +592,7 @@ last 14 days and upserts them. This alone must keep the system correct.
   `POST /sync/run`, which answers with what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
+- Last, it computes our own numbers for the activities that have streams (8.9).
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -627,8 +636,9 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   any time (5.4), so no single call does the whole backfill and nothing runs in the
   background. `POST /sync/backfill` brings in the summaries and answers with the
   number of activities waiting for streams. `POST /sync/streams` fetches one batch,
-  at most 50 activities or about 20 seconds, and answers with what is left. The
-  caller repeats it until nothing is pending. How long the host lets a request run
+  at most 50 activities or about 20 seconds, then computes one batch of our own
+  numbers (8.9), and answers with what is left of each. The caller repeats it until
+  nothing is pending. How long the host lets a request run
   is not documented (**Verify**); the batch is sized to stay far below any limit
   seen so far, and a batch that is cut off loses one activity's work.
 
@@ -720,13 +730,22 @@ configurable and should be reviewed (item R9 in section 18).
 ### 8.2 Bike
 
 - **Power curve.** For each ride with trainer power, compute the best average power
-  for a fixed set of about 40 log-spaced durations from 5 seconds to 4 hours. The
-  athlete's curve is the per-duration maximum over a rolling 90 days, and all-time.
+  for a fixed set of 38 durations from 5 seconds to 4 hours, closer together where
+  the curve bends most. The athlete's curve is the per-duration maximum over a
+  rolling 90 days, and all-time.
 - **Normalized power.** Take a 30-second rolling average of 1 Hz power, raise each
   value to the fourth power, average, take the fourth root. Streams have no samples
-  for the seconds a recording was paused (section 7.1), so the computation has to
-  decide whether a pause counts as zero power or is skipped. That choice is one of
-  the variants fixed by matching Intervals.icu (8.8).
+  for the seconds a recording was paused (section 7.1). Two choices were fixed by
+  matching Intervals.icu on a year of trainer rides (8.8, measured 2026-11-30):
+  - A pause is skipped, not counted as zero watts: the average runs over 30 samples
+    in a row. This agreed within 1 W on 132 of 134 rides; counting pauses as zero
+    agreed on 46.
+  - Averages start at the 30th sample; the first 29 get no shorter window.
+- **The power curve runs on the clock**, unlike normalized power: a pause counts as
+  zero watts, so a rest in the middle of an effort is part of the effort, and a ride
+  is as long as the time from its first sample to its last. Also fixed by matching
+  Intervals.icu: with pauses skipped the 20-minute value agreed on 69 of 131 rides
+  and the 60-minute one on 11 of 50; on the clock, on 130 and 49.
 - **FTP.** The working value is whatever the athlete confirmed. The model proposes a
   new one when the evidence changes:
   - primary estimate: 95% of the best 20-minute power in the last 90 days;
@@ -779,7 +798,15 @@ scores 100.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed in
-stage 1 by matching Intervals.icu (8.8).
+stage 1 by matching Intervals.icu (8.8). Fixed so far, for rides with power: the hours
+are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
+the time from start to finish, on 67.
+
+The threshold of a session is the one valid on its day. Until thresholds are kept in
+this application (the `threshold` table arrives with Settings in stage 2), the FTP of
+a ride is the one Intervals.icu recorded on the activity. Both sides then compute
+load from the same threshold, which is what makes the comparison of 8.8 a test of the
+formulas.
 
 ### 8.6 Fitness, fatigue and form
 
@@ -828,9 +855,46 @@ Stage 1 is accepted only when our numbers match Intervals.icu's.
 | Load, run and swim | Activity training load | Reported; a systematic difference is documented, not chased |
 | Load, HR only | Activity training load | Reported only |
 
-The comparison runs as an automated test against a stored extract and is shown on the
-Statistics screen. Any formula variant chosen to close a gap is recorded in the code
-next to the formula.
+Real rides are health data and may not be committed to a public repository, so the
+comparison is not an automated test against a stored extract. It has two parts:
+
+- **The formulas** are tested on made-up rides whose expected values are worked out
+  from the definitions. These tests run in CI.
+- **The comparison** runs against a database: from a command now
+  (`python -m app.athlete.check`), and behind the Statistics screen later. It reports
+  agreement as counts only, how many rides are within tolerance, never a watt or a
+  load, so its output can be shown anywhere.
+
+Any formula variant chosen to close a gap is recorded in the code next to the formula.
+
+**Measured on 2026-11-30**, on the local copy of a year of trainer rides:
+
+| Quantity | Rides within tolerance |
+|---|---|
+| Normalized power, within 1 W | 132 of 134 |
+| Load, within 3% or 2 points | 133 of 134 (99%; 95% asked) |
+| Power curve at 5 s, 1 min, 5 min | 134, 134 and 133 of 134 |
+| Power curve at 20 min, 60 min | 130 of 131, 49 of 50 |
+| Best power over all rides, at all five durations | within 1% at each |
+
+So the rows for load on rides with power and for the power curve are met. The rows
+for fitness and fatigue and for the other sports are still open (R19).
+
+### 8.9 Computing and recomputing
+
+Our numbers for an activity are computed from its stored streams by a pass that works
+like the stream fetching (7.2): one activity per transaction, newest first, in batches
+bounded in number and in time, at the end of every sync and every stream batch.
+
+- An activity is due when its streams were read and its numbers are missing or come
+  from an older version of the formulas. Nothing else records progress.
+- The numbers follow their inputs: streams read again, a changed FTP or a changed
+  moving time make an activity due again. A rename does not.
+- Changing a formula means raising the formula version, which makes every activity
+  due again.
+- Only measured power on a ride is used, and only when the recording has one sample
+  per second, because the formulas count samples as seconds (7.1). An activity with
+  no usable power is marked as looked at and gets no numbers.
 
 ---
 
@@ -1560,6 +1624,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
+| R19 | Fitness and fatigue need a load for every activity, and in stage 1 only rides with power have one of ours; the run and swim models are stage 3. Fed with Intervals.icu's own loads, the formula of 8.6 gives its fatigue exactly and its fitness within 1.0 on 275 of 277 days, two days sitting at 1.03 (measured 2026-11-30) | The stage 1 criterion on fitness and fatigue cannot be met from our numbers alone, and "every day" fails by a hair even with theirs | Decide in the fitness step: use Intervals.icu's load for activities without one of ours until their models exist, and look into the two days |
 
 ---
 
