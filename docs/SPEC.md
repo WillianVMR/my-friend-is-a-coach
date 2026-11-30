@@ -327,7 +327,7 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx, NumPy |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, NumPy |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
@@ -335,6 +335,12 @@ flowchart LR
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
 | CI | GitHub Actions: lint, type check, tests on every push |
+
+httpx2 is the continuation of httpx maintained by Pydantic; the only difference in use
+is the import name. It replaced httpx on 2026-11-30 because Starlette's test client,
+which every backend test goes through, now expects it and deprecates httpx. It checks
+TLS certificates against the operating system's store, so the production image must
+carry CA certificates.
 
 ### 5.3 Repository layout
 
