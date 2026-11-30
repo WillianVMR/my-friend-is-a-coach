@@ -1,8 +1,10 @@
 """What the Statistics screen reads (spec 4.3 and 16).
 
 Reads only. Everything here was computed and stored by the passes that follow a
-sync (spec 8.9); a request works nothing out but ramp and the distance between
-our value and Intervals.icu's, each the difference between two stored numbers.
+sync (spec 8.9). A request works out only what follows from stored numbers at
+once and cannot be stored for good: ramp, the distance between our value and
+Intervals.icu's, and the best of the rides' stored curves over periods that end
+today.
 
 The data check gives real values of single days. That is the athlete's own
 data shown to the athlete, behind the login, like every other screen. The
@@ -12,8 +14,9 @@ because its output leaves the application (spec 8.8).
 
 from datetime import date
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,10 +30,11 @@ from app.athlete.check import (
     every_day_agrees,
 )
 from app.athlete.check import Agreement as Counted
-from app.athlete.compute import MODEL_VERSION
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.curve import RideCurve, best_efforts, windows
 from app.athlete.fitness import ALL_SPORTS, ramp
 from app.auth.session import require_session
-from app.db.models import Athlete, DailyLoad
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad
 from app.db.session import get_session
 
 router = APIRouter(
@@ -114,6 +118,76 @@ def get_load(
             if (start is None or row.local_date >= start) and (end is None or row.local_date <= end)
         ],
     )
+
+
+class CurvePoint(BaseModel):
+    seconds: int
+    watts: float
+    # The day of the ride that held it.
+    day: date
+
+
+class WindowCurve(BaseModel):
+    """The athlete's best power at each duration over one period (spec 8.2)."""
+
+    window: Literal["last_90_days", "previous_90_days", "all_time"]
+    # The period's first and last day; neither for all of the history.
+    first_day: date | None
+    last_day: date | None
+    # How many rides with a curve the period holds.
+    rides: int
+    # Shortest duration first, up to the longest any ride of the period reaches.
+    points: list[CurvePoint]
+
+
+class PowerCurve(BaseModel):
+    # The day the periods end on: today on the athlete's calendar. Null before the first sync.
+    today: date | None
+    # The last 90 days, the 90 before them, and all of the history, in that order.
+    curves: list[WindowCurve]
+
+
+@router.get("/power-curve")
+def get_power_curve(request: Request, session: Session = Depends(get_session)) -> PowerCurve:  # noqa: B008
+    """The best power held for each length of time, from the rides with trainer power.
+
+    The best of the stored curves of the rides that count, over three periods.
+    It is worked out here because the periods end today: a best effort leaves
+    the last 90 days as the days pass, whether or not anything was synced.
+    """
+    athlete = session.scalars(select(Athlete)).first()
+    if athlete is None:
+        return PowerCurve(today=None, curves=[])
+
+    today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
+    rides = [
+        RideCurve(day=day, best=dict(zip(durations, best_values, strict=True)))
+        for day, durations, best_values in session.execute(
+            select(Activity.local_date, ActivityCurve.durations, ActivityCurve.best_values)
+            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+            .where(
+                Activity.athlete_id == athlete.id,
+                Activity.counts,
+                ActivityCurve.kind == POWER_CURVE,
+            )
+        )
+    ]
+    curves = []
+    for window in windows(today):
+        held = [ride for ride in rides if window.holds(ride.day)]
+        curves.append(
+            WindowCurve(
+                window=window.name,
+                first_day=window.first_day,
+                last_day=window.last_day,
+                rides=len(held),
+                points=[
+                    CurvePoint(seconds=effort.seconds, watts=effort.watts, day=effort.day)
+                    for effort in best_efforts(held)
+                ],
+            )
+        )
+    return PowerCurve(today=today, curves=curves)
 
 
 class Agreement(BaseModel):

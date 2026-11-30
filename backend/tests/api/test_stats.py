@@ -9,14 +9,19 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
-from app.db.models import Activity, Athlete, DailyLoad, WellnessDay
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
 
 LOAD = "/api/v1/stats/load"
+POWER_CURVE = "/api/v1/stats/power-curve"
 DATA_CHECK = "/api/v1/stats/data-check"
+
+# Noon on 30 November where the athlete lives (America/Sao_Paulo, three hours behind UTC).
+NOW = datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 30)
 
 FIRST_DAY = date(2026, 1, 1)
 
@@ -24,7 +29,9 @@ FIRST_DAY = date(2026, 1, 1)
 @pytest.fixture
 def anonymous(migrated_database: str) -> Iterator[TestClient]:
     """The application on a real database, with nobody logged in."""
-    with TestClient(create_app(make_settings(database_url=migrated_database))) as client:
+    app = create_app(make_settings(database_url=migrated_database))
+    app.state.clock = lambda: NOW
+    with TestClient(app) as client:
         yield client
 
 
@@ -203,6 +210,148 @@ def test_a_period_that_ends_before_it_starts_is_refused(api: TestClient) -> None
     response = api.get(LOAD, params={"from": "2026-02-01", "to": "2026-01-01"})
 
     assert response.status_code == 422
+
+
+# --- power curve ------------------------------------------------------------------------------
+
+
+def add_ride(
+    session: Session,
+    athlete: Athlete,
+    name: str,
+    days_ago: int,
+    curve: dict[int, float] | None,
+    **values: object,
+) -> None:
+    """A ride `days_ago` days before TODAY, with its best watts by duration in seconds."""
+    day = TODAY - timedelta(days=days_ago)
+    activity = Activity(
+        athlete_id=athlete.id,
+        intervals_id=name,
+        sport="bike",
+        type="VirtualRide",
+        name=name,
+        start_time=datetime(day.year, day.month, day.day, 10, 0, tzinfo=UTC),
+        local_date=day,
+        raw={},
+        **values,
+    )
+    session.add(activity)
+    session.flush()
+    if curve is not None:
+        session.add(
+            ActivityCurve(
+                activity_id=activity.id,
+                kind="power",
+                durations=list(curve),
+                best_values=list(curve.values()),
+            )
+        )
+
+
+def test_the_power_curve_needs_a_login(anonymous: TestClient) -> None:
+    assert anonymous.get(POWER_CURVE).status_code == 401
+
+
+def test_before_the_first_sync_there_is_no_power_curve(api: TestClient) -> None:
+    response = api.get(POWER_CURVE)
+
+    assert response.status_code == 200
+    assert response.json() == {"today": None, "curves": []}
+
+
+def test_the_power_curve_comes_for_the_last_90_days_the_90_before_and_all_time(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "this week", 2, {5: 700.0, 60: 380.0})
+        add_ride(session, athlete, "last month", 40, {5: 650.0, 60: 410.0, 1200: 250.0})
+        add_ride(session, athlete, "in the summer", 100, {5: 720.0, 60: 400.0})
+        add_ride(session, athlete, "long ago", 300, {5: 600.0, 60: 430.0, 3600: 200.0})
+
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    last, previous, all_time = body["curves"]
+    assert last == {
+        "window": "last_90_days",
+        "first_day": "2026-09-02",
+        "last_day": "2026-11-30",
+        "rides": 2,
+        "points": [
+            {"seconds": 5, "watts": 700.0, "day": "2026-11-28"},
+            {"seconds": 60, "watts": 410.0, "day": "2026-10-21"},
+            {"seconds": 1200, "watts": 250.0, "day": "2026-10-21"},
+        ],
+    }
+    assert previous == {
+        "window": "previous_90_days",
+        "first_day": "2026-06-04",
+        "last_day": "2026-09-01",
+        "rides": 1,
+        "points": [
+            {"seconds": 5, "watts": 720.0, "day": "2026-08-22"},
+            {"seconds": 60, "watts": 400.0, "day": "2026-08-22"},
+        ],
+    }
+    assert all_time == {
+        "window": "all_time",
+        "first_day": None,
+        "last_day": None,
+        "rides": 4,
+        "points": [
+            {"seconds": 5, "watts": 720.0, "day": "2026-08-22"},
+            {"seconds": 60, "watts": 430.0, "day": "2026-02-03"},
+            {"seconds": 1200, "watts": 250.0, "day": "2026-10-21"},
+            {"seconds": 3600, "watts": 200.0, "day": "2026-02-03"},
+        ],
+    }
+
+
+def test_only_rides_that_count_and_have_a_curve_are_in_the_power_curve(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "counted", 5, {5: 500.0})
+        add_ride(session, athlete, "deleted", 4, {5: 900.0}, deleted_at=NOW)
+        add_ride(
+            session, athlete, "a copy", 3, {5: 900.0}, is_canonical=False, dedup_group_id=athlete.id
+        )
+        add_ride(session, athlete, "outdoors, no curve", 2, None)
+
+    last, _, all_time = api.get(POWER_CURVE).json()["curves"]
+
+    assert last["rides"] == all_time["rides"] == 1
+    assert last["points"] == [{"seconds": 5, "watts": 500.0, "day": "2026-11-25"}]
+
+
+def test_an_athlete_without_a_ride_with_power_has_three_empty_curves(
+    api: TestClient, athlete: Athlete
+) -> None:
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    assert [(curve["window"], curve["rides"], curve["points"]) for curve in body["curves"]] == [
+        ("last_90_days", 0, []),
+        ("previous_90_days", 0, []),
+        ("all_time", 0, []),
+    ]
+
+
+def test_the_periods_end_today_on_the_athletes_own_calendar(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Half past one at night in UTC on 1 December: still 30 November in Sao Paulo.
+    api.app.state.clock = lambda: datetime(2026, 12, 1, 1, 30, tzinfo=UTC)  # type: ignore[attr-defined]
+    with Session(engine) as session, session.begin():
+        # 2 September is the 90th day back from 30 November, and the 91st from 1 December.
+        add_ride(session, athlete, "on the edge", 89, {5: 500.0})
+
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    assert body["curves"][0]["rides"] == 1
+    assert body["curves"][1]["rides"] == 0
 
 
 # --- data check: our numbers next to Intervals.icu's ------------------------------------------
