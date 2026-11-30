@@ -518,10 +518,10 @@ for many years. Raw streams can always be fetched again from Intervals.icu.
 
 Paths, parameters and field names below come from the API's OpenAPI document, read on
 2026-11-30 (Appendix B), and were then checked with a real key the same day, against
-an account holding a year of Zwift rides and of wellness days from a Garmin watch.
-Every call answered as described and every record was read without error. Activities
-recorded by the watch itself (outdoor rides, runs, swims) and Strava imports were not
-in the account yet, so those two cases stay marked **Verify**.
+an account holding a year of Zwift rides, wellness days from a Garmin watch, and
+activities recorded by that watch (pool swims, runs and others). Every call answered
+as described and every record was read without error. Strava imports were not in the
+account, so that case stays marked **Verify**.
 
 - Base URL `https://intervals.icu/api/v1`.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
@@ -548,8 +548,8 @@ in the account yet, so those two cases stay marked **Verify**.
 | Data | Call | Notes |
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. **Verify** on activities recorded by the watch and on Strava stubs |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`. One sample per **recorded** second: `time` holds each sample's offset from the start, and a pause shows as a jump in it, not as empty samples |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. **Verify** on Strava stubs |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. One sample per **recorded** second: `time` holds each sample's offset from the start, and a pause shows as a jump in it, not as empty samples |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
@@ -604,6 +604,8 @@ Intervals.icu through Garmin Connect.
   flagged segment is excluded from curves and threshold estimates, and the activity is
   marked on the Calendar.
 - An activity with no usable stream still counts for load through its summary values.
+- Text from devices is not clean: some device names arrive with stray control
+  characters. Such characters are removed before text is stored or shown.
 
 ---
 
