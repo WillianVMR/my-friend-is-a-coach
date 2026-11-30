@@ -94,7 +94,7 @@ export interface RideCheck {
   intervals_id: string
   normalized_watts: number
   intervals_normalized_watts: number
-  /** Ours minus theirs. */
+  /** Ours, rounded to whole watts as theirs is, minus theirs: what is judged. */
   normalized_watts_difference: number
   normalized_watts_agrees: boolean
   load: number

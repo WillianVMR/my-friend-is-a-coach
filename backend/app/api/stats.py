@@ -264,8 +264,8 @@ class RideCheck(BaseModel):
     intervals_id: str
     normalized_watts: float
     intervals_normalized_watts: int
-    # Ours minus theirs.
-    normalized_watts_difference: float
+    # Ours, rounded to whole watts as theirs is, minus theirs: what is judged.
+    normalized_watts_difference: int
     normalized_watts_agrees: bool
     load: float
     intervals_load: int

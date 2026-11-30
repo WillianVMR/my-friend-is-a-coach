@@ -102,17 +102,17 @@ class RideComparison:
     intervals_load: int
 
     @property
-    def normalized_watts_difference(self) -> float:
-        """Ours minus theirs."""
-        return self.normalized_watts - self.intervals_normalized_watts
+    def normalized_watts_difference(self) -> int:
+        """Ours minus theirs, in whole watts.
+
+        Intervals.icu gives whole watts, so ours is rounded the same way first.
+        This is the difference that is judged, and the one to show.
+        """
+        return round(self.normalized_watts) - self.intervals_normalized_watts
 
     @property
     def normalized_watts_agrees(self) -> bool:
-        # Intervals.icu gives whole watts, so ours is rounded the same way first.
-        return (
-            abs(round(self.normalized_watts) - self.intervals_normalized_watts)
-            <= NORMALIZED_POWER_WATTS
-        )
+        return abs(self.normalized_watts_difference) <= NORMALIZED_POWER_WATTS
 
     @property
     def load_difference(self) -> float:

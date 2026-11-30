@@ -189,14 +189,16 @@ def test_a_ride_knows_how_far_apart_the_two_sides_are_and_whether_they_agree() -
         )
 
     apart = ride(ours=(201.6, 64.5), theirs=(200, 62))
-    assert apart.normalized_watts_difference == pytest.approx(1.6)  # ours minus theirs
-    assert not apart.normalized_watts_agrees  # 202 against 200, once ours is rounded
+    # Intervals.icu gives whole watts, so ours is rounded the same way first:
+    # 202 against 200. The difference is the one that is judged.
+    assert apart.normalized_watts_difference == 2
+    assert not apart.normalized_watts_agrees
     assert apart.load_difference == pytest.approx(2.5)
     assert not apart.load_agrees
 
     close = ride(ours=(198.6, 60.0), theirs=(200, 62))
-    assert close.normalized_watts_difference == pytest.approx(-1.4)
-    assert close.normalized_watts_agrees  # 199 against 200
+    assert close.normalized_watts_difference == -1  # 199 against 200
+    assert close.normalized_watts_agrees
     assert close.load_agrees  # two points: still fine
 
     # On a big ride three percent is more than two points.

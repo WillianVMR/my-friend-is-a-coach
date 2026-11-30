@@ -110,13 +110,13 @@ function rideCheck(index: number): RideCheck {
   const load = 35 + ((index * 23) % 70)
   // Close on nearly every ride. Two are off, on purpose.
   const off = index === 7 || index === 40
-  const wattsDifference = round(off ? 2.6 : 0.4 * Math.sin(index))
+  const wattsDifference = off ? 3 : index % 9 === 0 ? 1 : 0
   const loadDifference = round(off ? 3.4 : 0.6 * Math.cos(index))
   return {
     day: dayBefore(index * 3 + 1),
     name: RIDE_NAMES[index % RIDE_NAMES.length] ?? null,
     intervals_id: `i${9000000 + index}`,
-    normalized_watts: round(watts + wattsDifference),
+    normalized_watts: round(watts + wattsDifference + 0.3 * Math.sin(index)),
     intervals_normalized_watts: watts,
     normalized_watts_difference: wattsDifference,
     normalized_watts_agrees: !off,
