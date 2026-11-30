@@ -134,6 +134,7 @@ def test_run_reconciles_and_reports_what_it_did(api: TestClient, server: FakeInt
         "wellness_created": 1,
         # New activities do not wait for a second call to get their streams.
         "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "duplicates": 0,
     }
 
 
@@ -150,6 +151,7 @@ def test_running_again_changes_nothing(api: TestClient, server: FakeIntervals) -
         "activities_unchanged": 2,
         "wellness_unchanged": 1,
         "streams": NO_STREAMS,
+        "duplicates": 0,
     }
     assert len(server.requests) == 3  # the profile and the two lists; no streams
 
@@ -168,6 +170,7 @@ def test_a_sync_succeeds_even_when_the_streams_cannot_be_fetched(
         "activities_created": 2,
         "wellness_created": 1,
         "streams": None,
+        "duplicates": 0,
     }
     status = api.get(STATUS).json()
     assert status["last_error"] is None
@@ -190,6 +193,7 @@ def test_backfill_brings_in_the_history_and_says_how_many_streams_wait(
         "activities_created": 3,
         "wellness_created": 1,
         "streams_pending": 3,
+        "duplicates": 0,
     }
     # 24 months back from 22 November 2026; and it fetched no streams itself.
     assert [request.url.path.split("/")[-1] for request in server.requests] == [
@@ -212,6 +216,7 @@ def test_backfill_again_changes_nothing(api: TestClient, server: FakeIntervals) 
         "activities_unchanged": 2,
         "wellness_unchanged": 1,
         "streams_pending": 2,
+        "duplicates": 0,
     }
 
 
@@ -268,7 +273,44 @@ def test_backfill_marks_them_once_the_deletions_are_confirmed(
         "activities_unchanged": 1,
         "wellness_unchanged": 1,
         "streams_pending": 1,
+        "duplicates": 0,
     }
+
+
+# --- copies of one workout (spec 7.3) -----------------------------------------------------
+
+
+def test_run_says_how_many_copies_are_set_aside(api: TestClient, server: FakeIntervals) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.TRAINER_RIDE, payloads.WATCH_COPY_OF_TRAINER_RIDE])
+    server.reply([])
+    # Streams are fetched for both: which copy counts can change later.
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    response = api.post(RUN)
+
+    assert response.json() == {
+        **NOTHING,
+        "activities_created": 2,
+        "streams": {"fetched": 2, "failed": 0, "pending": 0},
+        "duplicates": 1,
+    }
+    assert api.get(STATUS).json()["duplicates"] == 1
+
+
+def test_backfill_says_how_many_copies_are_set_aside(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    old_copy = {**payloads.WATCH_COPY_OF_TRAINER_RIDE, "id": "i200001"}
+    for key in ("start_date_local", "start_date"):
+        old_copy[key] = OLD_RIDE[key][:17] + "40" + OLD_RIDE[key][19:]
+    serve_a_backfill(server, [OLD_RIDE, old_copy])
+
+    response = api.post(BACKFILL)
+
+    assert response.json()["duplicates"] == 1
+    assert response.json()["activities_created"] == 2
 
 
 # --- streams ------------------------------------------------------------------------------
@@ -356,6 +398,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "last_result": None,
         "last_backfill": None,
         "streams_pending": 0,
+        "duplicates": 0,
         "streams_failed": 0,
         "strava_stubs": None,
     }

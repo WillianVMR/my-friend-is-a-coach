@@ -22,8 +22,10 @@ from typing import TextIO
 
 from sqlalchemy import Engine
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
+from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.streams import BATCH_ACTIVITIES, StreamsAlreadyRunning, fetch_missing_streams
 from app.ingestion.sync import (
@@ -60,6 +62,8 @@ def backfill_to_the_end(
         f"{result.wellness_unchanged} unchanged",
         file=out,
     )
+    with Session(engine) as session:
+        print(f"Copies of another activity, set aside: {count_duplicates(session)}", file=out)
 
     while True:
         batch = fetch_missing_streams(engine, client, now=clock(), max_activities=batch_activities)

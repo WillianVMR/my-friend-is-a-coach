@@ -96,6 +96,11 @@ both sides on every push.
   empty is what "still to fetch" means. Only the channels in `CHANNELS` are stored,
   and positions never are. A channel's bytes are written and read by
   `app/ingestion/encoding.py` (float64, NaN for a missing sample).
+- Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
+  function of stored fields, applied to the athlete's whole history at the end of
+  every reconciliation, and they write only what differs. Anything that sums or
+  ranks activities filters on `Activity.counts` (canonical and not deleted), never on
+  `deleted_at` alone.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - The caller's address comes from `app.auth.client.client_address`, which trusts
