@@ -1,10 +1,12 @@
-import { Screen } from './Screen'
+import titles from './Screen.module.css'
+import { FitnessSection } from './statistics/FitnessSection'
 
+/** Long-term trends, with no planning controls (spec 4.3). */
 export function StatisticsPage() {
   return (
-    <Screen title="Statistics">
-      Fitness, fatigue and form will be charted here, next to a check of our
-      numbers against Intervals.icu.
-    </Screen>
+    <>
+      <h1 className={titles.title}>Statistics</h1>
+      <FitnessSection />
+    </>
   )
 }

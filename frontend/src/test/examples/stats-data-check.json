@@ -1,0 +1,60 @@
+{
+  "model_version": 1,
+  "load_sources": { "ours": 12, "total": 30 },
+  "daily": {
+    "tolerance": 1.0,
+    "warm_up_days": 90,
+    "fitness": { "compared": 3, "agreeing": 3, "met": true },
+    "fatigue": { "compared": 3, "agreeing": 2, "met": false },
+    "days": [
+      {
+        "day": "2026-11-27",
+        "in_warm_up": true,
+        "fitness": 40.3,
+        "intervals_fitness": 44.0,
+        "fitness_difference": -3.7,
+        "fitness_agrees": false,
+        "fatigue": 40.7,
+        "intervals_fatigue": 43.0,
+        "fatigue_difference": -2.3,
+        "fatigue_agrees": false
+      },
+      {
+        "day": "2026-11-28",
+        "in_warm_up": false,
+        "fitness": 42.2,
+        "intervals_fitness": 42.0,
+        "fitness_difference": 0.2,
+        "fitness_agrees": true,
+        "fatigue": 51.3,
+        "intervals_fatigue": 51.0,
+        "fatigue_difference": 0.3,
+        "fatigue_agrees": true
+      },
+      {
+        "day": "2026-11-29",
+        "in_warm_up": false,
+        "fitness": 43.4,
+        "intervals_fitness": 43.0,
+        "fitness_difference": 0.4,
+        "fitness_agrees": true,
+        "fatigue": 57.1,
+        "intervals_fatigue": 55.0,
+        "fatigue_difference": 2.1,
+        "fatigue_agrees": false
+      },
+      {
+        "day": "2026-11-30",
+        "in_warm_up": false,
+        "fitness": 43.2,
+        "intervals_fitness": 43.5,
+        "fitness_difference": -0.3,
+        "fitness_agrees": true,
+        "fatigue": 51.0,
+        "intervals_fatigue": 51.5,
+        "fatigue_difference": -0.5,
+        "fatigue_agrees": true
+      }
+    ]
+  }
+}

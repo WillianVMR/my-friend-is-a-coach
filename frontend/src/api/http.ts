@@ -43,6 +43,22 @@ export async function request(
   return response
 }
 
+/**
+ * GET `path` and read the answer as JSON.
+ *
+ * An answer that is not JSON did not come from the application: while the
+ * service is not up, the host in front of it answers with a page of its own
+ * (spec 5.4). That counts as no answer.
+ */
+export async function getJson<T>(path: string): Promise<T> {
+  const response = await request('GET', path)
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new NetworkError()
+  }
+}
+
 function retryAfterSeconds(response: Response): number | null {
   const seconds = Number(response.headers.get('Retry-After'))
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null
