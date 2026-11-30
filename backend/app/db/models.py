@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -73,6 +73,38 @@ class Activity(Base):
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # Set when the activity is no longer in Intervals.icu. Kept, but not counted.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the streams were last read, including when there turned out to be
+    # none. Empty means they are still to be fetched; that is the whole backlog
+    # of the history backfill, so nothing else has to remember where it stopped.
+    streams_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why Intervals.icu refused the streams of this one activity. While it is
+    # set the activity is not asked about again. Never holds response data.
+    streams_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ActivityStream(Base):
+    """One channel of an activity's recording: time, power, heart rate, ... (spec 6).
+
+    One row per activity and channel, not one per sample, so a year of training
+    stays within a few megabytes (spec 5.4). `data` is written and read by
+    `app.ingestion.encoding`. The athlete is reached through the activity.
+    """
+
+    __tablename__ = "activity_stream"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "channel", name="uq_activity_stream_activity_id_channel"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    channel: Mapped[str] = mapped_column(Text)
+    # Every channel of an activity has as many samples as its `time` channel.
+    sample_count: Mapped[int]
+    data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

@@ -493,8 +493,8 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
-| `activity_stream` | activity, channel (power, heart rate, speed, cadence, distance), sample rate, compressed array | One row per activity and channel |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
+| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
@@ -511,9 +511,12 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
-**Storage estimate.** One hour of 1 Hz data across six channels is roughly 90 kB
-before compression. Ten hours a week is about 45 MB a year, which fits the 1 GB limit
-for many years. Raw streams can always be fetched again from Intervals.icu.
+**Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
+about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
+Ten hours a week is under 20 MB a year, which fits the 1 GB limit for decades. Float64
+was chosen over smaller encodings because it keeps every number exactly as the API
+sent it and the saving would be a few megabytes a year. Raw streams can always be
+fetched again from Intervals.icu.
 
 ---
 
