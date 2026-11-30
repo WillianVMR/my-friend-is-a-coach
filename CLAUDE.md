@@ -74,6 +74,11 @@ both sides on every push.
   `tests/db/test_migrations.py` fails when models and migrations drift apart.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
+- The caller's address comes from `app.auth.client.client_address`, which trusts
+  only `TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For`. Do not read that header or
+  `request.client` directly.
+- Deployment: `render.yaml` describes the Render service; the database is on Neon
+  (spec 5.4). The production image runs the migrations each time it starts.
 - The frontend calls the API on its own origin. In development Vite proxies `/api`
   and `/health` to the backend; in production the API serves the built frontend
   (D21). Do not add CORS.

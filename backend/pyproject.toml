@@ -34,7 +34,7 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "PT", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 # assert is the test idiom; fixtures carry obviously fake secrets.
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "S107"]
 
 [tool.mypy]
 strict = true

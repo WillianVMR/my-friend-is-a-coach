@@ -26,6 +26,12 @@ def _database_url() -> str:
     return url or get_settings().database_url.get_secret_value()
 
 
+def _connect_timeout_seconds() -> int:
+    if config.attributes.get("database_url"):
+        return 10
+    return get_settings().database_connect_timeout_seconds
+
+
 def run_migrations_offline() -> None:
     """Emit SQL to stdout instead of running it (`alembic upgrade head --sql`)."""
     context.configure(
@@ -39,7 +45,13 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(_database_url(), poolclass=pool.NullPool)
+    # The production container migrates before it serves; a database that never
+    # answers must fail that start-up, not hang it.
+    engine = create_engine(
+        _database_url(),
+        poolclass=pool.NullPool,
+        connect_args={"connect_timeout": _connect_timeout_seconds()},
+    )
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

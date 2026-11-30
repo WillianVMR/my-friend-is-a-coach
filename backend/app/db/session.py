@@ -15,7 +15,11 @@ def create_db_engine(settings: Settings) -> Engine:
     `pool_pre_ping` replaces connections the server dropped while idle, which
     is routine on a database that scales to zero (spec 5.4).
     """
-    return create_engine(settings.database_url.get_secret_value(), pool_pre_ping=True)
+    return create_engine(
+        settings.database_url.get_secret_value(),
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": settings.database_connect_timeout_seconds},
+    )
 
 
 def get_session(request: Request) -> Generator[Session]:
