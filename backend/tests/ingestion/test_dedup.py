@@ -1,0 +1,264 @@
+"""The rules that decide which activities are the same workout (spec 7.3)."""
+
+import itertools
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from app.ingestion.dedup import Recording, Verdict, find_duplicates
+
+START = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+HOUR = 3600
+
+
+def recording(
+    number: int,
+    *,
+    starts_after: float = 0,
+    seconds: int | None = HOUR,
+    sport: str = "bike",
+    type: str = "VirtualRide",
+    trainer_power: bool = False,
+    heart_rate: bool = True,
+    arrived_after: float | None = 0,
+) -> Recording:
+    """A recording that starts `starts_after` seconds into the test hour."""
+    return Recording(
+        id=uuid.UUID(int=number),
+        sport=sport,
+        type=type,
+        start=START + timedelta(seconds=starts_after),
+        seconds=seconds,
+        trainer_power=trainer_power,
+        heart_rate=heart_rate,
+        arrived=None if arrived_after is None else START + timedelta(seconds=arrived_after),
+    )
+
+
+def group_of(verdicts: dict[uuid.UUID, Verdict], number: int) -> uuid.UUID | None:
+    return verdicts[uuid.UUID(int=number)].group_id
+
+
+def canonical(verdicts: dict[uuid.UUID, Verdict]) -> set[int]:
+    return {key.int for key, verdict in verdicts.items() if verdict.is_canonical}
+
+
+ALONE = Verdict(group_id=None, is_canonical=True)
+
+
+# --- which recordings are the same workout ------------------------------------------------
+
+
+def test_a_trainer_ride_and_its_copy_from_the_watch_are_one_workout() -> None:
+    zwift = recording(1, trainer_power=True)
+    watch = recording(2, starts_after=28, seconds=HOUR + 70, type="Ride")
+
+    verdicts = find_duplicates([zwift, watch])
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) is not None
+    assert canonical(verdicts) == {1}
+
+
+def test_a_recording_on_its_own_is_in_no_group_and_counts() -> None:
+    assert find_duplicates([recording(1)]) == {uuid.UUID(int=1): ALONE}
+
+
+def test_no_recordings_at_all() -> None:
+    assert find_duplicates([]) == {}
+
+
+def test_sharing_four_fifths_of_the_longer_recording_is_enough() -> None:
+    # 100 minutes and 80 minutes, the second entirely inside the first.
+    verdicts = find_duplicates([recording(1, seconds=6000), recording(2, seconds=4800)])
+
+    assert group_of(verdicts, 1) is not None
+
+
+def test_sharing_a_little_less_than_four_fifths_is_not() -> None:
+    verdicts = find_duplicates([recording(1, seconds=6000), recording(2, seconds=4799)])
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_a_short_recording_inside_a_long_one_is_a_different_workout() -> None:
+    # A 20-minute warm-up file and a two-hour ride that was already being
+    # recorded: all of the short one is shared, but little of the long one.
+    verdicts = find_duplicates([recording(1, seconds=2 * HOUR), recording(2, seconds=1200)])
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_two_sessions_one_after_the_other_are_different_workouts() -> None:
+    # Seen on real data: the same sport twice a day, minutes apart.
+    first = recording(1, seconds=1800)
+    second = recording(2, starts_after=1800 + 11 * 60, seconds=1800)
+
+    assert set(find_duplicates([first, second]).values()) == {ALONE}
+
+
+def test_short_recordings_that_start_together_and_last_as_long_are_one_workout() -> None:
+    # Ten minutes each, four minutes apart: they share only six minutes, but
+    # starts within 5 minutes and durations within 5% is the second rule.
+    verdicts = find_duplicates(
+        [recording(1, seconds=600), recording(2, starts_after=240, seconds=620)]
+    )
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) is not None
+
+
+def test_short_recordings_back_to_back_are_different_workouts() -> None:
+    # Three minutes each, the second starting a minute after the first ended.
+    # They start within 5 minutes and last as long, but they share no time at
+    # all, and one workout recorded twice always does.
+    verdicts = find_duplicates(
+        [recording(1, seconds=180), recording(2, starts_after=240, seconds=180)]
+    )
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_starting_more_than_five_minutes_apart_is_too_far() -> None:
+    verdicts = find_duplicates(
+        [recording(1, seconds=600), recording(2, starts_after=301, seconds=600)]
+    )
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_starting_together_but_lasting_differently_is_not_enough() -> None:
+    # 10 minutes against 11: more than 5% apart, and too little shared.
+    verdicts = find_duplicates(
+        [recording(1, seconds=600), recording(2, starts_after=240, seconds=660)]
+    )
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_different_sports_at_the_same_time_are_different_workouts() -> None:
+    ride = recording(1)
+    run = recording(2, sport="run", type="VirtualRun")
+
+    assert set(find_duplicates([ride, run]).values()) == {ALONE}
+
+
+def test_road_and_virtual_rides_are_the_same_sport_family() -> None:
+    verdicts = find_duplicates([recording(1, type="VirtualRide"), recording(2, type="Ride")])
+
+    assert group_of(verdicts, 1) is not None
+
+
+def test_other_activities_are_the_same_workout_only_when_they_are_the_same_kind() -> None:
+    pilates = recording(1, sport="other", type="Pilates")
+    pilates_again = recording(2, sport="other", type="Pilates")
+    weights = recording(3, sport="other", type="WeightTraining")
+
+    verdicts = find_duplicates([pilates, pilates_again, weights])
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) is not None
+    assert verdicts[uuid.UUID(int=3)] == ALONE
+
+
+def test_a_recording_without_a_duration_is_never_a_duplicate() -> None:
+    # The complete recording comes first, so it is compared with the other two.
+    verdicts = find_duplicates([recording(1), recording(2, seconds=None), recording(3, seconds=0)])
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+# --- which copy counts ----------------------------------------------------------------------
+
+
+def test_trainer_power_wins_over_everything_else() -> None:
+    watch = recording(1, seconds=HOUR + 200, arrived_after=0)
+    zwift = recording(2, seconds=HOUR, trainer_power=True, heart_rate=False, arrived_after=900)
+
+    assert canonical(find_duplicates([watch, zwift])) == {2}
+
+
+def test_heart_rate_wins_when_neither_has_trainer_power() -> None:
+    without = recording(1, seconds=HOUR + 200, heart_rate=False)
+    with_heart_rate = recording(2, seconds=HOUR)
+
+    assert canonical(find_duplicates([without, with_heart_rate])) == {2}
+
+
+def test_the_longer_recording_wins_when_both_have_the_same_sensors() -> None:
+    shorter = recording(1, seconds=HOUR)
+    longer = recording(2, seconds=HOUR + 200, arrived_after=900)
+
+    assert canonical(find_duplicates([shorter, longer])) == {2}
+
+
+def test_the_earlier_arrival_wins_when_they_are_as_long() -> None:
+    later = recording(1, arrived_after=900)
+    earlier = recording(2, arrived_after=60)
+
+    assert canonical(find_duplicates([later, earlier])) == {2}
+
+
+def test_a_known_arrival_wins_over_an_unknown_one() -> None:
+    unknown = recording(1, arrived_after=None)
+    known = recording(2, arrived_after=900)
+
+    assert canonical(find_duplicates([unknown, known])) == {2}
+
+
+def test_with_nothing_to_tell_them_apart_the_first_one_stored_wins() -> None:
+    # Ids are UUIDv7, so the smaller one was stored first.
+    assert canonical(find_duplicates([recording(2), recording(1)])) == {1}
+
+
+# --- groups ---------------------------------------------------------------------------------
+
+
+def test_three_copies_are_one_group_with_one_that_counts() -> None:
+    copies = [recording(1), recording(2, trainer_power=True), recording(3, starts_after=20)]
+
+    verdicts = find_duplicates(copies)
+
+    assert len({verdict.group_id for verdict in verdicts.values()}) == 1
+    assert canonical(verdicts) == {2}
+
+
+def test_copies_linked_through_a_third_are_one_group() -> None:
+    # The first and the last share too little with each other, but each is a
+    # copy of the one in the middle.
+    first = recording(1, seconds=6000)
+    middle = recording(2, starts_after=1000, seconds=6000)
+    last = recording(3, starts_after=2000, seconds=6000)
+
+    verdicts = find_duplicates([first, middle, last])
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) == group_of(verdicts, 3) is not None
+    assert len(canonical(verdicts)) == 1
+
+
+def test_a_group_is_named_after_its_first_stored_member_whatever_the_order() -> None:
+    recordings = [
+        recording(7, trainer_power=True),
+        recording(5),
+        recording(9, starts_after=40),
+        recording(20, starts_after=5 * HOUR),
+        recording(21, starts_after=5 * HOUR, heart_rate=False),
+    ]
+    expected = find_duplicates(recordings)
+
+    assert group_of(expected, 7) == uuid.UUID(int=5)
+    assert group_of(expected, 20) == uuid.UUID(int=20)
+    assert canonical(expected) == {7, 20}
+    for reordered in itertools.permutations(recordings):
+        assert find_duplicates(reordered) == expected
+
+
+def test_two_workouts_in_one_day_each_with_a_copy_stay_two_groups() -> None:
+    morning = [recording(1, trainer_power=True), recording(2)]
+    evening = [
+        recording(3, starts_after=8 * HOUR, trainer_power=True),
+        recording(4, starts_after=8 * HOUR),
+    ]
+
+    verdicts = find_duplicates(morning + evening)
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2)
+    assert group_of(verdicts, 3) == group_of(verdicts, 4)
+    assert group_of(verdicts, 1) != group_of(verdicts, 3)
+    assert canonical(verdicts) == {1, 3}

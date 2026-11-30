@@ -637,11 +637,22 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
 The same workout can arrive twice, typically a Zwift ride that also reaches
 Intervals.icu through Garmin Connect.
 
-1. **Candidates:** two activities of the same athlete and sport family whose time
-   ranges overlap by at least 80%, or whose start times are within 5 minutes with
-   durations within 5% of each other.
-2. **Canonical choice:** prefer, in order, the file with trainer power, the file with
-   heart rate, the longer recording, the earlier arrival.
+1. **Candidates:** two activities of the same athlete and sport family that share
+   some time, and either share at least 80% of the longer one, or start within
+   5 minutes of each other with durations within 5%.
+   - A recording runs from its start for its elapsed time, pauses included, because
+     devices pause differently.
+   - The 80% is measured against the longer recording. Against the shorter, a
+     warm-up file inside a long ride would be taken for a copy and dropped.
+   - Recordings that share no time are never copies. Otherwise two short recordings
+     made one after the other would pass the second rule.
+   - Road and virtual rides are one family, and so are the kinds of run and of swim.
+     Among all other activities, only two of the same Intervals.icu type are.
+   - Copies of copies are one workout: everything that is linked forms one group.
+2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
+   indoors with measured power), the file with heart rate, the longer recording, the
+   earlier arrival at Intervals.icu. With nothing left to tell two copies apart, the
+   one stored first.
 3. **Storage:** both rows are kept and share a `dedup_group_id`; only the canonical one
    has `is_canonical = true`. Load, curves and compliance use canonical rows only.
 4. **Override:** the athlete can mark two activities as "not duplicates" or pick a
