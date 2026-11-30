@@ -98,6 +98,35 @@ STREAMS: list[dict[str, Any]] = [
     {"type": "heartrate", "data": [100, 101, 103, 104, 106]},
 ]
 
+# Every stream of the trainer ride, cut down to five samples. The recording was
+# paused between the third and the fourth, and one power sample is missing.
+# Positions come as two lists: latitudes in `data`, longitudes in `data2`.
+TRAINER_RIDE_STREAMS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2, 63, 64]},
+    {"type": "watts", "data": [0, 120, 180, None, 200]},
+    {"type": "heartrate", "data": [100, 101, 103, 104, 106]},
+    {"type": "cadence", "data": [0, 80, 85, 86, 88]},
+    {"type": "velocity_smooth", "data": [0.0, 5.21, 7.4, 7.9, 8.333]},
+    {"type": "distance", "data": [0.0, 5.2, 12.6, 20.5, 28.83]},
+    {"type": "altitude", "data": [12.0, 12.0, 12.2, 12.4, 12.4]},
+    {"type": "torque", "data": [0, 14, 20, None, 22]},
+    {"type": "temp", "data": [21, 21, 21, 21, 21]},
+    {
+        "type": "latlng",
+        "data": [0.0001, 0.0002, 0.0003, 0.0004, 0.0005],
+        "data2": [0.0011, 0.0012, 0.0013, 0.0014, 0.0015],
+    },
+]
+
+# A ride recorded by the watch: no power, and samples at uneven steps.
+OUTDOOR_RIDE_STREAMS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 3, 9, 10, 16]},
+    {"type": "heartrate", "data": [95, 99, 110, 112, 118]},
+    {"type": "velocity_smooth", "data": [0.0, 4.1, 6.3, 6.5, 7.02]},
+    {"type": "distance", "data": [0.0, 12.3, 50.1, 56.6, 98.7]},
+    {"type": "altitude", "data": [760.2, 760.4, 761.0, 761.0, 762.6]},
+]
+
 SPORT_SETTINGS: list[dict[str, Any]] = [
     {
         "id": 11,
