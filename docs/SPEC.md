@@ -516,23 +516,41 @@ for many years. Raw streams can always be fetched again from Intervals.icu.
 
 ### 7.1 Intervals.icu API basics
 
+Paths, parameters and field names below come from the API's OpenAPI document, read on
+2026-11-30 (Appendix B). What is still marked **Verify** needs a call with a real key.
+
 - Base URL `https://intervals.icu/api/v1`.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
   personal API key as the password. The key is generated under Settings → Developer
   Settings.
 - Athlete id `0` in a path means "the athlete this key belongs to".
 - **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC).
-  Each response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the limit
-  the API answers `429` with `Retry-After`. The client reads these headers, backs off,
-  and never retries blindly.
+  Each response reports both as a pair: `X-RateLimit-Limit: <15 min>,<day>` and
+  `X-RateLimit-Remaining: <15 min>,<day>`. A separate limit of 10 calls per second per
+  address has no headers. Over the limit the API answers `429` with `Retry-After` in
+  seconds.
+- **How the client behaves:** it records what the headers report. On a `429` it waits
+  and retries once, and only when `Retry-After` is given and is at most a minute;
+  otherwise it hands the wait to its caller. It retries nothing else, because the
+  sync that uses it is idempotent and runs again on its own schedule.
+- **User agent:** Cloudflare sits in front of the API and may challenge a library's
+  default user agent. The client sends a neutral one that names neither the athlete
+  nor the project.
+- **Errors** carry a path and a status, never a response body, since bodies are
+  health data and errors end up in logs.
 
 | Data | Call | Notes |
 |---|---|---|
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | |
-| Activity streams | `GET /activity/{id}/streams` | **Verify** path and channel names in the API docs |
-| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing |
-| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | Resting HR, HRV, sleep |
-| Sport settings | See API docs | FTP, LTHR, threshold pace, zones. **Verify** path |
+| Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer` |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`, one sample per second. **Verify** with a real call: the stream names (the API document does not list them) and that `types` takes a comma-separated list |
+| Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
+| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate` |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. **Verify** with a real call |
+| Power curve | `GET /athlete/0/power-curves?type=&curves=` | For the stage 1 data check (section 8.8) |
+
+`uv run python -m app.ingestion.check` makes these calls with the configured key and
+reports what came back as counts and names of things, with no personal values.
 
 ### 7.2 Triggers
 
@@ -1485,6 +1503,7 @@ Checked on 2026-11-29.
 - Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
 - API reference: <https://intervals.icu/api-docs.html>
+- OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
 
 **Hosting, provider pages** (checked on 2026-11-30)
 

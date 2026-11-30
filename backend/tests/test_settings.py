@@ -13,7 +13,13 @@ REQUIRED_ENV = {
 
 @pytest.fixture
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    for name in (*REQUIRED_ENV, "SESSION_COOKIE_SECURE", "FRONTEND_DIST_DIR", "TRUSTED_PROXY_HOPS"):
+    for name in (
+        *REQUIRED_ENV,
+        "SESSION_COOKIE_SECURE",
+        "FRONTEND_DIST_DIR",
+        "TRUSTED_PROXY_HOPS",
+        "INTERVALS_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -64,6 +70,19 @@ def test_login_defaults() -> None:
     assert settings.login_rate_limit_window_seconds == 15 * 60
     # Safe without configuration: the forwarded header is not trusted at all.
     assert settings.trusted_proxy_hops == 0
+
+
+def test_intervals_api_key_is_optional_and_secret() -> None:
+    # The application must start without it: connecting Intervals.icu comes later.
+    assert make_settings().intervals_api_key is None
+    # An empty line in .env means "not set", not "the key is an empty string".
+    assert make_settings(intervals_api_key="").intervals_api_key is None
+
+    settings = make_settings(intervals_api_key="key-123")
+
+    assert settings.intervals_api_key is not None
+    assert settings.intervals_api_key.get_secret_value() == "key-123"
+    assert "key-123" not in repr(settings)
 
 
 def test_database_connect_timeout_defaults_to_10_seconds_and_has_a_floor() -> None:
