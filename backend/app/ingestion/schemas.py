@@ -51,6 +51,16 @@ class Activity(_ApiModel):
     device_name: str | None = None
     external_id: str | None = None
     file_type: str | None = None
+    # The record exactly as the API sent it, stored with the activity (spec 6).
+    # Left out of the repr: it is large, and it is the athlete's data.
+    raw: dict[str, Any] = Field(default_factory=dict, repr=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_the_payload(cls, value: Any) -> Any:
+        if isinstance(value, dict) and "raw" not in value:
+            return {**value, "raw": value}
+        return value
 
     @property
     def is_stub(self) -> bool:

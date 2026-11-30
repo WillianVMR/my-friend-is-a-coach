@@ -5,7 +5,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Engine, inspect
 
 from app.db.base import Base
-from tests.db.conftest import alembic_config
+from tests.conftest import alembic_config
 
 pytestmark = pytest.mark.db
 
