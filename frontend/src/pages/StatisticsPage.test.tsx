@@ -1,14 +1,16 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { timing } from '../api/wake'
 import { loggedIn, loggedOut, stubBackend } from '../test/backend'
 import { dataCheckExample, loadExample } from '../test/examples'
+import { loadDays } from '../test/payloads'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const LOAD = 'GET /api/v1/stats/load?sport=all'
 const DATA_CHECK = 'GET /api/v1/stats/data-check'
+const LOAD_BIKE = 'GET /api/v1/stats/load?sport=bike'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -53,6 +55,7 @@ const defaultTiming = { ...timing }
 
 afterEach(() => {
   Object.assign(timing, defaultTiming)
+  vi.restoreAllMocks()
 })
 
 describe('fitness, fatigue and form', () => {
@@ -92,6 +95,258 @@ describe('fitness, fatigue and form', () => {
         'Nothing to show yet. Import your history from Intervals.icu first.',
       ),
     ).toBeInTheDocument()
+  })
+})
+
+describe('the chart of fitness, fatigue and form', () => {
+  /** How many points a drawn line goes through. */
+  const points = (line: Element) =>
+    (line.getAttribute('d')?.match(/[ML]/g) ?? []).length
+
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await fitnessSection()
+    const chart = await within(section).findByRole('slider', {
+      name: 'Day shown in the chart',
+    })
+    const shown = () =>
+      figures(within(section).getByRole('group', { name: 'Day shown' }))
+    return { section, chart, shown }
+  }
+
+  it('draws a line for each of the three, through every day', async () => {
+    const { chart } = await open()
+
+    const lines = [...chart.querySelectorAll('path[data-series]')]
+    expect(lines.map((line) => line.getAttribute('data-series'))).toEqual([
+      'Fitness',
+      'Fatigue',
+      'Form',
+    ])
+    expect(lines.map(points)).toEqual([8, 8, 8])
+    // Nothing is marked behind these lines.
+    expect(chart.querySelector('rect')).toBeNull()
+  })
+
+  it('is drawn as wide as the place it is given, before it is first seen', async () => {
+    // A phone: the page says how wide the chart's place is. Nothing has to
+    // change size first for the chart to fit it.
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 300, 0),
+    )
+
+    const { chart } = await open()
+
+    expect(chart).toHaveAttribute('width', '300')
+  })
+
+  it('reads the day it shows out in words', async () => {
+    const { chart } = await open()
+
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '30 Nov 2026: fitness 43.2, fatigue 51.0, form \u22127.8',
+    )
+  })
+
+  it('steps through the days from the keyboard', async () => {
+    const user = userEvent.setup()
+    const { chart, shown } = await open()
+    chart.focus()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(shown()).toMatchObject({
+      Day: '29 Nov 2026',
+      Fitness: '43.4',
+      Fatigue: '57.1',
+      Form: '\u221213.7',
+      Ramp: '+2.4',
+      Load: '95.0',
+    })
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '29 Nov 2026: fitness 43.4, fatigue 57.1, form \u221213.7',
+    )
+
+    await user.keyboard('{Home}')
+    expect(shown().Day).toBe('23 Nov 2026')
+    await user.keyboard('{ArrowLeft}')
+    expect(shown().Day).toBe('23 Nov 2026')
+    await user.keyboard('{ArrowRight}')
+    expect(shown().Day).toBe('24 Nov 2026')
+
+    await user.keyboard('{End}')
+    expect(shown().Day).toBe('30 Nov 2026')
+    await user.keyboard('{ArrowRight}')
+    expect(shown().Day).toBe('30 Nov 2026')
+
+    // A week at a time.
+    await user.keyboard('{PageDown}')
+    expect(shown().Day).toBe('23 Nov 2026')
+    await user.keyboard('{End}{ArrowLeft}{PageUp}')
+    expect(shown().Day).toBe('30 Nov 2026')
+    await user.keyboard('{ArrowLeft}{ArrowLeft}{PageDown}')
+    expect(shown().Day).toBe('23 Nov 2026')
+    await user.keyboard('{PageUp}')
+    expect(shown().Day).toBe('30 Nov 2026')
+  })
+
+  it('shows the day under the pointer, and the last day again once it leaves', async () => {
+    const { section, chart, shown } = await open()
+
+    // The left edge of the chart: the oldest day.
+    fireEvent.pointerMove(chart, {
+      pointerType: 'mouse',
+      clientX: 0,
+      clientY: 100,
+    })
+    expect(shown().Day).toBe('23 Nov 2026')
+    // A mouse only has to move away, so it is offered no way back.
+    expect(
+      within(section).queryByRole('button', { name: 'Back to the last day' }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.pointerLeave(chart, { pointerType: 'mouse' })
+    expect(shown().Day).toBe('30 Nov 2026')
+  })
+
+  it('keeps the day a finger chose, with a way back to the last day', async () => {
+    const user = userEvent.setup()
+    const { section, chart, shown } = await open()
+    expect(
+      within(section).queryByRole('button', { name: 'Back to the last day' }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.pointerMove(chart, {
+      pointerType: 'touch',
+      clientX: 0,
+      clientY: 100,
+    })
+    fireEvent.pointerLeave(chart, { pointerType: 'touch' })
+    expect(shown().Day).toBe('23 Nov 2026')
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Back to the last day' }),
+    )
+    expect(shown().Day).toBe('30 Nov 2026')
+  })
+
+  it('says up to which day the series goes', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText('Up to 30 Nov 2026, the day of the last sync.'),
+    ).toBeInTheDocument()
+  })
+
+  it('gives the same days as a table, newest first', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Fitness, fatigue and form by day',
+    })
+    const [head, newest, ...older] = within(table).getAllByRole('row')
+    expect(
+      within(head!)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Day', 'Fitness', 'Fatigue', 'Form', 'Ramp', 'Load'])
+    expect([...newest!.children].map((cell) => cell.textContent)).toEqual([
+      '30 Nov 2026',
+      '43.2',
+      '51.0',
+      '\u22127.8',
+      '+2.1',
+      '10.5',
+    ])
+    expect(older).toHaveLength(7)
+    expect(older.at(-1)).toHaveTextContent('23 Nov 2026')
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Hide the table' }),
+    )
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('shows the last six months unless another period is chosen', async () => {
+    const user = userEvent.setup()
+    const { section, chart } = await open({
+      [LOAD]: json({
+        ...loadExample,
+        first_day: '2025-10-27',
+        days: loadDays(400),
+      }),
+    })
+    const period = within(section).getByRole('group', { name: 'Period' })
+    const drawn = () => points(chart.querySelector('path[data-series]')!)
+
+    expect(
+      within(period).getByRole('radio', { name: '6 months' }),
+    ).toBeChecked()
+    expect(drawn()).toBe(182)
+
+    await user.click(within(period).getByRole('radio', { name: '3 months' }))
+    expect(drawn()).toBe(91)
+
+    await user.click(within(period).getByRole('radio', { name: '1 year' }))
+    expect(drawn()).toBe(365)
+
+    await user.click(within(period).getByRole('radio', { name: 'All' }))
+    expect(drawn()).toBe(400)
+  })
+
+  it('goes back to the last day when the period changes', async () => {
+    const user = userEvent.setup()
+    const { section, chart, shown } = await open({
+      [LOAD]: json({ ...loadExample, days: loadDays(400) }),
+    })
+    chart.focus()
+    await user.keyboard('{Home}')
+    expect(shown().Day).not.toBe('30 Nov 2026')
+
+    await user.click(within(section).getByRole('radio', { name: '3 months' }))
+
+    expect(shown().Day).toBe('30 Nov 2026')
+  })
+
+  it('offers the series there are, in the order of a triathlon, and shows one sport when asked', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const { section, shown } = await open({
+      [LOAD_BIKE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    const sport = within(section).getByRole('group', { name: 'Sport' })
+    expect(
+      within(sport)
+        .getAllByRole('radio')
+        .map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent),
+    ).toEqual(['All', 'Swim', 'Bike'])
+    expect(within(sport).getByRole('radio', { name: 'All' })).toBeChecked()
+
+    await user.click(within(sport).getByRole('radio', { name: 'Bike' }))
+
+    // What was there stays while the other series is on its way.
+    expect(section).toHaveAttribute('aria-busy', 'true')
+    expect(shown().Fitness).toBe('43.2')
+
+    answer(
+      Response.json({
+        ...loadExample,
+        sport: 'bike',
+        days: [{ ...loadExample.days.at(-1)!, fitness: 28.6 }],
+      }),
+    )
+
+    await within(section).findByText('28.6')
+    expect(shown().Fitness).toBe('28.6')
+    expect(section).toHaveAttribute('aria-busy', 'false')
   })
 })
 

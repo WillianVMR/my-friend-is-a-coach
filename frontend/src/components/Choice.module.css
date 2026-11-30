@@ -1,0 +1,67 @@
+.choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.option {
+  position: relative;
+  /* If a row of choices has to wrap, each row is filled. */
+  flex: 1 1 auto;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* The radio button itself is kept for the keyboard and hidden from the eye. */
+.option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.option span {
+  display: block;
+  /* Tall enough for a thumb. */
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.option + .option span {
+  border-left: 1px solid var(--line);
+}
+
+.option input:checked + span {
+  background: var(--lane);
+  color: #ffffff;
+}
+
+.option input:focus-visible + span {
+  outline: 2px solid var(--lane);
+  outline-offset: -4px;
+}
+
+.option input:checked:focus-visible + span {
+  outline-color: #ffffff;
+}

@@ -11,6 +11,18 @@
   --buoy: #f2b705;
   --danger: #a4262c;
 
+  /*
+   * What a chart draws a series in. A color belongs to the thing it shows,
+   * on every chart: fitness is always the first. Checked as a set, every pair
+   * against every other on a white surface, for the common kinds of color
+   * blindness and for plain legibility. The pool colors above are not among
+   * them: the lane blue is too gray to tell a line by. The third is light for
+   * a mark on white, which is why every chart also gives its numbers as text.
+   */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+
   --bar-height: 3.5rem;
 
   font-family: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;

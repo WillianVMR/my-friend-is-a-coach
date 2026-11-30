@@ -1,0 +1,52 @@
+.frame {
+  /* The chart is drawn as wide as this box, in real pixels, so its text never shrinks. */
+  width: 100%;
+  overflow: hidden;
+}
+
+.chart {
+  display: block;
+  /* A finger moving sideways chooses a day; up and down still scrolls the page. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  border-radius: 6px;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.zero {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.band {
+  fill: var(--ink);
+  opacity: 0.07;
+}
+
+.tick {
+  fill: var(--ink-soft);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.crosshair {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+/* A ring in the color of the surface keeps a dot legible where lines cross. */
+.dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}

@@ -1,4 +1,4 @@
-import type { DataCheck, LoadSeries } from '../api/stats'
+import type { DataCheck, LoadSeries } from '../api/types'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
 
