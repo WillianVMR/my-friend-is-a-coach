@@ -1,4 +1,4 @@
-"""Add activity_stream; activities remember when their streams were read.
+"""Add activity_stream; activities remember their streams; the last backfill.
 
 Revision ID: 0003
 Revises: 0002
@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0003"
 down_revision: str | Sequence[str] | None = "0002"
@@ -51,9 +52,14 @@ def upgrade() -> None:
         "activity", sa.Column("streams_fetched_at", sa.DateTime(timezone=True), nullable=True)
     )
     op.add_column("activity", sa.Column("streams_error", sa.Text(), nullable=True))
+    op.add_column(
+        "sync_state",
+        sa.Column("last_backfill", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("sync_state", "last_backfill")
     op.drop_column("activity", "streams_error")
     op.drop_column("activity", "streams_fetched_at")
     op.drop_table("activity_stream")

@@ -149,3 +149,7 @@ class SyncState(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     # Counts from the last successful run.
     last_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The last successful history backfill: when it ran, the oldest day it
+    # asked about, and its counts. What it left to fetch is not kept here: an
+    # activity without streams says so itself (Activity.streams_fetched_at).
+    last_backfill: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

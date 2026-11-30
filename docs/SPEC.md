@@ -507,7 +507,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
-| `sync_state` | last success, last failure and its reason, counts from the last success | One row per athlete. Backfill cursors arrive with the backfill |
+| `sync_state` | last success, last failure and its reason, counts from the last success, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2) |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
@@ -598,7 +598,29 @@ exponential backoff.
   adopted; the baseline covers everything meanwhile.
 
 **Backfill.** On first connection the system imports history: 24 months by default,
-all history on request. Fitness needs at least 120 days of load to be meaningful.
+more on request. Fitness needs at least 120 days of load to be meaningful.
+
+- **Summaries.** The backfill is the reconciliation above over a longer window, in
+  one transaction: activities and wellness go through the same upsert, stubs are
+  counted and not stored, and a second run on the same data writes nothing. A year
+  of activities is one reply of about 1 MB. Running it again is also how history
+  that reached Intervals.icu late is picked up.
+- **Deletions.** An activity missing from the reply is marked deleted, as in the
+  sync; nothing else notices a deletion older than 14 days. Because one bad reply
+  could mark a whole year, a run that would mark more than 10 activities and more
+  than a quarter of those stored in its window writes nothing and says so. It goes
+  ahead when the caller confirms the deletions.
+- **Streams.** Fetched apart from the summaries, newest activity first, one
+  activity per transaction, in batches bounded in number and in time (5.4). An
+  activity whose streams were never read is still to be fetched: that is the whole
+  record of progress, so a batch cut off by an error or a restart loses only the
+  activity it was working on, and the next batch carries on.
+- **Keeping streams current.** When a stored field that describes the recording
+  changes (start, durations, distance, average or normalized power, average heart
+  rate), the activity's streams are read again. A rename does not.
+- **Refusals.** When Intervals.icu refuses the streams of one activity, the status
+  is recorded on it and it is left alone until it changes. A failure that is not
+  about one activity (network, key, rate limit) ends the batch.
 
 ### 7.3 Deduplication
 
