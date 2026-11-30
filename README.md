@@ -92,6 +92,15 @@ uv run python -m app.ingestion.check
 It calls each endpoint the application uses and reports what came back as counts and
 names of things. It prints no names and no measurements.
 
+To bring the last 14 days into the database, log in and call `POST /api/v1/sync/run`.
+The page at `/api/docs` can send it for you. `GET /api/v1/sync/status` shows how the
+last sync went. Running a sync again on the same data changes nothing.
+
+**Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
+(`uv run alembic ...`, scripts) use whatever database that line names. With the
+production connection string there, they migrate and write to production. The
+production string belongs only in the host's settings.
+
 ## Database migrations
 
 From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:
