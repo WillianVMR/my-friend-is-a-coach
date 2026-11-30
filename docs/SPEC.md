@@ -819,9 +819,23 @@ form_t    = fitness − fatigue
 ramp_t    = fitness_t − fitness_{t−7}
 ```
 
-Whether form uses same-day or previous-day values is fixed by matching Intervals.icu.
-Days with no activity have load 0. Planned sessions feed the same formulas to project
-the future.
+Days with no activity have load 0, and every series starts from zero on the day of
+the first activity. There is one series per sport that has an activity and one for all
+of them together. Planned sessions feed the same formulas to project the future.
+
+Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-11-30):
+
+- **A day's own load is part of that day's fitness and fatigue.** Fed with the same
+  loads, the formulas above gave Intervals.icu's fatigue exactly on every day.
+- **Strength work counts toward fatigue, not toward fitness.** Intervals.icu keeps two
+  loads per day and by default leaves weight training out of the one behind fitness.
+  With it counted, our fitness left theirs by more than 1.0 around each such session;
+  without it, it stayed within 0.12 on every day. How much of a type's load counts
+  toward fitness is a default: none for weight training, all for everything else.
+- **Ramp** as written equals Intervals.icu's on every day.
+- **Form** is fitness minus fatigue of the same day. Intervals.icu's API carries no
+  form value, so this could not be matched and stays as defined here.
+- Intervals.icu offers no fitness per sport, so only the combined series is compared.
 
 ### 8.7 Recovery signals
 
