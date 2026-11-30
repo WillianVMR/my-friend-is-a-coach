@@ -7,8 +7,9 @@ Through Compose it works on the local database whatever `.env` says. It first
 prints which database it works on. Needs INTERVALS_API_KEY.
 
 It does what the service offers as `POST /sync/backfill` followed by
-`POST /sync/streams` until nothing is pending (spec 7.2), and is as safe to run
-again. The deployed service has no shell: there, the two calls are the way.
+`POST /sync/streams` until nothing is pending (spec 7.2): summaries, streams,
+then our own numbers. It is as safe to run again. The deployed service has no
+shell: there, the two calls are the way.
 
 Like the connection check, it reports counts only, never a person's name or a
 measurement.
@@ -24,6 +25,7 @@ from sqlalchemy import Engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.athlete.compute import ModelAlreadyRunning, compute_missing
 from app.db.session import create_db_engine
 from app.ingestion.dedup import count_duplicates
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -75,6 +77,15 @@ def backfill_to_the_end(
         # The second test cannot happen while this is the only batch running;
         # it is there so that nothing can make this loop spin.
         if batch.pending == 0 or batch.fetched + batch.failed == 0:
+            break
+
+    # Our own numbers, for every activity that has streams (spec 8).
+    while True:
+        numbers = compute_missing(engine)
+        print(
+            f"Numbers: {numbers.computed} activities computed, {numbers.pending} waiting", file=out
+        )
+        if numbers.pending == 0 or numbers.computed == 0:
             return
 
 
@@ -111,8 +122,8 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
             file=sys.stderr,
         )
         return 1
-    except SyncAlreadyRunning, StreamsAlreadyRunning:
-        print("Backfill stopped: a sync or a streams batch is already running", file=sys.stderr)
+    except SyncAlreadyRunning, StreamsAlreadyRunning, ModelAlreadyRunning:
+        print("Backfill stopped: the same work is already running elsewhere", file=sys.stderr)
         return 1
     except IntervalsError as error:
         # What was stored before the failure stays; running it again carries on.

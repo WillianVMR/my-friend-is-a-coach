@@ -58,6 +58,7 @@ def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
         "Copies of another activity, set aside: 0",
         "Streams: 1 activities read, 0 refused, 1 waiting",
         "Streams: 1 activities read, 0 refused, 0 waiting",
+        "Numbers: 2 activities computed, 0 waiting",
     ]
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Activity)) == 2
@@ -82,6 +83,7 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
         "Wellness: 0 days new, 0 changed, 2 unchanged",
         "Copies of another activity, set aside: 0",
         "Streams: 0 activities read, 0 refused, 0 waiting",
+        "Numbers: 0 activities computed, 0 waiting",
     ]
     assert len(server.requests) == 3  # the profile and the two lists
 
@@ -98,7 +100,10 @@ def test_the_command_says_how_many_copies_are_set_aside(
     lines = run(engine, client)
 
     assert lines[2] == "Copies of another activity, set aside: 1"
-    assert lines[-1] == "Streams: 2 activities read, 0 refused, 0 waiting"
+    assert lines[-2:] == [
+        "Streams: 2 activities read, 0 refused, 0 waiting",
+        "Numbers: 2 activities computed, 0 waiting",
+    ]
 
 
 def test_the_command_takes_the_number_of_months(

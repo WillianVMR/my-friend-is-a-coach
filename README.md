@@ -119,7 +119,9 @@ short, so the backfill is two calls behind the login:
 1. `POST /api/v1/sync/backfill` brings in activities and wellness and answers with
    `streams_pending`. Add `?months=` for a period other than 24 months.
 2. `POST /api/v1/sync/streams` fetches one batch of streams, at most 50 activities or
-   about 20 seconds, and answers with `pending`. Repeat it until `pending` is 0.
+   about 20 seconds, then computes our own numbers (normalized power, load, power
+   curve) for the activities that have streams. It answers with `pending` and
+   `model.pending`. Repeat it until both are 0.
 
 The simplest way to send them: log in to the application in a browser, open the
 developer console on that page, and paste this.
@@ -135,13 +137,14 @@ console.log(await post("/api/v1/sync/backfill"));
 for (let left = 1; left > 0;) {
   const batch = await post("/api/v1/sync/streams");
   console.log(batch);
-  left = batch.pending;
+  left = batch.pending + (batch.model ? batch.model.pending : 0);
 }
 ```
 
 It stops at the first error. Every activity is stored on its own, so nothing fetched
 before the error is lost, and pasting the loop again carries on from there.
-`GET /api/v1/sync/status` shows how many activities still wait for streams.
+`GET /api/v1/sync/status` shows how many activities still wait for streams and for
+their numbers.
 
 If much of the stored history is missing from Intervals.icu, the backfill changes
 nothing and answers 409 with the numbers. When the activities really were deleted
