@@ -517,22 +517,28 @@ for many years. Raw streams can always be fetched again from Intervals.icu.
 ### 7.1 Intervals.icu API basics
 
 Paths, parameters and field names below come from the API's OpenAPI document, read on
-2026-11-30 (Appendix B). What is still marked **Verify** needs a call with a real key.
+2026-11-30 (Appendix B). The athlete, activity list, wellness and sport-settings calls
+were then made with a real key on the same day and answered as described. The account
+had no activities yet, so the activity and wellness lists came back empty: their
+fields, and everything about streams, are still to be seen on real data and stay
+marked **Verify**.
 
 - Base URL `https://intervals.icu/api/v1`.
 - **Auth for personal use:** HTTP Basic with the literal username `API_KEY` and the
   personal API key as the password. The key is generated under Settings → Developer
   Settings.
 - Athlete id `0` in a path means "the athlete this key belongs to".
-- **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC).
-  Each response reports both as a pair: `X-RateLimit-Limit: <15 min>,<day>` and
-  `X-RateLimit-Remaining: <15 min>,<day>`. A separate limit of 10 calls per second per
-  address has no headers. Over the limit the API answers `429` with `Retry-After` in
-  seconds.
-- **How the client behaves:** it records what the headers report. On a `429` it waits
-  and retries once, and only when `Retry-After` is given and is at most a minute;
-  otherwise it hands the wait to its caller. It retries nothing else, because the
-  sync that uses it is idempotent and runs again on its own schedule.
+- **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC),
+  and a separate limit of 10 calls per second per address. Over a limit the API answers
+  `429` with `Retry-After` in seconds.
+- **Rate-limit headers:** the forum post on API access describes a pair on every
+  response, `X-RateLimit-Limit: <15 min>,<day>` and `X-RateLimit-Remaining:
+  <15 min>,<day>`. The replies to a personal key on 2026-11-30 carried neither header.
+  The client reads them when they are there and does not depend on them.
+- **How the client behaves:** it records what the headers report, if anything. On a
+  `429` it waits and retries once, and only when `Retry-After` is given and is at most
+  a minute; otherwise it hands the wait to its caller. It retries nothing else, because
+  the sync that uses it is idempotent and runs again on its own schedule.
 - **User agent:** Cloudflare sits in front of the API and may challenge a library's
   default user agent. The client sends a neutral one that names neither the athlete
   nor the project.
@@ -542,11 +548,11 @@ Paths, parameters and field names below come from the API's OpenAPI document, re
 | Data | Call | Notes |
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer` |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`, one sample per second. **Verify** with a real call: the stream names (the API document does not list them) and that `types` takes a comma-separated list |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. **Verify** the fields on real activities |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`, one sample per second. **Verify** on the first real activity: the stream names (the API document does not list them) and that `types` takes a comma-separated list |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
-| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate` |
-| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. **Verify** with a real call |
+| Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`. **Verify** the fields on real days |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
 | Power curve | `GET /athlete/0/power-curves?type=&curves=` | For the stage 1 data check (section 8.8) |
 
 `uv run python -m app.ingestion.check` makes these calls with the configured key and
