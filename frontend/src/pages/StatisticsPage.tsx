@@ -1,6 +1,7 @@
 import titles from './Screen.module.css'
 import { DailyCheckSection } from './statistics/DailyCheckSection'
 import { FitnessSection } from './statistics/FitnessSection'
+import { PowerCurveSection } from './statistics/PowerCurveSection'
 
 /** Long-term trends, with no planning controls (spec 4.3). */
 export function StatisticsPage() {
@@ -8,6 +9,7 @@ export function StatisticsPage() {
     <>
       <h1 className={titles.title}>Statistics</h1>
       <FitnessSection />
+      <PowerCurveSection />
       <DailyCheckSection />
     </>
   )

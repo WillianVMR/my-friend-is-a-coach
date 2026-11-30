@@ -6,7 +6,7 @@ import {
   type DayCheck,
 } from '../../api/stats'
 import { LineChart } from '../../charts/LineChart'
-import { useShownDay } from '../../charts/useShownDay'
+import { useShown } from '../../charts/useShown'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatChange, formatDay, formatNumber } from '../../format'
@@ -118,7 +118,7 @@ function Differences({
   days: DayCheck[]
   tolerance: number
 }) {
-  const { shown, canGoBack, choose, backToLast } = useShownDay(days.length)
+  const { shown, canGoBack, choose, goHome } = useShown(days.length)
   const day = days[shown]!
 
   return (
@@ -156,7 +156,7 @@ function Differences({
           </tbody>
         </table>
         {canGoBack && (
-          <button type="button" className={styles.quiet} onClick={backToLast}>
+          <button type="button" className={styles.quiet} onClick={goHome}>
             Back to the last day
           </button>
         )}
@@ -164,7 +164,7 @@ function Differences({
 
       <LineChart
         label="Day shown in the chart of differences"
-        days={days.map((one) => one.day)}
+        axis={{ kind: 'days', days: days.map((one) => one.day) }}
         series={[
           {
             name: 'Fitness',

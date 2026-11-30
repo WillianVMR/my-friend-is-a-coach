@@ -1,9 +1,12 @@
 import type { Plugin } from 'vite'
 import type {
+  CurvePoint,
   DataCheck,
   DayCheck,
   LoadDay,
   LoadSeries,
+  PowerCurve,
+  PowerCurveCheck,
   RideCheck,
   SeriesName,
 } from '../src/api/types.ts'
@@ -162,6 +165,127 @@ function dataCheck(): DataCheck {
   }
 }
 
+/** The durations a ride's curve is kept at, up to three hours. */
+const DURATIONS = [
+  5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300,
+  360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2400, 3000, 3600, 4500, 5400,
+  7200, 9000, 10800,
+]
+
+/** An invented curve: high for seconds, flattening over the hours. */
+function curvePoints(
+  scale: number,
+  longest: number,
+  back: number,
+): CurvePoint[] {
+  return DURATIONS.filter((seconds) => seconds <= longest).map(
+    (seconds, index) => ({
+      seconds,
+      // A little more for short efforts on the earlier period, so the lines cross.
+      watts: round(
+        scale *
+          (150 + 1100 * seconds ** -0.45) *
+          (scale < 1 && seconds < 30 ? 1.07 : 1),
+      ),
+      day: dayBefore(back + ((index * 7) % 80)),
+    }),
+  )
+}
+
+function powerCurve(): PowerCurve {
+  return {
+    today: dayBefore(0),
+    curves: [
+      {
+        window: 'last_90_days',
+        first_day: dayBefore(89),
+        last_day: dayBefore(0),
+        rides: 35,
+        points: curvePoints(1, 5400, 2),
+      },
+      {
+        window: 'previous_90_days',
+        first_day: dayBefore(179),
+        last_day: dayBefore(90),
+        rides: 26,
+        points: curvePoints(0.9, 3600, 92),
+      },
+      {
+        window: 'all_time',
+        first_day: null,
+        last_day: null,
+        rides: 134,
+        points: curvePoints(1.08, 10800, 200),
+      },
+    ],
+  }
+}
+
+/** The check of the curve: close everywhere, and one ride a little off at an hour. */
+function powerCurveCheck(): PowerCurveCheck {
+  const checked = [5, 60, 300, 1200, 3600]
+  const best = curvePoints(1.08, 10800, 200).filter((point) =>
+    checked.includes(point.seconds),
+  )
+  return {
+    tolerance_share: 0.01,
+    met: true,
+    durations: best.map((point, index) => ({
+      seconds: point.seconds,
+      ours: point.watts,
+      intervals: Math.round(point.watts),
+      difference: round(point.watts - Math.round(point.watts)),
+      agrees: true,
+      rides_compared: [134, 134, 133, 131, 50][index] ?? 0,
+      rides_agreeing: [134, 134, 133, 131, 49][index] ?? 0,
+    })),
+    rides_outside: [
+      {
+        day: dayBefore(64),
+        name: 'Long ride indoors',
+        intervals_id: 'i9000021',
+        values: [
+          {
+            seconds: 5,
+            ours: 512.4,
+            intervals: 512,
+            difference: 0.4,
+            agrees: true,
+          },
+          {
+            seconds: 60,
+            ours: 301.2,
+            intervals: 301,
+            difference: 0.2,
+            agrees: true,
+          },
+          {
+            seconds: 300,
+            ours: 228.7,
+            intervals: 229,
+            difference: -0.3,
+            agrees: true,
+          },
+          {
+            seconds: 1200,
+            ours: 201.5,
+            intervals: 201,
+            difference: 0.5,
+            agrees: true,
+          },
+          {
+            seconds: 3600,
+            ours: 176.2,
+            intervals: 180,
+            difference: -3.8,
+            agrees: false,
+          },
+        ],
+      },
+    ],
+  }
+}
+
 const SPORTS = Object.keys(SHARE) as SeriesName[]
 
 /** What the stand-in answers to one request; undefined leaves it to Vite. */
@@ -184,8 +308,12 @@ function answer(
         ? { status: 200, body: loadSeries(sport) }
         : { status: 422, body: { detail: 'Unknown sport' } }
     }
+    case 'GET /api/v1/stats/power-curve':
+      return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
       return { status: 200, body: dataCheck() }
+    case 'GET /api/v1/stats/data-check/power-curve':
+      return { status: 200, body: powerCurveCheck() }
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }

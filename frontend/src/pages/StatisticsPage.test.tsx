@@ -3,13 +3,20 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { timing } from '../api/wake'
 import { loggedIn, loggedOut, stubBackend } from '../test/backend'
-import { dataCheckExample, loadExample } from '../test/examples'
+import {
+  curveCheckExample,
+  dataCheckExample,
+  loadExample,
+  powerCurveExample,
+} from '../test/examples'
 import { loadDays } from '../test/payloads'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const LOAD = 'GET /api/v1/stats/load?sport=all'
+const POWER_CURVE = 'GET /api/v1/stats/power-curve'
 const DATA_CHECK = 'GET /api/v1/stats/data-check'
+const CURVE_CHECK = 'GET /api/v1/stats/data-check/power-curve'
 const LOAD_BIKE = 'GET /api/v1/stats/load?sport=bike'
 const HEALTH = 'GET /health'
 
@@ -30,7 +37,9 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [LOAD]: json(loadExample),
+    [POWER_CURVE]: json(powerCurveExample),
     [DATA_CHECK]: json(dataCheckExample),
+    [CURVE_CHECK]: json(curveCheckExample),
     ...routes,
   })
 }
@@ -347,6 +356,268 @@ describe('the chart of fitness, fatigue and form', () => {
     await within(section).findByText('28.6')
     expect(shown().Fitness).toBe('28.6')
     expect(section).toHaveAttribute('aria-busy', 'false')
+  })
+})
+
+describe('the power curve', () => {
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await screen.findByRole('region', { name: 'Power curve' })
+    return section
+  }
+
+  async function chartOf(section: HTMLElement) {
+    return within(section).findByRole('slider', {
+      name: 'Duration shown in the chart',
+    })
+  }
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const shownTable = (section: HTMLElement, duration: string) =>
+    within(section).getByRole('table', { name: `Duration shown: ${duration}` })
+
+  it('draws a line for each period, as far as its rides reach', async () => {
+    const chart = await chartOf(await open())
+
+    const reach = Object.fromEntries(
+      [...chart.querySelectorAll('path[data-series]')].map((line) => [
+        line.getAttribute('data-series'),
+        line.getAttribute('d')?.match(/[ML]/g)?.length,
+      ]),
+    )
+    // One hour is the longest ride of the last 90 days, twenty minutes of
+    // the 90 before, two hours of all.
+    expect(reach).toEqual({
+      'Last 90 days': 5,
+      'The 90 days before': 4,
+      'All time': 6,
+    })
+  })
+
+  it('shows the best twenty minutes first, with the day each was set', async () => {
+    const section = await open()
+    const chart = await chartOf(section)
+
+    const table = shownTable(section, '20 min')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['', 'Best power', 'Set on'])
+    expect(rows(table)).toEqual([
+      ['Last 90 days', '262 W', '21 Nov 2026'],
+      ['The 90 days before', '250 W', '27 Jun 2026'],
+      ['All time', '262 W', '21 Nov 2026'],
+    ])
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '20 min: last 90 days 262 W, the 90 days before 250 W, all time 262 W',
+    )
+  })
+
+  it('steps through the durations from the keyboard, and says where a period has no ride that long', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+    const chart = await chartOf(section)
+    chart.focus()
+
+    // A dot on each line marks the duration shown.
+    expect(chart.querySelectorAll('circle')).toHaveLength(3)
+
+    await user.keyboard('{End}')
+    expect(rows(shownTable(section, '2 h'))).toEqual([
+      ['Last 90 days', 'No ride this long', ''],
+      ['The 90 days before', 'No ride this long', ''],
+      ['All time', '204 W', '11 Apr 2026'],
+    ])
+    // Only one line reaches two hours, so only one has a dot there.
+    expect(chart.querySelectorAll('circle')).toHaveLength(1)
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '2 h: last 90 days no ride this long, the 90 days before no ride this long, all time 204 W',
+    )
+
+    await user.keyboard('{Home}')
+    expect(rows(shownTable(section, '5 s'))).toEqual([
+      ['Last 90 days', '743 W', '12 Nov 2026'],
+      ['The 90 days before', '760 W', '8 Jul 2026'],
+      ['All time', '781 W', '14 Feb 2026'],
+    ])
+
+    await user.keyboard('{ArrowRight}')
+    expect(shownTable(section, '1 min')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+    expect(shownTable(section, '1 h')).toBeInTheDocument()
+  })
+
+  it('goes back to twenty minutes when the mouse leaves the chart', async () => {
+    const section = await open()
+    const chart = await chartOf(section)
+
+    // The left edge: the shortest duration.
+    fireEvent.pointerMove(chart, {
+      pointerType: 'mouse',
+      clientX: 0,
+      clientY: 100,
+    })
+    expect(shownTable(section, '5 s')).toBeInTheDocument()
+
+    fireEvent.pointerLeave(chart, { pointerType: 'mouse' })
+    expect(shownTable(section, '20 min')).toBeInTheDocument()
+  })
+
+  it('says when the periods end and how many rides are behind each', async () => {
+    const section = await open()
+    await chartOf(section)
+
+    expect(
+      within(section).getByText(
+        'The last 90 days end on 30 Nov 2026. Rides with trainer power: 12 in the last 90 days, 9 in the 90 before, 40 in all.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('gives the curves as a table, shortest duration first', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+    await chartOf(section)
+    expect(
+      within(section).queryByRole('table', { name: 'Best power by duration' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Best power by duration',
+    })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Duration', 'Last 90 days', 'The 90 days before', 'All time'])
+    expect(rows(table)).toEqual([
+      ['5 s', '743 W', '760 W', '781 W'],
+      ['1 min', '418 W', '403 W', '418 W'],
+      ['5 min', '302 W', '288 W', '305 W'],
+      ['20 min', '262 W', '250 W', '262 W'],
+      ['1 h', '229 W', 'No ride this long', '231 W'],
+      ['2 h', 'No ride this long', 'No ride this long', '204 W'],
+    ])
+  })
+
+  it('keeps every period in step when one has nothing at the shortest durations', async () => {
+    const user = userEvent.setup()
+    const point = (seconds: number, watts: number) => ({
+      seconds,
+      watts,
+      day: '2026-11-01',
+    })
+    const [last, before, all] = powerCurveExample.curves
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: [
+          // Asked for first, and it starts at a minute.
+          { ...last!, points: [point(60, 400), point(300, 300)] },
+          { ...before!, points: [] },
+          { ...all!, points: [point(5, 700), point(60, 410), point(300, 310)] },
+        ],
+      }),
+    })
+    await chartOf(section)
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    expect(
+      rows(
+        within(section).getByRole('table', { name: 'Best power by duration' }),
+      ),
+    ).toEqual([
+      ['5 s', 'No ride this long', 'No ride this long', '700 W'],
+      ['1 min', '400 W', 'No ride this long', '410 W'],
+      ['5 min', '300 W', 'No ride this long', '310 W'],
+    ])
+  })
+
+  it('writes a length of time the way it is said', async () => {
+    const user = userEvent.setup()
+    const point = (seconds: number) => ({
+      seconds,
+      watts: 300,
+      day: '2026-11-01',
+    })
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: powerCurveExample.curves.map((curve) => ({
+          ...curve,
+          points: [45, 75, 120, 4500, 10800].map(point),
+        })),
+      }),
+    })
+    const chart = await chartOf(section)
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Best power by duration',
+    })
+    expect(rows(table).map((row) => row[0])).toEqual([
+      '45 s',
+      '1 min 15 s',
+      '2 min',
+      '1 h 15 min',
+      '3 h',
+    ])
+    // Along the bottom, round lengths of time where there is room for them.
+    // The longest always has its label: two hours gives way to three.
+    expect(
+      [...chart.querySelectorAll('text[data-axis="bottom"]')].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(['1 min', '5 min', '20 min', '1 h', '3 h'])
+  })
+
+  it('says so when there is no ride with trainer power', async () => {
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: powerCurveExample.curves.map((curve) => ({
+          ...curve,
+          rides: 0,
+          points: [],
+        })),
+      }),
+    })
+
+    expect(
+      await within(section).findByText('No ride with trainer power yet.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('slider')).not.toBeInTheDocument()
+  })
+
+  it('says so when nothing has been imported yet', async () => {
+    const section = await open({
+      [POWER_CURVE]: json({ today: null, curves: [] }),
+    })
+
+    expect(
+      await within(section).findByText(
+        'Nothing to show yet. Import your history from Intervals.icu first.',
+      ),
+    ).toBeInTheDocument()
   })
 })
 

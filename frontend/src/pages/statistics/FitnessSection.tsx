@@ -7,7 +7,7 @@ import {
   type SeriesName,
 } from '../../api/stats'
 import { LineChart } from '../../charts/LineChart'
-import { useShownDay } from '../../charts/useShownDay'
+import { useShown } from '../../charts/useShown'
 import { Choice } from '../../components/Choice'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
@@ -93,7 +93,7 @@ function Series({
 
   const length = PERIODS.find((one) => one.value === period)?.days ?? null
   const days = length === null ? series.days : series.days.slice(-length)
-  const { shown, canGoBack, choose, backToLast } = useShownDay(days.length)
+  const { shown, canGoBack, choose, goHome } = useShown(days.length)
   const day = days[shown]!
 
   return (
@@ -110,7 +110,7 @@ function Series({
           value={period}
           onChange={(value) => {
             setPeriod(value)
-            backToLast()
+            goHome()
           }}
           options={PERIODS.map(({ value, label }) => ({ value, label }))}
         />
@@ -141,7 +141,7 @@ function Series({
           ]}
         />
         {canGoBack && (
-          <button type="button" className={styles.quiet} onClick={backToLast}>
+          <button type="button" className={styles.quiet} onClick={goHome}>
             Back to the last day
           </button>
         )}
@@ -149,7 +149,7 @@ function Series({
 
       <LineChart
         label="Day shown in the chart"
-        days={days.map((one) => one.day)}
+        axis={{ kind: 'days', days: days.map((one) => one.day) }}
         series={[
           {
             name: 'Fitness',

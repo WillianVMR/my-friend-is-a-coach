@@ -13,16 +13,23 @@
   --good: #17703c;
 
   /*
-   * What a chart draws a series in. A color belongs to the thing it shows,
-   * on every chart: fitness is always the first. Checked as a set, every pair
-   * against every other on a white surface, for the common kinds of color
-   * blindness and for plain legibility. The pool colors above are not among
-   * them: the lane blue is too gray to tell a line by. The third is light for
-   * a mark on white, which is why every chart also gives its numbers as text.
+   * What a chart draws a series in. Fitness, fatigue and form keep these
+   * three wherever they appear. Checked as a set, every pair against every
+   * other on a white surface, for the common kinds of color blindness and for
+   * plain legibility. The pool colors above are not among them: the lane blue
+   * is too gray to tell a line by. The third is light for a mark on white,
+   * which is why every chart also gives its numbers as text.
    */
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
+  /*
+   * For the same thing over two periods, the earlier one: a lighter step of
+   * the first color, checked with it as an ordered pair. And a gray for what
+   * is there for reference, like the best of all time.
+   */
+  --series-1-before: #86b6ef;
+  --series-reference: #898781;
 
   --bar-height: 3.5rem;
 
