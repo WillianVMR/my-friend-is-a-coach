@@ -22,7 +22,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import POWER_CURVE
-from app.db.models import Activity, ActivityCurve
+from app.db.models import Activity, ActivityCurve, Athlete
 from app.db.session import create_db_engine
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -128,11 +128,19 @@ def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: Text
         if not power.compared:
             print("Nothing to compare yet.", file=out)
             return False
-        first_day = session.scalars(
-            select(Activity.local_date).where(_compared()).order_by(Activity.local_date).limit(1)
+        first_day, intervals_athlete_id = session.execute(
+            select(Activity.local_date, Athlete.intervals_athlete_id)
+            .join(Athlete, Athlete.id == Activity.athlete_id)
+            .where(_compared())
+            .order_by(Activity.local_date)
+            .limit(1)
         ).one()
         curves = client.list_activity_power_curves(
-            oldest=first_day, newest=today, secs=list(CHECK_DURATIONS)
+            # Stored by the first sync; asked for only if it somehow is not there.
+            intervals_athlete_id or client.get_athlete().id,
+            oldest=first_day,
+            newest=today,
+            secs=list(CHECK_DURATIONS),
         )
         by_ride, best = compare_curves(session, curves)
 

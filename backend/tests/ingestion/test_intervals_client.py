@@ -111,10 +111,14 @@ def test_list_activity_power_curves_asks_for_rides_in_a_range_at_given_durations
 ) -> None:
     server.reply(payloads.ACTIVITY_POWER_CURVES)
 
-    curves = client.list_activity_power_curves(oldest=NOV_1, newest=NOV_21, secs=[5, 60, 3600])
+    curves = client.list_activity_power_curves(
+        "i0001", oldest=NOV_1, newest=NOV_21, secs=[5, 60, 3600]
+    )
 
     request = server.last_request
-    assert request.url.path == "/api/v1/athlete/0/activity-power-curves"
+    # Seen with a real key: this call answers 403 for athlete 0, unlike the
+    # others, so it names the athlete.
+    assert request.url.path == "/api/v1/athlete/i0001/activity-power-curves"
     assert dict(request.url.params) == {
         "oldest": "2026-11-01",
         "newest": "2026-11-21",

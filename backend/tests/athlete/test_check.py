@@ -68,7 +68,7 @@ def add_ride(
 @pytest.fixture
 def athlete(engine: Engine) -> Athlete:
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        athlete = Athlete(name="Test Athlete")
+        athlete = Athlete(name="Test Athlete", intervals_athlete_id="i0001")
         session.add(athlete)
     return athlete
 
@@ -218,6 +218,7 @@ def test_the_check_reports_agreement_as_counts(
     ]
     assert met is False
     request = server.last_request
+    assert request.url.path == "/api/v1/athlete/i0001/activity-power-curves"
     # From the first ride with numbers to today.
     assert dict(request.url.params) == {
         "oldest": "2026-11-03",

@@ -164,13 +164,15 @@ class IntervalsClient:
         return _parse(_STREAMS, self._get(path, params), path)
 
     def list_activity_power_curves(
-        self, *, oldest: date, newest: date, secs: Sequence[int]
+        self, athlete_id: str, *, oldest: date, newest: date, secs: Sequence[int]
     ) -> ActivityPowerCurves:
         """Each ride's best power at the given durations, for rides in the range.
 
-        Intervals.icu's own figures, to compare ours against (spec 8.8).
+        Intervals.icu's own figures, to compare ours against (spec 8.8). Unlike
+        the other calls, this one refuses athlete `0` with a 403 even for the
+        key's own athlete (seen on 2026-11-30), so it takes the athlete's id.
         """
-        path = f"/athlete/{self._athlete_id}/activity-power-curves"
+        path = f"/athlete/{athlete_id}/activity-power-curves"
         params = {
             "oldest": oldest.isoformat(),
             "newest": newest.isoformat(),
