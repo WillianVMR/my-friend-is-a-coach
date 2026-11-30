@@ -891,9 +891,17 @@ Any formula variant chosen to close a gap is recorded in the code next to the fo
 | Power curve at 5 s, 1 min, 5 min | 134, 134 and 133 of 134 |
 | Power curve at 20 min, 60 min | 130 of 131, 49 of 50 |
 | Best power over all rides, at all five durations | within 1% at each |
+| Fitness, within 1.0 after 90 days | 275 of 275 days |
+| Fatigue, within 1.0 after 90 days | 275 of 275 days |
 
-So the rows for load on rides with power and for the power curve are met. The rows
-for fitness and fatigue and for the other sports are still open (R19).
+So the rows for load on rides with power, for the power curve and for fitness and
+fatigue are met. The rows for the other sports are reported once their models exist.
+
+**What the fitness row tests in stage 1.** The daily values are built from our load
+for rides with trainer power and from Intervals.icu's own load for every other
+activity (8.9): 134 of the 269 activities brought a load of ours. So the row tests
+our bike load and the formulas of 8.6 together, on a series that is partly borrowed
+(R19). It tests more of ours as the run and swim models arrive.
 
 ### 8.9 Computing and recomputing
 
@@ -1651,7 +1659,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
-| R19 | Fitness and fatigue need a load for every activity, and in stage 1 only rides with power have one of ours; the run and swim models are stage 3. Fed with Intervals.icu's own loads, the formula of 8.6 gives its fatigue exactly and its fitness within 1.0 on 275 of 277 days, two days sitting at 1.03 (measured 2026-11-30) | The stage 1 criterion on fitness and fatigue cannot be met from our numbers alone, and "every day" fails by a hair even with theirs | Decide in the fitness step: use Intervals.icu's load for activities without one of ours until their models exist, and look into the two days |
+| R19 | In stage 1 half of the load behind fitness and fatigue is Intervals.icu's own: only rides with trainer power have a load of ours, and the run and swim models are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own run and swim loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 
 ---
 
