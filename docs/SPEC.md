@@ -503,7 +503,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
-| `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
+| `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
 | `goal` | type, discipline, distances, date, priority, target, status | Section 3.2 |
 | `availability_window` | weekday, start, end, allowed sports | Weekly template |
 | `availability_override` | date, windows | Empty list means unavailable |
