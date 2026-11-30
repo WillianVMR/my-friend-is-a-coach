@@ -371,7 +371,7 @@ re-checked, because they are not the chosen providers.
 
 | Provider | What is free | Catch | Card needed |
 |---|---|---|---|
-| **Render** (web service) | 0.1 CPU and 512 MB; 750 instance-hours per workspace per month; 5 GB of outbound bandwidth per month for the workspace | Spins down after 15 minutes without inbound traffic; spinning up takes about a minute. If the hours or the bandwidth run out, every free service is suspended until the next month. May restart at any time, and local files are lost on every restart, redeploy and spin-down. No pre-deploy command, no shell access, no one-off jobs | No. **Verify** at sign-up: the pages describe working without a payment method but do not say it outright |
+| **Render** (web service) | 0.1 CPU and 512 MB; 750 instance-hours per workspace per month; 5 GB of outbound bandwidth per month for the workspace | Spins down after 15 minutes without inbound traffic; spinning up takes about a minute. If the hours or the bandwidth run out, every free service is suspended until the next month. May restart at any time, and local files are lost on every restart, redeploy and spin-down. No pre-deploy command, no shell access, no one-off jobs | No: none was asked for when the service was created on 2026-11-30 |
 | **Neon** (PostgreSQL) | 1 GB of storage per project (20 GB per account); 100 CU-hours (compute-unit hours) per project per month, enough to run the smallest compute for 400 hours; 5 GB of egress per project per month. Not paused or deleted for inactivity | Compute scales to zero after 5 idle minutes, fixed on the free plan, and resumes within a few hundred milliseconds. If the CU-hours or the egress run out, compute is suspended until the next billing period. Over the storage limit, writes fail and reads still work | No |
 | Render (PostgreSQL) | 1 GB | **Expires 30 days after creation**, deleted 14 days later | No |
 | Google Cloud Run | 2M requests, 180k vCPU-seconds, 360k GiB-seconds per month | Usage above the free quota is billed | Yes |
@@ -408,11 +408,15 @@ Consequences the design must absorb:
   container, and Render keeps the previous deploy running.
 - **A stalled database.** Connections give up after 10 seconds instead of hanging,
   and `/health` needs no worker thread, so it answers even then (section 16).
-- **Behind proxies.** The connection the application sees comes from Render's
-  proxies, which terminate TLS and redirect HTTP to HTTPS. The real caller is read
-  from `X-Forwarded-For` (section 5.6). **Verify:** Render's documentation does not
-  describe that header; the number of proxies is read from the security log of the
-  running service and then set in `render.yaml`.
+- **Behind proxies.** Cloudflare and Render's own proxies sit in front of the
+  container; they terminate TLS and redirect HTTP to HTTPS. The connection the
+  application sees comes from a proxy on the same machine. Three proxies append to
+  `X-Forwarded-For`: Cloudflare adds the caller, Render's edge adds Cloudflare, and
+  Render's internal proxy adds the edge. Whatever the caller puts in that header is
+  passed along in front of those three, so only the last three entries can be
+  trusted, and `render.yaml` sets `TRUSTED_PROXY_HOPS` to 3 (section 5.6). Render
+  does not document this chain: it was read from the running service's security log
+  on 2026-11-30, and that log is where to look if the login limit misbehaves.
 - **No in-process scheduler.** A sleeping service cannot run its own cron. Scheduled
   work is triggered from outside (section 5.5).
 - **512 MB of memory.** Activity streams are processed one activity at a time; no

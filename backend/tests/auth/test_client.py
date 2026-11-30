@@ -43,6 +43,17 @@ def test_two_proxies_the_client_is_second_from_the_right() -> None:
     assert client_address(request, trusted_proxy_hops=2) == CLIENT
 
 
+def test_the_chain_render_sends_resolves_to_the_caller() -> None:
+    # The shape read from the live service's log on 2026-11-30, with documentation
+    # addresses: a value the caller made up, then the caller (added by Cloudflare),
+    # Cloudflare's edge (added by Render's edge) and Render's edge (added by its
+    # internal proxy). The connection itself comes from a proxy on the same machine.
+    # render.yaml sets TRUSTED_PROXY_HOPS to 3 because of this.
+    request = make_request(f"192.0.2.77,{CLIENT}, 198.51.100.20, 10.0.0.3", peer="127.0.0.1")
+
+    assert client_address(request, trusted_proxy_hops=3) == CLIENT
+
+
 def test_header_repeated_on_several_lines_is_read_as_one_list() -> None:
     request = make_request("6.6.6.6", f"{CLIENT}, 172.16.0.1")
 

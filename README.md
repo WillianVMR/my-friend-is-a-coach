@@ -136,11 +136,11 @@ limits of both free tiers.
 
 4. **Check.** Open `https://<service>.onrender.com/health`, then the site itself, and
    log in.
-5. **Proxy count.** Enter a wrong password once. The service log then shows a line
-   like `Login failed: wrong password (client=... forwarded_for='...')`. Count the
-   addresses in `forwarded_for` from the right until you reach your own public
-   address: that count is `TRUSTED_PROXY_HOPS`. Set it in `render.yaml` and push.
-   Until then every caller shares one login limit.
+5. **Proxy count.** `render.yaml` sets `TRUSTED_PROXY_HOPS` to 3, the chain seen on
+   Render on 2026-11-30. To check it again, enter a wrong password once. The service
+   log then shows `Login failed: wrong password (client=... forwarded_for='...')`,
+   and `client` must be your own public address. If it is not, count the addresses
+   in `forwarded_for` from the right until you reach yours, and set that count.
 
 A push to `main` deploys once its CI checks pass. The free service sleeps after 15
 idle minutes, and the next visit waits about a minute.

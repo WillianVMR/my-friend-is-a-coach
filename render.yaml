@@ -30,8 +30,11 @@ services:
       # The port Render routes to; the container's start command reads it.
       - key: PORT
         value: "10000"
-      # How many of Render's proxies append to X-Forwarded-For (spec 5.6).
-      # 0 until the chain has been read from the live service's log: with 0 the
-      # login limit counts every caller together, which is safe but strict.
+      # Proxies that append to X-Forwarded-For before a request reaches the
+      # container (spec 5.4 and 5.6). Read from the live service's log on
+      # 2026-11-30: Cloudflare adds the caller, Render's edge adds Cloudflare,
+      # Render's internal proxy adds the edge. Anything further left was sent
+      # by the caller. Too low a number groups callers together; too high a
+      # number trusts what the caller sent, so re-check it rather than guess.
       - key: TRUSTED_PROXY_HOPS
-        value: "0"
+        value: "3"
