@@ -66,6 +66,14 @@ def test_login_defaults() -> None:
     assert settings.trusted_proxy_hops == 0
 
 
+def test_database_connect_timeout_defaults_to_10_seconds_and_has_a_floor() -> None:
+    assert make_settings().database_connect_timeout_seconds == 10
+
+    # libpq treats anything under 2 seconds as 2.
+    with pytest.raises(ValidationError, match="database_connect_timeout_seconds"):
+        make_settings(database_connect_timeout_seconds=1)
+
+
 def test_trusted_proxy_hops_cannot_be_negative() -> None:
     with pytest.raises(ValidationError, match="trusted_proxy_hops"):
         make_settings(trusted_proxy_hops=-1)

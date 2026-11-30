@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
+    # How long to wait for the database to accept a connection. A stalled
+    # database then fails requests instead of hanging them. libpq's floor is 2.
+    database_connect_timeout_seconds: int = Field(default=10, ge=2)
     session_secret: SecretStr = Field(min_length=32)
     password_hash: SecretStr
     session_cookie_secure: bool = True
