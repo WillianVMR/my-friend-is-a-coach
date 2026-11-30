@@ -386,8 +386,8 @@ is deleted after 30 days.
   project was created, and Render `ohio`, so the service sits next to its database.
   Render has no region in South America, and a Render service cannot change region
   after it is created.
-- **PostgreSQL version:** Neon creates projects on PostgreSQL 18 by default. The
-  project is created on PostgreSQL 17, the version development and CI use.
+- **PostgreSQL version:** 18, Neon's default for new projects. Development and CI run
+  the same major version.
 - **Connection string:** Neon's direct one, not the pooled one. Migrations need a
   direct connection, and one small instance stays far below the connection limit.
   It carries `sslmode=require` and `channel_binding=require`.

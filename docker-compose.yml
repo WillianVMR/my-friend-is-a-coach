@@ -7,7 +7,8 @@
 
 services:
   db:
-    image: postgres:17-alpine
+    # Same major version as the Neon project in production (spec 5.4).
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: coach
       POSTGRES_PASSWORD: coach # local development only, not a secret
@@ -16,7 +17,8 @@ services:
       # 5433 on the host, so a PostgreSQL installed on the machine can keep 5432.
       - "127.0.0.1:5433:5432"
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # From PostgreSQL 18 the image keeps its data under /var/lib/postgresql/<major>.
+      - db-data-18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U coach -d coach"]
       interval: 2s
@@ -77,6 +79,6 @@ services:
       - backend
 
 volumes:
-  db-data:
+  db-data-18:
   frontend-node-modules:
   frontend-pnpm-store:
