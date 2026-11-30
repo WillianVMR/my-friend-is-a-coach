@@ -47,7 +47,7 @@ You need Docker with Compose.
 | -------- | ----------------------- | -------------------------------------------------- |
 | Frontend | <http://localhost:5173> | Vite dev server; forwards `/api` to the backend    |
 | Backend  | <http://localhost:8000> | Reloads on change; `/health`, `/api/docs`          |
-| Database | `localhost:5433`        | PostgreSQL 17; user, password and database `coach` |
+| Database | `localhost:5433`        | PostgreSQL 18; user, password and database `coach` |
 
 The backend container applies database migrations each time it starts.
 
@@ -115,8 +115,8 @@ It reads its settings from the environment:
 The service is described in [render.yaml](render.yaml); spec section 5.4 has the
 limits of both free tiers.
 
-1. **Database.** Create a project at [neon.com](https://neon.com): PostgreSQL 17,
-   region AWS US East (N. Virginia). Copy the **direct** connection string, not the
+1. **Database.** Create a project at [neon.com](https://neon.com): PostgreSQL 18,
+   region AWS US East 2 (Ohio). Copy the **direct** connection string, not the
    pooled one (its host name has no `-pooler`).
 2. **Password.** Choose the production password and hash it. Do not reuse the
    development one.
