@@ -53,6 +53,7 @@ local database, and prints counts only:
 
 ```bash
 docker compose exec backend python -m app.ingestion.backfill
+docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
 ```
 
 ### Frontend (run from `frontend/`)
@@ -101,6 +102,15 @@ both sides on every push.
   every reconciliation, and they write only what differs. Anything that sums or
   ranks activities filters on `Activity.counts` (canonical and not deleted), never on
   `deleted_at` alone.
+- The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
+  Python (`power.py`), and each choice the spec left open is marked next to the code
+  with the measurement that settled it. Change what a formula returns and you must
+  raise `MODEL_VERSION` in `compute.py`, which makes every activity due again.
+  Numbers are computed by a bounded pass like the streams, never inside a request
+  for something else.
+- Real rides never go into a test or a fixture. Formula tests use made-up rides with
+  expected values worked out from the definition; agreement with Intervals.icu is
+  measured by `app.athlete.check`, which prints counts only (spec 8.8).
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - The caller's address comes from `app.auth.client.client_address`, which trusts

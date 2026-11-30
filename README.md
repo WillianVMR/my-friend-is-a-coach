@@ -159,6 +159,19 @@ happens at the end of every sync and every backfill. `duplicates` in the replies
 `GET /api/v1/sync/status` says how many activities are set aside. Choosing by hand
 which copy counts is not built yet.
 
+### Our numbers against Intervals.icu's
+
+After a sync or a stream batch, the application computes its own normalized power,
+load and power curve for every ride with trainer power. To see how they compare with
+what Intervals.icu computed for the same rides, on a development database:
+
+```bash
+docker compose exec backend python -m app.athlete.check
+```
+
+It reports counts only: how many rides agree within the tolerances of spec 8.8, never
+a watt or a load. It makes one read-only call to Intervals.icu and writes nothing.
+
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
 connection string belongs only in the host's settings. As a safeguard, the
