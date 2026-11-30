@@ -79,6 +79,18 @@ The database tests drop and recreate a database named `coach_test` on the server
 `TEST_DATABASE_URL` (default: the Compose database). Tests that need no database run
 with `uv run pytest -m "not db"`.
 
+### Looking at the screens without real data
+
+```bash
+cd frontend
+pnpm dev:mock
+```
+
+This serves the frontend on <http://localhost:5174> with no backend behind it. A
+stand-in answers with a year of invented training, so a screen can be looked at, at
+phone width too, without a database, a login or anybody's real numbers. Use it for
+screenshots and for anything shown to someone else.
+
 ## Intervals.icu
 
 The application reads training data through the Intervals.icu API. Generate a
@@ -177,6 +189,13 @@ writes nothing.
 Until the run and swim models exist, an activity without a load of our own brings
 Intervals.icu's into the daily series. The command says how many activities bring
 ours.
+
+The **Statistics** screen shows the same comparison for fitness and fatigue, on
+whatever database the application runs on, the deployed one included: how many days
+agree, how far apart the two sides are on each day, and the days outside the
+tolerance. Unlike the command it shows the numbers themselves, because it shows them
+only to you, behind the login. The comparison of the rides follows with the power
+curve.
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
