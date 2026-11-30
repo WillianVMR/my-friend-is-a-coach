@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx2
 import pytest
@@ -15,6 +16,8 @@ from tests.ingestion.fake import API_KEY, FakeIntervals
 pytestmark = pytest.mark.db
 
 RUN = "/api/v1/sync/run"
+BACKFILL = "/api/v1/sync/backfill"
+STREAMS = "/api/v1/sync/streams"
 STATUS = "/api/v1/sync/status"
 NOW = datetime(2026, 11, 22, 15, 0, tzinfo=UTC)
 
@@ -67,10 +70,38 @@ def api(make_app_client: Callable[..., TestClient]) -> TestClient:
     return make_app_client()
 
 
-def serve_a_sync(server: FakeIntervals) -> None:
+NO_STREAMS = {"fetched": 0, "failed": 0, "pending": 0}
+
+# A ride from March, far outside the 14 days a sync asks about.
+OLD_RIDE = {
+    **payloads.TRAINER_RIDE,
+    "id": "i200000",
+    "start_date_local": "2026-03-01T07:00:00",
+    "start_date": "2026-03-01T10:00:00Z",
+}
+
+
+def serve_a_sync(server: FakeIntervals, *, streams: bool = True) -> None:
     server.reply(payloads.ATHLETE)
     server.reply([payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
     server.reply([payloads.WELLNESS_DAY])
+    if streams:
+        # A run goes on to fetch the streams of both rides, the newer one first.
+        server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+        server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+
+def serve_a_backfill(server: FakeIntervals, activities: list[dict[str, Any]]) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply(activities)
+    server.reply([payloads.WELLNESS_DAY])
+
+
+def march_rides(count: int) -> list[dict[str, Any]]:
+    return [
+        {**OLD_RIDE, "id": f"i2{n:05d}", "start_date_local": f"2026-03-{n + 1:02d}T07:00:00"}
+        for n in range(count)
+    ]
 
 
 # --- behind the login -------------------------------------------------------------------
@@ -82,6 +113,8 @@ def test_sync_routes_need_a_session(
     anonymous = make_app_client(logged_in=False)
 
     assert anonymous.post(RUN).status_code == 401
+    assert anonymous.post(BACKFILL).status_code == 401
+    assert anonymous.post(STREAMS).status_code == 401
     assert anonymous.get(STATUS).status_code == 401
     assert server.requests == []
 
@@ -95,17 +128,220 @@ def test_run_reconciles_and_reports_what_it_did(api: TestClient, server: FakeInt
     response = api.post(RUN)
 
     assert response.status_code == 200
-    assert response.json() == {**NOTHING, "activities_created": 2, "wellness_created": 1}
+    assert response.json() == {
+        **NOTHING,
+        "activities_created": 2,
+        "wellness_created": 1,
+        # New activities do not wait for a second call to get their streams.
+        "streams": {"fetched": 2, "failed": 0, "pending": 0},
+    }
 
 
 def test_running_again_changes_nothing(api: TestClient, server: FakeIntervals) -> None:
     serve_a_sync(server)
     api.post(RUN)
+    server.requests.clear()
 
-    serve_a_sync(server)
+    serve_a_sync(server, streams=False)
     response = api.post(RUN)
 
-    assert response.json() == {**NOTHING, "activities_unchanged": 2, "wellness_unchanged": 1}
+    assert response.json() == {
+        **NOTHING,
+        "activities_unchanged": 2,
+        "wellness_unchanged": 1,
+        "streams": NO_STREAMS,
+    }
+    assert len(server.requests) == 3  # the profile and the two lists; no streams
+
+
+def test_a_sync_succeeds_even_when_the_streams_cannot_be_fetched(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_sync(server, streams=False)
+    server.reply(status=503, text="down")
+
+    response = api.post(RUN)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        **NOTHING,
+        "activities_created": 2,
+        "wellness_created": 1,
+        "streams": None,
+    }
+    status = api.get(STATUS).json()
+    assert status["last_error"] is None
+    assert status["streams_pending"] == 2
+
+
+# --- history backfill -------------------------------------------------------------------
+
+
+def test_backfill_brings_in_the_history_and_says_how_many_streams_wait(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE, OLD_RIDE])
+
+    response = api.post(BACKFILL)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        **NOTHING,
+        "activities_created": 3,
+        "wellness_created": 1,
+        "streams_pending": 3,
+    }
+    # 24 months back from 22 November 2026; and it fetched no streams itself.
+    assert [request.url.path.split("/")[-1] for request in server.requests] == [
+        "0",
+        "activities",
+        "wellness",
+    ]
+    assert server.requests[1].url.params["oldest"] == "2024-11-22"
+
+
+def test_backfill_again_changes_nothing(api: TestClient, server: FakeIntervals) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE, OLD_RIDE])
+    api.post(BACKFILL)
+
+    serve_a_backfill(server, [payloads.TRAINER_RIDE, OLD_RIDE])
+    response = api.post(BACKFILL)
+
+    assert response.json() == {
+        **NOTHING,
+        "activities_unchanged": 2,
+        "wellness_unchanged": 1,
+        "streams_pending": 2,
+    }
+
+
+def test_backfill_takes_the_number_of_months(api: TestClient, server: FakeIntervals) -> None:
+    serve_a_backfill(server, [])
+
+    response = api.post(BACKFILL, params={"months": 6})
+
+    assert response.status_code == 200
+    assert server.requests[1].url.params["oldest"] == "2026-05-22"
+
+
+@pytest.mark.parametrize("months", [0, -3, 601, "all"])
+def test_backfill_refuses_a_number_of_months_that_makes_no_sense(
+    api: TestClient, server: FakeIntervals, months: object
+) -> None:
+    response = api.post(BACKFILL, params={"months": str(months)})
+
+    assert response.status_code == 422
+    assert server.requests == []
+
+
+def test_backfill_that_would_delete_much_of_the_history_is_refused(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    history = march_rides(12)
+    serve_a_backfill(server, history)
+    api.post(BACKFILL)
+
+    serve_a_backfill(server, history[:1])
+    response = api.post(BACKFILL)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed. If they really are gone, repeat with confirm_deletions=true."
+    )
+
+
+def test_backfill_marks_them_once_the_deletions_are_confirmed(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    history = march_rides(12)
+    serve_a_backfill(server, history)
+    api.post(BACKFILL)
+
+    serve_a_backfill(server, history[:1])
+    response = api.post(BACKFILL, params={"confirm_deletions": "true"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        **NOTHING,
+        "activities_deleted": 11,
+        "activities_unchanged": 1,
+        "wellness_unchanged": 1,
+        "streams_pending": 1,
+    }
+
+
+# --- streams ------------------------------------------------------------------------------
+
+
+def test_streams_fetches_what_is_waiting_and_says_what_is_left(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    response = api.post(STREAMS)
+
+    assert response.status_code == 200
+    assert response.json() == {"fetched": 2, "failed": 0, "pending": 0}
+    assert api.get(STATUS).json()["streams_pending"] == 0
+
+
+def test_streams_with_nothing_waiting_asks_for_nothing(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    response = api.post(STREAMS)
+
+    assert response.json() == NO_STREAMS
+    assert server.requests == []
+
+
+def test_streams_keeps_what_it_fetched_before_intervals_went_down(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(status=503, text="heart rate 133 for Test Athlete")
+
+    response = api.post(STREAMS)
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Intervals.icu could not be reached"
+    assert api.get(STATUS).json()["streams_pending"] == 1
+
+
+def test_streams_rate_limit_is_a_503_that_says_when_to_come_back(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.reply(status=429, headers={"Retry-After": "370"})
+
+    response = api.post(STREAMS)
+
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "370"
+
+
+def test_second_streams_batch_while_one_runs_is_refused(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.requests.clear()
+    engine = create_engine(migrated_database)
+    with engine.connect() as other:
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-streams'))"))
+
+        response = api.post(STREAMS)
+
+    engine.dispose()
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Streams are already being fetched"
+    assert server.requests == []
 
 
 # --- status -----------------------------------------------------------------------------
@@ -118,6 +354,10 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "last_failed_at": None,
         "last_error": None,
         "last_result": None,
+        "last_backfill": None,
+        "streams_pending": 0,
+        "streams_failed": 0,
+        "strava_stubs": None,
     }
 
 
@@ -148,6 +388,75 @@ def test_status_after_a_failed_sync_keeps_the_last_success(
     assert status["last_error"] == "/athlete/0: HTTP 503"
 
 
+def test_status_after_a_backfill(api: TestClient, server: FakeIntervals) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE, OLD_RIDE])
+    api.post(BACKFILL)
+
+    status = api.get(STATUS).json()
+
+    assert status["last_backfill"] == {
+        **NOTHING,
+        "activities_created": 2,
+        "wellness_created": 1,
+        "at": "2026-11-22T15:00:00Z",
+        "oldest": "2024-11-22",
+    }
+    assert status["streams_pending"] == 2
+    # A backfill is not the 14-day sync, and does not pass for one.
+    assert status["last_succeeded_at"] is None
+    assert status["last_result"] is None
+
+
+def test_status_counts_the_activities_whose_streams_were_refused(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.reply(status=404, text="gone")
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+
+    response = api.post(STREAMS)
+
+    assert response.json() == {"fetched": 1, "failed": 1, "pending": 0}
+    status = api.get(STATUS).json()
+    assert (status["streams_pending"], status["streams_failed"]) == (0, 1)
+
+
+# --- the Strava warning (spec 7.4) ----------------------------------------------------------
+
+
+def test_status_says_when_a_sync_saw_activities_that_came_through_strava(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.STRAVA_STUB])
+    server.reply([])
+    api.post(RUN)
+
+    assert api.get(STATUS).json()["strava_stubs"] == {"last_sync": 1, "last_backfill": 0}
+
+
+def test_status_says_when_a_backfill_saw_activities_that_came_through_strava(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    older_stub = {**payloads.STRAVA_STUB, "id": "9000000002"}
+    serve_a_backfill(server, [payloads.STRAVA_STUB, older_stub])
+    api.post(BACKFILL)
+
+    assert api.get(STATUS).json()["strava_stubs"] == {"last_sync": 0, "last_backfill": 2}
+
+
+def test_status_has_no_strava_warning_when_none_was_seen(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    serve_a_sync(server)
+    api.post(RUN)
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+
+    assert api.get(STATUS).json()["strava_stubs"] is None
+
+
 # --- when it cannot run -----------------------------------------------------------------
 
 
@@ -156,10 +465,11 @@ def test_without_an_api_key_the_sync_says_so(
 ) -> None:
     api = make_app_client(intervals_api_key=None)
 
-    response = api.post(RUN)
+    for route in (RUN, BACKFILL, STREAMS):
+        response = api.post(route)
 
-    assert response.status_code == 409
-    assert "INTERVALS_API_KEY" in response.json()["detail"]
+        assert response.status_code == 409
+        assert "INTERVALS_API_KEY" in response.json()["detail"]
     assert api.get(STATUS).json()["configured"] is False
     assert server.requests == []
 
@@ -203,6 +513,21 @@ def test_second_sync_while_one_runs_is_refused(
         other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
 
         response = api.post(RUN)
+
+    engine.dispose()
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A sync is already running"
+    assert server.requests == []
+
+
+def test_backfill_while_a_sync_runs_is_refused(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    engine = create_engine(migrated_database)
+    with engine.connect() as other:
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+
+        response = api.post(BACKFILL)
 
     engine.dispose()
     assert response.status_code == 409

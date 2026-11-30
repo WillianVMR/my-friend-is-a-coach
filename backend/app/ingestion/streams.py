@@ -112,6 +112,15 @@ def count_pending(session: Session) -> int:
     return session.scalars(select(func.count()).select_from(Activity).where(*_pending())).one()
 
 
+def count_refused(session: Session) -> int:
+    """How many activities had their streams refused by Intervals.icu."""
+    return session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        .where(Activity.deleted_at.is_(None), Activity.streams_error.is_not(None))
+    ).one()
+
+
 def _pending() -> tuple[ColumnElement[bool], ...]:
     # Version 1 has one athlete (decision D5), the one the API key belongs to.
     return (

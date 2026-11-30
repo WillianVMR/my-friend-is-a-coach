@@ -582,6 +582,8 @@ last 14 days and upserts them. This alone must keep the system correct.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
 - Until the scheduled job exists (5.5), a run is started by hand with
   `POST /sync/run`, which answers with what it did.
+- A run then fetches the streams of the activities it brought in (see Backfill
+  below). If that part fails, the sync still stands and the streams stay pending.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -621,6 +623,14 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
 - **Refusals.** When Intervals.icu refuses the streams of one activity, the status
   is recorded on it and it is left alone until it changes. A failure that is not
   about one activity (network, key, rate limit) ends the batch.
+- **On the host.** The free host may cut a long request short and may restart at
+  any time (5.4), so no single call does the whole backfill and nothing runs in the
+  background. `POST /sync/backfill` brings in the summaries and answers with the
+  number of activities waiting for streams. `POST /sync/streams` fetches one batch,
+  at most 50 activities or about 20 seconds, and answers with what is left. The
+  caller repeats it until nothing is pending. How long the host lets a request run
+  is not documented (**Verify**); the batch is sized to stay far below any limit
+  seen so far, and a batch that is cut off loses one activity's work.
 
 ### 7.3 Deduplication
 
@@ -641,7 +651,10 @@ Intervals.icu through Garmin Connect.
 
 - Activities imported into Intervals.icu from Strava come back from the API as empty
   stubs, and their webhooks are not sent. Garmin and Zwift must be connected to
-  Intervals.icu directly. The Settings screen warns when a stub is seen.
+  Intervals.icu directly. The Settings screen warns when a stub is seen:
+  `GET /sync/status` reports how many the last sync and the last backfill counted.
+  The account used so far holds none, so the warning has only been exercised with
+  made-up records (**Verify**, 7.1).
 - Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
   flagged segment is excluded from curves and threshold estimates, and the activity is
   marked on the Calendar.
@@ -1416,7 +1429,7 @@ document that the frontend's TypeScript types are built from.
 | Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
 | Statistics | `GET /stats/load`, `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
-| Sync | `GET /sync/status`, `POST /sync/run`, `GET /destinations/checklist` |
+| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (shared secret header) |
