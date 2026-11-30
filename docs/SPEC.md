@@ -382,8 +382,10 @@ re-checked, because they are not the chosen providers.
 **Neon Free**. Neon does not expire. Render's free PostgreSQL is ruled out because it
 is deleted after 30 days.
 
-- **Regions:** Render `virginia` and Neon's AWS US East (N. Virginia), so the service
-  sits next to its database. Render has no region in South America.
+- **Regions:** Neon's AWS US East 2 (Ohio), the US East region Neon offered when the
+  project was created, and Render `ohio`, so the service sits next to its database.
+  Render has no region in South America, and a Render service cannot change region
+  after it is created.
 - **PostgreSQL version:** Neon creates projects on PostgreSQL 18 by default. The
   project is created on PostgreSQL 17, the version development and CI use.
 - **Connection string:** Neon's direct one, not the pooled one. Migrations need a

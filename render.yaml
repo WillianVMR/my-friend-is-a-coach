@@ -8,8 +8,9 @@ services:
     name: my-friend-is-a-coach
     runtime: docker
     plan: free
-    # Keep the service next to the database (Neon: AWS US East, N. Virginia).
-    region: virginia
+    # Keep the service next to the database (Neon: AWS US East 2, Ohio).
+    # A service's region cannot be changed after it is created.
+    region: ohio
     branch: main
     dockerfilePath: ./Dockerfile
     # Answers without the database, so a slow database does not fail a deploy
