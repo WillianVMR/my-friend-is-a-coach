@@ -97,9 +97,10 @@ The page at `/api/docs` can send it for you. `GET /api/v1/sync/status` shows how
 last sync went. Running a sync again on the same data changes nothing.
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
-(`uv run alembic ...`, scripts) use whatever database that line names. With the
-production connection string there, they migrate and write to production. The
-production string belongs only in the host's settings.
+(`uv run alembic ...`, scripts) use whatever database that line names. The production
+connection string belongs only in the host's settings. As a safeguard, the
+application refuses a database on another machine unless `ALLOW_REMOTE_DATABASE=true`
+is set, which only the production image does.
 
 ## Database migrations
 
@@ -123,14 +124,16 @@ docker build -t my-friend-is-a-coach .
 On start it applies the database migrations, then listens on `$PORT` (default 8000).
 It reads its settings from the environment:
 
-| Variable                           | Meaning                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                     | PostgreSQL connection string. Required                                               |
-| `SESSION_SECRET`                   | Key that signs the session cookie, 32 characters or more. Required                   |
-| `PASSWORD_HASH`                    | Argon2id hash of the login password. Required                                        |
-| `SESSION_COOKIE_SECURE`            | Leave unset anywhere but localhost; `false` only for plain HTTP                      |
-| `TRUSTED_PROXY_HOPS`               | Reverse proxies in front that append to `X-Forwarded-For`. Default 0: header ignored |
-| `DATABASE_CONNECT_TIMEOUT_SECONDS` | Give up on a database that does not answer. Default 10                               |
+| Variable                           | Meaning                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                     | PostgreSQL connection string. Required                                                      |
+| `SESSION_SECRET`                   | Key that signs the session cookie, 32 characters or more. Required                          |
+| `PASSWORD_HASH`                    | Argon2id hash of the login password. Required                                               |
+| `SESSION_COOKIE_SECURE`            | Leave unset anywhere but localhost; `false` only for plain HTTP                             |
+| `TRUSTED_PROXY_HOPS`               | Reverse proxies in front that append to `X-Forwarded-For`. Default 0: header ignored        |
+| `DATABASE_CONNECT_TIMEOUT_SECONDS` | Give up on a database that does not answer. Default 10                                      |
+| `ALLOW_REMOTE_DATABASE`            | Must be `true` to use a database on another machine. The image sets it; elsewhere it is off |
+| `INTERVALS_API_KEY`                | Personal Intervals.icu API key. Optional: without it the sync answers 409                   |
 
 ## Deploy (Render and Neon, free tiers)
 

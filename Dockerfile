@@ -44,6 +44,9 @@ COPY backend/alembic.ini ./
 COPY backend/app ./app
 COPY --from=frontend-build /app/frontend/dist /app/frontend_dist
 ENV FRONTEND_DIST_DIR=/app/frontend_dist
+# This image is the one that runs against a database on another machine.
+# Everywhere else the application refuses one (see app/settings.py).
+ENV ALLOW_REMOTE_DATABASE=true
 RUN useradd --system --no-create-home app
 USER app
 EXPOSE 8000

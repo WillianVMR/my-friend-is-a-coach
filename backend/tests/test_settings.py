@@ -5,7 +5,7 @@ from app.settings import Settings
 from tests.conftest import TEST_PASSWORD_HASH, TEST_SESSION_SECRET, make_settings
 
 REQUIRED_ENV = {
-    "DATABASE_URL": "postgresql+psycopg://user:pw@example.test:5432/coach",
+    "DATABASE_URL": "postgresql+psycopg://user:pw@localhost:5432/coach",
     "SESSION_SECRET": TEST_SESSION_SECRET,
     "PASSWORD_HASH": TEST_PASSWORD_HASH,
 }
@@ -138,9 +138,9 @@ def test_password_hash_must_be_an_argon2id_hash(value: str) -> None:
 @pytest.mark.parametrize(
     "given",
     [
-        "postgres://user:pw@example.test/coach?sslmode=require",
-        "postgresql://user:pw@example.test/coach?sslmode=require",
-        "postgresql+psycopg://user:pw@example.test/coach?sslmode=require",
+        "postgres://user:pw@localhost/coach?sslmode=require",
+        "postgresql://user:pw@localhost/coach?sslmode=require",
+        "postgresql+psycopg://user:pw@localhost/coach?sslmode=require",
     ],
 )
 def test_database_url_always_uses_the_psycopg_driver(given: str) -> None:
@@ -148,7 +148,7 @@ def test_database_url_always_uses_the_psycopg_driver(given: str) -> None:
 
     assert (
         settings.database_url.get_secret_value()
-        == "postgresql+psycopg://user:pw@example.test/coach?sslmode=require"
+        == "postgresql+psycopg://user:pw@localhost/coach?sslmode=require"
     )
 
 
@@ -158,7 +158,7 @@ def test_database_url_for_another_database_is_rejected() -> None:
 
 
 def test_secrets_do_not_appear_in_repr() -> None:
-    settings = make_settings(database_url="postgresql://user:hunter2@example.test/coach")
+    settings = make_settings(database_url="postgresql://user:hunter2@localhost/coach")
 
     text = repr(settings)
 
@@ -172,3 +172,63 @@ def test_validation_error_does_not_echo_the_rejected_value() -> None:
         make_settings(database_url="mysql://user:hunter2@example.test/coach")
 
     assert "hunter2" not in str(error.value)
+
+
+# --- a database on another machine (the guard against touching production) ---------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://coach:coach@localhost:5433/coach",
+        "postgresql://coach:coach@127.0.0.1/coach",
+        "postgresql://coach:coach@[::1]:5432/coach",
+        "postgresql://coach:coach@db:5432/coach",  # the Compose service
+        "postgresql:///coach",  # a local socket
+        "postgresql:///coach?host=/var/run/postgresql",
+    ],
+)
+def test_database_on_this_machine_needs_no_permission(url: str) -> None:
+    assert make_settings(database_url=url).allow_remote_database is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://user:hunter2@db.example.test/coach",
+        "postgresql://user:hunter2@db.example.test:5432/coach?sslmode=require",
+        "postgresql://user:hunter2@203.0.113.9/coach",
+        # libpq also takes the host from the query string.
+        "postgresql://user:hunter2@/coach?host=db.example.test",
+    ],
+)
+def test_database_on_another_machine_is_refused_unless_allowed(url: str) -> None:
+    # On 2026-11-30 a developer's .env named the production database, and a
+    # migration run from the working tree was applied to it.
+    with pytest.raises(ValidationError) as error:
+        make_settings(database_url=url)
+
+    message = str(error.value)
+    assert "ALLOW_REMOTE_DATABASE" in message
+    assert "hunter2" not in message
+
+    assert make_settings(database_url=url, allow_remote_database=True).allow_remote_database
+
+
+def test_refusal_names_the_host_so_the_mistake_is_obvious() -> None:
+    with pytest.raises(ValidationError, match=r"db\.example\.test"):
+        make_settings(database_url="postgresql://user:hunter2@db.example.test/coach")
+
+
+def test_permission_for_a_remote_database_comes_from_the_environment(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("DATABASE_URL", "postgresql://user:pw@db.example.test/coach")
+
+    with pytest.raises(ValidationError):
+        settings_from_env()
+
+    clean_env.setenv("ALLOW_REMOTE_DATABASE", "true")
+    assert settings_from_env().allow_remote_database is True
