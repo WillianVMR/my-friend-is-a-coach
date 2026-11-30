@@ -9,20 +9,22 @@ only: how many rides are within tolerance, never a watt or a load. The tests of
 the formulas themselves use made-up rides (`tests/athlete`).
 
 It first prints which database it reads. It makes one read-only call to
-Intervals.icu, for the power curves, and writes nothing anywhere.
+Intervals.icu, for the power curves, and writes nothing anywhere. Fitness and
+fatigue are compared with the daily values the sync already stored.
 """
 
 import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import TextIO
 
-from sqlalchemy import ColumnElement, Engine, and_, select
+from sqlalchemy import ColumnElement, Engine, and_, func, or_, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.athlete.compute import POWER_CURVE
-from app.db.models import Activity, ActivityCurve, Athlete
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.fitness import ALL_SPORTS
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
 from app.db.session import create_db_engine
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -34,6 +36,8 @@ LOAD_SHARE = 0.03
 LOAD_POINTS = 2.0
 LOAD_RIDES_REQUIRED = 0.95
 CURVE_SHARE = 0.01
+DAILY_POINTS = 1.0
+WARM_UP_DAYS = 90
 
 # The durations at which the power curve is compared, and how they are named.
 CHECK_DURATIONS = {5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min", 3600: "60 min"}
@@ -120,29 +124,101 @@ def compare_curves(
     return by_ride, best
 
 
-def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: TextIO) -> bool:
-    """Print the comparison. True when the tolerances of spec 8.8 for rides are met."""
-    with Session(engine) as session:
-        power, load = compare_numbers(session)
-        print(f"Rides with our numbers and Intervals.icu's: {power.compared}", file=out)
-        if not power.compared:
-            print("Nothing to compare yet.", file=out)
-            return False
-        first_day, intervals_athlete_id = session.execute(
-            select(Activity.local_date, Athlete.intervals_athlete_id)
-            .join(Athlete, Athlete.id == Activity.athlete_id)
-            .where(_compared())
-            .order_by(Activity.local_date)
-            .limit(1)
-        ).one()
-        curves = client.list_activity_power_curves(
-            # Stored by the first sync; asked for only if it somehow is not there.
-            intervals_athlete_id or client.get_athlete().id,
-            oldest=first_day,
-            newest=today,
-            secs=list(CHECK_DURATIONS),
+def compare_days(session: Session) -> tuple[Agreement, Agreement]:
+    """Fitness and fatigue of all sports together, day by day, after the warm-up.
+
+    Both series start from nothing, so the first days say little; spec 8.8
+    leaves them out. Days for which Intervals.icu gave no value are skipped.
+    """
+    first_day = session.scalars(
+        select(func.min(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
+    ).one()
+    if first_day is None:
+        return Agreement(0, 0), Agreement(0, 0)
+    days = [
+        (fitness, their_fitness, fatigue, their_fatigue)
+        for fitness, their_fitness, fatigue, their_fatigue in session.execute(
+            select(
+                DailyLoad.fitness,
+                WellnessDay.intervals_fitness,
+                DailyLoad.fatigue,
+                WellnessDay.intervals_fatigue,
+            )
+            .join(
+                WellnessDay,
+                and_(
+                    WellnessDay.athlete_id == DailyLoad.athlete_id,
+                    WellnessDay.local_date == DailyLoad.local_date,
+                ),
+            )
+            .where(
+                DailyLoad.sport == ALL_SPORTS,
+                DailyLoad.local_date >= first_day + timedelta(days=WARM_UP_DAYS),
+            )
         )
-        by_ride, best = compare_curves(session, curves)
+        if their_fitness is not None and their_fatigue is not None
+    ]
+    fitness_agreeing = sum(abs(ours - theirs) <= DAILY_POINTS for ours, theirs, _, _ in days)
+    fatigue_agreeing = sum(abs(ours - theirs) <= DAILY_POINTS for _, _, ours, theirs in days)
+    return Agreement(len(days), fitness_agreeing), Agreement(len(days), fatigue_agreeing)
+
+
+def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: TextIO) -> bool:
+    """Print the comparison. True when every tolerance of spec 8.8 that is built is met."""
+    with Session(engine) as session:
+        rides_met = _check_rides(session, client, today, out)
+        days_met = _check_days(session, out)
+    return rides_met and days_met
+
+
+def _check_days(session: Session, out: TextIO) -> bool:
+    ours, either = session.execute(
+        select(
+            func.count().filter(
+                Activity.load.is_not(None), Activity.model_version == MODEL_VERSION
+            ),
+            func.count(),
+        ).where(
+            Activity.counts, or_(Activity.load.is_not(None), Activity.intervals_load.is_not(None))
+        )
+    ).one()
+    # The rest of the load behind the days below is Intervals.icu's own (spec 8.9).
+    print(f"Activities whose load is our own: {ours} of {either}", file=out)
+
+    met = True
+    for name, agreement in zip(("Fitness", "Fatigue"), compare_days(session), strict=True):
+        # Every day, the spec says.
+        this_met = agreement.compared > 0 and agreement.agreeing == agreement.compared
+        print(
+            f"{name} within {DAILY_POINTS} after {WARM_UP_DAYS} days: {agreement}; "
+            f"spec 8.8: {_met(this_met)}",
+            file=out,
+        )
+        met = met and this_met
+    return met
+
+
+def _check_rides(session: Session, client: IntervalsClient, today: date, out: TextIO) -> bool:
+    power, load = compare_numbers(session)
+    print(f"Rides with our numbers and Intervals.icu's: {power.compared}", file=out)
+    if not power.compared:
+        print("No ride to compare yet.", file=out)
+        return False
+    first_day, intervals_athlete_id = session.execute(
+        select(Activity.local_date, Athlete.intervals_athlete_id)
+        .join(Athlete, Athlete.id == Activity.athlete_id)
+        .where(_compared())
+        .order_by(Activity.local_date)
+        .limit(1)
+    ).one()
+    curves = client.list_activity_power_curves(
+        # Stored by the first sync; asked for only if it somehow is not there.
+        intervals_athlete_id or client.get_athlete().id,
+        oldest=first_day,
+        newest=today,
+        secs=list(CHECK_DURATIONS),
+    )
+    by_ride, best = compare_curves(session, curves)
 
     load_met = (load.share or 0) >= LOAD_RIDES_REQUIRED
     curve_met = any(best.values()) and all(agrees is not False for agrees in best.values())

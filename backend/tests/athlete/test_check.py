@@ -3,20 +3,22 @@
 import io
 import re
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.athlete import compute
 from app.athlete.check import (
     Agreement,
     compare_curves,
+    compare_days,
     compare_numbers,
     run_check,
 )
-from app.db.models import Activity, ActivityCurve, Athlete
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient
 from tests.ingestion.fake import FakeIntervals
@@ -35,9 +37,13 @@ def add_ride(
     theirs: tuple[int | None, int | None] = (200, 64),
     curve: dict[int, float] | None = None,
     day: int = 21,
+    model_version_override: bool = False,
     **values: Any,
 ) -> None:
-    """A trainer ride with our normalized power and load, and Intervals.icu's."""
+    """A trainer ride with our normalized power and load, and Intervals.icu's.
+
+    With `model_version_override`, our numbers are there but due again.
+    """
     activity = Activity(
         athlete_id=athlete.id,
         intervals_id=intervals_id,
@@ -48,6 +54,9 @@ def add_ride(
         raw={},
         normalized_watts=ours[0],
         load=ours[1],
+        model_version=(
+            compute.MODEL_VERSION if ours[1] is not None and not model_version_override else None
+        ),
         intervals_weighted_watts=theirs[0],
         intervals_load=theirs[1],
         **values,
@@ -175,6 +184,88 @@ def test_the_athletes_best_is_compared_at_each_duration(engine: Engine, athlete:
     assert best == {5: True, 60: False, 300: True, 1200: None, 3600: None}
 
 
+# --- fitness and fatigue -----------------------------------------------------------------------
+
+FIRST_DAY = date(2026, 1, 1)
+
+
+def add_day(
+    session: Session,
+    athlete: Athlete,
+    number: int,
+    *,
+    ours: tuple[float, float] = (50.0, 60.0),
+    theirs: tuple[float | None, float | None] = (50.0, 60.0),
+    sport: str = "all",
+) -> None:
+    """Day `number` of a series: our fitness and fatigue, and Intervals.icu's."""
+    day = FIRST_DAY + timedelta(days=number)
+    session.add(
+        DailyLoad(
+            athlete_id=athlete.id,
+            local_date=day,
+            sport=sport,
+            load=0.0,
+            fitness_load=0.0,
+            fitness=ours[0],
+            fatigue=ours[1],
+            form=ours[0] - ours[1],
+        )
+    )
+    if sport == "all":
+        session.add(
+            WellnessDay(
+                athlete_id=athlete.id,
+                local_date=day,
+                intervals_fitness=theirs[0],
+                intervals_fatigue=theirs[1],
+            )
+        )
+
+
+def test_days_are_compared_within_one_point_after_a_90_day_warm_up(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        # Both series start from nothing and need time to find each other.
+        for number in range(90):
+            add_day(session, athlete, number, ours=(10.0, 10.0), theirs=(40.0, 40.0))
+        add_day(session, athlete, 90, ours=(50.9, 60.0))
+        add_day(session, athlete, 91, ours=(51.0, 59.0))  # exactly one point: still fine
+        add_day(session, athlete, 92, ours=(51.1, 60.0))  # fitness too far
+        add_day(session, athlete, 93, ours=(50.0, 62.0))  # fatigue too far
+        add_day(session, athlete, 94)
+
+    with Session(engine) as session:
+        fitness, fatigue = compare_days(session)
+
+    assert fitness == Agreement(compared=5, agreeing=4)
+    assert fatigue == Agreement(compared=5, agreeing=4)
+
+
+def test_days_without_a_value_from_intervals_and_other_series_are_not_compared(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        for number in range(90):
+            add_day(session, athlete, number)
+        add_day(session, athlete, 90)
+        add_day(session, athlete, 91, theirs=(None, None))
+        # The bike's own series has nothing to be compared with.
+        add_day(session, athlete, 90, ours=(5.0, 5.0), sport="bike")
+
+    with Session(engine) as session:
+        fitness, fatigue = compare_days(session)
+
+    assert fitness == Agreement(compared=1, agreeing=1)
+    assert fatigue == Agreement(compared=1, agreeing=1)
+
+
+def test_no_series_no_days_to_compare(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session:
+        assert compare_days(session) == (Agreement(0, 0), Agreement(0, 0))
+
+
 # --- the command -------------------------------------------------------------------------------
 
 
@@ -215,6 +306,9 @@ def test_the_check_reports_agreement_as_counts(
         "  60 min: nothing to compare",
         "Best power over all rides within 1%: 5 s yes, 1 min yes, 5 min yes, 20 min -, 60 min -;"
         " spec 8.8: met",
+        "Activities whose load is our own: 2 of 2",
+        "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
+        "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
     ]
     assert met is False
     request = server.last_request
@@ -235,12 +329,55 @@ def test_the_check_is_met_when_enough_rides_agree(
         for number in range(20):
             off = (200.0, 80.0) if number == 0 else (200.0, 64.0)
             add_ride(session, athlete, f"i{number}", ours=off, curve={5: 600.0})
+        # One activity whose load is Intervals.icu's, as for a swim.
+        add_ride(session, athlete, "swim", ours=(None, None))
+        for number in range(100):
+            add_day(session, athlete, number)
     serve_curves(server, *[(f"i{number}", [600, None, None, None, None]) for number in range(20)])
 
     met, lines = report(engine, client)
 
     assert lines[2] == "Load within 3% or 2 points: 19 of 20 (95%); spec 8.8 asks for 95%: met"
+    assert lines[-3:] == [
+        "Activities whose load is our own: 20 of 21",
+        "Fitness within 1.0 after 90 days: 10 of 10 (100%); spec 8.8: met",
+        "Fatigue within 1.0 after 90 days: 10 of 10 (100%); spec 8.8: met",
+    ]
     assert met is True
+
+
+def test_a_load_from_older_formulas_is_not_counted_as_our_own(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "current", curve={5: 600.0})
+        add_ride(session, athlete, "due again", model_version_override=True)
+    serve_curves(server, ("current", [600, None, None, None, None]))
+
+    _, lines = report(engine, client)
+
+    # The daily series falls back on Intervals.icu's load for the second ride.
+    assert "Activities whose load is our own: 1 of 2" in lines
+
+
+def test_the_check_is_not_met_when_one_day_of_fitness_is_off(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "i1", curve={5: 600.0})
+        for number in range(99):
+            add_day(session, athlete, number)
+        add_day(session, athlete, 99, ours=(52.0, 60.0))
+    serve_curves(server, ("i1", [600, None, None, None, None]))
+
+    met, lines = report(engine, client)
+
+    # Every day, the spec says: one is enough.
+    assert lines[-2:] == [
+        "Fitness within 1.0 after 90 days: 9 of 10 (90%); spec 8.8: not met",
+        "Fatigue within 1.0 after 90 days: 10 of 10 (100%); spec 8.8: met",
+    ]
+    assert met is False
 
 
 def test_the_check_is_not_met_when_the_best_power_is_off_at_one_duration(
@@ -254,10 +391,10 @@ def test_the_check_is_not_met_when_the_best_power_is_off_at_one_duration(
 
     # Normalized power and load agree; the one-minute power does not.
     assert lines[2].endswith(": met")
-    assert lines[-1] == (
+    assert (
         "Best power over all rides within 1%: 5 s yes, 1 min no, 5 min -, 20 min -, 60 min -;"
         " spec 8.8: not met"
-    )
+    ) in lines
     assert met is False
 
 
@@ -266,7 +403,13 @@ def test_the_check_with_no_ride_to_compare_says_so_and_asks_intervals_nothing(
 ) -> None:
     met, lines = report(engine, client)
 
-    assert lines == ["Rides with our numbers and Intervals.icu's: 0", "Nothing to compare yet."]
+    assert lines == [
+        "Rides with our numbers and Intervals.icu's: 0",
+        "No ride to compare yet.",
+        "Activities whose load is our own: 0 of 0",
+        "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
+        "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
+    ]
     assert met is False
     assert server.requests == []
 
