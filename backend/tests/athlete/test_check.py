@@ -13,13 +13,20 @@ from sqlalchemy.orm import Session
 from app.athlete import compute
 from app.athlete.check import (
     Agreement,
+    CurveValue,
     DayComparison,
+    RideComparison,
+    best_of_each_side,
     compare_curves,
     compare_days,
     compare_numbers,
     count_load_sources,
+    curve_is_met,
     day_comparisons,
+    enough_rides_agree,
     every_day_agrees,
+    ride_comparisons,
+    ride_curves,
     run_check,
 )
 from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
@@ -147,6 +154,62 @@ def test_agreement_knows_its_share() -> None:
     assert Agreement(compared=0, agreeing=0).share is None
 
 
+def test_each_ride_comes_with_both_sides_newest_first(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "older", day=19, ours=(200.4, 64.5), theirs=(200, 62))
+        add_ride(session, athlete, "newer", day=21, name="Tempo on the trainer")
+        add_ride(session, athlete, "between", day=20)
+
+    with Session(engine) as session:
+        rides = ride_comparisons(session)
+
+    assert [ride.intervals_id for ride in rides] == ["newer", "between", "older"]
+    assert rides[0].name == "Tempo on the trainer"
+    assert rides[2] == RideComparison(
+        day=date(2026, 11, 19),
+        name=None,
+        intervals_id="older",
+        normalized_watts=200.4,
+        intervals_normalized_watts=200,
+        load=64.5,
+        intervals_load=62,
+    )
+
+
+def test_a_ride_knows_how_far_apart_the_two_sides_are_and_whether_they_agree() -> None:
+    def ride(ours: tuple[float, float], theirs: tuple[int, int]) -> RideComparison:
+        return RideComparison(
+            day=date(2026, 11, 21),
+            name=None,
+            intervals_id="i1",
+            normalized_watts=ours[0],
+            intervals_normalized_watts=theirs[0],
+            load=ours[1],
+            intervals_load=theirs[1],
+        )
+
+    apart = ride(ours=(201.6, 64.5), theirs=(200, 62))
+    assert apart.normalized_watts_difference == pytest.approx(1.6)  # ours minus theirs
+    assert not apart.normalized_watts_agrees  # 202 against 200, once ours is rounded
+    assert apart.load_difference == pytest.approx(2.5)
+    assert not apart.load_agrees
+
+    close = ride(ours=(198.6, 60.0), theirs=(200, 62))
+    assert close.normalized_watts_difference == pytest.approx(-1.4)
+    assert close.normalized_watts_agrees  # 199 against 200
+    assert close.load_agrees  # two points: still fine
+
+    # On a big ride three percent is more than two points.
+    assert ride(ours=(200.0, 206.0), theirs=(200, 200)).load_agrees
+    assert not ride(ours=(200.0, 206.5), theirs=(200, 200)).load_agrees
+
+
+def test_enough_rides_agree_on_load_when_95_in_100_do() -> None:
+    assert enough_rides_agree(Agreement(compared=100, agreeing=95))
+    assert not enough_rides_agree(Agreement(compared=100, agreeing=94))
+    assert not enough_rides_agree(Agreement(compared=0, agreeing=0))
+
+
 # --- power curve -------------------------------------------------------------------------------
 
 
@@ -186,6 +249,85 @@ def test_the_athletes_best_is_compared_at_each_duration(engine: Engine, athlete:
 
     # Best of ours and of theirs: 650 and 652, 400 and 420, 300 and 300.
     assert best == {5: True, 60: False, 300: True, 1200: None, 3600: None}
+
+
+def test_each_rides_curve_comes_with_both_sides_where_both_have_a_value(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(
+            session,
+            athlete,
+            "long",
+            day=21,
+            name="Long ride",
+            curve={5: 700.0, 60: 400.0, 300: 300.0, 1200: 250.0, 3600: 200.0},
+        )
+        add_ride(session, athlete, "short", day=20, curve={5: 650.0, 60: 380.0})
+        add_ride(session, athlete, "ours only", day=19, curve={5: 600.0})
+
+    theirs = curves(
+        ("short", [650, 390, None, None, None]),
+        # They have nothing at five minutes for this one.
+        ("long", [705, 400, None, 250, 199]),
+        ("theirs only", [500, 400, 300, 200, 100]),
+    )
+    with Session(engine) as session:
+        rides = ride_curves(session, theirs)
+
+    assert [ride.intervals_id for ride in rides] == ["long", "short"]  # newest first
+    assert (rides[0].day, rides[0].name) == (date(2026, 11, 21), "Long ride")
+    assert rides[0].values == (
+        CurveValue(seconds=5, ours=700.0, theirs=705),
+        CurveValue(seconds=60, ours=400.0, theirs=400),
+        CurveValue(seconds=1200, ours=250.0, theirs=250),
+        CurveValue(seconds=3600, ours=200.0, theirs=199),
+    )
+    assert rides[1].values == (
+        CurveValue(seconds=5, ours=650.0, theirs=650),
+        CurveValue(seconds=60, ours=380.0, theirs=390),
+    )
+
+
+def test_a_curve_value_agrees_within_one_percent() -> None:
+    assert CurveValue(seconds=60, ours=404.0, theirs=400).agrees
+    assert not CurveValue(seconds=60, ours=404.1, theirs=400).agrees
+    assert CurveValue(seconds=60, ours=396.0, theirs=400).agrees
+    assert not CurveValue(seconds=60, ours=395.9, theirs=400).agrees
+    assert CurveValue(seconds=60, ours=404.0, theirs=400).difference == pytest.approx(4.0)
+
+
+def test_the_best_of_each_side_is_taken_over_all_rides_at_each_checked_duration(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "a", curve={5: 700.0, 60: 400.0})
+        add_ride(session, athlete, "b", curve={5: 650.0, 60: 420.0})
+
+    theirs = curves(("a", [690, 404, None, None, None]), ("b", [710, 410, None, None, None]))
+    with Session(engine) as session:
+        best = best_of_each_side(ride_curves(session, theirs))
+
+    # Each side's own best, which need not come from the same ride.
+    assert best == {
+        5: CurveValue(seconds=5, ours=700.0, theirs=710),
+        60: CurveValue(seconds=60, ours=420.0, theirs=410),
+        300: None,
+        1200: None,
+        3600: None,
+    }
+
+
+def test_the_curve_is_met_when_every_best_there_is_agrees() -> None:
+    agrees, differs = (
+        CurveValue(seconds=5, ours=700.0, theirs=700),
+        CurveValue(seconds=5, ours=700.0, theirs=600),
+    )
+
+    assert curve_is_met({5: agrees, 60: None})
+    assert not curve_is_met({5: agrees, 60: differs})
+    # With nothing to compare, nothing is shown to agree.
+    assert not curve_is_met({5: None, 60: None})
 
 
 # --- fitness and fatigue -----------------------------------------------------------------------
