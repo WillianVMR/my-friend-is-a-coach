@@ -11,7 +11,7 @@ from app.db.models import Activity, Athlete, SyncState, WellnessDay
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.ingestion.sync import SyncAlreadyRunning, SyncResult, reconcile, run_sync
 from tests.ingestion import payloads
-from tests.ingestion.conftest import FakeIntervals
+from tests.ingestion.fake import FakeIntervals
 
 pytestmark = pytest.mark.db
 

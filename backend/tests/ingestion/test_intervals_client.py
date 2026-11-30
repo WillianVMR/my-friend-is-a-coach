@@ -18,7 +18,7 @@ from app.ingestion.intervals import (
 )
 from tests.conftest import make_settings
 from tests.ingestion import payloads
-from tests.ingestion.conftest import API_KEY, FakeIntervals
+from tests.ingestion.fake import API_KEY, FakeIntervals
 
 NOV_1 = date(2026, 11, 1)
 NOV_21 = date(2026, 11, 21)
