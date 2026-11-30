@@ -1,12 +1,20 @@
-"""Reconciliation: bring the last days of Intervals.icu into the database (spec 7.2).
+"""Reconciliation: make the database agree with Intervals.icu (spec 7.2).
 
-Each run reads the athlete's profile, activities and wellness for the last 14
+Each run reads the athlete's profile, activities and wellness for a window of
 days on the athlete's calendar and makes the database agree. Running it again
-on the same data writes nothing. This alone must keep the system correct;
-webhooks, if they ever arrive, only make it faster.
+on the same data writes nothing.
+
+- The sync looks at the last 14 days. This alone must keep the system correct;
+  webhooks, if they ever arrive, only make it faster.
+- The history backfill is the same reconciliation over 24 months or more. It
+  is how old activities arrive, and how a deletion older than 14 days is seen.
+
+Neither fetches streams: see `app.ingestion.streams`.
 """
 
+import calendar
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -21,6 +29,28 @@ from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.sport import clean_text, sport_of, without_nul
 
 SYNC_DAYS = 14
+BACKFILL_MONTHS = 24
+
+# A backfill asks about a long window, so one bad reply could mark a year of
+# training as deleted. When more than a handful of activities, and more than
+# this share of those stored in the window, would be marked, it writes nothing
+# and says so instead. The caller repeats it with the deletions confirmed.
+MAX_UNCONFIRMED_DELETIONS = 10
+MAX_UNCONFIRMED_DELETED_SHARE = 0.25
+
+# Stored fields that describe the recording itself. When one of them changes,
+# the stored streams no longer match the activity and are read again.
+_RECORDING_FIELDS = frozenset(
+    {
+        "start_time",
+        "moving_seconds",
+        "elapsed_seconds",
+        "distance_m",
+        "average_watts",
+        "intervals_weighted_watts",
+        "average_heartrate",
+    }
+)
 
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500
@@ -44,8 +74,71 @@ class SyncAlreadyRunning(Exception):
     """Another reconciliation holds the lock."""
 
 
+class TooManyDeletions(Exception):
+    """A backfill would mark much of the stored history as deleted. Nothing was written."""
+
+    def __init__(self, gone: int, stored: int) -> None:
+        super().__init__(f"{gone} of {stored} stored activities are missing from the reply")
+        self.gone = gone
+        self.stored = stored
+
+
 def run_sync(engine: Engine, client: IntervalsClient, *, now: datetime) -> SyncResult:
-    """Reconcile in one transaction, one run at a time, and remember the outcome."""
+    """Reconcile the last 14 days in one transaction and remember the outcome."""
+
+    def work(session: Session) -> SyncResult:
+        athlete, result, _ = _reconcile(session, client, now, _days_before(SYNC_DAYS))
+        state = _state_of(session, athlete)
+        state.last_succeeded_at = now
+        state.last_error = None
+        state.last_result = asdict(result)
+        return result
+
+    return _one_at_a_time(engine, now, work)
+
+
+def run_backfill(
+    engine: Engine,
+    client: IntervalsClient,
+    *,
+    now: datetime,
+    months: int = BACKFILL_MONTHS,
+    confirm_deletions: bool = False,
+) -> SyncResult:
+    """Reconcile the last `months` months in one transaction (spec 7.2).
+
+    The same reconciliation as the sync over a longer window, so it is as safe
+    to repeat, and repeating it is how history that arrived late is picked up.
+    Raises TooManyDeletions, having written nothing, when much of the stored
+    history is missing from the reply and `confirm_deletions` is not set.
+    """
+
+    def work(session: Session) -> SyncResult:
+        athlete, result, oldest = _reconcile(
+            session, client, now, _months_before(months), guard_deletions=not confirm_deletions
+        )
+        state = _state_of(session, athlete)
+        state.last_error = None
+        # Kept apart from `last_result`, which stays the last 14-day sync.
+        state.last_backfill = {
+            "at": now.isoformat(),
+            "oldest": oldest.isoformat(),
+            **asdict(result),
+        }
+        return result
+
+    return _one_at_a_time(engine, now, work)
+
+
+def reconcile(session: Session, client: IntervalsClient, *, now: datetime) -> SyncResult:
+    """Make the last 14 days agree with Intervals.icu. The caller owns the transaction."""
+    return _reconcile(session, client, now, _days_before(SYNC_DAYS))[1]
+
+
+def _one_at_a_time(
+    engine: Engine, now: datetime, work: Callable[[Session], SyncResult]
+) -> SyncResult:
+    """Run `work` in one transaction, never next to another run, and remember a failure."""
     try:
         with Session(engine) as session, session.begin():
             # Held until the transaction ends, and released by PostgreSQL itself
@@ -55,39 +148,49 @@ def run_sync(engine: Engine, client: IntervalsClient, *, now: datetime) -> SyncR
             ).scalar_one()
             if not locked:
                 raise SyncAlreadyRunning
-            athlete, result = _reconcile(session, client, now)
-            state = _state_of(session, athlete)
-            state.last_succeeded_at = now
-            state.last_error = None
-            state.last_result = asdict(result)
+            return work(session)
     except IntervalsError as error:
         # The transaction above is rolled back. Intervals errors carry a path
         # and a status, never response data, so the message is safe to keep.
         _remember_failure(engine, now, str(error))
         raise
-    return result
 
 
-def reconcile(session: Session, client: IntervalsClient, *, now: datetime) -> SyncResult:
-    """Make the database agree with Intervals.icu. The caller owns the transaction."""
-    return _reconcile(session, client, now)[1]
+def _days_before(days: int) -> Callable[[date], date]:
+    return lambda today: today - timedelta(days=days)
+
+
+def _months_before(months: int) -> Callable[[date], date]:
+    """The same day of the month that many months earlier, or that month's last day."""
+
+    def oldest(today: date) -> date:
+        year, month_index = divmod(today.year * 12 + today.month - 1 - months, 12)
+        last_day = calendar.monthrange(year, month_index + 1)[1]
+        return date(year, month_index + 1, min(today.day, last_day))
+
+    return oldest
 
 
 def _reconcile(
-    session: Session, client: IntervalsClient, now: datetime
-) -> tuple[Athlete, SyncResult]:
+    session: Session,
+    client: IntervalsClient,
+    now: datetime,
+    oldest_day: Callable[[date], date],
+    *,
+    guard_deletions: bool = False,
+) -> tuple[Athlete, SyncResult, date]:
     athlete = _store_athlete(session, client.get_athlete())
     today = now.astimezone(ZoneInfo(athlete.timezone)).date()
-    oldest = today - timedelta(days=SYNC_DAYS)
+    oldest = oldest_day(today)
 
     # Fetch everything before writing anything: a failed call then changes nothing.
     activities = client.list_activities(oldest=oldest, newest=today)
     days = client.list_wellness(oldest=oldest, newest=today)
 
     counts: Counter[str] = Counter()
-    _store_activities(session, athlete, activities, oldest, today, now, counts)
+    _store_activities(session, athlete, activities, oldest, today, now, counts, guard_deletions)
     _store_wellness(session, athlete, days, counts)
-    return athlete, SyncResult(**counts)
+    return athlete, SyncResult(**counts), oldest
 
 
 def _store_athlete(session: Session, profile: schemas.Athlete) -> Athlete:
@@ -121,6 +224,7 @@ def _store_activities(
     newest: date,
     now: datetime,
     counts: Counter[str],
+    guard_deletions: bool,
 ) -> None:
     # Records without usable data, such as Strava stubs, are counted and left out.
     usable = {
@@ -138,18 +242,7 @@ def _store_activities(
             )
         )
     }
-    for item, values in usable.values():
-        row = stored.get(item.id)
-        if row is None:
-            session.add(Activity(athlete_id=athlete.id, raw=without_nul(item.raw), **values))
-            counts["activities_created"] += 1
-        # "Changed" looks only at stored fields. Intervals.icu keeps recomputing
-        # others, such as icu_ctl, and those must not make every run a write.
-        elif _apply(row, {**values, "deleted_at": None}):
-            row.raw = without_nul(item.raw)
-            counts["activities_updated"] += 1
-        else:
-            counts["activities_unchanged"] += 1
+    still_there = sum(row.deleted_at is None for row in stored.values())
 
     # Only inside the window that was asked about: silence about an older
     # activity says nothing about whether it still exists.
@@ -160,10 +253,35 @@ def _store_activities(
             Activity.deleted_at.is_(None),
             Activity.intervals_id.not_in(usable),
         )
-    )
-    for row in gone:
-        row.deleted_at = now
+    ).all()
+    if (
+        guard_deletions
+        and len(gone) > MAX_UNCONFIRMED_DELETIONS
+        and len(gone) > MAX_UNCONFIRMED_DELETED_SHARE * (still_there + len(gone))
+    ):
+        raise TooManyDeletions(gone=len(gone), stored=still_there + len(gone))
+    for missing in gone:
+        missing.deleted_at = now
         counts["activities_deleted"] += 1
+
+    for item, values in usable.values():
+        row = stored.get(item.id)
+        if row is None:
+            session.add(Activity(athlete_id=athlete.id, raw=without_nul(item.raw), **values))
+            counts["activities_created"] += 1
+            continue
+        # "Changed" looks only at stored fields. Intervals.icu keeps recomputing
+        # others, such as icu_ctl, and those must not make every run a write.
+        changed = _apply(row, {**values, "deleted_at": None})
+        if not changed:
+            counts["activities_unchanged"] += 1
+            continue
+        row.raw = without_nul(item.raw)
+        # A changed activity gets another try if its streams were refused.
+        row.streams_error = None
+        if changed & _RECORDING_FIELDS:
+            row.streams_fetched_at = None
+        counts["activities_updated"] += 1
 
 
 def _store_wellness(
@@ -224,13 +342,11 @@ def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any]
     }
 
 
-def _apply(row: Any, values: dict[str, Any]) -> bool:
-    """Set the attributes that differ. True when anything did."""
-    changed = False
-    for name, value in values.items():
-        if getattr(row, name) != value:
-            setattr(row, name, value)
-            changed = True
+def _apply(row: Any, values: dict[str, Any]) -> set[str]:
+    """Set the attributes that differ and name them. Empty when nothing did."""
+    changed = {name for name, value in values.items() if getattr(row, name) != value}
+    for name in changed:
+        setattr(row, name, values[name])
     return changed
 
 

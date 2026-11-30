@@ -1,9 +1,18 @@
-"""Start a reconciliation with Intervals.icu and see how the last one went (spec 16)."""
+"""Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
+- `POST /sync/run`: the last 14 days, then the streams of what is new.
+- `POST /sync/backfill`: the history, summaries only.
+- `POST /sync/streams`: one bounded batch of streams. Repeated until nothing is
+  pending, it finishes a backfill on a host that may cut a long request short.
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,14 +22,35 @@ from app.db.models import Athlete, SyncState
 from app.db.session import get_session
 from app.ingestion.intervals import (
     IntervalsAuthError,
+    IntervalsClient,
     IntervalsError,
     IntervalsNotConfigured,
     IntervalsRateLimited,
 )
-from app.ingestion.sync import SyncAlreadyRunning, run_sync
+from app.ingestion.streams import (
+    StreamsAlreadyRunning,
+    count_pending,
+    count_refused,
+    fetch_missing_streams,
+)
+from app.ingestion.sync import (
+    BACKFILL_MONTHS,
+    SyncAlreadyRunning,
+    TooManyDeletions,
+    run_backfill,
+    run_sync,
+)
 from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(require_session)])
+
+MAX_BACKFILL_MONTHS = 600
+
+_CANNOT_RUN: dict[int | str, dict[str, Any]] = {
+    409: {"description": "No API key is set, or the same work is already running"},
+    502: {"description": "Intervals.icu refused the key or could not be reached"},
+    503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
+}
 
 
 class SyncCounts(BaseModel):
@@ -34,6 +64,37 @@ class SyncCounts(BaseModel):
     wellness_unchanged: int
 
 
+class StreamCounts(BaseModel):
+    # Activities whose streams were read in this batch, and those refused.
+    fetched: int
+    failed: int
+    # Activities still waiting for their streams.
+    pending: int
+
+
+class SyncRun(SyncCounts):
+    # Null when the streams could not be fetched this time. The sync itself
+    # went through, and the streams stay pending for the next run.
+    streams: StreamCounts | None
+
+
+class Backfill(SyncCounts):
+    streams_pending: int
+
+
+class LastBackfill(SyncCounts):
+    at: datetime
+    # The first day of the period it asked about.
+    oldest: date
+
+
+class StravaStubs(BaseModel):
+    """Activities that reached Intervals.icu through Strava and cannot be read (spec 7.4)."""
+
+    last_sync: int
+    last_backfill: int
+
+
 class SyncStatus(BaseModel):
     # Whether an Intervals.icu API key is set at all.
     configured: bool
@@ -41,18 +102,104 @@ class SyncStatus(BaseModel):
     last_failed_at: datetime | None
     last_error: str | None
     last_result: SyncCounts | None
+    last_backfill: LastBackfill | None
+    streams_pending: int
+    # Activities whose streams Intervals.icu refused.
+    streams_failed: int
+    # Null unless the last sync or the last backfill saw such activities.
+    strava_stubs: StravaStubs | None
 
 
-@router.post(
-    "/run",
-    responses={
-        409: {"description": "No API key is set, or a sync is already running"},
-        502: {"description": "Intervals.icu refused the key or could not be reached"},
-        503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
-    },
-)
-def run(request: Request) -> SyncCounts:
+@router.post("/run", responses=_CANNOT_RUN)
+def run(request: Request) -> SyncRun:
     """Reconcile the last 14 days now. Safe to repeat: the same data writes nothing."""
+    engine, now = request.app.state.engine, request.app.state.clock()
+    with _intervals(request) as client:
+        result = run_sync(engine, client, now=now)
+        try:
+            streams = fetch_missing_streams(engine, client, now=now)
+        except IntervalsError, StreamsAlreadyRunning:
+            # The sync is done and recorded. Streams are fetched one activity at
+            # a time, so whatever is missing is simply still pending.
+            streams = None
+    return SyncRun(
+        **asdict(result), streams=StreamCounts(**asdict(streams)) if streams is not None else None
+    )
+
+
+@router.post("/backfill", responses=_CANNOT_RUN)
+def backfill(
+    request: Request,
+    months: Annotated[int, Query(ge=1, le=MAX_BACKFILL_MONTHS)] = BACKFILL_MONTHS,
+    confirm_deletions: bool = False,
+) -> Backfill:
+    """Bring in the history: activities and wellness of the last `months` months.
+
+    Summaries only, in one go. The streams follow through `POST /sync/streams`.
+    Safe to repeat, and repeating it picks up history that arrived late. It
+    answers 409, having changed nothing, when much of the stored history is
+    missing from Intervals.icu; `confirm_deletions=true` accepts that.
+    """
+    engine = request.app.state.engine
+    with _intervals(request) as client:
+        result = run_backfill(
+            engine,
+            client,
+            now=request.app.state.clock(),
+            months=months,
+            confirm_deletions=confirm_deletions,
+        )
+    with Session(engine) as session:
+        return Backfill(**asdict(result), streams_pending=count_pending(session))
+
+
+@router.post("/streams", responses=_CANNOT_RUN)
+def streams(request: Request) -> StreamCounts:
+    """Fetch the streams of activities that have none yet, one bounded batch.
+
+    Newest first, and it stops after some seconds. Repeat it until `pending`
+    is 0. Each activity is stored on its own, so a batch that fails or is cut
+    off keeps what it had already done.
+    """
+    with _intervals(request) as client:
+        result = fetch_missing_streams(
+            request.app.state.engine, client, now=request.app.state.clock()
+        )
+    return StreamCounts(**asdict(result))
+
+
+@router.get("/status")
+def get_status(request: Request, session: Session = Depends(get_session)) -> SyncStatus:  # noqa: B008
+    settings: Settings = request.app.state.settings
+    # Version 1 has one athlete (decision D5); it exists after the first sync.
+    athlete = session.scalars(select(Athlete)).first()
+    state = session.get(SyncState, athlete.id) if athlete is not None else None
+    last_result = state.last_result if state else None
+    last_backfill = state.last_backfill if state else None
+    stubs = StravaStubs(
+        last_sync=(last_result or {}).get("stubs_skipped", 0),
+        last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
+    )
+    return SyncStatus(
+        configured=settings.intervals_api_key is not None,
+        last_succeeded_at=state.last_succeeded_at if state else None,
+        last_failed_at=state.last_failed_at if state else None,
+        last_error=state.last_error if state else None,
+        last_result=SyncCounts(**last_result) if last_result else None,
+        last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
+        streams_pending=count_pending(session),
+        streams_failed=count_refused(session),
+        strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
+    )
+
+
+@contextmanager
+def _intervals(request: Request) -> Iterator[IntervalsClient]:
+    """The Intervals.icu client, with every way the work can fail as an HTTP error.
+
+    The details are fixed sentences. Intervals errors hold no response data
+    either, but nothing from the far side should reach a browser unasked.
+    """
     try:
         client = request.app.state.intervals_client_factory()
     except IntervalsNotConfigured:
@@ -61,13 +208,20 @@ def run(request: Request) -> SyncCounts:
             "Intervals.icu is not connected: INTERVALS_API_KEY is not set",
         ) from None
 
-    # The details below are fixed sentences. Intervals errors hold no response
-    # data either, but nothing from the far side should reach a browser unasked.
     try:
         with client:
-            result = run_sync(request.app.state.engine, client, now=request.app.state.clock())
+            yield client
     except SyncAlreadyRunning:
         raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running") from None
+    except StreamsAlreadyRunning:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Streams are already being fetched") from None
+    except TooManyDeletions as refusal:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{refusal.gone} of the {refusal.stored} activities stored for this period are "
+            "missing from Intervals.icu. Nothing was changed. If they really are gone, "
+            "repeat with confirm_deletions=true.",
+        ) from None
     except IntervalsAuthError:
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "Intervals.icu did not accept the API key"
@@ -83,19 +237,3 @@ def run(request: Request) -> SyncCounts:
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "Intervals.icu could not be reached"
         ) from None
-    return SyncCounts(**asdict(result))
-
-
-@router.get("/status")
-def get_status(request: Request, session: Session = Depends(get_session)) -> SyncStatus:  # noqa: B008
-    settings: Settings = request.app.state.settings
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    athlete = session.scalars(select(Athlete)).first()
-    state = session.get(SyncState, athlete.id) if athlete is not None else None
-    return SyncStatus(
-        configured=settings.intervals_api_key is not None,
-        last_succeeded_at=state.last_succeeded_at if state else None,
-        last_failed_at=state.last_failed_at if state else None,
-        last_error=state.last_error if state else None,
-        last_result=SyncCounts(**state.last_result) if state and state.last_result else None,
-    )

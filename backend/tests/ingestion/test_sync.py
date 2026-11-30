@@ -4,12 +4,19 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select, text, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, Athlete, SyncState, WellnessDay
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
-from app.ingestion.sync import SyncAlreadyRunning, SyncResult, reconcile, run_sync
+from app.ingestion.sync import (
+    SyncAlreadyRunning,
+    SyncResult,
+    TooManyDeletions,
+    reconcile,
+    run_backfill,
+    run_sync,
+)
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
 
@@ -420,5 +427,334 @@ def test_only_one_sync_runs_at_a_time(
 
         with pytest.raises(SyncAlreadyRunning):
             run_sync(engine, client, now=NOW)
+
+    assert server.requests == []
+
+
+# --- streams follow the activity --------------------------------------------------------------
+
+STREAMS_READ_AT = datetime(2026, 11, 22, 16, 0, tzinfo=UTC)
+
+
+def mark_streams_as_read(engine: Engine, **values: Any) -> None:
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=STREAMS_READ_AT, **values))
+
+
+def test_an_activity_whose_recording_changed_has_its_streams_read_again(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_streams_as_read(engine)
+
+    # Cropped in Intervals.icu: the stored streams no longer describe it.
+    cropped = {**payloads.TRAINER_RIDE, "moving_time": 3000, "elapsed_time": 3100}
+    serve(server, [payloads.OUTDOOR_RIDE, cropped], [])
+    sync(engine, client)
+
+    assert activity(engine, "i100001").streams_fetched_at is None
+    assert activity(engine, "i100002").streams_fetched_at == STREAMS_READ_AT
+
+
+def test_a_renamed_activity_keeps_its_streams(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_streams_as_read(engine)
+
+    renamed = {**payloads.TRAINER_RIDE, "name": "Sweet spot", "icu_training_load": 70}
+    serve(server, [payloads.OUTDOOR_RIDE, renamed], [])
+    result = sync(engine, client)
+
+    assert result.activities_updated == 1
+    assert activity(engine, "i100001").streams_fetched_at == STREAMS_READ_AT
+
+
+def test_a_changed_activity_gets_another_try_after_its_streams_were_refused(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.TRAINER_RIDE], [])
+    sync(engine, client)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_error="HTTP 404"))
+
+    serve(server, [{**payloads.TRAINER_RIDE, "name": "Uploaded again"}], [])
+    sync(engine, client)
+
+    assert activity(engine, "i100001").streams_error is None
+
+
+# --- history backfill ----------------------------------------------------------------------------
+
+
+def rides_in_march(count: int) -> list[dict[str, Any]]:
+    """Rides months before NOW, far outside the 14 days a sync asks about."""
+    return [
+        {
+            **payloads.TRAINER_RIDE,
+            "id": f"i2{number:05d}",
+            "start_date_local": f"2026-03-{number + 1:02d}T07:00:00",
+            "start_date": f"2026-03-{number + 1:02d}T10:00:00Z",
+        }
+        for number in range(count)
+    ]
+
+
+def backfill(
+    engine: Engine, client: IntervalsClient, now: datetime = NOW, **options: Any
+) -> SyncResult:
+    return run_backfill(engine, client, now=now, **options)
+
+
+def live_ids(engine: Engine) -> set[str]:
+    with Session(engine) as session:
+        return set(
+            session.scalars(select(Activity.intervals_id).where(Activity.deleted_at.is_(None)))
+        )
+
+
+def test_backfill_asks_for_24_months_on_the_athletes_calendar(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+
+    # 01:30 UTC on the 23rd is still 22:30 on the 22nd in São Paulo.
+    backfill(engine, client, now=datetime(2026, 11, 23, 1, 30, tzinfo=UTC))
+
+    _, activities, wellness = server.requests
+    assert dict(activities.url.params) == {"oldest": "2024-11-22", "newest": "2026-11-22"}
+    assert dict(wellness.url.params) == {"oldest": "2024-11-22", "newest": "2026-11-22"}
+
+
+def test_backfill_can_be_asked_for_more_or_fewer_months(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+
+    backfill(engine, client, months=120)
+
+    assert server.requests[1].url.params["oldest"] == "2016-11-22"
+
+
+@pytest.mark.parametrize(
+    ("months", "oldest"),
+    [(1, "2026-11-30"), (10, "2026-02-28"), (12, "2025-12-31"), (34, "2024-02-29")],
+)
+def test_backfill_counts_back_whole_months_to_a_day_that_exists(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, months: int, oldest: str
+) -> None:
+    serve(server, [], [])
+
+    backfill(engine, client, now=datetime(2026, 12, 31, 15, 0, tzinfo=UTC), months=months)
+
+    assert server.requests[1].url.params["oldest"] == oldest
+
+
+def test_backfill_stores_old_activities_and_wellness_the_way_the_sync_does(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    dirty = {**rides_in_march(1)[0], "device_name": "ZWIFT \x1b\x19"}
+    old_day = {**payloads.WELLNESS_DAY, "id": "2026-03-01"}
+    serve(server, [payloads.STRAVA_STUB, payloads.TRAINER_RIDE, dirty], [old_day])
+
+    result = backfill(engine, client)
+
+    assert result == SyncResult(activities_created=2, stubs_skipped=1, wellness_created=1)
+    old_ride = activity(engine, "i200000")
+    assert old_ride.sport == "bike"
+    assert old_ride.local_date == date(2026, 3, 1)
+    assert old_ride.device_name == "ZWIFT"
+    assert old_ride.streams_fetched_at is None  # waiting for its streams
+    with Session(engine) as session:
+        assert session.scalars(select(WellnessDay.local_date)).all() == [date(2026, 3, 1)]
+
+
+def test_second_backfill_of_the_same_data_changes_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = [payloads.TRAINER_RIDE, *rides_in_march(3)]
+    serve(server, history, DAYS)
+    backfill(engine, client)
+    with Session(engine) as session:
+        before = sorted((a.id, a.updated_at) for a in session.scalars(select(Activity)))
+
+    serve(server, history, DAYS)
+    result = backfill(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=4, wellness_unchanged=2)
+    with Session(engine) as session:
+        after = sorted((a.id, a.updated_at) for a in session.scalars(select(Activity)))
+    assert after == before
+
+
+def test_a_sync_after_a_backfill_finds_nothing_to_do(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [*RIDES, *rides_in_march(3)], DAYS)
+    backfill(engine, client)
+
+    serve(server, RIDES, DAYS)
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_unchanged=2, wellness_unchanged=2)
+    assert len(live_ids(engine)) == 5
+
+
+def test_backfill_notices_an_old_activity_that_is_gone_from_intervals(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # The 14-day sync can never see this: the ride is from March.
+    serve(server, [payloads.TRAINER_RIDE, *rides_in_march(2)], [])
+    backfill(engine, client)
+
+    serve(server, [payloads.TRAINER_RIDE, rides_in_march(2)[0]], [])
+    result = backfill(engine, client)
+
+    assert result == SyncResult(activities_deleted=1, activities_unchanged=2)
+    assert activity(engine, "i200001").deleted_at == NOW
+    assert live_ids(engine) == {"i100001", "i200000"}
+
+
+def test_backfill_refuses_to_mark_much_of_the_history_as_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(12)
+    serve(server, history, [])
+    backfill(engine, client)
+
+    # A reply that lost eleven of the twelve, and renames the one it kept.
+    serve(server, [{**history[0], "name": "Renamed"}], [])
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client)
+
+    assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # Nothing was written: not the deletions, and not the rename either.
+    assert len(live_ids(engine)) == 12
+    assert activity(engine, "i200000").name == "Morning trainer ride"
+
+
+def test_backfill_marks_them_when_the_deletions_are_confirmed(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(12)
+    serve(server, history, [])
+    backfill(engine, client)
+
+    serve(server, history[:1], [])
+    result = backfill(engine, client, confirm_deletions=True)
+
+    assert result == SyncResult(activities_deleted=11, activities_unchanged=1)
+    assert live_ids(engine) == {"i200000"}
+
+
+def test_backfill_accepts_many_deletions_when_they_are_a_small_part_of_the_history(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(31) + [
+        {**ride, "id": ride["id"].replace("i2", "i3"), "start_date_local": "2026-04-10T07:00:00"}
+        for ride in rides_in_march(20)
+    ]
+    serve(server, history, [])
+    backfill(engine, client)
+
+    # Eleven of 51 gone: more than a handful, but well under a quarter.
+    serve(server, history[11:], [])
+    result = backfill(engine, client)
+
+    assert result == SyncResult(activities_deleted=11, activities_unchanged=40)
+
+
+def test_the_sync_still_marks_whatever_is_gone_from_its_14_days(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    recent = [
+        {**ride, "start_date_local": "2026-11-20T07:00:00", "start_date": "2026-11-20T10:00:00Z"}
+        for ride in rides_in_march(12)
+    ]
+    serve(server, recent, [])
+    run_sync(engine, client, now=NOW)
+
+    # No tripwire here: 14 days is a short window, and this is how it has worked.
+    serve(server, [], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_deleted=12)
+
+
+def test_backfill_keeps_its_outcome_apart_from_the_last_sync(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, DAYS)
+    run_sync(engine, client, now=NOW)
+    later = NOW.replace(hour=18)
+
+    serve(server, [payloads.STRAVA_STUB, *RIDES, *rides_in_march(3)], DAYS)
+    backfill(engine, client, now=later)
+
+    with Session(engine) as session:
+        state = session.scalars(select(SyncState)).one()
+    assert state.last_succeeded_at == NOW
+    assert state.last_result is not None
+    assert state.last_result["activities_created"] == 2
+    assert state.last_backfill == {
+        "at": "2026-11-22T18:00:00+00:00",
+        "oldest": "2024-11-22",
+        "activities_created": 3,
+        "activities_updated": 0,
+        "activities_unchanged": 2,
+        "activities_deleted": 0,
+        "stubs_skipped": 1,
+        "wellness_created": 0,
+        "wellness_updated": 0,
+        "wellness_unchanged": 2,
+    }
+
+
+def test_a_failed_backfill_is_remembered_and_writes_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    run_sync(engine, client, now=NOW)
+
+    server.reply(payloads.ATHLETE)
+    server.reply(status=503, text="resting HR 47 for Test Athlete")
+    later = NOW.replace(hour=18)
+    with pytest.raises(IntervalsUnavailable):
+        backfill(engine, client, now=later)
+
+    with Session(engine) as session:
+        state = session.scalars(select(SyncState)).one()
+    assert state.last_failed_at == later
+    assert state.last_error == "/athlete/0/activities: HTTP 503"
+    assert state.last_backfill is None
+
+
+def test_a_successful_backfill_clears_the_last_failure(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    run_sync(engine, client, now=NOW)
+    server.reply(status=503, text="down")
+    with pytest.raises(IntervalsUnavailable):
+        run_sync(engine, client, now=NOW)
+
+    serve(server, RIDES, [])
+    backfill(engine, client)
+
+    with Session(engine) as session:
+        assert session.scalars(select(SyncState)).one().last_error is None
+
+
+def test_a_backfill_and_a_sync_never_run_together(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with engine.connect() as other:
+        # A sync holds the lock for as long as its transaction is open.
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+
+        with pytest.raises(SyncAlreadyRunning):
+            backfill(engine, client)
 
     assert server.requests == []

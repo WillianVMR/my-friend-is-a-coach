@@ -83,11 +83,12 @@ class WellnessDay(_ApiModel):
 
 
 class ActivityStream(_ApiModel):
-    """One channel of an activity, one sample per recorded second.
+    """One channel of an activity; every channel has as many samples as `time`.
 
     The `time` channel holds each sample's offset from the start in seconds. A
-    paused recording shows as a jump in `time`, not as empty samples (spec 7.1).
-    A sample the device missed is None.
+    paused recording shows as a jump in `time`, not as empty samples, and some
+    devices record at uneven steps rather than once a second (spec 7.1). A
+    sample the device missed is None.
     """
 
     type: str

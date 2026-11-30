@@ -493,8 +493,8 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
-| `activity_stream` | activity, channel (power, heart rate, speed, cadence, distance), sample rate, compressed array | One row per activity and channel |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused. Intervals.icu's own normalized power and load are kept in `intervals_` columns | Our own normalized power and load arrive with the athlete model (section 8). `dedup_group_id` and `is_canonical` arrive with deduplication (7.3) |
+| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, fitness, fatigue, form | Derived; can be rebuilt at any time |
@@ -507,13 +507,16 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
-| `sync_state` | last success, last failure and its reason, counts from the last success | One row per athlete. Backfill cursors arrive with the backfill |
+| `sync_state` | last success, last failure and its reason, counts from the last success, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2) |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
-**Storage estimate.** One hour of 1 Hz data across six channels is roughly 90 kB
-before compression. Ten hours a week is about 45 MB a year, which fits the 1 GB limit
-for many years. Raw streams can always be fetched again from Intervals.icu.
+**Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
+about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
+Ten hours a week is under 20 MB a year, which fits the 1 GB limit for decades. Float64
+was chosen over smaller encodings because it keeps every number exactly as the API
+sent it and the saving would be a few megabytes a year. Raw streams can always be
+fetched again from Intervals.icu.
 
 ---
 
@@ -553,8 +556,8 @@ account, so that case stays marked **Verify**.
 | Data | Call | Notes |
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. **Verify** on Strava stubs |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. One sample per **recorded** second: `time` holds each sample's offset from the start, and a pause shows as a jump in it, not as empty samples |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
@@ -579,6 +582,8 @@ last 14 days and upserts them. This alone must keep the system correct.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
 - Until the scheduled job exists (5.5), a run is started by hand with
   `POST /sync/run`, which answers with what it did.
+- A run then fetches the streams of the activities it brought in (see Backfill
+  below). If that part fails, the sync still stands and the streams stay pending.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -595,7 +600,37 @@ exponential backoff.
   adopted; the baseline covers everything meanwhile.
 
 **Backfill.** On first connection the system imports history: 24 months by default,
-all history on request. Fitness needs at least 120 days of load to be meaningful.
+more on request. Fitness needs at least 120 days of load to be meaningful.
+
+- **Summaries.** The backfill is the reconciliation above over a longer window, in
+  one transaction: activities and wellness go through the same upsert, stubs are
+  counted and not stored, and a second run on the same data writes nothing. A year
+  of activities is one reply of about 1 MB. Running it again is also how history
+  that reached Intervals.icu late is picked up.
+- **Deletions.** An activity missing from the reply is marked deleted, as in the
+  sync; nothing else notices a deletion older than 14 days. Because one bad reply
+  could mark a whole year, a run that would mark more than 10 activities and more
+  than a quarter of those stored in its window writes nothing and says so. It goes
+  ahead when the caller confirms the deletions.
+- **Streams.** Fetched apart from the summaries, newest activity first, one
+  activity per transaction, in batches bounded in number and in time (5.4). An
+  activity whose streams were never read is still to be fetched: that is the whole
+  record of progress, so a batch cut off by an error or a restart loses only the
+  activity it was working on, and the next batch carries on.
+- **Keeping streams current.** When a stored field that describes the recording
+  changes (start, durations, distance, average or normalized power, average heart
+  rate), the activity's streams are read again. A rename does not.
+- **Refusals.** When Intervals.icu refuses the streams of one activity, the status
+  is recorded on it and it is left alone until it changes. A failure that is not
+  about one activity (network, key, rate limit) ends the batch.
+- **On the host.** The free host may cut a long request short and may restart at
+  any time (5.4), so no single call does the whole backfill and nothing runs in the
+  background. `POST /sync/backfill` brings in the summaries and answers with the
+  number of activities waiting for streams. `POST /sync/streams` fetches one batch,
+  at most 50 activities or about 20 seconds, and answers with what is left. The
+  caller repeats it until nothing is pending. How long the host lets a request run
+  is not documented (**Verify**); the batch is sized to stay far below any limit
+  seen so far, and a batch that is cut off loses one activity's work.
 
 ### 7.3 Deduplication
 
@@ -616,7 +651,10 @@ Intervals.icu through Garmin Connect.
 
 - Activities imported into Intervals.icu from Strava come back from the API as empty
   stubs, and their webhooks are not sent. Garmin and Zwift must be connected to
-  Intervals.icu directly. The Settings screen warns when a stub is seen.
+  Intervals.icu directly. The Settings screen warns when a stub is seen:
+  `GET /sync/status` reports how many the last sync and the last backfill counted.
+  The account used so far holds none, so the warning has only been exercised with
+  made-up records (**Verify**, 7.1).
 - Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
   flagged segment is excluded from curves and threshold estimates, and the activity is
   marked on the Calendar.
@@ -1391,7 +1429,7 @@ document that the frontend's TypeScript types are built from.
 | Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
 | Statistics | `GET /stats/load`, `/stats/power-curve`, `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` |
-| Sync | `GET /sync/status`, `POST /sync/run`, `GET /destinations/checklist` |
+| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (shared secret header) |

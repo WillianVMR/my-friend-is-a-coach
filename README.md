@@ -94,7 +94,59 @@ names of things. It prints no names and no measurements.
 
 To bring the last 14 days into the database, log in and call `POST /api/v1/sync/run`.
 The page at `/api/docs` can send it for you. `GET /api/v1/sync/status` shows how the
-last sync went. Running a sync again on the same data changes nothing.
+last sync went. Running a sync again on the same data changes nothing. A sync also
+fetches the streams (power, heart rate and so on, sample by sample) of the activities
+it brings in.
+
+### History
+
+The history backfill brings in the last 24 months, or as many as you ask for:
+activities, wellness days, and then the streams of every activity. It is safe to run
+again, and running it again picks up history that reached Intervals.icu later.
+
+**On a development database**, with Compose running:
+
+```bash
+docker compose exec backend python -m app.ingestion.backfill
+```
+
+It says which database it works on, then reports counts only, never a name or a
+measurement. Add `--months 6` for a shorter period.
+
+**On the deployed service** there is no shell, and the host may cut a long request
+short, so the backfill is two calls behind the login:
+
+1. `POST /api/v1/sync/backfill` brings in activities and wellness and answers with
+   `streams_pending`. Add `?months=` for a period other than 24 months.
+2. `POST /api/v1/sync/streams` fetches one batch of streams, at most 50 activities or
+   about 20 seconds, and answers with `pending`. Repeat it until `pending` is 0.
+
+The simplest way to send them: log in to the application in a browser, open the
+developer console on that page, and paste this.
+
+```js
+const post = async (path) => {
+  const response = await fetch(path, { method: "POST" });
+  if (!response.ok)
+    throw new Error(`${path}: ${response.status} ${await response.text()}`);
+  return response.json();
+};
+console.log(await post("/api/v1/sync/backfill"));
+for (let left = 1; left > 0;) {
+  const batch = await post("/api/v1/sync/streams");
+  console.log(batch);
+  left = batch.pending;
+}
+```
+
+It stops at the first error. Every activity is stored on its own, so nothing fetched
+before the error is lost, and pasting the loop again carries on from there.
+`GET /api/v1/sync/status` shows how many activities still wait for streams.
+
+If much of the stored history is missing from Intervals.icu, the backfill changes
+nothing and answers 409 with the numbers. When the activities really were deleted
+there, repeat it with `?confirm_deletions=true` (`--confirm-deletions` for the
+command).
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
