@@ -101,6 +101,8 @@ def fetch_missing_streams(
                 continue
             _store(session, activity, streams)
             activity.streams_fetched_at = now
+            # Whatever was computed from the old streams is due again.
+            activity.model_version = None
             fetched += 1
 
     with Session(engine) as session:
