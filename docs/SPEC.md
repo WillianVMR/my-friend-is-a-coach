@@ -720,13 +720,18 @@ configurable and should be reviewed (item R9 in section 18).
 ### 8.2 Bike
 
 - **Power curve.** For each ride with trainer power, compute the best average power
-  for a fixed set of about 40 log-spaced durations from 5 seconds to 4 hours. The
-  athlete's curve is the per-duration maximum over a rolling 90 days, and all-time.
+  for a fixed set of 38 durations from 5 seconds to 4 hours, closer together where
+  the curve bends most. The athlete's curve is the per-duration maximum over a
+  rolling 90 days, and all-time.
 - **Normalized power.** Take a 30-second rolling average of 1 Hz power, raise each
   value to the fourth power, average, take the fourth root. Streams have no samples
-  for the seconds a recording was paused (section 7.1), so the computation has to
-  decide whether a pause counts as zero power or is skipped. That choice is one of
-  the variants fixed by matching Intervals.icu (8.8).
+  for the seconds a recording was paused (section 7.1). Two choices were fixed by
+  matching Intervals.icu on a year of trainer rides (8.8, measured 2026-11-30):
+  - A pause is skipped, not counted as zero watts: the average runs over 30 samples
+    in a row. This agreed within 1 W on 132 of 134 rides; counting pauses as zero
+    agreed on 46.
+  - Averages start at the 30th sample; the first 29 get no shorter window.
+  The power curve takes its samples in a row in the same way.
 - **FTP.** The working value is whatever the athlete confirmed. The model proposes a
   new one when the evidence changes:
   - primary estimate: 95% of the best 20-minute power in the last 90 days;
@@ -779,7 +784,9 @@ scores 100.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed in
-stage 1 by matching Intervals.icu (8.8).
+stage 1 by matching Intervals.icu (8.8). Fixed so far, for rides with power: the hours
+are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
+the time from start to finish, on 67.
 
 ### 8.6 Fitness, fatigue and form
 
