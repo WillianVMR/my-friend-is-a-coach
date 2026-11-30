@@ -79,6 +79,19 @@ The database tests drop and recreate a database named `coach_test` on the server
 `TEST_DATABASE_URL` (default: the Compose database). Tests that need no database run
 with `uv run pytest -m "not db"`.
 
+## Intervals.icu
+
+The application reads training data through the Intervals.icu API. Generate a
+personal API key in Intervals.icu under Settings, then Developer Settings, and put it
+in `.env` as `INTERVALS_API_KEY`. Then check the connection from `backend/`:
+
+```bash
+uv run python -m app.ingestion.check
+```
+
+It calls each endpoint the application uses and reports what came back as counts and
+names of things. It prints no names and no measurements.
+
 ## Database migrations
 
 From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:
