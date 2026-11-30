@@ -20,7 +20,14 @@ from typing import Any, Self
 import httpx2
 from pydantic import TypeAdapter, ValidationError
 
-from app.ingestion.schemas import Activity, ActivityStream, Athlete, SportSettings, WellnessDay
+from app.ingestion.schemas import (
+    Activity,
+    ActivityPowerCurves,
+    ActivityStream,
+    Athlete,
+    SportSettings,
+    WellnessDay,
+)
 from app.settings import Settings
 
 BASE_URL = "https://intervals.icu/api/v1"
@@ -85,6 +92,7 @@ _WELLNESS = TypeAdapter(list[WellnessDay])
 _STREAMS = TypeAdapter(list[ActivityStream])
 _SPORT_SETTINGS = TypeAdapter(list[SportSettings])
 _ATHLETE = TypeAdapter(Athlete)
+_POWER_CURVES = TypeAdapter(ActivityPowerCurves)
 
 
 class IntervalsClient:
@@ -154,6 +162,22 @@ class IntervalsClient:
         path = f"/activity/{activity_id}/streams"
         params = {"types": ",".join(types)} if types else None
         return _parse(_STREAMS, self._get(path, params), path)
+
+    def list_activity_power_curves(
+        self, *, oldest: date, newest: date, secs: Sequence[int]
+    ) -> ActivityPowerCurves:
+        """Each ride's best power at the given durations, for rides in the range.
+
+        Intervals.icu's own figures, to compare ours against (spec 8.8).
+        """
+        path = f"/athlete/{self._athlete_id}/activity-power-curves"
+        params = {
+            "oldest": oldest.isoformat(),
+            "newest": newest.isoformat(),
+            "type": "Ride",
+            "secs": ",".join(str(duration) for duration in secs),
+        }
+        return _parse(_POWER_CURVES, self._get(path, params), path)
 
     def list_sport_settings(self) -> list[SportSettings]:
         """Thresholds and zones per sport, as set in Intervals.icu."""

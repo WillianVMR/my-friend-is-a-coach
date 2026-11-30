@@ -112,6 +112,19 @@ class ActivityStream(_ApiModel):
         return value
 
 
+class ActivityPowerCurve(_ApiModel):
+    """The best power of one activity at each of the durations that were asked for."""
+
+    id: str
+    # In step with `ActivityPowerCurves.secs`; None where the activity is too short.
+    watts: list[int | None] = Field(default_factory=list)
+
+
+class ActivityPowerCurves(_ApiModel):
+    secs: list[int] = Field(default_factory=list)
+    curves: list[ActivityPowerCurve] = Field(default_factory=list)
+
+
 class SportSettings(_ApiModel):
     id: int | None = None
     types: list[str] = Field(default_factory=list)

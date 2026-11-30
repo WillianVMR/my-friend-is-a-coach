@@ -156,6 +156,22 @@ OUTDOOR_RIDE_STREAMS: list[dict[str, Any]] = [
     {"type": "altitude", "data": [760.2, 760.4, 761.0, 761.0, 762.6]},
 ]
 
+# Best power of each ride in a date range, at the durations that were asked for.
+ACTIVITY_POWER_CURVES: dict[str, Any] = {
+    "after_kj": 0,
+    "secs": [5, 60, 300, 1200, 3600],
+    "curves": [
+        {
+            "id": "i100001",
+            "start_date_local": "2026-11-21T07:05:12",
+            "weight": 72.4,
+            # No hour-long value: the ride was shorter than that.
+            "watts": [603, 395, 300, 251, None],
+        },
+        {"id": "i100002", "start_date_local": "2026-11-22T08:30:00", "watts": []},
+    ],
+}
+
 SPORT_SETTINGS: list[dict[str, Any]] = [
     {
         "id": 11,
