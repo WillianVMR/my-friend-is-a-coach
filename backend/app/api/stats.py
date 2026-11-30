@@ -1,8 +1,13 @@
 """What the Statistics screen reads (spec 4.3 and 16).
 
 Reads only. Everything here was computed and stored by the passes that follow a
-sync (spec 8.9); a request works nothing out but ramp, which is the difference
-between two stored days.
+sync (spec 8.9); a request works nothing out but ramp and the distance between
+our value and Intervals.icu's, each the difference between two stored numbers.
+
+The data check gives real values of single days. That is the athlete's own
+data shown to the athlete, behind the login, like every other screen. The
+command of the same comparison (`app.athlete.check`) stays with counts,
+because its output leaves the application (spec 8.8).
 """
 
 from datetime import date
@@ -13,6 +18,16 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete.check import (
+    DAILY_POINTS,
+    WARM_UP_DAYS,
+    count_agreeing_days,
+    count_load_sources,
+    day_comparisons,
+    every_day_agrees,
+)
+from app.athlete.check import Agreement as Counted
+from app.athlete.compute import MODEL_VERSION
 from app.athlete.fitness import ALL_SPORTS, ramp
 from app.auth.session import require_session
 from app.db.models import Athlete, DailyLoad
@@ -98,4 +113,97 @@ def get_load(
             for row in rows
             if (start is None or row.local_date >= start) and (end is None or row.local_date <= end)
         ],
+    )
+
+
+class Agreement(BaseModel):
+    """How many of the things compared are within tolerance, and whether that is enough."""
+
+    compared: int
+    agreeing: int
+    met: bool
+
+
+class LoadSources(BaseModel):
+    """Of the activities behind the daily series, how many bring a load of ours.
+
+    The others bring Intervals.icu's own, until their sport has a model (spec 8.9).
+    """
+
+    ours: int
+    total: int
+
+
+class DayCheck(BaseModel):
+    day: date
+    # The first days of both series say little: shown, not counted.
+    in_warm_up: bool
+    fitness: float
+    intervals_fitness: float
+    # Ours minus theirs.
+    fitness_difference: float
+    fitness_agrees: bool
+    fatigue: float
+    intervals_fatigue: float
+    fatigue_difference: float
+    fatigue_agrees: bool
+
+
+class DailyCheck(BaseModel):
+    """Fitness and fatigue of all sports together against Intervals.icu's daily values."""
+
+    # How far apart a day's two values may be, and how many days are left out first.
+    tolerance: float
+    warm_up_days: int
+    fitness: Agreement
+    fatigue: Agreement
+    # Every day Intervals.icu gave values for, oldest first.
+    days: list[DayCheck]
+
+
+class DataCheck(BaseModel):
+    """Our numbers next to Intervals.icu's (spec 8.8)."""
+
+    # The version of the formulas the numbers come from.
+    model_version: int
+    load_sources: LoadSources
+    daily: DailyCheck
+
+
+@router.get("/data-check")
+def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
+    """Our fitness and fatigue next to Intervals.icu's, day by day, and how many days agree."""
+    days = day_comparisons(session)
+    fitness, fatigue = count_agreeing_days(days)
+    ours, total = count_load_sources(session)
+    return DataCheck(
+        model_version=MODEL_VERSION,
+        load_sources=LoadSources(ours=ours, total=total),
+        daily=DailyCheck(
+            tolerance=DAILY_POINTS,
+            warm_up_days=WARM_UP_DAYS,
+            fitness=_every_day(fitness),
+            fatigue=_every_day(fatigue),
+            days=[
+                DayCheck(
+                    day=day.day,
+                    in_warm_up=day.in_warm_up,
+                    fitness=day.fitness,
+                    intervals_fitness=day.intervals_fitness,
+                    fitness_difference=day.fitness_difference,
+                    fitness_agrees=day.fitness_agrees,
+                    fatigue=day.fatigue,
+                    intervals_fatigue=day.intervals_fatigue,
+                    fatigue_difference=day.fatigue_difference,
+                    fatigue_agrees=day.fatigue_agrees,
+                )
+                for day in days
+            ],
+        ),
+    )
+
+
+def _every_day(counted: Counted) -> Agreement:
+    return Agreement(
+        compared=counted.compared, agreeing=counted.agreeing, met=every_day_agrees(counted)
     )
