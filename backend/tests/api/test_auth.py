@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 
 import pytest
@@ -187,3 +188,99 @@ def test_malformed_bodies_do_not_use_up_attempts(client: TestClient, clock: Fake
         client.post(LOGIN, json={})
 
     assert login(client) == 204
+
+
+# --- behind a reverse proxy (spec 5.6) ------------------------------------------------
+
+
+@pytest.fixture
+def proxied_client() -> Iterator[TestClient]:
+    """The app as deployed: one trusted proxy in front, which appends the caller."""
+    with TestClient(create_app(make_settings(trusted_proxy_hops=1))) as client:
+        yield client
+
+
+def login_via_proxy(client: TestClient, forwarded_for: str, password: str = "wrong") -> int:
+    status: int = client.post(
+        LOGIN, json={"password": password}, headers={"X-Forwarded-For": forwarded_for}
+    ).status_code
+    return status
+
+
+def test_behind_a_proxy_each_caller_has_its_own_attempts(proxied_client: TestClient) -> None:
+    for _ in range(5):
+        assert login_via_proxy(proxied_client, "203.0.113.7") == 401
+    assert login_via_proxy(proxied_client, "203.0.113.7") == 429
+
+    # Someone else locking themselves out must not lock the athlete out.
+    assert login_via_proxy(proxied_client, "198.51.100.4", TEST_PASSWORD) == 204
+
+
+def test_behind_a_proxy_a_made_up_forwarded_address_does_not_dodge_the_limit(
+    proxied_client: TestClient,
+) -> None:
+    # The caller sends its own X-Forwarded-For; the proxy appends the real address.
+    for attempt in range(5):
+        assert login_via_proxy(proxied_client, f"10.9.8.{attempt}, 203.0.113.7") == 401
+
+    assert login_via_proxy(proxied_client, "10.9.8.99, 203.0.113.7") == 429
+
+
+def test_without_a_trusted_proxy_the_forwarded_header_is_ignored(client: TestClient) -> None:
+    for attempt in range(5):
+        assert login_via_proxy(client, f"10.9.8.{attempt}") == 401
+
+    assert login_via_proxy(client, "10.9.8.99") == 429
+
+
+# --- security log ---------------------------------------------------------------------
+
+
+def test_failed_login_is_logged_with_the_caller_but_never_the_password(
+    proxied_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="app.auth"):
+        login_via_proxy(proxied_client, "6.6.6.6, 203.0.113.7", "s3cret-guess")
+
+    (record,) = caplog.records
+    message = record.getMessage()
+    assert "wrong password" in message
+    assert "client=203.0.113.7" in message
+    # The raw header is there too: it is how the proxy chain length is checked.
+    assert "6.6.6.6, 203.0.113.7" in message
+    assert "s3cret-guess" not in message
+
+
+def test_rate_limited_attempt_is_logged(
+    proxied_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    for _ in range(5):
+        login_via_proxy(proxied_client, "203.0.113.7")
+    caplog.clear()
+
+    with caplog.at_level(logging.WARNING, logger="app.auth"):
+        login_via_proxy(proxied_client, "203.0.113.7")
+
+    (record,) = caplog.records
+    assert "too many attempts" in record.getMessage()
+    assert "client=203.0.113.7" in record.getMessage()
+
+
+def test_forwarded_header_cannot_forge_log_lines(
+    proxied_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="app.auth"):
+        login_via_proxy(proxied_client, "x" * 500 + ", 203.0.113.7")
+
+    message = caplog.records[0].getMessage()
+    assert "\n" not in message
+    assert len(message) < 400
+
+
+def test_successful_login_is_not_logged_as_a_warning(
+    proxied_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="app.auth"):
+        assert login_via_proxy(proxied_client, "203.0.113.7", TEST_PASSWORD) == 204
+
+    assert caplog.records == []

@@ -423,6 +423,13 @@ queuing the work in a background task.
   15 minutes; further attempts are answered `429` with `Retry-After`. A successful
   login clears the count. The count is held in memory, which is enough for the single
   instance the application runs on.
+- **Client address:** by default, the address that opened the connection. Behind the
+  host's reverse proxies that would be a proxy, so `TRUSTED_PROXY_HOPS` says how many
+  proxies append to `X-Forwarded-For`; the caller is that many entries from the right.
+  Entries further left come from the caller and are ignored, so a made-up header
+  cannot dodge the limit. With the setting at 0 the header is never read.
+- **Security log:** refused logins are logged with the client address and the raw
+  forwarded chain. Passwords are never logged.
 - **Secrets** live in the host's environment settings: session signing key, password
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.

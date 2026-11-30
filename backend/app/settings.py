@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Login attempts allowed per client address inside the window (spec 5.6).
     login_rate_limit_attempts: int = Field(default=5, ge=1)
     login_rate_limit_window_seconds: int = Field(default=15 * 60, ge=1)
+    # Reverse proxies in front of the application that append the caller to
+    # X-Forwarded-For. 0 means the header is never trusted. See app/auth/client.py.
+    trusted_proxy_hops: int = Field(default=0, ge=0)
     # Directory with the built frontend. Set in the production image, where the
     # API also serves the frontend (decision D21); unset in development.
     frontend_dist_dir: Path | None = None

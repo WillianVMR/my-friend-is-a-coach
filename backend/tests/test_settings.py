@@ -13,7 +13,7 @@ REQUIRED_ENV = {
 
 @pytest.fixture
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    for name in (*REQUIRED_ENV, "SESSION_COOKIE_SECURE", "FRONTEND_DIST_DIR"):
+    for name in (*REQUIRED_ENV, "SESSION_COOKIE_SECURE", "FRONTEND_DIST_DIR", "TRUSTED_PROXY_HOPS"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -62,6 +62,13 @@ def test_login_defaults() -> None:
     assert settings.session_max_age_days == 30
     assert settings.login_rate_limit_attempts == 5
     assert settings.login_rate_limit_window_seconds == 15 * 60
+    # Safe without configuration: the forwarded header is not trusted at all.
+    assert settings.trusted_proxy_hops == 0
+
+
+def test_trusted_proxy_hops_cannot_be_negative() -> None:
+    with pytest.raises(ValidationError, match="trusted_proxy_hops"):
+        make_settings(trusted_proxy_hops=-1)
 
 
 def test_session_secret_shorter_than_32_characters_is_rejected() -> None:
