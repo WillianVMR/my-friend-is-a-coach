@@ -330,7 +330,7 @@ flowchart LR
 | Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2 |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
-| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; chart library chosen in stage 1 |
+| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
 | Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
@@ -347,6 +347,26 @@ is the import name. It replaced httpx on 2026-11-30 because Starlette's test cli
 which every backend test goes through, now expects it and deprecates httpx. It checks
 TLS certificates against the operating system's store, so the production image must
 carry CA certificates.
+
+**Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
+takes only the arithmetic of a chart from three small modules: d3-scale (axes and
+ticks, including the logarithmic one the power curve needs), d3-shape (line, area and
+stack paths) and d3-array. Together they add about 22 kB to the page, gzipped. Nine
+candidates were compared on size, licence, accessibility and how they test:
+
+- Libraries that draw on a canvas (Chart.js, uPlot, ECharts by default) leave nothing
+  in the page for a test or a screen reader to read, and need a canvas stand-in to
+  run in the test environment at all.
+- Recharts is the strongest ready-made choice: SVG, every chart form declared, and
+  keyboard navigation built in. It costs about 135 kB for a line and a bar chart,
+  brings a state library with it, and needs fixed sizes and timer care in tests.
+- Victory, Nivo and Observable Plot weigh about 100 kB for the same SVG, and visx
+  saves little over writing the axes ourselves.
+
+With our own SVG every value a chart shows is text in the page, tests need no
+stand-in, and the reading aids are ours to write: each chart has its figures as text
+beside it, a table of the same numbers, and can be stepped through day by day from
+the keyboard. The price is the chart code itself, which later chart forms reuse.
 
 ### 5.3 Repository layout
 
