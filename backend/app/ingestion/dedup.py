@@ -4,15 +4,21 @@ The same workout can arrive twice: a trainer ride recorded by Zwift and by the
 watch, for one. Both rows are kept. They share a group, and one of them, the
 canonical one, is the copy that counts.
 
-Everything here is a pure function of what is stored about each activity, so
+`find_duplicates` is a pure function of what is stored about each activity, so
 running it again on the same activities gives the same answer, in whatever
-order they come.
+order they come. `mark_duplicates` writes that answer down, and only where it
+differs from what is already there.
 """
 
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.db.models import Activity
 
 # Two recordings are the same workout when they share this much of the longer
 # one. Measured against the longer, not the shorter: a short file inside a long
@@ -129,3 +135,77 @@ def _preference(recording: Recording) -> tuple[bool, bool, int, datetime, uuid.U
         recording.arrived or _UNKNOWN_ARRIVAL,
         recording.id,
     )
+
+
+_ALONE = Verdict(group_id=None, is_canonical=True)
+
+
+def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
+    """Make every activity of the athlete agree with the rules. The caller owns the transaction.
+
+    It looks at the whole history each time, not at the days a sync asked about:
+    a copy and its original can sit either side of any window, and a group must
+    never be left half updated. Only a few columns are read, so this stays
+    small however long the history is, and a row is written only when its
+    group or its flag changes.
+    """
+    rows = session.execute(
+        select(
+            Activity.id,
+            Activity.sport,
+            Activity.type,
+            Activity.start_time,
+            Activity.elapsed_seconds,
+            Activity.indoor,
+            Activity.measured_power,
+            Activity.average_heartrate,
+            # When the activity reached Intervals.icu, from the stored payload.
+            func.jsonb_extract_path_text(Activity.raw, "created").label("created"),
+            Activity.deleted_at,
+            Activity.dedup_group_id,
+            Activity.is_canonical,
+        ).where(Activity.athlete_id == athlete_id)
+    ).all()
+
+    verdicts = find_duplicates(
+        Recording(
+            id=row.id,
+            sport=row.sport,
+            type=row.type,
+            start=row.start_time,
+            seconds=row.elapsed_seconds,
+            trainer_power=bool(row.indoor and row.measured_power),
+            heart_rate=row.average_heartrate is not None,
+            arrived=_arrival(row.created),
+        )
+        for row in rows
+        # A deleted activity is no longer anyone's copy, and nothing is its copy.
+        if row.deleted_at is None
+    )
+    for row in rows:
+        verdict = verdicts.get(row.id, _ALONE)
+        if (row.dedup_group_id, row.is_canonical) != (verdict.group_id, verdict.is_canonical):
+            session.execute(
+                update(Activity)
+                .where(Activity.id == row.id)
+                .values(dedup_group_id=verdict.group_id, is_canonical=verdict.is_canonical)
+            )
+
+
+def count_duplicates(session: Session) -> int:
+    """How many activities are set aside because another copy counts."""
+    return session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        .where(Activity.deleted_at.is_(None), Activity.is_canonical.is_(False))
+    ).one()
+
+
+def _arrival(created: str | None) -> datetime | None:
+    """Intervals.icu's `created` time, or None when it is missing or unreadable."""
+    try:
+        arrived = datetime.fromisoformat(created or "")
+    except ValueError:
+        return None
+    # Without an offset it cannot be compared with the others.
+    return arrived if arrived.tzinfo is not None else None

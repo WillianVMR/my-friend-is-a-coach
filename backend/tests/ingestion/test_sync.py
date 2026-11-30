@@ -758,3 +758,188 @@ def test_a_backfill_and_a_sync_never_run_together(
             backfill(engine, client)
 
     assert server.requests == []
+
+
+# --- copies of one workout (spec 7.3) ----------------------------------------------------------
+
+COPY = payloads.WATCH_COPY_OF_TRAINER_RIDE
+PAIR = [payloads.TRAINER_RIDE, COPY]
+
+
+def counted(engine: Engine) -> set[str]:
+    with Session(engine) as session:
+        return set(session.scalars(select(Activity.intervals_id).where(Activity.counts)))
+
+
+def versions(engine: Engine) -> dict[str, datetime]:
+    with Session(engine) as session:
+        return dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
+
+
+def test_a_ride_recorded_twice_is_stored_twice_and_counted_once(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.OUTDOOR_RIDE, *PAIR], [])
+
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_created=3)
+    zwift, watch, outdoor = (activity(engine, name) for name in ("i100001", "i100003", "i100002"))
+    assert zwift.dedup_group_id == watch.dedup_group_id is not None
+    # Zwift's file has the trainer's power; the watch's has heart rate only.
+    assert (zwift.is_canonical, watch.is_canonical) == (True, False)
+    assert (outdoor.dedup_group_id, outdoor.is_canonical) == (None, True)
+    assert counted(engine) == {"i100001", "i100002"}
+
+
+def test_second_sync_with_a_duplicate_writes_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.OUTDOOR_RIDE, *PAIR], [])
+    sync(engine, client)
+    before = versions(engine)
+
+    serve(server, [payloads.OUTDOOR_RIDE, *PAIR], [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=3)
+    assert versions(engine) == before
+
+
+def test_a_copy_that_arrives_in_a_later_sync_joins_the_one_already_stored(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.TRAINER_RIDE], [])
+    sync(engine, client)
+    assert activity(engine, "i100001").dedup_group_id is None
+
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    zwift, watch = activity(engine, "i100001"), activity(engine, "i100003")
+    # The group is named after the copy that was stored first.
+    assert zwift.dedup_group_id == watch.dedup_group_id == zwift.id
+    assert counted(engine) == {"i100001"}
+
+
+def test_when_the_copy_that_counted_is_deleted_the_other_one_counts(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    serve(server, [COPY], [])
+    sync(engine, client)
+
+    zwift, watch = activity(engine, "i100001"), activity(engine, "i100003")
+    assert zwift.deleted_at == NOW
+    assert (watch.dedup_group_id, watch.is_canonical) == (None, True)
+    # A deleted activity is in no group: there is nothing left for it to be a copy of.
+    assert (zwift.dedup_group_id, zwift.is_canonical) == (None, True)
+    assert counted(engine) == {"i100003"}
+
+
+def test_a_copy_that_comes_back_is_set_aside_again(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    serve(server, [COPY], [])
+    sync(engine, client)
+
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    assert activity(engine, "i100001").deleted_at is None
+    assert counted(engine) == {"i100001"}
+
+
+def test_copies_that_stop_matching_are_two_workouts_again(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    # Cropped in Intervals.icu to its first ten minutes.
+    serve(server, [payloads.TRAINER_RIDE, {**COPY, "moving_time": 600, "elapsed_time": 600}], [])
+    sync(engine, client)
+
+    zwift, watch = activity(engine, "i100001"), activity(engine, "i100003")
+    assert (zwift.dedup_group_id, watch.dedup_group_id) == (None, None)
+    assert counted(engine) == {"i100001", "i100003"}
+
+
+def test_a_backfill_finds_copies_in_the_history_and_a_sync_leaves_them_alone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    march = {"start_date_local": "2026-03-01T07:05:12", "start_date": "2026-03-01T10:05:12Z"}
+    old_ride = {**payloads.TRAINER_RIDE, "id": "i200000", **march}
+    old_copy = {**COPY, "id": "i200001", **march}
+    serve(server, [old_ride, old_copy], [])
+    backfill(engine, client)
+    assert counted(engine) == {"i200000"}
+    before = versions(engine)
+
+    # The sync asks about the last 14 days only. The old pair is not in its
+    # reply, and must be neither forgotten nor written again.
+    serve(server, [], [])
+    sync(engine, client, now=NOW.replace(hour=18))
+
+    assert counted(engine) == {"i200000"}
+    assert activity(engine, "i200001").is_canonical is False
+    assert versions(engine) == before
+
+
+def test_a_ride_paused_on_one_device_only_is_still_one_workout(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Zwift stopped its clock during a long break; the watch kept running. By
+    # moving time the two look nothing alike. From first sample to last, they match.
+    paused = {**payloads.TRAINER_RIDE, "moving_time": 2400}
+    serve(server, [paused, COPY], [])
+
+    sync(engine, client)
+
+    assert counted(engine) == {"i100001"}
+
+
+def test_between_copies_without_power_the_one_with_heart_rate_counts(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Longer, and it arrived first, but the strap was not on.
+    silent = {**COPY, "id": "i300001", "average_heartrate": None, "elapsed_time": 3800}
+    serve(server, [silent, {**COPY, "id": "i300002"}], [])
+
+    sync(engine, client)
+
+    assert counted(engine) == {"i300002"}
+
+
+def test_between_equal_copies_the_one_that_reached_intervals_first_counts(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    late = {**COPY, "id": "i300001", "created": "2026-11-21T12:00:00.000+00:00"}
+    early = {**COPY, "id": "i300002", "created": "2026-11-21T11:00:00.000+00:00"}
+    # Stored first, so it would win if arrival were not looked at.
+    serve(server, [late], [])
+    sync(engine, client)
+
+    serve(server, [late, early], [])
+    sync(engine, client)
+
+    assert counted(engine) == {"i300002"}
+
+
+@pytest.mark.parametrize("created", ["not a date", "", None, 1732187250, "2026-11-21T11:00:00"])
+def test_an_arrival_time_that_cannot_be_read_is_treated_as_unknown(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, created: object
+) -> None:
+    odd = {**COPY, "id": "i300001", "created": created}
+    known = {**COPY, "id": "i300002", "created": "2026-11-21T12:00:00.000+00:00"}
+    serve(server, [odd], [])
+    sync(engine, client)
+
+    serve(server, [odd, known], [])
+    sync(engine, client)
+
+    assert counted(engine) == {"i300002"}
