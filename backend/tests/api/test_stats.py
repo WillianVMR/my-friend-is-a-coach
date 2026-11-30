@@ -3,28 +3,50 @@
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
-from app.db.models import Activity, Athlete, DailyLoad, WellnessDay
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
+from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
+from tests.ingestion.fake import API_KEY, FakeIntervals
 
 pytestmark = pytest.mark.db
 
 LOAD = "/api/v1/stats/load"
+POWER_CURVE = "/api/v1/stats/power-curve"
 DATA_CHECK = "/api/v1/stats/data-check"
+CURVE_CHECK = "/api/v1/stats/data-check/power-curve"
+
+# Noon on 30 November where the athlete lives (America/Sao_Paulo, three hours behind UTC).
+NOW = datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 30)
 
 FIRST_DAY = date(2026, 1, 1)
 
 
 @pytest.fixture
-def anonymous(migrated_database: str) -> Iterator[TestClient]:
-    """The application on a real database, with nobody logged in."""
-    with TestClient(create_app(make_settings(database_url=migrated_database))) as client:
+def server() -> FakeIntervals:
+    return FakeIntervals()
+
+
+@pytest.fixture
+def anonymous(migrated_database: str, server: FakeIntervals) -> Iterator[TestClient]:
+    """The application on a real database, with nobody logged in.
+
+    It is noon on TODAY, and Intervals.icu is a stand-in.
+    """
+    app = create_app(make_settings(database_url=migrated_database, intervals_api_key=API_KEY))
+    app.state.clock = lambda: NOW
+    app.state.intervals_client_factory = lambda: IntervalsClient(
+        API_KEY, transport=httpx2.MockTransport(server.handle), sleep=server.sleep
+    )
+    with TestClient(app) as client:
         yield client
 
 
@@ -205,6 +227,148 @@ def test_a_period_that_ends_before_it_starts_is_refused(api: TestClient) -> None
     assert response.status_code == 422
 
 
+# --- power curve ------------------------------------------------------------------------------
+
+
+def add_ride(
+    session: Session,
+    athlete: Athlete,
+    name: str,
+    days_ago: int,
+    curve: dict[int, float] | None,
+    **values: object,
+) -> None:
+    """A ride `days_ago` days before TODAY, with its best watts by duration in seconds."""
+    day = TODAY - timedelta(days=days_ago)
+    activity = Activity(
+        athlete_id=athlete.id,
+        intervals_id=name,
+        sport="bike",
+        type="VirtualRide",
+        name=name,
+        start_time=datetime(day.year, day.month, day.day, 10, 0, tzinfo=UTC),
+        local_date=day,
+        raw={},
+        **values,
+    )
+    session.add(activity)
+    session.flush()
+    if curve is not None:
+        session.add(
+            ActivityCurve(
+                activity_id=activity.id,
+                kind="power",
+                durations=list(curve),
+                best_values=list(curve.values()),
+            )
+        )
+
+
+def test_the_power_curve_needs_a_login(anonymous: TestClient) -> None:
+    assert anonymous.get(POWER_CURVE).status_code == 401
+
+
+def test_before_the_first_sync_there_is_no_power_curve(api: TestClient) -> None:
+    response = api.get(POWER_CURVE)
+
+    assert response.status_code == 200
+    assert response.json() == {"today": None, "curves": []}
+
+
+def test_the_power_curve_comes_for_the_last_90_days_the_90_before_and_all_time(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "this week", 2, {5: 700.0, 60: 380.0})
+        add_ride(session, athlete, "last month", 40, {5: 650.0, 60: 410.0, 1200: 250.0})
+        add_ride(session, athlete, "in the summer", 100, {5: 720.0, 60: 400.0})
+        add_ride(session, athlete, "long ago", 300, {5: 600.0, 60: 430.0, 3600: 200.0})
+
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    last, previous, all_time = body["curves"]
+    assert last == {
+        "window": "last_90_days",
+        "first_day": "2026-09-02",
+        "last_day": "2026-11-30",
+        "rides": 2,
+        "points": [
+            {"seconds": 5, "watts": 700.0, "day": "2026-11-28"},
+            {"seconds": 60, "watts": 410.0, "day": "2026-10-21"},
+            {"seconds": 1200, "watts": 250.0, "day": "2026-10-21"},
+        ],
+    }
+    assert previous == {
+        "window": "previous_90_days",
+        "first_day": "2026-06-04",
+        "last_day": "2026-09-01",
+        "rides": 1,
+        "points": [
+            {"seconds": 5, "watts": 720.0, "day": "2026-08-22"},
+            {"seconds": 60, "watts": 400.0, "day": "2026-08-22"},
+        ],
+    }
+    assert all_time == {
+        "window": "all_time",
+        "first_day": None,
+        "last_day": None,
+        "rides": 4,
+        "points": [
+            {"seconds": 5, "watts": 720.0, "day": "2026-08-22"},
+            {"seconds": 60, "watts": 430.0, "day": "2026-02-03"},
+            {"seconds": 1200, "watts": 250.0, "day": "2026-10-21"},
+            {"seconds": 3600, "watts": 200.0, "day": "2026-02-03"},
+        ],
+    }
+
+
+def test_only_rides_that_count_and_have_a_curve_are_in_the_power_curve(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "counted", 5, {5: 500.0})
+        add_ride(session, athlete, "deleted", 4, {5: 900.0}, deleted_at=NOW)
+        add_ride(
+            session, athlete, "a copy", 3, {5: 900.0}, is_canonical=False, dedup_group_id=athlete.id
+        )
+        add_ride(session, athlete, "outdoors, no curve", 2, None)
+
+    last, _, all_time = api.get(POWER_CURVE).json()["curves"]
+
+    assert last["rides"] == all_time["rides"] == 1
+    assert last["points"] == [{"seconds": 5, "watts": 500.0, "day": "2026-11-25"}]
+
+
+def test_an_athlete_without_a_ride_with_power_has_three_empty_curves(
+    api: TestClient, athlete: Athlete
+) -> None:
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    assert [(curve["window"], curve["rides"], curve["points"]) for curve in body["curves"]] == [
+        ("last_90_days", 0, []),
+        ("previous_90_days", 0, []),
+        ("all_time", 0, []),
+    ]
+
+
+def test_the_periods_end_today_on_the_athletes_own_calendar(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Half past one at night in UTC on 1 December: still 30 November in Sao Paulo.
+    api.app.state.clock = lambda: datetime(2026, 12, 1, 1, 30, tzinfo=UTC)  # type: ignore[attr-defined]
+    with Session(engine) as session, session.begin():
+        # 2 September is the 90th day back from 30 November, and the 91st from 1 December.
+        add_ride(session, athlete, "on the edge", 89, {5: 500.0})
+
+    body = api.get(POWER_CURVE).json()
+
+    assert body["today"] == "2026-11-30"
+    assert body["curves"][0]["rides"] == 1
+    assert body["curves"][1]["rides"] == 0
+
+
 # --- data check: our numbers next to Intervals.icu's ------------------------------------------
 
 
@@ -262,6 +426,15 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "fitness": nothing,
             "fatigue": nothing,
             "days": [],
+        },
+        "rides": {
+            "normalized_power_tolerance_watts": 1,
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "load_required_share": 0.95,
+            "normalized_power": {"compared": 0, "agreeing": 0},
+            "load": nothing,
+            "rides": [],
         },
     }
 
@@ -329,3 +502,324 @@ def test_the_data_check_says_how_many_activities_bring_a_load_of_ours(
         add_activity(session, athlete, "a swim", ours=None, theirs=30)
 
     assert api.get(DATA_CHECK).json()["load_sources"] == {"ours": 1, "total": 3}
+
+
+def add_compared_ride(
+    session: Session,
+    athlete: Athlete,
+    name: str,
+    days_ago: int,
+    *,
+    ours: tuple[float, float],
+    theirs: tuple[int, int],
+    curve: dict[int, float] | None = None,
+) -> None:
+    """A ride with our normalized power and load, and Intervals.icu's."""
+    add_ride(
+        session,
+        athlete,
+        name,
+        days_ago,
+        curve,
+        normalized_watts=ours[0],
+        load=ours[1],
+        model_version=MODEL_VERSION,
+        intervals_weighted_watts=theirs[0],
+        intervals_load=theirs[1],
+    )
+
+
+def test_the_data_check_gives_each_ride_with_both_sides_newest_first(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(session, athlete, "older ride", 9, ours=(201.6, 64.5), theirs=(200, 62))
+        add_compared_ride(session, athlete, "newer ride", 2, ours=(180.2, 50.0), theirs=(180, 50))
+
+    rides = api.get(DATA_CHECK).json()["rides"]["rides"]
+
+    assert rides == [
+        {
+            "day": "2026-11-28",
+            "name": "newer ride",
+            "intervals_id": "newer ride",
+            "normalized_watts": 180.2,
+            "intervals_normalized_watts": 180,
+            "normalized_watts_difference": 0,
+            "normalized_watts_agrees": True,
+            "load": 50.0,
+            "intervals_load": 50,
+            "load_difference": 0.0,
+            "load_agrees": True,
+        },
+        {
+            "day": "2026-11-21",
+            "name": "older ride",
+            "intervals_id": "older ride",
+            "normalized_watts": 201.6,
+            "intervals_normalized_watts": 200,
+            "normalized_watts_difference": 2,
+            "normalized_watts_agrees": False,
+            "load": 64.5,
+            "intervals_load": 62,
+            "load_difference": 2.5,
+            "load_agrees": False,
+        },
+    ]
+
+
+def test_the_data_check_counts_the_rides_and_asks_for_95_in_100_on_load(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        for number in range(19):
+            add_compared_ride(
+                session, athlete, f"ride {number}", number, ours=(200.0, 60.0), theirs=(200, 60)
+            )
+        # Load five points off; normalized power the same on both sides.
+        add_compared_ride(session, athlete, "the odd one", 30, ours=(200.0, 65.0), theirs=(200, 60))
+
+    rides = api.get(DATA_CHECK).json()["rides"]
+
+    assert rides["normalized_power"] == {"compared": 20, "agreeing": 20}
+    assert rides["load"] == {"compared": 20, "agreeing": 19, "met": True}
+
+    with Session(engine) as session, session.begin():
+        add_compared_ride(session, athlete, "another", 31, ours=(200.0, 70.0), theirs=(200, 60))
+
+    # 19 of 21 is under 95%.
+    assert api.get(DATA_CHECK).json()["rides"]["load"] == {
+        "compared": 21,
+        "agreeing": 19,
+        "met": False,
+    }
+
+
+# --- data check: the power curve, asked of Intervals.icu --------------------------------------
+
+FULL = {5: 700.0, 60: 400.0, 300: 300.0, 1200: 250.0, 3600: 200.0}
+
+
+def serve_curves(server: FakeIntervals, *rides: tuple[str, list[int | None]]) -> None:
+    """What Intervals.icu answers: each ride's best watts at the five checked durations."""
+    server.reply(
+        {
+            "secs": [5, 60, 300, 1200, 3600],
+            "curves": [{"id": name, "watts": watts} for name, watts in rides],
+        }
+    )
+
+
+def test_the_curve_check_needs_a_login(anonymous: TestClient, server: FakeIntervals) -> None:
+    assert anonymous.get(CURVE_CHECK).status_code == 401
+    assert server.requests == []
+
+
+def test_with_no_ride_to_compare_the_curve_check_asks_intervals_nothing(
+    api: TestClient, server: FakeIntervals, athlete: Athlete
+) -> None:
+    response = api.get(CURVE_CHECK)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "tolerance_share": 0.01,
+        "met": False,
+        "durations": [
+            {
+                "seconds": seconds,
+                "ours": None,
+                "intervals": None,
+                "difference": None,
+                "agrees": None,
+                "rides_compared": 0,
+                "rides_agreeing": 0,
+            }
+            for seconds in (5, 60, 300, 1200, 3600)
+        ],
+        "rides_outside": [],
+    }
+    assert server.requests == []
+
+
+def test_the_curve_check_compares_each_sides_best_and_lists_the_rides_outside(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(
+            session, athlete, "long", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+        add_compared_ride(
+            session,
+            athlete,
+            "short",
+            9,
+            ours=(200.0, 60.0),
+            theirs=(200, 60),
+            curve={5: 650.0, 60: 380.0},
+        )
+    serve_curves(
+        server,
+        ("long", [700, 400, 300, 250, 200]),
+        # Ten watts apart at one minute: more than one percent.
+        ("short", [650, 390, None, None, None]),
+    )
+
+    body = api.get(CURVE_CHECK).json()
+
+    assert body["met"] is True
+    assert body["durations"] == [
+        {
+            "seconds": 5,
+            "ours": 700.0,
+            "intervals": 700,
+            "difference": 0.0,
+            "agrees": True,
+            "rides_compared": 2,
+            "rides_agreeing": 2,
+        },
+        {
+            "seconds": 60,
+            "ours": 400.0,
+            "intervals": 400,
+            "difference": 0.0,
+            "agrees": True,
+            "rides_compared": 2,
+            "rides_agreeing": 1,
+        },
+        *(
+            {
+                "seconds": seconds,
+                "ours": watts,
+                "intervals": int(watts),
+                "difference": 0.0,
+                "agrees": True,
+                "rides_compared": 1,
+                "rides_agreeing": 1,
+            }
+            for seconds, watts in ((300, 300.0), (1200, 250.0), (3600, 200.0))
+        ),
+    ]
+    assert body["rides_outside"] == [
+        {
+            "day": "2026-11-21",
+            "name": "short",
+            "intervals_id": "short",
+            "values": [
+                {"seconds": 5, "ours": 650.0, "intervals": 650, "difference": 0.0, "agrees": True},
+                {
+                    "seconds": 60,
+                    "ours": 380.0,
+                    "intervals": 390,
+                    "difference": -10.0,
+                    "agrees": False,
+                },
+            ],
+        }
+    ]
+
+
+def test_the_curve_check_asks_for_the_days_of_the_compared_rides_up_to_today(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(
+            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+        add_compared_ride(
+            session, athlete, "b", 40, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+    serve_curves(server)
+
+    api.get(CURVE_CHECK)
+
+    (request,) = server.requests
+    # The athlete's own id: this call refuses the "0" the others accept.
+    assert request.url.path == "/api/v1/athlete/i0001/activity-power-curves"
+    assert dict(request.url.params) == {
+        "oldest": "2026-10-21",
+        "newest": "2026-11-30",
+        "type": "Ride",
+        "secs": "5,60,300,1200,3600",
+    }
+
+
+def test_the_curve_check_is_not_met_when_a_best_is_more_than_one_percent_off(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(
+            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+    serve_curves(server, ("a", [700, 400, 300, 250, 190]))
+
+    body = api.get(CURVE_CHECK).json()
+
+    assert body["met"] is False
+    assert body["durations"][4] == {
+        "seconds": 3600,
+        "ours": 200.0,
+        "intervals": 190,
+        "difference": 10.0,
+        "agrees": False,
+        "rides_compared": 1,
+        "rides_agreeing": 0,
+    }
+
+
+def one_ride(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(
+            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+
+
+def test_without_an_api_key_the_curve_check_says_so(
+    migrated_database: str, engine: Engine, athlete: Athlete
+) -> None:
+    one_ride(engine, athlete)
+    with TestClient(create_app(make_settings(database_url=migrated_database))) as client:
+        assert client.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+
+        response = client.get(CURVE_CHECK)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+    }
+
+
+def test_a_key_intervals_refuses_is_a_502(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    one_ride(engine, athlete)
+    server.reply(status=401, text="Unauthorized")
+
+    response = api.get(CURVE_CHECK)
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Intervals.icu did not accept the API key"}
+
+
+def test_an_intervals_that_fails_is_a_502_that_repeats_nothing_it_said(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    one_ride(engine, athlete)
+    server.reply(status=500, text="best 20 minutes 251 W for Test Athlete")
+
+    response = api.get(CURVE_CHECK)
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Intervals.icu could not be reached"}
+
+
+def test_the_intervals_rate_limit_is_a_503_that_says_when_to_come_back(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    one_ride(engine, athlete)
+    server.reply(status=429, headers={"Retry-After": "370"})
+
+    response = api.get(CURVE_CHECK)
+
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "370"
+    assert response.json() == {"detail": "Intervals.icu rate limit reached"}

@@ -37,6 +37,9 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.5rem 1.5rem;
+  /* Whatever is in it, it never makes the page itself scroll sideways. */
+  max-width: 100%;
+  overflow-x: auto;
   /* Room for the "back" button, so the chart does not jump when it appears. */
   min-height: 3.25rem;
   margin-bottom: 0.5rem;
@@ -145,6 +148,12 @@
   white-space: nowrap;
 }
 
+/* A verdict that stands alone starts where the text above it starts. */
+.met:first-child,
+.notMet:first-child {
+  margin-left: 0;
+}
+
 .met {
   color: var(--good);
 }
@@ -177,9 +186,14 @@
 
 .sides th,
 .sides td {
-  padding: 0.125rem 1.25rem 0.125rem 0;
+  padding: 0.125rem 1rem 0.125rem 0;
   text-align: right;
   white-space: nowrap;
+}
+
+.sides th:last-child,
+.sides td:last-child {
+  padding-right: 0;
 }
 
 .sides thead th {
@@ -191,6 +205,8 @@
 .sides tbody th {
   text-align: left;
   font-weight: 600;
+  /* On a narrow screen a long name takes two lines and the numbers keep their place. */
+  white-space: normal;
 }
 
 .sides td {
@@ -208,6 +224,36 @@
 
 .outside {
   color: var(--danger);
+}
+
+/* A part of a section with a life of its own: it loads and fails by itself. */
+.block {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.subheading {
+  margin: 0 0 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+/* A name in a table of numbers: to the left, and free to take two lines. */
+.table td.name,
+.table th.name {
+  min-width: 9rem;
+  text-align: left;
+  white-space: normal;
+}
+
+.table a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.table a:hover {
+  color: var(--lane-deep);
 }
 
 @media (min-width: 48rem) {

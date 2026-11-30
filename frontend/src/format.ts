@@ -47,3 +47,43 @@ export function formatNumber(value: number): string {
 export function formatChange(value: number): string {
   return withMinus(signedOneDecimal.format(value))
 }
+
+const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+
+/** Power in whole watts: 262 W. */
+export function formatWatts(watts: number): string {
+  return `${whole.format(watts)} W`
+}
+
+/** A length of time the way it is said: 45 s, 1 min 15 s, 20 min, 1 h 15 min, 3 h. */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`
+  if (seconds < 3600) {
+    const rest = seconds % 60
+    const minutes = `${Math.floor(seconds / 60)} min`
+    return rest === 0 ? minutes : `${minutes} ${rest} s`
+  }
+  const rest = Math.floor((seconds % 3600) / 60)
+  const hours = `${Math.floor(seconds / 3600)} h`
+  return rest === 0 ? hours : `${hours} ${rest} min`
+}
+
+const signedWhole = new Intl.NumberFormat('en-GB', {
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+})
+
+/** A difference in whole watts, with its direction: +3 W, \u22122 W, 0 W. */
+export function formatWattsChange(watts: number): string {
+  return `${withMinus(signedWhole.format(watts))} W`
+}
+
+const percent = new Intl.NumberFormat('en-GB', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+})
+
+/** A share as a percentage: 0.95 as 95%. */
+export function formatShare(share: number): string {
+  return percent.format(share)
+}

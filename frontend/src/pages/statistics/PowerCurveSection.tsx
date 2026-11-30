@@ -1,0 +1,201 @@
+import { useId, useState } from 'react'
+import {
+  usePowerCurve,
+  type CurvePoint,
+  type CurveWindow,
+  type PowerCurve,
+} from '../../api/stats'
+import { LineChart } from '../../charts/LineChart'
+import { useShown } from '../../charts/useShown'
+import { Pending } from '../../components/Pending'
+import { Problem } from '../../components/Problem'
+import { formatDay, formatDuration, formatWatts } from '../../format'
+import styles from './statistics.module.css'
+
+/** How each period is called and drawn, in the order they are read. */
+const WINDOWS: { window: CurveWindow; name: string; color: string }[] = [
+  { window: 'last_90_days', name: 'Last 90 days', color: 'var(--series-1)' },
+  {
+    window: 'previous_90_days',
+    name: 'The 90 days before',
+    color: 'var(--series-1-before)',
+  },
+  { window: 'all_time', name: 'All time', color: 'var(--series-reference)' },
+]
+
+/** The duration the chart shows until another is chosen: the one FTP is read from. */
+const HOME_SECONDS = 1200
+
+const NONE = 'No ride this long'
+
+/** The best power held for each length of time (spec 4.3 and 8.2). */
+export function PowerCurveSection() {
+  const headingId = useId()
+  const curve = usePowerCurve()
+
+  return (
+    <section aria-labelledby={headingId} className={styles.section}>
+      <h2 id={headingId} className={styles.heading}>
+        Power curve
+      </h2>
+      {curve.isPending ? (
+        <Pending />
+      ) : curve.isError ? (
+        <Problem
+          error={curve.error}
+          retrying={curve.isFetching}
+          onRetry={() => void curve.refetch()}
+        />
+      ) : curve.data.today === null ? (
+        <p className={styles.empty}>
+          Nothing to show yet. Import your history from Intervals.icu first.
+        </p>
+      ) : curve.data.curves.every((one) => one.points.length === 0) ? (
+        <p className={styles.empty}>No ride with trainer power yet.</p>
+      ) : (
+        <Curves curve={curve.data} today={curve.data.today} />
+      )}
+    </section>
+  )
+}
+
+function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
+  const [tableOpen, setTableOpen] = useState(false)
+  const tableId = useId()
+
+  // Every duration some period reaches, shortest first.
+  const seconds = [
+    ...new Set(
+      curve.curves.flatMap((one) => one.points.map((point) => point.seconds)),
+    ),
+  ].sort((a, b) => a - b)
+  const periods = WINDOWS.map((one) => {
+    const found = curve.curves.find((each) => each.window === one.window)
+    const points = new Map(found?.points.map((point) => [point.seconds, point]))
+    return {
+      ...one,
+      rides: found?.rides ?? 0,
+      // In step with `seconds`; null where the period has no ride that long.
+      points: seconds.map((each) => points.get(each) ?? null),
+    }
+  })
+
+  const home = seconds.indexOf(HOME_SECONDS)
+  const { shown, choose } = useShown(
+    seconds.length,
+    home === -1 ? seconds.length - 1 : home,
+  )
+  const [last, before, all] = periods
+
+  return (
+    <>
+      <p className={styles.lede}>
+        The highest power you held for each length of time, in watts, from the
+        rides with trainer power.
+      </p>
+
+      <div className={styles.readout}>
+        <table className={styles.sides}>
+          <caption>Duration shown: {formatDuration(seconds[shown]!)}</caption>
+          <thead>
+            <tr>
+              <th scope="col" />
+              <th scope="col">Best power</th>
+              <th scope="col">Set on</th>
+            </tr>
+          </thead>
+          <tbody>
+            {periods.map((period) => {
+              const point = period.points[shown] ?? null
+              return (
+                <tr key={period.window}>
+                  <th scope="row">
+                    <span
+                      className={styles.key}
+                      style={{ background: period.color }}
+                      aria-hidden="true"
+                    />
+                    {period.name}
+                  </th>
+                  <td>{point ? formatWatts(point.watts) : NONE}</td>
+                  <td>{point ? formatDay(point.day) : ''}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <LineChart
+        label="Duration shown in the chart"
+        axis={{ kind: 'durations', seconds }}
+        // The reference first, so the two periods lie on top of it.
+        series={periods.toReversed().map((period) => ({
+          name: period.name,
+          color: period.color,
+          values: period.points.map((point) => point?.watts ?? null),
+        }))}
+        shown={shown}
+        onChoose={choose}
+        describe={(index) =>
+          `${formatDuration(seconds[index]!)}: ` +
+          periods
+            .map(
+              (period) =>
+                `${period.name.toLowerCase()} ${inWords(period.points[index] ?? null)}`,
+            )
+            .join(', ')
+        }
+      />
+
+      <p className={styles.note}>
+        The last 90 days end on {formatDay(today)}. Rides with trainer power:{' '}
+        {last!.rides} in the last 90 days, {before!.rides} in the 90 before,{' '}
+        {all!.rides} in all.
+      </p>
+
+      <button
+        type="button"
+        className={styles.quiet}
+        aria-expanded={tableOpen}
+        aria-controls={tableId}
+        onClick={() => setTableOpen(!tableOpen)}
+      >
+        {tableOpen ? 'Hide the table' : 'Show as table'}
+      </button>
+      <div id={tableId} className={styles.tableFrame}>
+        {tableOpen && (
+          <table className={styles.table}>
+            <caption>Best power by duration</caption>
+            <thead>
+              <tr>
+                <th scope="col">Duration</th>
+                {periods.map((period) => (
+                  <th key={period.window} scope="col">
+                    {period.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {seconds.map((each, index) => (
+                <tr key={each}>
+                  <th scope="row">{formatDuration(each)}</th>
+                  {periods.map((period) => (
+                    <td key={period.window}>
+                      {inWords(period.points[index] ?? null, NONE)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  )
+}
+
+function inWords(point: CurvePoint | null, none = NONE.toLowerCase()): string {
+  return point ? formatWatts(point.watts) : none
+}

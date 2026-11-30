@@ -190,12 +190,12 @@ Until the run and swim models exist, an activity without a load of our own bring
 Intervals.icu's into the daily series. The command says how many activities bring
 ours.
 
-The **Statistics** screen shows the same comparison for fitness and fatigue, on
-whatever database the application runs on, the deployed one included: how many days
-agree, how far apart the two sides are on each day, and the days outside the
-tolerance. Unlike the command it shows the numbers themselves, because it shows them
-only to you, behind the login. The comparison of the rides follows with the power
-curve.
+The **Statistics** screen shows the same comparison, on whatever database the
+application runs on, the deployed one included: how many days and rides agree, how
+far apart the two sides are, and the days and rides outside a tolerance. Unlike the
+command it shows the numbers themselves, because it shows them only to you, behind
+the login. Its part on the power curve asks Intervals.icu when you open the screen,
+so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production

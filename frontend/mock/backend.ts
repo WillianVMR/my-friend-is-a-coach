@@ -1,9 +1,13 @@
 import type { Plugin } from 'vite'
 import type {
+  CurvePoint,
   DataCheck,
   DayCheck,
   LoadDay,
   LoadSeries,
+  PowerCurve,
+  PowerCurveCheck,
+  RideCheck,
   SeriesName,
 } from '../src/api/types.ts'
 
@@ -92,9 +96,41 @@ function dayCheck(index: number): DayCheck {
   }
 }
 
+const RIDE_NAMES = [
+  'Sweet spot on the trainer',
+  'Easy spin',
+  'Threshold intervals',
+  'Long ride indoors',
+  'Short and hard',
+]
+
+/** Invented ride number `index`: one every third day, newest first. */
+function rideCheck(index: number): RideCheck {
+  const watts = 150 + ((index * 37) % 90)
+  const load = 35 + ((index * 23) % 70)
+  // Close on nearly every ride. Two are off, on purpose.
+  const off = index === 7 || index === 40
+  const wattsDifference = off ? 3 : index % 9 === 0 ? 1 : 0
+  const loadDifference = round(off ? 3.4 : 0.6 * Math.cos(index))
+  return {
+    day: dayBefore(index * 3 + 1),
+    name: RIDE_NAMES[index % RIDE_NAMES.length] ?? null,
+    intervals_id: `i${9000000 + index}`,
+    normalized_watts: round(watts + wattsDifference + 0.3 * Math.sin(index)),
+    intervals_normalized_watts: watts,
+    normalized_watts_difference: wattsDifference,
+    normalized_watts_agrees: !off,
+    load: round(load + loadDifference),
+    intervals_load: load,
+    load_difference: loadDifference,
+    load_agrees: !off,
+  }
+}
+
 function dataCheck(): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
+  const rides = Array.from({ length: 120 }, (_, index) => rideCheck(index))
   const agreement = (agreeing: number) => ({
     compared: counted.length,
     agreeing,
@@ -110,6 +146,143 @@ function dataCheck(): DataCheck {
       fatigue: agreement(counted.filter((day) => day.fatigue_agrees).length),
       days,
     },
+    rides: {
+      normalized_power_tolerance_watts: 1,
+      load_tolerance_share: 0.03,
+      load_tolerance_points: 2,
+      load_required_share: 0.95,
+      normalized_power: {
+        compared: rides.length,
+        agreeing: rides.filter((ride) => ride.normalized_watts_agrees).length,
+      },
+      load: {
+        compared: rides.length,
+        agreeing: rides.filter((ride) => ride.load_agrees).length,
+        met: true,
+      },
+      rides,
+    },
+  }
+}
+
+/** The durations a ride's curve is kept at, up to three hours. */
+const DURATIONS = [
+  5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300,
+  360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2400, 3000, 3600, 4500, 5400,
+  7200, 9000, 10800,
+]
+
+/** An invented curve: high for seconds, flattening over the hours. */
+function curvePoints(
+  scale: number,
+  longest: number,
+  back: number,
+): CurvePoint[] {
+  return DURATIONS.filter((seconds) => seconds <= longest).map(
+    (seconds, index) => ({
+      seconds,
+      // A little more for short efforts on the earlier period, so the lines cross.
+      watts: round(
+        scale *
+          (150 + 1100 * seconds ** -0.45) *
+          (scale < 1 && seconds < 30 ? 1.07 : 1),
+      ),
+      day: dayBefore(back + ((index * 7) % 80)),
+    }),
+  )
+}
+
+function powerCurve(): PowerCurve {
+  return {
+    today: dayBefore(0),
+    curves: [
+      {
+        window: 'last_90_days',
+        first_day: dayBefore(89),
+        last_day: dayBefore(0),
+        rides: 35,
+        points: curvePoints(1, 5400, 2),
+      },
+      {
+        window: 'previous_90_days',
+        first_day: dayBefore(179),
+        last_day: dayBefore(90),
+        rides: 26,
+        points: curvePoints(0.9, 3600, 92),
+      },
+      {
+        window: 'all_time',
+        first_day: null,
+        last_day: null,
+        rides: 134,
+        points: curvePoints(1.08, 10800, 200),
+      },
+    ],
+  }
+}
+
+/** The check of the curve: close everywhere, and one ride a little off at an hour. */
+function powerCurveCheck(): PowerCurveCheck {
+  const checked = [5, 60, 300, 1200, 3600]
+  const best = curvePoints(1.08, 10800, 200).filter((point) =>
+    checked.includes(point.seconds),
+  )
+  return {
+    tolerance_share: 0.01,
+    met: true,
+    durations: best.map((point, index) => ({
+      seconds: point.seconds,
+      ours: point.watts,
+      intervals: Math.round(point.watts),
+      difference: round(point.watts - Math.round(point.watts)),
+      agrees: true,
+      rides_compared: [134, 134, 133, 131, 50][index] ?? 0,
+      rides_agreeing: [134, 134, 133, 131, 49][index] ?? 0,
+    })),
+    rides_outside: [
+      {
+        day: dayBefore(64),
+        name: 'Long ride indoors',
+        intervals_id: 'i9000021',
+        values: [
+          {
+            seconds: 5,
+            ours: 512.4,
+            intervals: 512,
+            difference: 0.4,
+            agrees: true,
+          },
+          {
+            seconds: 60,
+            ours: 301.2,
+            intervals: 301,
+            difference: 0.2,
+            agrees: true,
+          },
+          {
+            seconds: 300,
+            ours: 228.7,
+            intervals: 229,
+            difference: -0.3,
+            agrees: true,
+          },
+          {
+            seconds: 1200,
+            ours: 201.5,
+            intervals: 201,
+            difference: 0.5,
+            agrees: true,
+          },
+          {
+            seconds: 3600,
+            ours: 176.2,
+            intervals: 180,
+            difference: -3.8,
+            agrees: false,
+          },
+        ],
+      },
+    ],
   }
 }
 
@@ -135,8 +308,12 @@ function answer(
         ? { status: 200, body: loadSeries(sport) }
         : { status: 422, body: { detail: 'Unknown sport' } }
     }
+    case 'GET /api/v1/stats/power-curve':
+      return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
       return { status: 200, body: dataCheck() }
+    case 'GET /api/v1/stats/data-check/power-curve':
+      return { status: 200, body: powerCurveCheck() }
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }

@@ -1,8 +1,10 @@
 """What the Statistics screen reads (spec 4.3 and 16).
 
 Reads only. Everything here was computed and stored by the passes that follow a
-sync (spec 8.9); a request works nothing out but ramp and the distance between
-our value and Intervals.icu's, each the difference between two stored numbers.
+sync (spec 8.9). A request works out only what follows from stored numbers at
+once and cannot be stored for good: ramp, the distance between our value and
+Intervals.icu's, and the best of the rides' stored curves over periods that end
+today.
 
 The data check gives real values of single days. That is the athlete's own
 data shown to the athlete, behind the login, like every other screen. The
@@ -12,25 +14,42 @@ because its output leaves the application (spec 8.8).
 
 from datetime import date
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.api.intervals import CANNOT_ASK, intervals_client
 from app.athlete.check import (
+    CHECK_DURATIONS,
+    CURVE_SHARE,
     DAILY_POINTS,
+    LOAD_POINTS,
+    LOAD_RIDES_REQUIRED,
+    LOAD_SHARE,
+    NORMALIZED_POWER_WATTS,
     WARM_UP_DAYS,
+    RideCurves,
+    best_of_each_side,
+    count_agreeing_curves,
     count_agreeing_days,
+    count_agreeing_rides,
     count_load_sources,
+    curve_is_met,
     day_comparisons,
+    enough_rides_agree,
     every_day_agrees,
+    ride_comparisons,
+    ride_curves,
 )
 from app.athlete.check import Agreement as Counted
-from app.athlete.compute import MODEL_VERSION
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.curve import RideCurve, best_efforts, windows
 from app.athlete.fitness import ALL_SPORTS, ramp
 from app.auth.session import require_session
-from app.db.models import Athlete, DailyLoad
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad
 from app.db.session import get_session
 
 router = APIRouter(
@@ -116,6 +135,76 @@ def get_load(
     )
 
 
+class CurvePoint(BaseModel):
+    seconds: int
+    watts: float
+    # The day of the ride that held it.
+    day: date
+
+
+class WindowCurve(BaseModel):
+    """The athlete's best power at each duration over one period (spec 8.2)."""
+
+    window: Literal["last_90_days", "previous_90_days", "all_time"]
+    # The period's first and last day; neither for all of the history.
+    first_day: date | None
+    last_day: date | None
+    # How many rides with a curve the period holds.
+    rides: int
+    # Shortest duration first, up to the longest any ride of the period reaches.
+    points: list[CurvePoint]
+
+
+class PowerCurve(BaseModel):
+    # The day the periods end on: today on the athlete's calendar. Null before the first sync.
+    today: date | None
+    # The last 90 days, the 90 before them, and all of the history, in that order.
+    curves: list[WindowCurve]
+
+
+@router.get("/power-curve")
+def get_power_curve(request: Request, session: Session = Depends(get_session)) -> PowerCurve:  # noqa: B008
+    """The best power held for each length of time, from the rides with trainer power.
+
+    The best of the stored curves of the rides that count, over three periods.
+    It is worked out here because the periods end today: a best effort leaves
+    the last 90 days as the days pass, whether or not anything was synced.
+    """
+    athlete = session.scalars(select(Athlete)).first()
+    if athlete is None:
+        return PowerCurve(today=None, curves=[])
+
+    today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
+    rides = [
+        RideCurve(day=day, best=dict(zip(durations, best_values, strict=True)))
+        for day, durations, best_values in session.execute(
+            select(Activity.local_date, ActivityCurve.durations, ActivityCurve.best_values)
+            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+            .where(
+                Activity.athlete_id == athlete.id,
+                Activity.counts,
+                ActivityCurve.kind == POWER_CURVE,
+            )
+        )
+    ]
+    curves = []
+    for window in windows(today):
+        held = [ride for ride in rides if window.holds(ride.day)]
+        curves.append(
+            WindowCurve(
+                window=window.name,
+                first_day=window.first_day,
+                last_day=window.last_day,
+                rides=len(held),
+                points=[
+                    CurvePoint(seconds=effort.seconds, watts=effort.watts, day=effort.day)
+                    for effort in best_efforts(held)
+                ],
+            )
+        )
+    return PowerCurve(today=today, curves=curves)
+
+
 class Agreement(BaseModel):
     """How many of the things compared are within tolerance, and whether that is enough."""
 
@@ -161,6 +250,46 @@ class DailyCheck(BaseModel):
     days: list[DayCheck]
 
 
+class Count(BaseModel):
+    """How many of the things compared are within tolerance, where the spec asks for no share."""
+
+    compared: int
+    agreeing: int
+
+
+class RideCheck(BaseModel):
+    day: date
+    name: str | None
+    # The activity's id at Intervals.icu, to find the ride there.
+    intervals_id: str
+    normalized_watts: float
+    intervals_normalized_watts: int
+    # Ours, rounded to whole watts as theirs is, minus theirs: what is judged.
+    normalized_watts_difference: int
+    normalized_watts_agrees: bool
+    load: float
+    intervals_load: int
+    load_difference: float
+    load_agrees: bool
+
+
+class RidesCheck(BaseModel):
+    """Normalized power and load of the rides with trainer power against Intervals.icu's."""
+
+    # Normalized power agrees within this many watts, once ours is rounded to whole watts.
+    normalized_power_tolerance_watts: int
+    # Load agrees within this share of Intervals.icu's or this many points, whichever is more.
+    load_tolerance_share: float
+    load_tolerance_points: float
+    # The share of rides that has to agree on load.
+    load_required_share: float
+    # Reported only: spec 8.8 has no row for it.
+    normalized_power: Count
+    load: Agreement
+    # Every ride compared, newest first.
+    rides: list[RideCheck]
+
+
 class DataCheck(BaseModel):
     """Our numbers next to Intervals.icu's (spec 8.8)."""
 
@@ -168,14 +297,21 @@ class DataCheck(BaseModel):
     model_version: int
     load_sources: LoadSources
     daily: DailyCheck
+    rides: RidesCheck
 
 
 @router.get("/data-check")
 def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
-    """Our fitness and fatigue next to Intervals.icu's, day by day, and how many days agree."""
+    """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
+
+    Everything here is compared from what is stored. The power curve needs
+    Intervals.icu itself and has a route of its own.
+    """
     days = day_comparisons(session)
     fitness, fatigue = count_agreeing_days(days)
     ours, total = count_load_sources(session)
+    rides = ride_comparisons(session)
+    normalized_power, load = count_agreeing_rides(rides)
     return DataCheck(
         model_version=MODEL_VERSION,
         load_sources=LoadSources(ours=ours, total=total),
@@ -200,10 +336,151 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                 for day in days
             ],
         ),
+        rides=RidesCheck(
+            normalized_power_tolerance_watts=NORMALIZED_POWER_WATTS,
+            load_tolerance_share=LOAD_SHARE,
+            load_tolerance_points=LOAD_POINTS,
+            load_required_share=LOAD_RIDES_REQUIRED,
+            normalized_power=Count(
+                compared=normalized_power.compared, agreeing=normalized_power.agreeing
+            ),
+            load=Agreement(
+                compared=load.compared, agreeing=load.agreeing, met=enough_rides_agree(load)
+            ),
+            rides=[
+                RideCheck(
+                    day=ride.day,
+                    name=ride.name,
+                    intervals_id=ride.intervals_id,
+                    normalized_watts=ride.normalized_watts,
+                    intervals_normalized_watts=ride.intervals_normalized_watts,
+                    normalized_watts_difference=ride.normalized_watts_difference,
+                    normalized_watts_agrees=ride.normalized_watts_agrees,
+                    load=ride.load,
+                    intervals_load=ride.intervals_load,
+                    load_difference=ride.load_difference,
+                    load_agrees=ride.load_agrees,
+                )
+                for ride in rides
+            ],
+        ),
     )
 
 
 def _every_day(counted: Counted) -> Agreement:
     return Agreement(
         compared=counted.compared, agreeing=counted.agreeing, met=every_day_agrees(counted)
+    )
+
+
+class CurveDuration(BaseModel):
+    """One checked duration: each side's best over all the rides, and how the rides agree."""
+
+    seconds: int
+    # Null where no ride has a value on both sides.
+    ours: float | None
+    intervals: int | None
+    # Ours minus theirs.
+    difference: float | None
+    agrees: bool | None
+    # Rides with a value on both sides at this duration, and how many are within tolerance.
+    rides_compared: int
+    rides_agreeing: int
+
+
+class RideCurveValue(BaseModel):
+    seconds: int
+    ours: float
+    intervals: int
+    difference: float
+    agrees: bool
+
+
+class RideCurveCheck(BaseModel):
+    day: date
+    name: str | None
+    intervals_id: str
+    # The ride's value at every checked duration both sides have, not only those outside.
+    values: list[RideCurveValue]
+
+
+class PowerCurveCheck(BaseModel):
+    """Our power curve next to Intervals.icu's, at the durations spec 8.8 names."""
+
+    # A value agrees within this share of Intervals.icu's.
+    tolerance_share: float
+    # The row of spec 8.8: each side's best over all rides agrees at every duration.
+    met: bool
+    durations: list[CurveDuration]
+    # Rides with a value outside the tolerance at some duration, newest first.
+    rides_outside: list[RideCurveCheck]
+
+
+@router.get("/data-check/power-curve", responses=CANNOT_ASK)
+def get_power_curve_check(request: Request) -> PowerCurveCheck:
+    """Our power curve next to Intervals.icu's, which has to be asked for its own.
+
+    The one part of the data check that is not compared from stored data: what
+    Intervals.icu stores of a ride holds no curve. So this makes one read-only
+    call to it, and can fail where the rest of the check cannot. With no ride
+    to compare, Intervals.icu is not asked.
+    """
+    engine: Engine = request.app.state.engine
+    # No database connection is held while Intervals.icu is asked.
+    with Session(engine) as session:
+        athlete = session.scalars(select(Athlete)).first()
+        compared = ride_comparisons(session)
+    if athlete is None or not compared:
+        return _curve_check([])
+
+    today = request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date()
+    with intervals_client(request) as client:
+        theirs = client.list_activity_power_curves(
+            # Stored by the first sync; asked for only if it somehow is not there.
+            athlete.intervals_athlete_id or client.get_athlete().id,
+            oldest=min(ride.day for ride in compared),
+            newest=today,
+            secs=list(CHECK_DURATIONS),
+        )
+    with Session(engine) as session:
+        return _curve_check(ride_curves(session, theirs))
+
+
+def _curve_check(rides: list[RideCurves]) -> PowerCurveCheck:
+    by_ride = count_agreeing_curves(rides)
+    best = best_of_each_side(rides)
+    return PowerCurveCheck(
+        tolerance_share=CURVE_SHARE,
+        met=curve_is_met(best),
+        durations=[
+            CurveDuration(
+                seconds=seconds,
+                ours=value.ours if value else None,
+                intervals=value.theirs if value else None,
+                difference=value.difference if value else None,
+                agrees=value.agrees if value else None,
+                rides_compared=by_ride[seconds].compared,
+                rides_agreeing=by_ride[seconds].agreeing,
+            )
+            for seconds, value in best.items()
+        ],
+        rides_outside=[
+            RideCurveCheck(
+                day=ride.day,
+                name=ride.name,
+                intervals_id=ride.intervals_id,
+                values=[
+                    RideCurveValue(
+                        seconds=value.seconds,
+                        ours=value.ours,
+                        intervals=value.theirs,
+                        difference=value.difference,
+                        agrees=value.agrees,
+                    )
+                    for value in ride.values
+                ],
+            )
+            for ride in rides
+            if not all(value.agrees for value in ride.values)
+        ],
     )

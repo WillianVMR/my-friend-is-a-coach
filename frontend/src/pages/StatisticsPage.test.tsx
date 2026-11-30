@@ -3,13 +3,20 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { timing } from '../api/wake'
 import { loggedIn, loggedOut, stubBackend } from '../test/backend'
-import { dataCheckExample, loadExample } from '../test/examples'
+import {
+  curveCheckExample,
+  dataCheckExample,
+  loadExample,
+  powerCurveExample,
+} from '../test/examples'
 import { loadDays } from '../test/payloads'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const LOAD = 'GET /api/v1/stats/load?sport=all'
+const POWER_CURVE = 'GET /api/v1/stats/power-curve'
 const DATA_CHECK = 'GET /api/v1/stats/data-check'
+const CURVE_CHECK = 'GET /api/v1/stats/data-check/power-curve'
 const LOAD_BIKE = 'GET /api/v1/stats/load?sport=bike'
 const HEALTH = 'GET /health'
 
@@ -30,7 +37,9 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [LOAD]: json(loadExample),
+    [POWER_CURVE]: json(powerCurveExample),
     [DATA_CHECK]: json(dataCheckExample),
+    [CURVE_CHECK]: json(curveCheckExample),
     ...routes,
   })
 }
@@ -350,6 +359,268 @@ describe('the chart of fitness, fatigue and form', () => {
   })
 })
 
+describe('the power curve', () => {
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await screen.findByRole('region', { name: 'Power curve' })
+    return section
+  }
+
+  async function chartOf(section: HTMLElement) {
+    return within(section).findByRole('slider', {
+      name: 'Duration shown in the chart',
+    })
+  }
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const shownTable = (section: HTMLElement, duration: string) =>
+    within(section).getByRole('table', { name: `Duration shown: ${duration}` })
+
+  it('draws a line for each period, as far as its rides reach', async () => {
+    const chart = await chartOf(await open())
+
+    const reach = Object.fromEntries(
+      [...chart.querySelectorAll('path[data-series]')].map((line) => [
+        line.getAttribute('data-series'),
+        line.getAttribute('d')?.match(/[ML]/g)?.length,
+      ]),
+    )
+    // One hour is the longest ride of the last 90 days, twenty minutes of
+    // the 90 before, two hours of all.
+    expect(reach).toEqual({
+      'Last 90 days': 5,
+      'The 90 days before': 4,
+      'All time': 6,
+    })
+  })
+
+  it('shows the best twenty minutes first, with the day each was set', async () => {
+    const section = await open()
+    const chart = await chartOf(section)
+
+    const table = shownTable(section, '20 min')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['', 'Best power', 'Set on'])
+    expect(rows(table)).toEqual([
+      ['Last 90 days', '262 W', '21 Nov 2026'],
+      ['The 90 days before', '250 W', '27 Jun 2026'],
+      ['All time', '262 W', '21 Nov 2026'],
+    ])
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '20 min: last 90 days 262 W, the 90 days before 250 W, all time 262 W',
+    )
+  })
+
+  it('steps through the durations from the keyboard, and says where a period has no ride that long', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+    const chart = await chartOf(section)
+    chart.focus()
+
+    // A dot on each line marks the duration shown.
+    expect(chart.querySelectorAll('circle')).toHaveLength(3)
+
+    await user.keyboard('{End}')
+    expect(rows(shownTable(section, '2 h'))).toEqual([
+      ['Last 90 days', 'No ride this long', ''],
+      ['The 90 days before', 'No ride this long', ''],
+      ['All time', '204 W', '11 Apr 2026'],
+    ])
+    // Only one line reaches two hours, so only one has a dot there.
+    expect(chart.querySelectorAll('circle')).toHaveLength(1)
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      '2 h: last 90 days no ride this long, the 90 days before no ride this long, all time 204 W',
+    )
+
+    await user.keyboard('{Home}')
+    expect(rows(shownTable(section, '5 s'))).toEqual([
+      ['Last 90 days', '743 W', '12 Nov 2026'],
+      ['The 90 days before', '760 W', '8 Jul 2026'],
+      ['All time', '781 W', '14 Feb 2026'],
+    ])
+
+    await user.keyboard('{ArrowRight}')
+    expect(shownTable(section, '1 min')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+    expect(shownTable(section, '1 h')).toBeInTheDocument()
+  })
+
+  it('goes back to twenty minutes when the mouse leaves the chart', async () => {
+    const section = await open()
+    const chart = await chartOf(section)
+
+    // The left edge: the shortest duration.
+    fireEvent.pointerMove(chart, {
+      pointerType: 'mouse',
+      clientX: 0,
+      clientY: 100,
+    })
+    expect(shownTable(section, '5 s')).toBeInTheDocument()
+
+    fireEvent.pointerLeave(chart, { pointerType: 'mouse' })
+    expect(shownTable(section, '20 min')).toBeInTheDocument()
+  })
+
+  it('says when the periods end and how many rides are behind each', async () => {
+    const section = await open()
+    await chartOf(section)
+
+    expect(
+      within(section).getByText(
+        'The last 90 days end on 30 Nov 2026. Rides with trainer power: 12 in the last 90 days, 9 in the 90 before, 40 in all.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('gives the curves as a table, shortest duration first', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+    await chartOf(section)
+    expect(
+      within(section).queryByRole('table', { name: 'Best power by duration' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Best power by duration',
+    })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Duration', 'Last 90 days', 'The 90 days before', 'All time'])
+    expect(rows(table)).toEqual([
+      ['5 s', '743 W', '760 W', '781 W'],
+      ['1 min', '418 W', '403 W', '418 W'],
+      ['5 min', '302 W', '288 W', '305 W'],
+      ['20 min', '262 W', '250 W', '262 W'],
+      ['1 h', '229 W', 'No ride this long', '231 W'],
+      ['2 h', 'No ride this long', 'No ride this long', '204 W'],
+    ])
+  })
+
+  it('keeps every period in step when one has nothing at the shortest durations', async () => {
+    const user = userEvent.setup()
+    const point = (seconds: number, watts: number) => ({
+      seconds,
+      watts,
+      day: '2026-11-01',
+    })
+    const [last, before, all] = powerCurveExample.curves
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: [
+          // Asked for first, and it starts at a minute.
+          { ...last!, points: [point(60, 400), point(300, 300)] },
+          { ...before!, points: [] },
+          { ...all!, points: [point(5, 700), point(60, 410), point(300, 310)] },
+        ],
+      }),
+    })
+    await chartOf(section)
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    expect(
+      rows(
+        within(section).getByRole('table', { name: 'Best power by duration' }),
+      ),
+    ).toEqual([
+      ['5 s', 'No ride this long', 'No ride this long', '700 W'],
+      ['1 min', '400 W', 'No ride this long', '410 W'],
+      ['5 min', '300 W', 'No ride this long', '310 W'],
+    ])
+  })
+
+  it('writes a length of time the way it is said', async () => {
+    const user = userEvent.setup()
+    const point = (seconds: number) => ({
+      seconds,
+      watts: 300,
+      day: '2026-11-01',
+    })
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: powerCurveExample.curves.map((curve) => ({
+          ...curve,
+          points: [45, 75, 120, 4500, 10800].map(point),
+        })),
+      }),
+    })
+    const chart = await chartOf(section)
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'Best power by duration',
+    })
+    expect(rows(table).map((row) => row[0])).toEqual([
+      '45 s',
+      '1 min 15 s',
+      '2 min',
+      '1 h 15 min',
+      '3 h',
+    ])
+    // Along the bottom, round lengths of time where there is room for them.
+    // The longest always has its label: two hours gives way to three.
+    expect(
+      [...chart.querySelectorAll('text[data-axis="bottom"]')].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(['1 min', '5 min', '20 min', '1 h', '3 h'])
+  })
+
+  it('says so when there is no ride with trainer power', async () => {
+    const section = await open({
+      [POWER_CURVE]: json({
+        today: '2026-11-30',
+        curves: powerCurveExample.curves.map((curve) => ({
+          ...curve,
+          rides: 0,
+          points: [],
+        })),
+      }),
+    })
+
+    expect(
+      await within(section).findByText('No ride with trainer power yet.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('slider')).not.toBeInTheDocument()
+  })
+
+  it('says so when nothing has been imported yet', async () => {
+    const section = await open({
+      [POWER_CURVE]: json({ today: null, curves: [] }),
+    })
+
+    expect(
+      await within(section).findByText(
+        'Nothing to show yet. Import your history from Intervals.icu first.',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('the data check of the days', () => {
   async function checkSection() {
     return screen.findByRole('region', {
@@ -563,6 +834,382 @@ describe('the data check of the days', () => {
         name: 'Day shown',
       }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('the data check of the rides', () => {
+  async function ridesSection() {
+    return screen.findByRole('region', { name: 'Data check: rides' })
+  }
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const headers = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+
+  async function open(routes = {}) {
+    const calls = backend(routes)
+    renderApp('/statistics')
+    const section = await ridesSection()
+    await within(section).findByRole('group', {
+      name: 'Rides that agree with Intervals.icu',
+    })
+    return { section, calls }
+  }
+
+  const withRides = (rides: typeof dataCheckExample.rides.rides) => ({
+    ...dataCheckExample,
+    rides: { ...dataCheckExample.rides, rides },
+  })
+
+  it('says how many rides agree, and whether that is enough for load', async () => {
+    const { section } = await open()
+
+    expect(
+      figures(
+        within(section).getByRole('group', {
+          name: 'Rides that agree with Intervals.icu',
+        }),
+      ),
+    ).toEqual({
+      Load: '2 of 3 rides Not met',
+      // Counted, and nothing is asked of it.
+      'Normalized power': '2 of 3 rides',
+    })
+  })
+
+  it('counts load and normalized power each on its own', async () => {
+    const { section } = await open({
+      [DATA_CHECK]: json({
+        ...dataCheckExample,
+        rides: {
+          ...dataCheckExample.rides,
+          normalized_power: { compared: 20, agreeing: 20 },
+          load: { compared: 20, agreeing: 19, met: true },
+        },
+      }),
+    })
+
+    expect(
+      figures(
+        within(section).getByRole('group', {
+          name: 'Rides that agree with Intervals.icu',
+        }),
+      ),
+    ).toEqual({
+      Load: '19 of 20 rides Met',
+      'Normalized power': '20 of 20 rides',
+    })
+  })
+
+  it('says what agreeing means, in the tolerances the backend gives', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        "Load agrees within 3% or 2 points of Intervals.icu's, whichever is more, and 95% of the rides have to agree. Normalized power agrees within 1 W, with ours rounded to whole watts as theirs is; it is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('lists the rides outside the tolerance, differences first, with a way to the ride', async () => {
+    const { section } = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Rides outside the tolerance',
+    })
+    expect(headers(table)).toEqual([
+      'Day',
+      'Ride',
+      'Load difference',
+      'Power difference',
+      'Load',
+      'Intervals.icu',
+      'Normalized power',
+      'Intervals.icu',
+    ])
+    expect(rows(table)).toEqual([
+      [
+        '26 Nov 2026',
+        'Easy spin',
+        '+2.9',
+        '+3 W',
+        '38.9',
+        '36',
+        '144 W',
+        '141 W',
+      ],
+    ])
+    expect(within(table).getByText('+2.9').tagName).toBe('STRONG')
+    expect(within(table).getByText('+3 W').tagName).toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Easy spin' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000002')
+  })
+
+  it('marks only what is outside on a ride', async () => {
+    const [, off] = dataCheckExample.rides.rides
+    const { section } = await open({
+      [DATA_CHECK]: json(
+        withRides([
+          {
+            ...off!,
+            // Load within tolerance, power not.
+            load: 36.4,
+            load_difference: 0.4,
+            load_agrees: true,
+          },
+        ]),
+      ),
+    })
+
+    const table = within(section).getByRole('table', {
+      name: 'Rides outside the tolerance',
+    })
+    expect(within(table).getByText('+0.4').tagName).not.toBe('STRONG')
+    expect(within(table).getByText('+3 W').tagName).toBe('STRONG')
+  })
+
+  it('shows every ride when asked, newest first', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show all 3 rides' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'All rides compared',
+    })
+    expect(rows(table)).toEqual([
+      [
+        '29 Nov 2026',
+        'Sweet spot on the trainer',
+        '+0.3',
+        '0 W',
+        '71.3',
+        '71',
+        '212 W',
+        '212 W',
+      ],
+      [
+        '26 Nov 2026',
+        'Easy spin',
+        '+2.9',
+        '+3 W',
+        '38.9',
+        '36',
+        '144 W',
+        '141 W',
+      ],
+      // A ride without a name still has a way to it.
+      [
+        '23 Nov 2026',
+        'Untitled ride',
+        '0.0',
+        '0 W',
+        '62.0',
+        '62',
+        '198 W',
+        '198 W',
+      ],
+    ])
+    expect(
+      within(table).getByRole('link', { name: 'Untitled ride' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000001')
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show only the rides outside the tolerance',
+      }),
+    )
+    expect(
+      within(section).getByRole('table', {
+        name: 'Rides outside the tolerance',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('says so when no ride is outside the tolerance', async () => {
+    const { section } = await open({
+      [DATA_CHECK]: json(
+        withRides(
+          dataCheckExample.rides.rides.filter(
+            (ride) => ride.load_agrees && ride.normalized_watts_agrees,
+          ),
+        ),
+      ),
+    })
+
+    expect(
+      within(section).getByText('No ride is outside the tolerance.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('table', {
+        name: 'Rides outside the tolerance',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says so when there is no ride to compare', async () => {
+    const { section } = await open({ [DATA_CHECK]: json(withRides([])) })
+
+    expect(
+      within(section).getByText('No ride to compare yet.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('button', { name: /^Show all/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  describe('the power curve, asked of Intervals.icu', () => {
+    const curveTable = (section: HTMLElement) =>
+      within(section).findByRole('table', {
+        name: 'Best power over all rides',
+      })
+
+    it("compares each side's best at the five durations, and gives the verdict", async () => {
+      const { section } = await open()
+
+      const table = await curveTable(section)
+      expect(headers(table)).toEqual([
+        'Duration',
+        'Ours',
+        'Intervals.icu',
+        'Difference',
+        'Within 1%',
+        'Rides within 1%',
+      ])
+      expect(rows(table)).toEqual([
+        ['5 s', '781 W', '781 W', '+0.3 W', 'Yes', '40 of 40'],
+        ['1 min', '418 W', '418 W', '+0.2 W', 'Yes', '39 of 40'],
+        ['5 min', '305 W', '305 W', '0.0 W', 'Yes', '38 of 38'],
+        ['20 min', '262 W', '268 W', '\u22125.6 W', 'No', '34 of 35'],
+        ['1 h', 'Nothing to compare', '', '', '', '0 of 0'],
+      ])
+      expect(
+        figures(
+          within(section).getByRole('group', {
+            name: 'Power curve against Intervals.icu',
+          }),
+        ),
+      ).toEqual({ 'Within 1% at every duration': 'Not met' })
+    })
+
+    it('lists each value of a ride that is outside, newest ride first', async () => {
+      const { section } = await open()
+      await curveTable(section)
+
+      const table = within(section).getByRole('table', {
+        name: 'Values outside the tolerance',
+      })
+      expect(headers(table)).toEqual([
+        'Day',
+        'Ride',
+        'Duration',
+        'Difference',
+        'Ours',
+        'Intervals.icu',
+      ])
+      // Only the durations that are outside: the first ride agrees at 5 seconds.
+      expect(rows(table)).toEqual([
+        [
+          '21 Nov 2026',
+          'Threshold intervals',
+          '20 min',
+          '\u22125.6 W',
+          '262 W',
+          '268 W',
+        ],
+        ['3 Oct 2026', 'Untitled ride', '1 min', '+7.2 W', '418 W', '411 W'],
+      ])
+    })
+
+    it('says so when every ride agrees at every duration', async () => {
+      const { section } = await open({
+        [CURVE_CHECK]: json({ ...curveCheckExample, rides_outside: [] }),
+      })
+      await curveTable(section)
+
+      expect(
+        within(section).getByText(
+          'No ride is outside the tolerance at any duration.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('says that Intervals.icu could not be reached, and leaves the rest standing', async () => {
+      const user = userEvent.setup()
+      let reachable = false
+      const { section, calls } = await open({
+        [CURVE_CHECK]: () =>
+          reachable
+            ? Response.json(curveCheckExample)
+            : Response.json(
+                { detail: 'Intervals.icu could not be reached' },
+                { status: 502 },
+              ),
+        [HEALTH]: awake,
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu could not be reached.',
+      )
+      // Our server answered, so it is not asleep: one look, no waiting.
+      expect(calls.filter((call) => call.path === '/health')).toHaveLength(1)
+      expect(
+        within(section).getByRole('table', {
+          name: 'Rides outside the tolerance',
+        }),
+      ).toBeInTheDocument()
+
+      reachable = true
+      await user.click(
+        within(section).getByRole('button', { name: 'Try again' }),
+      )
+
+      expect(await curveTable(section)).toBeInTheDocument()
+    })
+
+    it('says how long to wait when Intervals.icu limits the calls', async () => {
+      const { section } = await open({
+        [CURVE_CHECK]: () =>
+          Response.json(
+            { detail: 'Intervals.icu rate limit reached' },
+            { status: 503, headers: { 'Retry-After': '370' } },
+          ),
+        [HEALTH]: awake,
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu rate limit reached. Try again in 7 minutes.',
+      )
+    })
+
+    it('says that no API key is set', async () => {
+      const { section, calls } = await open({
+        [CURVE_CHECK]: () =>
+          Response.json(
+            {
+              detail:
+                'Intervals.icu is not connected: INTERVALS_API_KEY is not set',
+            },
+            { status: 409 },
+          ),
+      })
+
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Intervals.icu is not connected: INTERVALS_API_KEY is not set.',
+      )
+      // A refusal is an answer: nothing asks whether the server is awake.
+      expect(calls.filter((call) => call.path === '/health')).toHaveLength(0)
+    })
   })
 })
 

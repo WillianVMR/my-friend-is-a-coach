@@ -21,7 +21,9 @@ EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "
 
 MODELS: dict[str, type[BaseModel]] = {
     "stats-load.json": stats.LoadSeries,
+    "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
+    "stats-data-check-power-curve.json": stats.PowerCurveCheck,
 }
 
 
@@ -46,3 +48,9 @@ def test_an_example_is_what_the_route_would_send(name: str) -> None:
 
 def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
+
+
+def test_every_route_of_the_statistics_screen_has_an_example() -> None:
+    answered = {route.response_model for route in stats.router.routes}  # type: ignore[attr-defined]
+
+    assert answered == set(MODELS.values())

@@ -89,17 +89,92 @@ class DayComparison:
         return abs(self.fatigue_difference) <= DAILY_POINTS
 
 
-def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
-    """Normalized power and load of every ride that counts and has both sides' numbers."""
-    rides = [
-        (watts, their_watts, load, their_load)
-        for watts, their_watts, load, their_load in session.execute(
+@dataclass(frozen=True)
+class RideComparison:
+    """Our normalized power and load of one ride next to Intervals.icu's."""
+
+    day: date
+    name: str | None
+    intervals_id: str
+    normalized_watts: float
+    intervals_normalized_watts: int
+    load: float
+    intervals_load: int
+
+    @property
+    def normalized_watts_difference(self) -> int:
+        """Ours minus theirs, in whole watts.
+
+        Intervals.icu gives whole watts, so ours is rounded the same way first.
+        This is the difference that is judged, and the one to show.
+        """
+        return round(self.normalized_watts) - self.intervals_normalized_watts
+
+    @property
+    def normalized_watts_agrees(self) -> bool:
+        return abs(self.normalized_watts_difference) <= NORMALIZED_POWER_WATTS
+
+    @property
+    def load_difference(self) -> float:
+        return self.load - self.intervals_load
+
+    @property
+    def load_agrees(self) -> bool:
+        return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_load)
+
+
+@dataclass(frozen=True)
+class CurveValue:
+    """The best power at one duration: ours next to Intervals.icu's."""
+
+    seconds: int
+    ours: float
+    theirs: int
+
+    @property
+    def difference(self) -> float:
+        """Ours minus theirs."""
+        return self.ours - self.theirs
+
+    @property
+    def agrees(self) -> bool:
+        return abs(self.difference) <= CURVE_SHARE * self.theirs
+
+
+@dataclass(frozen=True)
+class RideCurves:
+    """One ride's power curve next to Intervals.icu's, at the checked durations both have."""
+
+    day: date
+    name: str | None
+    intervals_id: str
+    values: tuple[CurveValue, ...]
+
+
+def ride_comparisons(session: Session) -> list[RideComparison]:
+    """Every ride that counts and has both sides' normalized power and load, newest first."""
+    return [
+        RideComparison(
+            day=day,
+            name=name,
+            intervals_id=intervals_id,
+            normalized_watts=watts,
+            intervals_normalized_watts=their_watts,
+            load=load,
+            intervals_load=their_load,
+        )
+        for day, name, intervals_id, watts, their_watts, load, their_load in session.execute(
             select(
+                Activity.local_date,
+                Activity.name,
+                Activity.intervals_id,
                 Activity.normalized_watts,
                 Activity.intervals_weighted_watts,
                 Activity.load,
                 Activity.intervals_load,
-            ).where(_compared())
+            )
+            .where(_compared())
+            .order_by(Activity.start_time.desc(), Activity.id.desc())
         )
         # The query already leaves these out; said again for the type checker.
         if watts is not None
@@ -107,16 +182,99 @@ def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
         and load is not None
         and their_load is not None
     ]
-    power = sum(
-        # Intervals.icu gives whole watts, so ours is rounded the same way first.
-        abs(round(watts) - their_watts) <= NORMALIZED_POWER_WATTS
-        for watts, their_watts, _, _ in rides
+
+
+def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
+    """How many rides agree on normalized power, and how many on load."""
+    return count_agreeing_rides(ride_comparisons(session))
+
+
+def count_agreeing_rides(rides: list[RideComparison]) -> tuple[Agreement, Agreement]:
+    return (
+        Agreement(len(rides), sum(ride.normalized_watts_agrees for ride in rides)),
+        Agreement(len(rides), sum(ride.load_agrees for ride in rides)),
     )
-    load_agreeing = sum(
-        abs(load - their_load) <= max(LOAD_POINTS, LOAD_SHARE * their_load)
-        for _, _, load, their_load in rides
-    )
-    return Agreement(len(rides), power), Agreement(len(rides), load_agreeing)
+
+
+def enough_rides_agree(load: Agreement) -> bool:
+    """The row of spec 8.8 for load on rides with power: 95% of the rides."""
+    return (load.share or 0) >= LOAD_RIDES_REQUIRED
+
+
+def ride_curves(session: Session, theirs: schemas.ActivityPowerCurves) -> list[RideCurves]:
+    """The curve of every ride both sides have, newest first.
+
+    A ride has a value at a checked duration when our stored curve reaches it
+    and Intervals.icu gave one for it.
+    """
+    their_curves = {curve.id: curve for curve in theirs.curves}
+    rides = []
+    for day, name, intervals_id, durations, best_values in session.execute(
+        select(
+            Activity.local_date,
+            Activity.name,
+            Activity.intervals_id,
+            ActivityCurve.durations,
+            ActivityCurve.best_values,
+        )
+        .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+        .where(_compared(), ActivityCurve.kind == POWER_CURVE)
+        .order_by(Activity.start_time.desc(), Activity.id.desc())
+    ):
+        their_curve = their_curves.get(intervals_id)
+        if their_curve is None:
+            continue
+        ours = dict(zip(durations, best_values, strict=True))
+        rides.append(
+            RideCurves(
+                day=day,
+                name=name,
+                intervals_id=intervals_id,
+                values=tuple(
+                    CurveValue(seconds=duration, ours=ours[duration], theirs=watts)
+                    for duration in CHECK_DURATIONS
+                    if duration in ours
+                    and (watts := _at(theirs, their_curve, duration)) is not None
+                ),
+            )
+        )
+    return rides
+
+
+def count_agreeing_curves(rides: list[RideCurves]) -> dict[int, Agreement]:
+    """At each checked duration: how many rides have a value on both sides, and how many agree."""
+    by_ride = {}
+    for duration in CHECK_DURATIONS:
+        values = [value for ride in rides for value in ride.values if value.seconds == duration]
+        by_ride[duration] = Agreement(len(values), sum(value.agrees for value in values))
+    return by_ride
+
+
+def best_of_each_side(rides: list[RideCurves]) -> dict[int, CurveValue | None]:
+    """Each side's best over all the rides, at each checked duration.
+
+    The two bests need not come from the same ride. None where no ride has a
+    value on both sides.
+    """
+    best: dict[int, CurveValue | None] = {}
+    for duration in CHECK_DURATIONS:
+        values = [value for ride in rides for value in ride.values if value.seconds == duration]
+        best[duration] = (
+            CurveValue(
+                seconds=duration,
+                ours=max(value.ours for value in values),
+                theirs=max(value.theirs for value in values),
+            )
+            if values
+            else None
+        )
+    return best
+
+
+def curve_is_met(best: dict[int, CurveValue | None]) -> bool:
+    """The power curve row of spec 8.8: every best there is agrees, and there is one."""
+    compared = [value for value in best.values() if value is not None]
+    return bool(compared) and all(value.agrees for value in compared)
 
 
 def compare_curves(
@@ -126,33 +284,11 @@ def compare_curves(
 
     For the best, None means that neither side has a value at that duration.
     """
-    ours = {
-        intervals_id: dict(zip(durations, best_values, strict=True))
-        for intervals_id, durations, best_values in session.execute(
-            select(Activity.intervals_id, ActivityCurve.durations, ActivityCurve.best_values)
-            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
-            .where(_compared(), ActivityCurve.kind == POWER_CURVE)
-        )
+    rides = ride_curves(session, theirs)
+    best = best_of_each_side(rides)
+    return count_agreeing_curves(rides), {
+        duration: value.agrees if value is not None else None for duration, value in best.items()
     }
-    by_ride: dict[int, Agreement] = {}
-    best: dict[int, bool | None] = {}
-    for duration in CHECK_DURATIONS:
-        pairs = [
-            (ours[curve.id][duration], watts)
-            for curve in theirs.curves
-            if curve.id in ours
-            and duration in ours[curve.id]
-            and (watts := _at(theirs, curve, duration)) is not None
-        ]
-        by_ride[duration] = Agreement(
-            len(pairs), sum(_curves_agree(mine, watts) for mine, watts in pairs)
-        )
-        best[duration] = (
-            _curves_agree(max(mine for mine, _ in pairs), max(watts for _, watts in pairs))
-            if pairs
-            else None
-        )
-    return by_ride, best
 
 
 def day_comparisons(session: Session) -> list[DayComparison]:
@@ -278,10 +414,16 @@ def _check_rides(session: Session, client: IntervalsClient, today: date, out: Te
         newest=today,
         secs=list(CHECK_DURATIONS),
     )
-    by_ride, best = compare_curves(session, curves)
+    rides = ride_curves(session, curves)
+    by_ride = count_agreeing_curves(rides)
+    best_values = best_of_each_side(rides)
+    best = {
+        duration: value.agrees if value is not None else None
+        for duration, value in best_values.items()
+    }
 
-    load_met = (load.share or 0) >= LOAD_RIDES_REQUIRED
-    curve_met = any(best.values()) and all(agrees is not False for agrees in best.values())
+    load_met = enough_rides_agree(load)
+    curve_met = curve_is_met(best_values)
     print(f"Normalized power within {NORMALIZED_POWER_WATTS} W: {power}", file=out)
     print(
         f"Load within {LOAD_SHARE:.0%} or {LOAD_POINTS:.0f} points: {load}; "
@@ -340,10 +482,6 @@ def _at(
         return None
     index = curves.secs.index(duration)
     return curve.watts[index] if index < len(curve.watts) else None
-
-
-def _curves_agree(ours: float, theirs: float) -> bool:
-    return abs(ours - theirs) <= CURVE_SHARE * theirs
 
 
 def _met(met: bool) -> str:

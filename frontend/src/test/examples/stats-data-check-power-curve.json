@@ -1,0 +1,88 @@
+{
+  "tolerance_share": 0.01,
+  "met": false,
+  "durations": [
+    {
+      "seconds": 5,
+      "ours": 781.3,
+      "intervals": 781,
+      "difference": 0.3,
+      "agrees": true,
+      "rides_compared": 40,
+      "rides_agreeing": 40
+    },
+    {
+      "seconds": 60,
+      "ours": 418.2,
+      "intervals": 418,
+      "difference": 0.2,
+      "agrees": true,
+      "rides_compared": 40,
+      "rides_agreeing": 39
+    },
+    {
+      "seconds": 300,
+      "ours": 305.0,
+      "intervals": 305,
+      "difference": 0.0,
+      "agrees": true,
+      "rides_compared": 38,
+      "rides_agreeing": 38
+    },
+    {
+      "seconds": 1200,
+      "ours": 262.4,
+      "intervals": 268,
+      "difference": -5.6,
+      "agrees": false,
+      "rides_compared": 35,
+      "rides_agreeing": 34
+    },
+    {
+      "seconds": 3600,
+      "ours": null,
+      "intervals": null,
+      "difference": null,
+      "agrees": null,
+      "rides_compared": 0,
+      "rides_agreeing": 0
+    }
+  ],
+  "rides_outside": [
+    {
+      "day": "2026-11-21",
+      "name": "Threshold intervals",
+      "intervals_id": "i9000007",
+      "values": [
+        {
+          "seconds": 5,
+          "ours": 612.0,
+          "intervals": 612,
+          "difference": 0.0,
+          "agrees": true
+        },
+        {
+          "seconds": 1200,
+          "ours": 262.4,
+          "intervals": 268,
+          "difference": -5.6,
+          "agrees": false
+        }
+      ]
+    },
+    {
+      "day": "2026-10-03",
+      "name": null,
+      "intervals_id": "i9000004",
+      "values": [
+        {
+          "seconds": 60,
+          "ours": 418.2,
+          "intervals": 411,
+          "difference": 7.2,
+          "agrees": false
+        }
+      ]
+    }
+  ]
+}

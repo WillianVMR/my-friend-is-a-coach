@@ -2,7 +2,13 @@ import { useQuery, type keepPreviousData } from '@tanstack/react-query'
 import { getJson } from './http'
 import { whenAwake } from './wake'
 
-import type { DataCheck, LoadSeries, SeriesName } from './types'
+import type {
+  DataCheck,
+  LoadSeries,
+  PowerCurve,
+  PowerCurveCheck,
+  SeriesName,
+} from './types'
 
 /**
  * What the Statistics screen reads (spec 4.3 and 16).
@@ -13,11 +19,22 @@ import type { DataCheck, LoadSeries, SeriesName } from './types'
 
 export type {
   Agreement,
+  Count,
+  CurveDuration,
+  CurvePoint,
+  CurveWindow,
   DataCheck,
   DayCheck,
   LoadDay,
   LoadSeries,
+  PowerCurve,
+  PowerCurveCheck,
+  RideCheck,
+  RideCurveCheck,
+  RideCurveValue,
+  RidesCheck,
   SeriesName,
+  WindowCurve,
 } from './types'
 
 export function useLoadSeries(
@@ -40,5 +57,29 @@ export function useDataCheck() {
     queryKey: ['stats', 'data-check'],
     queryFn: ({ signal }) =>
       whenAwake(() => getJson<DataCheck>('/api/v1/stats/data-check'), signal),
+  })
+}
+
+export function usePowerCurve() {
+  return useQuery({
+    queryKey: ['stats', 'power-curve'],
+    queryFn: ({ signal }) =>
+      whenAwake(() => getJson<PowerCurve>('/api/v1/stats/power-curve'), signal),
+  })
+}
+
+/**
+ * The power curve next to Intervals.icu's. Answering it, the backend asks
+ * Intervals.icu, so it is asked for again less often than the rest.
+ */
+export function usePowerCurveCheck() {
+  return useQuery({
+    queryKey: ['stats', 'data-check', 'power-curve'],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<PowerCurveCheck>('/api/v1/stats/data-check/power-curve'),
+        signal,
+      ),
+    staleTime: 10 * 60_000,
   })
 }
