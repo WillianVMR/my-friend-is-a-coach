@@ -3,11 +3,17 @@ import type {
   LoadSeries,
   PowerCurve,
   PowerCurveCheck,
+  StreamsBatch,
+  SyncRun,
+  SyncStatus,
 } from '../api/types'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
 import powerCurve from './examples/stats-power-curve.json'
+import syncRun from './examples/sync-run.json'
+import syncStatus from './examples/sync-status.json'
+import syncStreams from './examples/sync-streams.json'
 
 /**
  * Made-up answers of the API, one per route. Every value is invented.
@@ -31,8 +37,14 @@ const checkedLoad: AsJson<LoadSeries> = load
 const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
+const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
+const checkedSyncRun: AsJson<SyncRun> = syncRun
+const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
+export const syncStatusExample = checkedSyncStatus as SyncStatus
+export const syncRunExample = checkedSyncRun as SyncRun
+export const syncStreamsExample = checkedSyncStreams as StreamsBatch

@@ -1,0 +1,20 @@
+{
+  "activities_created": 2,
+  "activities_updated": 1,
+  "activities_unchanged": 31,
+  "activities_deleted": 0,
+  "stubs_skipped": 0,
+  "wellness_created": 1,
+  "wellness_updated": 0,
+  "wellness_unchanged": 14,
+  "streams": {
+    "fetched": 2,
+    "failed": 0,
+    "pending": 0
+  },
+  "model": {
+    "computed": 2,
+    "pending": 0
+  },
+  "duplicates": 2
+}

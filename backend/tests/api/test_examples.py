@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 
-from app.api import stats
+from app.api import stats, sync
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -24,6 +24,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
+    # The sync routes the frontend calls. The history import is not one of them yet.
+    "sync-status.json": sync.SyncStatus,
+    "sync-run.json": sync.SyncRun,
+    "sync-streams.json": sync.StreamsBatch,
 }
 
 
@@ -53,4 +57,4 @@ def test_every_example_has_a_model() -> None:
 def test_every_route_of_the_statistics_screen_has_an_example() -> None:
     answered = {route.response_model for route in stats.router.routes}  # type: ignore[attr-defined]
 
-    assert answered == set(MODELS.values())
+    assert answered <= set(MODELS.values())

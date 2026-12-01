@@ -1,0 +1,34 @@
+{
+  "configured": true,
+  "last_succeeded_at": "2026-11-30T19:55:02Z",
+  "last_failed_at": "2026-11-29T06:10:40Z",
+  "last_error": null,
+  "last_result": {
+    "activities_created": 2,
+    "activities_updated": 1,
+    "activities_unchanged": 31,
+    "activities_deleted": 0,
+    "stubs_skipped": 0,
+    "wellness_created": 1,
+    "wellness_updated": 0,
+    "wellness_unchanged": 14
+  },
+  "last_backfill": {
+    "activities_created": 250,
+    "activities_updated": 0,
+    "activities_unchanged": 19,
+    "activities_deleted": 0,
+    "stubs_skipped": 0,
+    "wellness_created": 352,
+    "wellness_updated": 0,
+    "wellness_unchanged": 15,
+    "at": "2026-11-28T10:00:00Z",
+    "oldest": "2024-11-28"
+  },
+  "streams_pending": 0,
+  "streams_failed": 1,
+  "model_pending": 0,
+  "daily_load_days": 365,
+  "duplicates": 2,
+  "strava_stubs": null
+}
