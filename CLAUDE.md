@@ -114,13 +114,27 @@ both sides on every push.
   afterwards.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
-  with the measurement that settled it. Change what a formula returns and you must
-  raise `MODEL_VERSION` in `compute.py`, which makes every activity due again.
+  with the measurement that settled it. Change what a formula or a stream check
+  returns and you must raise `MODEL_VERSION` in `compute.py`, which makes every
+  activity due again.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, and the athlete's power curve
   (`curve.py`), which is the best of the rides' stored curves over periods that end
   today.
+- The stream checks (`app/athlete/quality.py`, spec 7.4) are pure functions of one
+  recording's samples. Each limit is a default with the count that settled it next
+  to it. The pass in `compute.py` runs them on every activity that has streams and
+  is the only thing that writes `activity_flag`, and only where it differs.
+  - Only a power spike changes a number: it counts as zero watts in the power
+    curve (`without_spikes`). Normalized power and load keep the samples as
+    recorded, because the load is what spec 8.8 holds against Intervals.icu's.
+  - A heart-rate dropout and a gap only mark. Do not let either change a number
+    before the model that reads its channel exists (stage 3).
+  - A heart rate that stays on one value is not a dropout: the data cannot tell a
+    stuck sensor from a steady heart.
+  - What a kind of flag is left out of is said in `LEFT_OUT_OF`, and the screens
+    repeat it; they decide nothing about a flag.
 - `daily_load` (`app/athlete/daily.py`, spec 8.9) is derived and never updated piece
   by piece: it is rebuilt whole from the activities that count and written only
   where it differs. Do not add code that edits a day on its own. An activity brings
@@ -189,7 +203,9 @@ both sides on every push.
   frontend repeats those sentences, and only those, to the user.
 - The comparison with Intervals.icu (`app/athlete/check.py`) is built from records
   that know their own difference and verdict. The command and the routes use the
-  same ones, so a tolerance is changed in one place.
+  same ones, so a tolerance is changed in one place. A ride with a flagged power
+  spike is set aside in the power curve's comparison (`not_set_aside`): it is
+  counted neither way, and neither side's best is taken from it.
 - The frontend's types (`src/api/types.ts`) are written by hand after the response
   models. The made-up answers in `frontend/src/test/examples` hold the two together:
   `backend/tests/api/test_examples.py` checks each against its response model, and

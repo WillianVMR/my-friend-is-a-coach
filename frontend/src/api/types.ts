@@ -168,6 +168,12 @@ export interface PowerCurveCheck {
   durations: CurveDuration[]
   /** Rides with a value outside the tolerance at some duration, newest first. */
   rides_outside: RideCurveCheck[]
+  /**
+   * Rides with flagged power, newest first. Our curve counts a spike as no
+   * power and Intervals.icu keeps it, so the two differ on purpose: such a
+   * ride is shown and counted nowhere above.
+   */
+  rides_set_aside: RideCurveCheck[]
 }
 
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
@@ -277,6 +283,11 @@ export interface CalendarActivity {
   counts: boolean
   /** Shared by the copies of one workout; null for an activity with no copy. */
   duplicate_group: string | null
+  /**
+   * The kinds of stretch a stream check flagged in its recording, each once.
+   * Which stretches they are is on the activity's own page.
+   */
+  flags: FlagKind[]
 }
 
 /** What a week adds up to, from its activities that count. */
@@ -317,6 +328,23 @@ export interface Calendar {
   series_last_day: string | null
   /** Every week that shares a day with the period asked for, oldest first. */
   weeks: CalendarWeek[]
+}
+
+/**
+ * What a stream check can flag in a recording (spec 7.4): power no rider
+ * produced, a heart rate that was not read, or no samples while the athlete
+ * moved on.
+ */
+export type FlagKind = 'power_spike' | 'hr_dropout' | 'gap'
+
+/** A stretch of a recording that a stream check does not trust. */
+export interface FlaggedStretch {
+  kind: FlagKind
+  /** Where it starts and ends, in seconds from the start of the recording. */
+  start_seconds: number
+  end_seconds: number
+  /** What of ours it is left out of. Empty for a stretch that is only marked. */
+  left_out_of: 'power_curve'[]
 }
 
 /** What the athlete can say about a recording and its copies (spec 7.3). */
@@ -375,6 +403,8 @@ export interface ActivityDetail {
   choice: CopyChoice | null
   /** The other recordings of the same workout, the one that counts first. */
   copies: ActivityCopy[]
+  /** What the stream checks flagged in the recording, in its own order. */
+  flags: FlaggedStretch[]
 }
 
 /** The thresholds kept so far: the bike's FTP, LTHR and maximum heart rate (spec 3.1). */

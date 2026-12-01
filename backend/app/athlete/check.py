@@ -18,13 +18,20 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TextIO
 
-from sqlalchemy import ColumnElement, Engine, and_, func, or_, select
+from sqlalchemy import ColumnElement, Engine, and_, exists, func, or_, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.fitness import ALL_SPORTS
-from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
+from app.db.models import (
+    Activity,
+    ActivityCurve,
+    ActivityFlag,
+    Athlete,
+    DailyLoad,
+    WellnessDay,
+)
 from app.db.session import create_db_engine
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient, IntervalsError
@@ -149,6 +156,10 @@ class RideCurves:
     name: str | None
     intervals_id: str
     values: tuple[CurveValue, ...]
+    # Part of the ride's power is flagged (spec 7.4). In our curve that part
+    # counts as no power and Intervals.icu keeps it, so the two differ on
+    # purpose: the ride is shown and counted neither way.
+    set_aside: bool = False
 
 
 def ride_comparisons(session: Session) -> list[RideComparison]:
@@ -205,17 +216,22 @@ def ride_curves(session: Session, theirs: schemas.ActivityPowerCurves) -> list[R
     """The curve of every ride both sides have, newest first.
 
     A ride has a value at a checked duration when our stored curve reaches it
-    and Intervals.icu gave one for it.
+    and Intervals.icu gave one for it. A ride with flagged power is among
+    them, and says that it is set aside.
     """
     their_curves = {curve.id: curve for curve in theirs.curves}
+    flagged_power = exists().where(
+        ActivityFlag.activity_id == Activity.id, ActivityFlag.kind == "power_spike"
+    )
     rides = []
-    for day, name, intervals_id, durations, best_values in session.execute(
+    for day, name, intervals_id, durations, best_values, set_aside in session.execute(
         select(
             Activity.local_date,
             Activity.name,
             Activity.intervals_id,
             ActivityCurve.durations,
             ActivityCurve.best_values,
+            flagged_power,
         )
         .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
         .where(_compared(), ActivityCurve.kind == POWER_CURVE)
@@ -236,16 +252,30 @@ def ride_curves(session: Session, theirs: schemas.ActivityPowerCurves) -> list[R
                     if duration in ours
                     and (watts := _at(theirs, their_curve, duration)) is not None
                 ),
+                set_aside=set_aside,
             )
         )
     return rides
 
 
+def not_set_aside(rides: list[RideCurves]) -> list[RideCurves]:
+    """The rides whose curve is held against Intervals.icu's: those not set aside."""
+    return [ride for ride in rides if not ride.set_aside]
+
+
 def count_agreeing_curves(rides: list[RideCurves]) -> dict[int, Agreement]:
-    """At each checked duration: how many rides have a value on both sides, and how many agree."""
+    """At each checked duration: how many rides have a value on both sides, and how many agree.
+
+    A ride that is set aside is counted neither way.
+    """
     by_ride = {}
     for duration in CHECK_DURATIONS:
-        values = [value for ride in rides for value in ride.values if value.seconds == duration]
+        values = [
+            value
+            for ride in not_set_aside(rides)
+            for value in ride.values
+            if value.seconds == duration
+        ]
         by_ride[duration] = Agreement(len(values), sum(value.agrees for value in values))
     return by_ride
 
@@ -254,11 +284,17 @@ def best_of_each_side(rides: list[RideCurves]) -> dict[int, CurveValue | None]:
     """Each side's best over all the rides, at each checked duration.
 
     The two bests need not come from the same ride. None where no ride has a
-    value on both sides.
+    value on both sides. A ride that is set aside gives neither side its best:
+    Intervals.icu's would be the very spike that set it aside.
     """
     best: dict[int, CurveValue | None] = {}
     for duration in CHECK_DURATIONS:
-        values = [value for ride in rides for value in ride.values if value.seconds == duration]
+        values = [
+            value
+            for ride in not_set_aside(rides)
+            for value in ride.values
+            if value.seconds == duration
+        ]
         best[duration] = (
             CurveValue(
                 seconds=duration,
@@ -430,6 +466,8 @@ def _check_rides(session: Session, client: IntervalsClient, today: date, out: Te
         f"spec 8.8 asks for {LOAD_RIDES_REQUIRED:.0%}: {_met(load_met)}",
         file=out,
     )
+    set_aside = len(rides) - len(not_set_aside(rides))
+    print(f"Rides set aside from the power curve, with flagged power: {set_aside}", file=out)
     print(f"Power curve, rides within {CURVE_SHARE:.0%} at each duration:", file=out)
     for duration, name in CHECK_DURATIONS.items():
         print(f"  {name}: {by_ride[duration]}", file=out)

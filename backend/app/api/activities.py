@@ -22,8 +22,9 @@ from sqlalchemy.orm import Session
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import Source, load_brought
+from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
 from app.auth.session import require_session
-from app.db.models import Activity, Athlete, DedupChoice
+from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
 from app.db.session import get_session
 from app.ingestion.dedup import mark_duplicates, say
 from app.ingestion.sport import Sport
@@ -47,6 +48,18 @@ class ActivityCopy(BaseModel):
     device: str | None
     # Whether this is the recording that counts.
     counts: bool
+
+
+class FlaggedStretch(BaseModel):
+    """A stretch of the recording that a stream check does not trust (spec 7.4)."""
+
+    kind: FlagKind
+    # Where it starts and ends, in seconds from the start of the recording.
+    start_seconds: float
+    end_seconds: float
+    # What of ours it is left out of. Empty for a stretch that is only marked:
+    # nothing of ours reads heart rate or distance before stage 3.
+    left_out_of: list[Literal["power_curve"]]
 
 
 class ActivityDetail(BaseModel):
@@ -99,6 +112,8 @@ class ActivityDetail(BaseModel):
     # The other recordings of the same workout: the one that counts first,
     # then in the order they started.
     copies: list[ActivityCopy]
+    # What the stream checks flagged in the recording, in its own order.
+    flags: list[FlaggedStretch]
 
 
 @router.get("/{activity_id}", responses={404: {"description": "No such activity is stored"}})
@@ -241,7 +256,25 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         duplicate_group=stored["dedup_group_id"],
         choice=stored["choice"],
         copies=_copies(session, stored),
+        flags=_flags(session, stored["id"]),
     )
+
+
+def _flags(session: Session, activity_id: uuid.UUID) -> list[FlaggedStretch]:
+    """The stretches the stream checks flagged, in the order of the recording."""
+    found = session.execute(
+        select(ActivityFlag.kind, ActivityFlag.start_seconds, ActivityFlag.end_seconds).where(
+            ActivityFlag.activity_id == activity_id
+        )
+    ).all()
+    # The table takes only the kinds there are.
+    stretches = [(cast(FlagKind, kind), start, end) for kind, start, end in found]
+    return [
+        FlaggedStretch(
+            kind=kind, start_seconds=start, end_seconds=end, left_out_of=list(LEFT_OUT_OF[kind])
+        )
+        for kind, start, end in sorted(stretches, key=lambda one: (one[1], KINDS.index(one[0])))
+    ]
 
 
 def _copies(session: Session, stored: dict[str, Any]) -> list[ActivityCopy]:

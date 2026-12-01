@@ -1138,6 +1138,71 @@ describe('the data check of the rides', () => {
       ).toBeInTheDocument()
     })
 
+    it('says nothing of rides set aside when none is', async () => {
+      const { section } = await open()
+      await curveTable(section)
+
+      expect(within(section).queryByText(/set aside/)).toBeNull()
+      expect(
+        within(section).queryByRole('table', { name: 'Rides set aside' }),
+      ).toBeNull()
+    })
+
+    it('says how many rides are set aside for flagged power, and lists them', async () => {
+      const { section } = await open({
+        [CURVE_CHECK]: json({
+          ...curveCheckExample,
+          rides_set_aside: [
+            {
+              day: '2026-08-05',
+              name: 'Sprints',
+              intervals_id: 'i9000013',
+              values: [
+                {
+                  seconds: 5,
+                  ours: 584.0,
+                  intervals: 2940,
+                  difference: -2356.0,
+                  agrees: false,
+                },
+                {
+                  seconds: 60,
+                  ours: 322.4,
+                  intervals: 361,
+                  difference: -38.6,
+                  agrees: false,
+                },
+              ],
+            },
+          ],
+        }),
+      })
+      await curveTable(section)
+
+      expect(
+        within(section).getByText(
+          '1 ride is set aside: part of its power was flagged. Our curve counts that part as no power and Intervals.icu keeps it, so the two differ on purpose.',
+        ),
+      ).toBeInTheDocument()
+      const table = within(section).getByRole('table', {
+        name: 'Rides set aside',
+      })
+      expect(headers(table)).toEqual([
+        'Day',
+        'Ride',
+        'Duration',
+        'Ours',
+        'Intervals.icu',
+      ])
+      expect(rows(table)).toEqual([
+        ['5 Aug 2026', 'Sprints', '5 s', '584 W', '2,940 W'],
+        ['5 Aug 2026', 'Sprints', '1 min', '322 W', '361 W'],
+      ])
+      expect(
+        within(table).getAllByRole('link', { name: 'Sprints' })[0],
+      ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000013')
+    })
+
     it('says that Intervals.icu could not be reached, and leaves the rest standing', async () => {
       const user = userEvent.setup()
       let reachable = false

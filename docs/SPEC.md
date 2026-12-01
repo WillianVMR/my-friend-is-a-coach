@@ -246,9 +246,8 @@ bar on phones.
 
 **Built so far** (stage 1): completed activities only. Nothing is planned yet, so
 there is no planned side, no compliance mark, no intensity distribution, no marker
-and no link to Planning. Readiness (8.7) and the marks of the stream checks (7.4)
-are not shown either: neither exists yet. The stream checks come in stage 2 and
-readiness in stage 4 (17).
+and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 4
+(17). The marks of the stream checks (7.4) are, since stage 2.
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
 
@@ -260,7 +259,7 @@ readiness in stage 4 (17).
   planned distribution against the methodology's target.
 - An activity with a flagged stream segment (7.4) carries a mark on its card,
   explained once under the month and said in words in the week list. What was
-  flagged, from when to when, is on the activity's page.
+  flagged, from when to when, is on the activity's page. **Built.**
 - Where readiness is shown is still open, until stage 4.
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
@@ -311,6 +310,14 @@ a panel over the month, and the Calendar stays marked in the navigation.
   - No normalized power is shown that is not ours. A load that is Intervals.icu's
     says so, and the FTP is shown only with a load of ours: Intervals.icu holds
     one for every ride, used for it or not.
+- **What a stream check flagged** (7.4) is listed under the numbers, where there
+  is something: each stretch says what was wrong, from when to when, and what it
+  was left out of.
+  - Times are counted from the start of the recording, as its streams count them.
+  - A power spike is left out of the power curve. A heart-rate dropout and a gap
+    are left out of nothing yet, and the page says that they are only marked.
+  - What a stretch is left out of is the server's to say; the words are the
+    screen's.
 - **The other recordings of the same workout** (7.3) are named, each saying
   whether it is the one counted and leading to its own page. A copy that is set
   aside says so before its numbers.
@@ -377,6 +384,9 @@ Until stage 4 this screen works with manual editing only.
   rides outside a tolerance with every ride on request, and the power curve next to
   Intervals.icu's at the five durations of 8.8. A ride is named by its day and
   title and leads to the same ride at Intervals.icu.
+- Since stage 2, under the power curve of the data check: how many rides are set
+  aside because part of their power is flagged (7.4, 8.8), and those rides with
+  both sides' values. No difference is marked there, since none is a fault.
 
 How the screen behaves:
 
@@ -832,6 +842,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
+| `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
@@ -1098,39 +1109,53 @@ with Intervals.icu's. If they do not, that points to both being counted there.
   `GET /sync/status` reports how many the last sync and the last backfill counted.
   The account used so far holds none, so the warning has only been exercised with
   made-up records (**Verify**, 7.1).
-- Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
-  flagged segment is excluded from curves and threshold estimates, and the activity is
-  marked on the Calendar. **Not built: they come in stage 2** (decided on 2026-12-01),
-  right before the FTP proposal (8.2), which is the first number of ours that a bad
-  segment could reach and that the athlete then trains by.
-  - Nothing in stage 1 waits for them. Counted on 2026-12-01 on the local copy of a
-    year: no ride of 134 has a power sample above 1,500 W, and 2 of 267 activities
-    with heart rate have a reading under 30 after their first one.
-  - What a gap is has to be defined before they are built. A pause shows as a jump
-    in `time` (7.1), and 133 of 269 activities have a step longer than 10 seconds,
-    so as written a gap cannot be told from a pause.
-  - A flagged segment makes our curve differ from Intervals.icu's on purpose. The
-    data check (8.8) has to allow for that from the day the checks exist.
-  - **Decided on 2026-12-01**, with stage 2's plan. The numbers are defaults, and
-    are settled by counts on the local copy of the data when the checks are built.
-    - *Power spike:* a sample above 2,000 W.
-    - *Heart-rate dropout:* heart rate missing or under 30 for 10 seconds or
-      more, between the first reading and the last.
-    - *Gap:* a jump in `time` across which `distance` went on. Where distance
-      stood still, it is a pause. A recording without distance is never flagged
-      for a gap.
-    - *Leaving the curve:* flagged power counts as zero watts, as a pause does
-      (8.2). Normalized power and load keep the samples as recorded.
+- **Stream checks.** Three checks run on the stored streams of every activity, in
+  the pass that computes our numbers (8.9), and each flags the stretches it does
+  not trust. Built in stage 2, before the FTP proposal (8.2), which is the first
+  number of ours that a bad stretch could reach and that the athlete then trains by.
+  - The numbers below are defaults. Each was settled by a count on the local copy
+    of a year of recordings, taken on 2026-12-01, as counts only.
+  - **Power spike:** a run of samples above 2,000 W, on power that was measured.
+    - No ride of 134 has a sample above 1,500 W. So the ceiling flags nothing
+      today, and it cuts no real sprint.
+  - **Heart-rate dropout:** no reading, or one under 30, for 10 seconds of
+    recording or more, between the first reading and the last.
+    - Before the first reading the sensor was not on yet, and after the last it
+      was taken off. Neither is a dropout.
+    - A pause inside the stretch does not make it longer.
+    - Five stretches in 2 of 267 activities, and the same five at any limit from
+      1 to 10 seconds.
+    - A heart rate that stays on one value is not looked for. 118 activities hold
+      one value for a minute or more, so on this data a stuck sensor cannot be
+      told from a steady heart.
+  - **Gap:** a jump in `time` across which `distance` went on, by 20 m or more and
+    at 0.5 m/s or more.
+    - A jump is a step of more than 10 seconds and of more than three of the
+      recording's usual steps: a watch may record every few seconds (7.1).
+    - Where the distance stood still it is a pause. A jump with no distance on
+      one of its sides is called neither.
+    - Of 349 jumps in 133 activities, 344 have a distance on both sides. In 331
+      it moved under a metre, in 12 under ten metres, which is rolling to a stop,
+      and in one it moved further. So a jump is a pause, nearly always.
+    - The speed keeps out the drift of a position while a watch lies still
+      through a long pause.
+  - **What a flag changes.** Flagged power counts as zero watts in the power
+    curve, as a pause does (8.2), and so it reaches no threshold estimate.
+    Normalized power and load keep the samples as they were recorded: the load is
+    what 8.8 holds against Intervals.icu's, which comes from the same samples.
     - Only the power ceiling can change a number in stage 2. The curve already
       counts time without samples as zero watts, so a gap lowers an effort and
-      never raises one, and nothing of ours reads heart rate before stage 3: the
-      other two checks mark, and wait for the models that will read them.
-    - Flags are kept in a table of their own, written by the pass that computes
-      our numbers (8.9).
-    - *The data check:* a ride with flagged power is listed as set aside and
-      counted neither way, and the best over all rides is taken over the rides
-      without a flag, on both sides.
-    - *On the screens:* 4.1.
+      never raises one. Nothing of ours reads heart rate before stage 3. So a
+      dropout and a gap only mark, and wait for the models that will read them.
+    - On the data of 2026-12-01 the checks mark three activities and change no
+      number.
+  - **Where they are kept:** `activity_flag` (6), one row for each stretch,
+    written by the pass and only where it differs from what is stored. Streams
+    that are read again take their flags with them.
+  - **The data check** (8.8) sets a ride with a power spike aside. Our curve and
+    Intervals.icu's differ there on purpose.
+  - **On the screens** (4.1): a mark on the activity's card, and on the
+    activity's page each stretch, from when to when, with what it was left out of.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
@@ -1183,6 +1208,8 @@ configurable and should be reviewed (item R9 in section 18).
   is as long as the time from its first sample to its last. Also fixed by matching
   Intervals.icu: with pauses skipped the 20-minute value agreed on 69 of 131 rides
   and the 60-minute one on 11 of 50; on the clock, on 130 and 49.
+  - A power spike that a stream check flagged counts as zero watts as well (7.4).
+    Like a pause, it lowers whatever effort holds it and can raise none.
 - **FTP.** The working value is whatever the athlete confirmed. The model proposes a
   new one when the evidence changes:
   - primary estimate: 95% of the best 20-minute power in the last 90 days;
@@ -1370,6 +1397,14 @@ comparison is not an automated test against a stored extract. It has two parts:
   - Normalized power is compared in whole watts, ours rounded as theirs is, and the
     difference shown is that one. It is counted and has no row above: nothing is
     asked of it.
+  - A ride with a flagged power spike is set aside in the comparison of the power
+    curve (7.4): our curve counts the spike as no power and Intervals.icu keeps
+    it, so the two differ on purpose.
+    - Such a ride is counted neither as agreeing nor as disagreeing, and each
+      side's best over all rides is taken over the other rides. Intervals.icu's
+      best would otherwise be the spike itself.
+    - The command says how many rides are set aside, and the screen lists them.
+    - Normalized power and load are compared as before: both keep the samples.
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
@@ -1407,6 +1442,13 @@ bounded in number and in time, at the end of every sync and every stream batch.
   moving time make an activity due again. A rename does not.
 - Changing a formula means raising the formula version, which makes every activity
   due again.
+- The pass also runs the stream checks (7.4), on every activity that has streams
+  and not only on rides, and stores what they flag. A change to a check raises
+  the version like a change to a formula. It is 2 since the checks exist.
+  - After such a change the activities are recomputed a batch at a time, by the
+    scheduled sync or by Sync now. Until an activity's turn comes, its load of
+    the older version is not used and Intervals.icu's stands in (see "Which load"
+    below), marked as such on the Calendar.
 - Only measured power on a ride is used, and only when the recording has one sample
   per second, because the formulas count samples as seconds (7.1). An activity with
   no usable power is marked as looked at and gets no numbers.
@@ -2101,7 +2143,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
@@ -2116,14 +2158,18 @@ weeks: every week that shares a day with the period, each with its seven days, t
 activities of each day and what the week adds up to (4.1). So a single day is
 answered with its week and a month with four to six weeks, and where a week starts
 is known to the backend alone. The answer also says which day today is for the
-athlete, the athlete's time zone, and the last day of the daily series.
+athlete, the athlete's time zone, and the last day of the daily series. Each
+activity says which kinds of flag its recording carries (7.4), each kind once:
+a card needs to know that there is something, not where.
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
 
 **`GET /activities/{id}`** takes our own id of an activity, the one the calendar
-route lists it under, and answers with its stored numbers and the other recordings
-of the same workout (4.1). It reads a few columns and never the stored payload. An
+route lists it under, and answers with its stored numbers, the other recordings
+of the same workout (4.1), and every stretch a stream check flagged (7.4): its
+kind, where it starts and ends in seconds from the start of the recording, and
+what of ours it is left out of. It reads a few columns and never the stored payload. An
 activity that is gone from Intervals.icu answers 404 like one that was never
 stored, with a fixed sentence the frontend repeats.
 
@@ -2257,9 +2303,14 @@ Moved here from stage 1 on 2026-12-01:
 - Importing the history from the Settings screen, with the confirmation it needs
   (4.4), as part of the first run (4.5).
 
-**Built so far:** thresholds kept in this application, and confirmed on the
-Settings screen (3.1, 4.4). Nothing reads them yet: a ride's load still uses the
-FTP Intervals.icu recorded on it (8.5).
+**Built so far:**
+
+- Thresholds kept in this application, and confirmed on the Settings screen (3.1,
+  4.4). Nothing reads them yet: a ride's load still uses the FTP Intervals.icu
+  recorded on it (8.5).
+- The stream checks (7.4): what they flag is stored, marked on the Calendar and
+  listed on the activity's page, a power spike is left out of the power curve,
+  and the data check sets such a ride aside.
 
 **Done when:**
 

@@ -1,6 +1,7 @@
 """Computing our numbers for the activities that still lack them (spec 8.2 and 8.5)."""
 
 import itertools
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete import compute
 from app.athlete.compute import ModelAlreadyRunning, ModelResult, compute_missing
-from app.db.models import Activity, ActivityCurve
+from app.db.models import Activity, ActivityCurve, ActivityFlag
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.streams import fetch_missing_streams
 from app.ingestion.sync import reconcile
@@ -214,6 +215,194 @@ def test_a_ride_shorter_than_thirty_seconds_has_a_curve_but_no_normalized_power(
         15: 300.0,
         20: 300.0,
     }
+
+
+# --- what is flagged (spec 7.4) ----------------------------------------------------------------
+
+
+def flags(engine: Engine, intervals_id: str) -> list[tuple[str, float, float]]:
+    """The flags stored for one activity, in the order of its recording."""
+    with Session(engine) as session:
+        return [
+            (flag.kind, flag.start_seconds, flag.end_seconds)
+            for flag in session.scalars(
+                select(ActivityFlag)
+                .join(Activity)
+                .where(Activity.intervals_id == intervals_id)
+                .order_by(ActivityFlag.start_seconds, ActivityFlag.kind)
+            )
+        ]
+
+
+def flag_ids(engine: Engine) -> set[uuid.UUID]:
+    with Session(engine) as session:
+        return set(session.scalars(select(ActivityFlag.id)))
+
+
+def with_a_spike(*, seconds: int = 1) -> list[dict[str, Any]]:
+    """A minute at 200 W with `seconds` of 5,000 W from its thirtieth second on."""
+    watts = [200.0] * 60
+    watts[30 : 30 + seconds] = [5000.0] * seconds
+    return streams(watts)
+
+
+def test_a_recording_without_a_fault_has_no_flag(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == []
+
+
+def test_a_power_spike_is_flagged_and_counts_as_no_power_in_the_curve(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 30.0)]
+    stored = curve(engine, TRAINER_RIDE)
+    assert stored is not None
+    # With the spike in it, the best five seconds would be (4 x 200 + 5000) / 5 = 1160.
+    assert stored[5] == pytest.approx(200.0)
+    # Over the whole minute the second of the spike counts as no power.
+    assert stored[60] == pytest.approx(59 * 200 / 60)
+
+
+def test_normalized_power_and_load_keep_a_spike_as_it_was_recorded(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+
+    compute_missing(engine)
+
+    # Of the 31 half minutes in the ride, 30 hold the spike: (29 x 200 + 5000) / 30 = 360.
+    expected = ((30 * 360.0**4 + 200.0**4) / 31) ** 0.25
+    ride = activity(engine, TRAINER_RIDE)
+    assert ride.normalized_watts == pytest.approx(expected)
+    assert ride.load == pytest.approx((expected / 250) ** 2 * 100)
+
+
+def test_power_that_was_not_measured_is_not_checked_for_spikes(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    estimated = {**payloads.TRAINER_RIDE, "device_watts": False}
+    store(engine, client, server, estimated, with_a_spike())
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == []
+
+
+def test_a_heart_rate_dropout_is_flagged_on_an_activity_with_no_numbers_of_ours(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    dropped = [
+        {"type": "time", "data": list(range(60))},
+        {"type": "heartrate", "data": [120] * 20 + [0] * 15 + [120] * 25},
+    ]
+    store(engine, client, server, payloads.OUTDOOR_RIDE, dropped)
+
+    compute_missing(engine)
+
+    assert flags(engine, OUTDOOR_RIDE) == [("hr_dropout", 20.0, 34.0)]
+    ride = activity(engine, OUTDOOR_RIDE)
+    assert (ride.normalized_watts, ride.load) == (None, None)
+    assert ride.model_version == compute.MODEL_VERSION
+
+
+def test_a_gap_is_flagged_where_the_distance_went_on_and_a_pause_is_not(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Two jumps of two minutes. Across the first the distance stands still;
+    # across the second the athlete is a kilometre further.
+    recording = [
+        {"type": "time", "data": [*range(10), *range(130, 140), *range(260, 270)]},
+        {"type": "heartrate", "data": [120] * 30},
+        {
+            "type": "distance",
+            "data": [
+                *[8.0 * second for second in range(10)],
+                *[72.0 + 8.0 * second for second in range(10)],
+                *[1144.0 + 8.0 * second for second in range(10)],
+            ],
+        },
+    ]
+    store(engine, client, server, payloads.OUTDOOR_RIDE, recording)
+
+    compute_missing(engine)
+
+    assert flags(engine, OUTDOOR_RIDE) == [("gap", 139.0, 260.0)]
+
+
+def test_flags_that_still_hold_are_not_written_again(
+    engine: Engine,
+    client: IntervalsClient,
+    server: FakeIntervals,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+    compute_missing(engine)
+    before = flag_ids(engine)
+
+    # New formulas make the ride due again; its recording is what it was.
+    monkeypatch.setattr(compute, "MODEL_VERSION", compute.MODEL_VERSION + 1)
+    assert compute_missing(engine) == ModelResult(computed=1)
+
+    assert len(before) == 1
+    assert flag_ids(engine) == before
+
+
+def test_streams_read_again_take_their_flags_with_them(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+    compute_missing(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    server.reply(STEADY)
+    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == []
+    stored = curve(engine, TRAINER_RIDE)
+    assert stored is not None
+    assert stored[60] == pytest.approx(200.0)
+
+
+def test_a_flag_whose_stretch_changed_is_replaced(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+    compute_missing(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    # The same start, a second longer.
+    server.reply(with_a_spike(seconds=2))
+    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == [("power_spike", 30.0, 31.0)]
+
+
+def test_an_activity_that_lost_its_streams_loses_its_flags(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, with_a_spike())
+    compute_missing(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    server.reply([])
+    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+
+    compute_missing(engine)
+
+    assert flags(engine, TRAINER_RIDE) == []
 
 
 # --- which activities, and when again ----------------------------------------------------------

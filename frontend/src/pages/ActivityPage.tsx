@@ -4,11 +4,13 @@ import {
   useActivity,
   type ActivityCopy,
   type ActivityDetail,
+  type FlaggedStretch,
 } from '../api/activities'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
   formatActivityType,
+  formatClock,
   formatDay,
   formatDistance,
   formatDuration,
@@ -75,8 +77,31 @@ export function ActivityPage() {
 /** The words that stand in for a title the device did not give. */
 const UNTITLED = 'Untitled'
 
+/** A stretch a stream check flagged (spec 7.4): what was wrong, and when. */
+function whatWasFlagged({
+  kind,
+  start_seconds: start,
+  end_seconds: end,
+}: FlaggedStretch): string {
+  const when =
+    start === end
+      ? `at ${formatClock(start)}`
+      : `from ${formatClock(start)} to ${formatClock(end)}`
+  if (kind === 'power_spike') return `Power too high to be real ${when}.`
+  if (kind === 'hr_dropout') return `No heart rate was read ${when}.`
+  return `Nothing was recorded ${when}, while the distance went on.`
+}
+
+/** What a flagged stretch is left out of, as the server says. */
+function whatFollows({ left_out_of: leftOutOf }: FlaggedStretch): string {
+  return leftOutOf.includes('power_curve')
+    ? 'Left out of the power curve, where it counts as no power.'
+    : 'Only marked: no number of ours depends on it yet.'
+}
+
 function Detail({ activity }: { activity: ActivityDetail }) {
   const othersId = useId()
+  const flaggedId = useId()
   const what = [
     formatActivityType(activity.type),
     `${formatWeekday(activity.day)} ${formatDay(activity.day)}, ${formatTimeOfDay(activity.start_time, activity.timezone)}`,
@@ -116,6 +141,25 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           ))}
         </dl>
       </div>
+
+      {activity.flags.length > 0 && (
+        <section aria-labelledby={flaggedId} className={styles.section}>
+          <h2 id={flaggedId} className={styles.heading}>
+            Flagged in the recording
+          </h2>
+          <p className={styles.said}>
+            A check does not trust what was recorded here. Times are counted
+            from the start of the recording.
+          </p>
+          <ul className={styles.flags}>
+            {activity.flags.map((flag) => (
+              <li key={`${flag.kind} ${flag.start_seconds}`}>
+                {whatWasFlagged(flag)} {whatFollows(flag)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {activity.copies.length > 0 && (
         <section aria-labelledby={othersId} className={styles.section}>

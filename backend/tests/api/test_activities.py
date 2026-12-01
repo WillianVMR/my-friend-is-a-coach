@@ -12,7 +12,7 @@ from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
-from app.db.models import Activity, Athlete, DailyLoad, DedupChoice
+from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, DedupChoice
 from app.ingestion.dedup import mark_duplicates
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -166,7 +166,47 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "duplicate_group": None,
         "choice": None,
         "copies": [],
+        "flags": [],
     }
+
+
+def test_an_activity_names_each_flagged_stretch_in_the_order_of_its_recording(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride = add(engine, athlete)
+    with Session(engine) as session, session.begin():
+        for kind, start, end in (
+            ("power_spike", 1867.0, 1869.0),
+            ("gap", 600.0, 720.0),
+            ("hr_dropout", 100.0, 130.0),
+        ):
+            session.add(
+                ActivityFlag(activity_id=ride.id, kind=kind, start_seconds=start, end_seconds=end)
+            )
+
+    assert detail(api, ride)["flags"] == [
+        # Nothing of ours reads heart rate or distance yet: those two only mark.
+        {"kind": "hr_dropout", "start_seconds": 100.0, "end_seconds": 130.0, "left_out_of": []},
+        {"kind": "gap", "start_seconds": 600.0, "end_seconds": 720.0, "left_out_of": []},
+        {
+            "kind": "power_spike",
+            "start_seconds": 1867.0,
+            "end_seconds": 1869.0,
+            "left_out_of": ["power_curve"],
+        },
+    ]
+
+
+def test_the_flags_of_another_activity_are_not_this_ones(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride, other = add(engine, athlete, at="08:00"), add(engine, athlete, at="18:00")
+    with Session(engine) as session, session.begin():
+        session.add(
+            ActivityFlag(activity_id=other.id, kind="gap", start_seconds=600.0, end_seconds=720.0)
+        )
+
+    assert detail(api, ride)["flags"] == []
 
 
 def test_an_activity_with_little_recorded_carries_little(

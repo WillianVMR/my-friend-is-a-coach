@@ -73,6 +73,14 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? hours : `${hours} ${rest} min`
 }
 
+/** A moment in a recording, counted from its start: 0:10:15, 1:02:05. */
+export function formatClock(seconds: number): string {
+  const passed = Math.floor(seconds)
+  const twoDigits = (value: number) => String(value).padStart(2, '0')
+  const minutes = twoDigits(Math.floor((passed % 3600) / 60))
+  return `${Math.floor(passed / 3600)}:${minutes}:${twoDigits(passed % 60)}`
+}
+
 const signedWhole = new Intl.NumberFormat('en-GB', {
   maximumFractionDigits: 0,
   signDisplay: 'exceptZero',

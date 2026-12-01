@@ -12,6 +12,7 @@ fatigue and form are read from the stored series (spec 8.9).
 """
 
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, cast
@@ -24,9 +25,10 @@ from sqlalchemy.orm import Session
 
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
+from app.athlete.quality import KINDS, FlagKind
 from app.athlete.week import Done, Standing, Week, duration, summarize, weeks_touching
 from app.auth.session import require_session
-from app.db.models import Activity, Athlete, DailyLoad
+from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.db.session import get_session
 from app.ingestion.sport import Sport
 
@@ -63,6 +65,9 @@ class CalendarActivity(BaseModel):
     counts: bool
     # Shared by the copies of one workout; null for an activity with no copy.
     duplicate_group: uuid.UUID | None
+    # The kinds of stretch a stream check flagged in its recording (spec 7.4),
+    # each once. Which stretches they are is on the activity's own page.
+    flags: list[FlagKind]
 
 
 class WeekLoadSources(BaseModel):
@@ -142,9 +147,23 @@ def get_calendar(
 
     weeks = weeks_touching(start, end)
     first_day, last_day = weeks[0].first_day, weeks[-1].last_day
+    # A copy set aside is shown; an activity gone from Intervals.icu is not.
+    shown = (
+        Activity.athlete_id == athlete.id,
+        Activity.deleted_at.is_(None),
+        Activity.local_date.between(first_day, last_day),
+    )
+    flagged: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for activity_id, kind in session.execute(
+        select(ActivityFlag.activity_id, ActivityFlag.kind)
+        .join(Activity, Activity.id == ActivityFlag.activity_id)
+        .where(*shown)
+        .distinct()
+    ):
+        flagged[activity_id].add(kind)
     # A few columns, not the rows: an activity's stored payload is large.
     stored = [
-        _stored(**row._asdict())
+        _stored(**row._asdict(), flags=[kind for kind in KINDS if kind in flagged[row.id]])
         for row in session.execute(
             select(
                 Activity.local_date,
@@ -162,12 +181,7 @@ def get_calendar(
                 Activity.intervals_load,
                 Activity.counts.label("counts"),
                 Activity.dedup_group_id,
-            ).where(
-                Activity.athlete_id == athlete.id,
-                # A copy set aside is shown; an activity gone from Intervals.icu is not.
-                Activity.deleted_at.is_(None),
-                Activity.local_date.between(first_day, last_day),
-            )
+            ).where(*shown)
         )
     ]
     series = {
@@ -220,6 +234,7 @@ def _stored(
     intervals_load: int | None,
     counts: bool,
     dedup_group_id: uuid.UUID | None,
+    flags: list[FlagKind],
 ) -> _Stored:
     brought = load_brought(ours=load, model_version=model_version, intervals=intervals_load)
     return _Stored(
@@ -239,6 +254,7 @@ def _stored(
             load_source=brought.source if brought else None,
             counts=counts,
             duplicate_group=dedup_group_id,
+            flags=flags,
         ),
     )
 

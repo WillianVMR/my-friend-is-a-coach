@@ -29,7 +29,7 @@ from app.athlete.check import (
     ride_curves,
     run_check,
 )
-from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
+from app.db.models import Activity, ActivityCurve, ActivityFlag, Athlete, DailyLoad, WellnessDay
 from app.ingestion import schemas
 from app.ingestion.intervals import IntervalsClient
 from tests.ingestion.fake import FakeIntervals
@@ -49,11 +49,13 @@ def add_ride(
     curve: dict[int, float] | None = None,
     day: int = 21,
     model_version_override: bool = False,
+    flagged: str | None = None,
     **values: Any,
 ) -> None:
     """A trainer ride with our normalized power and load, and Intervals.icu's.
 
-    With `model_version_override`, our numbers are there but due again.
+    With `model_version_override`, our numbers are there but due again. With
+    `flagged`, a stream check flagged a stretch of it, of that kind.
     """
     activity = Activity(
         athlete_id=athlete.id,
@@ -81,6 +83,12 @@ def add_ride(
                 kind="power",
                 durations=list(curve),
                 best_values=list(curve.values()),
+            )
+        )
+    if flagged is not None:
+        session.add(
+            ActivityFlag(
+                activity_id=activity.id, kind=flagged, start_seconds=30.0, end_seconds=30.0
             )
         )
 
@@ -320,6 +328,77 @@ def test_the_best_of_each_side_is_taken_over_all_rides_at_each_checked_duration(
     }
 
 
+def test_a_ride_with_flagged_power_is_set_aside_and_counted_neither_way(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # A spike counts as no power in our curve (spec 7.4), and Intervals.icu
+    # keeps it: the two differ on purpose, at whatever duration holds it.
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "clean", day=21, curve={5: 600.0, 60: 400.0})
+        add_ride(
+            session,
+            athlete,
+            "spiked",
+            day=20,
+            curve={5: 200.0, 60: 197.0},
+            flagged="power_spike",
+        )
+    theirs = curves(
+        ("clean", [603, 400, None, None, None]), ("spiked", [1160, 277, None, None, None])
+    )
+
+    with Session(engine) as session:
+        rides = ride_curves(session, theirs)
+        by_ride, best = compare_curves(session, theirs)
+
+    # It is still listed, with both sides, and says that it is set aside.
+    assert [(ride.intervals_id, ride.set_aside) for ride in rides] == [
+        ("clean", False),
+        ("spiked", True),
+    ]
+    assert rides[1].values == (
+        CurveValue(seconds=5, ours=200.0, theirs=1160),
+        CurveValue(seconds=60, ours=197.0, theirs=277),
+    )
+    # It is no ride that agrees and none that does not.
+    assert by_ride[5] == Agreement(compared=1, agreeing=1)
+    assert by_ride[60] == Agreement(compared=1, agreeing=1)
+    # And neither side's best is taken from it: theirs would be the spike.
+    assert best_of_each_side(rides)[5] == CurveValue(seconds=5, ours=600.0, theirs=603)
+    assert best == {5: True, 60: True, 300: None, 1200: None, 3600: None}
+
+
+@pytest.mark.parametrize("kind", ["hr_dropout", "gap"])
+def test_a_ride_flagged_for_something_else_than_its_power_is_compared_like_any_other(
+    engine: Engine, athlete: Athlete, kind: str
+) -> None:
+    # Neither of those changes the curve.
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "i1", curve={5: 600.0}, flagged=kind)
+    theirs = curves(("i1", [650, None, None, None, None]))
+
+    with Session(engine) as session:
+        rides = ride_curves(session, theirs)
+        by_ride, _ = compare_curves(session, theirs)
+
+    assert [ride.set_aside for ride in rides] == [False]
+    assert by_ride[5] == Agreement(compared=1, agreeing=0)
+
+
+def test_with_every_ride_set_aside_there_is_nothing_to_compare(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "i1", curve={5: 600.0}, flagged="power_spike")
+    theirs = curves(("i1", [600, None, None, None, None]))
+
+    with Session(engine) as session:
+        best = best_of_each_side(ride_curves(session, theirs))
+
+    assert best[5] is None
+    assert not curve_is_met(best)
+
+
 def test_the_curve_is_met_when_every_best_there_is_agrees() -> None:
     agrees, differs = (
         CurveValue(seconds=5, ours=700.0, theirs=700),
@@ -533,6 +612,7 @@ def test_the_check_reports_agreement_as_counts(
         "Rides with our numbers and Intervals.icu's: 2",
         "Normalized power within 1 W: 1 of 2 (50%)",
         "Load within 3% or 2 points: 1 of 2 (50%); spec 8.8 asks for 95%: not met",
+        "Rides set aside from the power curve, with flagged power: 0",
         "Power curve, rides within 1% at each duration:",
         "  5 s: 2 of 2 (100%)",
         "  1 min: 1 of 1 (100%)",
@@ -555,6 +635,26 @@ def test_the_check_reports_agreement_as_counts(
         "type": "Ride",
         "secs": "5,60,300,1200,3600",
     }
+
+
+def test_the_check_says_how_many_rides_are_set_aside_and_compares_the_rest(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_ride(session, athlete, "clean", curve={5: 600.0})
+        add_ride(session, athlete, "spiked", curve={5: 200.0}, flagged="power_spike")
+    serve_curves(
+        server, ("clean", [600, None, None, None, None]), ("spiked", [1160, None, None, None, None])
+    )
+
+    _, lines = report(engine, client)
+
+    assert "Rides set aside from the power curve, with flagged power: 1" in lines
+    assert "  5 s: 1 of 1 (100%)" in lines
+    assert (
+        "Best power over all rides within 1%: 5 s yes, 1 min -, 5 min -, 20 min -, 60 min -;"
+        " spec 8.8: met"
+    ) in lines
 
 
 def test_the_check_is_met_when_enough_rides_agree(

@@ -249,6 +249,39 @@ class ActivityCurve(Base):
     )
 
 
+class ActivityFlag(Base):
+    """A stretch of an activity's recording that a stream check flagged (spec 6 and 7.4).
+
+    Written only by the pass that computes our numbers (`app.athlete.compute`),
+    from the stored streams: it follows from them and holds nothing of its own.
+    What a kind of flag is, and what it is left out of, is said in
+    `app.athlete.quality`. The athlete is reached through the activity.
+    """
+
+    __tablename__ = "activity_flag"
+    __table_args__ = (
+        # A stretch is flagged once for each kind. The key also finds the
+        # flags of one activity.
+        UniqueConstraint(
+            "activity_id",
+            "kind",
+            "start_seconds",
+            name="uq_activity_flag_activity_id_kind_start_seconds",
+        ),
+        CheckConstraint("kind in ('power_spike', 'hr_dropout', 'gap')", name="kind"),
+        CheckConstraint("end_seconds >= start_seconds", name="span"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    # Where the stretch starts and ends, in seconds from the start of the
+    # recording, as its `time` channel counts them.
+    start_seconds: Mapped[float]
+    end_seconds: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class WellnessDay(Base):
     """What the watch recorded about one day on the athlete's calendar (spec 6)."""
 

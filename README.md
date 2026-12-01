@@ -187,6 +187,22 @@ is no copy of anything, and either can be taken back. A choice holds through eve
 later sync. Two recordings the rules did not link cannot be joined by hand: delete
 the extra one at Intervals.icu, and the next sync stops counting it.
 
+### What a recording cannot be trusted on
+
+A device can record what did not happen. After a sync, three checks run on the
+streams of every activity (spec 7.4) and flag the stretches they do not trust:
+
+- power above 2,000 W, on power that was measured;
+- no heart rate, or one under 30, for ten seconds or more between the first reading
+  and the last;
+- a jump in time across which the distance went on, which is a hole in the
+  recording and not a pause.
+
+A flagged activity carries a mark on the **Calendar**, and its page lists each
+stretch, from when to when. A power spike is left out of the ride's power curve,
+where it counts as no power. A heart-rate dropout and a gap are only marked for
+now: no number of ours reads those channels yet.
+
 ### Our numbers against Intervals.icu's
 
 After a sync or a stream batch, the application computes its own normalized power,
@@ -200,7 +216,9 @@ docker compose exec backend python -m app.athlete.check
 
 It reports counts only: how many rides and how many days agree within the tolerances
 of spec 8.8, never a watt or a load. It makes one read-only call to Intervals.icu and
-writes nothing.
+writes nothing. A ride with a flagged power spike is set aside in the comparison of
+the power curve, where the two sides differ on purpose, and the command says how
+many are.
 
 Until the run and swim models exist, an activity without a load of our own brings
 Intervals.icu's into the daily series. The command says how many activities bring

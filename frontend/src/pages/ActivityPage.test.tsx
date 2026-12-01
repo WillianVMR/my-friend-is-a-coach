@@ -568,3 +568,82 @@ describe('saying which recording counts', () => {
     expect(asked()).toBe(2)
   })
 })
+
+describe('what a check flagged in the recording', () => {
+  const flaggedList = async () =>
+    within(
+      await screen.findByRole('region', { name: 'Flagged in the recording' }),
+    )
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+
+  it('names each stretch, from when to when, and what it was left out of', async () => {
+    backend({
+      [RIDE]: ride({
+        flags: [
+          {
+            kind: 'hr_dropout',
+            start_seconds: 615,
+            end_seconds: 662,
+            left_out_of: [],
+          },
+          {
+            kind: 'gap',
+            start_seconds: 1204,
+            end_seconds: 1291,
+            left_out_of: [],
+          },
+          {
+            kind: 'power_spike',
+            start_seconds: 1867,
+            end_seconds: 1867,
+            left_out_of: ['power_curve'],
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await flaggedList()).toEqual([
+      'No heart rate was read from 0:10:15 to 0:11:02. Only marked: no number of ours depends on it yet.',
+      'Nothing was recorded from 0:20:04 to 0:21:31, while the distance went on. Only marked: no number of ours depends on it yet.',
+      'Power too high to be real at 0:31:07. Left out of the power curve, where it counts as no power.',
+    ])
+    expect(
+      screen.getByText(/Times are counted from the start of the recording\./),
+    ).toBeInTheDocument()
+  })
+
+  it('writes a stretch of over an hour into the recording with its hours', async () => {
+    backend({
+      [RIDE]: ride({
+        flags: [
+          {
+            kind: 'power_spike',
+            start_seconds: 3725,
+            end_seconds: 3731,
+            left_out_of: ['power_curve'],
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await flaggedList()).toEqual([
+      'Power too high to be real from 1:02:05 to 1:02:11. Left out of the power curve, where it counts as no power.',
+    ])
+  })
+
+  it('says nothing of flags on a recording with none', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    await numbers()
+    expect(
+      screen.queryByRole('region', { name: 'Flagged in the recording' }),
+    ).toBeNull()
+  })
+})
