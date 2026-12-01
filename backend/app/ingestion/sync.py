@@ -146,12 +146,7 @@ def _one_at_a_time(
     """Run `work` in one transaction, never next to another run, and remember a failure."""
     try:
         with Session(engine) as session, session.begin():
-            # Held until the transaction ends, and released by PostgreSQL itself
-            # if this process dies, so a crash cannot leave the sync "running".
-            locked = session.execute(
-                text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-            ).scalar_one()
-            if not locked:
+            if not hold_the_sync_lock(session):
                 raise SyncAlreadyRunning
             return work(session)
     except IntervalsError as error:
@@ -159,6 +154,20 @@ def _one_at_a_time(
         # and a status, never response data, so the message is safe to keep.
         _remember_failure(engine, now, str(error))
         raise
+
+
+def hold_the_sync_lock(session: Session) -> bool:
+    """Take the lock a reconciliation runs under. False when someone else holds it.
+
+    Held until the session's transaction ends, and released by PostgreSQL
+    itself if this process dies, so a crash cannot leave the sync "running".
+    Whatever else marks copies takes it too: a reconciliation that finishes
+    at the same moment would otherwise write its own verdicts over theirs.
+    """
+    locked: bool = session.execute(
+        text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
+    ).scalar_one()
+    return locked
 
 
 def _days_before(days: int) -> Callable[[date], date]:

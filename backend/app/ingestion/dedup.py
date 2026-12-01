@@ -237,6 +237,26 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             )
 
 
+def say(session: Session, activity_id: uuid.UUID, choice: str | None, *, now: datetime) -> None:
+    """Store what the athlete says about one recording, or take it back with None.
+
+    The caller owns the transaction, and marks the copies again afterwards.
+    Saying it again moves its time forward: between two recordings chosen
+    to count, the one spoken about last has the last word.
+    """
+    stored = session.scalars(
+        select(DedupChoice).where(DedupChoice.activity_id == activity_id)
+    ).one_or_none()
+    if choice is None:
+        if stored is not None:
+            session.delete(stored)
+    elif stored is None:
+        session.add(DedupChoice(activity_id=activity_id, choice=choice, chosen_at=now))
+    else:
+        stored.choice = choice
+        stored.chosen_at = now
+
+
 def count_duplicates(session: Session) -> int:
     """How many activities are set aside because another copy counts."""
     return session.scalars(

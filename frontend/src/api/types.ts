@@ -310,6 +310,9 @@ export interface Calendar {
   weeks: CalendarWeek[]
 }
 
+/** What the athlete can say about a recording and its copies (spec 7.3). */
+export type CopyChoice = 'counts' | 'alone'
+
 /** Another recording of the same workout. */
 export interface ActivityCopy {
   id: string
@@ -356,6 +359,11 @@ export interface ActivityDetail {
   /** False for a copy that is set aside because another recording counts. */
   counts: boolean
   duplicate_group: string | null
+  /**
+   * What the athlete said about this recording: that it is the one that
+   * counts, or that it is no copy of anything. Null when the rules decide.
+   */
+  choice: CopyChoice | null
   /** The other recordings of the same workout, the one that counts first. */
   copies: ActivityCopy[]
 }

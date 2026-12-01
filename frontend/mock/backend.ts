@@ -705,6 +705,7 @@ function activity(id: string): ActivityDetail | undefined {
     ftp: one.ours ? 250 : null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
+    choice: null,
     copies,
   }
 }
