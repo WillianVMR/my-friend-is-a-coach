@@ -1,6 +1,7 @@
 """Rebuilding the stored daily series from the activities that count (spec 8.6 and 8.9)."""
 
 import math
+import threading
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -276,3 +277,33 @@ def test_a_rebuild_already_running_elsewhere_is_left_to_finish(
     # It does the same work from the same activities: nothing to add here.
     assert result == DailyResult()
     assert rows(engine) == {}
+
+
+def test_a_rebuild_told_to_wait_waits_for_one_running_and_then_reads_what_it_left(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # As after a confirmed FTP: the one running may have read the loads before
+    # they were rewritten, so this one has to come after it, not skip.
+    changed = add(engine, athlete, 21, theirs=100)
+    answers: list[DailyResult] = []
+    waiting = threading.Thread(
+        target=lambda: answers.append(rebuild_daily_load(engine, now=NOW, wait=True))
+    )
+
+    with engine.connect() as other:
+        with other.begin():
+            other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-daily'))"))
+            waiting.start()
+            waiting.join(timeout=1.0)
+            assert waiting.is_alive()
+            # Rewritten, and committed with the lock released, while the
+            # waiting rebuild has read nothing yet.
+            other.execute(
+                update(Activity).where(Activity.intervals_id == changed).values(intervals_load=140)
+            )
+        waiting.join(timeout=10.0)
+
+    assert not waiting.is_alive()
+    # Two days, the 21st and the 22nd, for all sports together and for the bike.
+    assert answers == [DailyResult(days=2, written=4)]
+    assert rows(engine)[november(21)].load == 140

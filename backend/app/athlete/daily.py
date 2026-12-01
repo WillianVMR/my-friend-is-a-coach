@@ -33,14 +33,27 @@ class DailyResult:
     written: int = 0
 
 
-def rebuild_daily_load(engine: Engine, *, now: datetime) -> DailyResult:
-    """Make the stored series of every athlete agree with their activities, up to today."""
+def rebuild_daily_load(engine: Engine, *, now: datetime, wait: bool = False) -> DailyResult:
+    """Make the stored series of every athlete agree with their activities, up to today.
+
+    When another rebuild is running, this one returns at once having done
+    nothing, unless told to `wait`: then it waits for that one to finish, and
+    does its own work from what it left.
+    """
     days = written = 0
     with Session(engine) as session, session.begin():
-        locked = session.execute(
+        if wait:
+            # A confirmed FTP rewrites the loads just before this. A rebuild
+            # that was already running may have read them before they were
+            # rewritten, and one that skipped would leave the series behind
+            # until the next sync. So the loads are read once the lock is
+            # held, never before.
+            session.execute(
+                text("select pg_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
+            )
+        elif not session.execute(
             text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-        ).scalar_one()
-        if not locked:
+        ).scalar_one():
             # Another rebuild is doing the same work from the same activities.
             return DailyResult()
         for athlete in session.scalars(select(Athlete)):
