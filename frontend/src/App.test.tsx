@@ -1,8 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
+import { itIs } from './test/clock'
 import {
+  calendarExample,
   curveCheckExample,
   dataCheckExample,
   loadExample,
@@ -14,6 +16,16 @@ import { renderApp } from './test/render'
 const ME = 'GET /api/v1/auth/me'
 const LOGIN = 'POST /api/v1/auth/login'
 const LOGOUT = 'POST /api/v1/auth/logout'
+
+/** What the Calendar reads as soon as it opens: the month of today. */
+const CALENDAR = {
+  'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30': () =>
+    Response.json(calendarExample),
+}
+
+beforeEach(() => {
+  itIs('2026-11-26')
+})
 
 /** What the Settings screen reads as soon as it opens. */
 const SETTINGS = {
@@ -119,7 +131,7 @@ describe('without a session', () => {
 
 describe('with a session', () => {
   it('opens the calendar by default', async () => {
-    stubBackend({ [ME]: loggedIn })
+    stubBackend({ [ME]: loggedIn, ...CALENDAR })
 
     renderApp('/')
 
@@ -129,7 +141,7 @@ describe('with a session', () => {
   })
 
   it('offers the four screens in the navigation, in the spec order', async () => {
-    stubBackend({ [ME]: loggedIn })
+    stubBackend({ [ME]: loggedIn, ...CALENDAR })
 
     renderApp('/')
 
@@ -147,7 +159,12 @@ describe('with a session', () => {
     'opens %s from the navigation and marks it current',
     async (name) => {
       const user = userEvent.setup()
-      stubBackend({ [ME]: loggedIn, ...STATISTICS, ...SETTINGS })
+      stubBackend({
+        [ME]: loggedIn,
+        ...CALENDAR,
+        ...STATISTICS,
+        ...SETTINGS,
+      })
       renderApp('/')
       const navigation = await screen.findByRole('navigation', {
         name: 'Screens',
@@ -171,7 +188,7 @@ describe('with a session', () => {
   )
 
   it('sends an unknown address to the calendar', async () => {
-    stubBackend({ [ME]: loggedIn })
+    stubBackend({ [ME]: loggedIn, ...CALENDAR })
 
     renderApp('/no-such-screen')
 
@@ -181,7 +198,7 @@ describe('with a session', () => {
   })
 
   it('skips the login page', async () => {
-    stubBackend({ [ME]: loggedIn })
+    stubBackend({ [ME]: loggedIn, ...CALENDAR })
 
     renderApp('/login')
 
@@ -219,6 +236,7 @@ describe('when the session check cannot reach the server', () => {
         if (!serverIsUp) throw new TypeError('Failed to fetch')
         return loggedIn()
       },
+      ...CALENDAR,
     })
     renderApp('/calendar')
 

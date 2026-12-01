@@ -1,0 +1,504 @@
+"""What the Calendar reads (spec 4.1 and 16). Every activity and every number here is made up."""
+
+import itertools
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, time
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from app.athlete.compute import MODEL_VERSION
+from app.athlete.daily import rebuild_daily_load
+from app.db.models import Activity, Athlete, DailyLoad
+from app.main import create_app
+from tests.conftest import TEST_PASSWORD, make_settings
+
+pytestmark = pytest.mark.db
+
+CALENDAR = "/api/v1/calendar"
+
+# Noon on Tuesday 1 December 2026 where the athlete lives (America/Sao_Paulo,
+# three hours behind UTC).
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+
+# The week most tests look at, asked for by its Wednesday.
+MONDAY = date(2026, 11, 23)
+WEDNESDAY = date(2026, 11, 25)
+SUNDAY = date(2026, 11, 29)
+THE_WEEK = {"from": "2026-11-25", "to": "2026-11-25"}
+
+NOVEMBER = {"from": "2026-11-01", "to": "2026-11-30"}
+
+_numbers = itertools.count(100001)
+
+
+@pytest.fixture
+def anonymous(migrated_database: str) -> Iterator[TestClient]:
+    """The application on a real database, with nobody logged in. It is noon on 1 December."""
+    app = create_app(make_settings(database_url=migrated_database))
+    app.state.clock = lambda: NOW
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def api(anonymous: TestClient) -> TestClient:
+    assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+    return anonymous
+
+
+@pytest.fixture
+def athlete(engine: Engine) -> Athlete:
+    with Session(engine, expire_on_commit=False) as session, session.begin():
+        athlete = Athlete(name="Test Athlete", intervals_athlete_id="i0001")
+        session.add(athlete)
+    return athlete
+
+
+def add(
+    engine: Engine,
+    athlete: Athlete,
+    day: date,
+    *,
+    at: str = "10:00",
+    ours: float | None = None,
+    **values: Any,
+) -> Activity:
+    """An activity that started on `day` at `at`, in UTC: seven in the morning for the athlete."""
+    values.setdefault("intervals_id", f"i{next(_numbers)}")
+    values.setdefault("sport", "bike")
+    values.setdefault("type", "VirtualRide")
+    values.setdefault("local_date", day)
+    values.setdefault("load", ours)
+    # A load of ours counts only when the current formulas made it.
+    values.setdefault("model_version", MODEL_VERSION if ours is not None else None)
+    with Session(engine, expire_on_commit=False) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            start_time=datetime.combine(day, time.fromisoformat(at), tzinfo=UTC),
+            raw={},
+            **values,
+        )
+        session.add(activity)
+    return activity
+
+
+def add_standing(
+    engine: Engine,
+    athlete: Athlete,
+    day: date,
+    *,
+    sport: str = "all",
+    fitness: float = 40.0,
+    fatigue: float = 50.0,
+    load: float = 0.0,
+) -> None:
+    """One stored day of the daily series."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            DailyLoad(
+                athlete_id=athlete.id,
+                local_date=day,
+                sport=sport,
+                load=load,
+                fitness_load=load,
+                fitness=fitness,
+                fatigue=fatigue,
+                form=fitness - fatigue,
+            )
+        )
+
+
+def the_week(api: TestClient) -> dict[str, Any]:
+    weeks = api.get(CALENDAR, params=THE_WEEK).json()["weeks"]
+    assert len(weeks) == 1
+    week: dict[str, Any] = weeks[0]
+    return week
+
+
+def on(week: dict[str, Any], day: date) -> list[dict[str, Any]]:
+    """The activities the week shows on one of its days."""
+    (found,) = [one for one in week["days"] if one["day"] == day.isoformat()]
+    activities: list[dict[str, Any]] = found["activities"]
+    return activities
+
+
+# --- asking -----------------------------------------------------------------------------------
+
+
+def test_the_calendar_needs_a_login(anonymous: TestClient) -> None:
+    assert anonymous.get(CALENDAR, params=THE_WEEK).status_code == 401
+
+
+def test_before_the_first_sync_there_is_nothing_to_show(api: TestClient) -> None:
+    response = api.get(CALENDAR, params=THE_WEEK)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "timezone": None,
+        "today": None,
+        "series_last_day": None,
+        "weeks": [],
+    }
+
+
+@pytest.mark.parametrize("params", [{}, {"from": "2026-11-01"}, {"to": "2026-11-30"}])
+def test_the_period_has_to_be_named(api: TestClient, params: dict[str, str]) -> None:
+    assert api.get(CALENDAR, params=params).status_code == 422
+
+
+def test_a_period_that_ends_before_it_starts_is_refused(api: TestClient) -> None:
+    response = api.get(CALENDAR, params={"from": "2026-11-30", "to": "2026-11-01"})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The period ends before it starts"}
+
+
+def test_a_period_of_up_to_92_days_is_answered(api: TestClient, athlete: Athlete) -> None:
+    response = api.get(CALENDAR, params={"from": "2026-01-01", "to": "2026-04-02"})
+
+    assert response.status_code == 200
+
+
+def test_a_longer_period_is_refused(api: TestClient, athlete: Athlete) -> None:
+    response = api.get(CALENDAR, params={"from": "2026-01-01", "to": "2026-04-03"})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The period is longer than 92 days"}
+
+
+# --- weeks and days ---------------------------------------------------------------------------
+
+
+def test_a_day_is_answered_with_its_whole_week_from_monday_to_sunday(
+    api: TestClient, athlete: Athlete
+) -> None:
+    week = the_week(api)
+
+    assert week["first_day"] == "2026-11-23"
+    assert week["last_day"] == "2026-11-29"
+    assert [day["day"] for day in week["days"]] == [f"2026-11-{number}" for number in range(23, 30)]
+
+
+def test_a_month_is_answered_with_every_week_that_shares_a_day_with_it(
+    api: TestClient, athlete: Athlete
+) -> None:
+    weeks = api.get(CALENDAR, params=NOVEMBER).json()["weeks"]
+
+    # 1 November 2026 is a Sunday and the 30th a Monday.
+    assert [week["first_day"] for week in weeks] == [
+        "2026-10-26",
+        "2026-11-02",
+        "2026-11-09",
+        "2026-11-16",
+        "2026-11-23",
+        "2026-11-30",
+    ]
+    assert weeks[-1]["last_day"] == "2026-12-06"
+
+
+def test_a_week_with_nothing_in_it_still_has_its_days_and_adds_up_to_nothing(
+    api: TestClient, athlete: Athlete
+) -> None:
+    week = the_week(api)
+
+    assert [day["activities"] for day in week["days"]] == [[]] * 7
+    assert week["summary"] == {
+        "activities": 0,
+        "seconds": 0,
+        "load": 0.0,
+        "load_sources": {"ours": 0, "total": 0},
+        "fitness": None,
+        "fatigue": None,
+        "form": None,
+        "as_of": None,
+    }
+
+
+def test_the_answer_says_which_day_it_is_for_the_athlete_and_in_which_time_zone(
+    anonymous: TestClient, api: TestClient, athlete: Athlete
+) -> None:
+    # Half past one at night in UTC is still the evening before in São Paulo.
+    anonymous.app.state.clock = lambda: datetime(2026, 12, 1, 1, 30, tzinfo=UTC)  # type: ignore[attr-defined]
+
+    body = api.get(CALENDAR, params=THE_WEEK).json()
+
+    assert body["today"] == "2026-11-30"
+    assert body["timezone"] == "America/Sao_Paulo"
+
+
+# --- an activity ------------------------------------------------------------------------------
+
+
+def test_an_activity_carries_what_a_card_shows(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride = add(
+        engine,
+        athlete,
+        WEDNESDAY,
+        at="10:05:12",
+        intervals_id="i100001",
+        name="Morning trainer ride",
+        moving_seconds=3600,
+        elapsed_seconds=3725,
+        distance_m=31250.5,
+        ours=61.5,
+        intervals_load=64,
+    )
+
+    assert on(the_week(api), WEDNESDAY) == [
+        {
+            "id": str(ride.id),
+            "intervals_id": "i100001",
+            "start_time": "2026-11-25T10:05:12Z",
+            "sport": "bike",
+            "type": "VirtualRide",
+            "name": "Morning trainer ride",
+            "seconds": 3600,
+            "distance_m": 31250.5,
+            "load": 61.5,
+            "load_source": "ours",
+            "counts": True,
+            "duplicate_group": None,
+        }
+    ]
+
+
+def test_an_activity_sits_on_its_day_on_the_athletes_calendar(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Half past ten in the evening of Tuesday in São Paulo is already Wednesday in UTC.
+    late = add(engine, athlete, WEDNESDAY, at="01:30", local_date=date(2026, 11, 24))
+
+    week = the_week(api)
+
+    assert [activity["id"] for activity in on(week, date(2026, 11, 24))] == [str(late.id)]
+    assert on(week, WEDNESDAY) == []
+
+
+def test_the_activities_of_a_day_come_in_the_order_they_started(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    evening = add(engine, athlete, WEDNESDAY, at="21:00", sport="run", type="Run")
+    morning = add(engine, athlete, WEDNESDAY, at="09:00", sport="swim", type="Swim")
+
+    assert [activity["id"] for activity in on(the_week(api), WEDNESDAY)] == [
+        str(morning.id),
+        str(evening.id),
+    ]
+
+
+def test_without_a_moving_time_an_activity_took_the_time_from_start_to_finish(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, WEDNESDAY, sport="other", type="Pilates", elapsed_seconds=2700)
+
+    (pilates,) = on(the_week(api), WEDNESDAY)
+
+    assert pilates["seconds"] == 2700
+
+
+def test_an_activity_gone_from_intervals_icu_is_not_shown(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, WEDNESDAY, moving_seconds=3600, intervals_load=50, deleted_at=NOW)
+
+    week = the_week(api)
+
+    assert on(week, WEDNESDAY) == []
+    assert week["summary"]["activities"] == 0
+
+
+# --- whose load -------------------------------------------------------------------------------
+
+
+def test_the_load_is_intervals_icus_where_we_have_none_and_says_so(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, WEDNESDAY, sport="swim", type="Swim", intervals_load=38)
+
+    (swim,) = on(the_week(api), WEDNESDAY)
+
+    assert swim["load"] == 38.0
+    assert swim["load_source"] == "intervals"
+
+
+def test_a_load_of_ours_from_older_formulas_is_not_shown_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(
+        engine,
+        athlete,
+        WEDNESDAY,
+        load=61.5,
+        model_version=MODEL_VERSION - 1,
+        intervals_load=64,
+    )
+
+    (ride,) = on(the_week(api), WEDNESDAY)
+
+    assert ride["load"] == 64.0
+    assert ride["load_source"] == "intervals"
+
+
+def test_an_activity_with_no_load_from_either_side_shows_none(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, WEDNESDAY, sport="other", type="Yoga")
+
+    (yoga,) = on(the_week(api), WEDNESDAY)
+
+    assert yoga["load"] is None
+    assert yoga["load_source"] is None
+
+
+# --- copies of one workout --------------------------------------------------------------------
+
+
+def test_a_copy_set_aside_is_shown_right_after_the_one_that_counts(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # The watch started half a minute before Zwift, whose file is the one that counts.
+    swim = add(engine, athlete, WEDNESDAY, at="10:05:50", sport="swim", type="Swim")
+    counted = add(engine, athlete, WEDNESDAY, at="10:06:10", ours=61.5, moving_seconds=3600)
+    copy = add(
+        engine,
+        athlete,
+        WEDNESDAY,
+        at="10:05:40",
+        type="Ride",
+        intervals_load=58,
+        moving_seconds=3590,
+        dedup_group_id=counted.id,
+        is_canonical=False,
+    )
+    with Session(engine) as session, session.begin():
+        session.get_one(Activity, counted.id).dedup_group_id = counted.id
+
+    shown = on(the_week(api), WEDNESDAY)
+
+    assert [(one["id"], one["counts"]) for one in shown] == [
+        (str(swim.id), True),
+        (str(counted.id), True),
+        (str(copy.id), False),
+    ]
+    assert shown[0]["duplicate_group"] is None
+    assert shown[1]["duplicate_group"] == shown[2]["duplicate_group"] == str(counted.id)
+    # The copy still says what it recorded.
+    assert (shown[2]["seconds"], shown[2]["load"], shown[2]["load_source"]) == (
+        3590,
+        58.0,
+        "intervals",
+    )
+
+
+def test_a_copy_set_aside_is_left_out_of_what_the_week_adds_up_to(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted = add(engine, athlete, WEDNESDAY, ours=61.5, moving_seconds=3600)
+    add(
+        engine,
+        athlete,
+        WEDNESDAY,
+        type="Ride",
+        intervals_load=58,
+        moving_seconds=3590,
+        dedup_group_id=counted.id,
+        is_canonical=False,
+    )
+
+    summary = the_week(api)["summary"]
+
+    assert summary["activities"] == 1
+    assert summary["seconds"] == 3600
+    assert summary["load"] == 61.5
+    assert summary["load_sources"] == {"ours": 1, "total": 1}
+
+
+# --- what a week adds up to -------------------------------------------------------------------
+
+
+def test_a_week_adds_up_the_time_and_load_of_its_own_activities(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, MONDAY, ours=61.5, moving_seconds=3600)
+    add(engine, athlete, SUNDAY, sport="swim", type="Swim", intervals_load=38, moving_seconds=3000)
+    add(engine, athlete, SUNDAY, sport="other", type="Yoga", moving_seconds=1200)
+    # The Sunday before and the Monday after belong to other weeks.
+    add(engine, athlete, date(2026, 11, 22), intervals_load=90, moving_seconds=5400)
+    add(engine, athlete, date(2026, 11, 30), intervals_load=70, moving_seconds=4200)
+
+    summary = the_week(api)["summary"]
+
+    assert summary["activities"] == 3
+    assert summary["seconds"] == 7800
+    assert summary["load"] == 99.5
+    assert summary["load_sources"] == {"ours": 1, "total": 2}
+
+
+def test_a_finished_week_stands_where_all_sports_together_stood_on_its_sunday(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add_standing(engine, athlete, date(2026, 11, 28), fitness=40.5, fatigue=55.0)
+    add_standing(engine, athlete, SUNDAY, fitness=41.0, fatigue=50.5)
+    add_standing(engine, athlete, SUNDAY, sport="bike", fitness=30.0, fatigue=33.0)
+
+    summary = the_week(api)["summary"]
+
+    assert (summary["fitness"], summary["fatigue"], summary["form"]) == (41.0, 50.5, -9.5)
+    assert summary["as_of"] == "2026-11-29"
+
+
+def test_the_week_the_series_ends_in_stands_where_the_series_ends(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # The last sync was on Tuesday: the series is not carried forward to Sunday.
+    add_standing(engine, athlete, MONDAY, fitness=39.5, fatigue=52.0)
+    add_standing(engine, athlete, date(2026, 11, 24), fitness=40.0, fatigue=55.0)
+
+    body = api.get(CALENDAR, params=THE_WEEK).json()
+
+    summary = body["weeks"][0]["summary"]
+    assert (summary["fitness"], summary["fatigue"], summary["form"]) == (40.0, 55.0, -15.0)
+    assert summary["as_of"] == "2026-11-24"
+    assert body["series_last_day"] == "2026-11-24"
+
+
+def test_a_week_the_series_does_not_reach_stands_nowhere(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add_standing(engine, athlete, date(2026, 11, 22))
+
+    body = api.get(CALENDAR, params=THE_WEEK).json()
+
+    summary = body["weeks"][0]["summary"]
+    assert (summary["fitness"], summary["fatigue"], summary["form"]) == (None, None, None)
+    assert summary["as_of"] is None
+    assert body["series_last_day"] == "2026-11-22"
+
+
+def test_a_week_adds_up_to_the_days_behind_its_fitness(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, MONDAY, ours=61.25, intervals_load=64, moving_seconds=3600)
+    add(engine, athlete, WEDNESDAY, sport="swim", type="Swim", intervals_load=38)
+    add(engine, athlete, WEDNESDAY, sport="other", type="WeightTraining", intervals_load=12)
+    add(engine, athlete, SUNDAY, load=80.0, model_version=MODEL_VERSION - 1, intervals_load=77)
+    rebuild_daily_load(engine, now=NOW)
+    with Session(engine) as session:
+        stored = {
+            row.local_date: row
+            for row in session.scalars(select(DailyLoad).where(DailyLoad.sport == "all"))
+        }
+
+    summary = the_week(api)["summary"]
+
+    days = [date(2026, 11, number) for number in range(23, 30)]
+    assert summary["load"] == pytest.approx(sum(stored[day].load for day in days))
+    assert summary["load"] == pytest.approx(61.25 + 38 + 12 + 77)
+    assert summary["fitness"] == stored[SUNDAY].fitness
+    assert summary["fatigue"] == stored[SUNDAY].fatigue

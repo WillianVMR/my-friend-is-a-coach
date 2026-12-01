@@ -207,7 +207,7 @@ bar on phones.
 |---|---|---|
 | Default view | Month grid | One week as a vertical list |
 | Each day | Session cards with planned and completed side by side | Same cards, stacked |
-| Week summary | Row at the end of each week | Card at the top of the week |
+| Week summary | Cell at the end of each week's row | Card at the top of the week |
 
 - **Session card:** sport, title, planned duration and load, completed duration and
   load, and a compliance mark (done as planned, partial, exceeded, missed, unplanned).
@@ -218,6 +218,44 @@ bar on phones.
 - **Markers:** goals, phase boundaries, sessions edited by hand, sessions edited
   outside the application (section 14.4).
 - Read-mostly. Editing lives on the Planning screen; a session card links there.
+
+**Built so far** (stage 1): completed activities only. Nothing is planned yet, so
+there is no planned side, no compliance mark, no intensity distribution, no marker
+and no link to Planning. Readiness (8.7) and the marks of the stream checks (7.4)
+are not shown either: neither exists yet.
+
+- **A week** runs from Monday to Sunday: the training week, at whose end the weekly
+  adaptation runs (5.5). The backend decides it. A period is answered in whole
+  weeks, so the frontend never works out where a week starts.
+- **A card** says what the activity was, in Intervals.icu's name for it, its title,
+  how long it took and its load. The title leads to the same activity at
+  Intervals.icu. In the week list, where there is room, it also says when the
+  activity started, in the athlete's time zone, and how far it went.
+- **Whose load.** The load on a card is the one the daily series counts (8.9): ours
+  where the current formulas produced one, Intervals.icu's otherwise. A load that is
+  Intervals.icu's carries a mark in the month, explained once under the calendar,
+  and says so in words in the week list and to a screen reader.
+- **Copies** (7.3). A copy that is set aside is shown right after the one that
+  counts, drawn apart from it, and says that it is not counted. It is left out of
+  everything the week adds up to. An activity that is gone from Intervals.icu is
+  not shown.
+- **The week summary** holds how many activities count, their time and their load,
+  how many of those loads are ours, and fitness, fatigue and form of all sports
+  together on the week's last day. In a week that is not over they are those of the
+  last day the daily series reaches, which is the day of the last sync, and that
+  day is named. A week with no activity that the series does not reach, one to come
+  or one from before the history, says only that.
+- **Month and week.** From 60rem of width the screen shows a month, with the days of
+  the neighbouring months that complete its first and last week; below that, one
+  week as a list. The address names a day, `/calendar?day=2026-11-24`, and means
+  the month or the week that day is in, so the same address is right on both.
+  Without a day it is today where the screen is. The month or week before, the one
+  after and today are links, so going back in the browser goes back a month.
+- **Today** is marked, and is today on the athlete's calendar, as the backend says.
+- What is on screen stays while another month or week is on its way.
+
+**Not built yet:** the session detail. It arrives with the choice between copies
+(7.3), which is made from it.
 
 ### 4.2 Planning
 
@@ -765,10 +803,12 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    - A deleted activity leaves its group, and is judged again if it comes back.
    - Streams are fetched for every copy, because which one counts can change.
 5. **Override:** the athlete can mark two activities as "not duplicates" or pick a
-   different canonical one. Manual choices survive later syncs. **Not built yet:** it
-   arrives with the activity listing (`GET /activities`), since until then nobody can
-   name the two activities. Choices will be the athlete's own rows, which the pass
-   reads and never writes, so that no sync can undo one.
+   different canonical one. Manual choices survive later syncs. **Not built yet.**
+   The Calendar (4.1) now shows both copies, the one set aside marked as not
+   counted, and every activity it lists carries its id and the group of copies it
+   belongs to, so the two can be named. The choice itself arrives with the session
+   detail (`GET /activities/{id}`). Choices will be the athlete's own rows, which
+   the pass reads and never writes, so that no sync can undo one.
 
 **What Intervals.icu does itself.** When the same workout reaches it through two
 direct connections, it is reported to keep both and to count both; it only replaces a
@@ -1036,7 +1076,15 @@ this way, and a second run writes nothing.
 - **Which load.** An activity brings our load when the current formulas produced
   one, and Intervals.icu's otherwise. In stage 1 that is ours for rides with trainer
   power and Intervals.icu's for everything else, until the run and swim models exist.
+  The choice is made in one place, for the daily series and for the Calendar, which
+  shows that load on each activity and says whose it is (4.1).
 - A year is a few hundred activities and under two thousand rows.
+
+What a week adds up to on the Calendar is not stored either. Its time and load are
+added up when the week is read, from the same activities that count and with the same
+choice of load, so a week's load is the sum of the days behind its fitness. The time
+of an activity is its moving time, as in the load (8.5), and the time from start to
+finish where a device gave no moving time.
 
 ---
 
@@ -1676,8 +1724,8 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
 | Sessions | `GET /sessions/{id}` |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
-| Activities | `GET /activities?from=&to=`, `GET /activities/{id}`, `POST /activities/{id}/dedup` |
-| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries) |
+| Activities | `GET /activities/{id}`, `POST /activities/{id}/dedup` (neither built yet; a list of activities is what `GET /calendar` gives) |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
@@ -1686,6 +1734,17 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
+
+**`GET /calendar`.** `from` and `to` are days on the athlete's calendar, both needed
+and both included, for a period of at most 92 days. The answer is always whole
+weeks: every week that shares a day with the period, each with its seven days, the
+activities of each day and what the week adds up to (4.1). So a single day is
+answered with its week and a month with four to six weeks, and where a week starts
+is known to the backend alone. The answer also says which day today is for the
+athlete, the athlete's time zone, and the last day of the daily series.
+
+A separate `GET /activities?from=&to=` was planned and is not built: nothing would
+read it that the calendar route does not already give.
 
 ---
 
@@ -1708,11 +1767,16 @@ Statistics screen with the data check; Calendar showing completed activities onl
   power curve.
 - The webhook question (7.2) is answered and recorded in this document.
 
-**State on 2026-11-30.** Met: deployed behind the login; twelve months imported, and
+**State on 2026-12-01.** Met: deployed behind the login; twelve months imported, and
 a second sync changes nothing; the tolerances of 8.8, measured on the local copy of
 the data (the Statistics screen shows every row of them, on the deployed data as
 well); the webhook question, answered in 7.2. Open: the duplicate, which waits for a
-real pair (R17). Still to build from the list above: the Calendar.
+real pair (R17). When that ride is recorded, the Calendar is where to look: it shows
+both recordings on their day, and which of them is counted.
+
+Everything in the list above is built: the Calendar (4.1) was the last of it. Two
+things are in no stage's list: the session detail with the choice between copies
+(7.3), which comes next, and the scheduled sync (5.5), which has no stage yet.
 
 The application can also start a sync itself now (4.4), which the list above does
 not name. It was built before the Calendar, on the author's decision of 2026-12-01:

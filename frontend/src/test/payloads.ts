@@ -1,4 +1,5 @@
 import type { LoadDay } from '../api/stats'
+import type { CalendarWeek } from '../api/types'
 
 /** `count` made-up days in a row, oldest first, the last of them `lastDay`. */
 export function loadDays(count: number, lastDay = '2026-11-30'): LoadDay[] {
@@ -15,4 +16,27 @@ export function loadDays(count: number, lastDay = '2026-11-30'): LoadDay[] {
       ramp: 0.5 + (index % 5) * 0.25,
     }
   })
+}
+
+/** The week that starts on `monday` (YYYY-MM-DD), with nothing in it. */
+export function emptyWeek(monday: string): CalendarWeek {
+  const start = Date.parse(`${monday}T00:00:00Z`)
+  const days = Array.from({ length: 7 }, (_, index) =>
+    new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+  )
+  return {
+    first_day: days[0]!,
+    last_day: days[6]!,
+    summary: {
+      activities: 0,
+      seconds: 0,
+      load: 0,
+      load_sources: { ours: 0, total: 0 },
+      fitness: null,
+      fatigue: null,
+      form: null,
+      as_of: null,
+    },
+    days: days.map((day) => ({ day, activities: [] })),
+  }
 }

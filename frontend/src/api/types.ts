@@ -239,3 +239,73 @@ export interface SyncStatus {
   /** Null unless the last sync or the last import saw activities from Strava. */
   strava_stubs: { last_sync: number; last_backfill: number } | null
 }
+
+/** One of the three sports of a triathlon, or everything else. */
+export type Sport = 'bike' | 'run' | 'swim' | 'other'
+
+/** Whose number a load is: ours, or Intervals.icu's until the sport has a model. */
+export type LoadSource = 'ours' | 'intervals'
+
+/** One completed activity, as a card on the Calendar shows it. */
+export interface CalendarActivity {
+  /** Ours. A later choice about copies names an activity by it. */
+  id: string
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  /** An instant, as ISO 8601 with a time zone. */
+  start_time: string
+  sport: Sport
+  /** Intervals.icu's finer name: VirtualRide, OpenWaterSwim, WeightTraining. */
+  type: string
+  name: string | null
+  /** Moving time; the time from start to finish where the device gave none. */
+  seconds: number | null
+  distance_m: number | null
+  /** The load the daily series counts for this activity, and whose it is. */
+  load: number | null
+  load_source: LoadSource | null
+  /** False for a copy that is set aside because another one counts. */
+  counts: boolean
+  /** Shared by the copies of one workout; null for an activity with no copy. */
+  duplicate_group: string | null
+}
+
+/** What a week adds up to, from its activities that count. */
+export interface WeekSummary {
+  activities: number
+  seconds: number
+  load: number
+  /** Of the week's activities that bring a load, how many bring ours. */
+  load_sources: { ours: number; total: number }
+  /** Of all sports together on `as_of`. All four are null when the series has no day in the week. */
+  fitness: number | null
+  fatigue: number | null
+  form: number | null
+  /** The week's last day, or the last day of it the daily series reaches. */
+  as_of: string | null
+}
+
+export interface CalendarDay {
+  day: string
+  /** In the order they started, a copy set aside right after the one that counts. */
+  activities: CalendarActivity[]
+}
+
+export interface CalendarWeek {
+  first_day: string
+  last_day: string
+  summary: WeekSummary
+  /** All seven, the first day of the week first. */
+  days: CalendarDay[]
+}
+
+export interface Calendar {
+  /** The athlete's time zone, to write start times in. Null before the first sync. */
+  timezone: string | null
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /** The last day of the daily series: the day of the last sync. */
+  series_last_day: string | null
+  /** Every week that shares a day with the period asked for, oldest first. */
+  weeks: CalendarWeek[]
+}

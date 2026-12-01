@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { SyncStatus } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
+import { itIs } from '../test/clock'
 import {
+  calendarExample,
   curveCheckExample,
   dataCheckExample,
   loadExample,
@@ -487,6 +489,32 @@ describe('Sync now', () => {
     )
 
     await screen.findByRole('group', { name: 'Day shown' })
+    // Within a minute it would have kept what it had, had nothing been synced.
+    expect(asked()).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again', async () => {
+    const user = userEvent.setup()
+    itIs('2026-11-26')
+    const month = '/api/v1/calendar?from=2026-11-01&to=2026-11-30'
+    const calls = backend({
+      [RUN]: () => Response.json(syncRunExample),
+      [`GET ${month}`]: () => Response.json(calendarExample),
+    })
+    const asked = () => calls.filter((call) => call.path === month).length
+    renderApp('/calendar')
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(1)
+
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Sync now' }))
+    await screen.findByText('Synced.')
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+
+    await screen.findByRole('table', { name: 'November 2026' })
     // Within a minute it would have kept what it had, had nothing been synced.
     expect(asked()).toBe(2)
   })

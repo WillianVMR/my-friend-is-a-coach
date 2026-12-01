@@ -106,3 +106,116 @@ export function formatDateTime(instant: string): string {
 export function countOf(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
+
+const weekdayShort = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  timeZone: 'UTC',
+})
+
+const weekdayLong = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  timeZone: 'UTC',
+})
+
+const dayLong = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+const dayAndMonth = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
+
+const monthFormat = new Intl.DateTimeFormat('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** The weekday of "2026-11-23", short: Mon. */
+export function formatWeekday(day: string): string {
+  return weekdayShort.format(dayToDate(day))
+}
+
+/** "2026-11-23" in full: Monday 23 November 2026. */
+export function formatDayInFull(day: string): string {
+  const date = dayToDate(day)
+  return `${weekdayLong.format(date)} ${dayLong.format(date)}`
+}
+
+/** "2026-11-23" as it heads a day in a list: Mon 23 Nov. */
+export function formatDayOfWeek(day: string): string {
+  const date = dayToDate(day)
+  return `${weekdayShort.format(date)} ${dayAndMonth.format(date)}`
+}
+
+/** The day of the month alone: 23. */
+export function formatDayNumber(day: string): string {
+  return String(Number(day.slice(8, 10)))
+}
+
+/** The month a day is in: November 2026. */
+export function formatMonth(day: string): string {
+  return monthFormat.format(dayToDate(day))
+}
+
+/**
+ * The days from one to another, saying no more than is needed:
+ * 23 – 29 Nov 2026, 30 Nov – 6 Dec 2026, 28 Dec 2026 – 3 Jan 2027.
+ */
+export function formatDays(first: string, last: string): string {
+  const sameYear = first.slice(0, 4) === last.slice(0, 4)
+  const sameMonth = sameYear && first.slice(5, 7) === last.slice(5, 7)
+  const from = sameMonth
+    ? formatDayNumber(first)
+    : sameYear
+      ? dayAndMonth.format(dayToDate(first))
+      : formatDay(first)
+  return `${from} – ${formatDay(last)}`
+}
+
+const timesOfDay = new Map<string, Intl.DateTimeFormat>()
+
+/** The time of day of an instant in a time zone: 07:30. */
+export function formatTimeOfDay(instant: string, timeZone: string): string {
+  let format = timesOfDay.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    })
+    timesOfDay.set(timeZone, format)
+  }
+  return format.format(new Date(instant))
+}
+
+/** A total of time in hours and whole minutes: 3 h 5 min, 45 min, 0 min. */
+export function formatHours(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const rest = `${minutes % 60} min`
+  return minutes < 60 ? rest : `${Math.floor(minutes / 60)} h ${rest}`
+}
+
+const kilometres = new Intl.NumberFormat('en-GB', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
+
+/** A distance as its sport measures it: a swim in metres, the rest in kilometres. */
+export function formatDistance(metres: number, sport: string): string {
+  return sport === 'swim'
+    ? `${whole.format(metres)} m`
+    : `${kilometres.format(metres / 1000)} km`
+}
+
+/** Intervals.icu's name for a kind of activity, in words: VirtualRide as Virtual ride. */
+export function formatActivityType(type: string): string {
+  const words = type.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
