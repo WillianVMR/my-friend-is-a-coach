@@ -2,13 +2,13 @@
 
 import io
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, ActivityStream
+from app.db.models import Activity, ActivityStream, DailyLoad
 from app.ingestion.backfill import backfill_to_the_end, main
 from app.ingestion.intervals import IntervalsClient
 from tests.conftest import make_settings
@@ -59,6 +59,8 @@ def test_the_command_brings_in_the_history_then_streams_until_none_is_waiting(
         "Streams: 1 activities read, 0 refused, 1 waiting",
         "Streams: 1 activities read, 0 refused, 0 waiting",
         "Numbers: 2 activities computed, 0 waiting",
+        # Five samples are too few for a normalized power, so no load of ours.
+        "Loads: 0 activities written",
         # The 21st and the 22nd, for all sports together and for the bike.
         "Daily load: 2 days, 4 rows written",
     ]
@@ -86,6 +88,7 @@ def test_the_command_run_again_changes_nothing_and_fetches_nothing(
         "Copies of another activity, set aside: 0",
         "Streams: 0 activities read, 0 refused, 0 waiting",
         "Numbers: 0 activities computed, 0 waiting",
+        "Loads: 0 activities written",
         "Daily load: 2 days, 0 rows written",
     ]
     assert len(server.requests) == 3  # the profile and the two lists
@@ -103,12 +106,44 @@ def test_the_command_says_how_many_copies_are_set_aside(
     lines = run(engine, client)
 
     assert lines[2] == "Copies of another activity, set aside: 1"
-    assert lines[-3:] == [
+    assert lines[-4:] == [
         "Streams: 2 activities read, 0 refused, 0 waiting",
         "Numbers: 2 activities computed, 0 waiting",
+        "Loads: 0 activities written",
         # The copy does not count, so the series holds the one ride.
         "Daily load: 2 days, 4 rows written",
     ]
+
+
+def test_the_command_works_out_the_loads_before_the_daily_series(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.TRAINER_RIDE])
+    server.reply([])
+    # A minute at 200 W, for a ride with an hour of moving time and an FTP of
+    # 250: 1 h x (200 / 250)^2 x 100 = 64.
+    server.reply(
+        [{"type": "time", "data": list(range(60))}, {"type": "watts", "data": [200.0] * 60}]
+    )
+
+    lines = run(engine, client)
+
+    assert lines[-3:] == [
+        "Numbers: 1 activities computed, 0 waiting",
+        "Loads: 1 activities written",
+        "Daily load: 2 days, 4 rows written",
+    ]
+    with Session(engine) as session:
+        ride = session.scalars(select(Activity)).one()
+        assert ride.load == pytest.approx(64.0)
+        assert (ride.load_ftp, ride.load_ftp_source) == (250, "intervals")
+        bike = session.scalars(
+            select(DailyLoad).where(
+                DailyLoad.sport == "bike", DailyLoad.local_date == date(2026, 11, 21)
+            )
+        ).one()
+        assert bike.load == pytest.approx(64.0)
 
 
 def test_the_command_takes_the_number_of_months(

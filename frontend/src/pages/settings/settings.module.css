@@ -268,6 +268,13 @@
   color: var(--ink-soft);
 }
 
+/* Inside the announcement of "Confirmed.", on a line of its own, as a reminder looks. */
+.loadsWorkedOut {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--ink-soft);
+}
+
 .proposal a,
 .shown a {
   color: var(--lane);

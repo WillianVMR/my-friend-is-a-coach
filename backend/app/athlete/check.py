@@ -11,9 +11,14 @@ the formulas themselves use made-up rides (`tests/athlete`).
 It first prints which database it reads. It makes one read-only call to
 Intervals.icu, for the power curves, and writes nothing anywhere. Fitness and
 fatigue are compared with the daily values the sync already stored.
+
+The comparison tests the formulas, so it works out each ride's load with the
+FTP Intervals.icu used, for the rides and for the days, whatever FTP the
+stored load used (spec 8.5). How many rides used another FTP here is counted.
 """
 
 import sys
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TextIO
@@ -23,7 +28,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
-from app.athlete.fitness import ALL_SPORTS
+from app.athlete.fitness import ALL_SPORTS, ActivityLoad, daily_series
+from app.athlete.load import load_brought
+from app.athlete.power import load as formula_load
 from app.db.models import (
     Activity,
     ActivityCurve,
@@ -105,8 +112,24 @@ class RideComparison:
     intervals_id: str
     normalized_watts: float
     intervals_normalized_watts: int
+    # Our formula's load with the FTP Intervals.icu used (`comparison_load`),
+    # whatever FTP the stored load used: what tests the formula.
     load: float
     intervals_load: int
+    # The FTP Intervals.icu used, and the one the stored load was worked out
+    # with, if there is a stored load.
+    intervals_ftp: int
+    stored_load_ftp: int | None
+
+    @property
+    def stored_load_on_another_ftp(self) -> bool:
+        """The stored load used another FTP than Intervals.icu's (R11).
+
+        Then the stored load, and the daily series the other screens show,
+        differ from Intervals.icu's because the FTPs differ, whatever the
+        formulas give.
+        """
+        return self.stored_load_ftp is not None and self.stored_load_ftp != self.intervals_ftp
 
     @property
     def normalized_watts_difference(self) -> int:
@@ -162,37 +185,77 @@ class RideCurves:
     set_aside: bool = False
 
 
+def comparison_load(
+    moving_seconds: int | None, normalized_watts: float | None, intervals_ftp: int | None
+) -> float | None:
+    """Our formula's load of a ride with the FTP Intervals.icu used (spec 8.5 and 8.8).
+
+    What is held against Intervals.icu's load, for the rides and for the days,
+    whatever FTP the stored load used: the comparison tests the formula, and
+    a load worked out with the athlete's own FTP would differ from
+    Intervals.icu's because the FTPs differ. Worked out from the stored
+    normalized power when the comparison is read. None without our normalized
+    power, or without a moving time or an FTP from Intervals.icu above zero.
+    """
+    if moving_seconds is None or moving_seconds <= 0:
+        return None
+    if intervals_ftp is None or intervals_ftp <= 0:
+        return None
+    return formula_load(moving_seconds, normalized_watts, intervals_ftp)
+
+
 def ride_comparisons(session: Session) -> list[RideComparison]:
-    """Every ride that counts and has both sides' normalized power and load, newest first."""
-    return [
-        RideComparison(
-            day=day,
-            name=name,
-            intervals_id=intervals_id,
-            normalized_watts=watts,
-            intervals_normalized_watts=their_watts,
-            load=load,
-            intervals_load=their_load,
+    """Every ride compared (`_compared`), newest first."""
+    rides = []
+    for (
+        day,
+        name,
+        intervals_id,
+        seconds,
+        watts,
+        their_watts,
+        their_ftp,
+        their_load,
+        stored_load_ftp,
+    ) in session.execute(
+        select(
+            Activity.local_date,
+            Activity.name,
+            Activity.intervals_id,
+            Activity.moving_seconds,
+            Activity.normalized_watts,
+            Activity.intervals_weighted_watts,
+            Activity.intervals_ftp,
+            Activity.intervals_load,
+            Activity.load_ftp,
         )
-        for day, name, intervals_id, watts, their_watts, load, their_load in session.execute(
-            select(
-                Activity.local_date,
-                Activity.name,
-                Activity.intervals_id,
-                Activity.normalized_watts,
-                Activity.intervals_weighted_watts,
-                Activity.load,
-                Activity.intervals_load,
-            )
-            .where(_compared())
-            .order_by(Activity.start_time.desc(), Activity.id.desc())
-        )
+        .where(_compared())
+        .order_by(Activity.start_time.desc(), Activity.id.desc())
+    ):
+        ours = comparison_load(seconds, watts, their_ftp)
         # The query already leaves these out; said again for the type checker.
-        if watts is not None
-        and their_watts is not None
-        and load is not None
-        and their_load is not None
-    ]
+        if (
+            ours is None
+            or watts is None
+            or their_watts is None
+            or their_ftp is None
+            or their_load is None
+        ):
+            continue
+        rides.append(
+            RideComparison(
+                day=day,
+                name=name,
+                intervals_id=intervals_id,
+                normalized_watts=watts,
+                intervals_normalized_watts=their_watts,
+                load=ours,
+                intervals_load=their_load,
+                intervals_ftp=their_ftp,
+                stored_load_ftp=stored_load_ftp,
+            )
+        )
+    return rides
 
 
 def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
@@ -205,6 +268,15 @@ def count_agreeing_rides(rides: list[RideComparison]) -> tuple[Agreement, Agreem
         Agreement(len(rides), sum(ride.normalized_watts_agrees for ride in rides)),
         Agreement(len(rides), sum(ride.load_agrees for ride in rides)),
     )
+
+
+def count_rides_on_another_ftp(rides: list[RideComparison]) -> int:
+    """Of the rides compared, how many have a stored load worked out with another FTP than theirs.
+
+    Counted, not judged: it measures how far the athlete's FTP here and the
+    one at Intervals.icu part (R11), which the comparison itself leaves out.
+    """
+    return sum(ride.stored_load_on_another_ftp for ride in rides)
 
 
 def enough_rides_agree(load: Agreement) -> bool:
@@ -330,44 +402,85 @@ def compare_curves(
 def day_comparisons(session: Session) -> list[DayComparison]:
     """Fitness and fatigue of all sports together next to Intervals.icu's, oldest day first.
 
-    Days for which Intervals.icu gave no value are left out. The first
-    WARM_UP_DAYS days of the series are marked: spec 8.8 does not count them.
+    Not the stored series: one built when this is read, from the activities
+    that count, with each ride's load worked out with Intervals.icu's FTP
+    (`compare_series`). It ends on the last day of the stored series of all
+    sports together; with no stored series there is nothing to compare.
     """
-    first_day = session.scalars(
-        select(func.min(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
+    last_day = session.scalars(
+        select(func.max(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
     ).one()
-    if first_day is None:
+    if last_day is None:
         return []
-    compared_from = first_day + timedelta(days=WARM_UP_DAYS)
-    return [
-        DayComparison(
-            day=day,
-            in_warm_up=day < compared_from,
-            fitness=fitness,
-            intervals_fitness=their_fitness,
-            fatigue=fatigue,
-            intervals_fatigue=their_fatigue,
+    activities = []
+    for day, sport, kind, seconds, watts, their_ftp, version, theirs in session.execute(
+        select(
+            Activity.local_date,
+            Activity.sport,
+            Activity.type,
+            Activity.moving_seconds,
+            Activity.normalized_watts,
+            Activity.intervals_ftp,
+            Activity.model_version,
+            Activity.intervals_load,
+        ).where(Activity.counts)
+    ):
+        # What the activity brings to the stored series (`app.athlete.daily`),
+        # with our formula's load on Intervals.icu's FTP in the place of the
+        # stored one. Numbers of older formulas bring Intervals.icu's load, as there.
+        brought = load_brought(
+            ours=comparison_load(seconds, watts, their_ftp), model_version=version, intervals=theirs
         )
-        for day, fitness, their_fitness, fatigue, their_fatigue in session.execute(
+        if brought is not None:
+            activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
+    intervals_days = {
+        day: (fitness, fatigue)
+        for day, fitness, fatigue in session.execute(
             select(
-                DailyLoad.local_date,
-                DailyLoad.fitness,
+                WellnessDay.local_date,
                 WellnessDay.intervals_fitness,
-                DailyLoad.fatigue,
                 WellnessDay.intervals_fatigue,
-            )
-            .join(
-                WellnessDay,
-                and_(
-                    WellnessDay.athlete_id == DailyLoad.athlete_id,
-                    WellnessDay.local_date == DailyLoad.local_date,
-                ),
-            )
-            .where(DailyLoad.sport == ALL_SPORTS)
-            .order_by(DailyLoad.local_date)
+            ).where(WellnessDay.local_date <= last_day)
         )
-        if their_fitness is not None and their_fatigue is not None
-    ]
+    }
+    return compare_series(activities, intervals_days, last_day=last_day)
+
+
+def compare_series(
+    activities: Iterable[ActivityLoad],
+    intervals_days: Mapping[date, tuple[float | None, float | None]],
+    *,
+    last_day: date,
+) -> list[DayComparison]:
+    """A series built from these loads next to Intervals.icu's daily values, oldest day first.
+
+    `activities` are those that count, each with the load it brings to the
+    comparison; `intervals_days` holds Intervals.icu's fitness and fatigue by
+    day. The series of all sports together runs from the first activity to
+    `last_day` (`fitness.daily_series`). Days for which Intervals.icu gave no
+    value are left out. The first WARM_UP_DAYS days of the series are marked:
+    spec 8.8 does not count them.
+    """
+    series = [day for day in daily_series(activities, last_day=last_day) if day.sport == ALL_SPORTS]
+    if not series:
+        return []
+    compared_from = series[0].day + timedelta(days=WARM_UP_DAYS)
+    comparisons = []
+    for day in series:
+        their_fitness, their_fatigue = intervals_days.get(day.day, (None, None))
+        if their_fitness is None or their_fatigue is None:
+            continue
+        comparisons.append(
+            DayComparison(
+                day=day.day,
+                in_warm_up=day.day < compared_from,
+                fitness=day.fitness,
+                intervals_fitness=their_fitness,
+                fatigue=day.fatigue,
+                intervals_fatigue=their_fatigue,
+            )
+        )
+    return comparisons
 
 
 def compare_days(session: Session) -> tuple[Agreement, Agreement]:
@@ -431,7 +544,8 @@ def _check_days(session: Session, out: TextIO) -> bool:
 
 
 def _check_rides(session: Session, client: IntervalsClient, today: date, out: TextIO) -> bool:
-    power, load = compare_numbers(session)
+    compared = ride_comparisons(session)
+    power, load = count_agreeing_rides(compared)
     print(f"Rides with our numbers and Intervals.icu's: {power.compared}", file=out)
     if not power.compared:
         print("No ride to compare yet.", file=out)
@@ -462,8 +576,13 @@ def _check_rides(session: Session, client: IntervalsClient, today: date, out: Te
     curve_met = curve_is_met(best_values)
     print(f"Normalized power within {NORMALIZED_POWER_WATTS} W: {power}", file=out)
     print(
-        f"Load within {LOAD_SHARE:.0%} or {LOAD_POINTS:.0f} points: {load}; "
-        f"spec 8.8 asks for {LOAD_RIDES_REQUIRED:.0%}: {_met(load_met)}",
+        f"Load with Intervals.icu's FTP within {LOAD_SHARE:.0%} or {LOAD_POINTS:.0f} points: "
+        f"{load}; spec 8.8 asks for {LOAD_RIDES_REQUIRED:.0%}: {_met(load_met)}",
+        file=out,
+    )
+    print(
+        "Rides whose stored load used another FTP than Intervals.icu's: "
+        f"{count_rides_on_another_ftp(compared)}",
         file=out,
     )
     set_aside = len(rides) - len(not_set_aside(rides))
@@ -502,11 +621,16 @@ def main(*, settings: Settings | None = None) -> int:
 
 
 def _compared() -> ColumnElement[bool]:
-    """Rides that count and carry both our numbers and Intervals.icu's."""
+    """Rides that count, with both sides' normalized power and a load from each.
+
+    Ours is worked out with Intervals.icu's FTP (`comparison_load`), so it
+    needs a moving time and that FTP above zero. The stored load plays no part.
+    """
     return and_(
         Activity.counts,
         Activity.normalized_watts.is_not(None),
-        Activity.load.is_not(None),
+        Activity.moving_seconds > 0,
+        Activity.intervals_ftp > 0,
         Activity.intervals_weighted_watts.is_not(None),
         Activity.intervals_load.is_not(None),
     )

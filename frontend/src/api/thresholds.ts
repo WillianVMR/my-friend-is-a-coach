@@ -5,6 +5,7 @@ import type {
   ThresholdConfirmation,
   ThresholdProposals,
   Thresholds,
+  ThresholdsConfirmed,
 } from './types'
 import { whenAwake } from './wake'
 
@@ -54,9 +55,9 @@ export function useThresholds() {
  */
 export function confirmThreshold(
   said: ThresholdConfirmation,
-): Promise<Thresholds> {
+): Promise<ThresholdsConfirmed> {
   return whenAwake(() =>
-    postJson<Thresholds>('/api/v1/athlete/thresholds', said),
+    postJson<ThresholdsConfirmed>('/api/v1/athlete/thresholds', said),
   )
 }
 

@@ -1,11 +1,11 @@
 """Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
 - `POST /sync/run`: the days since the last sync, then the streams of what is
-  new, then our own numbers for what has streams, then the daily series of load
-  and fitness.
+  new, then our own numbers for what has streams, then each activity's load,
+  then the daily series of load and fitness.
 - `POST /sync/backfill`: the history, summaries only.
 - `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
-  the daily series.
+  the loads and the daily series.
   Repeated until nothing is pending, it finishes a backfill on a host that may
   cut a long request short.
 """
@@ -22,6 +22,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import intervals_client
+from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
 from app.auth.session import require_session
@@ -160,7 +161,7 @@ def run(request: Request) -> SyncRun:
 
 
 def sync_once(request: Request) -> SyncRun:
-    """One sync and what follows it at once: a batch of streams, of numbers, the daily series.
+    """One sync and what follows at once: a batch of streams, of numbers, the loads, the series.
 
     What Sync now's first call does and what the scheduled job does (spec 5.5),
     so that the two cannot drift apart. Every way it can fail is an HTTP error.
@@ -259,16 +260,18 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
 
 
 def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
-    """One bounded batch of our own numbers, then the daily series that follows from them.
+    """One bounded batch of our own numbers, then the loads and the daily series that follow.
 
-    Neither needs anything from Intervals.icu. The series is rebuilt whole and
-    written only where it differs (spec 8.9), so it is brought up to date here
-    whatever the batch did.
+    None needs anything from Intervals.icu. The loads and the series are each
+    rebuilt whole and written only where they differ (spec 8.5 and 8.9), so
+    they are brought up to date here whatever the batch did, in that order:
+    the series is made of the loads.
     """
     try:
         model = ModelCounts(**asdict(compute_missing(engine)))
     except ModelAlreadyRunning:
         model = None
+    rebuild_activity_loads(engine)
     rebuild_daily_load(engine, now=now)
     return model
 

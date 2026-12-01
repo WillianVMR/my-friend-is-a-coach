@@ -71,6 +71,15 @@ function Rides({ check }: { check: RidesCheck }) {
         {check.normalized_power_tolerance_watts} W, with ours rounded to whole
         watts as theirs is; it is counted, and nothing is asked of it.
       </p>
+      <p className={styles.note}>
+        Each load here is worked out with the FTP Intervals.icu used, so that
+        what is compared is the formula.
+      </p>
+      {check.rides.length > 0 && (
+        <p className={styles.note}>
+          {onAnotherFtp(check.rides_on_another_ftp)}
+        </p>
+      )}
 
       <div role="group" aria-label="Rides that agree with Intervals.icu">
         <dl className={styles.verdicts}>
@@ -120,6 +129,16 @@ function Rides({ check }: { check: RidesCheck }) {
       )}
     </>
   )
+}
+
+/**
+ * How many of the rides compared have a load on the other screens worked out
+ * with an FTP of the athlete's other than Intervals.icu's. The server counts
+ * them; it is said, and judged against nothing.
+ */
+function onAnotherFtp(count: number): string {
+  if (count === 0) return 'No ride compared uses another FTP of yours.'
+  return `${countOf(count, 'ride compared uses', 'rides compared use')} another FTP of yours on the other screens.`
 }
 
 /**

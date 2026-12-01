@@ -800,6 +800,16 @@ describe('the data check of the days', () => {
     ).toBeInTheDocument()
   })
 
+  it('says which FTP the loads behind both sides use', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        'Fitness and fatigue here are built from loads worked out with the FTP Intervals.icu used. The chart of fitness follows your own FTP where one holds, so the two can differ.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('has nothing to draw while every day is still warm-up', async () => {
     const section = await open(
       withDays(dataCheckExample.daily.days.filter((day) => day.in_warm_up)),
@@ -908,6 +918,51 @@ describe('the data check of the rides', () => {
     expect(
       within(section).getByText(
         "Load agrees within 3% or 2 points of Intervals.icu's, whichever is more, and 95% of the rides have to agree. Normalized power agrees within 1 W, with ours rounded to whole watts as theirs is; it is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says which FTP each load compared is worked out with', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        'Each load here is worked out with the FTP Intervals.icu used, so that what is compared is the formula.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  const onAnotherFtp = (count: number) => ({
+    [DATA_CHECK]: json({
+      ...dataCheckExample,
+      rides: { ...dataCheckExample.rides, rides_on_another_ftp: count },
+    }),
+  })
+
+  it('says when no ride compared uses another FTP of yours', async () => {
+    const { section } = await open(onAnotherFtp(0))
+
+    expect(
+      within(section).getByText('No ride compared uses another FTP of yours.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says when one ride compared uses another FTP of yours', async () => {
+    const { section } = await open(onAnotherFtp(1))
+
+    expect(
+      within(section).getByText(
+        '1 ride compared uses another FTP of yours on the other screens.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says how many rides compared use another FTP of yours', async () => {
+    const { section } = await open(onAnotherFtp(3))
+
+    expect(
+      within(section).getByText(
+        '3 rides compared use another FTP of yours on the other screens.',
       ),
     ).toBeInTheDocument()
   })
@@ -1060,6 +1115,7 @@ describe('the data check of the rides', () => {
     expect(
       within(section).queryByRole('button', { name: /^Show all/ }),
     ).not.toBeInTheDocument()
+    expect(within(section).queryByText(/another FTP of yours/)).toBeNull()
   })
 
   describe('the power curve, asked of Intervals.icu', () => {

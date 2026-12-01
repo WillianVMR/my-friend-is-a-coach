@@ -8,11 +8,13 @@ import type {
   ThresholdProposal,
   ThresholdProposals,
   Thresholds,
+  ThresholdsConfirmed,
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   syncStatusExample,
   thresholdProposalsExample,
+  thresholdsConfirmedExample,
   thresholdsExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
@@ -69,14 +71,32 @@ function withFtp(changed: Partial<ThresholdOf>) {
 }
 
 /** What the server answers once 262 W was confirmed as our estimate. */
-const confirmedEstimate = withFtp({
-  in_force: {
-    value: 262,
-    valid_from: '2026-12-01',
-    source: 'estimated',
-    confirmed_at: '2026-12-01T15:00:00Z',
-  },
-})
+const confirmedEstimate: ThresholdsConfirmed = {
+  ...withFtp({
+    in_force: {
+      value: 262,
+      valid_from: '2026-12-01',
+      source: 'estimated',
+      confirmed_at: '2026-12-01T15:00:00Z',
+    },
+    earlier: thresholdsConfirmedExample.thresholds[0]!.earlier,
+  }),
+  loads_changed: 0,
+}
+
+/** What the server answers once 258 W was typed and confirmed from today. */
+const confirmedTyped: ThresholdsConfirmed = {
+  ...withFtp({
+    in_force: {
+      value: 258,
+      valid_from: '2026-12-01',
+      source: 'manual',
+      confirmed_at: '2026-12-01T15:00:00Z',
+    },
+    earlier: thresholdsConfirmedExample.thresholds[0]!.earlier,
+  }),
+  loads_changed: 0,
+}
 
 /** What the rides show once 262 W holds. */
 const inLineNow = withEstimate(
@@ -498,7 +518,7 @@ describe('confirming the estimate', () => {
   it('takes a value typed over it for the athlete’s own', async () => {
     const user = userEvent.setup()
     const { section, block, calls } = await open({
-      [CONFIRM]: json(thresholdsExample),
+      [CONFIRM]: json(confirmedTyped),
     })
 
     await user.click(

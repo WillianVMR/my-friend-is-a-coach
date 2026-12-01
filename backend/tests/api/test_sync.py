@@ -525,6 +525,215 @@ def test_second_streams_batch_while_one_runs_is_refused(
     assert server.requests == []
 
 
+# --- loads ------------------------------------------------------------------------------
+
+# A minute at 200 W. With the ride's hour of moving time and Intervals.icu's FTP
+# of 250, its load is 1 x (200 / 250)^2 x 100 = 64.
+A_MINUTE_AT_200_W = [
+    {"type": "time", "data": list(range(60))},
+    {"type": "watts", "data": [200.0] * 60},
+]
+
+
+def serve_a_sync_with_power(
+    server: FakeIntervals, trainer_ride: dict[str, Any] = payloads.TRAINER_RIDE
+) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([payloads.OUTDOOR_RIDE, trainer_ride])
+    server.reply([payloads.WELLNESS_DAY])
+
+
+def ride(database_url: str) -> dict[str, Any]:
+    """The trainer ride's load, the FTP it was worked out with and whose, and what else matters."""
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "select load, load_ftp, load_ftp_source, model_version, updated_at "
+                "from activity where intervals_id = :id"
+            ),
+            {"id": payloads.TRAINER_RIDE["id"]},
+        ).one()
+    engine.dispose()
+    return row._asdict()
+
+
+def bike_load_on_the_21st(database_url: str) -> float:
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        load = connection.execute(
+            text("select load from daily_load where sport = 'bike' and local_date = '2026-11-21'")
+        ).scalar_one()
+    engine.dispose()
+    return float(load)
+
+
+def confirm_an_ftp(database_url: str, value: int, valid_from: str) -> None:
+    """An FTP the athlete confirmed, as `thresholds.confirm` stores one: made up."""
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into threshold (id, athlete_id, sport, kind, value, source, valid_from, "
+                "confirmed_at) select gen_random_uuid(), id, 'bike', 'ftp', :value, 'manual', "
+                ":valid_from, :now from athlete"
+            ),
+            {"value": value, "valid_from": valid_from, "now": NOW},
+        )
+    engine.dispose()
+
+
+def test_after_a_sync_a_ride_has_its_load_and_the_daily_series_holds_it(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+
+    api.post(RUN)
+
+    stored = ride(migrated_database)
+    assert stored["load"] == pytest.approx(64.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (250, "intervals")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(64.0)
+
+
+def test_a_second_identical_sync_writes_no_load(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    before = ride(migrated_database)
+
+    serve_a_sync_with_power(server)
+    api.post(RUN)
+
+    assert ride(migrated_database) == before
+
+
+def test_a_sync_brings_in_an_ftp_the_athlete_confirmed(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 200, "2026-11-21")
+
+    # Nothing new at Intervals.icu, and no numbers to compute.
+    serve_a_sync_with_power(server)
+    response = api.post(RUN)
+
+    assert response.json()["model"] == NO_MODEL
+    stored = ride(migrated_database)
+    # 1 h x (200 / 200)^2 x 100 = 100.
+    assert stored["load"] == pytest.approx(100.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (200, "ours")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
+
+
+def test_an_ftp_that_holds_from_a_later_day_leaves_the_ride_with_intervals_icus(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 200, "2026-11-22")
+
+    serve_a_sync_with_power(server)
+    api.post(RUN)
+
+    stored = ride(migrated_database)
+    assert stored["load"] == pytest.approx(64.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (250, "intervals")
+
+
+def test_an_ftp_changed_at_intervals_icu_moves_the_load_without_computing_the_ride_again(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    version = ride(migrated_database)["model_version"]
+
+    # The threshold of that day was corrected in Intervals.icu.
+    serve_a_sync_with_power(server, {**payloads.TRAINER_RIDE, "icu_ftp": 200})
+    response = api.post(RUN)
+
+    assert response.json()["activities_updated"] == 1
+    assert response.json()["model"] == NO_MODEL
+    stored = ride(migrated_database)
+    assert stored["model_version"] == version
+    # None of the athlete's FTPs holds: 1 h x (200 / 200)^2 x 100 = 100.
+    assert stored["load"] == pytest.approx(100.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (200, "intervals")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
+
+
+def test_an_ftp_changed_at_intervals_icu_moves_no_load_where_the_athletes_holds(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 240, "2026-11-21")
+    serve_a_sync_with_power(server)
+    api.post(RUN)
+    before = ride(migrated_database)
+
+    serve_a_sync_with_power(server, {**payloads.TRAINER_RIDE, "icu_ftp": 200})
+    response = api.post(RUN)
+
+    assert response.json()["model"] == NO_MODEL
+    stored = ride(migrated_database)
+    assert stored["model_version"] == before["model_version"]
+    # The athlete's 240 holds that day: 1 h x (200 / 240)^2 x 100 = 625 / 9.
+    assert stored["load"] == before["load"]
+    assert stored["load"] == pytest.approx(625 / 9)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (240, "ours")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(625 / 9)
+
+
+def test_the_streams_batch_brings_the_loads_before_the_daily_series(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE])
+    api.post(BACKFILL)
+    server.reply(A_MINUTE_AT_200_W)
+
+    api.post(STREAMS)
+
+    assert ride(migrated_database)["load"] == pytest.approx(64.0)
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(64.0)
+
+
+def test_the_loads_are_rebuilt_while_another_batch_computes(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 200, "2026-11-21")
+    engine = create_engine(migrated_database)
+    with engine.connect() as other:
+        other.execute(text("select pg_advisory_xact_lock(hashtext('athlete-model'))"))
+
+        serve_a_sync_with_power(server)
+        response = api.post(RUN)
+
+    engine.dispose()
+    assert response.json()["model"] is None
+    # 1 h x (200 / 200)^2 x 100 = 100.
+    assert ride(migrated_database)["load"] == pytest.approx(100.0)
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
+
+
 # --- status -----------------------------------------------------------------------------
 
 

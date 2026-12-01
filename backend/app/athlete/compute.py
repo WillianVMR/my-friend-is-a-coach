@@ -1,10 +1,14 @@
 """Compute our own numbers for the activities that still lack them (spec 7.4, 8.2 and 8.5).
 
-Normalized power, load and the power curve of a ride come from its stored
-streams, and so do the flags of the stream checks, for every activity that
-has streams. Like the streams themselves (`app.ingestion.streams`), they are
+Normalized power and the power curve of a ride come from its stored streams,
+and so do the flags of the stream checks, for every activity that has
+streams. Like the streams themselves (`app.ingestion.streams`), they are
 worked out one activity at a time, each in its own transaction, in batches
 bounded in number and in time, because the host may cut a long request.
+
+The load is not set here. It follows from numbers already stored, normalized
+power, moving time and the FTP of the ride's day, and is rebuilt whole after
+every batch (`app.athlete.activity_load`).
 
 What is left to do is read from the activities: one whose streams were read
 and whose `model_version` is not the current one. So nothing else has to
@@ -19,13 +23,16 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.athlete.power import load, normalized_power, power_curve, sampled_once_a_second
+from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples
 
-# Raise this whenever a formula in `app.athlete.power` or a check in
-# `app.athlete.quality` changes what it returns.
+# Raise this whenever normalized power, the power curve (`app.athlete.power`)
+# or a check in `app.athlete.quality` changes what it returns: those come from
+# the streams, and every activity is computed again. A change to the load
+# formula needs nothing of the kind: the loads rebuild after the next batch
+# (`app.athlete.activity_load`) brings every stored load in line.
 #
 # 2: the stream checks of spec 7.4. Every activity with streams gets its flags,
 #    and a power spike counts as no power in the curve.
@@ -107,8 +114,9 @@ def to_compute() -> tuple[ColumnElement[bool], ...]:
 def _compute(session: Session, activity: Activity) -> None:
     """Set one activity's flags and numbers from its streams.
 
-    Every activity gets its flags. The numbers are a trainer ride's; on any
-    other activity they are cleared.
+    Every activity gets its flags. The numbers, normalized power and the
+    curve, are a trainer ride's; on any other activity they are cleared. The
+    load follows from them at the loads rebuild.
     """
     channels = _channels(session, activity)
     _store_flags(session, activity, _flags(activity, channels))
@@ -120,10 +128,10 @@ def _compute(session: Session, activity: Activity) -> None:
     else:
         time, power = recording
         # A spike leaves the curve, where it counts as no power (spec 7.4).
-        # Normalized power and load keep the samples as they were recorded.
+        # Normalized power, and so the load, keep the samples as they were
+        # recorded.
         curve = power_curve(time, without_spikes(power))
         activity.normalized_watts = normalized_power(power)
-    activity.load = load(activity.moving_seconds, activity.normalized_watts, activity.intervals_ftp)
 
     stored = session.scalars(
         select(ActivityCurve).where(

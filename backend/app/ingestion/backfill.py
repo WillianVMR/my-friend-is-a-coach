@@ -8,8 +8,9 @@ prints which database it works on. Needs INTERVALS_API_KEY.
 
 It does what the service offers as `POST /sync/backfill` followed by
 `POST /sync/streams` until nothing is pending (spec 7.2): summaries, streams,
-our own numbers, then the daily series of load and fitness. It is as safe to
-run again. The deployed service has no shell: there, the two calls are the way.
+our own numbers, each activity's load, then the daily series of load and
+fitness. It is as safe to run again. The deployed service has no shell:
+there, the two calls are the way.
 
 Like the connection check, it reports counts only, never a person's name or a
 measurement.
@@ -25,6 +26,7 @@ from sqlalchemy import Engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing
 from app.athlete.daily import rebuild_daily_load
 from app.db.session import create_db_engine
@@ -88,6 +90,10 @@ def backfill_to_the_end(
         )
         if numbers.pending == 0 or numbers.computed == 0:
             break
+
+    # Each activity's load, from the numbers above and the FTP of its day.
+    loads = rebuild_activity_loads(engine)
+    print(f"Loads: {loads} activities written", file=out)
 
     # Load, fitness, fatigue and form per day, which follow from all of the above.
     daily = rebuild_daily_load(engine, now=clock())

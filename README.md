@@ -145,7 +145,8 @@ docker compose exec backend python -m app.ingestion.backfill
 ```
 
 It says which database it works on, then reports counts only, never a name or a
-measurement. Add `--months 6` for a shorter period.
+measurement: among them how many activities had their load written, between our
+numbers and the daily series. Add `--months 6` for a shorter period.
 
 **On the deployed service** there is no shell, and the host may cut a long request
 short, so the backfill is two calls behind the login:
@@ -153,9 +154,10 @@ short, so the backfill is two calls behind the login:
 1. `POST /api/v1/sync/backfill` brings in activities and wellness and answers with
    `streams_pending`. Add `?months=` for a period other than 24 months.
 2. `POST /api/v1/sync/streams` fetches one batch of streams, at most 50 activities or
-   about 20 seconds, then computes our own numbers (normalized power, load, power
-   curve) for the activities that have streams. It answers with `pending` and
-   `model.pending`. Repeat it until both are 0.
+   about 20 seconds, then computes our own numbers (normalized power, power curve)
+   for the activities that have streams, and then every activity's load and the
+   daily series. It answers with `pending` and `model.pending`. Repeat it until
+   both are 0.
 
 The simplest way to send them: log in to the application in a browser, open the
 developer console on that page, and paste this.
@@ -221,10 +223,11 @@ now: no number of ours reads those channels yet.
 
 ### Our numbers against Intervals.icu's
 
-After a sync or a stream batch, the application computes its own normalized power,
-load and power curve for every ride with trainer power, and from the loads its daily
-fitness, fatigue and form. To see how they compare with what Intervals.icu computed
-for the same rides and the same days, on a development database:
+After a sync or a stream batch, the application computes its own normalized power
+and power curve for every ride with trainer power, then each ride's load from its
+normalized power, its moving time and the FTP of its day, and from the loads its
+daily fitness, fatigue and form. To see how they compare with what Intervals.icu
+computed for the same rides and the same days, on a development database:
 
 ```bash
 docker compose exec backend python -m app.athlete.check
@@ -235,6 +238,13 @@ of spec 8.8, never a watt or a load. It makes one read-only call to Intervals.ic
 writes nothing. A ride with a flagged power spike is set aside in the comparison of
 the power curve, where the two sides differ on purpose, and the command says how
 many are.
+
+The loads you see elsewhere use your own FTP where one holds, and would differ from
+Intervals.icu's wherever the two FTPs do. So the comparison works each ride's load
+out again with the FTP Intervals.icu used, and builds the fitness and fatigue it
+compares from those loads: what it tests is the formulas, not your FTP. It also
+says how many of the rides compared have a load worked out with another FTP than
+Intervals.icu's, and judges nothing by that count.
 
 Until the run and swim models exist, an activity without a load of our own brings
 Intervals.icu's into the daily series. The command says how many activities bring
@@ -272,9 +282,16 @@ from the rides that are in.
   any other value, in every case, below the FTP too. The server checks that it is
   still the estimate at that moment.
 
-Nothing reads these thresholds yet. A ride's load still uses the FTP Intervals.icu
-recorded on it (spec 8.5). When you confirm an FTP, set the same value in Zwift and
-in Intervals.icu: the application changes neither.
+The FTP is what a ride's load of our own is worked out with: the one that holds on
+the ride's day, and the one Intervals.icu recorded on the ride for the days before
+your first (spec 8.5). Confirming an FTP works out again the load of every ride from
+its first day on, and then the daily fitness, fatigue and form, before the screen
+says "Confirmed."; it then says how many rides had their load worked out again, and
+the Calendar and Statistics show the new numbers. Nothing reads the LTHR or the
+maximum heart rate yet: they wait for heart-rate load, in stage 3.
+
+When you confirm an FTP, set the same value in Zwift and in Intervals.icu: the
+application changes neither.
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production

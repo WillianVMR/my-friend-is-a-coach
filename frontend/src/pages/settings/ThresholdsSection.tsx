@@ -15,7 +15,7 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { formatDay, formatHeartRate, formatWatts } from '../../format'
+import { countOf, formatDay, formatHeartRate, formatWatts } from '../../format'
 import styles from './settings.module.css'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
@@ -39,6 +39,13 @@ const SOURCES: Record<ThresholdSource, string> = {
 
 function written(kind: ThresholdKind, value: number): string {
   return kind === 'ftp' ? formatWatts(value) : formatHeartRate(value)
+}
+
+/** What the server said of the last confirmation, for the threshold it was. */
+interface Confirmed {
+  kind: ThresholdKind
+  /** How many activities had their load worked out again. */
+  loadsChanged: number
 }
 
 /** A value on its way to being confirmed: what stands in the form. */
@@ -78,9 +85,9 @@ export function ThresholdsSection() {
         only prescribed there. A value changes only when you confirm one here.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads them yet: the load of a ride still uses the FTP that
-        Intervals.icu recorded on it. Confirming a value here changes no number
-        for now.
+        The load of a ride is worked out with the FTP that holds on its day, and
+        with the one Intervals.icu recorded on the days before your first.
+        Nothing reads the two heart rates yet.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -114,7 +121,7 @@ function Bike({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
-  const [confirmed, setConfirmed] = useState<ThresholdKind | null>(null)
+  const [confirmed, setConfirmed] = useState<Confirmed | null>(null)
   // Read here too for the note at the FTP; the block below reads the same answer.
   const proposals = useThresholdProposals()
   const proposed = proposals.data?.proposals.find(
@@ -148,16 +155,25 @@ function Bike({
     setSending(true)
     setFailure(null)
     try {
-      const now = await confirmThreshold({
+      const { loads_changed: loadsChanged, ...now } = await confirmThreshold({
         sport: 'bike',
         kind: draft.kind,
         value: Number(draft.value),
         valid_from: draft.validFrom,
         source: draft.source,
       })
-      client.setQueryData(thresholdsKey, now)
-      setConfirmed(draft.kind)
+      client.setQueryData<Thresholds>(thresholdsKey, now)
+      setConfirmed({ kind: draft.kind, loadsChanged })
       setDraft(null)
+      if (draft.kind === 'ftp') {
+        // The server worked the loads out again, and the daily series after
+        // them, before it answered: every number the Statistics screen shows,
+        // each activity on the Calendar and the page of any one of them may
+        // have changed. A heart rate changes none of them.
+        void client.invalidateQueries({ queryKey: ['stats'] })
+        void client.invalidateQueries({ queryKey: ['calendar'] })
+        void client.invalidateQueries({ queryKey: ['activities'] })
+      }
     } catch (error) {
       setFailure(error)
     } finally {
@@ -179,7 +195,9 @@ function Bike({
             draft={draft?.kind === one.kind ? draft : null}
             sending={sending}
             failure={draft?.kind === one.kind ? failure : null}
-            confirmed={confirmed === one.kind}
+            confirmed={
+              confirmed?.kind === one.kind ? confirmed.loadsChanged : null
+            }
             proposed={one.kind === 'ftp' ? (proposed?.value ?? null) : null}
             onStart={() =>
               start(one.kind, one.in_force?.value ?? null, 'manual')
@@ -217,8 +235,11 @@ function Threshold({
   draft: Draft | null
   sending: boolean
   failure: unknown
-  /** Whether a value was just confirmed for it. */
-  confirmed: boolean
+  /**
+   * How many loads were worked out again when a value was just confirmed
+   * for it; null when none was.
+   */
+  confirmed: number | null
   /** The value the rides propose for it, when they propose one. */
   proposed: number | null
   onStart: () => void
@@ -230,6 +251,7 @@ function Threshold({
   const valueId = useId()
   const hintId = useId()
   const dayId = useId()
+  const dayHintId = useId()
   const { kind, in_force: held, earlier } = threshold
   const name = NAMES[kind]
 
@@ -272,12 +294,21 @@ function Threshold({
         )}
       </div>
 
-      {confirmed && (
+      {confirmed !== null && (
+        // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
           Confirmed.
+          {kind === 'ftp' && (
+            <>
+              {' '}
+              <span className={styles.loadsWorkedOut}>
+                {loadsWorkedOut(confirmed)}
+              </span>
+            </>
+          )}
         </p>
       )}
-      {confirmed && kind === 'ftp' && (
+      {confirmed !== null && kind === 'ftp' && (
         <p className={styles.reminder}>
           Zwift and Intervals.icu each keep an FTP of their own, and this
           application changes neither: set the same value there.
@@ -324,8 +355,15 @@ function Threshold({
               type="date"
               max={today}
               value={draft.validFrom}
+              aria-describedby={kind === 'ftp' ? dayHintId : undefined}
               onChange={(event) => onType({ validFrom: event.target.value })}
             />
+            {kind === 'ftp' && (
+              <p id={dayHintId} className={styles.hint}>
+                The load of every ride from this day on is worked out again with
+                this FTP.
+              </p>
+            )}
           </div>
           <div className={styles.confirmingButtons}>
             <button
@@ -369,6 +407,12 @@ function Threshold({
       )}
     </div>
   )
+}
+
+/** How many loads a confirmed FTP worked out again, as the server counted them. */
+function loadsWorkedOut(count: number): string {
+  if (count === 0) return 'No ride’s load changed.'
+  return `The load of ${countOf(count, 'ride', 'rides')} was worked out again.`
 }
 
 /**

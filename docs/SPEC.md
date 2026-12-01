@@ -175,6 +175,11 @@ entered in the application (Settings screen, section 4.4).
   fitness. The LTHR has to be below the maximum heart rate as the two hold on
   that day. A value that cannot be is refused in a fixed sentence, which holds
   no value of the athlete's.
+- **What reads them.** The FTP is read by the load of a ride, which is worked
+  out with the FTP that holds on the ride's day (8.5). A confirmed FTP reaches
+  the loads and the daily series before the confirmation answers (16). Nothing
+  reads the LTHR or the maximum heart rate before stage 3, when heart-rate load
+  is built.
 
 ### 3.2 Goals
 
@@ -324,6 +329,11 @@ a panel over the month, and the Calendar stays marked in the navigation.
   - No normalized power is shown that is not ours. A load that is Intervals.icu's
     says so, and the FTP is shown only with a load of ours: Intervals.icu holds
     one for every ride, used for it or not.
+  - The FTP is the one stored with the load of ours (8.5), and the page says
+    whose it was: the athlete's own, or the one Intervals.icu recorded on the
+    ride. When it is the athlete's and Intervals.icu's load stands beside ours,
+    a sentence under the numbers says that Intervals.icu worked its load out
+    with its own FTP, so the two loads differ where the FTPs do.
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -406,6 +416,13 @@ held before the one in force (4.4).
 - Since stage 2, under the power curve of the data check: how many rides are set
   aside because part of their power is flagged (7.4, 8.8), and those rides with
   both sides' values. No difference is marked there, since none is a fault.
+- Since stage 2, the data check works each load it compares out with the FTP
+  Intervals.icu used, and builds the fitness and fatigue it compares from those
+  loads (8.8). The screen says so in both parts, and that the chart of fitness
+  follows the athlete's own FTP where one holds, so the two can differ. The
+  rides' part also says how many of the rides compared use another FTP of the
+  athlete's on the other screens, from the server's count, and judges nothing
+  by it.
 
 How the screen behaves:
 
@@ -483,14 +500,25 @@ own under the connection.
     sentences by the verdict, and the block loads and fails by itself.
 - **A note at the FTP** names the value when one is proposed, and leads to what
   the rides show.
-- **Nothing reads the thresholds yet,** and the section says so: a ride's load
-  still uses the FTP Intervals.icu recorded on it, until the step that moves the
-  load to our own threshold (8.5, 17).
+- **What reads the thresholds,** and the section says so: the load of a ride is
+  worked out with the FTP that holds on its day, and with the one Intervals.icu
+  recorded on the days before the athlete's first (8.5). Nothing reads the two
+  heart rates yet.
+- **The first day of an FTP.** In the FTP's form, the day says that the load of
+  every ride from it on is worked out again with that FTP. The form of a heart
+  rate says nothing of loads.
+- **What a confirmed FTP changed.** The announcement of "Confirmed." also says
+  how many rides had their load worked out again, from the server's count (16),
+  or that no ride's load changed. After a heart rate it is "Confirmed." alone.
 - **The reminder of 14.3.** After an FTP is confirmed, the screen says under it
   that Zwift and Intervals.icu each keep an FTP of their own, that this
-  application changes neither, and to set the same value there.
+  application changes neither, and to set the same value there. It stands
+  outside the announcement: it is advice, not what the confirmation did.
 - After Sync now the thresholds and what the rides show are asked for again, and
   after a choice about copies (7.3) what the rides show is: both change it.
+- After an FTP is confirmed the Calendar, Statistics and the pages of activities
+  are asked for again: the server rebuilt the loads and the daily series before
+  it answered (8.5). A heart rate changes none of them.
 - Before the first sync there is no athlete to hold a threshold, and the section
   says to sync first.
 
@@ -885,7 +913,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say, so far the bike's FTP, LTHR and maximum heart rate |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
@@ -1003,8 +1031,9 @@ system correct.
   with what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
-- Last, it computes our own numbers for the activities that have streams, and
-  brings the daily series of load and fitness up to date (8.9).
+- Last, it computes our own numbers for the activities that have streams, works
+  out every activity's load again (8.5), and brings the daily series of load and
+  fitness up to date (8.9), in that order: the series is made of the loads.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -1060,8 +1089,9 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   background. `POST /sync/backfill` brings in the summaries and answers with the
   number of activities waiting for streams. `POST /sync/streams` fetches one batch,
   at most 50 activities or about 20 seconds, then computes one batch of our own
-  numbers (8.9), and answers with what is left of each. The caller repeats it until
-  nothing is pending. How long the host lets a request run
+  numbers and rebuilds the loads and the daily series (8.9). It answers with how
+  many activities still wait for their streams and for their numbers. The caller
+  repeats it until nothing is pending. How long the host lets a request run
   is not documented (**Verify**; Render's pages were read again on 2026-12-01 and
   still do not say); the batch is sized to stay far below any limit
   seen so far, and a batch that is cut off loses one activity's work.
@@ -1414,20 +1444,60 @@ are moving time. With it the load agreed within tolerance on 133 of 134 rides; w
 the time from start to finish, on 67.
 
 The threshold of a session is the one valid on its day. Thresholds are kept in this
-application since stage 2 (3.1), but the load of a ride does not read them yet: its
-FTP is still the one Intervals.icu recorded on the activity. Both sides then compute
-load from the same threshold, which is what makes the comparison of 8.8 a test of the
-formulas.
+application since stage 2 (3.1), and the load of a ride reads the FTP.
 
-**It moves to our own threshold later in stage 2** (decided on 2026-12-01).
+**A ride's load by the athlete's own FTP.** Built in stage 2 (decided on
+2026-12-01, after counts taken that day on the local copy of a year, read-only).
 
-- The load of a ride then uses the FTP that holds here on its day (3.1), and
-  Intervals.icu's for the days before the first one was confirmed. So nothing
-  moves on the day the change lands.
-- Staying would cost more. An FTP changed at Intervals.icu would change our loads
-  with nobody confirming it here, and targets and completed load could use
-  different FTPs unnoticed.
-- The comparison of 8.8 stays a test of the formulas: it is then worked out with
+- **Which FTP.** The athlete's own, as it holds on the ride's day (3.1), and the
+  FTP Intervals.icu recorded on the ride on a day where none of the athlete's
+  holds. It goes by the first day a value holds from, not by the moment it was
+  confirmed: a value confirmed today to hold from an earlier day is the FTP of
+  every ride from that day on. An FTP of zero or less from Intervals.icu is no
+  FTP. A ride with no FTP from either side has no load of ours.
+- **Why not stay with Intervals.icu's.** An FTP changed at Intervals.icu would
+  change our loads with nobody confirming it here, and targets and completed
+  load could use different FTPs unnoticed.
+- **The load is derived.** It follows from three stored things: the normalized
+  power, the moving time and the FTP of the ride's day. So it is rebuilt like
+  the daily series (8.9): every activity's load is worked out again and written
+  only where it differs, after every batch that computes numbers and before the
+  daily series, and right after an FTP is confirmed. The pass that reads the
+  streams keeps normalized power, the power curve and the flags, and no longer
+  sets the load.
+  - What makes this safe: worked out again from the stored normalized power, the
+    stored moving time and the FTP Intervals.icu used, the load is exactly the
+    stored one on 134 of the 134 rides with a load of ours, and none of them
+    lacks one of the three numbers. So where no FTP of the athlete's differs,
+    the rebuild writes nothing.
+  - So the formulas' version was not raised for this, and no ride waits because
+    of it. A changed load formula would need nothing but the rebuild (8.9).
+  - An FTP changed at Intervals.icu no longer sends a ride back through its
+    streams: on a day where none of the athlete's holds, its load follows at the
+    rebuild in the same sync.
+- **What is kept.** Each activity keeps the FTP its load of ours was worked out
+  with, and whose it was, `ours` or `intervals` (6). Migration 0010 gave every
+  stored load the FTP Intervals.icu recorded on its ride, which is what every
+  load until then was worked out with, and copied no FTP of zero or less. It
+  changed no load.
+- **A confirmation reaches the loads at once.** Confirming the bike's FTP
+  rebuilds the loads and then the daily series in the same request, before the
+  answer, which says how many loads changed (16).
+  - It takes no sync lock, so a confirmation is never refused because a sync is
+    running, as a choice about copies is (7.3). A sync writes nothing that
+    depends on a threshold but these two rebuilds, and they read committed
+    rows. What holds instead is that neither rebuild is skipped: both wait for
+    one that is running.
+  - It rebuilds also when the value already held, so sending the same
+    confirmation again finishes a first attempt that stored the value and was
+    cut before the rebuilds.
+  - A heart rate rebuilds nothing: nothing reads the LTHR or the maximum heart
+    rate before stage 3.
+- **When something moves.** With no FTP of the athlete's, or with one equal to
+  Intervals.icu's on the rides' days, no load moves. An FTP confirmed in the
+  application before this was deployed starts to count at the first sync after
+  the deploy, from its first day on.
+- The comparison of 8.8 stays a test of the formulas: it works the loads out with
   Intervals.icu's FTP, from the stored normalized power, for the rides and for
   the days. It also counts the rides whose load here used another FTP than
   Intervals.icu's, which makes R11 something that is measured.
@@ -1525,6 +1595,27 @@ comparison is not an automated test against a stored extract. It has two parts:
       best would otherwise be the spike itself.
     - The command says how many rides are set aside, and the screen lists them.
     - Normalized power and load are compared as before: both keep the samples.
+  - **Which FTP its loads use** (since stage 2, 8.5). A stored load uses the
+    athlete's own FTP where one holds, and would then differ from Intervals.icu's
+    because the FTPs differ, not because a formula is wrong. So the comparison
+    works its loads out with the FTP Intervals.icu used, when it is read.
+    - Rides: what is held against Intervals.icu's load is our formula worked out
+      with that FTP, from the stored normalized power and moving time. A ride is
+      compared when it counts and has both sides' normalized power,
+      Intervals.icu's load, a moving time and an Intervals.icu FTP above zero,
+      whatever its stored load.
+    - Days: fitness and fatigue are held against Intervals.icu's daily values on
+      a series built when the check is read, in which each activity brings what
+      it brings to the stored series (8.9), with our formula's load on
+      Intervals.icu's FTP in the place of the stored one. It ends on the last day
+      of the stored series. The stored series, which the other screens show,
+      follows the athlete's own FTP and can differ from Intervals.icu's by
+      design.
+    - A count says how many of the rides compared have a stored load worked out
+      with another FTP than Intervals.icu's, on the Statistics screen and in the
+      command. It is reported and judged against nothing: it is what measures
+      R11.
+    - The tolerances, the warm-up and every verdict are as before.
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
@@ -1543,6 +1634,20 @@ Any formula variant chosen to close a gap is recorded in the code next to the fo
 So the rows for load on rides with power, for the power curve and for fitness and
 fatigue are met. The rows for the other sports are reported once their models exist.
 
+**Counted again on 2026-12-01**, on the same copy, when the comparison moved to
+Intervals.icu's FTP (8.5):
+
+- The daily series built on the fly from the activities is exactly the stored one
+  on 1,825 of 1,825 rows.
+- Of 275 days compared with Intervals.icu's daily values after the warm-up, 275
+  agree on fitness and 275 on fatigue, with the stored series and with a series
+  built with Intervals.icu's FTP alike.
+- How soon the stored series would part from Intervals.icu's by design, worked
+  out with no real FTP of the athlete's: with every ride's load worked out with
+  an FTP 5% lower than Intervals.icu's, 225 days agree on fitness and 221 on
+  fatigue; 10% lower, 29 and 111; 5% higher, 246 and 245. Each count is of the
+  same 275 days compared after the warm-up.
+
 **What the fitness row tests in stage 1.** The daily values are built from our load
 for rides with trainer power and from Intervals.icu's own load for every other
 activity (8.9): 134 of the 269 activities brought a load of ours, and 62% of the
@@ -1550,18 +1655,29 @@ load was ours (8.5). So the row tests our bike load and the formulas of 8.6
 together, on a series that is partly borrowed (R19). It tests more of ours as the
 run and swim models and heart-rate load arrive in stage 3.
 
+Since stage 2 the row tests a series built with Intervals.icu's FTP, not the one
+the screens show: our load formula and the formulas of 8.6, and not the athlete's
+FTP, whose difference from Intervals.icu's is counted instead.
+
 ### 8.9 Computing and recomputing
 
-Our numbers for an activity are computed from its stored streams by a pass that works
+Our numbers for an activity, normalized power and the power curve of a ride and the
+flags of the stream checks, are computed from its stored streams by a pass that works
 like the stream fetching (7.2): one activity per transaction, newest first, in batches
-bounded in number and in time, at the end of every sync and every stream batch.
+bounded in number and in time, at the end of every sync and every stream batch. The
+pass does not set the load, which follows from stored numbers (see "The loads"
+below).
 
 - An activity is due when its streams were read and its numbers are missing or come
   from an older version of the formulas. Nothing else records progress.
-- The numbers follow their inputs: streams read again, a changed FTP or a changed
-  moving time make an activity due again. A rename does not.
-- Changing a formula means raising the formula version, which makes every activity
-  due again.
+- The numbers follow their inputs: streams read again or a changed moving time
+  make an activity due again. A rename does not, and since stage 2 neither does a
+  changed FTP from Intervals.icu: it goes into the load alone.
+- Changing the formula of normalized power or of the power curve, or a stream
+  check, means raising the formula version, which makes every activity due again.
+  A changed load formula needs no new version: the rebuild of the loads brings
+  every stored load in line. Moving the load to the athlete's own FTP raised no
+  version either (8.5).
 - The pass also runs the stream checks (7.4), on every activity that has streams
   and not only on rides, and stores what they flag. A change to a check raises
   the version like a change to a formula. It is 2 since the checks exist.
@@ -1572,6 +1688,23 @@ bounded in number and in time, at the end of every sync and every stream batch.
 - Only measured power on a ride is used, and only when the recording has one sample
   per second, because the formulas count samples as seconds (7.1). An activity with
   no usable power is marked as looked at and gets no numbers.
+
+**The loads** (since stage 2, 8.5) follow from the stored normalized power, the
+moving time and the FTP of each activity's day, and are rebuilt like the daily
+series below. Every activity's load, whether it counts or not, is worked out again
+and compared with what is stored, and only the activities whose load, FTP or whose
+FTP it is differ are written. A second run writes nothing.
+
+- The order is numbers, loads, daily series: after every batch of numbers, also
+  when another batch was found running, the loads are rebuilt and then the daily
+  series, which is made of them. A confirmed FTP runs the same two rebuilds before
+  its answer (16).
+- A rebuild of the loads waits for one that is running instead of skipping, and
+  reads the thresholds once it holds the lock: one that skipped could leave out an
+  FTP confirmed while the other was already reading. After a confirmed FTP the
+  daily series waits in the same way, for the loads it reads.
+- The backfill command (7.2) prints how many activities the rebuild of the loads
+  wrote, between our numbers and the daily series.
 
 The daily series (8.6) follows from the activities and holds nothing of its own, so
 it is not kept up piece by piece. At the end of every sync and stream batch it is
@@ -1584,7 +1717,8 @@ this way, and a second run writes nothing.
   one, and Intervals.icu's otherwise. In stage 1 that is ours for rides with trainer
   power and Intervals.icu's for everything else, until the run and swim models exist.
   The choice is made in one place, for the daily series and for the Calendar, which
-  shows that load on each activity and says whose it is (4.1).
+  shows that load on each activity and says whose it is (4.1). The FTP a load of
+  ours is worked out with is chosen in the same place (8.5).
 - A year is a few hundred activities and under two thousand rows.
 
 What a week adds up to on the Calendar is not stored either. Its time and load are
@@ -2280,7 +2414,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
@@ -2308,7 +2442,10 @@ of the same workout (4.1), and every stretch a stream check flagged (7.4): its
 kind, where it starts and ends in seconds from the start of the recording, and
 what of ours it is left out of. It reads a few columns and never the stored payload. An
 activity that is gone from Intervals.icu answers 404 like one that was never
-stored, with a fixed sentence the frontend repeats.
+stored, with a fixed sentence the frontend repeats. `ftp` is the FTP stored with
+the load of ours (8.5), and `ftp_source` whose it was, `ours` or `intervals`. Both
+are given only with a load of ours and are null together otherwise, also when
+Intervals.icu recorded an FTP for the ride.
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -2339,6 +2476,15 @@ with a fixed sentence the frontend repeats, and before the first sync it answers
   answers 409 with a fixed sentence, having written nothing: the rides may make
   the value ours again. The verdict plays no part, and rides that still wait do
   not block it.
+- **A confirmed FTP** rebuilds every activity's load and then the daily series
+  before the answer (8.5), which adds `loads_changed`: how many activities had
+  their load, or the FTP behind it, worked out again. It rebuilds also when the
+  value already held, so sending it again finishes a first attempt that was cut
+  after the value was stored. A refusal rebuilds nothing, and neither does a
+  heart rate, whose `loads_changed` is 0.
+- It takes no sync lock, so it is never refused because a sync is running: a
+  sync writes nothing that depends on a threshold but these two rebuilds, and
+  they read committed rows. Instead, both rebuilds wait for one that is running.
 - The spec had no route that writes a threshold. It counted on the
   `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
   confirming is this route.
@@ -2471,8 +2617,7 @@ Moved here from stage 1 on 2026-12-01:
 **Built so far:**
 
 - Thresholds kept in this application, and confirmed on the Settings screen (3.1,
-  4.4). Nothing reads them yet: a ride's load still uses the FTP Intervals.icu
-  recorded on it (8.5).
+  4.4).
 - The stream checks (7.4): what they flag is stored, marked on the Calendar and
   listed on the activity's page, a power spike is left out of the power curve,
   and the data check sets such a ride aside.
@@ -2480,6 +2625,13 @@ Moved here from stage 1 on 2026-12-01:
   when read and stored nowhere, proposed only above the FTP in force, and
   confirmed as our estimate like any other value (4.4, 16). On the data of
   2026-12-01 it proposes nothing.
+- A ride's load by the athlete's own FTP (8.5): the load is derived, rebuilt
+  after every batch of numbers and before the daily series, and at once after an
+  FTP is confirmed, which then says how many loads changed (4.4, 16). Each
+  activity keeps the FTP its load used and whose it was, and its page names both
+  (4.1). The data check works its loads and its days out with Intervals.icu's
+  FTP and counts the rides whose load here used another (4.3, 8.8). The heart
+  rates are read by nothing yet.
 
 **Done when:**
 
@@ -2497,13 +2649,13 @@ planned, on 2026-12-01:
   the methodology, says what is still missing before a week can be generated, and
   lists the destination checklist.
 - **Statistics:** the data check says how many rides were set aside for flagged
-  power and how many loads used another FTP than Intervals.icu's, and still meets
-  8.8.
+  power and how many of the rides it compares have a load worked out with another
+  FTP than Intervals.icu's, and still meets 8.8.
 - **The Calendar** shows the generated week next to what was done, a month on a
   wide screen and a week on a phone. The planned hours and load of a week are the
   sums of its sessions.
 - **The page of an activity** names each flagged segment, from when to when and
-  what it was left out of, and the FTP its load used.
+  what it was left out of, and the FTP its load used and whose it was.
 - **The page of a planned session**, which is new, shows its steps with targets in
   watts or beats per minute, the reason for the session, the text sent or to be
   sent, and whether it is published.
@@ -2594,7 +2746,7 @@ of it: it is stage 2.
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
-| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference is measured from step 4 of stage 2, a ride's load by our own threshold: the data check then counts the rides whose load here used another FTP than Intervals.icu's (8.5, 17). The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
+| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
@@ -2602,13 +2754,13 @@ of it: it is stage 2.
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
-| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
+| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8) |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Where readiness is shown is open until stage 4 |
 | R22 | Rebuilding from nothing (R5) needs a step that no screen offers: importing the history is two calls from the browser's console (4.4). Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
-| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A 20-minute effort ridden to the limit would speak |
+| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
 
 ---
 

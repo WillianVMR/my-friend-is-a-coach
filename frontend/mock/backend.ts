@@ -30,6 +30,7 @@ import type {
   ThresholdProposal,
   ThresholdProposals,
   Thresholds,
+  ThresholdsConfirmed,
   ThresholdValue,
 } from '../src/api/types.ts'
 
@@ -149,10 +150,17 @@ function rideCheck(index: number): RideCheck {
   }
 }
 
-function dataCheck(): DataCheck {
+function dataCheck(scene: Scene): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
   const rides = Array.from({ length: 120 }, (_, index) => rideCheck(index))
+  // Once an FTP other than the 250 W the invented athlete starts with holds,
+  // the rides compared from its first day on carry a load worked out with it.
+  const ftp = ftpInForce(scene)
+  const onAnotherFtp =
+    ftp === null || ftp.value === 250
+      ? 0
+      : Math.max(1, rides.filter((ride) => ride.day >= ftp.valid_from).length)
   const agreement = (agreeing: number) => ({
     compared: counted.length,
     agreeing,
@@ -182,6 +190,7 @@ function dataCheck(): DataCheck {
         agreeing: rides.filter((ride) => ride.load_agrees).length,
         met: true,
       },
+      rides_on_another_ftp: onAnotherFtp,
       rides,
     },
   }
@@ -778,7 +787,7 @@ const AN_INVENTED_ID = /^019ab2c0-0000-7000-8000-(\d{12})$/
 const deviceOf = (one: Invented) => (one.ours ? 'Zwift' : 'Garmin fenix 6')
 
 /** The detail of the invented activity with this id, if there is one. */
-function activity(id: string): ActivityDetail | undefined {
+function activity(id: string, scene: Scene): ActivityDetail | undefined {
   const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
   if (Number.isNaN(serial)) return undefined
   // The id holds the day it was invented for.
@@ -789,6 +798,10 @@ function activity(id: string): ActivityDetail | undefined {
   const { card: listed, one } = found
   const seconds = listed.seconds ?? 0
   const watts = one.ours ? 150 + (serial % 60) : null
+  // The athlete's FTP from the first day of the one in force, and before it
+  // the one Intervals.icu recorded on the ride.
+  const held = ftpInForce(scene)
+  const yours = held !== null && day >= held.valid_from
   const copies: ActivityCopy[] = all
     .filter(
       (other) =>
@@ -832,7 +845,8 @@ function activity(id: string): ActivityDetail | undefined {
       listed.load === null
         ? null
         : Math.round(listed.load + (one.ours ? 2 : 0)),
-    ftp: one.ours ? 250 : null,
+    ftp: one.ours ? (yours ? held.value : 250) : null,
+    ftp_source: one.ours ? (yours ? 'ours' : 'intervals') : null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
@@ -850,8 +864,12 @@ const NO_SUCH_ACTIVITY = {
 }
 
 /** Remember what was said about a recording, and answer with it as it is now. */
-function choose(id: string, body: unknown): { status: number; body: unknown } {
-  if (activity(id) === undefined) return NO_SUCH_ACTIVITY
+function choose(
+  id: string,
+  body: unknown,
+  scene: Scene,
+): { status: number; body: unknown } {
+  if (activity(id, scene) === undefined) return NO_SUCH_ACTIVITY
   const choice = (body as { choice?: unknown } | null)?.choice
   if (choice === 'rules') {
     said.delete(id)
@@ -860,7 +878,7 @@ function choose(id: string, body: unknown): { status: number; body: unknown } {
   } else {
     return { status: 422, body: { detail: 'No such choice' } }
   }
-  return { status: 200, body: activity(id) }
+  return { status: 200, body: activity(id, scene) }
 }
 
 // --- thresholds ------------------------------------------------------------------------------
@@ -966,6 +984,25 @@ function thresholdsOf(scene: Scene): ThresholdOf[] {
   return found
 }
 
+/** The FTP in force in a scene at this moment, if one is. */
+const ftpInForce = (scene: Scene): ThresholdValue | null =>
+  thresholdsOf(scene).find((one) => one.kind === 'ftp')?.in_force ?? null
+
+/**
+ * How many loads a confirmed FTP works out again, roughly as the server
+ * counts them: the trainer rides from its first day to today. None when the
+ * same value already held from the same day.
+ */
+function loadsChangedFrom(validFrom: string): number {
+  let rides = 0
+  for (let back = 0; back < DAYS; back += 1) {
+    const day = dayBefore(back)
+    if (day < validFrom) break
+    rides += doneOn(day).filter((done) => done.one.ours).length
+  }
+  return rides
+}
+
 const athleteThresholds = (scene: Scene): Thresholds => ({
   today: dayBefore(0),
   thresholds: thresholdsOf(scene),
@@ -1034,6 +1071,7 @@ function confirmThreshold(
     confirmed_at: new Date().toISOString(),
   }
   const held = one.in_force
+  const again = held?.value === value && held.valid_from === validFrom
   if (held === null || validFrom >= held.valid_from) {
     if (held?.value !== value) {
       // A later day: what held moves among the earlier ones. The same day: it is corrected.
@@ -1046,7 +1084,13 @@ function confirmThreshold(
       confirmed,
     ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
   }
-  return { status: 200, body: athleteThresholds(scene) }
+  const answered: ThresholdsConfirmed = {
+    ...athleteThresholds(scene),
+    // No load is worked out with a heart rate.
+    loads_changed:
+      one.kind !== 'ftp' || again ? 0 : loadsChangedFrom(validFrom),
+  }
+  return { status: 200, body: answered }
 }
 
 // --- what the rides show -----------------------------------------------------------------------
@@ -1215,11 +1259,11 @@ function answer(
   if (!url.pathname.startsWith('/api/')) return undefined
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
-    const found = activity(asked[1] ?? '')
+    const found = activity(asked[1] ?? '', scene)
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
   const chosen = A_CHOICE.exec(route)
-  if (chosen) return choose(chosen[1] ?? '', sent)
+  if (chosen) return choose(chosen[1] ?? '', sent, scene)
   switch (route) {
     case 'GET /api/v1/auth/me':
       return { status: 200, body: { authenticated: true } }
@@ -1248,7 +1292,7 @@ function answer(
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
-      return { status: 200, body: dataCheck() }
+      return { status: 200, body: dataCheck(scene) }
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete/thresholds':

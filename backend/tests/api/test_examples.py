@@ -35,6 +35,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "calendar.json": calendar.Calendar,
     "activity.json": activities.ActivityDetail,
     "athlete-thresholds.json": athlete.Thresholds,
+    "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
 }

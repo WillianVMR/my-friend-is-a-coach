@@ -89,3 +89,85 @@ def test_migration_0005_takes_each_ride_ftp_from_its_stored_payload(
         rows = connection.execute(text("select intervals_id, intervals_ftp from activity")).all()
     stored = {row.intervals_id: row.intervals_ftp for row in rows}
     assert stored == {"with": 250, "null": None, "absent": None, "not a number": None}
+
+
+def _store_activities_at_0009(engine: Engine) -> None:
+    """Five activities as revision 0009 holds them: made-up values."""
+    rows: dict[str, dict[str, float | None]] = {
+        # A ride with a load of ours, worked out with Intervals.icu's FTP.
+        "with a load": {"load": 61.5, "intervals_ftp": 231},
+        # Intervals.icu recorded an FTP, and there is no load of ours.
+        "without a load": {"load": None, "intervals_ftp": 231},
+        "with neither": {"load": None, "intervals_ftp": None},
+        # A load next to an FTP that is none. The pass never stored such a row,
+        # and the upgrade must still work if one is there.
+        "with a load and an FTP of zero": {"load": 61.5, "intervals_ftp": 0},
+        "with a load and an FTP below zero": {"load": 61.5, "intervals_ftp": -5},
+    }
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        for name, values in rows.items():
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw, load, intervals_ftp) values (:id, :athlete, :name, 'bike', "
+                    "'VirtualRide', now(), current_date, '{}', :load, :intervals_ftp)"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, "name": name, **values},
+            )
+
+
+def test_migration_0010_keeps_the_ftp_each_stored_load_was_worked_out_with(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0009")
+    _store_activities_at_0009(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0010")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("select intervals_id, load, load_ftp, load_ftp_source from activity")
+        ).all()
+    stored = {row.intervals_id: (row.load, row.load_ftp, row.load_ftp_source) for row in rows}
+    assert stored == {
+        "with a load": (61.5, 231, "intervals"),
+        "without a load": (None, None, None),
+        "with neither": (None, None, None),
+        # They keep their load, and get neither column: no FTP is behind it.
+        "with a load and an FTP of zero": (61.5, None, None),
+        "with a load and an FTP below zero": (61.5, None, None),
+    }
+
+
+def _activity_table(engine: Engine) -> tuple[object, ...]:
+    inspector = inspect(engine)
+    with engine.connect() as connection:
+        rows = connection.execute(text("select * from activity order by id")).all()
+    return (
+        [
+            (column["name"], str(column["type"]), column["nullable"])
+            for column in inspector.get_columns("activity")
+        ],
+        sorted(
+            (check["name"], check["sqltext"])
+            for check in inspector.get_check_constraints("activity")
+        ),
+        [tuple(row) for row in rows],
+    )
+
+
+def test_downgrade_from_0010_leaves_the_activity_table_as_it_was(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0009")
+    _store_activities_at_0009(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0010")
+    command.downgrade(alembic_config(migrated_database), "0009")
+
+    assert _activity_table(engine) == before
