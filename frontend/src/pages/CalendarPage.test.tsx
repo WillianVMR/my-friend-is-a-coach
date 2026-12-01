@@ -8,6 +8,7 @@ import { calendarExample } from '../test/examples'
 import { emptyWeek } from '../test/payloads'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
+import { onAPhone } from '../test/viewport'
 
 const ME = 'GET /api/v1/auth/me'
 const HEALTH = 'GET /health'
@@ -380,5 +381,201 @@ describe('moving between months', () => {
     expect(
       await screen.findByRole('table', { name: 'November 2026' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('one week, on a phone', () => {
+  const ONE_DAY = 'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24'
+
+  /** The place of one day in the list, found by its heading. */
+  async function listed(heading: string) {
+    const name = await screen.findByRole('heading', { level: 3, name: heading })
+    return name.closest<HTMLElement>('[data-day]')!
+  }
+
+  it('asks for the day in the address, and names the week it is answered with', async () => {
+    onAPhone()
+    const calls = backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: '23 \u2013 29 Nov 2026',
+      }),
+    ).toBeInTheDocument()
+    expect(calls.map((call) => call.path)).toContain(
+      '/api/v1/calendar?from=2026-11-24&to=2026-11-24',
+    )
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('opens on the week of today when the address names no day', async () => {
+    onAPhone()
+    itIs('2026-11-26')
+    backend({
+      'GET /api/v1/calendar?from=2026-11-26&to=2026-11-26':
+        json(calendarExample),
+    })
+
+    renderApp('/calendar')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: '23 \u2013 29 Nov 2026',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('lists the seven days of the week, and says so on a day with no activity', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const friday = await listed('Fri 27 Nov')
+    expect(
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'Mon 23 Nov',
+      'Tue 24 Nov',
+      'Wed 25 Nov',
+      'Thu 26 Nov',
+      'Fri 27 Nov',
+      'Sat 28 Nov',
+      'Sun 29 Nov',
+    ])
+    expect(friday).toHaveTextContent('No activity')
+    expect(await listed('Mon 23 Nov')).not.toHaveTextContent('No activity')
+  })
+
+  it('writes when an activity started where the athlete lives, and how far it went', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    // Half past ten in UTC is half past seven in São Paulo.
+    const swim = card(await listed('Mon 23 Nov'), 'Morning swim')
+    expect(swim).toHaveTextContent('07:30')
+    expect(swim).toHaveTextContent('Swim')
+    expect(swim).toHaveTextContent('50 min')
+    expect(swim).toHaveTextContent('2,400 m')
+    const tuesday = await listed('Tue 24 Nov')
+    expect(card(tuesday, 'Sweet spot on the trainer')).toHaveTextContent(
+      '31.3 km',
+    )
+    // The watch recorded no distance indoors.
+    expect(card(tuesday, 'Indoor Cycling')).not.toHaveTextContent('km')
+  })
+
+  it("says in words that a load is Intervals.icu's, with no mark to explain", async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const swim = card(await listed('Mon 23 Nov'), 'Morning swim')
+    expect(swim).toHaveTextContent('Load 38.0, from Intervals.icu')
+    expect(swim).not.toHaveTextContent('*')
+    expect(screen.queryByText(/\* Load from Intervals.icu/)).toBeNull()
+  })
+
+  it('puts what the week adds up to above its days', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const week = await screen.findByRole('group', {
+      name: 'Week of 23 Nov 2026',
+    })
+    expect(figures(week)).toEqual({
+      Activities: '4',
+      Time: '3 h 5 min',
+      Load: '141.5',
+      'Our loads': '1 of 3',
+      Fitness: '43.2',
+      Fatigue: '51.0',
+      Form: '\u22127.8',
+    })
+    const monday = await listed('Mon 23 Nov')
+    expect(
+      week.compareDocumentPosition(monday) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('marks today, in words too', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const today = await listed('Thu 26 Nov')
+    expect(today).toHaveAttribute('aria-current', 'date')
+    expect(today).toHaveTextContent('Today')
+    expect(await listed('Wed 25 Nov')).not.toHaveAttribute('aria-current')
+  })
+
+  it('explains the copy and says how far the series goes', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    expect(
+      await screen.findByText(
+        'A copy is a second recording of the same workout. Only one of them counts.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Fitness, fatigue and form go up to 25 Nov 2026/),
+    ).toBeInTheDocument()
+  })
+
+  it('leads to the week before and to the week after', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    await listed('Mon 23 Nov')
+    expect(screen.getByRole('link', { name: 'Previous week' })).toHaveAttribute(
+      'href',
+      '/calendar?day=2026-11-17',
+    )
+    expect(screen.getByRole('link', { name: 'Next week' })).toHaveAttribute(
+      'href',
+      '/calendar?day=2026-12-01',
+    )
+    expect(screen.queryByRole('link', { name: 'Next month' })).toBeNull()
+  })
+
+  it('shows the next week when its link is followed', async () => {
+    onAPhone()
+    const user = userEvent.setup()
+    backend({
+      [ONE_DAY]: json(calendarExample),
+      'GET /api/v1/calendar?from=2026-12-01&to=2026-12-01': json({
+        ...calendarExample,
+        weeks: [emptyWeek('2026-11-30')],
+      }),
+    })
+    renderApp('/calendar?day=2026-11-24')
+    await listed('Mon 23 Nov')
+
+    await user.click(screen.getByRole('link', { name: 'Next week' }))
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: '30 Nov \u2013 6 Dec 2026',
+      }),
+    ).toBeInTheDocument()
+    expect(await listed('Mon 30 Nov')).toHaveTextContent('No activity')
   })
 })

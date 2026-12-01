@@ -233,6 +233,10 @@
 
 /* --- what a week adds up to --------------------------------------------- */
 
+.summary {
+  min-width: 0;
+}
+
 .sums {
   display: grid;
   gap: 0.125rem;
@@ -276,4 +280,106 @@
 .notes a {
   color: var(--lane);
   font-weight: 600;
+}
+
+/* --- one week as a list ------------------------------------------------- */
+
+.list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* A week under another: only while a month's answer waits to be replaced. */
+.list + .list {
+  margin-top: 1.5rem;
+}
+
+.list .summary {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.list .sums {
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.625rem 1rem;
+}
+
+.list .sum {
+  display: block;
+}
+
+.list .sum dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.list .sum dd {
+  font-size: 1.0625rem;
+}
+
+.list .asOf {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.days {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.listed {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.listed:first-child {
+  border-top: 0;
+}
+
+.weekday {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+[aria-current='date'] .weekday {
+  color: var(--lane);
+}
+
+.none {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.list .cards {
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.list .card,
+.list .cardSetAside {
+  gap: 0.125rem;
+  padding: 0.5rem 0.625rem;
+}
+
+.list .kind,
+.list .setAside {
+  font-size: 0.75rem;
+}
+
+/* Room for a whole title. */
+.list .name {
+  white-space: normal;
+}
+
+.list .numbers {
+  gap: 0 0.75rem;
 }

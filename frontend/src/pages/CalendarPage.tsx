@@ -1,30 +1,49 @@
 import { Link, useSearchParams } from 'react-router'
-import { useCalendar, type Calendar } from '../api/calendar'
+import { useCalendar, type Asked, type Calendar } from '../api/calendar'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
-import { formatDay, formatMonth } from '../format'
+import { formatDay, formatDays, formatMonth } from '../format'
 import styles from './calendar/calendar.module.css'
-import { monthOf, readDay, shiftMonths, today } from './calendar/days'
+import {
+  monthOf,
+  readDay,
+  shiftDays,
+  shiftMonths,
+  today,
+} from './calendar/days'
 import { MonthGrid } from './calendar/MonthGrid'
+import { useWide } from './calendar/useWide'
+import { WeekList } from './calendar/WeekList'
 import titles from './Screen.module.css'
 
 /**
  * Completed training, day by day (spec 4.1). Nothing is planned yet, so in
  * stage 1 this is what was done and what each week added up to.
  *
- * The address names a day: `/calendar?day=2026-11-24`. Without one it is
- * today. So a month can be linked to, and going back in the browser goes back
- * a month.
+ * A wide screen shows a month, a phone one week (decision D18). The address
+ * names a day, `/calendar?day=2026-11-24`, and means the month or the week
+ * that day is in; without one it is today. So the same address is right on
+ * both, a month can be linked to, and going back in the browser goes back a
+ * month.
+ *
+ * A phone asks for the day alone and is answered with its week: where a week
+ * starts is the backend's to say.
  */
 export function CalendarPage() {
   const [params] = useSearchParams()
+  const wide = useWide()
   const day = readDay(params.get('day')) ?? today()
-  const period = monthOf(day)
+  const period = wide ? monthOf(day) : { first: day, last: day }
   const asked = useCalendar(period.first, period.last)
-
-  // What is on screen names itself: it stays while another month is on its way.
-  const shown = asked.data
-  const title = shown ? formatMonth(shown.from) : null
+  const step = wide
+    ? {
+        name: 'month',
+        before: shiftMonths(day, -1),
+        after: shiftMonths(day, 1),
+      }
+    : { name: 'week', before: shiftDays(day, -7), after: shiftDays(day, 7) }
+  // What is on screen names itself: it stays while another period is on its way.
+  const title = asked.data ? titleOf(asked.data, wide) : null
 
   return (
     <>
@@ -36,11 +55,11 @@ export function CalendarPage() {
       >
         <div className={styles.bar}>
           {title !== null && <h2 className={styles.period}>{title}</h2>}
-          <nav aria-label="Other months" className={styles.moves}>
+          <nav aria-label={`Other ${step.name}s`} className={styles.moves}>
             <Link
               className={styles.move}
-              aria-label="Previous month"
-              to={address(shiftMonths(day, -1))}
+              aria-label={`Previous ${step.name}`}
+              to={address(step.before)}
             >
               <span aria-hidden="true">{'‹'}</span>
             </Link>
@@ -49,8 +68,8 @@ export function CalendarPage() {
             </Link>
             <Link
               className={styles.move}
-              aria-label="Next month"
-              to={address(shiftMonths(day, 1))}
+              aria-label={`Next ${step.name}`}
+              to={address(step.after)}
             >
               <span aria-hidden="true">{'›'}</span>
             </Link>
@@ -71,12 +90,22 @@ export function CalendarPage() {
           </p>
         ) : (
           <div className={asked.isPlaceholderData ? styles.waiting : undefined}>
-            <MonthGrid
-              calendar={asked.data.calendar}
-              title={formatMonth(asked.data.from)}
-              month={asked.data.from.slice(0, 7)}
-            />
-            <Notes calendar={asked.data.calendar} marked />
+            {wide ? (
+              <MonthGrid
+                calendar={asked.data.calendar}
+                title={formatMonth(asked.data.from)}
+                month={asked.data.from.slice(0, 7)}
+              />
+            ) : (
+              asked.data.calendar.weeks.map((week) => (
+                <WeekList
+                  key={week.first_day}
+                  week={week}
+                  calendar={asked.data.calendar}
+                />
+              ))
+            )}
+            <Notes calendar={asked.data.calendar} marked={wide} />
           </div>
         )}
       </section>
@@ -86,6 +115,14 @@ export function CalendarPage() {
 
 function address(day: string) {
   return { pathname: '/calendar', search: `?day=${day}` }
+}
+
+/** The month that was asked for, or the days of the week it was answered with. */
+function titleOf({ from, calendar }: Asked, wide: boolean): string | null {
+  if (wide) return formatMonth(from)
+  const first = calendar.weeks.at(0)
+  const last = calendar.weeks.at(-1)
+  return first && last ? formatDays(first.first_day, last.last_day) : null
 }
 
 /**
