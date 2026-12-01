@@ -222,7 +222,8 @@ bar on phones.
 **Built so far** (stage 1): completed activities only. Nothing is planned yet, so
 there is no planned side, no compliance mark, no intensity distribution, no marker
 and no link to Planning. Readiness (8.7) and the marks of the stream checks (7.4)
-are not shown either: neither exists yet.
+are not shown either: neither exists yet. The stream checks come in stage 2 and
+readiness in stage 4 (17); where on this screen each is shown is still open (R21).
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -377,7 +378,10 @@ Intervals.icu connection status and last sync time; and the destination checklis
 
 Importing the history is not on the screen yet: it is rare, and it can find that
 much of the stored history is gone from Intervals.icu, which needs a confirmation
-of its own (7.2). Until then it is two calls behind the login.
+of its own (7.2). It comes in stage 2, with the first run that Settings then leads
+through (4.5, 17; decided on 2026-12-01). Until then it is two calls behind the
+login. For a screen to offer that confirmation, the refusal has to be recognizable
+by more than its sentence, which today names a parameter of the call.
 
 ### 4.5 Main flows
 
@@ -563,6 +567,16 @@ Consequences the design must absorb:
   has not been measured (no answer, an error status, the host's loading page, or a
   request held until the service is up); two attempts on 2026-11-30 found the
   service awake. The frontend handles all four.
+  - A third attempt, on 2026-12-01, found it awake as well, twenty minutes after
+    our own last request: the address is public, and something else had asked in
+    between. From outside there is no telling whether the service sleeps without
+    waking it, so catching it asleep is a matter of luck.
+  - What is known: Render's page says only that it shows a loading page to
+    connecting browsers while the service starts (Appendix B). And earlier on
+    2026-12-01, in passing, a plain `GET /health` to the sleeping service had no
+    answer within 60 seconds, while the next request, seconds later, was answered
+    at once. That fits a request that is held, for a client that is not a
+    browser. It is not the measurement of a page's own call.
 - **Migrations at start.** With no pre-deploy command, the container runs the
   migrations each time it starts, before it serves. A failed migration stops the
   container, and Render keeps the previous deploy running.
@@ -588,18 +602,71 @@ Consequences the design must absorb:
 ### 5.5 Scheduled jobs
 
 A GitHub Actions scheduled workflow calls authenticated job endpoints on the service.
-GitHub Actions is free for public repositories; schedules are best-effort and are
-disabled after 60 days without repository activity (**Verify**).
+Nothing on the host can start them: a sleeping service cannot wake itself (5.4), and
+Render has no free cron job (its cheapest costs at least $1 a month; read on
+2026-12-01, Appendix B).
 
-| Job | Frequency | Endpoint |
-|---|---|---|
-| Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` |
-| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` |
-| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` |
-| Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` |
+| Job | Frequency | Endpoint | From stage |
+|---|---|---|---|
+| Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` | 1 |
+| Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` | 2 |
+| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 2 at the earliest |
+| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-Job endpoints require a shared secret header, are idempotent, and return quickly after
-queuing the work in a background task.
+**Built so far:** nothing. Decided on 2026-12-01: the sync job is part of stage 1
+(17), because 7.2 makes the scheduled run the baseline that keeps the data correct.
+Until it runs, a sync is started from the Settings screen (4.4). A run every three
+hours does not replace that button right after a workout.
+
+**What a job does.**
+
+- It works inside the request and answers when it is done. Nothing is queued and
+  nothing runs in the background: the host may restart the service or put it to
+  sleep at any moment (5.4, 7.2). The work of one call is bounded, and what is left
+  waits for the next run.
+- The sync job does what the first call of Sync now does (7.2): the reconciliation
+  in one transaction, one batch of streams, one batch of our own numbers, and the
+  daily series.
+- It is idempotent: called twice, the second call finds nothing to do.
+- It answers with a status and no body. The log of a workflow in a public
+  repository is public, and even a count of new activities would say when the
+  athlete trained. What a run found is on the Settings screen, behind the login.
+  What stays public is when each run happened, how long it took and whether it
+  failed.
+
+**Who may call.** A job endpoint takes a shared secret in a header, and no session.
+While no secret is set on the service, every job call is refused.
+
+- The workflow needs two values: the job secret, and the address of the service,
+  which is deliberately not written in this repository. Both are GitHub Actions
+  secrets of the repository, and the job secret is in the host's environment too
+  (5.6). GitHub redacts secrets in logs and does not pass them to a workflow that
+  was started from a fork.
+- The job secret can start a job and nothing else. It reads no data.
+- The workflow first asks `/health` until the service is up, which takes about a
+  minute from sleep (5.4), and only then calls the job.
+
+**What the schedule promises** (GitHub's documentation, read on 2026-12-01;
+Appendix B).
+
+- It is free on GitHub's standard runners for a public repository.
+- It is best effort. A run can start late, and under heavy load it can be dropped.
+  The start of an hour is the busiest time, so the schedule names another minute.
+- It runs the workflow as it stands on the default branch.
+- **It stops after 60 days without activity in the repository.** This was marked
+  Verify, and the documentation confirms it for public repositories. It does not
+  say what counts as activity, or whether a warning comes first. Turning the
+  workflow on again is one click in the Actions tab. Nothing is built to keep the
+  schedule alive against that limit. Instead, a sync that runs late must lose
+  nothing (7.2, R23).
+- A failed run is reported to whoever created the workflow or last changed its
+  schedule, if they have notifications for Actions turned on.
+- A schedule is in UTC unless it names a time zone: the workflow syntax has a
+  `timezone` key next to `cron`. **Verify** before the weekly adaptation relies on
+  it (R24).
+
+**What it costs.** Each run keeps the service awake for about a quarter of an hour.
+Eight a day come to some 70 of the month's 750 free hours (5.4).
 
 ### 5.6 Authentication and secrets
 
@@ -623,6 +690,10 @@ queuing the work in a background task.
 - **Secrets** live in the host's environment settings: session signing key, password
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
+- **One secret is also kept outside the host** (decided on 2026-12-01): the job
+  secret, which the scheduled workflow has to send, is a GitHub Actions secret as
+  well, next to the address of the service (5.5). It can start a job and read
+  nothing. No other secret leaves the host.
 - **Multi-user later:** per-user credentials move into an encrypted database column
   and Intervals.icu access switches from a personal API key to OAuth.
 - **Health data** stays in the database. It is never logged and never committed.
@@ -744,6 +815,16 @@ last 14 days and upserts them. This alone must keep the system correct.
   below). If that part fails, the sync still stands and the streams stay pending.
 - Last, it computes our own numbers for the activities that have streams, and
   brings the daily series of load and fitness up to date (8.9).
+- **More than 14 days without a run.** As built, every run asks about the same 14
+  days. After a longer silence (a schedule that stopped, 5.5; a holiday; a month's
+  free hours used up, 5.4) the days in between are never asked about, and only a
+  history import brings in what happened on them. So the baseline does not yet
+  keep the system correct alone (R23).
+  - Decided on 2026-12-01, not built yet: the window starts 14 days before the last
+    successful run when that is earlier, and a window that long marks deletions
+    under the guard of the backfill below. A late run then delays data and loses
+    none.
+  - Until that is built, import the history after a long silence.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -801,7 +882,8 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   at most 50 activities or about 20 seconds, then computes one batch of our own
   numbers (8.9), and answers with what is left of each. The caller repeats it until
   nothing is pending. How long the host lets a request run
-  is not documented (**Verify**); the batch is sized to stay far below any limit
+  is not documented (**Verify**; Render's pages were read again on 2026-12-01 and
+  still do not say); the batch is sized to stay far below any limit
   seen so far, and a batch that is cut off loses one activity's work.
 
 ### 7.3 Deduplication
@@ -871,6 +953,20 @@ Strava copy with a direct one (**Verify**: forum reports, Appendix B; the accoun
 used so far holds no duplicate at all). Where that holds, our fitness differs from
 Intervals.icu's on those days by design, and the data check (8.8) has to allow for it.
 
+Read again on 2026-12-01, and reading does not settle it:
+
+- The developer's own posts, of 2020 and 2021, are about a Strava copy and a direct
+  one: the two are matched by start, distance and elapsed time, and the Strava copy
+  is removed.
+- For two direct connections there is only a community FAQ, dated 2026-03-03: such
+  pairs are not always removed, and the advice is to delete the extra recording by
+  hand.
+- Nothing says whether both copies count toward fitness.
+
+The first real pair settles it (R17, R18). With one copy set aside here, the data
+check of the days (8.8) says, as counts, whether the days after the pair still agree
+with Intervals.icu's. If they do not, that points to both being counted there.
+
 ### 7.4 Data quality
 
 - Activities imported into Intervals.icu from Strava come back from the API as empty
@@ -881,7 +977,17 @@ Intervals.icu's on those days by design, and the data check (8.8) has to allow f
   made-up records (**Verify**, 7.1).
 - Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
   flagged segment is excluded from curves and threshold estimates, and the activity is
-  marked on the Calendar.
+  marked on the Calendar. **Not built: they come in stage 2** (decided on 2026-12-01),
+  right before the FTP proposal (8.2), which is the first number of ours that a bad
+  segment could reach and that the athlete then trains by.
+  - Nothing in stage 1 waits for them. Counted on 2026-12-01 on the local copy of a
+    year: no ride of 134 has a power sample above 1,500 W, and 2 of 267 activities
+    with heart rate have a reading under 30 after their first one.
+  - What a gap is has to be defined before they are built. A pause shows as a jump
+    in `time` (7.1), and 133 of 269 activities have a step longer than 10 seconds,
+    so as written a gap cannot be told from a pause.
+  - A flagged segment makes our curve differ from Intervals.icu's on purpose. The
+    data check (8.8) has to allow for that from the day the checks exist.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
@@ -941,7 +1047,13 @@ configurable and should be reviewed (item R9 in section 18).
     efforts between 3 and 20 minutes (`work = CP × t + W′`).
   - A proposal appears when the two agree within 3% and differ from the current FTP by
     more than 2%.
-- Outdoor rides have no power. They contribute to load through heart rate (8.5).
+  - **Not built: the proposal comes in stage 2** (decided on 2026-12-01). It is
+    measured against the FTP the athlete confirmed, and there is none, and nowhere
+    to confirm one, until thresholds are kept in this application (8.5). The stored
+    curves already hold ten durations from 3 to 20 minutes for the fit, so nothing
+    has to be computed again for it.
+- Outdoor rides have no power. They contribute to load through heart rate (8.5),
+  from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
 ### 8.3 Run
 
@@ -984,9 +1096,23 @@ load      = hours × intensity^k × 100
 function of its HR reserve fraction, summed, and scaled so that one hour at LTHR
 scores 100.
 
+**Not built: it comes in stage 3**, with the run and swim models (decided on
+2026-12-01; R8).
+
+- It needs LTHR and the maximum heart rate, which arrive with the `threshold` table
+  in stage 2, and it has to weight each sample by the time it stands for: the watch
+  does not record once a second (7.1).
+- Until then every activity without trainer power brings Intervals.icu's own load
+  (8.9). Measured on 2026-12-01 on the local copy of a year, that is 38% of all
+  load: 11% of the bike's, from 9 outdoor rides, and all of the swims', the runs'
+  and the other activities'. Every one of those activities has a heart-rate stream.
+- So through stage 2 the completed load of an outdoor ride is Intervals.icu's while
+  its planned load is ours. The card says whose load it shows (4.1).
+
 Source priority within a session: power, then pace, then heart rate. The exact
-variants (for example, moving time against elapsed time for swims) are fixed in
-stage 1 by matching Intervals.icu (8.8). Fixed so far, for rides with power: the hours
+variants (for example, moving time against elapsed time for swims) are fixed by
+matching Intervals.icu (8.8) as each model arrives: for rides with power in stage 1,
+for everything else in stage 3. Fixed so far, for rides with power: the hours
 are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
 the time from start to finish, on 67.
 
@@ -1101,9 +1227,10 @@ fatigue are met. The rows for the other sports are reported once their models ex
 
 **What the fitness row tests in stage 1.** The daily values are built from our load
 for rides with trainer power and from Intervals.icu's own load for every other
-activity (8.9): 134 of the 269 activities brought a load of ours. So the row tests
-our bike load and the formulas of 8.6 together, on a series that is partly borrowed
-(R19). It tests more of ours as the run and swim models arrive.
+activity (8.9): 134 of the 269 activities brought a load of ours, and 62% of the
+load was ours (8.5). So the row tests our bike load and the formulas of 8.6
+together, on a series that is partly borrowed (R19). It tests more of ours as the
+run and swim models and heart-rate load arrive in stage 3.
 
 ### 8.9 Computing and recomputing
 
@@ -1820,38 +1947,66 @@ sync runs.
 
 Each stage ships a working slice: backend, tests and screen.
 
+So the "Done when" of a stage has a line for every screen the stage builds or
+changes. Those lines are judged on the deployed data, at desktop and at phone width,
+by the athlete: nobody else can log in. Stage 1's are below. A later stage gets its
+own when it is planned, because its screens are not designed yet.
+
 ### Stage 1 — Data
 
 **Builds:** project skeleton, CI, deployment, login; Intervals.icu client; backfill and
 reconciliation; deduplication; bike athlete model, load, fitness, fatigue and form;
 Statistics screen with the data check; Calendar showing completed activities only.
 
+Added on 2026-12-01, when this list was brought up to what the stage holds:
+
+- Built already: Sync now on the Settings screen (4.4), the page of an activity
+  (4.1), and the athlete's choice between copies (7.3).
+- Still to build: the scheduled sync (5.5), and a sync whose window reaches back to
+  the last one (7.2).
+
+Moved to later stages the same day: the FTP proposal and the stream checks to stage
+2, heart-rate load to stage 3, and importing the history from the screen to stage 2.
+
 **Done when:**
 
-- The application is deployed on the free tier and reachable behind the login.
-- At least 12 months of history are imported; rerunning the sync changes nothing.
-- A known Zwift and Garmin duplicate is detected and counted once.
-- Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
-  power curve.
-- The webhook question (7.2) is answered and recorded in this document.
+1. The application is deployed on the free tier and reachable behind the login.
+2. At least 12 months of history are imported; rerunning the sync changes nothing.
+3. A known Zwift and Garmin duplicate is set aside and counted once: the Calendar
+   shows both recordings and which of them counts, and the choice on the activity's
+   page can swap them and be taken back.
+4. Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
+   power curve, and the Statistics screen shows each of those rows within its
+   tolerance on the deployed data.
+5. The webhook question (7.2) is answered and recorded in this document.
+6. Data arrives by itself: on seven days in a row, with nobody pressing Sync now,
+   the Settings screen shows a sync of that day.
+7. **Statistics** shows fitness, fatigue and form up to the day of the last sync,
+   which it names, the power curve of its three periods, and the data check. Every
+   chart reads as text and as a table.
+8. **The Calendar** shows the imported months, a month on a wide screen and a week
+   on a phone, and the load of each week is the sum of its days.
+9. **The page of an activity** shows its stored numbers and its other recordings,
+   and leads back to its day.
+10. **Settings** says when data last came in and what still waits, and Sync now
+    brings every screen up to date.
+11. A page that was left open while the service slept says that it is waking, and
+    then shows its numbers.
 
-**State on 2026-12-01.** Met: deployed behind the login; twelve months imported, and
-a second sync changes nothing; the tolerances of 8.8, measured on the local copy of
-the data (the Statistics screen shows every row of them, on the deployed data as
-well); the webhook question, answered in 7.2. Open: the duplicate, which waits for a
-real pair (R17). When that ride is recorded, the Calendar is where to look: it shows
-both recordings on their day, and which of them is counted.
+Lines 7 to 11 are one walk through the deployed screens, at both widths.
 
-Everything in the list above is built: the Calendar (4.1) was the last of it. Built
-since, and in no stage's list: the page of an activity (4.1) and the choice between
-copies (7.3). The choice has only been tried on made-up pairs: the real one that
-R17 waits for is also the first it can be tried on. Still in no list: the scheduled
-sync (5.5), which has no stage yet.
+**State on 2026-12-01.**
 
-The application can also start a sync itself now (4.4), which the list above does
-not name. It was built before the Calendar, on the author's decision of 2026-12-01:
-the Statistics screen says "up to the day of the last sync", and until then a sync
-needed the browser's console.
+- **Met:** 1, 2 and 5.
+- **Met on the local copy of the data only:** the tolerances of 4 (8.8). Reading
+  them on the deployed data is part of the walk.
+- **Open:**
+  - 3 waits for a real pair (R17). When that ride is recorded, the Calendar is
+    where to look. The choice has only been tried on made-up pairs: the real one
+    is also the first it can be tried on.
+  - 6 waits for the scheduled sync, which is decided and not built (5.5).
+  - 7 to 11 are built, and were only ever looked at with invented data. They wait
+    for the walk.
 
 ### Stage 2 — First methodology, bike only
 
@@ -1859,6 +2014,15 @@ needed the browser's console.
 methodology); methodology schema, loader and primitives; Polarized 80/20 file; planner
 for bike; validator; publisher; Calendar with planned against completed; destination
 checklist.
+
+Moved here from stage 1 on 2026-12-01:
+
+- Thresholds kept in this application, the `threshold` table (8.5), and with them
+  the FTP proposal (8.2). They come early in the stage: trainer targets need an FTP
+  the athlete confirmed.
+- The stream checks (7.4), before the FTP proposal.
+- Importing the history from the Settings screen, with the confirmation it needs
+  (4.4), as part of the first run (4.5).
 
 **Done when:**
 
@@ -1872,6 +2036,10 @@ checklist.
 **Builds:** run and swim athlete models; cross-sport rules; goal types `marker` and
 multi-event seasons; Pyramidal, Long distance and Norwegian files; Planning screen with
 manual commands, impact panel, warnings and history.
+
+Moved here from stage 1 on 2026-12-01: heart-rate load (8.5), for outdoor rides and
+for every activity that has neither power nor pace. With it and the two models, a
+load is borrowed only where nothing was recorded to compute one from (R8, R19).
 
 **Done when:**
 
@@ -1899,6 +2067,10 @@ Automatic threshold detection (including CSS from lap data), race-day plan, own 
 Calendar integration (14.6), grade-adjusted run pace, and the groundwork for more than
 one user (OAuth with Intervals.icu, per-user credentials).
 
+Automatic threshold detection is about the thresholds the athlete enters by hand
+until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
+of it: it is stage 2.
+
 ---
 
 ## 18. Risks and open items
@@ -1911,20 +2083,24 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
-| R7 | Scheduled GitHub workflows are best-effort | Late sync or adaptation | Jobs are idempotent and catch up; manual "sync now" button |
-| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 1 |
+| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up once its window reaches back to the last successful run (7.2, R23). Sync now on Settings; the screens name the day of the last sync |
+| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
-| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits |
+| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, because the log of the workflow that calls it is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
+| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R19 | In stage 1 half of the load behind fitness and fatigue is Intervals.icu's own: only rides with trainer power have a load of ours, and the run and swim models are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own run and swim loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
+| R22 | Rebuilding from nothing (R5) needs steps that no screen offers and no file asks for: importing the history is two calls from the browser's console (4.4), and `render.yaml` does not ask for the Intervals.icu API key, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` names the key when the job endpoint adds a secret of its own (5.5) |
+| R23 | A sync asks about a fixed 14 days (7.2) | After more than 14 days without a run, the activities in between are never fetched. Fitness is then wrong, and only the data check of the days shows it | Decided on 2026-12-01: the window reaches back to the last successful run. Until that is built, import the history after a long silence |
+| R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 
 ---
 
@@ -1967,13 +2143,23 @@ Checked on 2026-11-29.
 - Upload planned workouts to Garmin Connect: <https://forum.intervals.icu/t/upload-planned-workouts-to-garmin-connect/1521>
 - Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
-- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
-- FAQ, on duplicates from several sources (checked on 2026-11-30): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
+- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
+- FAQ, kept by the community, on duplicates from several sources (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
 - Webhooks need an OAuth application; a webhook for API-key users is only being considered (checked on 2026-11-30): <https://forum.intervals.icu/t/132953>
 - OAuth support, with the online application form since 2026-08-28 (checked on 2026-11-30): <https://forum.intervals.icu/t/2759>
 - Garmin data through the API, in the first post of the API access topic above (checked on 2026-11-30)
 - API reference: <https://intervals.icu/api-docs.html>
 - OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
+
+**GitHub Actions** (checked on 2026-12-01)
+
+- Scheduled workflows disabled after 60 days without activity: <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows>
+- The `schedule` event (delays, dropped runs, default branch): <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule>
+- Workflow syntax, `on.schedule` (shortest interval, `timezone`): <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule>
+- Billing (standard runners are free for public repositories): <https://docs.github.com/en/billing/concepts/product-billing/github-actions>
+- Secrets are redacted in logs: <https://docs.github.com/en/actions/concepts/security/secrets>
+- Secrets are not passed to a workflow started from a fork: <https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets>
+- Notifications for workflow runs (who hears of a failed scheduled run): <https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs>
 
 **Hosting, provider pages** (checked on 2026-11-30)
 
@@ -1982,6 +2168,7 @@ Checked on 2026-11-29.
 - Render Blueprint reference: <https://render.com/docs/blueprint-spec>
 - Render deploys and pre-deploy command: <https://render.com/docs/deploys>
 - Render health checks: <https://render.com/docs/health-checks>
+- Render cron jobs, which have no free plan (checked on 2026-12-01): <https://render.com/docs/cronjobs>
 - Render web services (port, TLS): <https://render.com/docs/web-services>
 - Neon pricing: <https://neon.com/pricing>
 - Neon plans: <https://neon.com/docs/introduction/plans>
