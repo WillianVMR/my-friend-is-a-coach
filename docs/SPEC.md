@@ -367,6 +367,8 @@ Intervals.icu connection status and last sync time; and the destination checklis
 - Whether an API key is set, when data last came in and what that sync found, what
   still waits for its streams or its numbers, how far the daily series goes, how
   many copies are set aside (7.3), and when the history was last imported.
+- From which day the last sync asked (7.2). It is the server that says so: after
+  a silence it is more than 14 days back.
 - The warning of 7.4 when Intervals.icu holds activities that came through Strava,
   and the reason of the last failed attempt, until a sync succeeds.
 - **Sync now.** It runs a sync (7.2) and then fetches what is still waiting, a batch
@@ -733,7 +735,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
-| `sync_state` | last success, last failure and its reason, counts from the last success, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2) |
+| `sync_state` | last success, last failure and its reason, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2) |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
@@ -797,15 +799,37 @@ reports what came back as counts and names of things, with no personal values.
 ### 7.2 Triggers
 
 **Baseline: scheduled reconciliation.** Every run pulls activities and wellness for the
-last 14 days and upserts them. This alone must keep the system correct.
+days since 14 days before the last run, and upserts them. This alone must keep the
+system correct.
 
-- The 14 days are counted on the athlete's own calendar. The athlete row itself is
-  created from the Intervals.icu profile on the first run and follows it afterwards.
+- **The window.** The first run asks about the last 14 days. Every later one asks
+  from 14 days before the day of the last run that succeeded. That is the last 14
+  days when runs follow each other, and more after a silence: a schedule that
+  stopped (5.5), a holiday, a month's free hours used up (5.4).
+  - A run on any day since the last one would have asked at least that far back.
+    So a run that comes late finds what a run on time would have found: it delays
+    data and loses none (R23).
+  - Days are counted on the athlete's own calendar.
+  - Only a run that succeeded counts as the last one: not a failed one, and not a
+    history import.
+  - No run asks further back than a history import does by default, 24 months.
+    After a longer silence, import the history.
+- The athlete row itself is created from the Intervals.icu profile on the first run
+  and follows it afterwards.
 - A second run on the same data writes nothing. An activity counts as changed only
   when a stored field differs, because Intervals.icu keeps recomputing other fields.
 - An activity that is no longer in Intervals.icu is marked deleted and stops counting;
-  it is not removed. This applies only inside the 14 days that were asked about, and
+  it is not removed. This applies only inside the days that were asked about, and
   an activity that comes back is restored.
+  - The usual 14 days are marked as they are found. A fortnight that a bad reply
+    took away comes back with the next good one.
+  - A run that asks about more than 14 days is held to the guard of the backfill
+    below: if it would mark more than 10 activities and more than a quarter of
+    those stored for its window, it writes nothing.
+  - Nobody is asked to confirm a sync. So the refusal is kept as the reason of the
+    last failed attempt, and the Settings screen shows it (4.4). A reply that is
+    whole again lifts it, and so does a history import with the deletions
+    confirmed. Until then every run asks about the same days and brings nothing in.
 - Strava stubs (7.4) are counted in the result and not stored.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
 - Until the scheduled job exists (5.5), a run is started by hand: the Sync now
@@ -815,16 +839,6 @@ last 14 days and upserts them. This alone must keep the system correct.
   below). If that part fails, the sync still stands and the streams stay pending.
 - Last, it computes our own numbers for the activities that have streams, and
   brings the daily series of load and fitness up to date (8.9).
-- **More than 14 days without a run.** As built, every run asks about the same 14
-  days. After a longer silence (a schedule that stopped, 5.5; a holiday; a month's
-  free hours used up, 5.4) the days in between are never asked about, and only a
-  history import brings in what happened on them. So the baseline does not yet
-  keep the system correct alone (R23).
-  - Decided on 2026-12-01, not built yet: the window starts 14 days before the last
-    successful run when that is earlier, and a window that long marks deletions
-    under the guard of the backfill below. A late run then delays data and loses
-    none.
-  - Until that is built, import the history after a long silence.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -860,10 +874,10 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   of activities is one reply of about 1 MB. Running it again is also how history
   that reached Intervals.icu late is picked up.
 - **Deletions.** An activity missing from the reply is marked deleted, as in the
-  sync; nothing else notices a deletion older than 14 days. Because one bad reply
-  could mark a whole year, a run that would mark more than 10 activities and more
-  than a quarter of those stored in its window writes nothing and says so. It goes
-  ahead when the caller confirms the deletions.
+  sync; nothing else notices a deletion older than a sync's window. Because one bad
+  reply could mark a whole year, a run that would mark more than 10 activities and
+  more than a quarter of those stored in its window writes nothing and says so. It
+  goes ahead when the caller confirms the deletions.
 - **Streams.** Fetched apart from the summaries, newest activity first, one
   activity per transaction, in batches bounded in number and in time (5.4). An
   activity whose streams were never read is still to be fetched: that is the whole
@@ -1941,6 +1955,13 @@ says what was chosen. The same choice twice leaves things as they are, so it is
 safe to send again. It answers 404 for an activity that is gone, and 409 while a
 sync runs.
 
+**`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
+and answers with what it did. It answers 409, having changed nothing, in a fixed
+sentence for each case: no API key is set, a sync is already running, or a window
+longer than 14 days would lose much of what is stored. **`GET /sync/status`** says
+of the last sync what it found and the first day it asked about, which the answer
+of the sync itself does not repeat.
+
 ---
 
 ## 17. Stages and acceptance criteria
@@ -1961,9 +1982,9 @@ Statistics screen with the data check; Calendar showing completed activities onl
 Added on 2026-12-01, when this list was brought up to what the stage holds:
 
 - Built already: Sync now on the Settings screen (4.4), the page of an activity
-  (4.1), and the athlete's choice between copies (7.3).
-- Still to build: the scheduled sync (5.5), and a sync whose window reaches back to
-  the last one (7.2).
+  (4.1), the athlete's choice between copies (7.3), and a sync whose window reaches
+  back to the last one (7.2).
+- Still to build: the scheduled sync (5.5).
 
 Moved to later stages the same day: the FTP proposal and the stream checks to stage
 2, heart-rate load to stage 3, and importing the history from the screen to stage 2.
@@ -2083,7 +2104,7 @@ of it: it is stage 2.
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
-| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up once its window reaches back to the last successful run (7.2, R23). Sync now on Settings; the screens name the day of the last sync |
+| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
@@ -2099,7 +2120,7 @@ of it: it is stage 2.
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
 | R22 | Rebuilding from nothing (R5) needs steps that no screen offers and no file asks for: importing the history is two calls from the browser's console (4.4), and `render.yaml` does not ask for the Intervals.icu API key, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` names the key when the job endpoint adds a secret of its own (5.5) |
-| R23 | A sync asks about a fixed 14 days (7.2) | After more than 14 days without a run, the activities in between are never fetched. Fitness is then wrong, and only the data check of the days shows it | Decided on 2026-12-01: the window reaches back to the last successful run. Until that is built, import the history after a long silence |
+| R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 
 ---

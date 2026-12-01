@@ -90,6 +90,10 @@ both sides on every push.
   only the production image sets. Do not set it in a working tree to get past that.
 - The sync (`app/ingestion/sync.py`) must stay idempotent: the same data twice writes
   nothing. "Changed" means a stored field differs, not the raw record.
+- A sync asks from 14 days before the last sync that succeeded, so a late one loses
+  nothing (spec 7.2). Over more than 14 days it is held to the backfill's guard on
+  deletions, and a refused sync is remembered as the last failed attempt. Do not
+  give the sync a way to confirm deletions: that is the history import's.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
   window. Old activities never get an upsert of their own.
 - Streams (`app/ingestion/streams.py`) are fetched one activity per transaction, in
