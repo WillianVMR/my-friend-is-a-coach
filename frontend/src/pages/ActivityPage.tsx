@@ -18,6 +18,7 @@ import {
   formatWeekday,
 } from '../format'
 import styles from './calendar/activity.module.css'
+import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
 
 /**
@@ -128,6 +129,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           </ul>
         </section>
       )}
+
+      <WhichCounts activity={activity} />
 
       <p className={styles.out}>
         <a

@@ -8,11 +8,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
-from app.db.models import Activity, Athlete
+from app.db.models import Activity, Athlete, DailyLoad, DedupChoice
+from app.ingestion.dedup import mark_duplicates
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -163,6 +164,7 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "ftp": 250,
         "counts": True,
         "duplicate_group": None,
+        "choice": None,
         "copies": [],
     }
 
@@ -308,3 +310,224 @@ def test_a_copy_gone_from_intervals_icu_is_not_named(
     add(engine, athlete, at="09:04:40", dedup_group_id=group, is_canonical=False, deleted_at=NOW)
 
     assert detail(api, counted)["copies"] == []
+
+
+# --- the athlete's own word on copies (spec 7.3) ---------------------------------------------
+
+
+def a_pair(engine: Engine, athlete: Athlete) -> tuple[Activity, Activity]:
+    """A trainer ride and the watch's recording of it, marked the way the rules mark them."""
+    counted = add(
+        engine,
+        athlete,
+        at="09:05:12",
+        name="Sweet spot on the trainer",
+        moving_seconds=3600,
+        elapsed_seconds=3725,
+        indoor=True,
+        measured_power=True,
+        average_heartrate=141,
+        intervals_load=64,
+        load=61.5,
+        model_version=MODEL_VERSION,
+    )
+    copy = add(
+        engine,
+        athlete,
+        at="09:05:40",
+        type="Ride",
+        name="Indoor Cycling",
+        moving_seconds=3590,
+        elapsed_seconds=3790,
+        average_heartrate=139,
+        intervals_load=58,
+    )
+    with Session(engine) as session, session.begin():
+        mark_duplicates(session, athlete.id)
+    return counted, copy
+
+
+def say(api: TestClient, activity: Activity, choice: str) -> dict[str, Any]:
+    response = api.post(f"/api/v1/activities/{activity.id}/dedup", json={"choice": choice})
+    assert response.status_code == 200
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def load_of_the_day(engine: Engine) -> float | None:
+    """What the stored daily series holds for DAY, all sports together."""
+    with Session(engine) as session:
+        return session.scalar(
+            select(DailyLoad.load).where(DailyLoad.local_date == DAY, DailyLoad.sport == "all")
+        )
+
+
+def test_the_rules_set_the_watchs_recording_aside(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+
+    assert detail(api, counted)["counts"] is True
+    assert detail(api, copy)["counts"] is False
+    assert detail(api, copy)["choice"] is None
+
+
+def test_a_choice_needs_a_login(anonymous: TestClient, engine: Engine, athlete: Athlete) -> None:
+    _, copy = a_pair(engine, athlete)
+
+    response = anonymous.post(f"/api/v1/activities/{copy.id}/dedup", json={"choice": "counts"})
+
+    assert response.status_code == 401
+
+
+def test_a_choice_about_an_activity_nobody_stored_is_not_found(
+    api: TestClient, athlete: Athlete
+) -> None:
+    response = api.post(f"/api/v1/activities/{uuid.uuid7()}/dedup", json={"choice": "counts"})
+
+    assert response.status_code == 404
+    assert response.json() == NOT_FOUND
+
+
+def test_a_choice_about_an_activity_gone_from_intervals_icu_is_not_found(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    gone = add(engine, athlete, deleted_at=NOW)
+
+    response = api.post(f"/api/v1/activities/{gone.id}/dedup", json={"choice": "alone"})
+
+    assert response.status_code == 404
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(DedupChoice)) == 0
+
+
+@pytest.mark.parametrize("body", [{}, {"choice": "both"}, {"choice": None}])
+def test_a_choice_is_one_of_the_three_there_are(
+    api: TestClient, engine: Engine, athlete: Athlete, body: dict[str, Any]
+) -> None:
+    _, copy = a_pair(engine, athlete)
+
+    assert api.post(f"/api/v1/activities/{copy.id}/dedup", json=body).status_code == 422
+
+
+def test_the_recording_chosen_to_count_counts_and_the_other_is_set_aside(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+
+    answer = say(api, copy, "counts")
+
+    assert (answer["id"], answer["counts"], answer["choice"]) == (str(copy.id), True, "counts")
+    assert [(one["id"], one["counts"]) for one in answer["copies"]] == [(str(counted.id), False)]
+    assert detail(api, counted)["counts"] is False
+    assert detail(api, copy) == answer
+
+
+def test_a_recording_called_no_copy_counts_beside_the_other(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+
+    answer = say(api, copy, "alone")
+
+    assert (answer["counts"], answer["choice"]) == (True, "alone")
+    assert (answer["duplicate_group"], answer["copies"]) == (None, [])
+    other = detail(api, counted)
+    assert (other["counts"], other["duplicate_group"], other["copies"]) == (True, None, [])
+
+
+def test_taking_a_choice_back_lets_the_rules_decide_again(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+    say(api, copy, "counts")
+
+    answer = say(api, copy, "rules")
+
+    assert (answer["counts"], answer["choice"]) == (False, None)
+    assert detail(api, counted)["counts"] is True
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(DedupChoice)) == 0
+
+
+def test_taking_back_what_was_never_said_changes_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+
+    answer = say(api, copy, "rules")
+
+    assert (answer["counts"], answer["choice"]) == (False, None)
+    assert detail(api, counted)["counts"] is True
+
+
+def test_saying_the_same_thing_twice_is_safe(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    _, copy = a_pair(engine, athlete)
+
+    first = say(api, copy, "counts")
+    second = say(api, copy, "counts")
+
+    assert second == first
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(DedupChoice)) == 1
+
+
+def test_a_choice_can_be_changed(api: TestClient, engine: Engine, athlete: Athlete) -> None:
+    counted, copy = a_pair(engine, athlete)
+    say(api, copy, "counts")
+
+    answer = say(api, copy, "alone")
+
+    assert (answer["counts"], answer["choice"], answer["copies"]) == (True, "alone", [])
+    assert detail(api, counted)["counts"] is True
+
+
+def test_between_two_recordings_chosen_to_count_the_one_chosen_last_does(
+    anonymous: TestClient, api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+    say(api, copy, "counts")
+    # An hour later the athlete thinks again.
+    anonymous.app.state.clock = lambda: NOW.replace(hour=16)  # type: ignore[attr-defined]
+
+    answer = say(api, counted, "counts")
+
+    assert (answer["counts"], answer["choice"]) == (True, "counts")
+    assert detail(api, copy)["counts"] is False
+    # What was said about the other recording is still there, and no longer the last word.
+    assert detail(api, copy)["choice"] == "counts"
+
+
+def test_the_daily_series_follows_a_choice_at_once(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    _, copy = a_pair(engine, athlete)
+    assert load_of_the_day(engine) is None
+
+    say(api, copy, "counts")
+    # The watch's recording has Intervals.icu's load only.
+    assert load_of_the_day(engine) == 58.0
+
+    say(api, copy, "alone")
+    assert load_of_the_day(engine) == 61.5 + 58.0
+
+    say(api, copy, "rules")
+    assert load_of_the_day(engine) == 61.5
+
+
+def test_no_choice_is_taken_while_a_sync_runs(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    counted, copy = a_pair(engine, athlete)
+
+    with engine.connect() as other, other.begin():
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+        response = api.post(f"/api/v1/activities/{copy.id}/dedup", json={"choice": "counts"})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "A sync is already running"}
+    assert detail(api, counted)["counts"] is True
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(DedupChoice)) == 0

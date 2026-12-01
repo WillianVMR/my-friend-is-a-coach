@@ -1,25 +1,33 @@
-"""The detail of one completed activity (spec 4.1 and 16).
+"""One completed activity: its detail, and the athlete's word on its copies (spec 4.1, 7.3, 16).
 
-Reads only, and only stored columns: never the payload, which is large and
+The detail reads only stored columns: never the payload, which is large and
 holds more than a page shows. Every number is one the passes after a sync
 stored (spec 8.9); nothing is worked out here.
+
+The one write is the athlete's choice about a recording and its copies. It is
+the first thing a screen writes to training data, and it is small on purpose:
+one row says what the athlete said, and the same passes that follow a sync
+work out what follows from it.
 """
 
 import uuid
 from datetime import UTC, date, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
+from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import Source, load_brought
 from app.auth.session import require_session
-from app.db.models import Activity, Athlete
+from app.db.models import Activity, Athlete, DedupChoice
 from app.db.session import get_session
+from app.ingestion.dedup import mark_duplicates, say
 from app.ingestion.sport import Sport
+from app.ingestion.sync import hold_the_sync_lock
 
 router = APIRouter(
     prefix="/api/v1/activities", tags=["activities"], dependencies=[Depends(require_session)]
@@ -82,6 +90,11 @@ class ActivityDetail(BaseModel):
     counts: bool
     # Shared by the recordings of one workout; null for an activity with no copy.
     duplicate_group: uuid.UUID | None
+    # What the athlete said about this recording (spec 7.3): that it is the one
+    # that counts, or that it is no copy of anything. Null when the rules alone
+    # decide. A recording chosen to count can still be set aside, when another
+    # of its group was chosen later.
+    choice: Literal["counts", "alone"] | None
     # The other recordings of the same workout: the one that counts first,
     # then in the order they started.
     copies: list[ActivityCopy]
@@ -97,6 +110,65 @@ def get_activity(
     An activity that is gone from Intervals.icu is not found, like one that was
     never stored: it is kept, but shown nowhere.
     """
+    detail = _detail(session, activity_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    return detail
+
+
+class Said(BaseModel):
+    """What the athlete says about one recording (spec 7.3)."""
+
+    # counts: this is the recording that counts among its copies.
+    # alone: it is no copy of anything, whatever it shares with others.
+    # rules: nothing; what was said before is taken back.
+    choice: Literal["counts", "alone", "rules"]
+
+
+@router.post(
+    "/{activity_id}/dedup",
+    responses={
+        404: {"description": "No such activity is stored"},
+        409: {"description": "A sync is running; say it again when it is done"},
+    },
+)
+def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDetail:
+    """Say which recording of a workout counts, or that this one is no copy. Safe to repeat.
+
+    The choice is stored, the copies are marked again over the whole history,
+    and the daily series is rebuilt, all before the answer: the activity's
+    detail as it is now. Each is a few hundred rows and asks nothing of
+    Intervals.icu. No later sync undoes a choice; only `rules` does.
+    """
+    engine: Engine = request.app.state.engine
+    now = request.app.state.clock()
+    with Session(engine) as session, session.begin():
+        # A reconciliation that finishes at the same moment would mark the
+        # copies from what it read before this choice, and write over it.
+        if not hold_the_sync_lock(session):
+            raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running")
+        athlete_id = session.scalar(
+            select(Activity.athlete_id).where(
+                Activity.id == activity_id, Activity.deleted_at.is_(None)
+            )
+        )
+        if athlete_id is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+        say(session, activity_id, None if said.choice == "rules" else said.choice, now=now)
+        session.flush()
+        mark_duplicates(session, athlete_id)
+    # Which recording counts decides whose load a day holds (spec 8.9).
+    rebuild_daily_load(engine, now=now)
+
+    with Session(engine) as session:
+        detail = _detail(session, activity_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    return detail
+
+
+def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
+    """The detail of an activity that is still at Intervals.icu; None for any other."""
     found = session.execute(
         select(
             Athlete.timezone,
@@ -124,12 +196,14 @@ def get_activity(
             Activity.intervals_ftp,
             Activity.is_canonical,
             Activity.dedup_group_id,
+            DedupChoice.choice,
         )
         .join(Athlete, Athlete.id == Activity.athlete_id)
+        .outerjoin(DedupChoice, DedupChoice.activity_id == Activity.id)
         .where(Activity.id == activity_id, Activity.deleted_at.is_(None))
     ).one_or_none()
     if found is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+        return None
     stored: dict[str, Any] = found._asdict()
 
     measured = stored["measured_power"] is True
@@ -164,6 +238,7 @@ def get_activity(
         ftp=stored["intervals_ftp"] if brought and brought.source == "ours" else None,
         counts=stored["is_canonical"],
         duplicate_group=stored["dedup_group_id"],
+        choice=stored["choice"],
         copies=_copies(session, stored),
     )
 

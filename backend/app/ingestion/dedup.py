@@ -8,6 +8,11 @@ canonical one, is the copy that counts.
 running it again on the same activities gives the same answer, in whatever
 order they come. `mark_duplicates` writes that answer down, and only where it
 differs from what is already there.
+
+The athlete has the last word. A recording can be called no copy of anything,
+and then it joins no group. Or it can be chosen as the one that counts, and
+then it does, whatever the order of preference says. Those choices are part of
+what the rules are given, so the answer stays a pure function of its input.
 """
 
 import uuid
@@ -18,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity
+from app.db.models import Activity, DedupChoice
 
 # Two recordings are the same workout when they share this much of the longer
 # one. Measured against the longer, not the shorter: a short file inside a long
@@ -50,6 +55,11 @@ class Recording:
     heart_rate: bool
     # When the activity reached Intervals.icu, if known.
     arrived: datetime | None
+    # The athlete's own word (spec 7.3), which the rules give way to.
+    # This recording is no copy of anything, whatever it shares with others.
+    alone: bool = False
+    # When the athlete chose this recording as the one that counts.
+    preferred_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +110,9 @@ def find_duplicates(recordings: Iterable[Recording]) -> dict[uuid.UUID, Verdict]
 
 def _same_workout(first: Recording, second: Recording) -> bool:
     """Whether two recordings that share some time are copies of one workout."""
+    # The athlete's word comes first: what they call no copy is linked to nothing.
+    if first.alone or second.alone:
+        return False
     if not first.seconds or not second.seconds or _family(first) != _family(second):
         return False
     shared = (min(_end(first), _end(second)) - max(first.start, second.start)).total_seconds()
@@ -122,13 +135,19 @@ def _family(recording: Recording) -> str:
     return recording.sport if recording.sport != "other" else f"other:{recording.type}"
 
 
-def _preference(recording: Recording) -> tuple[bool, bool, int, datetime, uuid.UUID]:
+def _preference(
+    recording: Recording,
+) -> tuple[bool, float, bool, bool, int, datetime, uuid.UUID]:
     """Sorts the copy to keep first: trainer power, heart rate, longer, arrived earlier.
 
-    An unknown arrival counts as the latest. With nothing left to tell two
-    copies apart, the one stored first is kept.
+    Before all of that, the copy the athlete chose; between two chosen ones,
+    the one chosen last. An unknown arrival counts as the latest. With nothing
+    left to tell two copies apart, the one stored first is kept.
     """
+    chosen = recording.preferred_at
     return (
+        chosen is None,
+        -chosen.timestamp() if chosen is not None else 0.0,
         not recording.trainer_power,
         not recording.heart_rate,
         -(recording.seconds or 0),
@@ -139,6 +158,19 @@ def _preference(recording: Recording) -> tuple[bool, bool, int, datetime, uuid.U
 
 _ALONE = Verdict(group_id=None, is_canonical=True)
 
+# What the athlete can say about a recording (spec 7.3), as it is stored.
+COUNTS = "counts"
+ALONE = "alone"
+
+# Nothing was said about a recording.
+_NOTHING: tuple[str | None, datetime | None] = (None, None)
+
+
+def _preferred(said: tuple[str | None, datetime | None]) -> datetime | None:
+    """When the athlete chose the recording as the one that counts, if they did."""
+    choice, chosen_at = said
+    return chosen_at if choice == COUNTS else None
+
 
 def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
     """Make every activity of the athlete agree with the rules. The caller owns the transaction.
@@ -148,7 +180,18 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
     never be left half updated. Only a few columns are read, so this stays
     small however long the history is, and a row is written only when its
     group or its flag changes.
+
+    The athlete's choices are read and handed to the rules. They are never
+    written here: a choice is the athlete's to make and to take back.
     """
+    said = {
+        activity_id: (choice, chosen_at)
+        for activity_id, choice, chosen_at in session.execute(
+            select(DedupChoice.activity_id, DedupChoice.choice, DedupChoice.chosen_at)
+            .join(Activity, Activity.id == DedupChoice.activity_id)
+            .where(Activity.athlete_id == athlete_id)
+        )
+    }
     rows = session.execute(
         select(
             Activity.id,
@@ -177,6 +220,8 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             trainer_power=bool(row.indoor and row.measured_power),
             heart_rate=row.average_heartrate is not None,
             arrived=_arrival(row.created),
+            alone=said.get(row.id, _NOTHING)[0] == ALONE,
+            preferred_at=_preferred(said.get(row.id, _NOTHING)),
         )
         for row in rows
         # A deleted activity is no longer anyone's copy, and nothing is its copy.
@@ -190,6 +235,26 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
                 .where(Activity.id == row.id)
                 .values(dedup_group_id=verdict.group_id, is_canonical=verdict.is_canonical)
             )
+
+
+def say(session: Session, activity_id: uuid.UUID, choice: str | None, *, now: datetime) -> None:
+    """Store what the athlete says about one recording, or take it back with None.
+
+    The caller owns the transaction, and marks the copies again afterwards.
+    Saying it again moves its time forward: between two recordings chosen
+    to count, the one spoken about last has the last word.
+    """
+    stored = session.scalars(
+        select(DedupChoice).where(DedupChoice.activity_id == activity_id)
+    ).one_or_none()
+    if choice is None:
+        if stored is not None:
+            session.delete(stored)
+    elif stored is None:
+        session.add(DedupChoice(activity_id=activity_id, choice=choice, chosen_at=now))
+    else:
+        stored.choice = choice
+        stored.chosen_at = now
 
 
 def count_duplicates(session: Session) -> int:

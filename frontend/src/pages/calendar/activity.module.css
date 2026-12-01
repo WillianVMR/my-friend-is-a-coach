@@ -96,6 +96,45 @@
   color: var(--ink-soft);
 }
 
+/* --- which recording counts ---------------------------------------------- */
+
+.said {
+  max-width: 40rem;
+  margin: 0 0 0.875rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+/* The second choice and the way back: there, and not asking to be pressed. */
+.quiet {
+  padding: 0.625rem 0;
+  border: 0;
+  background: none;
+  color: var(--lane);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--lane-deep);
+}
+
+.quiet:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.failure {
+  margin: 0.75rem 0 0;
+  color: var(--danger);
+}
+
 .out {
   margin: 1rem 0 0;
   font-size: 0.875rem;

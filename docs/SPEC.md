@@ -281,7 +281,17 @@ a panel over the month, and the Calendar stays marked in the navigation.
 - An activity that is gone from Intervals.icu has no page: asking for it says
   that there is no such activity.
 
-**Not built yet:** the choice between copies (7.3), which is made from that page.
+**Which recording counts** (7.3) is said on that page.
+
+- A recording that is set aside offers two choices: count this one instead, or
+  say that it is no copy of anything.
+- A recording the athlete has spoken about says what was said, and offers to let
+  the rules decide again. Because every choice can be taken back, nothing asks
+  for a confirmation.
+- A recording that counts by the rules alone has nothing to choose.
+- The page then shows the activity as the server gives it back, and the Calendar,
+  Statistics and Settings ask for their numbers again. While a sync runs the
+  server refuses, in its own sentence, and the choice can be made afterwards.
 
 ### 4.2 Planning
 
@@ -640,6 +650,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
+| `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
 | `goal` | type, discipline, distances, date, priority, target, status | Section 3.2 |
@@ -810,10 +821,13 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    - Road and virtual rides are one family, and so are the kinds of run and of swim.
      Among all other activities, only two of the same Intervals.icu type are.
    - Copies of copies are one workout: everything that is linked forms one group.
+   - A recording the athlete calls no copy (item 5) is linked to nothing, and does
+     not link two others either.
 2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
    indoors with measured power), the file with heart rate, the longer recording, the
    earlier arrival at Intervals.icu. With nothing left to tell two copies apart, the
-   one stored first.
+   one stored first. Before all of it comes the recording the athlete chose
+   (item 5).
 3. **Storage:** both rows are kept and share a `dedup_group_id`, which is the id of
    the copy stored first; among them only the canonical one has `is_canonical = true`.
    An activity with no copy is canonical and in no group. Load, curves and compliance
@@ -828,14 +842,28 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
      writes nothing.
    - A deleted activity leaves its group, and is judged again if it comes back.
    - Streams are fetched for every copy, because which one counts can change.
-5. **Override:** the athlete can mark two activities as "not duplicates" or pick a
-   different canonical one. Manual choices survive later syncs. **Not built yet.**
-   The Calendar (4.1) now shows both copies, the one set aside marked as not
-   counted, and every activity it lists carries its id and the group of copies it
-   belongs to, so the two can be named. The page of an activity (4.1) names the
-   other recordings of its workout and says which one counts; the choice will be
-   made from it. Choices will be the athlete's own rows, which the pass reads and
-   never writes, so that no sync can undo one.
+5. **Override:** the athlete has the last word, and says it about one recording at
+   a time, on its page (4.1).
+   - **Count this one.** It is the recording that counts in its group, whatever
+     item 2 prefers. Between two recordings chosen in one group, the one chosen
+     last counts.
+   - **Not a copy.** It leaves every group and counts on its own. This is how two
+     activities are marked as not duplicates: one of them is taken out. In a
+     group of three the other two stay one workout.
+   - **Taking it back.** Either can be undone, and then the rules decide again.
+   - Choices are rows of their own (`dedup_choice`, section 6), which the pass
+     reads and never writes, so no sync can undo one, and a sync after a choice
+     still writes nothing. A choice stays with an activity that is gone from
+     Intervals.icu and holds again if it comes back.
+   - A choice takes effect at once: inside the request the copies are marked
+     again over the whole history and the daily series is rebuilt (8.9). It runs
+     under the lock of a reconciliation and is refused while one runs: a sync
+     finishing at the same moment would mark the copies from what it read before
+     the choice.
+   - **Not built, on purpose:** marking as copies two recordings the rules did
+     not link, the one case that needs both named. The remedy is to delete the
+     extra recording at Intervals.icu, which also puts its fitness right; the
+     next sync then stops counting it here.
 
 **What Intervals.icu does itself.** When the same workout reaches it through two
 direct connections, it is reported to keep both and to count both; it only replaces a
@@ -1751,7 +1779,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
 | Sessions | `GET /sessions/{id}` |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (not built yet). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
@@ -1778,6 +1806,13 @@ route lists it under, and answers with its stored numbers and the other recordin
 of the same workout (4.1). It reads a few columns and never the stored payload. An
 activity that is gone from Intervals.icu answers 404 like one that was never
 stored, with a fixed sentence the frontend repeats.
+
+**`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
+(7.3): this recording counts, it is no copy of anything, or what was said is taken
+back. It answers with the activity's detail as it is after the choice, which also
+says what was chosen. The same choice twice leaves things as they are, so it is
+safe to send again. It answers 404 for an activity that is gone, and 409 while a
+sync runs.
 
 ---
 
@@ -1808,9 +1843,10 @@ real pair (R17). When that ride is recorded, the Calendar is where to look: it s
 both recordings on their day, and which of them is counted.
 
 Everything in the list above is built: the Calendar (4.1) was the last of it. Built
-since, and in no stage's list: the page of an activity (4.1). Still in no list: the
-choice between copies (7.3), which comes next, and the scheduled sync (5.5), which
-has no stage yet.
+since, and in no stage's list: the page of an activity (4.1) and the choice between
+copies (7.3). The choice has only been tried on made-up pairs: the real one that
+R17 waits for is also the first it can be tried on. Still in no list: the scheduled
+sync (5.5), which has no stage yet.
 
 The application can also start a sync itself now (4.4), which the list above does
 not name. It was built before the Calendar, on the author's decision of 2026-12-01:

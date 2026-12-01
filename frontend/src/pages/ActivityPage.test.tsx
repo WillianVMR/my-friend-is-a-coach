@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityDetail } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
-import { activityExample } from '../test/examples'
+import { itIs } from '../test/clock'
+import { activityExample, calendarExample } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 
@@ -323,5 +324,247 @@ describe('when the page of an activity cannot be shown', () => {
         name: 'Sweet spot on the trainer',
       }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('saying which recording counts', () => {
+  const SAY = `POST /api/v1/activities/${ID}/dedup`
+
+  /** The watch's recording of the example's ride: the copy the rules set aside. */
+  const COPY: Partial<ActivityDetail> = {
+    name: 'Indoor Cycling',
+    type: 'Ride',
+    counts: false,
+    choice: null,
+    copies: [
+      {
+        id: '019ab2c0-0000-7000-8000-000000000009',
+        start_time: '2026-11-24T09:05:12Z',
+        type: 'VirtualRide',
+        name: 'Sweet spot on the trainer',
+        device: 'Zwift',
+        counts: true,
+      },
+    ],
+  }
+
+  async function choices() {
+    return screen.findByRole('region', { name: 'Which recording counts' })
+  }
+
+  const buttons = (region: HTMLElement) =>
+    within(region)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+
+  it('offers nothing on a recording that counts by the rules', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(
+      screen.queryByRole('region', { name: 'Which recording counts' }),
+    ).toBeNull()
+  })
+
+  it('offers to count a copy that is set aside, or to call it no copy', async () => {
+    backend({ [RIDE]: ride(COPY) })
+
+    renderApp(PAGE)
+
+    const region = await choices()
+    expect(region).toHaveTextContent(
+      'The rules count another recording of this workout. You can overrule them.',
+    )
+    expect(buttons(region)).toEqual([
+      'Count this one instead',
+      'It is not a copy',
+    ])
+  })
+
+  it('sends the choice, and shows the recording as the server then gives it', async () => {
+    const user = userEvent.setup()
+    const calls = backend({
+      [RIDE]: ride(COPY),
+      [SAY]: ride({
+        ...COPY,
+        counts: true,
+        choice: 'counts',
+        copies: [{ ...COPY.copies![0]!, counts: false }],
+      }),
+    })
+    renderApp(PAGE)
+
+    await user.click(
+      within(await choices()).getByRole('button', {
+        name: 'Count this one instead',
+      }),
+    )
+
+    const region = await choices()
+    expect(
+      await within(region).findByText(
+        'You chose this recording as the one that counts.',
+      ),
+    ).toBeInTheDocument()
+    expect(buttons(region)).toEqual(['Let the rules decide'])
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: `/api/v1/activities/${ID}/dedup`,
+      body: { choice: 'counts' },
+    })
+  })
+
+  it('says that a recording is no copy, and then shows it on its own', async () => {
+    const user = userEvent.setup()
+    const calls = backend({
+      [RIDE]: ride(COPY),
+      [SAY]: ride({
+        ...COPY,
+        counts: true,
+        choice: 'alone',
+        duplicate_group: null,
+        copies: [],
+      }),
+    })
+    renderApp(PAGE)
+
+    await user.click(
+      within(await choices()).getByRole('button', { name: 'It is not a copy' }),
+    )
+
+    const region = await choices()
+    expect(
+      await within(region).findByText(
+        'You said this recording is no copy of anything, so it counts on its own.',
+      ),
+    ).toBeInTheDocument()
+    expect(buttons(region)).toEqual(['Let the rules decide'])
+    expect(
+      screen.queryByRole('region', {
+        name: 'Other recordings of this workout',
+      }),
+    ).toBeNull()
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: `/api/v1/activities/${ID}/dedup`,
+      body: { choice: 'alone' },
+    })
+  })
+
+  it('takes a choice back', async () => {
+    const user = userEvent.setup()
+    const calls = backend({
+      [RIDE]: ride({ ...COPY, counts: true, choice: 'counts' }),
+      [SAY]: ride(COPY),
+    })
+    renderApp(PAGE)
+
+    await user.click(
+      within(await choices()).getByRole('button', {
+        name: 'Let the rules decide',
+      }),
+    )
+
+    expect(await screen.findByRole('note')).toHaveTextContent('Not counted')
+    expect(buttons(await choices())).toEqual([
+      'Count this one instead',
+      'It is not a copy',
+    ])
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: `/api/v1/activities/${ID}/dedup`,
+      body: { choice: 'rules' },
+    })
+  })
+
+  it('says so on a recording that was chosen before another one was', async () => {
+    backend({ [RIDE]: ride({ ...COPY, choice: 'counts' }) })
+
+    renderApp(PAGE)
+
+    const region = await choices()
+    expect(region).toHaveTextContent(
+      'You chose this recording, and after it another one, which counts.',
+    )
+    expect(buttons(region)).toEqual([
+      'Count this one instead',
+      'It is not a copy',
+      'Let the rules decide',
+    ])
+  })
+
+  it('says so when a sync is running, and takes the choice afterwards', async () => {
+    const user = userEvent.setup()
+    let syncing = true
+    backend({
+      [RIDE]: ride(COPY),
+      [SAY]: () =>
+        syncing
+          ? Response.json(
+              { detail: 'A sync is already running' },
+              { status: 409 },
+            )
+          : Response.json({
+              ...activityExample,
+              ...COPY,
+              counts: true,
+              choice: 'counts',
+            }),
+    })
+    renderApp(PAGE)
+    const count = () =>
+      within(
+        screen.getByRole('region', { name: 'Which recording counts' }),
+      ).getByRole('button', { name: 'Count this one instead' })
+    await choices()
+
+    await user.click(count())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A sync is already running.',
+    )
+    expect(count()).toBeEnabled()
+
+    syncing = false
+    await user.click(count())
+
+    expect(
+      await screen.findByText(
+        'You chose this recording as the one that counts.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('has the Calendar ask for its activities again after a choice', async () => {
+    const user = userEvent.setup()
+    itIs('2026-11-26')
+    const month = '/api/v1/calendar?from=2026-11-01&to=2026-11-30'
+    const calls = backend({
+      [`GET ${month}`]: json(calendarExample),
+      [RIDE]: ride(COPY),
+      [SAY]: ride({ ...COPY, counts: true, choice: 'counts' }),
+    })
+    const asked = () => calls.filter((call) => call.path === month).length
+    renderApp('/calendar')
+    await user.click(
+      await screen.findByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+    expect(asked()).toBe(1)
+
+    await user.click(
+      within(await choices()).getByRole('button', {
+        name: 'Count this one instead',
+      }),
+    )
+    await screen.findByText('You chose this recording as the one that counts.')
+    await user.click(screen.getByRole('link', { name: 'Back to the calendar' }))
+
+    await screen.findByRole('table', { name: 'November 2026' })
+    // Within a minute it would have kept what it had, had nothing been chosen.
+    expect(asked()).toBe(2)
   })
 })

@@ -20,6 +20,8 @@ def recording(
     trainer_power: bool = False,
     heart_rate: bool = True,
     arrived_after: float | None = 0,
+    alone: bool = False,
+    preferred_after: float | None = None,
 ) -> Recording:
     """A recording that starts `starts_after` seconds into the test hour."""
     return Recording(
@@ -31,6 +33,10 @@ def recording(
         trainer_power=trainer_power,
         heart_rate=heart_rate,
         arrived=None if arrived_after is None else START + timedelta(seconds=arrived_after),
+        alone=alone,
+        preferred_at=(
+            None if preferred_after is None else START + timedelta(seconds=preferred_after)
+        ),
     )
 
 
@@ -262,3 +268,71 @@ def test_two_workouts_in_one_day_each_with_a_copy_stay_two_groups() -> None:
     assert group_of(verdicts, 3) == group_of(verdicts, 4)
     assert group_of(verdicts, 1) != group_of(verdicts, 3)
     assert canonical(verdicts) == {1, 3}
+
+
+# --- the athlete's own word -------------------------------------------------------------------
+
+
+def test_a_recording_the_athlete_calls_no_copy_is_in_no_group_and_counts() -> None:
+    zwift = recording(1, trainer_power=True)
+    watch = recording(2, starts_after=28, alone=True)
+
+    verdicts = find_duplicates([zwift, watch])
+
+    assert verdicts == {zwift.id: ALONE, watch.id: ALONE}
+
+
+def test_the_others_stay_one_workout_when_one_of_three_is_called_no_copy() -> None:
+    copies = [
+        recording(1, trainer_power=True),
+        recording(2, starts_after=10),
+        recording(3, starts_after=20, alone=True),
+    ]
+
+    verdicts = find_duplicates(copies)
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) is not None
+    assert group_of(verdicts, 3) is None
+    assert canonical(verdicts) == {1, 3}
+
+
+def test_a_recording_called_no_copy_links_no_two_others() -> None:
+    # The first and the last are one workout only through the one in the middle.
+    first = recording(1, seconds=6000)
+    middle = recording(2, starts_after=1000, seconds=6000, alone=True)
+    last = recording(3, starts_after=2000, seconds=6000)
+
+    verdicts = find_duplicates([first, middle, last])
+
+    assert set(verdicts.values()) == {ALONE}
+
+
+def test_the_recording_the_athlete_chose_counts_whatever_the_rules_prefer() -> None:
+    zwift = recording(1, trainer_power=True)
+    watch = recording(2, starts_after=28, heart_rate=False, preferred_after=HOUR)
+
+    verdicts = find_duplicates([zwift, watch])
+
+    assert group_of(verdicts, 1) == group_of(verdicts, 2) is not None
+    assert canonical(verdicts) == {2}
+
+
+def test_between_two_chosen_recordings_the_later_choice_counts() -> None:
+    first = recording(1, trainer_power=True, preferred_after=100)
+    second = recording(2, starts_after=28, preferred_after=200)
+
+    assert canonical(find_duplicates([first, second])) == {2}
+    assert canonical(find_duplicates([second, first])) == {2}
+
+
+def test_a_choice_on_a_recording_with_no_copy_changes_nothing() -> None:
+    lone = recording(1, preferred_after=10)
+
+    assert find_duplicates([lone]) == {lone.id: ALONE}
+
+
+def test_a_chosen_recording_called_no_copy_is_no_copy() -> None:
+    zwift = recording(1, trainer_power=True)
+    watch = recording(2, starts_after=28, alone=True, preferred_after=HOUR)
+
+    assert find_duplicates([zwift, watch]) == {zwift.id: ALONE, watch.id: ALONE}
