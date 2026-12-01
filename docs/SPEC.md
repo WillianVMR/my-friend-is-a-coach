@@ -592,18 +592,71 @@ Consequences the design must absorb:
 ### 5.5 Scheduled jobs
 
 A GitHub Actions scheduled workflow calls authenticated job endpoints on the service.
-GitHub Actions is free for public repositories; schedules are best-effort and are
-disabled after 60 days without repository activity (**Verify**).
+Nothing on the host can start them: a sleeping service cannot wake itself (5.4), and
+Render has no free cron job (its cheapest costs at least $1 a month; read on
+2026-12-01, Appendix B).
 
-| Job | Frequency | Endpoint |
-|---|---|---|
-| Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` |
-| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` |
-| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` |
-| Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` |
+| Job | Frequency | Endpoint | From stage |
+|---|---|---|---|
+| Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` | 1 |
+| Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` | 2 |
+| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 2 at the earliest |
+| Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-Job endpoints require a shared secret header, are idempotent, and return quickly after
-queuing the work in a background task.
+**Built so far:** nothing. Decided on 2026-12-01: the sync job is part of stage 1
+(17), because 7.2 makes the scheduled run the baseline that keeps the data correct.
+Until it runs, a sync is started from the Settings screen (4.4). A run every three
+hours does not replace that button right after a workout.
+
+**What a job does.**
+
+- It works inside the request and answers when it is done. Nothing is queued and
+  nothing runs in the background: the host may restart the service or put it to
+  sleep at any moment (5.4, 7.2). The work of one call is bounded, and what is left
+  waits for the next run.
+- The sync job does what the first call of Sync now does (7.2): the reconciliation
+  in one transaction, one batch of streams, one batch of our own numbers, and the
+  daily series.
+- It is idempotent: called twice, the second call finds nothing to do.
+- It answers with a status and no body. The log of a workflow in a public
+  repository is public, and even a count of new activities would say when the
+  athlete trained. What a run found is on the Settings screen, behind the login.
+  What stays public is when each run happened, how long it took and whether it
+  failed.
+
+**Who may call.** A job endpoint takes a shared secret in a header, and no session.
+While no secret is set on the service, every job call is refused.
+
+- The workflow needs two values: the job secret, and the address of the service,
+  which is deliberately not written in this repository. Both are GitHub Actions
+  secrets of the repository, and the job secret is in the host's environment too
+  (5.6). GitHub redacts secrets in logs and does not pass them to a workflow that
+  was started from a fork.
+- The job secret can start a job and nothing else. It reads no data.
+- The workflow first asks `/health` until the service is up, which takes about a
+  minute from sleep (5.4), and only then calls the job.
+
+**What the schedule promises** (GitHub's documentation, read on 2026-12-01;
+Appendix B).
+
+- It is free on GitHub's standard runners for a public repository.
+- It is best effort. A run can start late, and under heavy load it can be dropped.
+  The start of an hour is the busiest time, so the schedule names another minute.
+- It runs the workflow as it stands on the default branch.
+- **It stops after 60 days without activity in the repository.** This was marked
+  Verify, and the documentation confirms it for public repositories. It does not
+  say what counts as activity, or whether a warning comes first. Turning the
+  workflow on again is one click in the Actions tab. Nothing is built to keep the
+  schedule alive against that limit. Instead, a sync that runs late must lose
+  nothing (7.2, R23).
+- A failed run is reported to whoever created the workflow or last changed its
+  schedule, if they have notifications for Actions turned on.
+- A schedule is in UTC unless it names a time zone: the workflow syntax has a
+  `timezone` key next to `cron`. **Verify** before the weekly adaptation relies on
+  it (R24).
+
+**What it costs.** Each run keeps the service awake for about a quarter of an hour.
+Eight a day come to some 70 of the month's 750 free hours (5.4).
 
 ### 5.6 Authentication and secrets
 
@@ -627,6 +680,10 @@ queuing the work in a background task.
 - **Secrets** live in the host's environment settings: session signing key, password
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
+- **One secret is also kept outside the host** (decided on 2026-12-01): the job
+  secret, which the scheduled workflow has to send, is a GitHub Actions secret as
+  well, next to the address of the service (5.5). It can start a job and read
+  nothing. No other secret leaves the host.
 - **Multi-user later:** per-user credentials move into an encrypted database column
   and Intervals.icu access switches from a personal API key to OAuth.
 - **Health data** stays in the database. It is never logged and never committed.
@@ -748,6 +805,16 @@ last 14 days and upserts them. This alone must keep the system correct.
   below). If that part fails, the sync still stands and the streams stay pending.
 - Last, it computes our own numbers for the activities that have streams, and
   brings the daily series of load and fitness up to date (8.9).
+- **More than 14 days without a run.** As built, every run asks about the same 14
+  days. After a longer silence (a schedule that stopped, 5.5; a holiday; a month's
+  free hours used up, 5.4) the days in between are never asked about, and only a
+  history import brings in what happened on them. So the baseline does not yet
+  keep the system correct alone (R23).
+  - Decided on 2026-12-01, not built yet: the window starts 14 days before the last
+    successful run when that is earlier, and a window that long marks deletions
+    under the guard of the backfill below. A late run then delays data and loses
+    none.
+  - Until that is built, import the history after a long silence.
 
 **Optimization: webhooks.** Intervals.icu can POST events such as `ACTIVITY_UPLOADED`,
 `ACTIVITY_ANALYZED` (sent after a 60-second delay so several updates collapse into
@@ -1963,13 +2030,13 @@ of it: it is stage 2.
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
-| R7 | Scheduled GitHub workflows are best-effort | Late sync or adaptation | Jobs are idempotent and catch up; manual "sync now" button |
+| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up once its window reaches back to the last successful run (7.2, R23). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
-| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits |
+| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, because the log of the workflow that calls it is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
@@ -1979,6 +2046,8 @@ of it: it is stage 2.
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
 | R22 | Rebuilding from nothing (R5) needs steps that no screen offers and no file asks for: importing the history is two calls from the browser's console (4.4), and `render.yaml` does not ask for the Intervals.icu API key, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` names the key when the job endpoint adds a secret of its own (5.5) |
+| R23 | A sync asks about a fixed 14 days (7.2) | After more than 14 days without a run, the activities in between are never fetched. Fitness is then wrong, and only the data check of the days shows it | Decided on 2026-12-01: the window reaches back to the last successful run. Until that is built, import the history after a long silence |
+| R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 
 ---
 
@@ -2029,6 +2098,16 @@ Checked on 2026-11-29.
 - API reference: <https://intervals.icu/api-docs.html>
 - OpenAPI document behind that reference: <https://intervals.icu/api/v1/docs>
 
+**GitHub Actions** (checked on 2026-12-01)
+
+- Scheduled workflows disabled after 60 days without activity: <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows>
+- The `schedule` event (delays, dropped runs, default branch): <https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule>
+- Workflow syntax, `on.schedule` (shortest interval, `timezone`): <https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule>
+- Billing (standard runners are free for public repositories): <https://docs.github.com/en/billing/concepts/product-billing/github-actions>
+- Secrets are redacted in logs: <https://docs.github.com/en/actions/concepts/security/secrets>
+- Secrets are not passed to a workflow started from a fork: <https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets>
+- Notifications for workflow runs (who hears of a failed scheduled run): <https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs>
+
 **Hosting, provider pages** (checked on 2026-11-30)
 
 - Render free instances: <https://render.com/docs/free>
@@ -2036,6 +2115,7 @@ Checked on 2026-11-29.
 - Render Blueprint reference: <https://render.com/docs/blueprint-spec>
 - Render deploys and pre-deploy command: <https://render.com/docs/deploys>
 - Render health checks: <https://render.com/docs/health-checks>
+- Render cron jobs, which have no free plan (checked on 2026-12-01): <https://render.com/docs/cronjobs>
 - Render web services (port, TLS): <https://render.com/docs/web-services>
 - Neon pricing: <https://neon.com/pricing>
 - Neon plans: <https://neon.com/docs/introduction/plans>
