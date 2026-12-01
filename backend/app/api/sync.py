@@ -156,6 +156,15 @@ def run(request: Request) -> SyncRun:
     having changed nothing, when much of what is stored for them is missing
     from Intervals.icu.
     """
+    return sync_once(request)
+
+
+def sync_once(request: Request) -> SyncRun:
+    """One sync and what follows it at once: a batch of streams, of numbers, the daily series.
+
+    What Sync now's first call does and what the scheduled job does (spec 5.5),
+    so that the two cannot drift apart. Every way it can fail is an HTTP error.
+    """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
     # was told the deletions are real.
@@ -270,6 +279,13 @@ _REPEAT_IT_CONFIRMED = "If they really are gone, repeat with confirm_deletions=t
 _IMPORT_THE_HISTORY = "If they really are gone, import the history and confirm the deletions"
 
 
+class AlreadyRunning(HTTPException):
+    """The same work is being done at this moment. A person is told so; a job lets it be."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(status.HTTP_409_CONFLICT, sentence)
+
+
 @contextmanager
 def _intervals(
     request: Request, *, if_much_is_gone: str = _REPEAT_IT_CONFIRMED
@@ -279,9 +295,9 @@ def _intervals(
         with intervals_client(request) as client:
             yield client
     except SyncAlreadyRunning:
-        raise HTTPException(status.HTTP_409_CONFLICT, "A sync is already running") from None
+        raise AlreadyRunning("A sync is already running") from None
     except StreamsAlreadyRunning:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Streams are already being fetched") from None
+        raise AlreadyRunning("Streams are already being fetched") from None
     except TooManyDeletions as refusal:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"{refusal.sentence} {if_much_is_gone}"
