@@ -9,11 +9,15 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+import uvicorn
+
+from app.main import create_app
+from tests.conftest import make_settings
 
 SCRIPT = Path(__file__).resolve().parents[3] / ".github" / "scripts" / "call-job.sh"
 
@@ -82,14 +86,18 @@ class Service:
         self._thread.join()
 
 
-@pytest.fixture
-def service() -> Iterator[Service]:
+@pytest.fixture(autouse=True)
+def the_script_is_here() -> None:
     if not SCRIPT.is_file():
         # A container that mounts only the backend has no workflow scripts.
         # CI checks out the whole repository, so there it is an error.
         if os.environ.get("CI"):
             pytest.fail(f"The script is missing: {SCRIPT}")
         pytest.skip("the workflow's scripts are not here")
+
+
+@pytest.fixture
+def service() -> Iterator[Service]:
     stand_in = Service()
     yield stand_in
     stand_in.close()
@@ -291,3 +299,72 @@ def test_a_run_that_called_nothing_is_not_made_longer(service: Service) -> None:
     # Nothing was asked of the service, so its length says nothing about it.
     assert done.returncode == 1
     assert time.monotonic() - started < 10
+
+
+# --- against the application itself -------------------------------------------------------
+#
+# The stand-in above answers the way this file says the service does. These
+# run the script against the real application, so that the path, the header
+# and the answer of /health are the ones it really has. No database and no
+# Intervals.icu: without an API key the job stops before either.
+
+
+@pytest.fixture
+def serve() -> Iterator[Callable[..., str]]:
+    """Start the application on this machine and give its address."""
+    running: list[tuple[uvicorn.Server, threading.Thread]] = []
+
+    def start(**settings: object) -> str:
+        config = uvicorn.Config(
+            create_app(make_settings(**settings)), host="127.0.0.1", port=0, log_level="error"
+        )
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not server.started:
+            assert time.monotonic() < deadline, "the application did not start"
+            time.sleep(0.01)
+        running.append((server, thread))
+        port = server.servers[0].sockets[0].getsockname()[1]
+        return f"http://127.0.0.1:{port}"
+
+    yield start
+    for server, thread in running:
+        server.should_exit = True
+        thread.join()
+
+
+def test_the_application_lets_the_script_in_with_the_secret(
+    serve: Callable[..., str],
+) -> None:
+    address = serve(job_secret=SECRET)
+
+    done = call(None, SERVICE_URL=address)
+
+    # Let in, and at work: with no API key set the service cannot sync, which
+    # is what its job says. A wrong path would say 404, a refused secret 401.
+    assert done.stdout == (
+        "The service cannot sync as things stand (409). Its Settings screen says why.\n"
+    )
+    assert done.returncode == 1
+
+
+def test_the_application_refuses_the_script_with_another_secret(
+    serve: Callable[..., str],
+) -> None:
+    address = serve(job_secret=SECRET)
+
+    done = call(None, SERVICE_URL=address, JOB_SECRET="another-secret-made-up-for-the-tests-012345")
+
+    assert done.stdout.startswith("The service refused the job secret (401).")
+
+
+def test_the_application_without_a_job_secret_refuses_the_script(
+    serve: Callable[..., str],
+) -> None:
+    address = serve()
+
+    done = call(None, SERVICE_URL=address)
+
+    assert done.stdout.startswith("No job secret is set on the service (403).")

@@ -1,0 +1,49 @@
+# The scheduled sync (spec 5.5): every three hours, call the sync job of the
+# service, so that data arrives without anyone pressing Sync now.
+#
+# It needs two secrets of this repository's Actions (README, "The scheduled
+# sync"): SERVICE_URL, the address of the service, and JOB_SECRET, the same
+# value as on the service. That secret can start a job and read nothing.
+#
+# This repository is public, and so is the log of every run. The script
+# prints one sentence and takes the same time whatever the job did: see
+# .github/scripts/call-job.sh.
+#
+# GitHub runs a schedule as best it can. A run can start late or be dropped,
+# and the schedule stops after 60 days without activity in the repository,
+# until someone turns the workflow on again in the Actions tab. A sync that
+# comes late loses nothing: it asks from 14 days before the last one (spec 7.2).
+name: Scheduled sync
+
+on:
+  schedule:
+    # In UTC. Minute 17, because the start of an hour is GitHub's busiest time.
+    - cron: "17 */3 * * *"
+  # By hand, from the Actions tab: the first run, or one after a failure.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. A run that starts late does not overtake the one before it.
+concurrency:
+  group: scheduled-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # A fork has neither the secrets nor the service.
+    if: github.repository == 'WillianVMR/my-friend-is-a-coach'
+    runs-on: ubuntu-latest
+    # A run takes four minutes by design, and up to five more while a
+    # sleeping service wakes.
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Call the sync job
+        env:
+          SERVICE_URL: ${{ secrets.SERVICE_URL }}
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+        run: bash .github/scripts/call-job.sh sync
