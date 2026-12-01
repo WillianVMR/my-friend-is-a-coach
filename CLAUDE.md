@@ -155,7 +155,13 @@ both sides on every push.
   change its example and its type in the same commit. Every route of the Statistics
   screen has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
-  a sleeping server by asking `/health` (spec 5.4).
+  a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
+  send twice, like a sync; nothing else may be sent again by itself.
+- What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
+  the server's fixed sentences for a refusal (409) and for Intervals.icu, and nothing
+  else a failing server says.
+- Sync now (`src/api/sync.ts`) reads what is still waiting from `GET /sync/status`,
+  not from the answer of the sync, and stops when a batch moves nothing.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. A chart shows the numbers of one point

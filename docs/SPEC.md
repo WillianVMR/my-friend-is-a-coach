@@ -287,6 +287,24 @@ Athlete profile, goals, availability, methodology and preferences (section 3); t
 Intervals.icu connection status and last sync time; and the destination checklist
 (section 14.5).
 
+**Built so far** (stage 1): the Intervals.icu connection.
+
+- Whether an API key is set, when data last came in and what that sync found, what
+  still waits for its streams or its numbers, how far the daily series goes, how
+  many copies are set aside (7.3), and when the history was last imported.
+- The warning of 7.4 when Intervals.icu holds activities that came through Strava,
+  and the reason of the last failed attempt, until a sync succeeds.
+- **Sync now.** It runs a sync (7.2) and then fetches what is still waiting, a batch
+  at a time, saying how much is left. It stops when nothing waits or when a batch
+  moves nothing, and then says that not everything could be finished. A failure is
+  said in the server's own fixed sentence.
+- After a sync the Statistics screen asks for its numbers again, and its note on
+  the day of the last sync leads here.
+
+Importing the history is not on the screen yet: it is rare, and it can find that
+much of the stored history is gone from Intervals.icu, which needs a confirmation
+of its own (7.2). Until then it is two calls behind the login.
+
 ### 4.5 Main flows
 
 1. **First run:** log in → connect Intervals.icu → backfill history → review proposed
@@ -644,8 +662,9 @@ last 14 days and upserts them. This alone must keep the system correct.
   an activity that comes back is restored.
 - Strava stubs (7.4) are counted in the result and not stored.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
-- Until the scheduled job exists (5.5), a run is started by hand with
-  `POST /sync/run`, which answers with what it did.
+- Until the scheduled job exists (5.5), a run is started by hand: the Sync now
+  button on the Settings screen (4.4) sends `POST /sync/run`, which answers with
+  what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
 - Last, it computes our own numbers for the activities that have streams, and
@@ -1694,6 +1713,11 @@ a second sync changes nothing; the tolerances of 8.8, measured on the local copy
 the data (the Statistics screen shows every row of them, on the deployed data as
 well); the webhook question, answered in 7.2. Open: the duplicate, which waits for a
 real pair (R17). Still to build from the list above: the Calendar.
+
+The application can also start a sync itself now (4.4), which the list above does
+not name. It was built before the Calendar, on the author's decision of 2026-12-01:
+the Statistics screen says "up to the day of the last sync", and until then a sync
+needed the browser's console.
 
 ### Stage 2 — First methodology, bike only
 

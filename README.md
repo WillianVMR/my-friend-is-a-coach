@@ -104,11 +104,15 @@ uv run python -m app.ingestion.check
 It calls each endpoint the application uses and reports what came back as counts and
 names of things. It prints no names and no measurements.
 
-To bring the last 14 days into the database, log in and call `POST /api/v1/sync/run`.
-The page at `/api/docs` can send it for you. `GET /api/v1/sync/status` shows how the
-last sync went. Running a sync again on the same data changes nothing. A sync also
-fetches the streams (power, heart rate and so on, sample by sample) of the activities
-it brings in.
+To bring the last 14 days into the database, log in, open **Settings** and press
+**Sync now**. The card there shows how the last sync went and what is still waiting.
+A sync also fetches the streams (power, heart rate and so on, sample by sample) of
+the activities it brings in and works out their numbers; when more is waiting than
+one batch gets through, the button keeps going until nothing is. Running a sync
+again on the same data changes nothing.
+
+Behind the button are `POST /api/v1/sync/run`, `POST /api/v1/sync/streams` and
+`GET /api/v1/sync/status`, which the page at `/api/docs` can also send for you.
 
 ### History
 
