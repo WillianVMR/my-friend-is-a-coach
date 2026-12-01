@@ -9,6 +9,10 @@ import type {
   PowerCurveCheck,
   RideCheck,
   SeriesName,
+  StreamsBatch,
+  SyncCounts,
+  SyncRun,
+  SyncStatus,
 } from '../src/api/types.ts'
 
 /**
@@ -286,6 +290,81 @@ function powerCurveCheck(): PowerCurveCheck {
   }
 }
 
+// --- sync: the one part of the stand-in that remembers anything -----------------------------
+
+const FOUND: SyncCounts = {
+  activities_created: 2,
+  activities_updated: 1,
+  activities_unchanged: 31,
+  activities_deleted: 0,
+  stubs_skipped: 0,
+  wellness_created: 1,
+  wellness_updated: 0,
+  wellness_unchanged: 14,
+}
+
+/** How many activities a batch gets through, as on the real server. */
+const BATCH = 50
+
+const sync = {
+  lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+  streamsPending: 0,
+  modelPending: 0,
+}
+
+function syncStatus(): SyncStatus {
+  return {
+    configured: true,
+    last_succeeded_at: sync.lastSucceededAt,
+    last_failed_at: null,
+    last_error: null,
+    last_result: FOUND,
+    last_backfill: {
+      ...FOUND,
+      activities_created: 250,
+      wellness_created: 352,
+      at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      oldest: dayBefore(730),
+    },
+    streams_pending: sync.streamsPending,
+    streams_failed: 1,
+    model_pending: sync.modelPending,
+    daily_load_days: DAYS,
+    duplicates: 2,
+    strava_stubs: null,
+  }
+}
+
+/** A sync that leaves more waiting than one batch gets through, to show the batches. */
+function syncRun(): SyncRun {
+  sync.lastSucceededAt = new Date().toISOString()
+  sync.streamsPending = 120
+  sync.modelPending = 120
+  return {
+    ...FOUND,
+    streams: { fetched: BATCH, failed: 0, pending: sync.streamsPending },
+    model: { computed: BATCH, pending: sync.modelPending },
+    duplicates: 2,
+  }
+}
+
+function syncStreams(): StreamsBatch {
+  const fetched = Math.min(BATCH, sync.streamsPending)
+  const computed = Math.min(BATCH, sync.modelPending)
+  sync.streamsPending -= fetched
+  sync.modelPending -= computed
+  return {
+    fetched,
+    failed: 0,
+    pending: sync.streamsPending,
+    model: { computed, pending: sync.modelPending },
+  }
+}
+
+/** The calls that take a while on the real server take a moment here. */
+const SLOW = new Set(['POST /api/v1/sync/run', 'POST /api/v1/sync/streams'])
+const SLOW_MS = 900
+
 const SPORTS = Object.keys(SHARE) as SeriesName[]
 
 /** What the stand-in answers to one request; undefined leaves it to Vite. */
@@ -308,6 +387,12 @@ function answer(
         ? { status: 200, body: loadSeries(sport) }
         : { status: 422, body: { detail: 'Unknown sport' } }
     }
+    case 'GET /api/v1/sync/status':
+      return { status: 200, body: syncStatus() }
+    case 'POST /api/v1/sync/run':
+      return { status: 200, body: syncRun() }
+    case 'POST /api/v1/sync/streams':
+      return { status: 200, body: syncStreams() }
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
@@ -324,22 +409,28 @@ export function mockBackend(): Plugin {
     name: 'mock-backend',
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        const found = answer(
-          request.method ?? 'GET',
-          new URL(request.url ?? '/', 'http://localhost'),
-        )
+        const method = request.method ?? 'GET'
+        const url = new URL(request.url ?? '/', 'http://localhost')
+        const found = answer(method, url)
         if (found === undefined) {
           next()
           return
         }
-        response.statusCode = found.status
-        response.setHeader('Cache-Control', 'no-store')
-        if (found.body === undefined) {
-          response.end()
-          return
+        const send = () => {
+          response.statusCode = found.status
+          response.setHeader('Cache-Control', 'no-store')
+          if (found.body === undefined) {
+            response.end()
+            return
+          }
+          response.setHeader('Content-Type', 'application/json')
+          response.end(JSON.stringify(found.body))
         }
-        response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify(found.body))
+        if (SLOW.has(`${method} ${url.pathname}`)) {
+          setTimeout(send, SLOW_MS)
+        } else {
+          send()
+        }
       })
     },
   }

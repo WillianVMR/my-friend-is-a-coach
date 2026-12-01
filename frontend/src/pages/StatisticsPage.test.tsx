@@ -10,6 +10,7 @@ import {
   powerCurveExample,
 } from '../test/examples'
 import { loadDays } from '../test/payloads'
+import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -42,18 +43,6 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [CURVE_CHECK]: json(curveCheckExample),
     ...routes,
   })
-}
-
-/** The names and values of a list of figures, as the screen shows them. */
-function figures(list: HTMLElement): Record<string, string> {
-  const names = within(list).getAllByRole('term')
-  const values = within(list).getAllByRole('definition')
-  return Object.fromEntries(
-    names.map((name, index) => [
-      name.textContent,
-      values[index]?.textContent ?? '',
-    ]),
-  )
 }
 
 async function fitnessSection() {
@@ -241,12 +230,17 @@ describe('the chart of fitness, fatigue and form', () => {
     expect(shown().Day).toBe('30 Nov 2026')
   })
 
-  it('says up to which day the series goes', async () => {
+  it('says up to which day the series goes, and where to sync', async () => {
     const { section } = await open()
 
     expect(
       within(section).getByText('Up to 30 Nov 2026, the day of the last sync.'),
     ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('link', {
+        name: 'Sync on the Settings screen',
+      }),
+    ).toHaveAttribute('href', '/settings')
   })
 
   it('gives the same days as a table, newest first', async () => {

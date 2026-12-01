@@ -1,10 +1,15 @@
-import { Screen } from './Screen'
+import titles from './Screen.module.css'
+import { IntervalsSection } from './settings/IntervalsSection'
 
+/**
+ * What the application is set up with (spec 4.4). In stage 1 that is the
+ * connection to Intervals.icu; profile, goals and availability follow.
+ */
 export function SettingsPage() {
   return (
-    <Screen title="Settings">
-      Your profile, goals, availability and the Intervals.icu connection will be
-      set up here.
-    </Screen>
+    <>
+      <h1 className={titles.title}>Settings</h1>
+      <IntervalsSection />
+    </>
   )
 }

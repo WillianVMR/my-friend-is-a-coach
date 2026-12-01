@@ -1,0 +1,77 @@
+.section {
+  max-width: 44rem;
+  margin-top: 2rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.heading {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 0 0 1.25rem;
+  color: var(--ink-soft);
+}
+
+.block {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.note {
+  margin: 1rem 0 0;
+  color: var(--ink-soft);
+}
+
+/* Something the athlete should act on. Said in words; the bar only draws the eye. */
+.warning {
+  margin: 1rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  margin: 1.25rem 0;
+  padding-left: 1.125rem;
+  color: var(--ink-soft);
+}
+
+.notes li + li {
+  margin-top: 0.25rem;
+}
+
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.progress,
+.failure {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.progress {
+  color: var(--ink-soft);
+}
+
+.failure {
+  color: var(--danger);
+}
+
+@media (min-width: 48rem) {
+  .section {
+    padding: 1.5rem;
+  }
+}

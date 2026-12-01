@@ -7,12 +7,18 @@ import {
   dataCheckExample,
   loadExample,
   powerCurveExample,
+  syncStatusExample,
 } from './test/examples'
 import { renderApp } from './test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const LOGIN = 'POST /api/v1/auth/login'
 const LOGOUT = 'POST /api/v1/auth/logout'
+
+/** What the Settings screen reads as soon as it opens. */
+const SETTINGS = {
+  'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
+}
 
 /** What the Statistics screen reads as soon as it opens. */
 const STATISTICS = {
@@ -141,7 +147,7 @@ describe('with a session', () => {
     'opens %s from the navigation and marks it current',
     async (name) => {
       const user = userEvent.setup()
-      stubBackend({ [ME]: loggedIn, ...STATISTICS })
+      stubBackend({ [ME]: loggedIn, ...STATISTICS, ...SETTINGS })
       renderApp('/')
       const navigation = await screen.findByRole('navigation', {
         name: 'Screens',

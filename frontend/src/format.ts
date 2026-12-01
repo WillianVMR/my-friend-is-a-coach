@@ -87,3 +87,22 @@ const percent = new Intl.NumberFormat('en-GB', {
 export function formatShare(share: number): string {
   return percent.format(share)
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** An instant, in the viewer's own time zone: 30 Nov 2026, 19:55. */
+export function formatDateTime(instant: string): string {
+  return dateTimeFormat.format(new Date(instant))
+}
+
+/** A number of things, with the word in its right form: 1 day, 2 days. */
+export function countOf(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}

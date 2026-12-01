@@ -1,5 +1,6 @@
 import { keepPreviousData } from '@tanstack/react-query'
 import { useId, useState } from 'react'
+import { Link } from 'react-router'
 import {
   useLoadSeries,
   type LoadDay,
@@ -174,7 +175,8 @@ function Series({
 
       {series.last_day && (
         <p className={styles.note}>
-          Up to {formatDay(series.last_day)}, the day of the last sync.
+          Up to {formatDay(series.last_day)}, the day of the last sync.{' '}
+          <Link to="/settings">Sync on the Settings screen</Link>
         </p>
       )}
 

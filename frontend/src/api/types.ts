@@ -169,3 +169,73 @@ export interface PowerCurveCheck {
   /** Rides with a value outside the tolerance at some duration, newest first. */
   rides_outside: RideCurveCheck[]
 }
+
+/** What one sync, or one import of the history, did. Counts of things, nothing else. */
+export interface SyncCounts {
+  activities_created: number
+  activities_updated: number
+  activities_unchanged: number
+  /** No longer at Intervals.icu, so no longer counted here. */
+  activities_deleted: number
+  /** Activities that came through Strava, which cannot be read (spec 7.4). */
+  stubs_skipped: number
+  wellness_created: number
+  wellness_updated: number
+  wellness_unchanged: number
+}
+
+export interface StreamCounts {
+  /** Activities whose streams were read in this batch, and those refused. */
+  fetched: number
+  failed: number
+  /** Activities still waiting for their streams. */
+  pending: number
+}
+
+export interface ModelCounts {
+  /** Activities whose numbers were worked out in this batch, and those still waiting. */
+  computed: number
+  pending: number
+}
+
+export interface SyncRun extends SyncCounts {
+  /** Null when the streams could not be fetched this time. The sync itself went through. */
+  streams: StreamCounts | null
+  model: ModelCounts | null
+  duplicates: number
+}
+
+export interface StreamsBatch extends StreamCounts {
+  /** Null when another batch was computing at the same moment. */
+  model: ModelCounts | null
+}
+
+export interface LastBackfill extends SyncCounts {
+  /** When the history was last imported, as an instant. */
+  at: string
+  /** The first day of the period it asked about. */
+  oldest: string
+}
+
+export interface SyncStatus {
+  /** Whether an Intervals.icu API key is set at all. */
+  configured: boolean
+  /** Instants, as ISO 8601 with a time zone. */
+  last_succeeded_at: string | null
+  last_failed_at: string | null
+  /** Why the last attempt failed; cleared by a success. */
+  last_error: string | null
+  last_result: SyncCounts | null
+  last_backfill: LastBackfill | null
+  streams_pending: number
+  /** Activities whose streams Intervals.icu refused. */
+  streams_failed: number
+  /** Activities with streams whose numbers of ours are still to be computed. */
+  model_pending: number
+  /** Days covered by the stored series of load, fitness, fatigue and form. */
+  daily_load_days: number
+  /** Activities set aside because another copy of the same workout counts. */
+  duplicates: number
+  /** Null unless the last sync or the last import saw activities from Strava. */
+  strava_stubs: { last_sync: number; last_backfill: number } | null
+}

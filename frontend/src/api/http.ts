@@ -81,6 +81,16 @@ export async function getJson<T>(path: string): Promise<T> {
   }
 }
 
+/** POST to `path` and read the answer as JSON, on the same terms as `getJson`. */
+export async function postJson<T>(path: string): Promise<T> {
+  const response = await request('POST', path)
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new NetworkError()
+  }
+}
+
 function retryAfterSeconds(response: Response): number | null {
   const seconds = Number(response.headers.get('Retry-After'))
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null
