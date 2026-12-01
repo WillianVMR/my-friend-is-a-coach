@@ -8,6 +8,11 @@ canonical one, is the copy that counts.
 running it again on the same activities gives the same answer, in whatever
 order they come. `mark_duplicates` writes that answer down, and only where it
 differs from what is already there.
+
+The athlete has the last word. A recording can be called no copy of anything,
+and then it joins no group. Or it can be chosen as the one that counts, and
+then it does, whatever the order of preference says. Those choices are part of
+what the rules are given, so the answer stays a pure function of its input.
 """
 
 import uuid
@@ -50,6 +55,11 @@ class Recording:
     heart_rate: bool
     # When the activity reached Intervals.icu, if known.
     arrived: datetime | None
+    # The athlete's own word (spec 7.3), which the rules give way to.
+    # This recording is no copy of anything, whatever it shares with others.
+    alone: bool = False
+    # When the athlete chose this recording as the one that counts.
+    preferred_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +110,9 @@ def find_duplicates(recordings: Iterable[Recording]) -> dict[uuid.UUID, Verdict]
 
 def _same_workout(first: Recording, second: Recording) -> bool:
     """Whether two recordings that share some time are copies of one workout."""
+    # The athlete's word comes first: what they call no copy is linked to nothing.
+    if first.alone or second.alone:
+        return False
     if not first.seconds or not second.seconds or _family(first) != _family(second):
         return False
     shared = (min(_end(first), _end(second)) - max(first.start, second.start)).total_seconds()
@@ -122,13 +135,19 @@ def _family(recording: Recording) -> str:
     return recording.sport if recording.sport != "other" else f"other:{recording.type}"
 
 
-def _preference(recording: Recording) -> tuple[bool, bool, int, datetime, uuid.UUID]:
+def _preference(
+    recording: Recording,
+) -> tuple[bool, float, bool, bool, int, datetime, uuid.UUID]:
     """Sorts the copy to keep first: trainer power, heart rate, longer, arrived earlier.
 
-    An unknown arrival counts as the latest. With nothing left to tell two
-    copies apart, the one stored first is kept.
+    Before all of that, the copy the athlete chose; between two chosen ones,
+    the one chosen last. An unknown arrival counts as the latest. With nothing
+    left to tell two copies apart, the one stored first is kept.
     """
+    chosen = recording.preferred_at
     return (
+        chosen is None,
+        -chosen.timestamp() if chosen is not None else 0.0,
         not recording.trainer_power,
         not recording.heart_rate,
         -(recording.seconds or 0),
