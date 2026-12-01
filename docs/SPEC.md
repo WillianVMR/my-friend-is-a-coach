@@ -143,18 +143,32 @@ entered in the application (Settings screen, section 4.4).
   the bike has one FTP here and it is the one for indoor rides. Intervals.icu
   keeps an FTP for the trainer apart from the one for the road; where it holds
   one, that is the one it is asked for.
-- **Where a value comes from.** It is typed, or taken from what Intervals.icu's
-  sport settings hold at that moment (7.1). The estimate of the athlete model
-  (8.2) joins them with the FTP proposal. Whatever the source, a value holds
-  only once the athlete confirms it: what Intervals.icu holds is shown as
-  something to confirm and is stored nowhere.
+- **Where a value comes from.** It is typed, taken from what Intervals.icu's
+  sport settings hold at that moment (7.1), or, for the FTP alone, the estimate
+  of the athlete model (8.2). Whatever the source, a value holds only once the
+  athlete confirms it: what Intervals.icu holds and what the model estimates are
+  shown as something to confirm and are stored nowhere.
+- **A value claimed as our estimate is held to it.** The server works the
+  estimate out again in the same transaction, and refuses the value unless it is
+  the estimate at that moment, in whole watts (16). The claim says "this is our
+  estimate now", whatever the estimate makes of the FTP in force. A value typed
+  over the estimate counts as typed.
+  - The first day is the athlete's statement, like for any value: an estimate may
+    be confirmed to hold from an earlier day. It is always the estimate of the 90
+    days that end today, whatever that day is.
+- **A candidate, or a proposal.** While no FTP is confirmed, the estimate is a
+  candidate for the first one, next to what Intervals.icu holds and a value typed
+  by hand. Nothing is called proposed then, because nothing holds to measure
+  against. Once an FTP holds, the estimate is proposed only when it stands above
+  it (8.2).
 - **From a day.** A confirmed value holds from a day on the athlete's calendar:
   today, or an earlier day the athlete names, never a day to come. The value
   that holds on a day is the one with the latest first day not after it.
 - **Nothing is edited.** Every confirmation is kept (6). A correction is one more
   confirmation for the same first day, and of several for one day the one
   confirmed last holds. A value that already holds on its first day would change
-  no day, so confirming it again writes nothing.
+  no day, so confirming it again writes nothing, and the value keeps the source
+  it was first confirmed with.
 - **What a value can be.** A whole number inside wide bounds, which are defaults:
   50 to 600 W for the FTP, 80 to 220 beats per minute for the LTHR, 100 to 240
   for the maximum heart rate. They catch a slip of the finger and judge nobody's
@@ -372,6 +386,11 @@ Until stage 4 this screen works with manual editing only.
 - **Data check** (from stage 1): our numbers next to Intervals.icu's for each activity
   and each day, with differences highlighted (section 8.8).
 
+Thresholds over time come in stage 3 (moved there on 2026-12-01). No stage owned
+them before, and they belong with the run threshold pace and the CSS, which arrive
+there. Until then the Settings screen lists, under each threshold, the values that
+held before the one in force (4.4).
+
 **Built so far** (stage 1):
 
 - Fitness, fatigue and form, with all sports together or one of them and a choice
@@ -448,13 +467,40 @@ own under the connection.
   whenever the screen opens: answering, the server asks Intervals.icu. A value
   from there is put into the form, to be confirmed like any other. Typed over,
   it counts as typed.
+- **What your rides show** (8.2), under the thresholds: the best 20 minutes of
+  the last 90 days, the day and a link to the page of its ride (4.1), 95% of it,
+  which is the estimate, and the period and how many rides it comes from. Then
+  the cross-check, its critical power against the estimate and whether it
+  supports it, with the efforts behind it as a table; how many rides of the
+  period still wait for their numbers; and a sentence for the verdict. With no
+  ride of the 90 days reaching 20 minutes, it says that there is no estimate.
+  - **Use this** puts the estimate into the FTP's form, to be confirmed there
+    with the source `estimated`. It is there in every state that has an
+    estimate, so lowering the FTP to it is the athlete's to choose.
+  - With no FTP confirmed, the sentence words the estimate as a floor: the rides
+    show at least this much, so it can be the first FTP.
+  - Every number and the verdict are the server's. The screen chooses its
+    sentences by the verdict, and the block loads and fails by itself.
+- **A note at the FTP** names the value when one is proposed, and leads to what
+  the rides show.
+- **Nothing reads the thresholds yet,** and the section says so: a ride's load
+  still uses the FTP Intervals.icu recorded on it, until the step that moves the
+  load to our own threshold (8.5, 17).
+- **The reminder of 14.3.** After an FTP is confirmed, the screen says under it
+  that Zwift and Intervals.icu each keep an FTP of their own, that this
+  application changes neither, and to set the same value there.
+- After Sync now the thresholds and what the rides show are asked for again, and
+  after a choice about copies (7.3) what the rides show is: both change it.
 - Before the first sync there is no athlete to hold a threshold, and the section
   says to sync first.
 
 ### 4.5 Main flows
 
-1. **First run:** log in → connect Intervals.icu → backfill history → review proposed
+1. **First run:** log in → connect Intervals.icu → backfill history → confirm the
    thresholds → set a goal, availability and methodology → generate the first week.
+   With no FTP confirmed there is nothing to propose against: the estimate of the
+   rides, what Intervals.icu holds and a typed value are candidates to choose from
+   (3.1). A proposal comes only once a value holds (8.2).
 2. **Weekly cycle:** the adaptation job runs at the end of the week → the athlete
    reviews the report and next week's plan → edits if needed → the plan is published.
 3. **Manual edit:** choose an action → preview → confirm → the affected workouts are
@@ -1164,8 +1210,11 @@ with Intervals.icu's. If they do not, that points to both being counted there.
 
 ## 8. Athlete model
 
-All formulas here are deterministic and unit-tested. Parameter values marked "default"
-live in configuration, not in code.
+All formulas here are deterministic and unit-tested. A parameter value marked
+"default" is a named constant next to the formula that uses it, in code, and where
+this section left the value open the count that settled it stands beside it. The
+application's settings, which come from the environment, hold none of them: changing
+a default is a change to the code, with its tests.
 
 ### 8.1 Three-zone model
 
@@ -1210,18 +1259,89 @@ configurable and should be reviewed (item R9 in section 18).
   and the 60-minute one on 11 of 50; on the clock, on 130 and 49.
   - A power spike that a stream check flagged counts as zero watts as well (7.4).
     Like a pause, it lowers whatever effort holds it and can raise none.
-- **FTP.** The working value is whatever the athlete confirmed. The model proposes a
-  new one when the evidence changes:
-  - primary estimate: 95% of the best 20-minute power in the last 90 days;
-  - cross-check: critical power from a linear fit of work against time for best
-    efforts between 3 and 20 minutes (`work = CP × t + W′`).
-  - A proposal appears when the two agree within 3% and differ from the current FTP by
-    more than 2%.
-  - **Not built: the proposal comes in stage 2** (decided on 2026-12-01). It is
-    measured against the FTP the athlete confirmed, and there is none, and nowhere
-    to confirm one, until thresholds are kept in this application (8.5). The stored
-    curves already hold ten durations from 3 to 20 minutes for the fit, so nothing
-    has to be computed again for it.
+- **FTP.** The working value is whatever the athlete confirmed (3.1). The model
+  estimates one from the rides and holds it against the FTP in force; a proposal
+  stands while the condition below holds. Built in stage 2, and decided on
+  2026-12-01 after counts on the local copy of a year of recordings, taken that day
+  as counts only. A year was simulated day by day, each day with its own 90 days.
+  - **The estimate** is 95% of the best 20-minute power of the last 90 days.
+    - The 90 days are the power curve's: today on the athlete's calendar and the
+      89 days before.
+    - It is read from the stored curves of the rides that count, and only from
+      curves the current formulas produced. A curve of an older formula version
+      waits to be computed again (8.9) and is not used meanwhile, as a load of an
+      older version is not. How many rides of the 90 days still wait is part of
+      the answer. The Statistics screen's power curve reads every stored curve,
+      so while a recompute runs the two screens can differ.
+    - It is worked out as watts × 19 / 20, because 0.95 × 230 is
+      218.49999999999997 in floating point, and rounded to the nearest whole
+      watt, a half going up: an FTP is a whole number (3.1). No day of the year
+      landed on a half watt.
+    - 134 rides have a stored curve and 131 of them reach 20 minutes. There is an
+      estimate on 365 of 365 days.
+  - **The cross-check** is the critical power of an ordinary least-squares fit of
+    work (watts × seconds) on time, unweighted (`work = CP × t + W′`), over the
+    best efforts of the same 90 days at the nine stored durations from 3 to 15
+    minutes: 180, 240, 300, 360, 420, 480, 600, 720 and 900 seconds.
+    - The 20-minute effort is left out, although this section said "between 3 and
+      20 minutes". Among the ten durations it carries 57% of the fit's weight, so
+      with it the cross-check largely repeats the estimate. The two agree within
+      3% on 242 of 365 days with the ten durations, on 38 with the nine, and on
+      127 with 3, 5 and 12 minutes alone.
+    - It needs two durations. A ride that reaches 20 minutes has all nine: none of
+      the 131 lacks one of the ten stored durations from 3 to 20 minutes. So "too
+      few" has not been met in the data, and is tested with made-up rides.
+    - Its difference is measured against the unrounded estimate:
+      (critical power − estimate) / estimate.
+  - **When there is a proposal.** Only an estimate above the FTP is ever proposed:
+    its whole-watt value more than 2% above the FTP in force today, with the
+    cross-check supporting it. The cross-check supports the estimate unless it is
+    more than 3% below it; it may be higher by any amount.
+    - **Why only upward.** A best effort shows what was ridden, never what could
+      have been, so an estimate above the FTP is evidence and one below is not.
+      And from stage 2 this application prescribes the trainer sessions from the
+      FTP: a lowered FTP would lower the targets, and with them the next best
+      efforts. Intervals.icu used one FTP all year, with no change, and the
+      estimate is more than 10% below it on 365 of 365 days. The rule as this
+      section first wrote it (agree within 3%, differ from the FTP by more than
+      2%, either way), with the ten durations, holds a proposal on 242 days, every
+      one to lower the FTP; with each confirmed on the day it appears, the FTP
+      moves 8 times in the year, 4 up and 4 down. With upward proposals only,
+      there is none in the year, with any of the three fits.
+    - **Why the cross-check may be higher.** Twenty minutes ridden at an even
+      pace give a nearly flat curve, whose fit is the 20-minute power itself,
+      5.3% above 95% of it. Asking the two to agree both ways would keep the very
+      test the 95% rule comes from from ever raising a proposal. This is settled
+      by that argument, not by a count: on the year's data both readings raise
+      nothing.
+    - **The verdicts**, as the API names them (16):
+      - `no_estimate`: no ride of the 90 days reaches 20 minutes.
+      - `candidate`: no FTP is confirmed yet. Nothing is proposed, because nothing
+        holds to measure against (3.1).
+      - `proposed`: more than 2% above, and the cross-check supports it.
+      - `unsupported`: more than 2% above, without the cross-check's support or
+        with no cross-check.
+      - `in_line`: within 2% either way, both ends included.
+      - `below`: more than 2% below. Shown, never proposed.
+    - Lowering stays the athlete's: the estimate is on the screen, with a way to
+      confirm it, in every state that has one (4.4).
+    - On the data of 2026-12-01 there is no proposal: the screen shows the
+      evidence and says that the estimate is below the FTP.
+  - **Nothing is stored.** The proposal is worked out when it is read, from the
+    stored curves, the day and the FTP in force: the 90 days end today, and the
+    verdict changes with every confirmation. There is no table for it.
+    - There is no dismissal. A proposal shows on the Settings screen only. It
+      ends when the FTP in force is one the estimate is no longer more than 2%
+      above, the 2% being of that FTP: confirming the estimate itself brings this
+      about, and so does confirming any higher value or one close enough below
+      it. It also ends when the rides of the 90 days no longer give it: the best
+      20 minutes leave the period, or the efforts from 3 to 15 minutes stop
+      supporting the estimate. Until then the same evidence keeps proposing. A
+      dismissal belongs with the first screen that announces a proposal somewhere
+      else.
+  - **Confirming it** is a confirmation like any other, with the source
+    `estimated`, which the server holds to the estimate of that moment (3.1, 16).
+    Rides that still wait do not block it.
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -1839,6 +1959,16 @@ way: by submitting **commands**. Nothing writes to planned sessions directly.
 | `RegenerateWeek` | Rebuild a week around its locked sessions |
 | `ApplyThreshold` | Accept a proposed threshold and recompute future targets |
 
+What stands for thresholds until commands exist (stage 3):
+
+- Confirming a threshold is `POST /athlete/thresholds` (16), whatever the source of
+  the value.
+- A value typed or taken from Intervals.icu changes targets as much as a proposed
+  one. So `ApplyThreshold` will have to cover any confirmation, not only that of a
+  proposal.
+- What happens to the targets of a week already generated when an FTP is confirmed
+  is open. It is ruled on in the plan of the step that builds the week (17).
+
 ### 12.2 Preview, confirm, apply
 
 1. **Preview.** The command runs against a copy of the plan. The result is a diff:
@@ -1901,9 +2031,14 @@ whole from the report.
 | Key session done as planned the required number of times | Template level advances |
 | Readiness red | Next key session becomes low intensity or moves 24–48 hours later |
 | Readiness amber | Plan unchanged; flag shown |
-| Threshold evidence changed | Create a threshold proposal for the athlete |
+| A threshold proposal stands | Name it in the report |
 | Day marked unavailable | Replan the remaining days of the week |
 | Locked session present | Plan around it |
+
+A threshold proposal is not created by this job. It is worked out whenever it is
+read (8.2), so it is there as soon as the rides that raise it are. The report names a
+proposal that stands, and confirming the adaptation as a whole never confirms a
+threshold: that is always the athlete's own confirmation (3.1).
 
 ### 13.3 Report
 
@@ -2005,7 +2140,9 @@ Cool-down
   the Fenix 6.
 - Bike uses percent of FTP. Zwift applies its own FTP setting to percentages, so the
   FTP in Zwift, Intervals.icu and this application must match. The Settings screen
-  shows a reminder whenever FTP changes.
+  shows a reminder whenever FTP changes. Built in stage 2: it stands under the FTP
+  once a value is confirmed there, whatever its source (4.4). The checklist item of
+  14.5 comes with the checklist.
 
 ### 14.4 Edits made outside the application
 
@@ -2134,7 +2271,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals`. Only the three threshold routes are built |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). Only the four threshold routes are built |
 | Goals | `GET/POST /goals`, `PUT/DELETE /goals/{id}` |
 | Availability | `GET/PUT /availability`, `GET/PUT /availability/overrides` |
 | Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
@@ -2188,14 +2325,20 @@ is for the athlete, the last day a value may hold from. Before the first sync th
 day is null and nothing holds.
 
 **`POST /athlete/thresholds`** takes `{"sport": "bike", "kind": "ftp" | "lthr" |
-"max_hr", "value": ..., "valid_from": ..., "source": "manual" | "imported"}`. The
-day may be left out and is then today. It answers with the thresholds as they are
-afterwards. It adds a row and edits none; a value that already holds on that day
-adds none, so it is safe to send again. A value that cannot be answers 422 with a
-fixed sentence the frontend repeats, and before the first sync it answers 409.
+"max_hr", "value": ..., "valid_from": ..., "source": "manual" | "imported" |
+"estimated"}`: typed, taken from Intervals.icu, or our estimate. The day may be
+left out and is then today. It answers with the thresholds as they are afterwards.
+It adds a row and edits none; a value that already holds on that day adds none and
+keeps its source, so it is safe to send again. A value that cannot be answers 422
+with a fixed sentence the frontend repeats, and before the first sync it answers
+409.
 
-- An estimate of ours cannot be claimed as a source here: it arrives with the FTP
-  proposal.
+- **The source `estimated`** is for the bike's FTP only; for another threshold it
+  answers 422. The server works the estimate out again in the same transaction
+  (8.2), and unless the value is its own whole-watt estimate at that moment it
+  answers 409 with a fixed sentence, having written nothing: the rides may make
+  the value ours again. The verdict plays no part, and rides that still wait do
+  not block it.
 - The spec had no route that writes a threshold. It counted on the
   `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
   confirming is this route.
@@ -2203,6 +2346,28 @@ fixed sentence the frontend repeats, and before the first sync it answers 409.
 **`GET /athlete/thresholds/intervals`** asks Intervals.icu's sport settings (7.1)
 and answers with what they hold for the bike, leaving out what is not set there,
 and with whether the FTP is the one kept for the trainer. It stores nothing.
+
+**`GET /athlete/threshold-proposals`** answers with what the rides show for each
+threshold the athlete model estimates, so far only the bike's FTP (8.2). It works
+the estimate out from the stored curves when it is asked, because the period ends
+today, and writes nothing. The answer says which day today is for the athlete, and
+holds one entry per threshold:
+
+- `verdict`, one of the six of 8.2, and `in_force`, the FTP that holds today, null
+  when none does;
+- `first_day` and `last_day`, the 90 days on the athlete's calendar; `rides`, how
+  many rides of them had a curve read; and `waiting`, how many still wait for their
+  streams or their numbers;
+- `estimate`, null when no ride of the period reaches 20 minutes: `value` in whole
+  watts, which confirming would store, `watts` unrounded, `share` (0.95), `best`
+  (the best 20 minutes, their day and the id and name of their ride), `difference`
+  from the FTP in force (null with none), `margin` (0.02), and `cross_check`, null
+  with fewer than two of its durations: `critical_power`, `difference` from the
+  unrounded estimate, `tolerance` (0.03), `supports`, and the `efforts` that
+  entered the fit, each with its seconds, watts and day.
+
+Every number is the rules' own: the screen works none out. Before the first sync
+`today` is null and there is no entry.
 
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
@@ -2311,6 +2476,10 @@ Moved here from stage 1 on 2026-12-01:
 - The stream checks (7.4): what they flag is stored, marked on the Calendar and
   listed on the activity's page, a power spike is left out of the power curve,
   and the data check sets such a ride aside.
+- The FTP proposal (8.2): what the rides show on the Settings screen, worked out
+  when read and stored nowhere, proposed only above the FTP in force, and
+  confirmed as our estimate like any other value (4.4, 16). On the data of
+  2026-12-01 it proposes nothing.
 
 **Done when:**
 
@@ -2376,6 +2545,9 @@ Moved here from stage 1 on 2026-12-01: heart-rate load (8.5), for outdoor rides 
 for every activity that has neither power nor pace. With it and the two models, a
 load is borrowed only where nothing was recorded to compute one from (R8, R19).
 
+Moved here on 2026-12-01: thresholds over time on the Statistics screen (4.3). No
+stage owned them before, and they belong with the run threshold pace and the CSS.
+
 **Done when:**
 
 - A triathlon week for each methodology passes every invariant.
@@ -2422,7 +2594,7 @@ of it: it is stage 2.
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
-| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
+| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference is measured from step 4 of stage 2, a ride's load by our own threshold: the data check then counts the rides whose load here used another FTP than Intervals.icu's (8.5, 17). The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
@@ -2436,6 +2608,7 @@ of it: it is stage 2.
 | R22 | Rebuilding from nothing (R5) needs a step that no screen offers: importing the history is two calls from the browser's console (4.4). Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
+| R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A 20-minute effort ridden to the limit would speak |
 
 ---
 

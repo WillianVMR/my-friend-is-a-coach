@@ -3,7 +3,9 @@ import { useId, useState, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import {
   confirmThreshold,
+  thresholdProposalsKey,
   thresholdsKey,
+  useThresholdProposals,
   useThresholds,
   useThresholdsAtIntervals,
   type ThresholdKind,
@@ -15,6 +17,7 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDay, formatHeartRate, formatWatts } from '../../format'
 import styles from './settings.module.css'
+import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
 const NAMES: Record<ThresholdKind, string> = {
   ftp: 'FTP',
@@ -43,8 +46,11 @@ interface Draft {
   kind: ThresholdKind
   value: string
   validFrom: string
-  /** Where the value came from. Typing over one from Intervals.icu makes it the athlete's own. */
-  source: 'manual' | 'imported'
+  /**
+   * Where the value came from. Typing over one from Intervals.icu or from our
+   * estimate makes it the athlete's own; changing only the day does not.
+   */
+  source: ThresholdSource
   /** Counts the times a form was opened, so that each opening is a new form. */
   opened: number
 }
@@ -68,9 +74,13 @@ export function ThresholdsSection() {
         Thresholds
       </h2>
       <p className={styles.lede}>
-        The bike&rsquo;s thresholds, which your targets are worked out from. The
-        FTP is the trainer&rsquo;s: power is only prescribed there. A value
-        changes only when you confirm one here.
+        The bike&rsquo;s thresholds. The FTP is the trainer&rsquo;s: power is
+        only prescribed there. A value changes only when you confirm one here.
+      </p>
+      <p className={styles.ledeNote}>
+        Nothing reads them yet: the load of a ride still uses the FTP that
+        Intervals.icu recorded on it. Confirming a value here changes no number
+        for now.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -105,6 +115,11 @@ function Bike({
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [confirmed, setConfirmed] = useState<ThresholdKind | null>(null)
+  // Read here too for the note at the FTP; the block below reads the same answer.
+  const proposals = useThresholdProposals()
+  const proposed = proposals.data?.proposals.find(
+    (one) => one.kind === 'ftp' && one.verdict === 'proposed',
+  )?.estimate
 
   const start = (
     kind: ThresholdKind,
@@ -147,6 +162,9 @@ function Bike({
       setFailure(error)
     } finally {
       setSending(false)
+      // What the rides show is held against the FTP in force. After a
+      // refusal too: an estimate claimed as ours may no longer be.
+      void client.invalidateQueries({ queryKey: thresholdProposalsKey })
     }
   }
 
@@ -162,6 +180,7 @@ function Bike({
             sending={sending}
             failure={draft?.kind === one.kind ? failure : null}
             confirmed={confirmed === one.kind}
+            proposed={one.kind === 'ftp' ? (proposed?.value ?? null) : null}
             onStart={() =>
               start(one.kind, one.in_force?.value ?? null, 'manual')
             }
@@ -173,6 +192,7 @@ function Bike({
           />
         ))}
       </div>
+      <WhatRidesShow onUse={(value) => start('ftp', value, 'estimated')} />
       <AtIntervals onUse={(kind, value) => start(kind, value, 'imported')} />
     </>
   )
@@ -185,6 +205,7 @@ function Threshold({
   sending,
   failure,
   confirmed,
+  proposed,
   onStart,
   onType,
   onCancel,
@@ -198,6 +219,8 @@ function Threshold({
   failure: unknown
   /** Whether a value was just confirmed for it. */
   confirmed: boolean
+  /** The value the rides propose for it, when they propose one. */
+  proposed: number | null
   onStart: () => void
   onType: (changes: Partial<Draft>) => void
   onCancel: () => void
@@ -230,6 +253,12 @@ function Threshold({
             <span className={styles.since}>Not set</span>
           </p>
         )}
+        {proposed !== null && (
+          <p className={styles.proposal}>
+            Proposed: {written(kind, proposed)}. See{' '}
+            <a href={`#${RIDES_SHOW_ID}`}>what your rides show</a>.
+          </p>
+        )}
         {draft === null && (
           <button
             type="button"
@@ -246,6 +275,12 @@ function Threshold({
       {confirmed && (
         <p role="status" className={styles.confirmed}>
           Confirmed.
+        </p>
+      )}
+      {confirmed && kind === 'ftp' && (
+        <p className={styles.reminder}>
+          Zwift and Intervals.icu each keep an FTP of their own, and this
+          application changes neither: set the same value there.
         </p>
       )}
 

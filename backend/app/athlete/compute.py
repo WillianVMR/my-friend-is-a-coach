@@ -76,7 +76,7 @@ def compute_missing(
                 raise ModelAlreadyRunning
             activity = session.scalars(
                 select(Activity)
-                .where(*_pending())
+                .where(*to_compute())
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
@@ -92,10 +92,11 @@ def compute_missing(
 
 def count_to_compute(session: Session) -> int:
     """How many activities have streams and no numbers from the current formulas."""
-    return session.scalars(select(func.count()).select_from(Activity).where(*_pending())).one()
+    return session.scalars(select(func.count()).select_from(Activity).where(*to_compute())).one()
 
 
-def _pending() -> tuple[ColumnElement[bool], ...]:
+def to_compute() -> tuple[ColumnElement[bool], ...]:
+    """Still to compute: streams read, and no numbers from the current formulas."""
     return (
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_not(None),

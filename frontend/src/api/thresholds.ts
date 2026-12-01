@@ -3,18 +3,29 @@ import { getJson, postJson } from './http'
 import type {
   IntervalsThresholds,
   ThresholdConfirmation,
+  ThresholdProposals,
   Thresholds,
 } from './types'
 import { whenAwake } from './wake'
 
-/** The athlete's thresholds: what holds, confirming one, and what Intervals.icu holds (spec 3.1, 16). */
+/**
+ * The athlete's thresholds: what holds, confirming one, what Intervals.icu
+ * holds, and what the rides show (spec 3.1, 8, 16).
+ */
 
 export type {
+  BestTwentyMinutes,
   IntervalsThreshold,
   IntervalsThresholds,
+  ProposalCrossCheck,
+  ProposalEffort,
+  ProposalEstimate,
+  ProposalVerdict,
   ThresholdConfirmation,
   ThresholdKind,
   ThresholdOf,
+  ThresholdProposal,
+  ThresholdProposals,
   Thresholds,
   ThresholdSource,
   ThresholdValue,
@@ -66,5 +77,24 @@ export function useThresholdsAtIntervals(asked: boolean) {
         signal,
       ),
     enabled: asked,
+  })
+}
+
+/**
+ * Where what the rides show is kept. Apart from the thresholds: its verdict
+ * depends on the FTP in force, so a confirmation asks for it again.
+ */
+export const thresholdProposalsKey = ['athlete', 'threshold-proposals'] as const
+
+/** What the athlete model makes of the rides: the FTP they show, held against the one in force. */
+export function useThresholdProposals() {
+  return useQuery({
+    queryKey: thresholdProposalsKey,
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () =>
+          getJson<ThresholdProposals>('/api/v1/athlete/threshold-proposals'),
+        signal,
+      ),
   })
 }

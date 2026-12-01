@@ -24,7 +24,11 @@ import type {
   SyncRun,
   SyncStatus,
   ThresholdConfirmation,
+  ProposalCrossCheck,
+  ProposalVerdict,
   ThresholdOf,
+  ThresholdProposal,
+  ThresholdProposals,
   Thresholds,
   ThresholdValue,
 } from '../src/api/types.ts'
@@ -862,29 +866,67 @@ function choose(id: string, body: unknown): { status: number; body: unknown } {
 // --- thresholds ------------------------------------------------------------------------------
 
 /**
- * The invented athlete's thresholds, as they stand while this server runs: a
- * confirmation on the screen changes them, and a restart forgets it.
+ * Scenes of what the rides show, so that each state can be looked at without
+ * a restart. Open Settings with one in the address, `/settings?rides=below`;
+ * the stand-in reads the page's address from each request's Referer header.
+ *
+ *   (none)        a new FTP proposed against 250 W; confirmed, it is in line
+ *   unsupported   an estimate above the FTP that the shorter efforts do not support
+ *   below         an estimate more than 2% under the FTP, and too few shorter efforts
+ *   in-line       an estimate within 2% of the FTP
+ *   none          no ride reaches 20 minutes, and one ride still waits
+ *   first         no FTP confirmed yet: the estimate is a candidate for the first
+ *   unnamed       the ride of the best 20 minutes has no name, and two rides wait
+ *
+ * Each scene keeps thresholds of its own while this server runs.
  */
-const thresholds: ThresholdOf[] = [
+const SCENES = [
+  'proposed',
+  'unsupported',
+  'below',
+  'in-line',
+  'none',
+  'first',
+  'unnamed',
+] as const
+type Scene = (typeof SCENES)[number]
+
+function sceneOf(referer: string | undefined): Scene {
+  if (referer === undefined) return 'proposed'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('rides')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return SCENES.find((scene) => scene === asked) ?? 'proposed'
+}
+
+/** The invented athlete's thresholds before anything is confirmed on the screen. */
+const freshThresholds = (scene: Scene): ThresholdOf[] => [
   {
     sport: 'bike',
     kind: 'ftp',
     lowest: 50,
     highest: 600,
-    in_force: {
-      value: 250,
-      valid_from: dayBefore(21),
-      source: 'imported',
-      confirmed_at: `${dayBefore(21)}T21:14:00Z`,
-    },
-    earlier: [
-      {
-        value: 240,
-        valid_from: dayBefore(92),
-        source: 'manual',
-        confirmed_at: `${dayBefore(91)}T10:30:00Z`,
-      },
-    ],
+    ...(scene === 'first'
+      ? { in_force: null, earlier: [] }
+      : {
+          in_force: {
+            value: 250,
+            valid_from: dayBefore(21),
+            source: 'imported',
+            confirmed_at: `${dayBefore(21)}T21:14:00Z`,
+          },
+          earlier: [
+            {
+              value: 240,
+              valid_from: dayBefore(92),
+              source: 'manual',
+              confirmed_at: `${dayBefore(91)}T10:30:00Z`,
+            },
+          ],
+        }),
   },
   {
     sport: 'bike',
@@ -909,9 +951,24 @@ const thresholds: ThresholdOf[] = [
   },
 ]
 
-const athleteThresholds = (): Thresholds => ({
+/**
+ * The thresholds of one scene, as they stand while this server runs: a
+ * confirmation on the screen changes them, and a restart forgets it.
+ */
+const held = new Map<Scene, ThresholdOf[]>()
+
+function thresholdsOf(scene: Scene): ThresholdOf[] {
+  let found = held.get(scene)
+  if (found === undefined) {
+    found = freshThresholds(scene)
+    held.set(scene, found)
+  }
+  return found
+}
+
+const athleteThresholds = (scene: Scene): Thresholds => ({
   today: dayBefore(0),
-  thresholds,
+  thresholds: thresholdsOf(scene),
 })
 
 /** What the invented account holds at Intervals.icu: not quite what holds here. */
@@ -934,9 +991,12 @@ const THRESHOLD_NAMES = {
  * Confirm a value, roughly as the server would: enough to see the screen
  * take a value, refuse one, and move what held before out of the way.
  */
-function confirmThreshold(body: unknown): { status: number; body: unknown } {
+function confirmThreshold(
+  body: unknown,
+  scene: Scene,
+): { status: number; body: unknown } {
   const said = body as Partial<ThresholdConfirmation> | null
-  const one = thresholds.find((each) => each.kind === said?.kind)
+  const one = thresholdsOf(scene).find((each) => each.kind === said?.kind)
   const value = said?.value
   if (!one || typeof value !== 'number') {
     // The framework's own answer to a body it cannot read: a list, no sentence.
@@ -954,6 +1014,18 @@ function confirmThreshold(body: unknown): { status: number; body: unknown } {
   }
   if (validFrom > today) {
     return refuse('A threshold cannot hold from a day that is still to come')
+  }
+  if (
+    said?.source === 'estimated' &&
+    (one.kind !== 'ftp' || value !== estimateOf(scene)?.value)
+  ) {
+    return {
+      status: 409,
+      body: {
+        detail:
+          'That is not our estimate any more. Look at what your rides show again',
+      },
+    }
   }
   const confirmed: ThresholdValue = {
     value,
@@ -974,7 +1046,151 @@ function confirmThreshold(body: unknown): { status: number; body: unknown } {
       confirmed,
     ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
   }
-  return { status: 200, body: athleteThresholds() }
+  return { status: 200, body: athleteThresholds(scene) }
+}
+
+// --- what the rides show -----------------------------------------------------------------------
+
+/** What each scene's rides hold: the best 20 minutes and the critical power, in watts. */
+const RIDES: Record<
+  Scene,
+  {
+    best: number | null
+    criticalPower: number | null
+    named: boolean
+    rides: number
+    waiting: number
+  }
+> = {
+  proposed: {
+    best: 276,
+    criticalPower: 258,
+    named: true,
+    rides: 11,
+    waiting: 1,
+  },
+  unsupported: {
+    best: 280,
+    criticalPower: 240,
+    named: true,
+    rides: 9,
+    waiting: 0,
+  },
+  below: { best: 240, criticalPower: null, named: true, rides: 4, waiting: 0 },
+  'in-line': {
+    best: 266,
+    criticalPower: 255,
+    named: true,
+    rides: 12,
+    waiting: 0,
+  },
+  none: { best: null, criticalPower: null, named: true, rides: 0, waiting: 1 },
+  first: { best: 276, criticalPower: 258, named: true, rides: 11, waiting: 1 },
+  unnamed: {
+    best: 276,
+    criticalPower: 258,
+    named: false,
+    rides: 11,
+    waiting: 2,
+  },
+}
+
+/** The efforts from 3 to 15 minutes of the default scene, and how many days back each was. */
+const EFFORTS = [
+  [180, 358, 56],
+  [240, 333, 56],
+  [300, 318, 41],
+  [360, 308, 41],
+  [420, 300.86, 28],
+  [480, 295.5, 28],
+  [600, 288, 11],
+  [720, 283, 11],
+  [900, 278, 5],
+] as const
+
+/** The latest trainer ride at least ten days old, which the activity route answers for. */
+function rideOfTheBest(): { day: string; id: string; name: string | null } {
+  for (let back = 10; ; back += 1) {
+    const day = dayBefore(back)
+    const ride = doneOn(day).find((done) => done.one.type === 'VirtualRide')
+    if (ride) return { day, id: ride.card.id, name: ride.card.name }
+  }
+}
+
+/** The estimate of a scene, before it is held against any FTP. */
+function estimateOf(scene: Scene) {
+  const { best, criticalPower } = RIDES[scene]
+  if (best === null) return null
+  const watts = best * 0.95
+  const crossCheck: ProposalCrossCheck | null =
+    criticalPower === null
+      ? null
+      : {
+          critical_power: criticalPower,
+          difference: (criticalPower - watts) / watts,
+          tolerance: 0.03,
+          supports: (criticalPower - watts) / watts >= -0.03,
+          efforts: EFFORTS.map(([seconds, power, back]) => ({
+            seconds,
+            watts: round((power * criticalPower) / 258),
+            day: dayBefore(back),
+          })),
+        }
+  return { best, watts, value: Math.round(watts), crossCheck }
+}
+
+/**
+ * What the rides show, held against the FTP in force in the scene at this
+ * moment: roughly as the server works out the difference and the verdict.
+ */
+function thresholdProposals(scene: Scene): ThresholdProposals {
+  const rides = RIDES[scene]
+  const ftp = thresholdsOf(scene).find((one) => one.kind === 'ftp')
+  const inForce = ftp?.in_force?.value ?? null
+  const proposal: ThresholdProposal = {
+    sport: 'bike',
+    kind: 'ftp',
+    verdict: 'no_estimate',
+    in_force: inForce,
+    first_day: dayBefore(89),
+    last_day: dayBefore(0),
+    rides: rides.rides,
+    waiting: rides.waiting,
+    estimate: null,
+  }
+  const estimate = estimateOf(scene)
+  if (estimate !== null) {
+    const margin = 0.02
+    const difference =
+      inForce === null ? null : (estimate.value - inForce) / inForce
+    const verdict: ProposalVerdict =
+      difference === null
+        ? 'candidate'
+        : difference > margin
+          ? estimate.crossCheck?.supports
+            ? 'proposed'
+            : 'unsupported'
+          : difference < -margin
+            ? 'below'
+            : 'in_line'
+    const ride = rideOfTheBest()
+    proposal.verdict = verdict
+    proposal.estimate = {
+      value: estimate.value,
+      watts: estimate.watts,
+      share: 0.95,
+      best: {
+        watts: estimate.best,
+        day: ride.day,
+        activity_id: ride.id,
+        name: rides.named ? ride.name : null,
+      },
+      difference,
+      margin,
+      cross_check: estimate.crossCheck,
+    }
+  }
+  return { today: dayBefore(0), proposals: [proposal] }
 }
 
 /** The calls that take a while on the real server take a moment here. */
@@ -992,6 +1208,7 @@ function answer(
   method: string,
   url: URL,
   sent: unknown,
+  scene: Scene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -1035,9 +1252,11 @@ function answer(
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete/thresholds':
-      return { status: 200, body: athleteThresholds() }
+      return { status: 200, body: athleteThresholds(scene) }
     case 'POST /api/v1/athlete/thresholds':
-      return confirmThreshold(sent)
+      return confirmThreshold(sent, scene)
+    case 'GET /api/v1/athlete/threshold-proposals':
+      return { status: 200, body: thresholdProposals(scene) }
     case 'GET /api/v1/athlete/thresholds/intervals':
       return { status: 200, body: thresholdsAtIntervals }
     default:
@@ -1052,8 +1271,10 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
+        // The page that asked, for the scenes of what the rides show.
+        const scene = sceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
-          const found = answer(method, url, sent)
+          const found = answer(method, url, sent, scene)
           if (found === undefined) {
             next()
             return

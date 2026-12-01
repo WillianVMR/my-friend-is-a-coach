@@ -10,6 +10,7 @@ import {
   loadExample,
   powerCurveExample,
   syncStatusExample,
+  thresholdProposalsExample,
   thresholdsExample,
 } from './test/examples'
 import { renderApp } from './test/render'
@@ -32,6 +33,8 @@ beforeEach(() => {
 const SETTINGS = {
   'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
+  'GET /api/v1/athlete/threshold-proposals': () =>
+    Response.json(thresholdProposalsExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */

@@ -8,6 +8,7 @@ import {
 } from '../../api/activities'
 import { explain } from '../../api/explain'
 import { syncStatusKey } from '../../api/sync'
+import { thresholdProposalsKey } from '../../api/thresholds'
 import styles from './activity.module.css'
 
 /**
@@ -22,8 +23,9 @@ import styles from './activity.module.css'
  * about. A recording that counts by the rules alone has nothing to choose.
  *
  * What a choice changes is worked out by the server and comes back as the
- * activity's new detail. The Calendar, Statistics and the count of copies on
- * Settings are asked for again: all of them add up the recordings that count.
+ * activity's new detail. The Calendar, Statistics, the count of copies on
+ * Settings and what the rides show are asked for again: all of them add up or
+ * read the recordings that count.
  */
 export function WhichCounts({ activity }: { activity: ActivityDetail }) {
   const headingId = useId()
@@ -47,6 +49,7 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
       void client.invalidateQueries({ queryKey: ['calendar'] })
       void client.invalidateQueries({ queryKey: ['stats'] })
       void client.invalidateQueries({ queryKey: syncStatusKey })
+      void client.invalidateQueries({ queryKey: thresholdProposalsKey })
     } catch (error) {
       setFailure(error)
     } finally {

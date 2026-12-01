@@ -246,6 +246,91 @@
   border-top: 1px solid var(--line);
 }
 
+/* A second word on what the section is, closer to the first. */
+.lede + .ledeNote {
+  margin-top: -0.75rem;
+}
+
+.ledeNote {
+  margin-bottom: 1.25rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* Under what holds, across the whole row. */
+.proposal {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0 0;
+}
+
+.reminder {
+  margin: 0.25rem 0 0;
+  color: var(--ink-soft);
+}
+
+.proposal a,
+.shown a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.proposal a:hover,
+.shown a:hover {
+  color: var(--lane-deep);
+}
+
+/* --- what the rides show -------------------------------------------------- */
+
+.shown p {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.shown .verdict {
+  margin: 0.875rem 0;
+  font-weight: 600;
+}
+
+.shown .earlier {
+  margin: 0 0 0.75rem;
+}
+
+/* A table wider than a phone scrolls inside its frame, not the page. */
+.tableFrame {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table caption {
+  padding: 0.25rem 0 0.375rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.table th,
+.table td {
+  padding: 0.3125rem 1.25rem 0.3125rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+.table thead th {
+  font-size: 0.75rem;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
 /* For a screen reader only: which threshold a short button is about. */
 .unseen {
   position: absolute;

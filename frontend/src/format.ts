@@ -101,6 +101,17 @@ export function formatShare(share: number): string {
   return percent.format(share)
 }
 
+const signedPercent = new Intl.NumberFormat('en-GB', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+})
+
+/** A share with its direction: 0.048 as +4.8%, −0.016 as −1.6%, 0 as 0%. */
+export function formatShareChange(share: number): string {
+  return withMinus(signedPercent.format(share))
+}
+
 const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',

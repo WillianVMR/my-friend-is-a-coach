@@ -1,0 +1,49 @@
+{
+  "today": "2026-12-01",
+  "proposals": [
+    {
+      "sport": "bike",
+      "kind": "ftp",
+      "verdict": "proposed",
+      "in_force": 250,
+      "first_day": "2026-09-03",
+      "last_day": "2026-12-01",
+      "rides": 11,
+      "waiting": 1,
+      "estimate": {
+        "value": 262,
+        "watts": 262.2,
+        "share": 0.95,
+        "best": {
+          "watts": 276,
+          "day": "2026-11-14",
+          "activity_id": "019ab2c0-0000-7000-8000-000000000004",
+          "name": "Twenty minutes on the trainer"
+        },
+        "difference": 0.048,
+        "margin": 0.02,
+        "cross_check": {
+          "critical_power": 258,
+          "difference": -0.016018306636155565,
+          "tolerance": 0.03,
+          "supports": true,
+          "efforts": [
+            { "seconds": 180, "watts": 358, "day": "2026-10-06" },
+            { "seconds": 240, "watts": 333, "day": "2026-10-06" },
+            { "seconds": 300, "watts": 318, "day": "2026-10-21" },
+            { "seconds": 360, "watts": 308, "day": "2026-10-21" },
+            {
+              "seconds": 420,
+              "watts": 300.85714285714283,
+              "day": "2026-11-03"
+            },
+            { "seconds": 480, "watts": 295.5, "day": "2026-11-03" },
+            { "seconds": 600, "watts": 288, "day": "2026-11-20" },
+            { "seconds": 720, "watts": 283, "day": "2026-11-20" },
+            { "seconds": 900, "watts": 278, "day": "2026-11-26" }
+          ]
+        }
+      }
+    }
+  ]
+}
