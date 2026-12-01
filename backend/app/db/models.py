@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     ColumnElement,
     DateTime,
     Double,
@@ -128,6 +129,35 @@ class Activity(Base):
     @classmethod
     def _counts_expression(cls) -> ColumnElement[bool]:
         return and_(cls.deleted_at.is_(None), cls.is_canonical)
+
+
+class DedupChoice(Base):
+    """The athlete's own word on one recording and its copies (spec 6 and 7.3).
+
+    One row per activity the athlete has spoken about. Written only when the
+    athlete chooses. The reconciliation reads these rows and never writes
+    them, so no sync can undo a choice. The athlete is reached through the
+    activity, and a choice stays with an activity that is gone from
+    Intervals.icu: it applies again if the activity comes back.
+    """
+
+    __tablename__ = "dedup_choice"
+    __table_args__ = (
+        UniqueConstraint("activity_id", name="uq_dedup_choice_activity_id"),
+        CheckConstraint("choice in ('counts', 'alone')", name="choice"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"))
+    # "counts": this is the recording that counts among its copies.
+    # "alone": it is no copy of anything, whatever it shares with others.
+    choice: Mapped[str] = mapped_column(Text)
+    # Between two recordings chosen to count, the one chosen last does.
+    chosen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class ActivityStream(Base):
