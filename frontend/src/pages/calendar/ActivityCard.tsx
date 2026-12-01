@@ -19,6 +19,9 @@ import styles from './calendar.module.css'
  * to the start time and the distance.
  *
  * A copy set aside is shown too, and says that it is not counted.
+ *
+ * A recording a stream check flagged part of says so: with a mark in the
+ * month, in words in the list. Which part is on the activity's own page.
  */
 export function ActivityCard({
   activity,
@@ -29,6 +32,7 @@ export function ActivityCard({
   timeZone: string | null
   compact: boolean
 }) {
+  const flagged = activity.flags.length > 0
   return (
     <li
       className={activity.counts ? styles.card : styles.cardSetAside}
@@ -41,6 +45,14 @@ export function ActivityCard({
           </span>
         )}
         {formatActivityType(activity.type)}
+        {compact && flagged && (
+          <span className={styles.flagged}>
+            <span aria-hidden="true" className={styles.flagMark}>
+              !
+            </span>{' '}
+            <span className={styles.unseen}>{FLAGGED}</span>
+          </span>
+        )}
       </span>
       <Link
         className={styles.name}
@@ -73,9 +85,15 @@ export function ActivityCard({
           </span>
         )}
       </span>
+      {!compact && flagged && (
+        <span className={styles.flaggedWords}>{FLAGGED}</span>
+      )}
       {!activity.counts && (
         <span className={styles.setAside}>Copy, not counted</span>
       )}
     </li>
   )
 }
+
+/** What a card says of a recording a stream check flagged part of (spec 7.4). */
+const FLAGGED = 'Part of the recording is flagged'

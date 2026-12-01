@@ -9,6 +9,7 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
+  countOf,
   formatChange,
   formatDay,
   formatDuration,
@@ -315,7 +316,61 @@ function Curve({ check }: { check: PowerCurveCheck }) {
           </table>
         </div>
       )}
+
+      <SetAside rides={check.rides_set_aside} />
     </>
+  )
+}
+
+/**
+ * The rides a stream check flagged a power spike in (spec 7.4).
+ *
+ * Our curve counts the spike as no power and Intervals.icu keeps it, so the
+ * two differ on purpose. Such a ride is counted nowhere above. It is listed
+ * here with both sides, and no difference is marked: none is a fault.
+ */
+function SetAside({ rides }: { rides: PowerCurveCheck['rides_set_aside'] }) {
+  if (rides.length === 0) return null
+  const one = rides.length === 1
+  return (
+    <div className={styles.setAside}>
+      <p className={styles.note}>
+        {countOf(rides.length, 'ride is', 'rides are')} set aside: part of{' '}
+        {one ? 'its' : 'their'} power was flagged. Our curve counts that part as
+        no power and Intervals.icu keeps it, so the two differ on purpose.
+      </p>
+      <div className={styles.tableFrame}>
+        <table className={styles.table}>
+          <caption>Rides set aside</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col" className={styles.name}>
+                Ride
+              </th>
+              <th scope="col">Duration</th>
+              <th scope="col">Ours</th>
+              <th scope="col">Intervals.icu</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rides.flatMap((ride) =>
+              ride.values.map((value) => (
+                <tr key={`${ride.intervals_id} ${value.seconds}`}>
+                  <th scope="row">{formatDay(ride.day)}</th>
+                  <td className={styles.name}>
+                    <RideLink id={ride.intervals_id} name={ride.name} />
+                  </td>
+                  <td>{formatDuration(value.seconds)}</td>
+                  <td>{formatWatts(value.ours)}</td>
+                  <td>{formatWatts(value.intervals)}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 

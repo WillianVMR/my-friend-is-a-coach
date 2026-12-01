@@ -5,7 +5,12 @@ import { whenAwake } from './wake'
 
 /** One completed activity: its detail, and the athlete's word on its copies (spec 4.1, 7.3, 16). */
 
-export type { ActivityCopy, ActivityDetail, CopyChoice } from './types'
+export type {
+  ActivityCopy,
+  ActivityDetail,
+  CopyChoice,
+  FlaggedStretch,
+} from './types'
 
 /** Where the detail of one activity is kept, once it has been read. */
 export const activityKey = (id: string) => ['activities', id] as const

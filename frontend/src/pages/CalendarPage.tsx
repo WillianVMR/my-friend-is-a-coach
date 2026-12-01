@@ -127,8 +127,8 @@ function titleOf({ from, calendar }: Asked, wide: boolean): string | null {
 
 /**
  * What the calendar above needs said once: what the mark on a load means,
- * what a copy is, and up to which day fitness, fatigue and form go. Each only
- * when it is on the screen.
+ * what the mark on a recording means, what a copy is, and up to which day
+ * fitness, fatigue and form go. Each only when it is on the screen.
  */
 function Notes({
   calendar,
@@ -147,6 +147,15 @@ function Notes({
         activities.some((activity) => activity.load_source === 'intervals') && (
           <p>* Load from Intervals.icu, until the sport has a model of ours.</p>
         )}
+      {marked && activities.some((activity) => activity.flags.length > 0) && (
+        <p>
+          <span aria-hidden="true" className={styles.flagMark}>
+            !
+          </span>{' '}
+          A check flagged part of the recording. The page of the activity says
+          which part.
+        </p>
+      )}
       {activities.some((activity) => !activity.counts) && (
         <p>
           A copy is a second recording of the same workout. Only one of them

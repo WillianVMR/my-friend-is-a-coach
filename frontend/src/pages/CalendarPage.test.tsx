@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Calendar } from '../api/types'
+import type { Calendar, FlagKind } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import { activityExample, calendarExample } from '../test/examples'
@@ -631,5 +631,73 @@ describe('one week, on a phone', () => {
       }),
     ).toBeInTheDocument()
     expect(await listed('Mon 30 Nov')).toHaveTextContent('No activity')
+  })
+})
+
+describe('a recording with a flagged stretch', () => {
+  const ONE_DAY = 'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24'
+  const RIDE = 'Sweet spot on the trainer'
+
+  /** The example with a stream check having flagged the recording of one activity. */
+  function flagging(title: string, flags: FlagKind[]): Calendar {
+    return {
+      ...calendarExample,
+      weeks: calendarExample.weeks.map((week) => ({
+        ...week,
+        days: week.days.map((one) => ({
+          ...one,
+          activities: one.activities.map((activity) =>
+            activity.name === title ? { ...activity, flags } : activity,
+          ),
+        })),
+      })),
+    }
+  }
+
+  it('carries a mark in the month, said in words for a screen reader, and explained once', async () => {
+    backend({ [NOVEMBER]: json(flagging(RIDE, ['power_spike', 'gap'])) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const ride = card(await day('Tuesday 24 November 2026'), RIDE)
+    expect(ride).toHaveTextContent('! Part of the recording is flagged')
+    // The mark is for the eye; the words are not on the screen.
+    expect(within(ride).getByText('!')).toHaveAttribute('aria-hidden', 'true')
+    // Explained once under the month, behind the same mark.
+    expect(
+      screen.getByText(
+        'A check flagged part of the recording. The page of the activity says which part.',
+      ),
+    ).toHaveTextContent(/^! A check flagged/)
+    // The other activities of the month carry none.
+    expect(
+      card(await day('Monday 23 November 2026'), 'Morning swim'),
+    ).not.toHaveTextContent('!')
+  })
+
+  it('has no mark and no explanation where nothing is flagged', async () => {
+    backend({ [NOVEMBER]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const ride = card(await day('Tuesday 24 November 2026'), RIDE)
+    expect(ride).not.toHaveTextContent('!')
+    expect(screen.queryByText(/A check flagged/)).toBeNull()
+  })
+
+  it('says so in words in the week list, with no mark to explain', async () => {
+    onAPhone()
+    backend({ [ONE_DAY]: json(flagging(RIDE, ['hr_dropout'])) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const heading = await screen.findByRole('heading', {
+      level: 3,
+      name: 'Tue 24 Nov',
+    })
+    const ride = card(heading.closest<HTMLElement>('[data-day]')!, RIDE)
+    expect(ride).toHaveTextContent('Part of the recording is flagged')
+    expect(ride).not.toHaveTextContent('!')
+    expect(screen.queryByText(/A check flagged/)).toBeNull()
   })
 })
