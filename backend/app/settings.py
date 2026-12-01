@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # Personal API key for Intervals.icu (spec 7.1). Optional: the application
     # starts without it, and what needs it says that it is missing.
     intervals_api_key: SecretStr | None = None
+    # What a scheduled job sends to be let in (spec 5.5). Optional: until it is
+    # set, every job call is refused. Whoever holds it can start a job at will,
+    # so it is held to the length of the session's secret.
+    job_secret: SecretStr | None = Field(default=None, min_length=32)
     # Directory with the built frontend. Set in the production image, where the
     # API also serves the frontend (decision D21); unset in development.
     frontend_dist_dir: Path | None = None
@@ -70,9 +74,9 @@ class Settings(BaseSettings):
             raise ValueError("must be a PostgreSQL URL (postgresql://...)")
         return f"postgresql+psycopg://{rest}"
 
-    @field_validator("intervals_api_key", mode="before")
+    @field_validator("intervals_api_key", "job_secret", mode="before")
     @classmethod
-    def _empty_key_means_not_set(cls, value: object) -> object:
+    def _empty_means_not_set(cls, value: object) -> object:
         return None if value == "" else value
 
     @field_validator("password_hash")
