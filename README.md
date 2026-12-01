@@ -104,8 +104,10 @@ uv run python -m app.ingestion.check
 It calls each endpoint the application uses and reports what came back as counts and
 names of things. It prints no names and no measurements.
 
-To bring the last 14 days into the database, log in, open **Settings** and press
-**Sync now**. The card there shows how the last sync went and what is still waiting.
+To bring in what is new, log in, open **Settings** and press **Sync now**. A sync asks
+Intervals.icu about every day since two weeks before the last sync: the last 14 days
+when you sync often, more after a pause. The card there shows how the last sync
+went, from which day it asked and what is still waiting.
 A sync also fetches the streams (power, heart rate and so on, sample by sample) of
 the activities it brings in and works out their numbers; when more is waiting than
 one batch gets through, the button keeps going until nothing is. Running a sync
@@ -166,6 +168,11 @@ If much of the stored history is missing from Intervals.icu, the backfill change
 nothing and answers 409 with the numbers. When the activities really were deleted
 there, repeat it with `?confirm_deletions=true` (`--confirm-deletions` for the
 command).
+
+A sync that comes after a pause is held to the same rule, because it asks about more
+than 14 days. It has nobody to ask, so it changes nothing and Settings shows why. If
+the reply was at fault, the next sync goes through by itself. If the activities really
+are gone, the backfill with the deletions confirmed is what lets it through.
 
 ### Duplicates
 

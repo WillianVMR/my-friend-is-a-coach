@@ -23,8 +23,9 @@ export function IntervalsSection() {
         Intervals.icu
       </h2>
       <p className={styles.lede}>
-        Where your training comes from. A sync brings in the last 14 days,
-        fetches the recordings of what is new and works out the numbers.
+        Where your training comes from. A sync asks about every day since two
+        weeks before the last one, fetches the recordings of what is new and
+        works out the numbers.
       </p>
       {status.isPending ? (
         <Pending />
@@ -148,6 +149,11 @@ function Connection({ status }: { status: SyncStatus }) {
             {status.duplicates === 1
               ? '1 activity is set aside as a copy of another.'
               : `${status.duplicates} activities are set aside as copies of another.`}
+          </li>
+        )}
+        {found?.oldest && (
+          <li>
+            The last sync asked about the days since {formatDay(found.oldest)}.
           </li>
         )}
         {status.last_backfill && (

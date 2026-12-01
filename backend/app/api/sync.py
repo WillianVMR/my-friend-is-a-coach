@@ -1,7 +1,8 @@
 """Bring data in from Intervals.icu, and see how that went (spec 7.2 and 16).
 
-- `POST /sync/run`: the last 14 days, then the streams of what is new, then our
-  own numbers for what has streams, then the daily series of load and fitness.
+- `POST /sync/run`: the days since the last sync, then the streams of what is
+  new, then our own numbers for what has streams, then the daily series of load
+  and fitness.
 - `POST /sync/backfill`: the history, summaries only.
 - `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
   the daily series.
@@ -48,7 +49,10 @@ router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(r
 MAX_BACKFILL_MONTHS = 600
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
-    409: {"description": "No API key is set, or the same work is already running"},
+    409: {
+        "description": "No API key is set, the same work is already running, or much of "
+        "what is stored is missing from Intervals.icu"
+    },
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
 }
@@ -101,6 +105,13 @@ class Backfill(SyncCounts):
     duplicates: int
 
 
+class LastSync(SyncCounts):
+    # The first day of the period it asked about: 14 days before the sync
+    # before it, so more than 14 days back after a silence (spec 7.2). Null for
+    # a sync that ran before this was remembered.
+    oldest: date | None
+
+
 class LastBackfill(SyncCounts):
     at: datetime
     # The first day of the period it asked about.
@@ -120,7 +131,7 @@ class SyncStatus(BaseModel):
     last_succeeded_at: datetime | None
     last_failed_at: datetime | None
     last_error: str | None
-    last_result: SyncCounts | None
+    last_result: LastSync | None
     last_backfill: LastBackfill | None
     streams_pending: int
     # Activities whose streams Intervals.icu refused.
@@ -137,9 +148,18 @@ class SyncStatus(BaseModel):
 
 @router.post("/run", responses=_CANNOT_RUN)
 def run(request: Request) -> SyncRun:
-    """Reconcile the last 14 days now. Safe to repeat: the same data writes nothing."""
+    """Reconcile the days since the last sync now. Safe to repeat: the same data writes nothing.
+
+    That is the last 14 days when syncs follow each other, and more after a
+    silence: from 14 days before the last sync that succeeded. `GET /sync/status`
+    says which day it was. A sync over more than its usual 14 days answers 409,
+    having changed nothing, when much of what is stored for them is missing
+    from Intervals.icu.
+    """
     engine, now = request.app.state.engine, request.app.state.clock()
-    with _intervals(request) as client:
+    # Nobody confirms a sync. What lifts the refusal is a history import that
+    # was told the deletions are real.
+    with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
         result = run_sync(engine, client, now=now)
         try:
             streams = fetch_missing_streams(engine, client, now=now)
@@ -218,7 +238,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
-        last_result=SyncCounts(**last_result) if last_result else None,
+        last_result=LastSync(**{"oldest": None, **last_result}) if last_result else None,
         last_backfill=LastBackfill(**last_backfill) if last_backfill else None,
         streams_pending=count_pending(session),
         streams_failed=count_refused(session),
@@ -244,8 +264,16 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
     return model
 
 
+# What to do about a refusal, after the sentence that says what was found. The
+# one for a sync has no full stop: the frontend repeats it and adds its own.
+_REPEAT_IT_CONFIRMED = "If they really are gone, repeat with confirm_deletions=true."
+_IMPORT_THE_HISTORY = "If they really are gone, import the history and confirm the deletions"
+
+
 @contextmanager
-def _intervals(request: Request) -> Iterator[IntervalsClient]:
+def _intervals(
+    request: Request, *, if_much_is_gone: str = _REPEAT_IT_CONFIRMED
+) -> Iterator[IntervalsClient]:
     """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
     try:
         with intervals_client(request) as client:
@@ -256,8 +284,5 @@ def _intervals(request: Request) -> Iterator[IntervalsClient]:
         raise HTTPException(status.HTTP_409_CONFLICT, "Streams are already being fetched") from None
     except TooManyDeletions as refusal:
         raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"{refusal.gone} of the {refusal.stored} activities stored for this period are "
-            "missing from Intervals.icu. Nothing was changed. If they really are gone, "
-            "repeat with confirm_deletions=true.",
+            status.HTTP_409_CONFLICT, f"{refusal.sentence} {if_much_is_gone}"
         ) from None
