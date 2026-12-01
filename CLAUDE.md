@@ -137,6 +137,15 @@ both sides on every push.
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
   An activity gone from Intervals.icu is not found, like one never stored.
+- The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
+  one value the athlete confirmed, and rows are only ever added. Which value holds
+  on a day is worked out from the rows, so do not add code that edits or removes
+  one: a correction is one more confirmation. Only `POST /athlete/thresholds`
+  writes a threshold. What Intervals.icu holds is a candidate to confirm and is
+  never stored or taken over. "Today" is today on the athlete's calendar. A
+  refusal is a fixed sentence with no value of the athlete's in it. The thresholds
+  are the bike's so far, and nothing reads them yet: a ride's load still uses the
+  FTP Intervals.icu recorded on it (spec 8.5).
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -168,7 +177,9 @@ both sides on every push.
   (`src/test/backend.ts`, `src/test/render.tsx`). A request the test gave no route
   for fails that test.
 - The frontend formats numbers and computes none (decisions D1 and D2). A verdict,
-  such as whether a day is within tolerance, comes from the API too.
+  such as whether a day is within tolerance, comes from the API too. So does
+  whether a typed value can be: a form checks nothing itself, and shows the
+  server's sentence when a value is refused.
 - The read routes of the Statistics screen (`app/api/stats.py`) read what the passes
   after a sync stored and write nothing. Every answer under `/api`, and `/health`,
   carries `Cache-Control: no-store` (`app/api/no_store.py`).
@@ -190,8 +201,10 @@ both sides on every push.
   send twice, like a sync or a choice about copies; nothing else may be sent again
   by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
-  the server's fixed sentences for a refusal (409), for what is not there (404) and
-  for Intervals.icu, and nothing else a failing server says.
+  the server's fixed sentences for a refusal (409), for what is not there (404),
+  for a value that cannot be (422) and for Intervals.icu, and nothing else a
+  failing server says. A route that refuses with a 422 of its own gives it a
+  fixed sentence; the framework's own 422 is a list and is not shown.
 - Sync now (`src/api/sync.ts`) reads what is still waiting from `GET /sync/status`,
   not from the answer of the sync, and stops when a batch moves nothing.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for

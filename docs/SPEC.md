@@ -137,6 +137,31 @@ entered in the application (Settings screen, section 4.4).
   never changes without the athlete confirming it.
 - Heart-rate anchors: maximum HR and lactate-threshold HR (LTHR) per sport.
 
+**Built so far** (stage 2): the bike's FTP, LTHR and maximum heart rate.
+
+- **The FTP is the trainer's.** Power is only prescribed on the trainer (D3), so
+  the bike has one FTP here and it is the one for indoor rides. Intervals.icu
+  keeps an FTP for the trainer apart from the one for the road; where it holds
+  one, that is the one it is asked for.
+- **Where a value comes from.** It is typed, or taken from what Intervals.icu's
+  sport settings hold at that moment (7.1). The estimate of the athlete model
+  (8.2) joins them with the FTP proposal. Whatever the source, a value holds
+  only once the athlete confirms it: what Intervals.icu holds is shown as
+  something to confirm and is stored nowhere.
+- **From a day.** A confirmed value holds from a day on the athlete's calendar:
+  today, or an earlier day the athlete names, never a day to come. The value
+  that holds on a day is the one with the latest first day not after it.
+- **Nothing is edited.** Every confirmation is kept (6). A correction is one more
+  confirmation for the same first day, and of several for one day the one
+  confirmed last holds. A value that already holds on its first day would change
+  no day, so confirming it again writes nothing.
+- **What a value can be.** A whole number inside wide bounds, which are defaults:
+  50 to 600 W for the FTP, 80 to 220 beats per minute for the LTHR, 100 to 240
+  for the maximum heart rate. They catch a slip of the finger and judge nobody's
+  fitness. The LTHR has to be below the maximum heart rate as the two hold on
+  that day. A value that cannot be is refused in a fixed sentence, which holds
+  no value of the athlete's.
+
 ### 3.2 Goals
 
 | Type | Fields | Example |
@@ -223,7 +248,20 @@ bar on phones.
 there is no planned side, no compliance mark, no intensity distribution, no marker
 and no link to Planning. Readiness (8.7) and the marks of the stream checks (7.4)
 are not shown either: neither exists yet. The stream checks come in stage 2 and
-readiness in stage 4 (17); where on this screen each is shown is still open (R21).
+readiness in stage 4 (17).
+
+**Decided for stage 2** (on 2026-12-01, R21), before matching exists:
+
+- A day shows what is planned and what was done as two groups, the planned one
+  first. Nothing pairs a session with an activity, and there is no compliance
+  mark: both come with matching in stage 4 (13.1). A planned session whose day
+  has passed stays "planned".
+- The week shows planned and completed hours and load side by side, and the
+  planned distribution against the methodology's target.
+- An activity with a flagged stream segment (7.4) carries a mark on its card,
+  explained once under the month and said in words in the week list. What was
+  flagged, from when to when, is on the activity's page.
+- Where readiness is shown is still open, until stage 4.
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -384,6 +422,24 @@ of its own (7.2). It comes in stage 2, with the first run that Settings then lea
 through (4.5, 17; decided on 2026-12-01). Until then it is two calls behind the
 login. For a screen to offer that confirmation, the refusal has to be recognizable
 by more than its sentence, which today names a parameter of the call.
+
+**Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
+own under the connection.
+
+- Each of the bike's FTP, LTHR and maximum heart rate says the value that holds,
+  since which day and where it came from, or that it is not set. What held before
+  is listed under it.
+- **Confirming a value.** One form, for a value that was typed and for one taken
+  from Intervals.icu alike. It starts from the value that holds, and holds from
+  today unless an earlier day is chosen. Today is the server's: today where the
+  athlete lives. The form checks nothing itself: the server says whether a value
+  can be, in its own sentence, and the form keeps what was typed.
+- **What Intervals.icu holds** is asked for when the athlete wants to see it, not
+  whenever the screen opens: answering, the server asks Intervals.icu. A value
+  from there is put into the form, to be confirmed like any other. Typed over,
+  it counts as typed.
+- Before the first sync there is no athlete to hold a threshold, and the section
+  says to sync first.
 
 ### 4.5 Main flows
 
@@ -612,7 +668,7 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 |---|---|---|---|
 | Reconcile activities and wellness | Every 3 hours | `POST /api/internal/jobs/sync` | 1 |
 | Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` | 2 |
-| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 2 at the earliest |
+| Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 3 |
 | Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
 **Built so far:** the sync job. Its endpoint is `POST /api/internal/jobs/sync`, and
@@ -621,6 +677,19 @@ workflow can also be started by hand. The sync job is part of stage 1 (17; decid
 on 2026-12-01), because 7.2 makes the scheduled run the baseline that keeps the
 data correct. A run every three hours does not replace the Sync now button (4.4)
 right after a workout.
+
+**Planned** (decided on 2026-12-01, with stage 2's plan):
+
+- The publish job is the last step of stage 2. It follows the sync job in
+  everything below: the job secret, work inside the request, `204` when it is done
+  or has nothing to send, otherwise the status the screen's own button would get,
+  no body, and a run of fixed length.
+- It runs once a day, at minute 27 of an hour in which the sync runs: the service
+  is then still awake, so it costs no further hours (5.4).
+- The script's sentences become one set per job. Its sentence for a `409` names
+  the sync today.
+- The drift check comes in stage 3. Its two answers, overwrite and acknowledge
+  (14.4), belong to the Planning screen that stage builds.
 
 **What a job does.**
 
@@ -759,7 +828,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | Entity | Key fields | Notes |
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
-| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
+| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say, so far the bike's FTP, LTHR and maximum heart rate |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
@@ -1042,6 +1111,26 @@ with Intervals.icu's. If they do not, that points to both being counted there.
     so as written a gap cannot be told from a pause.
   - A flagged segment makes our curve differ from Intervals.icu's on purpose. The
     data check (8.8) has to allow for that from the day the checks exist.
+  - **Decided on 2026-12-01**, with stage 2's plan. The numbers are defaults, and
+    are settled by counts on the local copy of the data when the checks are built.
+    - *Power spike:* a sample above 2,000 W.
+    - *Heart-rate dropout:* heart rate missing or under 30 for 10 seconds or
+      more, between the first reading and the last.
+    - *Gap:* a jump in `time` across which `distance` went on. Where distance
+      stood still, it is a pause. A recording without distance is never flagged
+      for a gap.
+    - *Leaving the curve:* flagged power counts as zero watts, as a pause does
+      (8.2). Normalized power and load keep the samples as recorded.
+    - Only the power ceiling can change a number in stage 2. The curve already
+      counts time without samples as zero watts, so a gap lowers an effort and
+      never raises one, and nothing of ours reads heart rate before stage 3: the
+      other two checks mark, and wait for the models that will read them.
+    - Flags are kept in a table of their own, written by the pass that computes
+      our numbers (8.9).
+    - *The data check:* a ride with flagged power is listed as set aside and
+      counted neither way, and the best over all rides is taken over the rides
+      without a flag, on both sides.
+    - *On the screens:* 4.1.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
@@ -1162,6 +1251,13 @@ scores 100.
   and the other activities'. Every one of those activities has a heart-rate stream.
 - So through stage 2 the completed load of an outdoor ride is Intervals.icu's while
   its planned load is ours. The card says whose load it shows (4.1).
+- **The planned load of a session** (decided on 2026-12-01).
+  - A trainer session gets the normalized power of 8.2 worked out over its planned
+    steps, so planned and completed load share a formula.
+  - An outdoor session is prescribed by heart rate (D3), for which there is no
+    formula of ours before stage 3. Its template names, in the methodology file,
+    the power range it stands for, and its planned load is worked out from that.
+    It is data, reviewed with the file (R9), and no new formula.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
@@ -1170,11 +1266,24 @@ for everything else in stage 3. Fixed so far, for rides with power: the hours
 are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
 the time from start to finish, on 67.
 
-The threshold of a session is the one valid on its day. Until thresholds are kept in
-this application (the `threshold` table arrives with Settings in stage 2), the FTP of
-a ride is the one Intervals.icu recorded on the activity. Both sides then compute
+The threshold of a session is the one valid on its day. Thresholds are kept in this
+application since stage 2 (3.1), but the load of a ride does not read them yet: its
+FTP is still the one Intervals.icu recorded on the activity. Both sides then compute
 load from the same threshold, which is what makes the comparison of 8.8 a test of the
 formulas.
+
+**It moves to our own threshold later in stage 2** (decided on 2026-12-01).
+
+- The load of a ride then uses the FTP that holds here on its day (3.1), and
+  Intervals.icu's for the days before the first one was confirmed. So nothing
+  moves on the day the change lands.
+- Staying would cost more. An FTP changed at Intervals.icu would change our loads
+  with nobody confirming it here, and targets and completed load could use
+  different FTPs unnoticed.
+- The comparison of 8.8 stays a test of the formulas: it is then worked out with
+  Intervals.icu's FTP, from the stored normalized power, for the rides and for
+  the days. It also counts the rides whose load here used another FTP than
+  Intervals.icu's, which makes R11 something that is measured.
 
 ### 8.6 Fitness, fatigue and form
 
@@ -1790,6 +1899,36 @@ in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.
 - **Verify:** how trainer sessions are flagged as indoor so that destination filters
   work (14.5).
 
+**Read in the API's description on 2026-12-01** (Appendix B), and not yet tried:
+
+- `upsert=true` updates "events with matching external_id and created by the same
+  OAuth application", and deleting by `external_id` has the same condition. A
+  personal key belongs to no application, so the first Verify above covers
+  deletes as well as updates (R2).
+- There is a second way to match, `upsertOnUid`, on a `uid` of the event. And an
+  event can always be updated and deleted by its own id, which is the fallback
+  already named.
+- An event has an `indoor` field. Whether the Garmin filter of 14.5 follows it is
+  the second Verify, still open.
+- The answer to a write carries Intervals.icu's own duration and load for the
+  event, which can be held against ours.
+- One call deletes every event of a period. The application never uses it.
+
+**How it is tried** (decided on 2026-12-01). Nothing touches the athlete's calendar
+before the athlete says so:
+
+1. Tests run against a stand-in for Intervals.icu, with made-up events.
+2. A setting keeps writes off everywhere but in production, as
+   `ALLOW_REMOTE_DATABASE` does for the database (5.6). It is turned on in the
+   pull request that brings the publisher.
+3. The page of a planned session shows the text that would be sent.
+4. A command, run by hand and only on the athlete's go-ahead for that run, puts
+   one event on a day at least 60 days out, updates it twice, changes it, deletes
+   it, and reports yes or no. It settles what was read above. It comes before the
+   planner is built: if an event created through the API does not reach Zwift,
+   that is better known early.
+5. The test matrix of 14.5 is the athlete's own walk, with one trainer session.
+
 ### 14.3 Workout text
 
 Workouts are sent as Intervals.icu's plain-text workout format. A step is a line
@@ -1953,7 +2092,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds`, `GET /athlete/threshold-proposals` |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals`. Only the three threshold routes are built |
 | Goals | `GET/POST /goals`, `PUT/DELETE /goals/{id}` |
 | Availability | `GET/PUT /availability`, `GET/PUT /availability/overrides` |
 | Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
@@ -1995,6 +2134,30 @@ says what was chosen. The same choice twice leaves things as they are, so it is
 safe to send again. It answers 404 for an activity that is gone, and 409 while a
 sync runs.
 
+**`GET /athlete/thresholds`** answers with the bike's FTP, LTHR and maximum heart
+rate, always those three in that order: for each the value that holds today, its
+first day, its source and when it was confirmed, then the values that held before
+it, and the lowest and highest a value may be (3.1). It also says which day today
+is for the athlete, the last day a value may hold from. Before the first sync that
+day is null and nothing holds.
+
+**`POST /athlete/thresholds`** takes `{"sport": "bike", "kind": "ftp" | "lthr" |
+"max_hr", "value": ..., "valid_from": ..., "source": "manual" | "imported"}`. The
+day may be left out and is then today. It answers with the thresholds as they are
+afterwards. It adds a row and edits none; a value that already holds on that day
+adds none, so it is safe to send again. A value that cannot be answers 422 with a
+fixed sentence the frontend repeats, and before the first sync it answers 409.
+
+- An estimate of ours cannot be claimed as a source here: it arrives with the FTP
+  proposal.
+- The spec had no route that writes a threshold. It counted on the
+  `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
+  confirming is this route.
+
+**`GET /athlete/thresholds/intervals`** asks Intervals.icu's sport settings (7.1)
+and answers with what they hold for the bike, leaving out what is not set there,
+and with whether the FTP is the one kept for the trainer. It stores nothing.
+
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
 sentence for each case: no API key is set, a sync is already running, or a window
@@ -2010,8 +2173,8 @@ Each stage ships a working slice: backend, tests and screen.
 
 So the "Done when" of a stage has a line for every screen the stage builds or
 changes. Those lines are judged on the deployed data, at desktop and at phone width,
-by the athlete: nobody else can log in. Stage 1's are below. A later stage gets its
-own when it is planned, because its screens are not designed yet.
+by the athlete: nobody else can log in. Stage 1's and stage 2's are below. A later
+stage gets its own when it is planned, because its screens are not designed yet.
 
 ### Stage 1 — Data
 
@@ -2094,12 +2257,63 @@ Moved here from stage 1 on 2026-12-01:
 - Importing the history from the Settings screen, with the confirmation it needs
   (4.4), as part of the first run (4.5).
 
+**Built so far:** thresholds kept in this application, and confirmed on the
+Settings screen (3.1, 4.4). Nothing reads them yet: a ride's load still uses the
+FTP Intervals.icu recorded on it (8.5).
+
 **Done when:**
 
 - A generated bike week passes every invariant and shows in the Calendar.
 - Property-based tests and one reviewed reference week pass in CI.
 - The test matrix rows for bike in 14.5 pass, including edit and delete.
 - Publishing twice creates no duplicate event.
+
+And a line for each screen the stage builds or changes, written when the stage was
+planned, on 2026-12-01:
+
+- **Settings** shows the thresholds in force and since when, changes one only on
+  confirmation, and shows a proposal with the evidence behind it. It imports the
+  history and asks before it accepts deletions. It holds the goal, the windows and
+  the methodology, says what is still missing before a week can be generated, and
+  lists the destination checklist.
+- **Statistics:** the data check says how many rides were set aside for flagged
+  power and how many loads used another FTP than Intervals.icu's, and still meets
+  8.8.
+- **The Calendar** shows the generated week next to what was done, a month on a
+  wide screen and a week on a phone. The planned hours and load of a week are the
+  sums of its sessions.
+- **The page of an activity** names each flagged segment, from when to when and
+  what it was left out of, and the FTP its load used.
+- **The page of a planned session**, which is new, shows its steps with targets in
+  watts or beats per minute, the reason for the session, the text sent or to be
+  sent, and whether it is published.
+- **Planning** shows the outline and the week, and edits nothing before stage 3.
+  Generate makes the next week, or says which inputs conflict.
+
+**The order** (planned on 2026-12-01): fourteen steps, one pull request each.
+
+1. Thresholds kept here, confirmed on Settings (3.1).
+2. The stream checks (7.4).
+3. The FTP proposal (8.2).
+4. A ride's load by our own threshold (8.5).
+5. Importing the history from Settings (4.4).
+6. The write calls of the Intervals.icu client, and the command that tries them
+   (14.2). The application itself writes nothing yet.
+7. Goal, availability and preferences on Settings.
+8. The methodology: schema, loader, primitives and the Polarized file.
+9. The validator, and the outline of a plan.
+10. The week: sessions, scheduling and targets, with the property-based tests and
+    the reference week.
+11. The plan stored, and the Planning screen with Generate.
+12. The Calendar with planned next to completed, and the page of a planned session
+    (4.1).
+13. The publisher: publishing from the screen, the destination checklist and the
+    test matrix (14).
+14. The publish job (5.5).
+
+The drift check (14.4) is not among them: it comes in stage 3 (5.5). What the plan
+found unclear in sections 3, 9, 10, 11 and 14 is not settled here either. Each such
+point is ruled on in the plan of the step that needs it.
 
 ### Stage 3 — Full triathlon
 
@@ -2148,7 +2362,7 @@ of it: it is stage 2.
 | # | Item | Impact | Handling |
 |---|---|---|---|
 | R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted in stage 5. Look again if a webhook for API keys ships |
-| R2 | `external_id` upsert may not match with a personal API key | Duplicate events | Test in stage 2; fall back to remote event ids |
+| R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Test in stage 2, with a command that tries it on a far day before the publisher is built (14.2); fall back to remote event ids |
 | R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
@@ -2167,7 +2381,7 @@ of it: it is stage 2.
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Where readiness is shown is open until stage 4 |
 | R22 | Rebuilding from nothing (R5) needs a step that no screen offers: importing the history is two calls from the browser's console (4.4). Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |

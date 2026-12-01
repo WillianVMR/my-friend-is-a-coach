@@ -55,6 +55,11 @@ export function formatWatts(watts: number): string {
   return `${whole.format(watts)} W`
 }
 
+/** A heart rate in whole beats per minute: 165 bpm. */
+export function formatHeartRate(beatsPerMinute: number): string {
+  return `${whole.format(beatsPerMinute)} bpm`
+}
+
 /** A length of time the way it is said: 45 s, 1 min 15 s, 20 min, 1 h 15 min, 3 h. */
 export function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} s`

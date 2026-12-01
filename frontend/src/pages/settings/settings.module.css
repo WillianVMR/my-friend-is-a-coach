@@ -70,8 +70,200 @@
   color: var(--danger);
 }
 
+/* --- thresholds ----------------------------------------------------------- */
+
+.threshold {
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.threshold:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/*
+ * Name, what holds, and the way to change it. On a phone the name and the
+ * button share a line and what holds stands below; on a wide screen all three
+ * share one. The row keeps its height when the button gives way to the form.
+ */
+.holding,
+.candidate {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name act'
+    'holds holds';
+  align-items: baseline;
+  align-content: center;
+  gap: 0 1rem;
+  min-height: 2.5rem;
+}
+
+.thresholdName {
+  grid-area: name;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.holds {
+  grid-area: holds;
+  margin: 0;
+}
+
+.act {
+  grid-area: act;
+}
+
+.thresholdValue {
+  margin-right: 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.since {
+  color: var(--ink-soft);
+}
+
+/* There, and not asking to be pressed. Tall enough for a thumb. */
+.quiet {
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--lane);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--lane-deep);
+}
+
+.quiet:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.confirmed {
+  margin: 0.25rem 0 0;
+  color: var(--good);
+}
+
+/* The form a value is confirmed in: set apart from what holds. */
+.confirming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.hint {
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.confirmingButtons {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.confirming .failure {
+  flex: 1 1 100%;
+}
+
+.earlier {
+  margin-top: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.earlier summary {
+  /* Tall enough for a thumb. */
+  padding: 0.375rem 0;
+  cursor: pointer;
+}
+
+.earlier ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
+}
+
+.subheading {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.aside {
+  margin: 0 0 0.875rem;
+  color: var(--ink-soft);
+}
+
+.candidates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate {
+  padding: 0.25rem 0;
+}
+
+.candidate + .candidate {
+  border-top: 1px solid var(--line);
+}
+
+/* For a screen reader only: which threshold a short button is about. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;
+  }
+
+  .holding,
+  .candidate {
+    grid-template-columns: 10.5rem 1fr auto;
+    grid-template-areas: 'name holds act';
   }
 }
