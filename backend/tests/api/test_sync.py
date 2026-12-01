@@ -651,6 +651,54 @@ def test_an_ftp_that_holds_from_a_later_day_leaves_the_ride_with_intervals_icus(
     assert (stored["load_ftp"], stored["load_ftp_source"]) == (250, "intervals")
 
 
+def test_an_ftp_changed_at_intervals_icu_moves_the_load_without_computing_the_ride_again(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    version = ride(migrated_database)["model_version"]
+
+    # The threshold of that day was corrected in Intervals.icu.
+    serve_a_sync_with_power(server, {**payloads.TRAINER_RIDE, "icu_ftp": 200})
+    response = api.post(RUN)
+
+    assert response.json()["activities_updated"] == 1
+    assert response.json()["model"] == NO_MODEL
+    stored = ride(migrated_database)
+    assert stored["model_version"] == version
+    # None of the athlete's FTPs holds: 1 h x (200 / 200)^2 x 100 = 100.
+    assert stored["load"] == pytest.approx(100.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (200, "intervals")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
+
+
+def test_an_ftp_changed_at_intervals_icu_moves_no_load_where_the_athletes_holds(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 240, "2026-11-21")
+    serve_a_sync_with_power(server)
+    api.post(RUN)
+    before = ride(migrated_database)
+
+    serve_a_sync_with_power(server, {**payloads.TRAINER_RIDE, "icu_ftp": 200})
+    response = api.post(RUN)
+
+    assert response.json()["model"] == NO_MODEL
+    stored = ride(migrated_database)
+    assert stored["model_version"] == before["model_version"]
+    # The athlete's 240 holds that day: 1 h x (200 / 240)^2 x 100 = 625 / 9.
+    assert stored["load"] == before["load"]
+    assert stored["load"] == pytest.approx(625 / 9)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (240, "ours")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(625 / 9)
+
+
 def test_the_streams_batch_brings_the_loads_before_the_daily_series(
     api: TestClient, server: FakeIntervals, migrated_database: str
 ) -> None:

@@ -58,8 +58,10 @@ _RECORDING_FIELDS = frozenset(
 )
 
 # Stored fields that our own numbers are computed from, besides the streams
-# (`app.athlete.compute`). When one changes, the numbers are due again.
-_MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "intervals_ftp", "measured_power", "sport"})
+# (`app.athlete.compute`). When one changes, the numbers are due again. The
+# FTP Intervals.icu used is not among them: it goes into the load alone, which
+# follows at the loads rebuild after the sync (`app.athlete.activity_load`).
+_MODEL_INPUT_FIELDS = frozenset({"moving_seconds", "measured_power", "sport"})
 
 _LOCK_NAME = "intervals-sync"
 _ERROR_LENGTH = 500

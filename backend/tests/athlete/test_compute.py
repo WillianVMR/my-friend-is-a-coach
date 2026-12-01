@@ -487,21 +487,24 @@ def test_a_ride_that_lost_its_power_loses_its_numbers_and_its_curve(
     assert curve(engine, TRAINER_RIDE) is None
 
 
-def test_a_changed_ftp_brings_a_new_load_without_reading_streams_again(
+def test_a_changed_ftp_brings_a_new_load_without_computing_the_ride_again(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
     compute_missing(engine)
     server.requests.clear()
 
-    # The threshold of that day was corrected in Intervals.icu.
+    # The threshold of that day was corrected in Intervals.icu. The FTP is no
+    # input of the pass: the load follows at the loads rebuild.
     sync(engine, client, server, [{**payloads.TRAINER_RIDE, "icu_ftp": 200}])
     result = compute_missing(engine)
     rebuild_activity_loads(engine)
 
-    assert result == ModelResult(computed=1)
-    assert activity(engine, TRAINER_RIDE).load == pytest.approx(100.0)  # 1 x (200 / 200)^2 x 100
-    assert activity(engine, TRAINER_RIDE).streams_fetched_at == NOW
+    assert result == ModelResult()
+    ride = activity(engine, TRAINER_RIDE)
+    assert ride.model_version == compute.MODEL_VERSION
+    assert ride.load == pytest.approx(100.0)  # 1 x (200 / 200)^2 x 100
+    assert ride.streams_fetched_at == NOW
     assert len(server.requests) == 3  # the sync's own three; no streams
 
 
