@@ -1,5 +1,6 @@
 """What the Statistics screen reads (spec 4.3 and 16). Every number here is made up."""
 
+import math
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
@@ -10,6 +11,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
+from app.athlete.daily import rebuild_daily_load
 from app.db.models import (
     Activity,
     ActivityCurve,
@@ -413,6 +415,59 @@ def add_activity(
     )
 
 
+def add_load(session: Session, athlete: Athlete, number: int, load: int) -> None:
+    """An activity on day `number` that brings Intervals.icu's load alone: a ride without power."""
+    day = FIRST_DAY + timedelta(days=number)
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"no power {number}",
+            sport="bike",
+            type="Ride",
+            start_time=datetime(day.year, day.month, day.day, 10, 0, tzinfo=UTC),
+            local_date=day,
+            raw={},
+            intervals_load=load,
+        )
+    )
+
+
+def store_series(engine: Engine, last: int) -> None:
+    """Store the daily series as the rebuild leaves it, from the stored loads, up to day `last`."""
+    day = FIRST_DAY + timedelta(days=last)
+    # Three in the afternoon in UTC is noon of that day where the athlete lives.
+    rebuild_daily_load(engine, now=datetime(day.year, day.month, day.day, 15, 0, tzinfo=UTC))
+
+
+# What one day adds: 1 - e^(-1/42) of the gap to fitness, 1 - e^(-1/7) to fatigue (spec 8.6).
+FITNESS_STEP = 1 - math.exp(-1 / 42)  # 0.023528
+FATIGUE_STEP = 1 - math.exp(-1 / 7)  # 0.133122
+
+
+def steady(number: int, load: float = 100.0) -> tuple[float, float]:
+    """Fitness and fatigue on day `number` of a series with `load` on every day from day 0.
+
+    Each day closes 1 - e^(-1/days) of the gap to the load, from zero, so after
+    n + 1 days e^(-(n + 1)/days) of the gap is left: load x (1 - e^(-(n + 1)/days)).
+    """
+    return (
+        load * (1 - math.exp(-(number + 1) / 42)),
+        load * (1 - math.exp(-(number + 1) / 7)),
+    )
+
+
+def after_one(number: int, load: float) -> tuple[float, float]:
+    """Fitness and fatigue on day `number` of a series with one `load` on day 0 and none after.
+
+    Day 0 takes 1 - e^(-1/days) of the load, and each day after keeps e^(-1/days)
+    of the day before: load x (1 - e^(-1/days)) x e^(-n/days).
+    """
+    return (
+        load * FITNESS_STEP * math.exp(-number / 42),
+        load * FATIGUE_STEP * math.exp(-number / 7),
+    )
+
+
 def test_the_data_check_needs_a_login(anonymous: TestClient) -> None:
     assert anonymous.get(DATA_CHECK).status_code == 401
 
@@ -450,37 +505,43 @@ def test_the_data_check_gives_each_day_with_both_sides_and_their_difference(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
+        for number in range(91):
+            add_load(session, athlete, number, 100)
         for number in range(90):
-            add_day(session, athlete, number, fitness=10.0, fatigue=12.0)
             add_their_day(session, athlete, number, 40.0, 44.0)
-        add_day(session, athlete, 90, fitness=50.5, fatigue=62.5)
-        add_their_day(session, athlete, 90, 50.0, 60.0)
+        fitness, fatigue = steady(90)
+        # Ours is 0.5 above theirs in fitness and 2.5 above in fatigue.
+        add_their_day(session, athlete, 90, fitness - 0.5, fatigue - 2.5)
+    store_series(engine, 90)
 
     days = api.get(DATA_CHECK).json()["daily"]["days"]
 
     assert len(days) == 91
+    # 100 x (1 - e^(-1/42)) = 2.3528 and 100 x (1 - e^(-1/7)) = 13.3122.
+    first_fitness, first_fatigue = steady(0)
     assert days[0] == {
         "day": "2026-01-01",
         "in_warm_up": True,
-        "fitness": 10.0,
+        "fitness": pytest.approx(first_fitness),
         "intervals_fitness": 40.0,
-        "fitness_difference": -30.0,
+        "fitness_difference": pytest.approx(first_fitness - 40.0),  # -37.65
         "fitness_agrees": False,
-        "fatigue": 12.0,
+        "fatigue": pytest.approx(first_fatigue),
         "intervals_fatigue": 44.0,
-        "fatigue_difference": -32.0,
+        "fatigue_difference": pytest.approx(first_fatigue - 44.0),  # -30.69
         "fatigue_agrees": False,
     }
+    # 100 x (1 - e^(-91/42)) = 88.5441 and 100 x (1 - e^(-91/7)) = 99.9998.
     assert days[90] == {
         "day": "2026-04-01",
         "in_warm_up": False,
-        "fitness": 50.5,
-        "intervals_fitness": 50.0,
-        "fitness_difference": 0.5,
+        "fitness": pytest.approx(fitness),
+        "intervals_fitness": pytest.approx(fitness - 0.5),
+        "fitness_difference": pytest.approx(0.5),
         "fitness_agrees": True,
-        "fatigue": 62.5,
-        "intervals_fatigue": 60.0,
-        "fatigue_difference": 2.5,
+        "fatigue": pytest.approx(fatigue),
+        "intervals_fatigue": pytest.approx(fatigue - 2.5),
+        "fatigue_difference": pytest.approx(2.5),
         "fatigue_agrees": False,
     }
 
@@ -490,9 +551,13 @@ def test_the_data_check_counts_the_days_after_the_warm_up_and_asks_for_every_one
 ) -> None:
     with Session(engine) as session, session.begin():
         for number in range(93):
-            add_day(session, athlete, number, fitness=50.0, fatigue=60.0)
-            # Fitness agrees on all three counted days; fatigue is off on the last.
-            add_their_day(session, athlete, number, 50.0, 60.0 if number < 92 else 63.0)
+            add_load(session, athlete, number, 100)
+            fitness, fatigue = steady(number)
+            # Fitness agrees on all three counted days; fatigue is 3 off on the last.
+            add_their_day(
+                session, athlete, number, fitness, fatigue if number < 92 else fatigue + 3
+            )
+    store_series(engine, 92)
 
     daily = api.get(DATA_CHECK).json()["daily"]
 
@@ -517,20 +582,36 @@ def add_compared_ride(
     name: str,
     days_ago: int,
     *,
-    ours: tuple[float, float],
-    theirs: tuple[int, int],
+    watts: float = 200.0,
+    seconds: int = 2160,
+    ftp: int = 200,
+    theirs: tuple[int, int] = (200, 60),
+    athlete_ftp: int | None = None,
     curve: dict[int, float] | None = None,
 ) -> None:
-    """A ride with our normalized power and load, and Intervals.icu's."""
+    """A ride with our normalized power, and Intervals.icu's numbers and FTP.
+
+    By default 2160 s at 200 W on Intervals.icu's FTP of 200: a load of
+    2160 / 3600 x (200 / 200)^2 x 100 = 60 on both sides. Its stored load is
+    what the rebuild of the loads leaves, worked out here from the definition:
+    with `athlete_ftp` where one is given, and with Intervals.icu's `ftp`
+    otherwise.
+    """
+    used, source = (athlete_ftp, "ours") if athlete_ftp is not None else (ftp, "intervals")
     add_ride(
         session,
         athlete,
         name,
         days_ago,
         curve,
-        normalized_watts=ours[0],
-        load=ours[1],
+        moving_seconds=seconds,
+        normalized_watts=watts,
+        # hours x (normalized power / FTP)^2 x 100
+        load=seconds / 3600 * (watts / used) ** 2 * 100,
+        load_ftp=used,
+        load_ftp_source=source,
         model_version=MODEL_VERSION,
+        intervals_ftp=ftp,
         intervals_weighted_watts=theirs[0],
         intervals_load=theirs[1],
     )
@@ -540,8 +621,14 @@ def test_the_data_check_gives_each_ride_with_both_sides_newest_first(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(session, athlete, "older ride", 9, ours=(201.6, 64.5), theirs=(200, 62))
-        add_compared_ride(session, athlete, "newer ride", 2, ours=(180.2, 50.0), theirs=(180, 50))
+        # 1 h x (201.6 / 240)^2 x 100 = 0.84^2 x 100 = 70.56, against 62.
+        add_compared_ride(
+            session, athlete, "older ride", 9, watts=201.6, seconds=3600, ftp=240, theirs=(200, 62)
+        )
+        # 1 h x (180.2 / 200)^2 x 100 = 0.901^2 x 100 = 81.1801, against 81.
+        add_compared_ride(
+            session, athlete, "newer ride", 2, watts=180.2, seconds=3600, ftp=200, theirs=(180, 81)
+        )
 
     rides = api.get(DATA_CHECK).json()["rides"]["rides"]
 
@@ -554,9 +641,10 @@ def test_the_data_check_gives_each_ride_with_both_sides_newest_first(
             "intervals_normalized_watts": 180,
             "normalized_watts_difference": 0,
             "normalized_watts_agrees": True,
-            "load": 50.0,
-            "intervals_load": 50,
-            "load_difference": 0.0,
+            "load": pytest.approx(81.1801),
+            "intervals_load": 81,
+            "load_difference": pytest.approx(0.1801),
+            # Within max(2, 3% of 81 = 2.43) = 2.43.
             "load_agrees": True,
         },
         {
@@ -567,9 +655,9 @@ def test_the_data_check_gives_each_ride_with_both_sides_newest_first(
             "intervals_normalized_watts": 200,
             "normalized_watts_difference": 2,
             "normalized_watts_agrees": False,
-            "load": 64.5,
+            "load": pytest.approx(70.56),
             "intervals_load": 62,
-            "load_difference": 2.5,
+            "load_difference": pytest.approx(8.56),
             "load_agrees": False,
         },
     ]
@@ -580,11 +668,10 @@ def test_the_data_check_counts_the_rides_and_asks_for_95_in_100_on_load(
 ) -> None:
     with Session(engine) as session, session.begin():
         for number in range(19):
-            add_compared_ride(
-                session, athlete, f"ride {number}", number, ours=(200.0, 60.0), theirs=(200, 60)
-            )
-        # Load five points off; normalized power the same on both sides.
-        add_compared_ride(session, athlete, "the odd one", 30, ours=(200.0, 65.0), theirs=(200, 60))
+            # 2160 / 3600 x (200 / 200)^2 x 100 = 60, against 60.
+            add_compared_ride(session, athlete, f"ride {number}", number, theirs=(200, 60))
+        # 2340 / 3600 x 100 = 65: load five points off; normalized power the same on both sides.
+        add_compared_ride(session, athlete, "the odd one", 30, seconds=2340, theirs=(200, 60))
 
     rides = api.get(DATA_CHECK).json()["rides"]
 
@@ -592,7 +679,8 @@ def test_the_data_check_counts_the_rides_and_asks_for_95_in_100_on_load(
     assert rides["load"] == {"compared": 20, "agreeing": 19, "met": True}
 
     with Session(engine) as session, session.begin():
-        add_compared_ride(session, athlete, "another", 31, ours=(200.0, 70.0), theirs=(200, 60))
+        # 2520 / 3600 x 100 = 70: ten points off.
+        add_compared_ride(session, athlete, "another", 31, seconds=2520, theirs=(200, 60))
 
     # 19 of 21 is under 95%.
     assert api.get(DATA_CHECK).json()["rides"]["load"] == {
@@ -600,6 +688,109 @@ def test_the_data_check_counts_the_rides_and_asks_for_95_in_100_on_load(
         "agreeing": 19,
         "met": False,
     }
+
+
+# A ride without power on day 0, which brings Intervals.icu's 50 to every series,
+# and two hours at 200 W on day 90, 2026-04-01. The athlete's FTP of 200 holds
+# that day, so the ride's stored load is 2 h x (200 / 200)^2 x 100 = 200.
+# Intervals.icu used its FTP of 250: 2 h x (200 / 250)^2 x 100 = 2 x 0.64 x 100 = 128.
+#
+# Intervals.icu's day 90, from its own loads: what is left of day 0, as in
+# after_one, plus 128 times one step:
+#   fitness 50 x 0.023528 x e^(-90/42) + 128 x 0.023528 = 0.1380 + 3.0116 = 3.1496
+#   fatigue 50 x 0.133122 x e^(-90/7) + 128 x 0.133122 = 0.0000174 + 17.0396 = 17.0396
+# The stored series, with 200, has 72 x 0.023528 = 1.69 more fitness and
+# 72 x 0.133122 = 9.58 more fatigue.
+THEIRS_ON_DAY_90 = (
+    after_one(90, 50)[0] + 128 * FITNESS_STEP,
+    after_one(90, 50)[1] + 128 * FATIGUE_STEP,
+)
+
+
+def add_a_ride_on_the_athletes_ftp(engine: Engine, athlete: Athlete) -> None:
+    """The activities above, Intervals.icu's daily values from its loads, and the stored series."""
+    with Session(engine) as session, session.begin():
+        add_load(session, athlete, 0, 50)
+        add_compared_ride(
+            session,
+            athlete,
+            "two hours on my FTP",
+            (TODAY - (FIRST_DAY + timedelta(days=90))).days,
+            seconds=7200,
+            ftp=250,
+            athlete_ftp=200,
+            theirs=(200, 128),
+        )
+        for number in range(90):
+            add_their_day(session, athlete, number, *after_one(number, 50))
+        add_their_day(session, athlete, 90, *THEIRS_ON_DAY_90)
+    store_series(engine, 90)
+
+
+def test_the_data_check_compares_rides_and_days_on_intervals_ftp(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add_a_ride_on_the_athletes_ftp(engine, athlete)
+
+    body = api.get(DATA_CHECK).json()
+
+    rides = body["rides"]
+    assert rides["load"] == {"compared": 1, "agreeing": 1, "met": True}
+    (ride,) = rides["rides"]
+    assert ride["day"] == "2026-04-01"
+    # 128 against Intervals.icu's 128, where the stored load is 200.
+    assert ride["load"] == pytest.approx(128.0)
+    assert ride["intervals_load"] == 128
+    assert ride["load_difference"] == pytest.approx(0.0)
+    assert ride["load_agrees"] is True
+
+    daily = body["daily"]
+    assert daily["fitness"] == {"compared": 1, "agreeing": 1, "met": True}
+    assert daily["fatigue"] == {"compared": 1, "agreeing": 1, "met": True}
+    day_90 = daily["days"][-1]
+    assert day_90["day"] == "2026-04-01"
+    assert day_90["in_warm_up"] is False
+    assert day_90["fitness"] == pytest.approx(THEIRS_ON_DAY_90[0])  # 3.1496, not 4.8437
+    assert day_90["fatigue"] == pytest.approx(THEIRS_ON_DAY_90[1])  # 17.0396, not 26.6244
+    assert day_90["fitness_agrees"] is True
+    assert day_90["fatigue_agrees"] is True
+    # The stored series, which the other screens show, is not what is compared.
+    stored = api.get(LOAD).json()["days"]
+    assert stored[-1]["day"] == "2026-04-01"
+    assert stored[-1]["fitness"] - THEIRS_ON_DAY_90[0] == pytest.approx(72 * FITNESS_STEP)
+    assert stored[-1]["fatigue"] - THEIRS_ON_DAY_90[1] == pytest.approx(72 * FATIGUE_STEP)
+
+
+def what_is_stored(engine: Engine) -> dict[str, list[tuple[object, ...]]]:
+    """Every row of the tables the data check reads, oldest first."""
+    with engine.connect() as connection:
+        return {
+            "activity": [
+                tuple(row)
+                for row in connection.execute(select(Activity.__table__).order_by(Activity.id))
+            ],
+            "daily_load": [
+                tuple(row)
+                for row in connection.execute(select(DailyLoad.__table__).order_by(DailyLoad.id))
+            ],
+            "wellness_day": [
+                tuple(row)
+                for row in connection.execute(
+                    select(WellnessDay.__table__).order_by(WellnessDay.id)
+                )
+            ],
+        }
+
+
+def test_the_data_check_writes_nothing(api: TestClient, engine: Engine, athlete: Athlete) -> None:
+    add_a_ride_on_the_athletes_ftp(engine, athlete)
+    before = what_is_stored(engine)
+
+    assert api.get(DATA_CHECK).status_code == 200
+
+    assert what_is_stored(engine) == before
+    # Two activities, 91 days of two series (all sports and the bike), and 91 days of theirs.
+    assert [len(rows) for rows in before.values()] == [2, 182, 91]
 
 
 # --- data check: the power curve, asked of Intervals.icu --------------------------------------
@@ -653,16 +844,12 @@ def test_the_curve_check_compares_each_sides_best_and_lists_the_rides_outside(
     api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(
-            session, athlete, "long", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
+        add_compared_ride(session, athlete, "long", 2, curve=FULL)
         add_compared_ride(
             session,
             athlete,
             "short",
             9,
-            ours=(200.0, 60.0),
-            theirs=(200, 60),
             curve={5: 650.0, 60: 380.0},
         )
     serve_curves(
@@ -738,17 +925,13 @@ def test_the_curve_check_sets_a_ride_with_flagged_power_aside_and_lists_it(
     api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(
-            session, athlete, "clean", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
+        add_compared_ride(session, athlete, "clean", 2, curve=FULL)
         # Our curve counts the spike as no power; Intervals.icu's keeps it.
         add_compared_ride(
             session,
             athlete,
             "spiked",
             9,
-            ours=(200.0, 60.0),
-            theirs=(200, 60),
             curve={5: 200.0, 60: 197.0},
         )
         flag_the_power_of(session, "spiked")
@@ -801,12 +984,8 @@ def test_the_curve_check_asks_for_the_days_of_the_compared_rides_up_to_today(
     api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(
-            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
-        add_compared_ride(
-            session, athlete, "b", 40, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
+        add_compared_ride(session, athlete, "a", 2, curve=FULL)
+        add_compared_ride(session, athlete, "b", 40, curve=FULL)
     serve_curves(server)
 
     api.get(CURVE_CHECK)
@@ -826,9 +1005,7 @@ def test_the_curve_check_is_not_met_when_a_best_is_more_than_one_percent_off(
     api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(
-            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
+        add_compared_ride(session, athlete, "a", 2, curve=FULL)
     serve_curves(server, ("a", [700, 400, 300, 250, 190]))
 
     body = api.get(CURVE_CHECK).json()
@@ -847,9 +1024,7 @@ def test_the_curve_check_is_not_met_when_a_best_is_more_than_one_percent_off(
 
 def one_ride(engine: Engine, athlete: Athlete) -> None:
     with Session(engine) as session, session.begin():
-        add_compared_ride(
-            session, athlete, "a", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
-        )
+        add_compared_ride(session, athlete, "a", 2, curve=FULL)
 
 
 def test_without_an_api_key_the_curve_check_says_so(
