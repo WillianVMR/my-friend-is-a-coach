@@ -123,9 +123,8 @@ class Activity(Base):
     intervals_weighted_watts: Mapped[int | None]
     average_heartrate: Mapped[int | None]
     intervals_load: Mapped[int | None]
-    # The FTP Intervals.icu used for this activity, in watts. Until a load reads
-    # the thresholds kept here (spec 8.5), it stands for the FTP valid on the
-    # activity's day.
+    # The FTP Intervals.icu used for this activity, in watts. Our load uses it
+    # on a day where none of the athlete's own FTPs holds (spec 8.5).
     intervals_ftp: Mapped[int | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
@@ -150,18 +149,23 @@ class Activity(Base):
     # False for a copy that is set aside because another one counts. Both are
     # written by the reconciliation alone, from `app.ingestion.dedup`.
     is_canonical: Mapped[bool] = mapped_column(default=True, server_default=true())
-    # Our own normalized power and load, from the stored streams (spec 8.2 and
-    # 8.5). They are set next to Intervals.icu's so the two can be compared.
+    # Our own normalized power, from the stored streams (spec 8.2), next to
+    # Intervals.icu's so the two can be compared.
     normalized_watts: Mapped[float | None]
+    # Our own load (spec 8.5). Derived, never set on its own: it follows from
+    # the stored normalized power, the moving time and the FTP of the
+    # activity's day, and is rebuilt whole by `app.athlete.activity_load`.
     load: Mapped[float | None]
     # The FTP, in whole watts, that our load was worked out with, and whose it
     # was: the athlete's own ("ours") or the one Intervals.icu recorded on the
-    # ride ("intervals"), as `app.athlete.load` chooses. Both empty when there
-    # is no load of ours.
+    # ride ("intervals"), as `app.athlete.load` chooses. Set with the load by
+    # the same rebuild; both empty when there is no load of ours.
     load_ftp: Mapped[int | None]
     load_ftp_source: Mapped[str | None] = mapped_column(Text)
-    # The version of the formulas that produced those two and the activity's
-    # curve (`app.athlete.compute`). Empty means they are still to be computed.
+    # The version of the formulas that produced the normalized power, the
+    # activity's curve and its flags from the streams (`app.athlete.compute`).
+    # Empty means they are still to be computed. A load of ours is used only
+    # next to the current version (`app.athlete.load`).
     model_version: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

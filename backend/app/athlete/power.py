@@ -1,11 +1,14 @@
 """Normalized power, load and the power curve of one ride (spec 8.2 and 8.5).
 
-Pure functions of the samples of a trainer ride, which carry one sample per
-recorded second (spec 7.1). Where the spec left a choice open, it was made by
-measuring which variant gives what Intervals.icu gives for the same rides
-(spec 8.8); each choice is marked here, next to the formula. The measurements
-did not all point the same way: normalized power skips pauses, and the power
-curve counts them as zero.
+Pure functions. Normalized power and the curve take the samples of a trainer
+ride, which carry one sample per recorded second (spec 7.1); the load takes
+numbers already stored, normalized power among them, and the FTP of the
+ride's day (`app.athlete.activity_load`).
+
+Where the spec left a choice open, it was made by measuring which variant
+gives what Intervals.icu gives for the same rides (spec 8.8); each choice is
+marked here, next to the formula. The measurements did not all point the same
+way: normalized power skips pauses, and the power curve counts them as zero.
 """
 
 import math
