@@ -48,6 +48,46 @@ class Athlete(Base):
     )
 
 
+class Threshold(Base):
+    """One value the athlete confirmed for a threshold, holding from a day (spec 3.1 and 6).
+
+    Rows are only ever added: nothing changes a threshold but the athlete
+    confirming a new value, and what held before stays on record. Which value
+    holds on a day is worked out from the rows (`app.athlete.thresholds`): the
+    one with the latest `valid_from` not after that day, and among several for
+    the same day the one confirmed last. So a correction is one more row.
+    """
+
+    __tablename__ = "threshold"
+    __table_args__ = (
+        CheckConstraint("sport in ('bike', 'run', 'swim')", name="sport"),
+        CheckConstraint("kind in ('ftp', 'threshold_pace', 'css', 'lthr', 'max_hr')", name="kind"),
+        CheckConstraint("source in ('manual', 'imported', 'estimated')", name="source"),
+        CheckConstraint("value > 0", name="value"),
+        Index(
+            "ix_threshold_athlete_id_sport_kind_valid_from",
+            "athlete_id",
+            "sport",
+            "kind",
+            "valid_from",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    sport: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    # In the unit of its kind: watts for an FTP, beats per minute for a heart rate.
+    value: Mapped[float]
+    # Where the value came from: typed by the athlete, taken from Intervals.icu,
+    # or proposed by the athlete model. Whichever it was, the athlete confirmed it.
+    source: Mapped[str] = mapped_column(Text)
+    # The first day it holds, on the athlete's own calendar. Never a day to come.
+    valid_from: Mapped[date]
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Activity(Base):
     """One completed activity, as Intervals.icu reports it (spec 6 and 7).
 
