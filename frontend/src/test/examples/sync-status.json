@@ -11,7 +11,8 @@
     "stubs_skipped": 0,
     "wellness_created": 1,
     "wellness_updated": 0,
-    "wellness_unchanged": 14
+    "wellness_unchanged": 14,
+    "oldest": "2026-11-16"
   },
   "last_backfill": {
     "activities_created": 250,

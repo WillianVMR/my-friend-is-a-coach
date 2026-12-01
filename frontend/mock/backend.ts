@@ -315,6 +315,8 @@ const BATCH = 50
 
 const sync = {
   lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+  // The first day the last sync asked about: two weeks before the one before it.
+  oldest: dayBefore(14),
   streamsPending: 0,
   modelPending: 0,
 }
@@ -325,7 +327,7 @@ function syncStatus(): SyncStatus {
     last_succeeded_at: sync.lastSucceededAt,
     last_failed_at: null,
     last_error: null,
-    last_result: FOUND,
+    last_result: { ...FOUND, oldest: sync.oldest },
     last_backfill: {
       ...FOUND,
       activities_created: 250,
@@ -344,6 +346,9 @@ function syncStatus(): SyncStatus {
 
 /** A sync that leaves more waiting than one batch gets through, to show the batches. */
 function syncRun(): SyncRun {
+  // As on the real server: from two weeks before the sync before this one.
+  const sinceTheLast = Date.now() - Date.parse(sync.lastSucceededAt)
+  sync.oldest = dayBefore(14 + Math.floor(sinceTheLast / 86_400_000))
   sync.lastSucceededAt = new Date().toISOString()
   sync.streamsPending = 120
   sync.modelPending = 120

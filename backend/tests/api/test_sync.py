@@ -281,6 +281,112 @@ def test_backfill_marks_them_once_the_deletions_are_confirmed(
     }
 
 
+# --- a sync after a silence (spec 7.2) ----------------------------------------------------
+
+# Noon on 1 November in São Paulo, three weeks before NOW.
+EARLIER = datetime(2026, 11, 1, 15, 0, tzinfo=UTC)
+
+
+def pretend_the_last_sync_was_at(database_url: str, moment: datetime) -> None:
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        connection.execute(
+            text("update sync_state set last_succeeded_at = :moment"), {"moment": moment}
+        )
+    engine.dispose()
+
+
+def november_rides(count: int) -> list[dict[str, Any]]:
+    """Rides from 9 November on: inside the 14 days before NOW."""
+    return [
+        {
+            **payloads.TRAINER_RIDE,
+            "id": f"i5{n:05d}",
+            "start_date_local": f"2026-11-{n + 9:02d}T07:00:00",
+            "start_date": f"2026-11-{n + 9:02d}T10:00:00Z",
+        }
+        for n in range(count)
+    ]
+
+
+def test_status_says_from_which_day_a_late_sync_asked(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync(server)
+    api.post(RUN)
+    pretend_the_last_sync_was_at(migrated_database, EARLIER)
+
+    serve_a_sync(server, streams=False)
+    response = api.post(RUN)
+
+    assert response.status_code == 200
+    # 14 days before 1 November, not before today.
+    assert server.requests[-2].url.params["oldest"] == "2026-10-18"
+    assert api.get(STATUS).json()["last_result"]["oldest"] == "2026-10-18"
+
+
+def test_a_late_sync_that_would_delete_much_of_what_is_stored_is_refused(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    rides = november_rides(12)
+    serve_a_backfill(server, rides)
+    api.post(BACKFILL)
+    pretend_the_last_sync_was_at(migrated_database, EARLIER)
+
+    # A sync asks the same three questions as a backfill.
+    serve_a_backfill(server, rides[:1])
+    response = api.post(RUN)
+
+    assert response.status_code == 409
+    # No parameter to repeat it with: nobody confirms a sync. And no full stop,
+    # like every sentence the frontend repeats.
+    assert response.json()["detail"] == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed. If they really are gone, import the history and confirm "
+        "the deletions"
+    )
+
+
+def test_status_says_why_a_late_sync_was_refused(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    rides = november_rides(12)
+    serve_a_backfill(server, rides)
+    api.post(BACKFILL)
+    pretend_the_last_sync_was_at(migrated_database, EARLIER)
+    serve_a_backfill(server, rides[:1])
+    api.post(RUN)
+
+    status = api.get(STATUS).json()
+
+    assert datetime.fromisoformat(status["last_succeeded_at"]) == EARLIER
+    assert datetime.fromisoformat(status["last_failed_at"]) == NOW
+    assert status["last_error"] == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed."
+    )
+
+
+def test_the_usual_sync_still_marks_whatever_is_gone(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    rides = november_rides(12)
+    serve_a_backfill(server, rides)
+    api.post(BACKFILL)
+    serve_a_backfill(server, rides)
+    # A run goes on to the streams that wait. They are not this test's business.
+    server.reply(status=503, text="down")
+    api.post(RUN)
+
+    # The same day, so the usual 14 days: no tripwire.
+    serve_a_backfill(server, rides[:1])
+    server.reply(status=503, text="down")
+    response = api.post(RUN)
+
+    assert response.status_code == 200
+    assert response.json()["activities_deleted"] == 11
+
+
 # --- copies of one workout (spec 7.3) -----------------------------------------------------
 
 
@@ -448,9 +554,35 @@ def test_status_after_a_sync(api: TestClient, server: FakeIntervals) -> None:
     assert status["configured"] is True
     assert datetime.fromisoformat(status["last_succeeded_at"]) == NOW
     assert status["last_error"] is None
-    assert status["last_result"] == {**NOTHING, "activities_created": 2, "wellness_created": 1}
+    assert status["last_result"] == {
+        **NOTHING,
+        "activities_created": 2,
+        "wellness_created": 1,
+        # The first day it asked about: 14 days before the 22nd.
+        "oldest": "2026-11-08",
+    }
     # The two rides are on the 21st and the 22nd, and today is the 22nd.
     assert status["daily_load_days"] == 2
+
+
+def test_status_of_a_sync_remembered_before_its_first_day_was(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync(server)
+    api.post(RUN)
+    engine = create_engine(migrated_database)
+    with engine.begin() as connection:
+        connection.execute(text("update sync_state set last_result = last_result - 'oldest'"))
+    engine.dispose()
+
+    status = api.get(STATUS).json()
+
+    assert status["last_result"] == {
+        **NOTHING,
+        "activities_created": 2,
+        "wellness_created": 1,
+        "oldest": None,
+    }
 
 
 def test_status_after_a_failed_sync_keeps_the_last_success(

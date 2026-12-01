@@ -210,6 +210,15 @@ export interface StreamsBatch extends StreamCounts {
   model: ModelCounts | null
 }
 
+export interface LastSync extends SyncCounts {
+  /**
+   * The first day of the period it asked about: 14 days before the sync before
+   * it, so further back after a silence. Null for a sync from before this was
+   * remembered.
+   */
+  oldest: string | null
+}
+
 export interface LastBackfill extends SyncCounts {
   /** When the history was last imported, as an instant. */
   at: string
@@ -225,7 +234,7 @@ export interface SyncStatus {
   last_failed_at: string | null
   /** Why the last attempt failed; cleared by a success. */
   last_error: string | null
-  last_result: SyncCounts | null
+  last_result: LastSync | null
   last_backfill: LastBackfill | null
   streams_pending: number
   /** Activities whose streams Intervals.icu refused. */
