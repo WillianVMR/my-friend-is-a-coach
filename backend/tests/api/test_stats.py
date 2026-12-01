@@ -6,11 +6,18 @@ from datetime import UTC, date, datetime, timedelta
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
-from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, WellnessDay
+from app.db.models import (
+    Activity,
+    ActivityCurve,
+    ActivityFlag,
+    Athlete,
+    DailyLoad,
+    WellnessDay,
+)
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -637,6 +644,7 @@ def test_with_no_ride_to_compare_the_curve_check_asks_intervals_nothing(
             for seconds in (5, 60, 300, 1200, 3600)
         ],
         "rides_outside": [],
+        "rides_set_aside": [],
     }
     assert server.requests == []
 
@@ -711,6 +719,77 @@ def test_the_curve_check_compares_each_sides_best_and_lists_the_rides_outside(
                     "ours": 380.0,
                     "intervals": 390,
                     "difference": -10.0,
+                    "agrees": False,
+                },
+            ],
+        }
+    ]
+
+
+def flag_the_power_of(session: Session, name: str) -> None:
+    """Say that a stream check flagged a spike in the ride of that name (spec 7.4)."""
+    ride = session.scalars(select(Activity).where(Activity.intervals_id == name)).one()
+    session.add(
+        ActivityFlag(activity_id=ride.id, kind="power_spike", start_seconds=30.0, end_seconds=30.0)
+    )
+
+
+def test_the_curve_check_sets_a_ride_with_flagged_power_aside_and_lists_it(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_compared_ride(
+            session, athlete, "clean", 2, ours=(200.0, 60.0), theirs=(200, 60), curve=FULL
+        )
+        # Our curve counts the spike as no power; Intervals.icu's keeps it.
+        add_compared_ride(
+            session,
+            athlete,
+            "spiked",
+            9,
+            ours=(200.0, 60.0),
+            theirs=(200, 60),
+            curve={5: 200.0, 60: 197.0},
+        )
+        flag_the_power_of(session, "spiked")
+    serve_curves(
+        server,
+        ("clean", [700, 400, 300, 250, 200]),
+        ("spiked", [1160, 277, None, None, None]),
+    )
+
+    body = api.get(CURVE_CHECK).json()
+
+    # Neither side's best comes from it, and it is no ride that disagrees.
+    assert body["met"] is True
+    assert body["durations"][0] == {
+        "seconds": 5,
+        "ours": 700.0,
+        "intervals": 700,
+        "difference": 0.0,
+        "agrees": True,
+        "rides_compared": 1,
+        "rides_agreeing": 1,
+    }
+    assert body["rides_outside"] == []
+    assert body["rides_set_aside"] == [
+        {
+            "day": "2026-11-21",
+            "name": "spiked",
+            "intervals_id": "spiked",
+            "values": [
+                {
+                    "seconds": 5,
+                    "ours": 200.0,
+                    "intervals": 1160,
+                    "difference": -960.0,
+                    "agrees": False,
+                },
+                {
+                    "seconds": 60,
+                    "ours": 197.0,
+                    "intervals": 277,
+                    "difference": -80.0,
                     "agrees": False,
                 },
             ],

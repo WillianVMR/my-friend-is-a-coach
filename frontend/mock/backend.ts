@@ -299,6 +299,30 @@ function powerCurveCheck(): PowerCurveCheck {
         ],
       },
     ],
+    // One ride with a spike in its power: ours counts it as no power.
+    rides_set_aside: [
+      {
+        day: dayBefore(118),
+        name: 'Sprints with a faulty reading',
+        intervals_id: 'i9000013',
+        values: [
+          {
+            seconds: 5,
+            ours: 584.0,
+            intervals: 2940,
+            difference: -2356.0,
+            agrees: false,
+          },
+          {
+            seconds: 60,
+            ours: 322.5,
+            intervals: 361,
+            difference: -38.5,
+            agrees: false,
+          },
+        ],
+      },
+    ],
   }
 }
 

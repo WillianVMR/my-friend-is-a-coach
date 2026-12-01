@@ -41,6 +41,7 @@ from app.athlete.check import (
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    not_set_aside,
     ride_comparisons,
     ride_curves,
 )
@@ -414,6 +415,10 @@ class PowerCurveCheck(BaseModel):
     durations: list[CurveDuration]
     # Rides with a value outside the tolerance at some duration, newest first.
     rides_outside: list[RideCurveCheck]
+    # Rides with flagged power, newest first (spec 7.4). In our curve a spike
+    # counts as no power and Intervals.icu keeps it, so the two differ on
+    # purpose: such a ride is shown here and counted nowhere above.
+    rides_set_aside: list[RideCurveCheck]
 
 
 @router.get("/data-check/power-curve", responses=CANNOT_ASK)
@@ -465,22 +470,27 @@ def _curve_check(rides: list[RideCurves]) -> PowerCurveCheck:
             for seconds, value in best.items()
         ],
         rides_outside=[
-            RideCurveCheck(
-                day=ride.day,
-                name=ride.name,
-                intervals_id=ride.intervals_id,
-                values=[
-                    RideCurveValue(
-                        seconds=value.seconds,
-                        ours=value.ours,
-                        intervals=value.theirs,
-                        difference=value.difference,
-                        agrees=value.agrees,
-                    )
-                    for value in ride.values
-                ],
-            )
-            for ride in rides
+            _ride_curve(ride)
+            for ride in not_set_aside(rides)
             if not all(value.agrees for value in ride.values)
+        ],
+        rides_set_aside=[_ride_curve(ride) for ride in rides if ride.set_aside],
+    )
+
+
+def _ride_curve(ride: RideCurves) -> RideCurveCheck:
+    return RideCurveCheck(
+        day=ride.day,
+        name=ride.name,
+        intervals_id=ride.intervals_id,
+        values=[
+            RideCurveValue(
+                seconds=value.seconds,
+                ours=value.ours,
+                intervals=value.theirs,
+                difference=value.difference,
+                agrees=value.agrees,
+            )
+            for value in ride.values
         ],
     )

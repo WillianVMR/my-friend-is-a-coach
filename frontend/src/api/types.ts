@@ -168,6 +168,12 @@ export interface PowerCurveCheck {
   durations: CurveDuration[]
   /** Rides with a value outside the tolerance at some duration, newest first. */
   rides_outside: RideCurveCheck[]
+  /**
+   * Rides with flagged power, newest first. Our curve counts a spike as no
+   * power and Intervals.icu keeps it, so the two differ on purpose: such a
+   * ride is shown and counted nowhere above.
+   */
+  rides_set_aside: RideCurveCheck[]
 }
 
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
