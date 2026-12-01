@@ -17,7 +17,7 @@ type State =
   | { phase: 'done'; everything: boolean }
   | { phase: 'failed'; error: unknown }
 
-/** The button that brings in the last 14 days, and says how that is going. */
+/** The button that brings in what is new since the last sync, and says how that is going. */
 export function SyncNow({ connected }: { connected: boolean }) {
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
@@ -66,7 +66,7 @@ export function SyncNow({ connected }: { connected: boolean }) {
       </button>
       {state.phase === 'syncing' && (
         <p role="status" className={styles.progress}>
-          Asking Intervals.icu for the last 14 days.
+          Asking Intervals.icu what has changed.
         </p>
       )}
       {state.phase === 'finishing' && (

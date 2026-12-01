@@ -38,7 +38,7 @@ export class LeftUnfinished extends Error {
 const MOST_BATCHES = 40
 
 /**
- * Sync now: the last 14 days, and then whatever still waits.
+ * Sync now: the days since the last sync, and then whatever still waits.
  *
  * One sync fetches the streams of what it brought in and works out their
  * numbers, a batch of each. If more is waiting after it, the batch route is

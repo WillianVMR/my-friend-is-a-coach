@@ -87,6 +87,28 @@ describe('the Intervals.icu connection', () => {
     })
   })
 
+  it('says from which day the last sync asked', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        'The last sync asked about the days since 16 Nov 2026.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of that day for a sync from before it was remembered', async () => {
+    const found = syncStatusExample.last_result
+    const { section } = await open({
+      [STATUS]: status({ last_result: found && { ...found, oldest: null } }),
+    })
+
+    expect(
+      within(section).getByRole('group', { name: 'What the last sync found' }),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/^The last sync asked/)).toBeNull()
+  })
+
   it('says that nothing is waiting when nothing is', async () => {
     const { section } = await open()
 
@@ -182,6 +204,7 @@ describe('the Intervals.icu connection', () => {
         name: 'What the last sync found',
       }),
     ).not.toBeInTheDocument()
+    expect(within(section).queryByText(/^The last sync asked/)).toBeNull()
   })
 
   it('says that no key is set, and offers no sync', async () => {
@@ -287,7 +310,7 @@ describe('Sync now', () => {
 
     expect(
       await within(section).findByText(
-        'Asking Intervals.icu for the last 14 days.',
+        'Asking Intervals.icu what has changed.',
       ),
     ).toHaveRole('status')
     expect(
@@ -579,6 +602,30 @@ describe('when a sync cannot run', () => {
 
     expect(await within(section).findByText('Synced.')).toBeInTheDocument()
     expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it("says in the server's words that much of what is stored is missing", async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [RUN]: () =>
+        Response.json(
+          {
+            detail:
+              '11 of the 12 activities stored for this period are missing from Intervals.icu. ' +
+              'Nothing was changed. If they really are gone, import the history and confirm ' +
+              'the deletions',
+          },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      '11 of the 12 activities stored for this period are missing from Intervals.icu. ' +
+        'Nothing was changed. If they really are gone, import the history and confirm ' +
+        'the deletions.',
+    )
   })
 
   it('says that Intervals.icu could not be reached', async () => {
