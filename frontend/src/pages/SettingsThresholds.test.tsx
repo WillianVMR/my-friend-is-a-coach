@@ -6,6 +6,7 @@ import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   intervalsThresholdsExample,
   syncStatusExample,
+  thresholdProposalsExample,
   thresholdsExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
@@ -17,6 +18,7 @@ const STATUS = 'GET /api/v1/sync/status'
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const CONFIRM = 'POST /api/v1/athlete/thresholds'
 const AT_INTERVALS = 'GET /api/v1/athlete/thresholds/intervals'
+const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -39,6 +41,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
     [THRESHOLDS]: json(thresholdsExample),
+    [PROPOSALS]: json(thresholdProposalsExample),
     ...routes,
   })
 }
@@ -63,6 +66,21 @@ const confirmations = (calls: RecordedCall[]) =>
     .map((call) => call.body)
 
 describe('the thresholds', () => {
+  it('says what they are, and that nothing reads them yet', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        'The bike’s thresholds. The FTP is the trainer’s: power is only prescribed there. A value changes only when you confirm one here.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Nothing reads them yet: the load of a ride still uses the FTP that Intervals.icu recorded on it. Confirming a value here changes no number for now.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('says what holds, since when and where it came from', async () => {
     const { section } = await open()
 
@@ -172,6 +190,8 @@ describe('the thresholds', () => {
 })
 
 describe('confirming a threshold', () => {
+  const ZWIFT_TOO =
+    'Zwift and Intervals.icu each keep an FTP of their own, and this application changes neither: set the same value there.'
   const confirmed = withThreshold({
     kind: 'max_hr',
     in_force: {
@@ -218,6 +238,38 @@ describe('confirming a threshold', () => {
         source: 'manual',
       },
     ])
+  })
+
+  it('after an FTP is confirmed, says to set the same value in Zwift and Intervals.icu', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [CONFIRM]: json(thresholdsExample) })
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change FTP' }),
+    )
+    const ftp = group(section, 'FTP')
+    await user.clear(ftp.getByLabelText('FTP, in watts'))
+    await user.type(ftp.getByLabelText('FTP, in watts'), '255')
+    await user.click(ftp.getByRole('button', { name: 'Confirm' }))
+
+    await ftp.findByText('Confirmed.')
+    expect(ftp.getByText(ZWIFT_TOO)).toBeInTheDocument()
+  })
+
+  it('says nothing of Zwift after a heart rate is confirmed', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [CONFIRM]: json(thresholdsExample) })
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change LTHR' }),
+    )
+    const lthr = group(section, 'LTHR')
+    await user.clear(lthr.getByLabelText('LTHR, in beats per minute'))
+    await user.type(lthr.getByLabelText('LTHR, in beats per minute'), '168')
+    await user.click(lthr.getByRole('button', { name: 'Confirm' }))
+
+    await lthr.findByText('Confirmed.')
+    expect(within(section).queryByText(ZWIFT_TOO)).toBeNull()
   })
 
   it('starts from the value that holds when one is changed', async () => {
