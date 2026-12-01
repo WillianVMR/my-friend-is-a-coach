@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SyncStatus } from '../api/types'
@@ -10,6 +10,7 @@ import {
   calendarExample,
   curveCheckExample,
   dataCheckExample,
+  intervalsThresholdsExample,
   loadExample,
   powerCurveExample,
   syncRunExample,
@@ -579,6 +580,111 @@ describe('Sync now', () => {
     await screen.findByRole('group', { name: 'Numbers' })
     // Within a minute it would have kept what it had, had nothing been synced.
     expect(asked()).toBe(2)
+  })
+
+  it('asks what the rides show again, and shows the new answer', async () => {
+    const user = userEvent.setup()
+    let synced = false
+    const ftp = thresholdProposalsExample.proposals[0]!
+    const afterwards = {
+      ...thresholdProposalsExample,
+      proposals: [{ ...ftp, rides: 12, waiting: 0 }],
+    }
+    const calls = backend({
+      [RUN]: () => {
+        synced = true
+        return Response.json(syncRunExample)
+      },
+      [PROPOSALS]: () =>
+        Response.json(synced ? afterwards : thresholdProposalsExample),
+    })
+    const asked = () =>
+      calls.filter(
+        (call) => call.path === '/api/v1/athlete/threshold-proposals',
+      ).length
+    renderApp('/settings')
+    const thresholds = await screen.findByRole('region', { name: 'Thresholds' })
+    const block = await within(thresholds).findByRole('group', {
+      name: 'What your rides show',
+    })
+    await within(block).findByText(
+      'From 11 rides between 3 Sept 2026 and 1 Dec 2026.',
+    )
+    expect(asked()).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sync now' }))
+    await screen.findByText('Synced.')
+
+    expect(
+      await within(block).findByText(
+        'From 12 rides between 3 Sept 2026 and 1 Dec 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(block).queryByText(/still wait/)).toBeNull()
+    expect(asked()).toBe(2)
+  })
+
+  it('asks for the thresholds again, so the first sync shows them', async () => {
+    const user = userEvent.setup()
+    let synced = false
+    const noAthlete = {
+      today: null,
+      thresholds: thresholdsExample.thresholds.map((one) => ({
+        ...one,
+        in_force: null,
+        earlier: [],
+      })),
+    }
+    const calls = backend({
+      [RUN]: () => {
+        synced = true
+        return Response.json(syncRunExample)
+      },
+      [THRESHOLDS]: () => Response.json(synced ? thresholdsExample : noAthlete),
+    })
+    const asked = () =>
+      calls.filter((call) => call.path === '/api/v1/athlete/thresholds').length
+    renderApp('/settings')
+    const thresholds = await screen.findByRole('region', { name: 'Thresholds' })
+    await within(thresholds).findByText(/^Sync with Intervals.icu first/)
+    expect(asked()).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sync now' }))
+    await screen.findByText('Synced.')
+
+    const ftp = await within(thresholds).findByRole('group', { name: 'FTP' })
+    expect(within(ftp).getByText('250 W')).toBeInTheDocument()
+    expect(
+      within(thresholds).queryByText(/^Sync with Intervals.icu first/),
+    ).toBeNull()
+    expect(asked()).toBe(2)
+  })
+
+  it('does not ask again what Intervals.icu holds', async () => {
+    const user = userEvent.setup()
+    const calls = backend({
+      [RUN]: () => Response.json(syncRunExample),
+      'GET /api/v1/athlete/thresholds/intervals': () =>
+        Response.json(intervalsThresholdsExample),
+    })
+    const count = (path: string) =>
+      calls.filter((call) => call.path === path).length
+    renderApp('/settings')
+    const thresholds = await screen.findByRole('region', { name: 'Thresholds' })
+    await user.click(
+      await within(thresholds).findByRole('button', {
+        name: 'Look it up at Intervals.icu',
+      }),
+    )
+    await within(thresholds).findByText('245 W, its FTP for the trainer')
+    expect(count('/api/v1/athlete/thresholds/intervals')).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sync now' }))
+    await screen.findByText('Synced.')
+
+    // The thresholds were asked again; what Intervals.icu holds was not.
+    await waitFor(() => expect(count('/api/v1/athlete/thresholds')).toBe(2))
+    expect(count('/api/v1/athlete/thresholds/intervals')).toBe(1)
   })
 })
 

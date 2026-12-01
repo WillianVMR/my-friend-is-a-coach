@@ -1,10 +1,16 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityDetail } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
-import { activityExample, calendarExample } from '../test/examples'
+import {
+  activityExample,
+  calendarExample,
+  syncStatusExample,
+  thresholdProposalsExample,
+  thresholdsExample,
+} from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 
@@ -566,6 +572,48 @@ describe('saying which recording counts', () => {
     await screen.findByRole('table', { name: 'November 2026' })
     // Within a minute it would have kept what it had, had nothing been chosen.
     expect(asked()).toBe(2)
+  })
+
+  it('has Settings ask what the rides show again after a choice', async () => {
+    const user = userEvent.setup()
+    itIs('2026-11-26')
+    const proposals = '/api/v1/athlete/threshold-proposals'
+    const calls = backend({
+      'GET /api/v1/sync/status': json(syncStatusExample),
+      'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+      [`GET ${proposals}`]: json(thresholdProposalsExample),
+      'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30':
+        json(calendarExample),
+      [RIDE]: ride(COPY),
+      [SAY]: ride({ ...COPY, counts: true, choice: 'counts' }),
+    })
+    const asked = () => calls.filter((call) => call.path === proposals).length
+    const shown = async () =>
+      within(
+        await screen.findByRole('group', { name: 'What your rides show' }),
+      ).findByText(/^Best 20 minutes/)
+    renderApp('/settings')
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    await shown()
+    expect(asked()).toBe(1)
+
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+    await user.click(
+      within(await choices()).getByRole('button', {
+        name: 'Count this one instead',
+      }),
+    )
+    await screen.findByText('You chose this recording as the one that counts.')
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+
+    await shown()
+    // Within a minute it would have kept what it had, had nothing been chosen.
+    await waitFor(() => expect(asked()).toBe(2))
   })
 })
 
