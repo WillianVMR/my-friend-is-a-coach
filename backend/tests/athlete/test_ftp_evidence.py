@@ -4,6 +4,7 @@ Every ride and value here is made up.
 """
 
 import itertools
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.curve import BestEffort, windows
-from app.athlete.ftp import Evidence, evidence
+from app.athlete.ftp import Evidence, Ride, evidence
 from app.db.models import Activity, ActivityCurve, Athlete
 
 pytestmark = pytest.mark.db
@@ -41,13 +42,15 @@ def add(
     curve: dict[int, float] | None = None,
     sport: str = "bike",
     streams: str = "computed",
+    hour: int = 10,
     **values: Any,
-) -> None:
+) -> uuid.UUID:
     """An activity `days_ago` days before TODAY, with its stored power curve if it has one.
 
     `streams` is where it stands: "computed" (streams read, numbers of the
     current formulas), "to_fetch" (streams still to read) or "refused" (streams
-    Intervals.icu refused). `values` sets any other column.
+    Intervals.icu refused). It starts at `hour` in UTC. `values` sets any other
+    column. Answers with our id of the activity.
     """
     day = TODAY - timedelta(days=days_ago)
     states: dict[str, dict[str, Any]] = {
@@ -61,7 +64,7 @@ def add(
         intervals_id=f"i{next(NUMBERS)}",
         sport=sport,
         type="VirtualRide" if sport == "bike" else "Run",
-        start_time=datetime(day.year, day.month, day.day, 10, 0, tzinfo=UTC),
+        start_time=datetime(day.year, day.month, day.day, hour, 0, tzinfo=UTC),
         local_date=day,
         raw={},
         **(state | values),
@@ -77,6 +80,7 @@ def add(
                 best_values=list(curve.values()),
             )
         )
+    return activity.id
 
 
 def read(engine: Engine, athlete: Athlete, today: date = TODAY) -> Evidence:
@@ -92,7 +96,12 @@ def test_with_no_rides_there_is_nothing_but_the_period_is_still_given(
     engine: Engine, athlete: Athlete
 ) -> None:
     assert read(engine, athlete) == Evidence(
-        first_day=date(2026, 9, 3), last_day=TODAY, efforts=(), rides=0, waiting=0
+        first_day=date(2026, 9, 3),
+        last_day=TODAY,
+        efforts=(),
+        rides=0,
+        waiting=0,
+        estimate_ride=None,
     )
 
 
@@ -179,7 +188,12 @@ def test_another_athletes_rides_are_neither_among_the_efforts_nor_waiting(
         add(session, other, days_ago=4, streams="to_fetch")
 
     assert read(engine, athlete) == Evidence(
-        first_day=date(2026, 9, 3), last_day=TODAY, efforts=(), rides=0, waiting=0
+        first_day=date(2026, 9, 3),
+        last_day=TODAY,
+        efforts=(),
+        rides=0,
+        waiting=0,
+        estimate_ride=None,
     )
     assert read(engine, other).rides == 1
 
@@ -199,3 +213,92 @@ def test_the_best_at_each_duration_is_taken_across_the_rides_with_the_day_that_h
         BestEffort(seconds=3600, watts=200.0, day=days_ago(3)),
     )
     assert (found.rides, found.waiting) == (2, 0)
+
+
+# --- the ride of the best 20 minutes --------------------------------------------------------
+
+
+def test_the_ride_that_held_the_best_20_minutes_is_named_with_our_id_and_its_name(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add(session, athlete, days_ago=12, curve={1200: 255.0}, name="Made-up tempo")
+        held = add(session, athlete, days_ago=20, curve={1200: 270.0}, name="Made-up hill repeats")
+        # Higher at five minutes, but the estimate comes from twenty.
+        add(session, athlete, days_ago=5, curve={300: 330.0, 1200: 250.0}, name="Made-up sprints")
+
+    found = read(engine, athlete)
+
+    assert found.estimate_ride == Ride(activity_id=held, name="Made-up hill repeats")
+    # It is the ride of the effort the estimate comes from.
+    assert BestEffort(seconds=1200, watts=270.0, day=days_ago(20)) in found.efforts
+
+
+def test_a_ride_without_a_name_is_named_by_its_id_alone(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session, session.begin():
+        held = add(session, athlete, days_ago=3, curve={1200: 260.0})
+
+    assert read(engine, athlete).estimate_ride == Ride(activity_id=held, name=None)
+
+
+def test_of_two_rides_that_tie_the_later_day_holds_the_best_20_minutes(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        later = add(session, athlete, days_ago=3, curve={1200: 260.0}, name="Later")
+        add(session, athlete, days_ago=10, curve={1200: 260.0}, name="Earlier")
+
+    found = read(engine, athlete)
+
+    assert found.estimate_ride == Ride(activity_id=later, name="Later")
+    # The same day as the effort's, as `best_efforts` picks it.
+    assert found.efforts == (BestEffort(seconds=1200, watts=260.0, day=days_ago(3)),)
+
+
+def test_of_two_rides_that_tie_on_the_same_day_the_later_start_holds_it(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add(session, athlete, days_ago=4, curve={1200: 260.0}, hour=8, name="Morning")
+        evening = add(session, athlete, days_ago=4, curve={1200: 260.0}, hour=18, name="Evening")
+        add(session, athlete, days_ago=4, curve={1200: 260.0}, hour=12, name="Noon")
+
+    assert read(engine, athlete).estimate_ride == Ride(activity_id=evening, name="Evening")
+
+
+def test_with_no_ride_that_reaches_20_minutes_no_ride_is_named(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add(session, athlete, days_ago=3, curve={300: 320.0, 600: 290.0})
+        add(session, athlete, days_ago=4, streams="to_fetch")
+
+    found = read(engine, athlete)
+
+    assert found.estimate_ride is None
+    assert (found.rides, found.waiting) == (1, 1)
+
+
+def test_a_ride_left_out_of_the_efforts_is_never_the_one_named(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        held = add(session, athlete, days_ago=6, curve={1200: 240.0}, name="Counts")
+        # Every one of these is higher, and none of them is read.
+        add(
+            session,
+            athlete,
+            days_ago=5,
+            curve={1200: 300.0},
+            model_version=MODEL_VERSION - 1,
+            name="Older formulas",
+        )
+        add(session, athlete, days_ago=5, curve={1200: 310.0}, is_canonical=False, name="A copy")
+        add(session, athlete, days_ago=5, curve={1200: 320.0}, deleted_at=FETCHED, name="Deleted")
+        add(session, athlete, days_ago=90, curve={1200: 330.0}, name="Before the period")
+        add(session, athlete, days_ago=-1, curve={1200: 340.0}, name="After today")
+
+    found = read(engine, athlete)
+
+    assert found.estimate_ride == Ride(activity_id=held, name="Counts")
+    assert found.efforts == (BestEffort(seconds=1200, watts=240.0, day=days_ago(6)),)

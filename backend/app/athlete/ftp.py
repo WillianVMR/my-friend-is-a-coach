@@ -25,7 +25,7 @@ import math
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, cast
 
 from sqlalchemy import and_, func, or_, select
@@ -202,6 +202,15 @@ def assess(efforts: Sequence[BestEffort], ftp: int | None) -> Assessment:
 
 
 @dataclass(frozen=True)
+class Ride:
+    """Which ride an effort came from, for a screen to lead to it."""
+
+    # Our id of the activity, the one its detail is asked by.
+    activity_id: uuid.UUID
+    name: str | None
+
+
+@dataclass(frozen=True)
 class Evidence:
     """What an estimate stands on: the best efforts of the last 90 days, and what is missing."""
 
@@ -215,6 +224,9 @@ class Evidence:
     # Rides of the period whose streams are still to fetch or whose numbers are
     # still to compute: once done, they may change the efforts.
     waiting: int
+    # The ride that held the best 20 minutes, the effort the estimate comes
+    # from. None when no ride of the period reaches 20 minutes.
+    estimate_ride: Ride | None
 
 
 def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
@@ -224,8 +236,9 @@ def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
     screen's last 90 days. Only the curves of rides that count and carry
     numbers of the current formulas are read: a curve of older formulas is
     waiting to be computed again, and is not used meanwhile, as a load of
-    older formulas is not (`app.athlete.load`). Reads a few columns and writes
-    nothing.
+    older formulas is not (`app.athlete.load`). The ride that held the best 20
+    minutes is found among those same rides, in the same query. Reads a few
+    columns and writes nothing.
     """
     period = windows(today)[0]
     # A period of the curve always has both days; only all of the history has none.
@@ -235,18 +248,34 @@ def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
         Activity.counts,
         Activity.local_date.between(first_day, last_day),
     )
-    rides = [
-        RideCurve(day=day, best=dict(zip(durations, best_values, strict=True)))
-        for day, durations, best_values in session.execute(
-            select(Activity.local_date, ActivityCurve.durations, ActivityCurve.best_values)
-            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
-            .where(
-                *within,
-                Activity.model_version == MODEL_VERSION,
-                ActivityCurve.kind == POWER_CURVE,
-            )
+    rides: list[RideCurve] = []
+    # The ride of the best 20 minutes so far, with what ranks it.
+    held: tuple[float, date, datetime, Ride] | None = None
+    for activity_id, name, start_time, day, durations, best_values in session.execute(
+        select(
+            Activity.id,
+            Activity.name,
+            Activity.start_time,
+            Activity.local_date,
+            ActivityCurve.durations,
+            ActivityCurve.best_values,
         )
-    ]
+        .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+        .where(
+            *within,
+            Activity.model_version == MODEL_VERSION,
+            ActivityCurve.kind == POWER_CURVE,
+        )
+    ):
+        ride = RideCurve(day=day, best=dict(zip(durations, best_values, strict=True)))
+        rides.append(ride)
+        watts = ride.best.get(ESTIMATE_SECONDS)
+        # A tie goes to the later day, as in `best_efforts`, so the ride is
+        # always one of the effort's day; on that day, to the later start.
+        if watts is not None and (
+            held is None or (watts, day, start_time) > (held[0], held[1], held[2])
+        ):
+            held = (watts, day, start_time, Ride(activity_id=activity_id, name=name))
     waiting = session.scalars(
         select(func.count())
         .select_from(Activity)
@@ -259,4 +288,5 @@ def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
         efforts=tuple(best_efforts(rides)),
         rides=len(rides),
         waiting=waiting,
+        estimate_ride=held[3] if held is not None else None,
     )
