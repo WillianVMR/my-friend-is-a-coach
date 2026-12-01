@@ -83,6 +83,11 @@ function DailyCheck({ check }: { check: DataCheck }) {
         {sources.ours} of {sources.total} activities bring a load of our own.
         The others bring Intervals.icu&apos;s, until their sport has a model.
       </p>
+      <p className={styles.note}>
+        Fitness and fatigue here are built from loads worked out with the FTP
+        Intervals.icu used. The chart of fitness follows your own FTP where one
+        holds, so the two can differ.
+      </p>
 
       {days.length > 0 &&
         (outside.length === 0 ? (

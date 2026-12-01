@@ -140,6 +140,12 @@ function Detail({ activity }: { activity: ActivityDetail }) {
             </div>
           ))}
         </dl>
+        {loadsOnTwoFtps(activity) && (
+          <p className={styles.note}>
+            Intervals.icu worked its load out with its own FTP, so the two loads
+            differ where the FTPs do.
+          </p>
+        )}
       </div>
 
       {activity.flags.length > 0 && (
@@ -262,9 +268,33 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
     )
   }
   if (activity.ftp !== null) {
-    rows.push({ name: 'FTP used', value: formatWatts(activity.ftp) })
+    rows.push({
+      name: 'FTP used',
+      value: `${formatWatts(activity.ftp)}${WHOSE_FTP[activity.ftp_source ?? 'none']}`,
+    })
   }
   return rows
+}
+
+/** Whose the FTP behind the load was, as the server says. */
+const WHOSE_FTP = {
+  ours: ', yours',
+  intervals: ', from Intervals.icu',
+  none: '',
+} as const
+
+/**
+ * Whether the page sets Intervals.icu's load beside ours while ours was
+ * worked out with the athlete's FTP: then the two can differ because the
+ * FTPs do, and the page says so.
+ */
+function loadsOnTwoFtps(activity: ActivityDetail): boolean {
+  return (
+    activity.ftp_source === 'ours' &&
+    activity.load !== null &&
+    activity.load_source !== 'intervals' &&
+    activity.intervals_load !== null
+  )
 }
 
 /** Another recording of the workout: what it is, and whether it is the one counted. */

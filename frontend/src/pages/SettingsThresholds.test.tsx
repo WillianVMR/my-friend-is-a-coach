@@ -1,12 +1,20 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { ThresholdOf, Thresholds } from '../api/types'
+import type { ThresholdOf, Thresholds, ThresholdsConfirmed } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { itIs } from '../test/clock'
 import {
+  activityExample,
+  calendarExample,
+  curveCheckExample,
+  dataCheckExample,
   intervalsThresholdsExample,
+  loadExample,
+  powerCurveExample,
   syncStatusExample,
   thresholdProposalsExample,
+  thresholdsConfirmedExample,
   thresholdsExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
@@ -33,6 +41,14 @@ function withThreshold(
       one.kind === changed.kind ? { ...one, ...changed } : one,
     ),
   } satisfies Thresholds
+}
+
+/** What the server answers to a confirmation: the thresholds, and how many loads it changed. */
+function answer(
+  thresholds: Thresholds,
+  loadsChanged: number,
+): ThresholdsConfirmed {
+  return { ...thresholds, loads_changed: loadsChanged }
 }
 
 /** A logged-in backend that answers what the Settings screen asks. */
@@ -66,7 +82,7 @@ const confirmations = (calls: RecordedCall[]) =>
     .map((call) => call.body)
 
 describe('the thresholds', () => {
-  it('says what they are, and that nothing reads them yet', async () => {
+  it('says what they are, and what reads them', async () => {
     const { section } = await open()
 
     expect(
@@ -76,7 +92,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'Nothing reads them yet: the load of a ride still uses the FTP that Intervals.icu recorded on it. Confirming a value here changes no number for now.',
+        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. Nothing reads the two heart rates yet.',
       ),
     ).toBeInTheDocument()
   })
@@ -192,15 +208,47 @@ describe('the thresholds', () => {
 describe('confirming a threshold', () => {
   const ZWIFT_TOO =
     'Zwift and Intervals.icu each keep an FTP of their own, and this application changes neither: set the same value there.'
-  const confirmed = withThreshold({
-    kind: 'max_hr',
-    in_force: {
-      value: 188,
-      valid_from: '2026-12-01',
-      source: 'manual',
-      confirmed_at: '2026-12-01T15:00:00Z',
-    },
-  })
+  const confirmed = answer(
+    withThreshold({
+      kind: 'max_hr',
+      in_force: {
+        value: 188,
+        valid_from: '2026-12-01',
+        source: 'manual',
+        confirmed_at: '2026-12-01T15:00:00Z',
+      },
+    }),
+    0,
+  )
+  /** What the server answers once 255 W holds from 20 November. */
+  const earlierFtp = (loadsChanged: number) =>
+    answer(
+      withThreshold({
+        kind: 'ftp',
+        in_force: {
+          value: 255,
+          valid_from: '2026-11-20',
+          source: 'manual',
+          confirmed_at: '2026-12-01T15:00:00Z',
+        },
+        earlier: thresholdsConfirmedExample.thresholds[0]!.earlier,
+      }),
+      loadsChanged,
+    )
+  /** What the server answers once 168 bpm holds as the LTHR from today. */
+  const newLthr = answer(
+    withThreshold({
+      kind: 'lthr',
+      in_force: {
+        value: 168,
+        valid_from: '2026-12-01',
+        source: 'manual',
+        confirmed_at: '2026-12-01T15:00:00Z',
+      },
+      earlier: [thresholdsExample.thresholds[1]!.in_force!],
+    }),
+    0,
+  )
 
   it('sends the value from today on, and shows what the server answers', async () => {
     const user = userEvent.setup()
@@ -242,7 +290,9 @@ describe('confirming a threshold', () => {
 
   it('after an FTP is confirmed, says to set the same value in Zwift and Intervals.icu', async () => {
     const user = userEvent.setup()
-    const { section } = await open({ [CONFIRM]: json(thresholdsExample) })
+    const { section } = await open({
+      [CONFIRM]: json(thresholdsConfirmedExample),
+    })
 
     await user.click(
       within(section).getByRole('button', { name: 'Change FTP' }),
@@ -258,7 +308,7 @@ describe('confirming a threshold', () => {
 
   it('says nothing of Zwift after a heart rate is confirmed', async () => {
     const user = userEvent.setup()
-    const { section } = await open({ [CONFIRM]: json(thresholdsExample) })
+    const { section } = await open({ [CONFIRM]: json(newLthr) })
 
     await user.click(
       within(section).getByRole('button', { name: 'Change LTHR' }),
@@ -303,9 +353,105 @@ describe('confirming a threshold', () => {
     )
   })
 
+  it('says at the day of an FTP that every load from it on is worked out again', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change FTP' }),
+    )
+
+    expect(
+      group(section, 'FTP').getByLabelText('Holds from'),
+    ).toHaveAccessibleDescription(
+      'The load of every ride from this day on is worked out again with this FTP.',
+    )
+  })
+
+  it('says nothing of loads at the day of a heart rate', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change LTHR' }),
+    )
+
+    const lthr = group(section, 'LTHR')
+    expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription('')
+    expect(lthr.queryByText(/worked out again/)).toBeNull()
+  })
+
+  /** Change the FTP to 255 W from 20 November, and confirm it. */
+  async function confirmFtp(section: HTMLElement) {
+    const user = userEvent.setup()
+    await user.click(
+      within(section).getByRole('button', { name: 'Change FTP' }),
+    )
+    const ftp = group(section, 'FTP')
+    await user.clear(ftp.getByLabelText('FTP, in watts'))
+    await user.type(ftp.getByLabelText('FTP, in watts'), '255')
+    await user.clear(ftp.getByLabelText('Holds from'))
+    await user.type(ftp.getByLabelText('Holds from'), '2026-11-20')
+    await user.click(ftp.getByRole('button', { name: 'Confirm' }))
+    await ftp.findByText('Confirmed.')
+    return ftp
+  }
+
+  it('after an FTP is confirmed, says when no ride’s load changed', async () => {
+    const { section } = await open({ [CONFIRM]: json(earlierFtp(0)) })
+
+    const ftp = await confirmFtp(section)
+
+    expect(ftp.getByText('No ride’s load changed.')).toBeInTheDocument()
+    expect(ftp.getByText(ZWIFT_TOO)).toBeInTheDocument()
+  })
+
+  it('after an FTP is confirmed, says when the load of one ride was worked out again', async () => {
+    const { section } = await open({ [CONFIRM]: json(earlierFtp(1)) })
+
+    const ftp = await confirmFtp(section)
+
+    expect(
+      ftp.getByText('The load of 1 ride was worked out again.'),
+    ).toBeInTheDocument()
+  })
+
+  it('after an FTP is confirmed, says how many rides had their load worked out again', async () => {
+    const { section } = await open({ [CONFIRM]: json(earlierFtp(12)) })
+
+    const ftp = await confirmFtp(section)
+
+    expect(
+      ftp.getByText('The load of 12 rides was worked out again.'),
+    ).toBeInTheDocument()
+    // The count comes before the reminder.
+    const count = ftp.getByText('The load of 12 rides was worked out again.')
+    expect(
+      count.compareDocumentPosition(ftp.getByText(ZWIFT_TOO)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('says nothing of loads after a heart rate is confirmed', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [CONFIRM]: json(newLthr) })
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change LTHR' }),
+    )
+    const lthr = group(section, 'LTHR')
+    await user.clear(lthr.getByLabelText('LTHR, in beats per minute'))
+    await user.type(lthr.getByLabelText('LTHR, in beats per minute'), '168')
+    await user.click(lthr.getByRole('button', { name: 'Confirm' }))
+
+    await lthr.findByText('Confirmed.')
+    expect(within(section).queryByText(/load changed/)).toBeNull()
+    expect(within(section).queryByText(/worked out again/)).toBeNull()
+  })
+
   it('sends an earlier day when one is chosen', async () => {
     const user = userEvent.setup()
-    const { section, calls } = await open({ [CONFIRM]: json(confirmed) })
+    const { section, calls } = await open({ [CONFIRM]: json(earlierFtp(4)) })
 
     await user.click(
       within(section).getByRole('button', { name: 'Change FTP' }),
@@ -475,15 +621,19 @@ describe('what Intervals.icu holds', () => {
     const { section, calls } = await open({
       [AT_INTERVALS]: json(intervalsThresholdsExample),
       [CONFIRM]: json(
-        withThreshold({
-          kind: 'ftp',
-          in_force: {
-            value: 245,
-            valid_from: '2026-12-01',
-            source: 'imported',
-            confirmed_at: '2026-12-01T15:00:00Z',
-          },
-        }),
+        answer(
+          withThreshold({
+            kind: 'ftp',
+            in_force: {
+              value: 245,
+              valid_from: '2026-12-01',
+              source: 'imported',
+              confirmed_at: '2026-12-01T15:00:00Z',
+            },
+            earlier: thresholdsConfirmedExample.thresholds[0]!.earlier,
+          }),
+          0,
+        ),
       ),
     })
 
@@ -518,7 +668,21 @@ describe('what Intervals.icu holds', () => {
     const user = userEvent.setup()
     const { section, calls } = await open({
       [AT_INTERVALS]: json(intervalsThresholdsExample),
-      [CONFIRM]: json(thresholdsExample),
+      [CONFIRM]: json(
+        answer(
+          withThreshold({
+            kind: 'ftp',
+            in_force: {
+              value: 248,
+              valid_from: '2026-12-01',
+              source: 'manual',
+              confirmed_at: '2026-12-01T15:00:00Z',
+            },
+            earlier: thresholdsConfirmedExample.thresholds[0]!.earlier,
+          }),
+          0,
+        ),
+      ),
     })
 
     await user.click(within(section).getByRole('button', { name: lookUp }))
@@ -575,5 +739,125 @@ describe('what Intervals.icu holds', () => {
     expect(
       await held(section).findByText('245 W, its FTP for the trainer'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('the other screens after a confirmation', () => {
+  const STATS_LOAD = '/api/v1/stats/load?sport=all'
+  const MONTH = '/api/v1/calendar?from=2026-11-01&to=2026-11-30'
+  const RIDE = '/api/v1/activities/019ab2c0-0000-7000-8000-000000000002'
+  const SCREENS = {
+    [`GET ${STATS_LOAD}`]: json(loadExample),
+    'GET /api/v1/stats/power-curve': json(powerCurveExample),
+    'GET /api/v1/stats/data-check': json(dataCheckExample),
+    'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
+    [`GET ${MONTH}`]: json(calendarExample),
+    [`GET ${RIDE}`]: json(activityExample),
+  }
+  /** What the server answers to an LTHR of 168 bpm from today. */
+  const newLthr = answer(
+    withThreshold({
+      kind: 'lthr',
+      in_force: {
+        value: 168,
+        valid_from: '2026-12-01',
+        source: 'manual',
+        confirmed_at: '2026-12-01T15:00:00Z',
+      },
+      earlier: [thresholdsExample.thresholds[1]!.in_force!],
+    }),
+    0,
+  )
+
+  /** Go to Settings and confirm the value that stands in the threshold's form. */
+  async function confirmIn(name: 'FTP' | 'LTHR') {
+    const user = userEvent.setup()
+    const navigation = screen.getByRole('navigation', { name: 'Screens' })
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+    const section = await screen.findByRole('region', { name: 'Thresholds' })
+    await user.click(
+      await within(section).findByRole('button', { name: `Change ${name}` }),
+    )
+    const threshold = group(section, name)
+    await user.click(threshold.getByRole('button', { name: 'Confirm' }))
+    await threshold.findByText('Confirmed.')
+    return { user, navigation }
+  }
+
+  /** Read the Statistics screen, confirm a value, and go back to it. */
+  async function statisticsAfter(name: 'FTP' | 'LTHR', answered: unknown) {
+    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+    const asked = () => calls.filter((call) => call.path === STATS_LOAD).length
+    renderApp('/statistics')
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await confirmIn(name)
+    await user.click(
+      within(navigation).getByRole('link', { name: 'Statistics' }),
+    )
+
+    await screen.findByRole('group', { name: 'Day shown' })
+    return asked()
+  }
+
+  /** Read the Calendar, confirm a value, and go back to it. */
+  async function calendarAfter(name: 'FTP' | 'LTHR', answered: unknown) {
+    itIs('2026-11-26')
+    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+    const asked = () => calls.filter((call) => call.path === MONTH).length
+    renderApp('/calendar')
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await confirmIn(name)
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+
+    await screen.findByRole('table', { name: 'November 2026' })
+    return asked()
+  }
+
+  /** Read the page of an activity, confirm a value, and go back to it. */
+  async function activityAfter(name: 'FTP' | 'LTHR', answered: unknown) {
+    itIs('2026-11-26')
+    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+    const asked = () => calls.filter((call) => call.path === RIDE).length
+    renderApp('/calendar/activity/019ab2c0-0000-7000-8000-000000000002')
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await confirmIn(name)
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+
+    await screen.findByRole('group', { name: 'Numbers' })
+    return asked()
+  }
+
+  // Within a minute each would have kept what it had, had nothing changed.
+  it('has the Statistics screen ask for its numbers again after an FTP', async () => {
+    expect(await statisticsAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again after an FTP', async () => {
+    expect(await calendarAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+  })
+
+  it('has the page of an activity ask for it again after an FTP', async () => {
+    expect(await activityAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+  })
+
+  it('leaves the Statistics screen as it was after a heart rate', async () => {
+    expect(await statisticsAfter('LTHR', newLthr)).toBe(1)
+  })
+
+  it('leaves the Calendar as it was after a heart rate', async () => {
+    expect(await calendarAfter('LTHR', newLthr)).toBe(1)
+  })
+
+  it('leaves the page of an activity as it was after a heart rate', async () => {
+    expect(await activityAfter('LTHR', newLthr)).toBe(1)
   })
 })

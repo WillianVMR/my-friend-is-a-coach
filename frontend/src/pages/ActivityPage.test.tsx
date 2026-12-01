@@ -49,6 +49,7 @@ const LITTLE: Partial<ActivityDetail> = {
   load_source: null,
   intervals_load: null,
   ftp: null,
+  ftp_source: null,
   duplicate_group: null,
   copies: [],
 }
@@ -90,8 +91,55 @@ describe('the page of an activity', () => {
       'Average power': '182 W',
       'Normalized power': '195 W (Intervals.icu 197 W)',
       Load: '61.5 (Intervals.icu 64.0)',
-      'FTP used': '250 W',
+      'FTP used': '250 W, from Intervals.icu',
     })
+  })
+
+  it('says that the FTP its load used is yours', async () => {
+    backend({ [RIDE]: ride({ load: 66.1, ftp: 240, ftp_source: 'ours' }) })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown['FTP used']).toBe('240 W, yours')
+    expect(shown.Load).toBe('66.1 (Intervals.icu 64.0)')
+  })
+
+  it("says why the two loads differ when the FTP is yours and Intervals.icu's load is beside", async () => {
+    backend({ [RIDE]: ride({ load: 66.1, ftp: 240, ftp_source: 'ours' }) })
+
+    renderApp(PAGE)
+
+    expect(
+      await screen.findByText(
+        'Intervals.icu worked its load out with its own FTP, so the two loads differ where the FTPs do.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("says nothing of the two loads when the FTP is Intervals.icu's", async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    await numbers()
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it('says nothing of the two loads when Intervals.icu has no load beside', async () => {
+    backend({
+      [RIDE]: ride({
+        load: 66.1,
+        ftp: 240,
+        ftp_source: 'ours',
+        intervals_load: null,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect((await numbers())['FTP used']).toBe('240 W, yours')
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
   })
 
   it("says that a load is Intervals.icu's where we have none", async () => {
@@ -107,6 +155,7 @@ describe('the page of an activity', () => {
         load_source: 'intervals',
         intervals_load: 38,
         ftp: null,
+        ftp_source: null,
       }),
     })
 
@@ -119,6 +168,7 @@ describe('the page of an activity', () => {
       'Average heart rate': '141 bpm',
       Load: '38.0, from Intervals.icu',
     })
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
   })
 
   it('shows no normalized power that is not ours', async () => {
@@ -128,6 +178,8 @@ describe('the page of an activity', () => {
         normalized_watts: null,
         load: 64,
         load_source: 'intervals',
+        ftp: null,
+        ftp_source: null,
       }),
     })
 
@@ -136,6 +188,7 @@ describe('the page of an activity', () => {
     const shown = await numbers()
     expect(shown).not.toHaveProperty('Normalized power')
     expect(shown.Load).toBe('64.0, from Intervals.icu')
+    expect(shown).not.toHaveProperty('FTP used')
   })
 
   it('leaves out what was not recorded', async () => {
