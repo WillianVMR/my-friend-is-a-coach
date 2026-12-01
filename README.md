@@ -172,8 +172,13 @@ command).
 The same workout can arrive twice: a trainer ride recorded by Zwift and by the watch,
 for one. Both are stored, and one is set aside so that it is not counted twice. This
 happens at the end of every sync and every backfill. `duplicates` in the replies and in
-`GET /api/v1/sync/status` says how many activities are set aside. Choosing by hand
-which copy counts is not built yet.
+`GET /api/v1/sync/status` says how many activities are set aside.
+
+The rules can be overruled. On the Calendar both recordings are shown, the one set
+aside marked as not counted. Its page offers to count it instead, or to say that it
+is no copy of anything, and either can be taken back. A choice holds through every
+later sync. Two recordings the rules did not link cannot be joined by hand: delete
+the extra one at Intervals.icu, and the next sync stops counting it.
 
 ### Our numbers against Intervals.icu's
 

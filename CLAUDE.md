@@ -103,6 +103,11 @@ both sides on every push.
   every reconciliation, and they write only what differs. Anything that sums or
   ranks activities filters on `Activity.counts` (canonical and not deleted), never on
   `deleted_at` alone.
+- The athlete's choices about copies (`dedup_choice`) are an input to those rules,
+  not an exception around them. The pass reads them and never writes them; only
+  `POST /activities/{id}/dedup` does. Whatever marks copies outside a
+  reconciliation takes `hold_the_sync_lock` first, and rebuilds `daily_load`
+  afterwards.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
   with the measurement that settled it. Change what a formula returns and you must
@@ -168,7 +173,8 @@ both sides on every push.
   has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
-  send twice, like a sync; nothing else may be sent again by itself.
+  send twice, like a sync or a choice about copies; nothing else may be sent again
+  by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404) and
   for Intervals.icu, and nothing else a failing server says.
