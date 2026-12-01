@@ -81,9 +81,9 @@ export async function getJson<T>(path: string): Promise<T> {
   }
 }
 
-/** POST to `path` and read the answer as JSON, on the same terms as `getJson`. */
-export async function postJson<T>(path: string): Promise<T> {
-  const response = await request('POST', path)
+/** POST to `path`, with a JSON body if there is one, and read the answer as JSON, on the same terms as `getJson`. */
+export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const response = await request('POST', path, body)
   try {
     return (await response.json()) as T
   } catch {

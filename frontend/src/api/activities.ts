@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { getJson } from './http'
-import type { ActivityDetail } from './types'
+import { getJson, postJson } from './http'
+import type { ActivityDetail, CopyChoice } from './types'
 import { whenAwake } from './wake'
 
-/** The detail of one completed activity (spec 4.1 and 16). */
+/** One completed activity: its detail, and the athlete's word on its copies (spec 4.1, 7.3, 16). */
 
-export type { ActivityCopy, ActivityDetail } from './types'
+export type { ActivityCopy, ActivityDetail, CopyChoice } from './types'
+
+/** Where the detail of one activity is kept, once it has been read. */
+export const activityKey = (id: string) => ['activities', id] as const
 
 export function useActivity(id: string) {
   return useQuery({
-    queryKey: ['activities', id],
+    queryKey: activityKey(id),
     queryFn: ({ signal }) =>
       whenAwake(
         () =>
@@ -19,4 +22,26 @@ export function useActivity(id: string) {
         signal,
       ),
   })
+}
+
+/** What can be said about a recording: a choice, or `rules` to take one back. */
+export type Said = CopyChoice | 'rules'
+
+/**
+ * Say which recording of a workout counts, or that this one is no copy.
+ *
+ * Answers with the activity as it is after the choice. The same word twice
+ * leaves things as they are, so this is safe to send again, and a sleeping
+ * server is waited for like for a read (spec 5.4).
+ */
+export function sayAboutCopies(
+  id: string,
+  choice: Said,
+): Promise<ActivityDetail> {
+  return whenAwake(() =>
+    postJson<ActivityDetail>(
+      `/api/v1/activities/${encodeURIComponent(id)}/dedup`,
+      { choice },
+    ),
+  )
 }
