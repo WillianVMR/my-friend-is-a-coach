@@ -834,6 +834,7 @@ function activity(id: string): ActivityDetail | undefined {
         ? null
         : Math.round(listed.load + (one.ours ? 2 : 0)),
     ftp: one.ours ? 250 : null,
+    ftp_source: one.ours ? 'intervals' : null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,

@@ -20,6 +20,7 @@
   "load_source": "ours",
   "intervals_load": 64,
   "ftp": 250,
+  "ftp_source": "intervals",
   "counts": true,
   "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
   "choice": null,

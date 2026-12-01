@@ -137,6 +137,8 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         device_name="Zwift",
         normalized_watts=195.4,
         load=61.5,
+        load_ftp=250,
+        load_ftp_source="intervals",
         model_version=MODEL_VERSION,
     )
 
@@ -162,6 +164,7 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "load_source": "ours",
         "intervals_load": 64,
         "ftp": 250,
+        "ftp_source": "intervals",
         "counts": True,
         "duplicate_group": None,
         "choice": None,
@@ -224,7 +227,7 @@ def test_an_activity_with_little_recorded_carries_little(
     assert (body["average_heartrate"], body["average_watts"]) == (None, None)
     assert (body["normalized_watts"], body["intervals_normalized_watts"]) == (None, None)
     assert (body["load"], body["load_source"], body["intervals_load"]) == (None, None, None)
-    assert body["ftp"] is None
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
 
 
 def test_power_that_was_not_measured_is_not_shown(
@@ -285,7 +288,68 @@ def test_the_ftp_is_given_only_with_a_load_it_was_used_for(
     body = detail(api, watch)
 
     assert body["load_source"] == "intervals"
-    assert body["ftp"] is None
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_load_worked_out_with_the_athletes_ftp_names_it_as_theirs(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Intervals.icu recorded another FTP on the ride; ours is what the load used.
+    ride = add(
+        engine,
+        athlete,
+        intervals_ftp=250,
+        intervals_load=64,
+        load=74.3,
+        load_ftp=231,
+        load_ftp_source="ours",
+        model_version=MODEL_VERSION,
+    )
+
+    body = detail(api, ride)
+
+    assert (body["load"], body["load_source"]) == (74.3, "ours")
+    assert (body["ftp"], body["ftp_source"]) == (231, "ours")
+
+
+def test_a_load_worked_out_with_intervals_icus_ftp_names_it_as_theirs(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride = add(
+        engine,
+        athlete,
+        intervals_ftp=245,
+        intervals_load=64,
+        load=63.2,
+        load_ftp=245,
+        load_ftp_source="intervals",
+        model_version=MODEL_VERSION,
+    )
+
+    body = detail(api, ride)
+
+    assert (body["ftp"], body["ftp_source"]) == (245, "intervals")
+
+
+def test_an_ftp_kept_with_a_load_from_older_formulas_is_not_given(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # The load shown is Intervals.icu's, worked out with an FTP of its own.
+    ride = add(
+        engine,
+        athlete,
+        intervals_ftp=250,
+        intervals_load=64,
+        load=74.3,
+        load_ftp=231,
+        load_ftp_source="ours",
+        model_version=MODEL_VERSION - 1,
+    )
+
+    body = detail(api, ride)
+
+    assert body["load_source"] == "intervals"
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
 
 
 # --- copies of one workout --------------------------------------------------------------------

@@ -405,8 +405,13 @@ export interface ActivityDetail {
   load: number | null
   load_source: LoadSource | null
   intervals_load: number | null
-  /** The FTP our load was worked out with; null with a load that is not ours. */
+  /**
+   * The FTP our load was worked out with, and whose it was: the athlete's own
+   * as it holds on the ride's day, or the one Intervals.icu recorded on a day
+   * none of the athlete's holds. Both null with a load that is not ours.
+   */
   ftp: number | null
+  ftp_source: LoadSource | null
   /** False for a copy that is set aside because another recording counts. */
   counts: boolean
   duplicate_group: string | null

@@ -95,11 +95,13 @@ class ActivityDetail(BaseModel):
     load: float | None
     load_source: Source | None
     intervals_load: int | None
-    # The FTP our load was worked out with: the one Intervals.icu held for the
-    # day, until a load reads the thresholds kept here (spec 8.5). Null with a
-    # load that is not ours: Intervals.icu holds an FTP for every ride, used
-    # for it or not.
+    # The FTP our load was worked out with, as stored with it, and whose it
+    # was: the athlete's own as it holds on the ride's day, or the one
+    # Intervals.icu recorded on a day none of the athlete's holds (spec 8.5).
+    # Both null with a load that is not ours: Intervals.icu holds an FTP for
+    # every ride, used for our load or not.
     ftp: int | None
+    ftp_source: Source | None
     # False for a copy that is set aside because another recording counts.
     counts: bool
     # Shared by the recordings of one workout; null for an activity with no copy.
@@ -209,7 +211,8 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
             Activity.load,
             Activity.model_version,
             Activity.intervals_load,
-            Activity.intervals_ftp,
+            Activity.load_ftp,
+            Activity.load_ftp_source,
             Activity.is_canonical,
             Activity.dedup_group_id,
             DedupChoice.choice,
@@ -229,6 +232,11 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         model_version=stored["model_version"],
         intervals=stored["intervals_load"],
     )
+    # The FTP goes with a load of ours only. The table keeps the FTP and whose
+    # it is together, and the source to one of the two words.
+    ours = brought is not None and brought.source == "ours"
+    ftp: int | None = stored["load_ftp"] if ours else None
+    ftp_source = cast(Source | None, stored["load_ftp_source"]) if ours else None
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -251,7 +259,8 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         load=brought.load if brought else None,
         load_source=brought.source if brought else None,
         intervals_load=stored["intervals_load"],
-        ftp=stored["intervals_ftp"] if brought and brought.source == "ours" else None,
+        ftp=ftp,
+        ftp_source=ftp_source,
         counts=stored["is_canonical"],
         duplicate_group=stored["dedup_group_id"],
         choice=stored["choice"],
