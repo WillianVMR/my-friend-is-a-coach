@@ -9,6 +9,7 @@ import type {
   CurvePoint,
   DataCheck,
   DayCheck,
+  IntervalsThresholds,
   LoadDay,
   LoadSeries,
   PowerCurve,
@@ -20,6 +21,10 @@ import type {
   SyncCounts,
   SyncRun,
   SyncStatus,
+  ThresholdConfirmation,
+  ThresholdOf,
+  Thresholds,
+  ThresholdValue,
 } from '../src/api/types.ts'
 
 /**
@@ -789,8 +794,130 @@ function choose(id: string, body: unknown): { status: number; body: unknown } {
   return { status: 200, body: activity(id) }
 }
 
+// --- thresholds ------------------------------------------------------------------------------
+
+/**
+ * The invented athlete's thresholds, as they stand while this server runs: a
+ * confirmation on the screen changes them, and a restart forgets it.
+ */
+const thresholds: ThresholdOf[] = [
+  {
+    sport: 'bike',
+    kind: 'ftp',
+    lowest: 50,
+    highest: 600,
+    in_force: {
+      value: 250,
+      valid_from: dayBefore(21),
+      source: 'imported',
+      confirmed_at: `${dayBefore(21)}T21:14:00Z`,
+    },
+    earlier: [
+      {
+        value: 240,
+        valid_from: dayBefore(92),
+        source: 'manual',
+        confirmed_at: `${dayBefore(91)}T10:30:00Z`,
+      },
+    ],
+  },
+  {
+    sport: 'bike',
+    kind: 'lthr',
+    lowest: 80,
+    highest: 220,
+    in_force: {
+      value: 165,
+      valid_from: dayBefore(21),
+      source: 'manual',
+      confirmed_at: `${dayBefore(21)}T21:15:00Z`,
+    },
+    earlier: [],
+  },
+  {
+    sport: 'bike',
+    kind: 'max_hr',
+    lowest: 100,
+    highest: 240,
+    in_force: null,
+    earlier: [],
+  },
+]
+
+const athleteThresholds = (): Thresholds => ({
+  today: dayBefore(0),
+  thresholds,
+})
+
+/** What the invented account holds at Intervals.icu: not quite what holds here. */
+const thresholdsAtIntervals: IntervalsThresholds = {
+  indoor_ftp: true,
+  thresholds: [
+    { sport: 'bike', kind: 'ftp', value: 255 },
+    { sport: 'bike', kind: 'lthr', value: 165 },
+    { sport: 'bike', kind: 'max_hr', value: 186 },
+  ],
+}
+
+const THRESHOLD_NAMES = {
+  ftp: ['An FTP', 'watts'],
+  lthr: ['An LTHR', 'beats per minute'],
+  max_hr: ['A maximum heart rate', 'beats per minute'],
+} as const
+
+/**
+ * Confirm a value, roughly as the server would: enough to see the screen
+ * take a value, refuse one, and move what held before out of the way.
+ */
+function confirmThreshold(body: unknown): { status: number; body: unknown } {
+  const said = body as Partial<ThresholdConfirmation> | null
+  const one = thresholds.find((each) => each.kind === said?.kind)
+  const value = said?.value
+  if (!one || typeof value !== 'number') {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not a confirmation' }] } }
+  }
+  const refuse = (detail: string) => ({ status: 422, body: { detail } })
+  const [name, unit] = THRESHOLD_NAMES[one.kind]
+  const today = dayBefore(0)
+  const validFrom = said?.valid_from ?? today
+  if (!Number.isInteger(value)) {
+    return refuse(`${name} is a whole number of ${unit}`)
+  }
+  if (value < one.lowest || value > one.highest) {
+    return refuse(`${name} is between ${one.lowest} and ${one.highest} ${unit}`)
+  }
+  if (validFrom > today) {
+    return refuse('A threshold cannot hold from a day that is still to come')
+  }
+  const confirmed: ThresholdValue = {
+    value,
+    valid_from: validFrom,
+    source: said?.source ?? 'manual',
+    confirmed_at: new Date().toISOString(),
+  }
+  const held = one.in_force
+  if (held === null || validFrom >= held.valid_from) {
+    if (held?.value !== value) {
+      // A later day: what held moves among the earlier ones. The same day: it is corrected.
+      if (held && validFrom > held.valid_from) one.earlier.unshift(held)
+      one.in_force = confirmed
+    }
+  } else {
+    one.earlier = [
+      ...one.earlier.filter((each) => each.valid_from !== validFrom),
+      confirmed,
+    ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
+  }
+  return { status: 200, body: athleteThresholds() }
+}
+
 /** The calls that take a while on the real server take a moment here. */
-const SLOW = new Set(['POST /api/v1/sync/run', 'POST /api/v1/sync/streams'])
+const SLOW = new Set([
+  'POST /api/v1/sync/run',
+  'POST /api/v1/sync/streams',
+  'GET /api/v1/athlete/thresholds/intervals',
+])
 const SLOW_MS = 900
 
 const SPORTS = Object.keys(SHARE) as SeriesName[]
@@ -842,6 +969,12 @@ function answer(
       return { status: 200, body: dataCheck() }
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
+    case 'GET /api/v1/athlete/thresholds':
+      return { status: 200, body: athleteThresholds() }
+    case 'POST /api/v1/athlete/thresholds':
+      return confirmThreshold(sent)
+    case 'GET /api/v1/athlete/thresholds/intervals':
+      return { status: 200, body: thresholdsAtIntervals }
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }

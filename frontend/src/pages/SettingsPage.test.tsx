@@ -15,6 +15,7 @@ import {
   syncRunExample,
   syncStatusExample,
   syncStreamsExample,
+  thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
@@ -23,6 +24,8 @@ const ME = 'GET /api/v1/auth/me'
 const STATUS = 'GET /api/v1/sync/status'
 const RUN = 'POST /api/v1/sync/run'
 const STREAMS = 'POST /api/v1/sync/streams'
+// The section below the connection asks for these when the screen opens.
+const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -32,6 +35,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
+    [THRESHOLDS]: json(thresholdsExample),
     ...routes,
   })
 }
