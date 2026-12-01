@@ -208,6 +208,41 @@ describe('the month, on a wide screen', () => {
   })
 
   it('leaves fitness, fatigue and form open in a week the series does not reach', async () => {
+    const unreached: Calendar = {
+      ...calendarExample,
+      weeks: [
+        {
+          ...WEEK,
+          summary: {
+            ...WEEK.summary,
+            fitness: null,
+            fatigue: null,
+            form: null,
+            as_of: null,
+          },
+        },
+      ],
+    }
+    backend({ [NOVEMBER]: json(unreached) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const week = await screen.findByRole('group', {
+      name: 'Week of 23 Nov 2026',
+    })
+    expect(figures(week)).toEqual({
+      Activities: '4',
+      Time: '3 h 5 min',
+      Load: '141.5',
+      'Our loads': '1 of 3',
+      Fitness: '\u2013',
+      Fatigue: '\u2013',
+      Form: '\u2013',
+    })
+  })
+
+  it('says only that there was no activity in a week with none that the series does not reach', async () => {
+    // A week to come, or one from before the history.
     backend({
       [NOVEMBER]: json({
         ...calendarExample,
@@ -220,15 +255,8 @@ describe('the month, on a wide screen', () => {
     const week = await screen.findByRole('group', {
       name: 'Week of 23 Nov 2026',
     })
-    expect(figures(week)).toEqual({
-      Activities: '0',
-      Time: '0 min',
-      Load: '0.0',
-      'Our loads': '0 of 0',
-      Fitness: '–',
-      Fatigue: '–',
-      Form: '–',
-    })
+    expect(week).toHaveTextContent('No activity')
+    expect(within(week).queryAllByRole('term')).toEqual([])
   })
 
   it('marks today, in words too', async () => {
