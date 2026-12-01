@@ -872,7 +872,8 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   at most 50 activities or about 20 seconds, then computes one batch of our own
   numbers (8.9), and answers with what is left of each. The caller repeats it until
   nothing is pending. How long the host lets a request run
-  is not documented (**Verify**); the batch is sized to stay far below any limit
+  is not documented (**Verify**; Render's pages were read again on 2026-12-01 and
+  still do not say); the batch is sized to stay far below any limit
   seen so far, and a batch that is cut off loses one activity's work.
 
 ### 7.3 Deduplication
@@ -941,6 +942,20 @@ direct connections, it is reported to keep both and to count both; it only repla
 Strava copy with a direct one (**Verify**: forum reports, Appendix B; the account
 used so far holds no duplicate at all). Where that holds, our fitness differs from
 Intervals.icu's on those days by design, and the data check (8.8) has to allow for it.
+
+Read again on 2026-12-01, and reading does not settle it:
+
+- The developer's own posts, of 2020 and 2021, are about a Strava copy and a direct
+  one: the two are matched by start, distance and elapsed time, and the Strava copy
+  is removed.
+- For two direct connections there is only a community FAQ, dated 2026-03-03: such
+  pairs are not always removed, and the advice is to delete the extra recording by
+  hand.
+- Nothing says whether both copies count toward fitness.
+
+The first real pair settles it (R17, R18). With one copy set aside here, the data
+check of the days (8.8) says, as counts, whether the days after the pair still agree
+with Intervals.icu's. If they do not, that points to both being counted there.
 
 ### 7.4 Data quality
 
@@ -2013,8 +2028,8 @@ multi-event seasons; Pyramidal, Long distance and Norwegian files; Planning scre
 manual commands, impact panel, warnings and history.
 
 Moved here from stage 1 on 2026-12-01: heart-rate load (8.5), for outdoor rides and
-for every activity that has neither power nor pace. With it and the two models,
-every load behind fitness is ours (R8, R19).
+for every activity that has neither power nor pace. With it and the two models, a
+load is borrowed only where nothing was recorded to compute one from (R8, R19).
 
 **Done when:**
 
@@ -2118,8 +2133,8 @@ Checked on 2026-11-29.
 - Upload planned workouts to Garmin Connect: <https://forum.intervals.icu/t/upload-planned-workouts-to-garmin-connect/1521>
 - Export the calendar to external calendars: <https://forum.intervals.icu/t/export-your-intervals-icu-calendar/576>
 - Google Calendar export behavior: <https://forum.intervals.icu/t/google-calendar-integration/667>
-- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
-- FAQ, on duplicates from several sources (checked on 2026-11-30): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
+- Duplicate handling between Garmin Connect and Strava, and between direct connections (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/garmin-connect-strava-duplicate-handling/2325>
+- FAQ, kept by the community, on duplicates from several sources (checked on 2026-11-30 and again on 2026-12-01): <https://forum.intervals.icu/t/intervals-icu-faq/123707>
 - Webhooks need an OAuth application; a webhook for API-key users is only being considered (checked on 2026-11-30): <https://forum.intervals.icu/t/132953>
 - OAuth support, with the online application form since 2026-08-28 (checked on 2026-11-30): <https://forum.intervals.icu/t/2759>
 - Garmin data through the API, in the first post of the API access topic above (checked on 2026-11-30)
