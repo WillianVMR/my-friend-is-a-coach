@@ -45,8 +45,8 @@
 
 .numbers {
   display: grid;
-  /* As many to a row as fit: one on a phone when a value is long. */
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  /* Two to a row on a phone, four from a tablet on. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem 1.5rem;
   margin: 0;
 }
@@ -61,6 +61,14 @@
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+/* Intervals.icu's number beside ours: quieter, and never broken in two. */
+.theirs {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .heading {
@@ -96,5 +104,9 @@
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;
+  }
+
+  .numbers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

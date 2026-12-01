@@ -97,10 +97,20 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       <div role="group" aria-label="Numbers" className={styles.section}>
         <dl className={styles.numbers}>
-          {numbersOf(activity).map(([name, value]) => (
+          {numbersOf(activity).map(({ name, value, theirs }) => (
             <div key={name} className={styles.number}>
               <dt>{name}</dt>
-              <dd>{value}</dd>
+              <dd>
+                {value}
+                {theirs !== undefined && (
+                  <>
+                    {' '}
+                    <span className={styles.theirs}>
+                      (Intervals.icu {theirs})
+                    </span>
+                  </>
+                )}
+              </dd>
             </div>
           ))}
         </dl>
@@ -132,61 +142,82 @@ function Detail({ activity }: { activity: ActivityDetail }) {
   )
 }
 
+/** One number of the page: ours, or the only one there is. */
+interface NumberRow {
+  name: string
+  value: string
+  /** Intervals.icu's own for the same thing, set beside ours. */
+  theirs?: string
+}
+
 /**
  * The numbers there are, in the order they are read. A number that was not
  * recorded has no row, and no power is shown that was not measured: the
  * server leaves those out (decision D3).
  */
-function numbersOf(activity: ActivityDetail): [string, string][] {
-  const rows: [string, string][] = []
+function numbersOf(activity: ActivityDetail): NumberRow[] {
+  const rows: NumberRow[] = []
   if (activity.moving_seconds !== null) {
-    rows.push(['Moving time', formatDuration(activity.moving_seconds)])
+    rows.push({
+      name: 'Moving time',
+      value: formatDuration(activity.moving_seconds),
+    })
   }
   if (activity.elapsed_seconds !== null) {
-    rows.push(['Start to finish', formatDuration(activity.elapsed_seconds)])
+    rows.push({
+      name: 'Start to finish',
+      value: formatDuration(activity.elapsed_seconds),
+    })
   }
   if (activity.distance_m !== null && activity.distance_m > 0) {
-    rows.push(['Distance', formatDistance(activity.distance_m, activity.sport)])
+    rows.push({
+      name: 'Distance',
+      value: formatDistance(activity.distance_m, activity.sport),
+    })
   }
   if (activity.average_heartrate !== null) {
-    rows.push(['Average heart rate', `${activity.average_heartrate} bpm`])
+    rows.push({
+      name: 'Average heart rate',
+      value: `${activity.average_heartrate} bpm`,
+    })
   }
   if (activity.average_watts !== null) {
-    rows.push(['Average power', formatWatts(activity.average_watts)])
+    rows.push({
+      name: 'Average power',
+      value: formatWatts(activity.average_watts),
+    })
   }
   if (activity.normalized_watts !== null) {
-    rows.push([
-      'Normalized power',
-      beside(
-        formatWatts(activity.normalized_watts),
+    rows.push({
+      name: 'Normalized power',
+      value: formatWatts(activity.normalized_watts),
+      theirs:
         activity.intervals_normalized_watts === null
-          ? null
+          ? undefined
           : formatWatts(activity.intervals_normalized_watts),
-      ),
-    ])
+    })
   }
   if (activity.load !== null) {
-    rows.push([
-      'Load',
+    rows.push(
       activity.load_source === 'intervals'
-        ? `${formatNumber(activity.load)}, from Intervals.icu`
-        : beside(
-            formatNumber(activity.load),
-            activity.intervals_load === null
-              ? null
-              : formatNumber(activity.intervals_load),
-          ),
-    ])
+        ? {
+            name: 'Load',
+            value: `${formatNumber(activity.load)}, from Intervals.icu`,
+          }
+        : {
+            name: 'Load',
+            value: formatNumber(activity.load),
+            theirs:
+              activity.intervals_load === null
+                ? undefined
+                : formatNumber(activity.intervals_load),
+          },
+    )
   }
   if (activity.ftp !== null) {
-    rows.push(['FTP used', formatWatts(activity.ftp)])
+    rows.push({ name: 'FTP used', value: formatWatts(activity.ftp) })
   }
   return rows
-}
-
-/** A number of ours, with Intervals.icu's beside it when there is one. */
-function beside(ours: string, theirs: string | null): string {
-  return theirs === null ? ours : `${ours} (Intervals.icu ${theirs})`
 }
 
 /** Another recording of the workout: what it is, and whether it is the one counted. */
