@@ -1,0 +1,327 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { ActivityDetail } from '../api/types'
+import { loggedIn, stubBackend } from '../test/backend'
+import { activityExample } from '../test/examples'
+import { figures } from '../test/read'
+import { renderApp } from '../test/render'
+
+const ME = 'GET /api/v1/auth/me'
+const HEALTH = 'GET /health'
+const ID = '019ab2c0-0000-7000-8000-000000000002'
+const RIDE = `GET /api/v1/activities/${ID}`
+const PAGE = `/calendar/activity/${ID}`
+
+const json = (body: unknown) => () => Response.json(body)
+
+/** A logged-in backend that answers what the page of an activity asks. */
+function backend(routes: Record<string, () => Response | Promise<Response>>) {
+  return stubBackend({ [ME]: loggedIn, ...routes })
+}
+
+/** The example with some of it changed. */
+const ride = (changes: Partial<ActivityDetail>) =>
+  json({ ...activityExample, ...changes })
+
+/** An activity the device said little about. */
+const LITTLE: Partial<ActivityDetail> = {
+  sport: 'other',
+  type: 'Yoga',
+  name: null,
+  indoor: null,
+  device: null,
+  moving_seconds: null,
+  elapsed_seconds: 1800,
+  distance_m: null,
+  average_heartrate: null,
+  average_watts: null,
+  normalized_watts: null,
+  intervals_normalized_watts: null,
+  load: null,
+  load_source: null,
+  intervals_load: null,
+  ftp: null,
+  duplicate_group: null,
+  copies: [],
+}
+
+async function numbers() {
+  return figures(await screen.findByRole('group', { name: 'Numbers' }))
+}
+
+describe('the page of an activity', () => {
+  it('is named after the activity, and says what it was, when and on what', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Sweet spot on the trainer',
+      }),
+    ).toBeInTheDocument()
+    // Five past nine in UTC is five past six in São Paulo.
+    expect(
+      screen.getByText(
+        'Virtual ride · Tue 24 Nov 2026, 06:05 · Indoor · Zwift',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("shows its numbers, ours with Intervals.icu's beside them", async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    expect(await numbers()).toEqual({
+      'Moving time': '1 h',
+      'Start to finish': '1 h 2 min',
+      Distance: '31.3 km',
+      'Average heart rate': '141 bpm',
+      'Average power': '182 W',
+      'Normalized power': '195 W (Intervals.icu 197 W)',
+      Load: '61.5 (Intervals.icu 64.0)',
+      'FTP used': '250 W',
+    })
+  })
+
+  it("says that a load is Intervals.icu's where we have none", async () => {
+    backend({
+      [RIDE]: ride({
+        sport: 'swim',
+        type: 'Swim',
+        distance_m: 2400,
+        average_watts: null,
+        normalized_watts: null,
+        intervals_normalized_watts: null,
+        load: 38,
+        load_source: 'intervals',
+        intervals_load: 38,
+        ftp: null,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await numbers()).toEqual({
+      'Moving time': '1 h',
+      'Start to finish': '1 h 2 min',
+      Distance: '2,400 m',
+      'Average heart rate': '141 bpm',
+      Load: '38.0, from Intervals.icu',
+    })
+  })
+
+  it('shows no normalized power that is not ours', async () => {
+    // The ride still waits for its numbers: Intervals.icu's stand alone.
+    backend({
+      [RIDE]: ride({
+        normalized_watts: null,
+        load: 64,
+        load_source: 'intervals',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown).not.toHaveProperty('Normalized power')
+    expect(shown.Load).toBe('64.0, from Intervals.icu')
+  })
+
+  it('leaves out what was not recorded', async () => {
+    backend({ [RIDE]: ride(LITTLE) })
+
+    renderApp(PAGE)
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Untitled' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Yoga · Tue 24 Nov 2026, 06:05'),
+    ).toBeInTheDocument()
+    expect(await numbers()).toEqual({ 'Start to finish': '30 min' })
+    expect(
+      screen.queryByRole('heading', {
+        name: 'Other recordings of this workout',
+      }),
+    ).toBeNull()
+  })
+
+  it('says outdoors when Intervals.icu says so', async () => {
+    backend({ [RIDE]: ride({ type: 'Ride', indoor: false, device: null }) })
+
+    renderApp(PAGE)
+
+    expect(
+      await screen.findByText('Ride · Tue 24 Nov 2026, 06:05 · Outdoor'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('the other recordings of a workout', () => {
+  it('names them, says which is counted, and leads to each', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    const others = await screen.findByRole('region', {
+      name: 'Other recordings of this workout',
+    })
+    const [copy, ...rest] = within(others).getAllByRole('listitem')
+    expect(rest).toEqual([])
+    expect(copy).toHaveTextContent(
+      'Indoor Cycling Ride · 06:04 · Garmin fenix 6 · Not counted',
+    )
+    expect(
+      within(others).getByRole('link', { name: 'Indoor Cycling' }),
+    ).toHaveAttribute(
+      'href',
+      '/calendar/activity/019ab2c0-0000-7000-8000-000000000003',
+    )
+    // This one counts: nothing says otherwise.
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('says on a copy that it is not counted, and which recording is', async () => {
+    backend({
+      [RIDE]: ride({
+        name: 'Indoor Cycling',
+        counts: false,
+        copies: [
+          {
+            id: '019ab2c0-0000-7000-8000-000000000009',
+            start_time: '2026-11-24T09:05:12Z',
+            type: 'VirtualRide',
+            name: 'Sweet spot on the trainer',
+            device: 'Zwift',
+            counts: true,
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'Not counted: another recording of this workout is.',
+    )
+    const others = screen.getByRole('region', {
+      name: 'Other recordings of this workout',
+    })
+    expect(within(others).getByRole('listitem')).toHaveTextContent(
+      'Sweet spot on the trainer Virtual ride · 06:05 · Zwift · Counted',
+    )
+  })
+
+  it('opens the page of another recording when its name is followed', async () => {
+    const user = userEvent.setup()
+    backend({
+      [RIDE]: json(activityExample),
+      'GET /api/v1/activities/019ab2c0-0000-7000-8000-000000000003': ride({
+        id: '019ab2c0-0000-7000-8000-000000000003',
+        name: 'Indoor Cycling',
+        counts: false,
+        copies: [],
+      }),
+    })
+    renderApp(PAGE)
+
+    await user.click(
+      await screen.findByRole('link', { name: 'Indoor Cycling' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Indoor Cycling' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('the ways out of the page of an activity', () => {
+  it('leads back to the calendar at the day of the activity', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: 'Sweet spot on the trainer',
+    })
+    expect(
+      screen.getByRole('link', { name: 'Back to the calendar' }),
+    ).toHaveAttribute('href', '/calendar?day=2026-11-24')
+  })
+
+  it('leads to the same activity at Intervals.icu', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    expect(
+      await screen.findByRole('link', { name: 'Open at Intervals.icu' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9100002')
+  })
+
+  it('keeps the Calendar marked in the navigation', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    expect(
+      within(navigation).getByRole('link', { name: 'Calendar' }),
+    ).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('when the page of an activity cannot be shown', () => {
+  it('says that there is no such activity, and still leads back', async () => {
+    backend({
+      [RIDE]: () =>
+        Response.json(
+          { detail: 'No such activity. It may be gone from Intervals.icu' },
+          { status: 404 },
+        ),
+    })
+
+    renderApp(PAGE)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No such activity. It may be gone from Intervals.icu.',
+    )
+    expect(
+      screen.getByRole('link', { name: 'Back to the calendar' }),
+    ).toHaveAttribute('href', '/calendar')
+  })
+
+  it('says so when the server fails, and asks again on request', async () => {
+    const user = userEvent.setup()
+    let failing = true
+    backend({
+      [HEALTH]: json({ status: 'ok' }),
+      [RIDE]: () =>
+        failing
+          ? Response.json({ detail: 'Internal Server Error' }, { status: 500 })
+          : Response.json(activityExample),
+    })
+    renderApp(PAGE)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Sweet spot on the trainer',
+      }),
+    ).toBeInTheDocument()
+  })
+})

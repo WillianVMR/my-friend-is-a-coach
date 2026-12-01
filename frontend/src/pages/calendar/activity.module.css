@@ -1,0 +1,100 @@
+.back {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.back a,
+.out a,
+.others a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.back a {
+  text-decoration: none;
+}
+
+.back a:hover {
+  color: var(--lane-deep);
+  text-decoration: underline;
+}
+
+/* What it was, when and on what: one quiet line under the title. */
+.what {
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+}
+
+/* A copy that is not counted says so before any of its numbers. */
+.setAside {
+  max-width: 34rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  color: var(--ink-soft);
+}
+
+.section {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.numbers {
+  display: grid;
+  /* As many to a row as fit: one on a phone when a value is long. */
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1rem 1.5rem;
+  margin: 0;
+}
+
+.number dt {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.number dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.heading {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.others {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.other span {
+  color: var(--ink-soft);
+}
+
+.out {
+  margin: 1rem 0 0;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 48rem) {
+  .section {
+    padding: 1.5rem;
+  }
+}

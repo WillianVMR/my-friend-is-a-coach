@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireSession } from './auth/RequireSession'
 import { AppShell } from './layout/AppShell'
+import { ActivityPage } from './pages/ActivityPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlanningPage } from './pages/PlanningPage'
@@ -14,6 +15,7 @@ export function AppRoutes() {
       <Route element={<RequireSession />}>
         <Route element={<AppShell />}>
           <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/calendar/activity/:id" element={<ActivityPage />} />
           <Route path="/planning" element={<PlanningPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
