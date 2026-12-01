@@ -32,7 +32,8 @@
               "load": 38.0,
               "load_source": "intervals",
               "counts": true,
-              "duplicate_group": null
+              "duplicate_group": null,
+              "flags": []
             }
           ]
         },
@@ -51,7 +52,8 @@
               "load": 61.5,
               "load_source": "ours",
               "counts": true,
-              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002"
+              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
+              "flags": []
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000003",
@@ -65,7 +67,8 @@
               "load": 58.0,
               "load_source": "intervals",
               "counts": false,
-              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002"
+              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
+              "flags": []
             }
           ]
         },
@@ -84,7 +87,8 @@
               "load": null,
               "load_source": null,
               "counts": true,
-              "duplicate_group": null
+              "duplicate_group": null,
+              "flags": []
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000005",
@@ -98,7 +102,8 @@
               "load": 42.0,
               "load_source": "intervals",
               "counts": true,
-              "duplicate_group": null
+              "duplicate_group": null,
+              "flags": []
             }
           ]
         },

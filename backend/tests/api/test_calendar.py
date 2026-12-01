@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
-from app.db.models import Activity, Athlete, DailyLoad
+from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -264,8 +264,36 @@ def test_an_activity_carries_what_a_card_shows(
             "load_source": "ours",
             "counts": True,
             "duplicate_group": None,
+            "flags": [],
         }
     ]
+
+
+def flag(engine: Engine, activity: Activity, kind: str, start: float, end: float) -> None:
+    """Say that a stream check flagged a stretch of an activity's recording (spec 7.4)."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            ActivityFlag(activity_id=activity.id, kind=kind, start_seconds=start, end_seconds=end)
+        )
+
+
+def test_an_activity_says_which_kinds_of_flag_its_recording_carries_each_once(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    clean = add(engine, athlete, WEDNESDAY, at="08:00")
+    flagged = add(engine, athlete, WEDNESDAY, at="10:00")
+    flag(engine, flagged, "gap", 600.0, 720.0)
+    flag(engine, flagged, "hr_dropout", 100.0, 130.0)
+    flag(engine, flagged, "hr_dropout", 900.0, 915.0)
+    flag(engine, flagged, "power_spike", 1867.0, 1867.0)
+
+    shown = {one["id"]: one["flags"] for one in on(the_week(api), WEDNESDAY)}
+
+    # The card needs to know that there is something, not where: always in this order.
+    assert shown == {
+        str(clean.id): [],
+        str(flagged.id): ["power_spike", "hr_dropout", "gap"],
+    }
 
 
 def test_an_activity_sits_on_its_day_on_the_athletes_calendar(

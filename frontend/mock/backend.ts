@@ -9,6 +9,8 @@ import type {
   CurvePoint,
   DataCheck,
   DayCheck,
+  FlaggedStretch,
+  FlagKind,
   IntervalsThresholds,
   LoadDay,
   LoadSeries,
@@ -664,7 +666,45 @@ function card(
     load_source: one.load === null ? null : one.ours ? 'ours' : 'intervals',
     counts,
     duplicate_group: group === null ? null : inventedId(group),
+    flags: FLAG_KINDS.filter((kind) =>
+      flagged(serial, one).some((flag) => flag.kind === kind),
+    ),
   }
+}
+
+const FLAG_KINDS: FlagKind[] = ['power_spike', 'hr_dropout', 'gap']
+
+/**
+ * What the stream checks flagged in an invented recording, in its own order.
+ * Far more often than in real training, so that there is something to look at.
+ */
+function flagged(serial: number, one: Invented): FlaggedStretch[] {
+  const flags: FlaggedStretch[] = []
+  if (serial % 40 === 1) {
+    flags.push({
+      kind: 'hr_dropout',
+      start_seconds: 615,
+      end_seconds: 662,
+      left_out_of: [],
+    })
+  }
+  if (one.km !== null && serial % 130 === 0) {
+    flags.push({
+      kind: 'gap',
+      start_seconds: 1204,
+      end_seconds: 1291,
+      left_out_of: [],
+    })
+  }
+  if (one.ours && serial % 70 === 0) {
+    flags.push({
+      kind: 'power_spike',
+      start_seconds: 1867,
+      end_seconds: 1867,
+      left_out_of: ['power_curve'],
+    })
+  }
+  return flags
 }
 
 /** The week that starts on `monday`, added up the way the real server does. */
@@ -793,6 +833,7 @@ function activity(id: string): ActivityDetail | undefined {
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
     copies,
+    flags: flagged(serial, one),
   }
 }
 

@@ -25,6 +25,8 @@ from statistics import median
 from typing import Literal
 
 FlagKind = Literal["power_spike", "hr_dropout", "gap"]
+# The kinds in the order they are listed wherever several stand together.
+KINDS: tuple[FlagKind, ...] = ("power_spike", "hr_dropout", "gap")
 
 # Power above this was not produced by a rider. No ride of 134 has a sample
 # above 1,500 W, so the ceiling flags nothing today and cuts no real sprint.
@@ -57,7 +59,7 @@ LEFT_OUT_OF: dict[FlagKind, tuple[Literal["power_curve"], ...]] = {
     "gap": (),
 }
 
-_ORDER: dict[FlagKind, int] = {"power_spike": 0, "hr_dropout": 1, "gap": 2}
+_ORDER: dict[FlagKind, int] = {kind: place for place, kind in enumerate(KINDS)}
 
 
 @dataclass(frozen=True)
