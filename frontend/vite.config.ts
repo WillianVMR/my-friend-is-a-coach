@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       unstubGlobals: true,
+      // Times of day are written in the viewer's zone. The tests have one zone.
+      env: { TZ: 'UTC' },
     },
   }
 })

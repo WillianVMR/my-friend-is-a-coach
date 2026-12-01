@@ -10,6 +10,7 @@ import {
   powerCurveExample,
 } from '../test/examples'
 import { loadDays } from '../test/payloads'
+import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -42,18 +43,6 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [CURVE_CHECK]: json(curveCheckExample),
     ...routes,
   })
-}
-
-/** The names and values of a list of figures, as the screen shows them. */
-function figures(list: HTMLElement): Record<string, string> {
-  const names = within(list).getAllByRole('term')
-  const values = within(list).getAllByRole('definition')
-  return Object.fromEntries(
-    names.map((name, index) => [
-      name.textContent,
-      values[index]?.textContent ?? '',
-    ]),
-  )
 }
 
 async function fitnessSection() {
