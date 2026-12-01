@@ -5,6 +5,7 @@ import type {
   Calendar,
   CalendarActivity,
   CalendarWeek,
+  CopyChoice,
   CurvePoint,
   DataCheck,
   DayCheck,
@@ -510,6 +511,57 @@ const WATCH_COPY: Invented = {
   load: 58,
 }
 
+/** What was said about a recording, by its id. Forgotten when the stand-in restarts. */
+const said = new Map<string, { choice: CopyChoice; at: number }>()
+
+/**
+ * The day's activities after the athlete's word, the way the real rules take it:
+ * a recording called no copy leaves its group, and among those left the one
+ * chosen last counts, or the one the rules had picked.
+ */
+function afterChoices(done: Done[]): Done[] {
+  const result: Done[] = []
+  const placed = new Set<string>()
+  for (const one of done) {
+    if (placed.has(one.card.id)) continue
+    const group = one.card.duplicate_group
+    const members =
+      group === null
+        ? [one]
+        : done.filter((other) => other.card.duplicate_group === group)
+    const alone = members.filter(
+      (member) => said.get(member.card.id)?.choice === 'alone',
+    )
+    const together = members.filter((member) => !alone.includes(member))
+    const chosen = together
+      .filter((member) => said.get(member.card.id)?.choice === 'counts')
+      .sort((a, b) => said.get(b.card.id)!.at - said.get(a.card.id)!.at)[0]
+    const counted = chosen ?? together.find((member) => member.card.counts)
+    const grouped = together.length > 1
+    const settled = [
+      ...together.map((member) => ({
+        ...member,
+        card: {
+          ...member.card,
+          counts: !grouped || member === counted,
+          duplicate_group: grouped ? group : null,
+        },
+      })),
+      ...alone.map((member) => ({
+        ...member,
+        card: { ...member.card, counts: true, duplicate_group: null },
+      })),
+    ]
+    // The one that counts first, then its copies, as the real server lists them.
+    settled.sort((a, b) => Number(b.card.counts) - Number(a.card.counts))
+    for (const member of settled) {
+      result.push(member)
+      placed.add(member.card.id)
+    }
+  }
+  return result
+}
+
 /** An invented activity as the Calendar lists it, and what it was invented from. */
 interface Done {
   card: CalendarActivity
@@ -548,7 +600,7 @@ function doneOn(day: string): Done[] {
       }),
     })
   }
-  return cards
+  return afterChoices(cards)
 }
 
 const activitiesOn = (day: string) => doneOn(day).map((done) => done.card)
@@ -686,7 +738,7 @@ function activity(id: string): ActivityDetail | undefined {
     // Intervals.icu says indoor or not for rides, and for little else.
     indoor:
       one.sport === 'bike'
-        ? one.type === 'VirtualRide' || !listed.counts
+        ? one.type === 'VirtualRide' || one === WATCH_COPY
         : null,
     device: deviceOf(one),
     moving_seconds: listed.seconds,
@@ -705,12 +757,32 @@ function activity(id: string): ActivityDetail | undefined {
     ftp: one.ours ? 250 : null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
-    choice: null,
+    choice: said.get(id)?.choice ?? null,
     copies,
   }
 }
 
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
+const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
+
+const NO_SUCH_ACTIVITY = {
+  status: 404,
+  body: { detail: 'No such activity. It may be gone from Intervals.icu' },
+}
+
+/** Remember what was said about a recording, and answer with it as it is now. */
+function choose(id: string, body: unknown): { status: number; body: unknown } {
+  if (activity(id) === undefined) return NO_SUCH_ACTIVITY
+  const choice = (body as { choice?: unknown } | null)?.choice
+  if (choice === 'rules') {
+    said.delete(id)
+  } else if (choice === 'counts' || choice === 'alone') {
+    said.set(id, { choice, at: Date.now() })
+  } else {
+    return { status: 422, body: { detail: 'No such choice' } }
+  }
+  return { status: 200, body: activity(id) }
+}
 
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set(['POST /api/v1/sync/run', 'POST /api/v1/sync/streams'])
@@ -722,6 +794,7 @@ const SPORTS = Object.keys(SHARE) as SeriesName[]
 function answer(
   method: string,
   url: URL,
+  sent: unknown,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -729,15 +802,10 @@ function answer(
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
     const found = activity(asked[1] ?? '')
-    return found
-      ? { status: 200, body: found }
-      : {
-          status: 404,
-          body: {
-            detail: 'No such activity. It may be gone from Intervals.icu',
-          },
-        }
+    return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
+  const chosen = A_CHOICE.exec(route)
+  if (chosen) return choose(chosen[1] ?? '', sent)
   switch (route) {
     case 'GET /api/v1/auth/me':
       return { status: 200, body: { authenticated: true } }
@@ -781,26 +849,47 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
-        const found = answer(method, url)
-        if (found === undefined) {
-          next()
-          return
-        }
-        const send = () => {
-          response.statusCode = found.status
-          response.setHeader('Cache-Control', 'no-store')
-          if (found.body === undefined) {
-            response.end()
+        const reply = (sent: unknown) => {
+          const found = answer(method, url, sent)
+          if (found === undefined) {
+            next()
             return
           }
-          response.setHeader('Content-Type', 'application/json')
-          response.end(JSON.stringify(found.body))
+          const send = () => {
+            response.statusCode = found.status
+            response.setHeader('Cache-Control', 'no-store')
+            if (found.body === undefined) {
+              response.end()
+              return
+            }
+            response.setHeader('Content-Type', 'application/json')
+            response.end(JSON.stringify(found.body))
+          }
+          if (SLOW.has(`${method} ${url.pathname}`)) {
+            setTimeout(send, SLOW_MS)
+          } else {
+            send()
+          }
         }
-        if (SLOW.has(`${method} ${url.pathname}`)) {
-          setTimeout(send, SLOW_MS)
-        } else {
-          send()
+        if (method !== 'POST') {
+          reply(undefined)
+          return
         }
+        // A write may say something: a choice about copies does.
+        let text = ''
+        request.setEncoding('utf8')
+        request.on('data', (chunk: string) => {
+          text += chunk
+        })
+        request.on('end', () => {
+          let sent: unknown
+          try {
+            sent = text === '' ? undefined : JSON.parse(text)
+          } catch {
+            sent = undefined
+          }
+          reply(sent)
+        })
       })
     },
   }
