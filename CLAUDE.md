@@ -115,7 +115,15 @@ both sides on every push.
 - `daily_load` (`app/athlete/daily.py`, spec 8.9) is derived and never updated piece
   by piece: it is rebuilt whole from the activities that count and written only
   where it differs. Do not add code that edits a day on its own. An activity brings
-  our load when the current formulas produced one, Intervals.icu's otherwise.
+  our load when the current formulas produced one, Intervals.icu's otherwise. That
+  choice is made in `app/athlete/load.py` and nowhere else: whatever shows or sums
+  a load asks it, so a week on the Calendar is the days behind its fitness.
+- The Calendar's route (`app/api/calendar.py`, spec 4.1 and 16) reads a few columns
+  and writes nothing. It answers a period in whole weeks, and where a week starts
+  is decided in `app/athlete/week.py` alone: the frontend asks for a month or a day
+  and never works out a week. What a week adds up to is worked out when read, from
+  the activities in the same answer that count, and is not stored. A copy set
+  aside is listed, marked, and left out of the sums.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -153,7 +161,7 @@ both sides on every push.
   `backend/tests/api/test_examples.py` checks each against its response model, and
   the frontend's type check against its type. Change a response model, and you
   change its example and its type in the same commit. Every route of the Statistics
-  screen has an example; a test says so.
+  screen and of the Calendar has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync; nothing else may be sent again by itself.
@@ -171,4 +179,10 @@ both sides on every push.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in
   `frontend/mock` is invented. Look at phone width too: the tests have no layout,
-  and both screens so far had a fault only a narrow screen showed.
+  and every screen so far had a fault only looking at it showed.
+- The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
+  on a phone. Which one is asked in code (`useWide`), because the two are different
+  requests, and the stylesheet uses the same width. A test is on a wide screen
+  unless it calls `onAPhone()` (`src/test/viewport.ts`), and sets the day with
+  `itIs()` (`src/test/clock.ts`) when the address names none. The address names a
+  day, never a month or a week, so it is right at both widths.
