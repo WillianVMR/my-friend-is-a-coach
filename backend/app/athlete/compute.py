@@ -1,7 +1,8 @@
-"""Compute our own numbers for the activities that still lack them (spec 8.2 and 8.5).
+"""Compute our own numbers for the activities that still lack them (spec 7.4, 8.2 and 8.5).
 
 Normalized power, load and the power curve of a ride come from its stored
-streams. Like the streams themselves (`app.ingestion.streams`), they are
+streams, and so do the flags of the stream checks, for every activity that
+has streams. Like the streams themselves (`app.ingestion.streams`), they are
 worked out one activity at a time, each in its own transaction, in batches
 bounded in number and in time, because the host may cut a long request.
 
@@ -19,16 +20,24 @@ from sqlalchemy import ColumnElement, Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.athlete.power import load, normalized_power, power_curve, sampled_once_a_second
-from app.db.models import Activity, ActivityCurve, ActivityStream
+from app.athlete.quality import Flag, flags_of, without_spikes
+from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
 from app.ingestion.encoding import decode_samples
 
-# Raise this whenever a formula in `app.athlete.power` changes what it returns.
-MODEL_VERSION = 1
+# Raise this whenever a formula in `app.athlete.power` or a check in
+# `app.athlete.quality` changes what it returns.
+#
+# 2: the stream checks of spec 7.4. Every activity with streams gets its flags,
+#    and a power spike counts as no power in the curve.
+MODEL_VERSION = 2
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0
 
 POWER_CURVE = "power"
+
+# The channels the pass reads: for the numbers, and for the checks.
+_CHANNELS = ("time", "power", "heart_rate", "distance")
 
 _LOCK_NAME = "athlete-model"
 
@@ -95,10 +104,24 @@ def _pending() -> tuple[ColumnElement[bool], ...]:
 
 
 def _compute(session: Session, activity: Activity) -> None:
-    """Set one activity's numbers from its streams; clear them when it has no usable power."""
-    recording = _trainer_recording(session, activity)
-    curve = power_curve(*recording) if recording is not None else {}
-    activity.normalized_watts = normalized_power(recording[1]) if recording is not None else None
+    """Set one activity's flags and numbers from its streams.
+
+    Every activity gets its flags. The numbers are a trainer ride's; on any
+    other activity they are cleared.
+    """
+    channels = _channels(session, activity)
+    _store_flags(session, activity, _flags(activity, channels))
+
+    recording = _trainer_recording(activity, channels)
+    if recording is None:
+        curve: dict[int, float] = {}
+        activity.normalized_watts = None
+    else:
+        time, power = recording
+        # A spike leaves the curve, where it counts as no power (spec 7.4).
+        # Normalized power and load keep the samples as they were recorded.
+        curve = power_curve(time, without_spikes(power))
+        activity.normalized_watts = normalized_power(power)
     activity.load = load(activity.moving_seconds, activity.normalized_watts, activity.intervals_ftp)
 
     stored = session.scalars(
@@ -125,27 +148,68 @@ def _compute(session: Session, activity: Activity) -> None:
         stored.best_values = best_values
 
 
+def _channels(session: Session, activity: Activity) -> dict[str, list[float]]:
+    """The stored samples of the channels the pass reads, by channel."""
+    return {
+        row.channel: decode_samples(row.data)
+        for row in session.scalars(
+            select(ActivityStream).where(
+                ActivityStream.activity_id == activity.id,
+                ActivityStream.channel.in_(_CHANNELS),
+            )
+        )
+    }
+
+
+def _flags(activity: Activity, channels: dict[str, list[float]]) -> list[Flag]:
+    """What the stream checks find in one recording (spec 7.4)."""
+    time = channels.get("time")
+    if time is None:
+        return []
+    return flags_of(
+        time,
+        # Only measured power is checked, as only measured power is used
+        # (decision D3): an estimate has no sensor to go wrong.
+        power=channels.get("power") if activity.measured_power else None,
+        heart_rate=channels.get("heart_rate"),
+        distance=channels.get("distance"),
+    )
+
+
+def _store_flags(session: Session, activity: Activity, flags: list[Flag]) -> None:
+    """Make the stored flags of one activity those found now, writing only what differs."""
+    stored = {
+        (row.kind, row.start_seconds, row.end_seconds): row
+        for row in session.scalars(
+            select(ActivityFlag).where(ActivityFlag.activity_id == activity.id)
+        )
+    }
+    found = {(flag.kind, flag.start, flag.end) for flag in flags}
+    gone = [row for stretch, row in stored.items() if stretch not in found]
+    for row in gone:
+        session.delete(row)
+    if gone:
+        # Before anything is added: a flag whose stretch changed keeps its
+        # kind and its start, which no two flags of an activity may share.
+        session.flush()
+    for kind, start, end in sorted(found - set(stored)):
+        session.add(
+            ActivityFlag(activity_id=activity.id, kind=kind, start_seconds=start, end_seconds=end)
+        )
+
+
 def _trainer_recording(
-    session: Session, activity: Activity
+    activity: Activity, channels: dict[str, list[float]]
 ) -> tuple[list[float], list[float]] | None:
     """A ride's time and power samples, when the power can be trusted and counted as seconds."""
     # Only measured power is used (decision D3): an estimate is not a measurement.
     if activity.sport != "bike" or not activity.measured_power:
         return None
-    channels = {
-        row.channel: row.data
-        for row in session.scalars(
-            select(ActivityStream).where(
-                ActivityStream.activity_id == activity.id,
-                ActivityStream.channel.in_(["time", "power"]),
-            )
-        )
-    }
     if "time" not in channels or "power" not in channels:
         return None
     # The formulas count samples as seconds. The watch records some activities
     # at uneven steps (spec 7.1), and for those they would be wrong.
-    time = decode_samples(channels["time"])
+    time = channels["time"]
     if not sampled_once_a_second(time):
         return None
-    return time, decode_samples(channels["power"])
+    return time, channels["power"]
