@@ -1,0 +1,112 @@
+{
+  "timezone": "America/Sao_Paulo",
+  "today": "2026-11-26",
+  "series_last_day": "2026-11-25",
+  "weeks": [
+    {
+      "first_day": "2026-11-23",
+      "last_day": "2026-11-29",
+      "summary": {
+        "activities": 4,
+        "seconds": 11100,
+        "load": 141.5,
+        "load_sources": { "ours": 1, "total": 3 },
+        "fitness": 43.2,
+        "fatigue": 51.0,
+        "form": -7.8,
+        "as_of": "2026-11-25"
+      },
+      "days": [
+        {
+          "day": "2026-11-23",
+          "activities": [
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000001",
+              "intervals_id": "i9100001",
+              "start_time": "2026-11-23T10:30:00Z",
+              "sport": "swim",
+              "type": "Swim",
+              "name": "Morning swim",
+              "seconds": 3000,
+              "distance_m": 2400.0,
+              "load": 38.0,
+              "load_source": "intervals",
+              "counts": true,
+              "duplicate_group": null
+            }
+          ]
+        },
+        {
+          "day": "2026-11-24",
+          "activities": [
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000002",
+              "intervals_id": "i9100002",
+              "start_time": "2026-11-24T09:05:12Z",
+              "sport": "bike",
+              "type": "VirtualRide",
+              "name": "Sweet spot on the trainer",
+              "seconds": 3600,
+              "distance_m": 31250.5,
+              "load": 61.5,
+              "load_source": "ours",
+              "counts": true,
+              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002"
+            },
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000003",
+              "intervals_id": "i9100003",
+              "start_time": "2026-11-24T09:04:40Z",
+              "sport": "bike",
+              "type": "Ride",
+              "name": "Indoor Cycling",
+              "seconds": 3590,
+              "distance_m": 0.0,
+              "load": 58.0,
+              "load_source": "intervals",
+              "counts": false,
+              "duplicate_group": "019ab2c0-0000-7000-8000-000000000002"
+            }
+          ]
+        },
+        {
+          "day": "2026-11-25",
+          "activities": [
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000004",
+              "intervals_id": "i9100004",
+              "start_time": "2026-11-25T10:00:00Z",
+              "sport": "other",
+              "type": "Yoga",
+              "name": null,
+              "seconds": 1800,
+              "distance_m": null,
+              "load": null,
+              "load_source": null,
+              "counts": true,
+              "duplicate_group": null
+            },
+            {
+              "id": "019ab2c0-0000-7000-8000-000000000005",
+              "intervals_id": "i9100005",
+              "start_time": "2026-11-25T21:15:00Z",
+              "sport": "run",
+              "type": "Run",
+              "name": "Easy run",
+              "seconds": 2700,
+              "distance_m": 8050.0,
+              "load": 42.0,
+              "load_source": "intervals",
+              "counts": true,
+              "duplicate_group": null
+            }
+          ]
+        },
+        { "day": "2026-11-26", "activities": [] },
+        { "day": "2026-11-27", "activities": [] },
+        { "day": "2026-11-28", "activities": [] },
+        { "day": "2026-11-29", "activities": [] }
+      ]
+    }
+  ]
+}

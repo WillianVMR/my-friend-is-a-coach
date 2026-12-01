@@ -11,11 +11,12 @@ right kind.
 import json
 import os
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 from pydantic import BaseModel
 
-from app.api import stats, sync
+from app.api import calendar, stats, sync
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -28,6 +29,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "sync-status.json": sync.SyncStatus,
     "sync-run.json": sync.SyncRun,
     "sync-streams.json": sync.StreamsBatch,
+    "calendar.json": calendar.Calendar,
 }
 
 
@@ -54,7 +56,10 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-def test_every_route_of_the_statistics_screen_has_an_example() -> None:
-    answered = {route.response_model for route in stats.router.routes}  # type: ignore[attr-defined]
+@pytest.mark.parametrize("screen", [stats, calendar])
+def test_every_route_of_the_statistics_screen_and_of_the_calendar_has_an_example(
+    screen: ModuleType,
+) -> None:
+    answered = {route.response_model for route in screen.router.routes}
 
     assert answered <= set(MODELS.values())
