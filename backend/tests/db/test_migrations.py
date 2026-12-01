@@ -92,13 +92,17 @@ def test_migration_0005_takes_each_ride_ftp_from_its_stored_payload(
 
 
 def _store_activities_at_0009(engine: Engine) -> None:
-    """Three activities as revision 0009 holds them: made-up values."""
+    """Five activities as revision 0009 holds them: made-up values."""
     rows: dict[str, dict[str, float | None]] = {
         # A ride with a load of ours, worked out with Intervals.icu's FTP.
         "with a load": {"load": 61.5, "intervals_ftp": 231},
         # Intervals.icu recorded an FTP, and there is no load of ours.
         "without a load": {"load": None, "intervals_ftp": 231},
         "with neither": {"load": None, "intervals_ftp": None},
+        # A load next to an FTP that is none. The pass never stored such a row,
+        # and the upgrade must still work if one is there.
+        "with a load and an FTP of zero": {"load": 61.5, "intervals_ftp": 0},
+        "with a load and an FTP below zero": {"load": 61.5, "intervals_ftp": -5},
     }
     with engine.begin() as connection:
         athlete_id = uuid.uuid7()
@@ -133,6 +137,9 @@ def test_migration_0010_keeps_the_ftp_each_stored_load_was_worked_out_with(
         "with a load": (61.5, 231, "intervals"),
         "without a load": (None, None, None),
         "with neither": (None, None, None),
+        # They keep their load, and get neither column: no FTP is behind it.
+        "with a load and an FTP of zero": (61.5, None, None),
+        "with a load and an FTP below zero": (61.5, None, None),
     }
 
 

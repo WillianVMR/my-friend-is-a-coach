@@ -108,8 +108,9 @@ def test_the_athletes_ftp_is_used_although_intervals_icu_recorded_none() -> None
 
 def test_without_an_ftp_from_either_side_the_load_has_none() -> None:
     assert load_ftp([], DAY, intervals=None) is None
-    # Intervals.icu's zero is no FTP.
+    # Intervals.icu's zero is no FTP, and nor is anything below it.
     assert load_ftp([], DAY, intervals=0) is None
+    assert load_ftp([], DAY, intervals=-5) is None
     # A value that holds only from a later day is none for this one.
     assert (
         load_ftp([ftp(244, valid_from=date(2026, 7, 1), confirmed_on=DAY)], DAY, intervals=None)

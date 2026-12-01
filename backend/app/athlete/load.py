@@ -63,13 +63,14 @@ def load_ftp(
     on that day (`thresholds.in_force`) where there is one, so a value
     confirmed later to hold from an earlier day reaches the rides from that
     day on. Otherwise the FTP Intervals.icu recorded on the ride, where it
-    recorded one: it sends zero for none. None when neither side has one, and
-    then the ride has no load of ours.
+    recorded one: it sends zero for none, and a value below zero is none
+    either. None when neither side has one, and then the ride has no load of
+    ours.
     """
     held = thresholds.in_force(confirmed, day)
     if held is not None:
         # A confirmed FTP is always whole watts (`thresholds.check`).
         return LoadFtp(ftp=int(held.value), source="ours")
-    if intervals:
+    if intervals is not None and intervals > 0:
         return LoadFtp(ftp=intervals, source="intervals")
     return None
