@@ -309,3 +309,53 @@ export interface Calendar {
   /** Every week that shares a day with the period asked for, oldest first. */
   weeks: CalendarWeek[]
 }
+
+/** Another recording of the same workout. */
+export interface ActivityCopy {
+  id: string
+  /** An instant, as ISO 8601 with a time zone. */
+  start_time: string
+  type: string
+  name: string | null
+  device: string | null
+  /** Whether this is the recording that counts. */
+  counts: boolean
+}
+
+/** One completed activity, as its own page shows it. */
+export interface ActivityDetail {
+  id: string
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  /** The athlete's time zone, to write the start in. */
+  timezone: string
+  start_time: string
+  /** The day on the athlete's calendar, which is where the Calendar shows it. */
+  day: string
+  sport: Sport
+  type: string
+  name: string | null
+  /** Null where Intervals.icu does not say. */
+  indoor: boolean | null
+  device: string | null
+  moving_seconds: number | null
+  elapsed_seconds: number | null
+  distance_m: number | null
+  average_heartrate: number | null
+  /** Only power that was measured. */
+  average_watts: number | null
+  /** Ours, when the current formulas produced it, and Intervals.icu's own. */
+  normalized_watts: number | null
+  intervals_normalized_watts: number | null
+  /** The load the daily series counts, whose it is, and Intervals.icu's own. */
+  load: number | null
+  load_source: LoadSource | null
+  intervals_load: number | null
+  /** The FTP our load was worked out with; null with a load that is not ours. */
+  ftp: number | null
+  /** False for a copy that is set aside because another recording counts. */
+  counts: boolean
+  duplicate_group: string | null
+  /** The other recordings of the same workout, the one that counts first. */
+  copies: ActivityCopy[]
+}

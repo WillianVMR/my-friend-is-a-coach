@@ -1,0 +1,35 @@
+{
+  "id": "019ab2c0-0000-7000-8000-000000000002",
+  "intervals_id": "i9100002",
+  "timezone": "America/Sao_Paulo",
+  "start_time": "2026-11-24T09:05:12Z",
+  "day": "2026-11-24",
+  "sport": "bike",
+  "type": "VirtualRide",
+  "name": "Sweet spot on the trainer",
+  "indoor": true,
+  "device": "Zwift",
+  "moving_seconds": 3600,
+  "elapsed_seconds": 3725,
+  "distance_m": 31250.5,
+  "average_heartrate": 141,
+  "average_watts": 182,
+  "normalized_watts": 195.4,
+  "intervals_normalized_watts": 197,
+  "load": 61.5,
+  "load_source": "ours",
+  "intervals_load": 64,
+  "ftp": 250,
+  "counts": true,
+  "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
+  "copies": [
+    {
+      "id": "019ab2c0-0000-7000-8000-000000000003",
+      "start_time": "2026-11-24T09:04:40Z",
+      "type": "Ride",
+      "name": "Indoor Cycling",
+      "device": "Garmin fenix 6",
+      "counts": false
+    }
+  ]
+}

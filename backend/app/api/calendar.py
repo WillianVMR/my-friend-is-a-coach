@@ -14,7 +14,7 @@ fatigue and form are read from the stored series (spec 8.9).
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -28,12 +28,11 @@ from app.athlete.week import Done, Standing, Week, duration, summarize, weeks_to
 from app.auth.session import require_session
 from app.db.models import Activity, Athlete, DailyLoad
 from app.db.session import get_session
+from app.ingestion.sport import Sport
 
 router = APIRouter(
     prefix="/api/v1/calendar", tags=["calendar"], dependencies=[Depends(require_session)]
 )
-
-Sport = Literal["bike", "run", "swim", "other"]
 
 # The longest period one request may ask for: a quarter, three times what the
 # month grid needs.

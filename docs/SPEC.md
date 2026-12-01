@@ -228,9 +228,9 @@ are not shown either: neither exists yet.
   adaptation runs (5.5). The backend decides it. A period is answered in whole
   weeks, so the frontend never works out where a week starts.
 - **A card** says what the activity was, in Intervals.icu's name for it, its title,
-  how long it took and its load. The title leads to the same activity at
-  Intervals.icu. In the week list, where there is room, it also says when the
-  activity started, in the athlete's time zone, and how far it went.
+  how long it took and its load. The title leads to the activity's own page. In
+  the week list, where there is room, it also says when the activity started, in
+  the athlete's time zone, and how far it went.
 - **Whose load.** The load on a card is the one the daily series counts (8.9): ours
   where the current formulas produced one, Intervals.icu's otherwise. A load that is
   Intervals.icu's carries a mark in the month, explained once under the calendar,
@@ -254,8 +254,34 @@ are not shown either: neither exists yet.
 - **Today** is marked, and is today on the athlete's calendar, as the backend says.
 - What is on screen stays while another month or week is on its way.
 
-**Not built yet:** the session detail. It arrives with the choice between copies
-(7.3), which is made from it.
+**The page of an activity** (`/calendar/activity/{id}`) is the session detail of
+stage 1: nothing is planned, so it is the completed activity alone, with no
+structure, no targets and no reason from the engine. It is a page of its own, not
+a panel over the month, and the Calendar stays marked in the navigation.
+
+- It is named after the activity and says what it was, the day and the start in
+  the athlete's time zone, indoor or outdoor where Intervals.icu says, and the
+  device.
+- **Its numbers**, each only where it was recorded: moving time and the time from
+  start to finish, distance, average heart rate, average power, normalized power,
+  load, and the FTP the load was worked out with. They are the stored ones; the
+  page works nothing out.
+  - Power is shown only where it was measured (D3).
+  - A number of ours has Intervals.icu's beside it where both exist. Whether the
+    two agree is said on the Statistics screen (8.8), not here.
+  - No normalized power is shown that is not ours. A load that is Intervals.icu's
+    says so, and the FTP is shown only with a load of ours: Intervals.icu holds
+    one for every ride, used for it or not.
+- **The other recordings of the same workout** (7.3) are named, each saying
+  whether it is the one counted and leading to its own page. A copy that is set
+  aside says so before its numbers.
+- The way back names the activity's day, so it returns to the month on a wide
+  screen and to the week on a phone. Another link leads to the same activity at
+  Intervals.icu.
+- An activity that is gone from Intervals.icu has no page: asking for it says
+  that there is no such activity.
+
+**Not built yet:** the choice between copies (7.3), which is made from that page.
 
 ### 4.2 Planning
 
@@ -806,9 +832,10 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    different canonical one. Manual choices survive later syncs. **Not built yet.**
    The Calendar (4.1) now shows both copies, the one set aside marked as not
    counted, and every activity it lists carries its id and the group of copies it
-   belongs to, so the two can be named. The choice itself arrives with the session
-   detail (`GET /activities/{id}`). Choices will be the athlete's own rows, which
-   the pass reads and never writes, so that no sync can undo one.
+   belongs to, so the two can be named. The page of an activity (4.1) names the
+   other recordings of its workout and says which one counts; the choice will be
+   made from it. Choices will be the athlete's own rows, which the pass reads and
+   never writes, so that no sync can undo one.
 
 **What Intervals.icu does itself.** When the same workout reaches it through two
 direct connections, it is reported to keep both and to count both; it only replaces a
@@ -1724,7 +1751,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
 | Sessions | `GET /sessions/{id}` |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
-| Activities | `GET /activities/{id}`, `POST /activities/{id}/dedup` (neither built yet; a list of activities is what `GET /calendar` gives) |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (not built yet). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
@@ -1745,6 +1772,12 @@ athlete, the athlete's time zone, and the last day of the daily series.
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
+
+**`GET /activities/{id}`** takes our own id of an activity, the one the calendar
+route lists it under, and answers with its stored numbers and the other recordings
+of the same workout (4.1). It reads a few columns and never the stored payload. An
+activity that is gone from Intervals.icu answers 404 like one that was never
+stored, with a fixed sentence the frontend repeats.
 
 ---
 
@@ -1774,9 +1807,10 @@ well); the webhook question, answered in 7.2. Open: the duplicate, which waits f
 real pair (R17). When that ride is recorded, the Calendar is where to look: it shows
 both recordings on their day, and which of them is counted.
 
-Everything in the list above is built: the Calendar (4.1) was the last of it. Two
-things are in no stage's list: the session detail with the choice between copies
-(7.3), which comes next, and the scheduled sync (5.5), which has no stage yet.
+Everything in the list above is built: the Calendar (4.1) was the last of it. Built
+since, and in no stage's list: the page of an activity (4.1). Still in no list: the
+choice between copies (7.3), which comes next, and the scheduled sync (5.5), which
+has no stage yet.
 
 The application can also start a sync itself now (4.4), which the list above does
 not name. It was built before the Calendar, on the author's decision of 2026-12-01:

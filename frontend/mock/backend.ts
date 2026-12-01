@@ -1,5 +1,7 @@
 import type { Plugin } from 'vite'
 import type {
+  ActivityCopy,
+  ActivityDetail,
   Calendar,
   CalendarActivity,
   CalendarWeek,
@@ -508,8 +510,14 @@ const WATCH_COPY: Invented = {
   load: 58,
 }
 
+/** An invented activity as the Calendar lists it, and what it was invented from. */
+interface Done {
+  card: CalendarActivity
+  one: Invented
+}
+
 /** The invented activities of one day; none on a day to come or before the history. */
-function activitiesOn(day: string): CalendarActivity[] {
+function doneOn(day: string): Done[] {
   const number = startOf(day) / DAY_MS
   const ago = startOf(dayBefore(0)) / DAY_MS - number
   if (ago < 0 || ago >= DAYS) return []
@@ -524,24 +532,26 @@ function activitiesOn(day: string): CalendarActivity[] {
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
-  const cards = done.map((one, slot) =>
-    card(day, number * 10 + slot, week + slot, one, {
+  const cards = done.map((one, slot) => ({
+    one,
+    card: card(day, number * 10 + slot, week + slot, one, {
       counts: true,
       group: twice && slot === 0 ? number * 10 : null,
     }),
-  )
+  }))
   if (twice) {
-    cards.splice(
-      1,
-      0,
-      card(day, number * 10 + 9, week, WATCH_COPY, {
+    cards.splice(1, 0, {
+      one: WATCH_COPY,
+      card: card(day, number * 10 + 9, week, WATCH_COPY, {
         counts: false,
         group: number * 10,
       }),
-    )
+    })
   }
   return cards
 }
+
+const activitiesOn = (day: string) => doneOn(day).map((done) => done.card)
 
 const inventedId = (serial: number) =>
   `019ab2c0-0000-7000-8000-${String(serial).padStart(12, '0')}`
@@ -630,6 +640,77 @@ function calendar(from: string, to: string): Calendar {
 
 const A_DAY = /^\d{4}-\d{2}-\d{2}$/
 
+// --- the page of one activity ----------------------------------------------------------------
+
+const AN_INVENTED_ID = /^019ab2c0-0000-7000-8000-(\d{12})$/
+
+/** What recorded it: the trainer rides come from Zwift, everything else from the watch. */
+const deviceOf = (one: Invented) => (one.ours ? 'Zwift' : 'Garmin fenix 6')
+
+/** The detail of the invented activity with this id, if there is one. */
+function activity(id: string): ActivityDetail | undefined {
+  const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
+  if (Number.isNaN(serial)) return undefined
+  // The id holds the day it was invented for.
+  const day = dayAt(Math.floor(serial / 10) * DAY_MS)
+  const all = doneOn(day)
+  const found = all.find((done) => done.card.id === id)
+  if (!found) return undefined
+  const { card: listed, one } = found
+  const seconds = listed.seconds ?? 0
+  const watts = one.ours ? 150 + (serial % 60) : null
+  const copies: ActivityCopy[] = all
+    .filter(
+      (other) =>
+        other.card.id !== id &&
+        listed.duplicate_group !== null &&
+        other.card.duplicate_group === listed.duplicate_group,
+    )
+    .map((other) => ({
+      id: other.card.id,
+      start_time: other.card.start_time,
+      type: other.card.type,
+      name: other.card.name,
+      device: deviceOf(other.one),
+      counts: other.card.counts,
+    }))
+  return {
+    id,
+    intervals_id: listed.intervals_id,
+    timezone: 'America/Sao_Paulo',
+    start_time: listed.start_time,
+    day,
+    sport: listed.sport,
+    type: listed.type,
+    name: listed.name,
+    // Intervals.icu says indoor or not for rides, and for little else.
+    indoor:
+      one.sport === 'bike'
+        ? one.type === 'VirtualRide' || !listed.counts
+        : null,
+    device: deviceOf(one),
+    moving_seconds: listed.seconds,
+    elapsed_seconds: seconds + Math.round(seconds * 0.04),
+    distance_m: listed.distance_m,
+    average_heartrate: 118 + (serial % 30),
+    average_watts: watts,
+    normalized_watts: watts === null ? null : watts + 12.4,
+    intervals_normalized_watts: watts === null ? null : watts + 13,
+    load: listed.load,
+    load_source: listed.load_source,
+    intervals_load:
+      listed.load === null
+        ? null
+        : Math.round(listed.load + (one.ours ? 2 : 0)),
+    ftp: one.ours ? 250 : null,
+    counts: listed.counts,
+    duplicate_group: listed.duplicate_group,
+    copies,
+  }
+}
+
+const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set(['POST /api/v1/sync/run', 'POST /api/v1/sync/streams'])
 const SLOW_MS = 900
@@ -644,6 +725,18 @@ function answer(
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
   if (!url.pathname.startsWith('/api/')) return undefined
+  const asked = AN_ACTIVITY.exec(route)
+  if (asked) {
+    const found = activity(asked[1] ?? '')
+    return found
+      ? { status: 200, body: found }
+      : {
+          status: 404,
+          body: {
+            detail: 'No such activity. It may be gone from Intervals.icu',
+          },
+        }
+  }
   switch (route) {
     case 'GET /api/v1/auth/me':
       return { status: 200, body: { authenticated: true } }

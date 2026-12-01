@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import type { CalendarActivity } from '../../api/calendar'
 import {
   formatActivityType,
@@ -10,6 +11,7 @@ import styles from './calendar.module.css'
 
 /**
  * One completed activity: what it was, its title, how long it took and its load.
+ * The title leads to the activity's own page.
  *
  * In the month there is room for little, so a load that is Intervals.icu's
  * carries a mark there, explained once under the calendar, and says so in
@@ -40,15 +42,13 @@ export function ActivityCard({
         )}
         {formatActivityType(activity.type)}
       </span>
-      <a
+      <Link
         className={styles.name}
-        href={`https://intervals.icu/activities/${encodeURIComponent(activity.intervals_id)}`}
-        target="_blank"
-        rel="noreferrer"
+        to={`/calendar/activity/${activity.id}`}
         title={activity.name ?? undefined}
       >
         {activity.name ?? 'Untitled'}
-      </a>
+      </Link>
       <span className={styles.numbers}>
         {activity.seconds !== null && (
           <span>{formatDuration(activity.seconds)}</span>

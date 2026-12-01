@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Calendar } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
-import { calendarExample } from '../test/examples'
+import { activityExample, calendarExample } from '../test/examples'
 import { emptyWeek } from '../test/payloads'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
@@ -101,7 +101,7 @@ describe('the month, on a wide screen', () => {
     expect(within(monday).getAllByRole('listitem')).toHaveLength(1)
   })
 
-  it('leads from an activity to the same one at Intervals.icu', async () => {
+  it('leads from an activity to its own page', async () => {
     backend({ [NOVEMBER]: json(calendarExample) })
 
     renderApp('/calendar?day=2026-11-24')
@@ -109,7 +109,33 @@ describe('the month, on a wide screen', () => {
     const monday = await day('Monday 23 November 2026')
     expect(
       within(monday).getByRole('link', { name: 'Morning swim' }),
-    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9100001')
+    ).toHaveAttribute(
+      'href',
+      '/calendar/activity/019ab2c0-0000-7000-8000-000000000001',
+    )
+  })
+
+  it('opens the page of an activity when its title is followed', async () => {
+    const user = userEvent.setup()
+    backend({
+      [NOVEMBER]: json(calendarExample),
+      'GET /api/v1/activities/019ab2c0-0000-7000-8000-000000000002':
+        json(activityExample),
+    })
+    renderApp('/calendar?day=2026-11-24')
+    const tuesday = await day('Tuesday 24 November 2026')
+
+    await user.click(
+      within(tuesday).getByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Sweet spot on the trainer',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
   })
 
   it("marks a load that is Intervals.icu's, and says so in words for a screen reader", async () => {
