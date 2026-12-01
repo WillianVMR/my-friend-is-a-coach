@@ -137,6 +137,31 @@ entered in the application (Settings screen, section 4.4).
   never changes without the athlete confirming it.
 - Heart-rate anchors: maximum HR and lactate-threshold HR (LTHR) per sport.
 
+**Built so far** (stage 2): the bike's FTP, LTHR and maximum heart rate.
+
+- **The FTP is the trainer's.** Power is only prescribed on the trainer (D3), so
+  the bike has one FTP here and it is the one for indoor rides. Intervals.icu
+  keeps an FTP for the trainer apart from the one for the road; where it holds
+  one, that is the one it is asked for.
+- **Where a value comes from.** It is typed, or taken from what Intervals.icu's
+  sport settings hold at that moment (7.1). The estimate of the athlete model
+  (8.2) joins them with the FTP proposal. Whatever the source, a value holds
+  only once the athlete confirms it: what Intervals.icu holds is shown as
+  something to confirm and is stored nowhere.
+- **From a day.** A confirmed value holds from a day on the athlete's calendar:
+  today, or an earlier day the athlete names, never a day to come. The value
+  that holds on a day is the one with the latest first day not after it.
+- **Nothing is edited.** Every confirmation is kept (6). A correction is one more
+  confirmation for the same first day, and of several for one day the one
+  confirmed last holds. A value that already holds on its first day would change
+  no day, so confirming it again writes nothing.
+- **What a value can be.** A whole number inside wide bounds, which are defaults:
+  50 to 600 W for the FTP, 80 to 220 beats per minute for the LTHR, 100 to 240
+  for the maximum heart rate. They catch a slip of the finger and judge nobody's
+  fitness. The LTHR has to be below the maximum heart rate as the two hold on
+  that day. A value that cannot be is refused in a fixed sentence, which holds
+  no value of the athlete's.
+
 ### 3.2 Goals
 
 | Type | Fields | Example |
@@ -384,6 +409,24 @@ of its own (7.2). It comes in stage 2, with the first run that Settings then lea
 through (4.5, 17; decided on 2026-12-01). Until then it is two calls behind the
 login. For a screen to offer that confirmation, the refusal has to be recognizable
 by more than its sentence, which today names a parameter of the call.
+
+**Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
+own under the connection.
+
+- Each of the bike's FTP, LTHR and maximum heart rate says the value that holds,
+  since which day and where it came from, or that it is not set. What held before
+  is listed under it.
+- **Confirming a value.** One form, for a value that was typed and for one taken
+  from Intervals.icu alike. It starts from the value that holds, and holds from
+  today unless an earlier day is chosen. Today is the server's: today where the
+  athlete lives. The form checks nothing itself: the server says whether a value
+  can be, in its own sentence, and the form keeps what was typed.
+- **What Intervals.icu holds** is asked for when the athlete wants to see it, not
+  whenever the screen opens: answering, the server asks Intervals.icu. A value
+  from there is put into the form, to be confirmed like any other. Typed over,
+  it counts as typed.
+- Before the first sync there is no athlete to hold a threshold, and the section
+  says to sync first.
 
 ### 4.5 Main flows
 
@@ -759,7 +802,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | Entity | Key fields | Notes |
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
-| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from | Versioned; plans read the value valid on the plan date |
+| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say, so far the bike's FTP, LTHR and maximum heart rate |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power and load sit next to them, with the version of the formulas that produced them | Ours are computed from the stored streams (section 8). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
@@ -1170,9 +1213,9 @@ for everything else in stage 3. Fixed so far, for rides with power: the hours
 are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
 the time from start to finish, on 67.
 
-The threshold of a session is the one valid on its day. Until thresholds are kept in
-this application (the `threshold` table arrives with Settings in stage 2), the FTP of
-a ride is the one Intervals.icu recorded on the activity. Both sides then compute
+The threshold of a session is the one valid on its day. Thresholds are kept in this
+application since stage 2 (3.1), but the load of a ride does not read them yet: its
+FTP is still the one Intervals.icu recorded on the activity. Both sides then compute
 load from the same threshold, which is what makes the comparison of 8.8 a test of the
 formulas.
 
@@ -1953,7 +1996,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds`, `GET /athlete/threshold-proposals` |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals`. Only the three threshold routes are built |
 | Goals | `GET/POST /goals`, `PUT/DELETE /goals/{id}` |
 | Availability | `GET/PUT /availability`, `GET/PUT /availability/overrides` |
 | Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
@@ -1994,6 +2037,30 @@ back. It answers with the activity's detail as it is after the choice, which als
 says what was chosen. The same choice twice leaves things as they are, so it is
 safe to send again. It answers 404 for an activity that is gone, and 409 while a
 sync runs.
+
+**`GET /athlete/thresholds`** answers with the bike's FTP, LTHR and maximum heart
+rate, always those three in that order: for each the value that holds today, its
+first day, its source and when it was confirmed, then the values that held before
+it, and the lowest and highest a value may be (3.1). It also says which day today
+is for the athlete, the last day a value may hold from. Before the first sync that
+day is null and nothing holds.
+
+**`POST /athlete/thresholds`** takes `{"sport": "bike", "kind": "ftp" | "lthr" |
+"max_hr", "value": ..., "valid_from": ..., "source": "manual" | "imported"}`. The
+day may be left out and is then today. It answers with the thresholds as they are
+afterwards. It adds a row and edits none; a value that already holds on that day
+adds none, so it is safe to send again. A value that cannot be answers 422 with a
+fixed sentence the frontend repeats, and before the first sync it answers 409.
+
+- An estimate of ours cannot be claimed as a source here: it arrives with the FTP
+  proposal.
+- The spec had no route that writes a threshold. It counted on the
+  `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
+  confirming is this route.
+
+**`GET /athlete/thresholds/intervals`** asks Intervals.icu's sport settings (7.1)
+and answers with what they hold for the bike, leaving out what is not set there,
+and with whether the FTP is the one kept for the trainer. It stores nothing.
 
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
@@ -2093,6 +2160,10 @@ Moved here from stage 1 on 2026-12-01:
 - The stream checks (7.4), before the FTP proposal.
 - Importing the history from the Settings screen, with the confirmation it needs
   (4.4), as part of the first run (4.5).
+
+**Built so far:** thresholds kept in this application, and confirmed on the
+Settings screen (3.1, 4.4). Nothing reads them yet: a ride's load still uses the
+FTP Intervals.icu recorded on it (8.5).
 
 **Done when:**
 

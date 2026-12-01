@@ -118,8 +118,9 @@ class Activity(Base):
     intervals_weighted_watts: Mapped[int | None]
     average_heartrate: Mapped[int | None]
     intervals_load: Mapped[int | None]
-    # The FTP Intervals.icu used for this activity, in watts. Until thresholds
-    # are kept here (spec 6), it stands for the FTP valid on the activity's day.
+    # The FTP Intervals.icu used for this activity, in watts. Until a load reads
+    # the thresholds kept here (spec 8.5), it stands for the FTP valid on the
+    # activity's day.
     intervals_ftp: Mapped[int | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.

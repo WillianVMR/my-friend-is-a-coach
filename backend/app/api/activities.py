@@ -83,8 +83,9 @@ class ActivityDetail(BaseModel):
     load_source: Source | None
     intervals_load: int | None
     # The FTP our load was worked out with: the one Intervals.icu held for the
-    # day, until thresholds are kept here (spec 8.5). Null with a load that is
-    # not ours: Intervals.icu holds an FTP for every ride, used for it or not.
+    # day, until a load reads the thresholds kept here (spec 8.5). Null with a
+    # load that is not ours: Intervals.icu holds an FTP for every ride, used
+    # for it or not.
     ftp: int | None
     # False for a copy that is set aside because another recording counts.
     counts: bool

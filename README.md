@@ -213,6 +213,18 @@ command it shows the numbers themselves, because it shows them only to you, behi
 the login. Its part on the power curve asks Intervals.icu when you open the screen,
 so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
 
+### Thresholds
+
+The **Settings** screen keeps the bike's FTP, LTHR and maximum heart rate. A value
+holds only once you confirm it there, from today or from an earlier day you name,
+and what held before stays on record. You can type a value, or look up what
+Intervals.icu holds and confirm that; nothing is taken over from Intervals.icu by
+itself. The FTP is the trainer's, because power is only prescribed there: where
+Intervals.icu keeps an indoor FTP apart, that is the one it is asked for.
+
+Nothing reads these thresholds yet. A ride's load still uses the FTP Intervals.icu
+recorded on it (spec 8.5).
+
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
 connection string belongs only in the host's settings. As a safeguard, the
