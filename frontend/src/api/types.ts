@@ -446,6 +446,16 @@ export interface Thresholds {
   thresholds: ThresholdOf[]
 }
 
+/** The thresholds as they are after a confirmation, and what it changed at once. */
+export interface ThresholdsConfirmed extends Thresholds {
+  /**
+   * How many activities had their load worked out again by this confirmation:
+   * those an FTP reaches whose load, or the FTP behind it, changed. Zero for a
+   * heart rate, which no load is worked out with.
+   */
+  loads_changed: number
+}
+
 /** A value the athlete confirms. */
 export interface ThresholdConfirmation {
   sport: 'bike'

@@ -9,12 +9,15 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
+from app.athlete import thresholds
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.athlete.daily import rebuild_daily_load
+from app.athlete.power import load
 from app.db.base import Base
-from app.db.models import Activity, ActivityCurve, Athlete, Threshold
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, Threshold
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -199,8 +202,13 @@ def test_a_confirmed_value_holds_from_today_and_says_where_it_came_from(
         "earlier": [],
     }
     assert of(after, "lthr")["in_force"] is None
-    # And it is what the next read says too.
-    assert api.get(THRESHOLDS).json() == after
+    # There are no rides for it to reach.
+    assert after["loads_changed"] == 0
+    # And it is what the next read says too, which has no count of loads.
+    assert api.get(THRESHOLDS).json() == {
+        "today": after["today"],
+        "thresholds": after["thresholds"],
+    }
 
 
 def test_a_value_can_hold_from_an_earlier_day(api: TestClient, athlete: Athlete) -> None:
@@ -950,3 +958,279 @@ def test_the_same_estimate_confirmed_twice_is_one_row(
 
     assert second == first
     assert rows(engine) == 1
+
+
+# --- the loads follow a confirmed FTP ---------------------------------------------------------
+
+
+def paced(
+    engine: Engine,
+    athlete: Athlete,
+    day: str,
+    curve: dict[int, float] | None = None,
+    **values: Any,
+) -> uuid.UUID:
+    """A ride on `day`: an hour at 200 W normalized, with Intervals.icu's FTP of 250 and load of 58.
+
+    It holds the load an earlier rebuild left, with Intervals.icu's FTP:
+    1 h x (200 / 250)^2 x 100 = 64, as the formula gives it to the last bit,
+    since a rebuild compares exactly. With its power curve as `ride` has it,
+    and `values` sets any other column.
+    """
+    return ride(
+        engine,
+        athlete,
+        day,
+        curve,
+        **(
+            {
+                "normalized_watts": 200.0,
+                "moving_seconds": 3600,
+                "intervals_ftp": 250,
+                "intervals_load": 58,
+                "load": load(3600, 200.0, 250),
+                "load_ftp": 250,
+                "load_ftp_source": "intervals",
+            }
+            | values
+        ),
+    )
+
+
+def loaded(engine: Engine, activity_id: uuid.UUID) -> tuple[object, object, object]:
+    """An activity's load of ours, the FTP it was worked out with, and whose."""
+    with Session(engine) as session:
+        activity = session.get_one(Activity, activity_id)
+        return activity.load, activity.load_ftp, activity.load_ftp_source
+
+
+def daily(engine: Engine, day: str) -> float:
+    """The stored load of all sports together on `day`."""
+    with Session(engine) as session:
+        return session.scalars(
+            select(DailyLoad.load).where(
+                DailyLoad.sport == "all", DailyLoad.local_date == date.fromisoformat(day)
+            )
+        ).one()
+
+
+def test_a_confirmed_ftp_brings_the_load_of_its_rides_before_the_answer(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    held = paced(engine, athlete, "2026-11-20")
+    rebuild_daily_load(engine, now=NOW)
+    assert daily(engine, "2026-11-20") == pytest.approx(64.0)
+
+    after = confirm(api, value=200, valid_from="2026-11-20")
+
+    assert after["loads_changed"] == 1
+    # 1 h x (200 / 200)^2 x 100 = 100.
+    assert loaded(engine, held) == (pytest.approx(100.0), 200, "ours")
+    assert daily(engine, "2026-11-20") == pytest.approx(100.0)
+    # What the screens read right after says so too.
+    series = api.get("/api/v1/stats/load", params={"from": "2026-11-20", "to": "2026-11-20"})
+    assert [(day["day"], day["load"]) for day in series.json()["days"]] == [
+        ("2026-11-20", pytest.approx(100.0))
+    ]
+    calendar = api.get("/api/v1/calendar", params={"from": "2026-11-20", "to": "2026-11-20"})
+    shown = [
+        (activity["id"], activity["load"], activity["load_source"])
+        for week in calendar.json()["weeks"]
+        for day in week["days"]
+        for activity in day["activities"]
+    ]
+    assert shown == [(str(held), pytest.approx(100.0), "ours")]
+
+
+def test_an_ftp_for_an_earlier_first_day_reaches_the_rides_from_that_day_on(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    before = paced(engine, athlete, "2026-11-09")
+    reached = [paced(engine, athlete, "2026-11-10"), paced(engine, athlete, "2026-11-25")]
+
+    after = confirm(api, value=225, valid_from="2026-11-10")
+
+    assert after["loads_changed"] == 2
+    # 1 h x (200 / 225)^2 x 100 = 6400 / 81 = 79.01...
+    for one in reached:
+        assert loaded(engine, one) == (pytest.approx(6400 / 81), 225, "ours")
+    # Before the 10th none of the athlete's held: still 64, with Intervals.icu's.
+    assert loaded(engine, before) == (pytest.approx(64.0), 250, "intervals")
+
+
+def test_an_ftp_from_after_every_ride_writes_no_activity(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    paced(engine, athlete, "2026-11-20")
+    paced(engine, athlete, "2026-11-28")
+    activities = every_table(engine)["activity"]
+
+    after = confirm(api, value=200)
+
+    assert after["loads_changed"] == 0
+    assert every_table(engine)["activity"] == activities
+
+
+def test_an_ftp_equal_to_intervals_icus_moves_no_load_but_makes_the_ftp_the_athletes(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    held = paced(engine, athlete, "2026-11-20")
+
+    after = confirm(api, value=250, valid_from="2026-11-01")
+
+    # The load stays 1 h x (200 / 250)^2 x 100 = 64, but the FTP it is worked
+    # out with is now the athlete's: the ride is written, and counted.
+    assert after["loads_changed"] == 1
+    assert loaded(engine, held) == (pytest.approx(64.0), 250, "ours")
+
+
+@pytest.mark.parametrize(("kind", "value"), [("lthr", 165), ("max_hr", 188)])
+def test_a_confirmed_heart_rate_rebuilds_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete, kind: str, value: int
+) -> None:
+    # A rebuild would write both: the load left is not what the numbers give
+    # with Intervals.icu's FTP, and the daily series was never built.
+    paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
+    before = every_table(engine)
+
+    after = confirm(api, kind=kind, value=value)
+
+    assert after["loads_changed"] == 0
+    found = every_table(engine)
+    assert (found["activity"], found["daily_load"]) == (before["activity"], before["daily_load"])
+    assert rows(engine) == 1
+
+
+def test_the_same_ftp_confirmed_twice_changes_the_loads_once(
+    api: TestClient, engine: Engine, athlete: Athlete, clock: Clock
+) -> None:
+    paced(engine, athlete, "2026-11-20")
+
+    first = confirm(api, value=200, valid_from="2026-11-20")
+    clock.now += timedelta(minutes=1)
+    second = confirm(api, value=200, valid_from="2026-11-20")
+
+    assert (first["loads_changed"], second["loads_changed"]) == (1, 0)
+    assert {**second, "loads_changed": 1} == first
+    assert rows(engine) == 1
+
+
+def test_confirming_again_finishes_a_first_attempt_cut_before_the_rebuilds(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    held = paced(engine, athlete, "2026-11-20")
+    rebuild_daily_load(engine, now=NOW)
+    # The row was committed, and the loads are still those of before.
+    with Session(engine) as session, session.begin():
+        thresholds.confirm(
+            session,
+            session.get_one(Athlete, athlete.id),
+            kind="ftp",
+            value=200,
+            valid_from=date(2026, 11, 20),
+            source="manual",
+            now=NOW,
+        )
+
+    after = confirm(api, value=200, valid_from="2026-11-20")
+
+    assert rows(engine) == 1
+    assert after["loads_changed"] == 1
+    # 1 h x (200 / 200)^2 x 100 = 100.
+    assert loaded(engine, held) == (pytest.approx(100.0), 200, "ours")
+    assert daily(engine, "2026-11-20") == pytest.approx(100.0)
+
+
+def test_a_value_refused_as_out_of_bounds_rebuilds_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Loads a rebuild would change: none stored, and no daily series.
+    paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
+    before = every_table(engine)
+
+    assert refusal(api, value=2500, valid_from="2026-11-01") == (
+        422,
+        "An FTP is between 50 and 600 watts",
+    )
+    assert every_table(engine) == before
+
+
+def test_a_value_refused_as_not_the_estimate_rebuilds_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    paced(
+        engine,
+        athlete,
+        "2026-11-20",
+        {1200: 280.0},
+        load=None,
+        load_ftp=None,
+        load_ftp_source=None,
+    )
+    before = every_table(engine)
+
+    # The estimate is 280 * 19 / 20 = 266, not 265.
+    assert refusal(api, value=265, source="estimated") == (
+        409,
+        "That is not our estimate any more. Look at what your rides show again",
+    )
+    assert every_table(engine) == before
+
+
+def test_a_sync_running_does_not_stop_a_confirmation_or_its_loads(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    held = paced(engine, athlete, "2026-11-20")
+
+    with engine.connect() as other:
+        other.execute(text("select pg_advisory_xact_lock(hashtext('intervals-sync'))"))
+
+        response = api.post(
+            THRESHOLDS,
+            json={
+                "sport": "bike",
+                "kind": "ftp",
+                "value": 200,
+                "valid_from": "2026-11-20",
+                "source": "manual",
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["loads_changed"] == 1
+    # 1 h x (200 / 200)^2 x 100 = 100.
+    assert loaded(engine, held) == (pytest.approx(100.0), 200, "ours")
+
+
+def test_our_estimate_confirmed_brings_the_loads_like_any_other_value(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # An hour at 240 W normalized today, holding the best 20 minutes of 280 W.
+    held = paced(
+        engine,
+        athlete,
+        TODAY,
+        {1200: 280.0},
+        normalized_watts=240.0,
+        load=None,
+        load_ftp=None,
+        load_ftp_source=None,
+    )
+
+    # The estimate: 280 * 19 / 20 = 266.
+    after = confirm(api, value=266, source="estimated")
+
+    assert after["loads_changed"] == 1
+    # 1 h x (240 / 266)^2 x 100 = 5,760,000 / 70,756 = 81.40...
+    assert loaded(engine, held) == (pytest.approx(5_760_000 / 70_756), 266, "ours")
+
+
+def test_reading_the_thresholds_answers_what_it_did_and_no_count(
+    api: TestClient, athlete: Athlete
+) -> None:
+    after = confirm(api, value=250)
+
+    read = api.get(THRESHOLDS).json()
+
+    assert set(read) == {"today", "thresholds"}
+    assert read == {"today": after["today"], "thresholds": after["thresholds"]}

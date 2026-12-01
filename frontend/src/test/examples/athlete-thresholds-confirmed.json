@@ -1,0 +1,53 @@
+{
+  "today": "2026-12-01",
+  "thresholds": [
+    {
+      "sport": "bike",
+      "kind": "ftp",
+      "lowest": 50,
+      "highest": 600,
+      "in_force": {
+        "value": 258,
+        "valid_from": "2026-11-24",
+        "source": "manual",
+        "confirmed_at": "2026-12-01T18:05:00Z"
+      },
+      "earlier": [
+        {
+          "value": 250,
+          "valid_from": "2026-11-10",
+          "source": "imported",
+          "confirmed_at": "2026-11-10T21:14:00Z"
+        },
+        {
+          "value": 240,
+          "valid_from": "2026-09-01",
+          "source": "manual",
+          "confirmed_at": "2026-09-02T10:30:00Z"
+        }
+      ]
+    },
+    {
+      "sport": "bike",
+      "kind": "lthr",
+      "lowest": 80,
+      "highest": 220,
+      "in_force": {
+        "value": 165,
+        "valid_from": "2026-11-10",
+        "source": "manual",
+        "confirmed_at": "2026-11-10T21:15:00Z"
+      },
+      "earlier": []
+    },
+    {
+      "sport": "bike",
+      "kind": "max_hr",
+      "lowest": 100,
+      "highest": 240,
+      "in_force": null,
+      "earlier": []
+    }
+  ],
+  "loads_changed": 5
+}

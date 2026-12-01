@@ -11,9 +11,11 @@ import type {
   SyncStatus,
   ThresholdProposals,
   Thresholds,
+  ThresholdsConfirmed,
 } from '../api/types'
 import activity from './examples/activity.json'
 import thresholdProposals from './examples/athlete-threshold-proposals.json'
+import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
 import calendar from './examples/calendar.json'
@@ -53,6 +55,8 @@ const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedThresholds: AsJson<Thresholds> = thresholds
+const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
+  thresholdsConfirmed
 const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
   intervalsThresholds
 const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
@@ -67,6 +71,8 @@ export const syncStreamsExample = checkedSyncStreams as StreamsBatch
 export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
 export const thresholdsExample = checkedThresholds as Thresholds
+export const thresholdsConfirmedExample =
+  checkedThresholdsConfirmed as ThresholdsConfirmed
 export const intervalsThresholdsExample =
   checkedIntervalsThresholds as IntervalsThresholds
 export const thresholdProposalsExample =

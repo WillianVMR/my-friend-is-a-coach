@@ -19,7 +19,9 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client
+from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.curve import BestEffort
+from app.athlete.daily import rebuild_daily_load
 from app.athlete.ftp import (
     ESTIMATE_SHARE,
     MARGIN_SHARE,
@@ -90,6 +92,15 @@ class Thresholds(BaseModel):
     today: date | None
     # The bike's FTP, LTHR and maximum heart rate, always in that order.
     thresholds: list[ThresholdOf]
+
+
+class ThresholdsConfirmed(Thresholds):
+    """The thresholds as they are after a confirmation, and what it changed at once."""
+
+    # How many activities had their load worked out again by this confirmation:
+    # those an FTP reaches whose load, or the FTP behind it, changed. Zero for
+    # a heart rate, which no load is worked out with.
+    loads_changed: int
 
 
 class Confirmation(BaseModel):
@@ -219,7 +230,7 @@ def get_thresholds(request: Request, session: Session = Depends(get_session)) ->
         422: {"description": "The value cannot be confirmed; the sentence says why"},
     },
 )
-def confirm_threshold(said: Confirmation, request: Request) -> Thresholds:
+def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirmed:
     """Confirm a value for one threshold. It holds from `valid_from`, or from today.
 
     Answers with the thresholds as they are afterwards. Nothing is edited: the
@@ -229,6 +240,12 @@ def confirm_threshold(said: Confirmation, request: Request) -> Thresholds:
     having written nothing. A value claimed as our estimate that is not the
     estimate at this moment answers 409, also with a fixed sentence and having
     written nothing: the rides may make it ours again.
+
+    A confirmed FTP reaches the loads at once: before the answer, the load of
+    every activity is worked out again with the FTP of its day, then the daily
+    series, and the answer says how many loads changed. This happens also when
+    the value already held, so sending it again finishes a first attempt that
+    was cut after the value was stored. A heart rate changes no load.
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
@@ -251,8 +268,19 @@ def confirm_threshold(said: Confirmation, request: Request) -> Thresholds:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
         except NotOurEstimate as not_ours:
             raise HTTPException(status.HTTP_409_CONFLICT, not_ours.sentence) from None
+    loads_changed = 0
+    if said.kind == "ftp":
+        # Without the sync lock, so a sync that is running refuses nothing: a
+        # sync writes nothing that depends on a threshold but these two
+        # rebuilds, and they read committed rows. What matters is that neither
+        # is skipped, so both wait for one that is running.
+        loads_changed = rebuild_activity_loads(engine)
+        rebuild_daily_load(engine, now=now, wait=True)
     with Session(engine) as session:
-        return _thresholds(session, now)
+        after = _thresholds(session, now)
+    return ThresholdsConfirmed(
+        today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
+    )
 
 
 @router.get("/threshold-proposals")
