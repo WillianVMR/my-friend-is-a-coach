@@ -1,5 +1,8 @@
 import type { Plugin } from 'vite'
 import type {
+  Calendar,
+  CalendarActivity,
+  CalendarWeek,
   CurvePoint,
   DataCheck,
   DayCheck,
@@ -9,6 +12,7 @@ import type {
   PowerCurveCheck,
   RideCheck,
   SeriesName,
+  Sport,
   StreamsBatch,
   SyncCounts,
   SyncRun,
@@ -361,6 +365,271 @@ function syncStreams(): StreamsBatch {
   }
 }
 
+// --- the calendar: a year of invented weeks that all look alike -----------------------------
+
+const DAY_MS = 86_400_000
+const startOf = (day: string) => Date.parse(`${day}T00:00:00Z`)
+const dayAt = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+interface Invented {
+  /** When it started, in UTC: three hours later than in São Paulo. */
+  at: string
+  sport: Sport
+  type: string
+  name: string | null
+  minutes: number
+  km: number | null
+  load: number | null
+  /** A load of ours: only rides on the trainer have one so far. */
+  ours?: boolean
+}
+
+/** What is done on each day of a week, Monday first. */
+const WEEKLY: Invented[][] = [
+  [
+    {
+      at: '09:30',
+      sport: 'swim',
+      type: 'Swim',
+      name: 'Squad swim',
+      minutes: 55,
+      km: 2.6,
+      load: 38,
+    },
+  ],
+  [
+    {
+      at: '09:05',
+      sport: 'bike',
+      type: 'VirtualRide',
+      name: 'Threshold intervals',
+      minutes: 70,
+      km: 36.2,
+      load: 78.4,
+      ours: true,
+    },
+  ],
+  [
+    {
+      at: '09:40',
+      sport: 'run',
+      type: 'Run',
+      name: 'Easy run',
+      minutes: 45,
+      km: 8.1,
+      load: 41,
+    },
+    {
+      at: '21:30',
+      sport: 'other',
+      type: 'Pilates',
+      name: 'Pilates',
+      minutes: 45,
+      km: null,
+      load: 11,
+    },
+  ],
+  [
+    {
+      at: '09:05',
+      sport: 'bike',
+      type: 'VirtualRide',
+      name: 'Sweet spot on the trainer',
+      minutes: 60,
+      km: 31.3,
+      load: 61.5,
+      ours: true,
+    },
+  ],
+  [],
+  [
+    {
+      at: '10:15',
+      sport: 'bike',
+      type: 'Ride',
+      name: 'Long ride with the Saturday group',
+      minutes: 185,
+      km: 84.5,
+      load: 152,
+    },
+  ],
+  [
+    {
+      at: '10:00',
+      sport: 'run',
+      type: 'Run',
+      name: 'Long run',
+      minutes: 95,
+      km: 17.2,
+      load: 96,
+    },
+  ],
+]
+
+const STRENGTH: Invented = {
+  at: '22:00',
+  sport: 'other',
+  type: 'WeightTraining',
+  name: 'Strength',
+  minutes: 40,
+  km: null,
+  load: 14,
+}
+
+/** No title and no load from anybody: a card has to cope with both. */
+const YOGA: Invented = {
+  at: '10:30',
+  sport: 'other',
+  type: 'Yoga',
+  name: null,
+  minutes: 30,
+  km: null,
+  load: null,
+}
+
+const OPEN_WATER: Invented = {
+  at: '13:00',
+  sport: 'swim',
+  type: 'OpenWaterSwim',
+  name: 'Open water',
+  minutes: 40,
+  km: 1.9,
+  load: 30,
+}
+
+/** The same ride as the watch recorded it: the copy that is set aside. */
+const WATCH_COPY: Invented = {
+  at: '09:04',
+  sport: 'bike',
+  type: 'Ride',
+  name: 'Indoor Cycling',
+  minutes: 60,
+  km: 0,
+  load: 58,
+}
+
+/** The invented activities of one day; none on a day to come or before the history. */
+function activitiesOn(day: string): CalendarActivity[] {
+  const number = startOf(day) / DAY_MS
+  const ago = startOf(dayBefore(0)) / DAY_MS - number
+  if (ago < 0 || ago >= DAYS) return []
+  // 1 January 1970 was a Thursday.
+  const weekday = (number + 3) % 7
+  const week = Math.floor((number + 3) / 7)
+
+  const done = [...(WEEKLY[weekday] ?? [])]
+  if (weekday === 1 && week % 2 === 0) done.push(STRENGTH)
+  if (weekday === 4 && week % 3 === 0) done.push(YOGA)
+  if (weekday === 6 && week % 2 === 1) done.push(OPEN_WATER)
+  // The last Thursday that is at least two days old was recorded twice.
+  const twice = weekday === 3 && ago >= 2 && ago < 9
+
+  const cards = done.map((one, slot) =>
+    card(day, number * 10 + slot, week + slot, one, {
+      counts: true,
+      group: twice && slot === 0 ? number * 10 : null,
+    }),
+  )
+  if (twice) {
+    cards.splice(
+      1,
+      0,
+      card(day, number * 10 + 9, week, WATCH_COPY, {
+        counts: false,
+        group: number * 10,
+      }),
+    )
+  }
+  return cards
+}
+
+const inventedId = (serial: number) =>
+  `019ab2c0-0000-7000-8000-${String(serial).padStart(12, '0')}`
+
+function card(
+  day: string,
+  serial: number,
+  turn: number,
+  one: Invented,
+  { counts, group }: { counts: boolean; group: number | null },
+): CalendarActivity {
+  // A little different from week to week, so the weeks do not add up alike.
+  const vary = 0.9 + ((turn * 3) % 5) * 0.05
+  return {
+    id: inventedId(serial),
+    intervals_id: `i${9_200_000 + (serial % 100_000)}`,
+    start_time: `${day}T${one.at}:00Z`,
+    sport: one.sport,
+    type: one.type,
+    name: one.name,
+    seconds: Math.round(one.minutes * vary) * 60,
+    distance_m: one.km === null ? null : Math.round(one.km * vary * 1000),
+    load: one.load === null ? null : round(one.load * vary),
+    load_source: one.load === null ? null : one.ours ? 'ours' : 'intervals',
+    counts,
+    duplicate_group: group === null ? null : inventedId(group),
+  }
+}
+
+/** The week that starts on `monday`, added up the way the real server does. */
+function calendarWeek(monday: number): CalendarWeek {
+  const days = Array.from({ length: 7 }, (_, offset) => {
+    const day = dayAt(monday + offset * DAY_MS)
+    return { day, activities: activitiesOn(day) }
+  })
+  const counted = days
+    .flatMap((day) => day.activities)
+    .filter((activity) => activity.counts)
+  const loads = counted.filter((activity) => activity.load !== null)
+  // The series stops today: a week that is not over stands where today stands.
+  const today = startOf(dayBefore(0))
+  const asOf = Math.min(monday + 6 * DAY_MS, today)
+  const index = DAYS - 1 - (today - asOf) / DAY_MS
+  const standing = asOf >= monday && index >= 0 ? loadDay(index, 'all') : null
+  return {
+    first_day: dayAt(monday),
+    last_day: dayAt(monday + 6 * DAY_MS),
+    summary: {
+      activities: counted.length,
+      seconds: counted.reduce((sum, one) => sum + (one.seconds ?? 0), 0),
+      load: round(loads.reduce((sum, one) => sum + (one.load ?? 0), 0)),
+      load_sources: {
+        ours: loads.filter((one) => one.load_source === 'ours').length,
+        total: loads.length,
+      },
+      fitness: standing?.fitness ?? null,
+      fatigue: standing?.fatigue ?? null,
+      form: standing?.form ?? null,
+      as_of: standing ? dayAt(asOf) : null,
+    },
+    days,
+  }
+}
+
+/** Every week that shares a day with the period, Monday to Sunday, as the real server answers. */
+function calendar(from: string, to: string): Calendar {
+  const mondayOf = (day: string) => {
+    const number = startOf(day) / DAY_MS
+    return (number - ((number + 3) % 7)) * DAY_MS
+  }
+  const weeks: CalendarWeek[] = []
+  for (
+    let monday = mondayOf(from);
+    monday <= startOf(to);
+    monday += 7 * DAY_MS
+  ) {
+    weeks.push(calendarWeek(monday))
+  }
+  return {
+    timezone: 'America/Sao_Paulo',
+    today: dayBefore(0),
+    series_last_day: dayBefore(0),
+    weeks,
+  }
+}
+
+const A_DAY = /^\d{4}-\d{2}-\d{2}$/
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set(['POST /api/v1/sync/run', 'POST /api/v1/sync/streams'])
 const SLOW_MS = 900
@@ -386,6 +655,13 @@ function answer(
       return SPORTS.includes(sport)
         ? { status: 200, body: loadSeries(sport) }
         : { status: 422, body: { detail: 'Unknown sport' } }
+    }
+    case 'GET /api/v1/calendar': {
+      const from = url.searchParams.get('from') ?? ''
+      const to = url.searchParams.get('to') ?? ''
+      return A_DAY.test(from) && A_DAY.test(to) && from <= to
+        ? { status: 200, body: calendar(from, to) }
+        : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
       return { status: 200, body: syncStatus() }
