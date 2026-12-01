@@ -155,11 +155,29 @@ both sides on every push.
   one value the athlete confirmed, and rows are only ever added. Which value holds
   on a day is worked out from the rows, so do not add code that edits or removes
   one: a correction is one more confirmation. Only `POST /athlete/thresholds`
-  writes a threshold. What Intervals.icu holds is a candidate to confirm and is
-  never stored or taken over. "Today" is today on the athlete's calendar. A
-  refusal is a fixed sentence with no value of the athlete's in it. The thresholds
-  are the bike's so far, and nothing reads them yet: a ride's load still uses the
-  FTP Intervals.icu recorded on it (spec 8.5).
+  writes a threshold, through `thresholds.confirm`, which is the one way a row is
+  added and the guard of the source `estimated`: it works the estimate out again
+  in the same transaction and raises `NotOurEstimate` unless the value is the
+  estimate now, and `Refused` for any other refusal, an estimate claimed for
+  another threshold included. The route answers the first with 409 and the second
+  with 422, both having written nothing. What Intervals.icu holds is a candidate
+  to confirm and is never stored or taken over. "Today" is today on the athlete's
+  calendar. A refusal is a fixed sentence with no value of the athlete's in it.
+  The thresholds are the bike's so far, and nothing reads them yet: a ride's load
+  still uses the FTP Intervals.icu recorded on it (spec 8.5).
+- The FTP estimate (`app/athlete/ftp.py`, spec 8.2): the rules are pure functions
+  behind `assess`, and each choice stands next to its constant with the count that
+  settled it. `evidence` reads what they stand on from the stored curves of the
+  rides that count and carry the current `MODEL_VERSION`; a curve of older formulas
+  is not used. The estimate and its verdict are worked out when read and stored
+  nowhere: no table, and no dismissal. Only an estimate above the FTP in force is a
+  proposal, so do not add a rule that proposes lowering one; lowering is the
+  athlete's, from the estimate shown with its evidence. What still waits is the
+  sync's own two conditions (`streams.to_fetch`, `compute.to_compute`), not a
+  third.
+- The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
+  nothing: every number in its answer is a field of the evidence or of the
+  assessment, or a constant of `ftp.py`.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -223,6 +241,13 @@ both sides on every push.
   fixed sentence; the framework's own 422 is a list and is not shown.
 - Sync now (`src/api/sync.ts`) reads what is still waiting from `GET /sync/status`,
   not from the answer of the sync, and stops when a batch moves nothing.
+- What the rides show (`src/pages/settings/WhatRidesShow.tsx`) chooses its
+  sentences by the server's verdict and by what is there, never by the numbers.
+  "Use this" only fills the FTP's form with the source `estimated`; typing over the
+  value makes it `manual`. A sync and a choice about copies change what the rides
+  show, so both ask for it again (`thresholdProposalsKey`), and so does every
+  confirmation, refused ones too. Look at each state in the mock with its scene,
+  `/settings?rides=...` (the list is in `frontend/mock/backend.ts`).
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. A chart shows the numbers of one point

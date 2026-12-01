@@ -91,6 +91,22 @@ stand-in answers with a year of invented training, so a screen can be looked at,
 phone width too, without a database, a login or anybody's real numbers. Use it for
 screenshots and for anything shown to someone else.
 
+What the rides show on **Settings** has a scene for each state, chosen in the
+address: <http://localhost:5174/settings?rides=below>. Without one, a new FTP is
+proposed.
+
+| Scene         | What it shows                                                        |
+| ------------- | -------------------------------------------------------------------- |
+| `proposed`    | A new FTP proposed; confirmed, it is in line                         |
+| `unsupported` | An estimate above the FTP that the shorter efforts do not support    |
+| `below`       | An estimate more than 2% under the FTP, and too few shorter efforts  |
+| `in-line`     | An estimate within 2% of the FTP                                     |
+| `none`        | No ride reaches 20 minutes, and one ride still waits                 |
+| `first`       | No FTP confirmed yet: the estimate is a candidate for the first one  |
+| `unnamed`     | The ride of the best 20 minutes has no name, and two rides wait      |
+
+A confirmation on the screen is kept for its scene until the stand-in restarts.
+
 ## Intervals.icu
 
 The application reads training data through the Intervals.icu API. Generate a
@@ -240,8 +256,25 @@ Intervals.icu holds and confirm that; nothing is taken over from Intervals.icu b
 itself. The FTP is the trainer's, because power is only prescribed there: where
 Intervals.icu keeps an indoor FTP apart, that is the one it is asked for.
 
+Under the thresholds, **What your rides show** gives the application's own estimate
+of the FTP: 95% of the best 20 minutes of the last 90 days, with the ride it comes
+from. A second reading checks it, the critical power of the best efforts from 3 to
+15 minutes. Nothing about it is stored: it is worked out each time the screen asks,
+from the rides that are in.
+
+- An estimate is proposed only when it is more than 2% above the FTP that holds,
+  and the second reading is not more than 3% below it. An estimate below the FTP is
+  shown and never proposed: a best effort shows what you rode, not what you could
+  have.
+- With no FTP confirmed yet, the estimate is offered as a first one: your rides
+  show at least that much.
+- **Use this** puts the estimate into the FTP's form, where it is confirmed like
+  any other value, in every case, below the FTP too. The server checks that it is
+  still the estimate at that moment.
+
 Nothing reads these thresholds yet. A ride's load still uses the FTP Intervals.icu
-recorded on it (spec 8.5).
+recorded on it (spec 8.5). When you confirm an FTP, set the same value in Zwift and
+in Intervals.icu: the application changes neither.
 
 **Keep `DATABASE_URL` in `.env` on the local database.** Commands run on your machine
 (`uv run alembic ...`, scripts) use whatever database that line names. The production
