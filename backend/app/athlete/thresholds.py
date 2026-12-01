@@ -10,7 +10,10 @@ In this stage the thresholds are the bike's: the FTP, which is the trainer's,
 because power is only prescribed there (decision D3), and the two heart rates
 that outdoor rides are prescribed by.
 
-The rules are pure functions. The two functions at the end read and add rows.
+The rules are pure functions. The functions at the end read and add rows. A
+value confirmed as the model's estimate is held, as it is added, against the
+estimate the stored rides give at that moment, so the source a row names is
+always true.
 """
 
 from collections import defaultdict
@@ -23,6 +26,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete.ftp import estimate, evidence
 from app.db.models import Athlete, Threshold
 from app.ingestion.schemas import SportSettings
 
@@ -94,6 +98,23 @@ class Refused(Exception):
     def __init__(self, sentence: str) -> None:
         super().__init__(sentence)
         self.sentence = sentence
+
+
+# Fixed sentences, like those of `check`: they hold no value of the athlete's.
+ONLY_THE_FTP = "Only the FTP has an estimate of ours"
+NOT_OUR_ESTIMATE = "That is not our estimate any more. Look at what your rides show again"
+
+
+class NotOurEstimate(Exception):
+    """An FTP claimed as our estimate that is not the estimate now: not now, rather than never.
+
+    `sentence` says so, in words for a screen. Apart from Refused, because the
+    same value may be our estimate again once the rides say so.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(NOT_OUR_ESTIMATE)
+        self.sentence = NOT_OUR_ESTIMATE
 
 
 def check(
@@ -208,8 +229,12 @@ def confirm(
 
     Without `valid_from` it holds from today on the athlete's calendar. Raises
     Refused, having written nothing, for a value that cannot be confirmed. A
-    value that already holds on its first day would change no day at all, so
-    it is not added: the same confirmation twice leaves things as they are.
+    value confirmed as `estimated` has to be the bike's FTP and the model's
+    estimate at this moment (`app.athlete.ftp`), or it raises Refused for any
+    other threshold and NotOurEstimate for any other value, again having
+    written nothing. A value that already holds on its first day would change
+    no day at all, so it is not added: the same confirmation twice leaves
+    things as they are.
 
     The caller owns the transaction.
     """
@@ -226,6 +251,8 @@ def confirm(
         lthr=lthr.value if lthr else None,
         max_hr=max_hr.value if max_hr else None,
     )
+    if source == "estimated":
+        _hold_to_the_estimate(session, athlete, kind, value, today)
     held = holding[kind]
     if held is not None and held.value == value:
         return False
@@ -241,6 +268,23 @@ def confirm(
         )
     )
     return True
+
+
+def _hold_to_the_estimate(
+    session: Session, athlete: Athlete, kind: Kind, value: float, today: date
+) -> None:
+    """Raise unless `value` is the bike's FTP the athlete model estimates now.
+
+    The estimate is of the 90 days that end today, whatever day the value is
+    to hold from: that first day is the athlete's own statement. Neither the
+    verdict nor the rides still waiting play a part: an estimate below the FTP
+    in force, or without the cross-check's support, is still ours to take.
+    """
+    if kind != "ftp":
+        raise Refused(ONLY_THE_FTP)
+    found = estimate(evidence(session, athlete.id, today).efforts)
+    if found is None or found.value != value:
+        raise NotOurEstimate
 
 
 def today_of(athlete: Athlete, now: datetime) -> date:
