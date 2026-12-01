@@ -399,6 +399,8 @@ def test_run_sync_records_when_it_ran_and_what_it_did(
     assert state.last_succeeded_at == NOW
     assert state.last_error is None
     assert state.last_result == {
+        # The first day it asked about.
+        "oldest": "2026-11-08",
         "activities_created": 2,
         "activities_updated": 0,
         "activities_unchanged": 0,
@@ -440,6 +442,307 @@ def test_only_one_sync_runs_at_a_time(
             run_sync(engine, client, now=NOW)
 
     assert server.requests == []
+
+
+# --- a sync after a silence ---------------------------------------------------------------------
+#
+# A sync asks about every day since 14 days before the last one that succeeded,
+# so that a run that comes late finds what a run on time would have found.
+
+# Noon on 1 November in São Paulo, three weeks before NOW.
+EARLIER = datetime(2026, 11, 1, 15, 0, tzinfo=UTC)
+
+
+def days_asked_about(server: FakeIntervals) -> list[tuple[str, str]]:
+    """The first and the last day of the latest sync's two questions."""
+    return [
+        (request.url.params["oldest"], request.url.params["newest"])
+        for request in server.requests[-2:]
+    ]
+
+
+def rides_in_late_october(count: int) -> list[dict[str, Any]]:
+    """Rides from 20 October on: inside the days a sync on 1 November asks about."""
+    return [
+        {
+            **payloads.TRAINER_RIDE,
+            "id": f"i4{number:05d}",
+            "start_date_local": f"2026-10-{20 + number:02d}T07:00:00",
+            "start_date": f"2026-10-{20 + number:02d}T10:00:00Z",
+        }
+        for number in range(count)
+    ]
+
+
+def state_of_the_sync(engine: Engine) -> SyncState:
+    with Session(engine) as session:
+        return session.scalars(select(SyncState)).one()
+
+
+def test_the_first_sync_asks_about_the_last_14_days(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+
+    run_sync(engine, client, now=NOW)
+
+    assert days_asked_about(server) == [("2026-11-08", "2026-11-22")] * 2
+
+
+def test_a_second_sync_on_the_same_day_asks_about_the_same_14_days(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW.replace(hour=18))
+
+    assert days_asked_about(server) == [("2026-11-08", "2026-11-22")] * 2
+
+
+def test_a_sync_after_a_silence_asks_from_14_days_before_the_last_one(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=EARLIER)
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    # 18 October is 14 days before 1 November. A sync on any day in between
+    # would have reached at least that far back.
+    assert days_asked_about(server) == [("2026-10-18", "2026-11-22")] * 2
+    remembered = state_of_the_sync(engine).last_result
+    assert remembered is not None
+    assert remembered["oldest"] == "2026-10-18"
+
+
+def test_a_sync_on_the_next_day_asks_one_day_further_back(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=datetime(2026, 11, 21, 15, 0, tzinfo=UTC))
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    assert days_asked_about(server) == [("2026-11-07", "2026-11-22")] * 2
+
+
+def test_the_day_of_the_last_sync_is_a_day_on_the_athletes_calendar(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    # 01:30 UTC on 2 November is still 22:30 on the 1st in São Paulo.
+    run_sync(engine, client, now=datetime(2026, 11, 2, 1, 30, tzinfo=UTC))
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    assert days_asked_about(server) == [("2026-10-18", "2026-11-22")] * 2
+
+
+def test_a_sync_that_failed_does_not_count_as_the_last_one(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=EARLIER)
+    server.reply(status=503, text="down")
+    with pytest.raises(IntervalsUnavailable):
+        run_sync(engine, client, now=datetime(2026, 11, 10, 15, 0, tzinfo=UTC))
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    assert days_asked_about(server) == [("2026-10-18", "2026-11-22")] * 2
+
+
+def test_a_history_import_does_not_count_as_the_last_sync(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, [], [])
+    backfill(engine, client, now=datetime(2026, 11, 10, 15, 0, tzinfo=UTC))
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    assert days_asked_about(server) == [("2026-10-18", "2026-11-22")] * 2
+
+
+def test_a_sync_never_asks_further_back_than_a_history_import_does(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=datetime(2023, 1, 10, 15, 0, tzinfo=UTC))
+
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    # 24 months, the same day a history import would start from.
+    assert days_asked_about(server) == [("2024-11-22", "2026-11-22")] * 2
+
+
+def test_a_last_sync_dated_after_today_leaves_the_14_days_as_they_are(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    run_sync(engine, client, now=NOW)
+
+    # A clock that was put back, or a server whose clock ran ahead.
+    serve(server, [], [])
+    run_sync(engine, client, now=datetime(2026, 11, 20, 15, 0, tzinfo=UTC))
+
+    assert days_asked_about(server) == [("2026-11-06", "2026-11-20")] * 2
+
+
+def test_an_activity_deleted_during_the_silence_is_marked(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, rides_in_late_october(1), [])
+    run_sync(engine, client, now=EARLIER)
+
+    # 20 October is more than 14 days before NOW, and inside what is asked.
+    serve(server, [], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_deleted=1)
+    assert activity(engine, "i400000").deleted_at == NOW
+
+
+def test_what_is_older_than_the_longer_window_is_still_never_marked(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, rides_in_march(1), [])
+    backfill(engine, client, now=EARLIER)
+    serve(server, [], [])
+    run_sync(engine, client, now=EARLIER)
+
+    serve(server, [], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult()
+    assert activity(engine, "i200000").deleted_at is None
+
+
+def test_a_few_deletions_in_a_longer_window_are_marked(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+
+    # Three of twelve: a quarter, and not more than a handful.
+    serve(server, rides[3:], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_deleted=3, activities_unchanged=9)
+
+
+def test_a_sync_after_a_silence_refuses_to_mark_much_of_what_is_stored_as_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+
+    # A reply that lost eleven of the twelve, and renames the one it kept. Over
+    # a window this long, one bad reply could take weeks of training away.
+    serve(server, [{**rides[0], "name": "Renamed"}], [])
+    with pytest.raises(TooManyDeletions) as refusal:
+        run_sync(engine, client, now=NOW)
+
+    assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # Nothing was written: not the deletions, and not the rename either.
+    assert len(live_ids(engine)) == 12
+    assert activity(engine, "i400000").name == "Morning trainer ride"
+
+
+def test_a_refused_sync_is_remembered_as_the_last_failed_attempt(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+    # Nobody is asked to confirm a sync, so the reason has to be kept for the screen.
+    state = state_of_the_sync(engine)
+    assert state.last_succeeded_at == EARLIER
+    assert state.last_failed_at == NOW
+    assert state.last_error == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed."
+    )
+    assert state.last_result is not None
+    assert state.last_result["oldest"] == "2026-10-18"
+
+
+def test_a_refused_sync_goes_through_once_the_reply_is_whole_again(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+    serve(server, rides, [])
+    later = NOW.replace(hour=18)
+    result = run_sync(engine, client, now=later)
+
+    # It asks about the same days again: the refused run was not a success.
+    assert days_asked_about(server) == [("2026-10-18", "2026-11-22")] * 2
+    assert result == SyncResult(activities_unchanged=12)
+    state = state_of_the_sync(engine)
+    assert state.last_succeeded_at == later
+    assert state.last_error is None
+
+
+def test_a_refused_sync_goes_through_after_an_import_confirmed_the_deletions(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+    serve(server, rides[:1], [])
+    backfill(engine, client, confirm_deletions=True)
+    serve(server, rides[:1], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_unchanged=1)
+    assert live_ids(engine) == {"i400000"}
+    assert state_of_the_sync(engine).last_error is None
+
+
+def test_a_second_sync_after_a_silence_writes_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(3)
+    serve(server, rides[:2], [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides, DAYS)
+    run_sync(engine, client, now=NOW)
+    with Session(engine) as session:
+        before = dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
+
+    serve(server, rides, DAYS)
+    result = run_sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=3, wellness_unchanged=2)
+    with Session(engine) as session:
+        after = dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
+    assert after == before
 
 
 # --- streams follow the activity --------------------------------------------------------------

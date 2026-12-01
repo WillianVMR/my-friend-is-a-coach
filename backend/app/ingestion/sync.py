@@ -4,10 +4,12 @@ Each run reads the athlete's profile, activities and wellness for a window of
 days on the athlete's calendar and makes the database agree. Running it again
 on the same data writes nothing.
 
-- The sync looks at the last 14 days. This alone must keep the system correct;
-  webhooks, if they ever arrive, only make it faster.
+- The sync looks at the days since 14 days before the last sync that succeeded:
+  the last 14 days when it runs on time, more after a silence. This alone must
+  keep the system correct; webhooks, if they ever arrive, only make it faster.
 - The history backfill is the same reconciliation over 24 months or more. It
-  is how old activities arrive, and how a deletion older than 14 days is seen.
+  is how old activities arrive, and how a deletion older than a sync's window
+  is seen.
 
 Neither fetches streams: see `app.ingestion.streams`.
 """
@@ -36,6 +38,8 @@ BACKFILL_MONTHS = 24
 # training as deleted. When more than a handful of activities, and more than
 # this share of those stored in the window, would be marked, it writes nothing
 # and says so instead. The caller repeats it with the deletions confirmed.
+# A sync that asks about more than its usual 14 days is held to the same, and
+# has nobody to confirm it: see `run_sync`.
 MAX_UNCONFIRMED_DELETIONS = 10
 MAX_UNCONFIRMED_DELETED_SHARE = 0.25
 
@@ -80,26 +84,58 @@ class SyncAlreadyRunning(Exception):
 
 
 class TooManyDeletions(Exception):
-    """A backfill would mark much of the stored history as deleted. Nothing was written."""
+    """A run would mark much of what is stored in its window as deleted. Nothing was written."""
 
     def __init__(self, gone: int, stored: int) -> None:
         super().__init__(f"{gone} of {stored} stored activities are missing from the reply")
         self.gone = gone
         self.stored = stored
 
+    @property
+    def sentence(self) -> str:
+        """What happened, in words for a screen. It holds two counts and nothing else."""
+        return (
+            f"{self.gone} of the {self.stored} activities stored for this period are "
+            "missing from Intervals.icu. Nothing was changed."
+        )
+
+
+@dataclass(frozen=True)
+class _Window:
+    """The days one reconciliation asks about. They always end today."""
+
+    oldest: date
+    # Whether a reply that loses much of what is stored here is refused.
+    guard_deletions: bool
+
+
+# How a reconciliation picks its window, once it knows the athlete and the day.
+_WindowOf = Callable[[Session, Athlete, date], _Window]
+
 
 def run_sync(engine: Engine, client: IntervalsClient, *, now: datetime) -> SyncResult:
-    """Reconcile the last 14 days in one transaction and remember the outcome."""
+    """Reconcile the days since the last sync in one transaction, and remember the outcome.
+
+    Raises TooManyDeletions, having changed nothing, when it asked about more
+    than its usual 14 days and much of what is stored for them is missing from
+    the reply. That is a backfill's refusal, and a backfill with the deletions
+    confirmed is what lifts it; a reply that is whole again does too.
+    """
 
     def work(session: Session) -> SyncResult:
-        athlete, result, _ = _reconcile(session, client, now, _days_before(SYNC_DAYS))
+        athlete, result, oldest = _reconcile(session, client, now, _since_the_last_sync)
         state = _state_of(session, athlete)
         state.last_succeeded_at = now
         state.last_error = None
-        state.last_result = asdict(result)
+        state.last_result = {"oldest": oldest.isoformat(), **asdict(result)}
         return result
 
-    return _one_at_a_time(engine, now, work)
+    try:
+        return _one_at_a_time(engine, now, work)
+    except TooManyDeletions as refusal:
+        # Nobody is asked to confirm a sync, so the reason is kept for the screen.
+        _remember_failure(engine, now, refusal.sentence)
+        raise
 
 
 def run_backfill(
@@ -120,7 +156,7 @@ def run_backfill(
 
     def work(session: Session) -> SyncResult:
         athlete, result, oldest = _reconcile(
-            session, client, now, _months_before(months), guard_deletions=not confirm_deletions
+            session, client, now, _the_last_months(months, guard_deletions=not confirm_deletions)
         )
         state = _state_of(session, athlete)
         state.last_error = None
@@ -137,7 +173,7 @@ def run_backfill(
 
 def reconcile(session: Session, client: IntervalsClient, *, now: datetime) -> SyncResult:
     """Make the last 14 days agree with Intervals.icu. The caller owns the transaction."""
-    return _reconcile(session, client, now, _days_before(SYNC_DAYS))[1]
+    return _reconcile(session, client, now, _the_last_14_days)[1]
 
 
 def _one_at_a_time(
@@ -170,45 +206,63 @@ def hold_the_sync_lock(session: Session) -> bool:
     return locked
 
 
-def _days_before(days: int) -> Callable[[date], date]:
-    return lambda today: today - timedelta(days=days)
+def _the_last_14_days(_session: Session, _athlete: Athlete, today: date) -> _Window:
+    return _Window(today - timedelta(days=SYNC_DAYS), guard_deletions=False)
 
 
-def _months_before(months: int) -> Callable[[date], date]:
+def _since_the_last_sync(session: Session, athlete: Athlete, today: date) -> _Window:
+    """From 14 days before the last sync that succeeded; the last 14 days for the first.
+
+    A sync on any day since that one would have asked at least as far back. So
+    a sync that comes late, after a schedule stopped or nobody pressed the
+    button, finds what one on time would have found. It never asks further
+    back than a history import does by default: beyond that, import the history.
+    """
+    usual = _the_last_14_days(session, athlete, today)
+    state = session.get(SyncState, athlete.id)
+    if state is None or state.last_succeeded_at is None:
+        return usual
+    last_day = state.last_succeeded_at.astimezone(ZoneInfo(athlete.timezone)).date()
+    oldest = max(
+        min(usual.oldest, last_day - timedelta(days=SYNC_DAYS)),
+        _months_before(today, BACKFILL_MONTHS),
+    )
+    # The usual 14 days are marked as they are found: that is how it has worked,
+    # and a fortnight comes back with the next good reply. Over more days one
+    # bad reply could take weeks of training away, as in a backfill.
+    return _Window(oldest, guard_deletions=oldest < usual.oldest)
+
+
+def _the_last_months(months: int, *, guard_deletions: bool) -> _WindowOf:
+    return lambda _session, _athlete, today: _Window(_months_before(today, months), guard_deletions)
+
+
+def _months_before(today: date, months: int) -> date:
     """The same day of the month that many months earlier, or that month's last day."""
-
-    def oldest(today: date) -> date:
-        year, month_index = divmod(today.year * 12 + today.month - 1 - months, 12)
-        last_day = calendar.monthrange(year, month_index + 1)[1]
-        return date(year, month_index + 1, min(today.day, last_day))
-
-    return oldest
+    year, month_index = divmod(today.year * 12 + today.month - 1 - months, 12)
+    last_day = calendar.monthrange(year, month_index + 1)[1]
+    return date(year, month_index + 1, min(today.day, last_day))
 
 
 def _reconcile(
-    session: Session,
-    client: IntervalsClient,
-    now: datetime,
-    oldest_day: Callable[[date], date],
-    *,
-    guard_deletions: bool = False,
+    session: Session, client: IntervalsClient, now: datetime, window_of: _WindowOf
 ) -> tuple[Athlete, SyncResult, date]:
     athlete = _store_athlete(session, client.get_athlete())
     today = now.astimezone(ZoneInfo(athlete.timezone)).date()
-    oldest = oldest_day(today)
+    window = window_of(session, athlete, today)
 
     # Fetch everything before writing anything: a failed call then changes nothing.
-    activities = client.list_activities(oldest=oldest, newest=today)
-    days = client.list_wellness(oldest=oldest, newest=today)
+    activities = client.list_activities(oldest=window.oldest, newest=today)
+    days = client.list_wellness(oldest=window.oldest, newest=today)
 
     counts: Counter[str] = Counter()
-    _store_activities(session, athlete, activities, oldest, today, now, counts, guard_deletions)
+    _store_activities(session, athlete, activities, window, today, now, counts)
     _store_wellness(session, athlete, days, counts)
     # Last, in the same transaction: there is never a committed moment in which
     # both copies of one workout count (spec 7.3).
     session.flush()
     mark_duplicates(session, athlete.id)
-    return athlete, SyncResult(**counts), oldest
+    return athlete, SyncResult(**counts), window.oldest
 
 
 def _store_athlete(session: Session, profile: schemas.Athlete) -> Athlete:
@@ -238,11 +292,10 @@ def _store_activities(
     session: Session,
     athlete: Athlete,
     fetched: list[schemas.Activity],
-    oldest: date,
+    window: _Window,
     newest: date,
     now: datetime,
     counts: Counter[str],
-    guard_deletions: bool,
 ) -> None:
     # Records without usable data, such as Strava stubs, are counted and left out.
     usable = {
@@ -267,13 +320,13 @@ def _store_activities(
     gone = session.scalars(
         select(Activity).where(
             Activity.athlete_id == athlete.id,
-            Activity.local_date.between(oldest, newest),
+            Activity.local_date.between(window.oldest, newest),
             Activity.deleted_at.is_(None),
             Activity.intervals_id.not_in(usable),
         )
     ).all()
     if (
-        guard_deletions
+        window.guard_deletions
         and len(gone) > MAX_UNCONFIRMED_DELETIONS
         and len(gone) > MAX_UNCONFIRMED_DELETED_SHARE * (still_there + len(gone))
     ):
