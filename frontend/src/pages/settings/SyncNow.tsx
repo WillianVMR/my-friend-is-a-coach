@@ -45,9 +45,11 @@ export function SyncNow({ connected }: { connected: boolean }) {
       setState({ phase: 'failed', error })
     } finally {
       // Whatever happened, the state on this card may have changed, and after
-      // a sync so may every number the Statistics screen shows.
+      // a sync so may every number the Statistics screen shows and every
+      // activity on the Calendar.
       void client.invalidateQueries({ queryKey: syncStatusKey })
       void client.invalidateQueries({ queryKey: ['stats'] })
+      void client.invalidateQueries({ queryKey: ['calendar'] })
     }
   }
 
