@@ -351,7 +351,7 @@ export interface ActivityDetail {
   load: number | null
   load_source: LoadSource | null
   intervals_load: number | null
-  /** The FTP the load was worked out with. */
+  /** The FTP our load was worked out with; null with a load that is not ours. */
   ftp: number | null
   /** False for a copy that is set aside because another recording counts. */
   counts: boolean

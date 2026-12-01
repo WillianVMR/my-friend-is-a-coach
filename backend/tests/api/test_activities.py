@@ -233,6 +233,19 @@ def test_the_load_is_intervals_icus_where_we_have_none_and_says_so(
     assert (body["load"], body["load_source"], body["intervals_load"]) == (38.0, "intervals", 38)
 
 
+def test_the_ftp_is_given_only_with_a_load_it_was_used_for(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Intervals.icu holds an FTP for every ride. Only our load was worked out
+    # with it here; theirs for a ride without power was not.
+    watch = add(engine, athlete, type="Ride", intervals_load=58, intervals_ftp=250)
+
+    body = detail(api, watch)
+
+    assert body["load_source"] == "intervals"
+    assert body["ftp"] is None
+
+
 # --- copies of one workout --------------------------------------------------------------------
 
 
