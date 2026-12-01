@@ -124,6 +124,10 @@ both sides on every push.
   and never works out a week. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
+- The detail of an activity (`app/api/activities.py`) reads stored columns and
+  never the payload. It leaves out what would mislead: power that was not
+  measured, a normalized power or an FTP that is not behind a number of ours.
+  An activity gone from Intervals.icu is not found, like one never stored.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -160,14 +164,14 @@ both sides on every push.
   models. The made-up answers in `frontend/src/test/examples` hold the two together:
   `backend/tests/api/test_examples.py` checks each against its response model, and
   the frontend's type check against its type. Change a response model, and you
-  change its example and its type in the same commit. Every route of the Statistics
-  screen and of the Calendar has an example; a test says so.
+  change its example and its type in the same commit. Every route a screen reads
+  has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync; nothing else may be sent again by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
-  the server's fixed sentences for a refusal (409) and for Intervals.icu, and nothing
-  else a failing server says.
+  the server's fixed sentences for a refusal (409), for what is not there (404) and
+  for Intervals.icu, and nothing else a failing server says.
 - Sync now (`src/api/sync.ts`) reads what is still waiting from `GET /sync/status`,
   not from the answer of the sync, and stops when a batch moves nothing.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
@@ -185,4 +189,5 @@ both sides on every push.
   requests, and the stylesheet uses the same width. A test is on a wide screen
   unless it calls `onAPhone()` (`src/test/viewport.ts`), and sets the day with
   `itIs()` (`src/test/clock.ts`) when the address names none. The address names a
-  day, never a month or a week, so it is right at both widths.
+  day, never a month or a week, so it is right at both widths. The page of an
+  activity (`/calendar/activity/{id}`) leads back to its day for the same reason.
