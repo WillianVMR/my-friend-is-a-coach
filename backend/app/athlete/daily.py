@@ -16,8 +16,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
-from app.athlete.compute import MODEL_VERSION
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series
+from app.athlete.load import load_brought
 from app.db.models import Activity, Athlete, DailyLoad
 
 _LOCK_NAME = "athlete-daily"
@@ -62,8 +62,8 @@ def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
     """The load of every activity that counts: ours where we have one, Intervals.icu's otherwise.
 
     In stage 1 only rides with trainer power have a load of ours (spec 8.5);
-    the run and swim models come later. A load of ours is used only when the
-    current formulas produced it.
+    the run and swim models come later. Which of the two an activity brings is
+    decided in `app.athlete.load`, for the Calendar as well.
     """
     activities = session.execute(
         select(
@@ -77,9 +77,9 @@ def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
     )
     loads = []
     for day, sport, kind, ours, version, theirs in activities:
-        load = ours if ours is not None and version == MODEL_VERSION else theirs
-        if load is not None:
-            loads.append(ActivityLoad(day=day, sport=sport, type=kind, load=float(load)))
+        brought = load_brought(ours=ours, model_version=version, intervals=theirs)
+        if brought is not None:
+            loads.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
     return loads
 
 
