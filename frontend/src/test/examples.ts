@@ -1,4 +1,5 @@
 import type {
+  ActivityDetail,
   Calendar,
   DataCheck,
   LoadSeries,
@@ -8,6 +9,7 @@ import type {
   SyncRun,
   SyncStatus,
 } from '../api/types'
+import activity from './examples/activity.json'
 import calendar from './examples/calendar.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
@@ -43,6 +45,7 @@ const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedSyncRun: AsJson<SyncRun> = syncRun
 const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
 const checkedCalendar: AsJson<Calendar> = calendar
+const checkedActivity: AsJson<ActivityDetail> = activity
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -52,3 +55,4 @@ export const syncStatusExample = checkedSyncStatus as SyncStatus
 export const syncRunExample = checkedSyncRun as SyncRun
 export const syncStreamsExample = checkedSyncStreams as StreamsBatch
 export const calendarExample = checkedCalendar as Calendar
+export const activityExample = checkedActivity as ActivityDetail
