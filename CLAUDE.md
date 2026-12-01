@@ -147,6 +147,11 @@ both sides on every push.
   secret opens nothing else. A job works inside the request and answers with a
   status and no body, on failure too: its caller's log is public. The sync job and
   `POST /sync/run` share `sync_once`, so change what a sync does there.
+- The scheduled sync is `.github/workflows/sync.yml`, which runs
+  `.github/scripts/call-job.sh`. Its log is public: the script prints one sentence
+  at the end, nothing the service or curl says, and takes the same time whatever
+  the job did. Keep it so. `backend/tests/scripts` runs it against a stand-in and
+  against the application; it has to work in the bash of macOS (3.2) too.
 - The caller's address comes from `app.auth.client.client_address`, which trusts
   only `TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For`. Do not read that header or
   `request.client` directly.

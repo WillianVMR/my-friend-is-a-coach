@@ -295,9 +295,13 @@ idle minutes, and the next visit waits about a minute.
 
 ### The scheduled sync
 
-`POST /api/internal/jobs/sync` does what the first press of **Sync now** does, for a
-caller that sends the job secret instead of logging in. It is there for a schedule
-to call (spec 5.5). The workflow that calls it is not in the repository yet.
+A GitHub Actions workflow, [sync.yml](.github/workflows/sync.yml), syncs every three
+hours, at minute 17 in UTC, so that data arrives without anyone pressing **Sync
+now** (spec 5.5). It calls `POST /api/internal/jobs/sync`, which does what the first
+press of that button does, for a caller that sends the job secret instead of
+logging in.
+
+Set it up in this order. A run that starts before both sides have the secret fails.
 
 1. Make a secret. It can start a sync and read nothing.
 
@@ -307,12 +311,30 @@ to call (spec 5.5). The workflow that calls it is not in the repository yet.
 
 2. In Render, open the service's Environment page and add it as `JOB_SECRET`. The
    service restarts. Until then every job call answers 403.
-3. To try it, open `/api/docs` on the service, press Authorize, paste the secret,
-   and send `POST /api/internal/jobs/sync`. It answers 204, and Settings then shows
-   a sync of that moment.
+3. In the repository on GitHub, open Settings, then Secrets and variables, then
+   Actions, and add two repository secrets:
+   - `JOB_SECRET`: the same value.
+   - `SERVICE_URL`: the address of the service, `https://<service>.onrender.com`.
+     It is a secret so that it stays out of the logs.
+4. Try it: in the Actions tab choose **Scheduled sync**, then **Run workflow**. Settings
+   then shows a sync of that moment.
 
-The job answers with a status and no body, because the log of whatever calls it may
-be public:
+What to expect of a run:
+
+- It takes four minutes, always, and prints one sentence at the end. The log of a
+  workflow in a public repository is public, and a sync that brings in a new
+  activity takes longer than one that finds nothing. So the run says neither what
+  the sync found nor how long it took.
+- A run that fails says in its sentence which side to look at: the secret, the
+  service, or Intervals.icu. Why a sync failed is on the Settings screen.
+- GitHub runs a schedule as best it can: a run can start late or be dropped. A sync
+  that comes late loses nothing, because it asks from 14 days before the last one.
+- GitHub turns a schedule off after 60 days without activity in the repository.
+  Turn it on again in the Actions tab, under the workflow, with **Enable workflow**.
+
+You can also call the job yourself: open `/api/docs` on the service, press
+Authorize, paste the secret, and send `POST /api/internal/jobs/sync`. It answers
+with a status and no body:
 
 | Status | Meaning                                                                         |
 | ------ | ------------------------------------------------------------------------------- |

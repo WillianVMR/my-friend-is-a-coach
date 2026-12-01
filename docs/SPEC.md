@@ -615,12 +615,12 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 2 at the earliest |
 | Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-**Built so far:** the endpoint of the sync job, `POST /api/internal/jobs/sync`. The
-workflow that calls it on a schedule is not built yet, so until then a sync is
-started from the Settings screen (4.4). The sync job is part of stage 1 (17; decided
+**Built so far:** the sync job. Its endpoint is `POST /api/internal/jobs/sync`, and
+`.github/workflows/sync.yml` calls it every three hours, at minute 17 in UTC; the
+workflow can also be started by hand. The sync job is part of stage 1 (17; decided
 on 2026-12-01), because 7.2 makes the scheduled run the baseline that keeps the
-data correct. A run every three hours does not replace that button right after a
-workout.
+data correct. A run every three hours does not replace the Sync now button (4.4)
+right after a workout.
 
 **What a job does.**
 
@@ -636,7 +636,7 @@ workout.
   of a workflow in a public repository is public, and even a count of new
   activities would say when the athlete trained. What a run found, and why one
   failed, is on the Settings screen, behind the login. What stays public is when
-  each run happened, how long it took and whether it failed.
+  each run happened and whether it failed (see "What a run shows" below).
   - `204` when the work was done, and also when the same work was already being
     done: someone pressed Sync now at that moment.
   - When the work fails, the status Sync now would get. `409` when the service
@@ -666,7 +666,25 @@ While no secret is set on the service, every job call is refused.
   was started from a fork.
 - The job secret can start a job and nothing else. It reads no data.
 - The workflow first asks `/health` until the service is up, which takes about a
-  minute from sleep (5.4), and only then calls the job.
+  minute from sleep (5.4), and only then calls the job. It gives up after five
+  minutes.
+
+**What a run shows.** The log of a run is public, and so are its times.
+
+- The workflow's script prints one sentence, at the end, and nothing while it
+  works. It never prints the address, the secret, or anything the service or
+  curl says: an error of curl's names the host, and GitHub hides a secret only
+  where its whole value appears.
+- Every run takes the same time, four minutes. A sync that brings in a new
+  activity takes longer than one that finds nothing, by the time it takes to fetch
+  its streams, so the length of a run would say in which three hours the athlete
+  trained. A run that asked nothing of the service, because a secret is missing,
+  is not made longer.
+- Any answer but `204` fails the run. The sentence says which side to look at: the
+  two copies of the secret, the service, or Intervals.icu. A failed run is then a
+  true record that no sync happened, which line 6 of stage 1's list (17) counts.
+- The script is tested against a stand-in for the service and against the
+  application itself, with nothing real called.
 
 **What the schedule promises** (GitHub's documentation, read on 2026-12-01;
 Appendix B).
@@ -688,7 +706,8 @@ Appendix B).
   it (R24).
 
 **What it costs.** Each run keeps the service awake for about a quarter of an hour.
-Eight a day come to some 70 of the month's 750 free hours (5.4).
+Eight a day come to some 70 of the month's 750 free hours (5.4), and to about half
+an hour a day of GitHub's runners, which a public repository does not pay for.
 
 ### 5.6 Authentication and secrets
 
@@ -853,9 +872,9 @@ system correct.
     confirmed. Until then every run asks about the same days and brings nothing in.
 - Strava stubs (7.4) are counted in the result and not stored.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
-- Until the scheduled job exists (5.5), a run is started by hand: the Sync now
-  button on the Settings screen (4.4) sends `POST /sync/run`, which answers with
-  what it did.
+- A run is started by the schedule, every three hours (5.5), and by hand: the Sync
+  now button on the Settings screen (4.4) sends `POST /sync/run`, which answers
+  with what it did.
 - A run then fetches the streams of the activities it brought in (see Backfill
   below). If that part fails, the sync still stands and the streams stay pending.
 - Last, it computes our own numbers for the activities that have streams, and
@@ -2002,11 +2021,11 @@ Statistics screen with the data check; Calendar showing completed activities onl
 
 Added on 2026-12-01, when this list was brought up to what the stage holds:
 
-- Built already: Sync now on the Settings screen (4.4), the page of an activity
-  (4.1), the athlete's choice between copies (7.3), and a sync whose window reaches
-  back to the last one (7.2).
-- Still to build: the workflow that runs the sync on a schedule (5.5). The
-  endpoint it calls is built.
+- Built: Sync now on the Settings screen (4.4), the page of an activity (4.1), the
+  athlete's choice between copies (7.3), a sync whose window reaches back to the
+  last one (7.2), and the scheduled sync (5.5).
+- Nothing of the stage is left to build. What is left is to see it work: lines 3
+  and 6 to 11 below.
 
 Moved to later stages the same day: the FTP proposal and the stream checks to stage
 2, heart-rate load to stage 3, and importing the history from the screen to stage 2.
@@ -2047,8 +2066,8 @@ Lines 7 to 11 are one walk through the deployed screens, at both widths.
   - 3 waits for a real pair (R17). When that ride is recorded, the Calendar is
     where to look. The choice has only been tried on made-up pairs: the real one
     is also the first it can be tried on.
-  - 6 waits for the workflow of the scheduled sync (5.5). The endpoint it calls
-    is built.
+  - 6 is counted from the first run of the scheduled sync that succeeds on the
+    live service (5.5): seven days in a row. It needs the two secrets in place.
   - 7 to 11 are built, and were only ever looked at with invented data. They wait
     for the walk.
 
@@ -2133,7 +2152,7 @@ of it: it is stage 2.
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
-| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, because the log of the workflow that calls it is public (5.5) |
+| R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
