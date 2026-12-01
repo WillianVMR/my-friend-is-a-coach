@@ -567,6 +567,16 @@ Consequences the design must absorb:
   has not been measured (no answer, an error status, the host's loading page, or a
   request held until the service is up); two attempts on 2026-11-30 found the
   service awake. The frontend handles all four.
+  - A third attempt, on 2026-12-01, found it awake as well, twenty minutes after
+    our own last request: the address is public, and something else had asked in
+    between. From outside there is no telling whether the service sleeps without
+    waking it, so catching it asleep is a matter of luck.
+  - What is known: Render's page says only that it shows a loading page to
+    connecting browsers while the service starts (Appendix B). And earlier on
+    2026-12-01, in passing, a plain `GET /health` to the sleeping service had no
+    answer within 60 seconds, while the next request, seconds later, was answered
+    at once. That fits a request that is held, for a client that is not a
+    browser. It is not the measurement of a page's own call.
 - **Migrations at start.** With no pre-deploy command, the container runs the
   migrations each time it starts, before it serves. A failed migration stops the
   container, and Render keeps the previous deploy running.
