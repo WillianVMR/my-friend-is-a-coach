@@ -11,8 +11,15 @@ import pytest
 
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import (
+    ESTIMATE_DENOMINATOR,
+    ESTIMATE_NUMERATOR,
     ESTIMATE_SECONDS,
+    ESTIMATE_SHARE,
     FIT_SECONDS,
+    MARGIN_PERCENT,
+    MARGIN_SHARE,
+    SUPPORT_PERCENT_BELOW,
+    SUPPORT_SHARE_BELOW,
     assess,
     cross_check,
     estimate,
@@ -325,3 +332,21 @@ def test_the_durations_are_stored_ones() -> None:
     assert ESTIMATE_SECONDS == 1200
     assert ESTIMATE_SECONDS in CURVE_DURATIONS
     assert ESTIMATE_SECONDS not in FIT_SECONDS
+
+
+# --- the shares a screen is told --------------------------------------------------------------
+
+
+def test_the_shares_are_the_rules_constants_as_fractions() -> None:
+    # 19 / 20 = 0.95: the estimate is 95% of the best 20 minutes.
+    assert ESTIMATE_SHARE == 0.95
+    # 2 / 100 = 0.02: more than 2% from the FTP in force is more than in line.
+    assert MARGIN_SHARE == 0.02
+    # 3 / 100 = 0.03: the cross-check may be up to 3% below the estimate.
+    assert SUPPORT_SHARE_BELOW == 0.03
+
+
+def test_the_shares_follow_the_constants_they_come_from() -> None:
+    assert ESTIMATE_SHARE == ESTIMATE_NUMERATOR / ESTIMATE_DENOMINATOR
+    assert MARGIN_SHARE == MARGIN_PERCENT / 100
+    assert SUPPORT_SHARE_BELOW == SUPPORT_PERCENT_BELOW / 100

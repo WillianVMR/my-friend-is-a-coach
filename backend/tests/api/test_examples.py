@@ -10,6 +10,7 @@ right kind.
 
 import json
 import os
+from datetime import date
 from pathlib import Path
 from types import ModuleType
 
@@ -17,6 +18,8 @@ import pytest
 from pydantic import BaseModel
 
 from app.api import activities, athlete, calendar, stats, sync
+from app.athlete.curve import BestEffort
+from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -33,6 +36,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity.json": activities.ActivityDetail,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
+    "athlete-threshold-proposals.json": athlete.ThresholdProposals,
 }
 
 
@@ -66,3 +70,77 @@ def test_every_route_the_screens_read_has_an_example(
     answered = {route.response_model for route in screen.router.routes}
 
     assert answered <= set(MODELS.values())
+
+
+def test_the_proposal_example_is_what_the_formulas_give() -> None:
+    """The made-up proposal is not only well-formed: its numbers are the formulas' own.
+
+    Made up: an FTP in force of 250, a best 20 minutes of 276 W, and nine
+    efforts for the fit held at CP + W' / t with CP 258 and W' 18,000. Worked
+    out by hand:
+
+    - estimate: 276 * 19 / 20 = 5244 / 20 = 262.2 W, the nearest whole watt 262
+    - difference: (262 - 250) / 250 = 12 / 250 = 0.048, more than 0.02: above
+    - each effort's work is (258 + 18000 / t) * t = 258 * t + 18000, on one
+      line, so the fit gives critical power 258 and W' 18,000
+    - the cross-check's difference: (258 - 262.2) / 262.2 = -4.2 / 262.2
+      = -0.0160183066...; 100 * 258 = 25800 >= 97 * 262.2 = 25433.4: it supports
+    - above by more than 2% and supported: proposed
+
+    Two values do not end: 18000 / 420 = 42.857142..., so the 7-minute effort is
+    300.857142... W, and the cross-check's difference. The example holds the
+    shortest decimal that reads back as the very float the API computes, which
+    is what it serializes. That is made sure of here: each effort is compared,
+    float for float, with 258 + 18000 / t, and the difference with what assess
+    gives from the example's own efforts, by equality and not by approximation.
+    """
+    example = json.loads((_examples() / "athlete-threshold-proposals.json").read_text())
+    (proposal,) = example["proposals"]
+    shown = proposal["estimate"]
+    shown_check = shown["cross_check"]
+    efforts = [
+        BestEffort(seconds=one["seconds"], watts=one["watts"], day=date.fromisoformat(one["day"]))
+        for one in shown_check["efforts"]
+    ]
+    best = BestEffort(
+        seconds=ESTIMATE_SECONDS,
+        watts=shown["best"]["watts"],
+        day=date.fromisoformat(shown["best"]["day"]),
+    )
+
+    assessed = assess(sorted([*efforts, best], key=lambda one: one.seconds), proposal["in_force"])
+
+    assert [one["seconds"] for one in shown_check["efforts"]] == list(FIT_SECONDS)
+    assert [one["watts"] for one in shown_check["efforts"]] == [
+        258 + 18000 / seconds for seconds in FIT_SECONDS
+    ]
+    assert (proposal["in_force"], shown["best"]["watts"]) == (250, 276)
+    assert assessed.estimate is not None
+    assert assessed.cross_check is not None
+    # 276 * 19 / 20 = 262.2; to the nearest whole watt 262.
+    assert (shown["watts"], shown["value"]) == (262.2, 262)
+    assert (assessed.estimate.watts, assessed.estimate.value) == (shown["watts"], shown["value"])
+    # (262 - 250) / 250 = 0.048.
+    assert shown["difference"] == 0.048
+    assert assessed.share == shown["difference"]
+    # The work of every effort is 258 * t + 18000, so the line is CP 258.
+    assert shown_check["critical_power"] == 258
+    assert assessed.cross_check.critical_power == shown_check["critical_power"]
+    # (258 - 262.2) / 262.2 = -0.0160183066...
+    assert shown_check["difference"] == (258 - 262.2) / 262.2
+    assert assessed.cross_check.difference == shown_check["difference"]
+    # 25800 >= 25433.4.
+    assert assessed.cross_check.supports is shown_check["supports"] is True
+    assert assessed.verdict == proposal["verdict"] == "proposed"
+    # The shares the screen is told are the rules' own.
+    assert (shown["share"], shown["margin"], shown_check["tolerance"]) == (0.95, 0.02, 0.03)
+    # The period is the 90 days that end today: 2026-09-03 to 2026-12-01.
+    assert (example["today"], proposal["first_day"], proposal["last_day"]) == (
+        "2026-12-01",
+        "2026-09-03",
+        "2026-12-01",
+    )
+    assert all(
+        proposal["first_day"] <= one.day.isoformat() <= proposal["last_day"]
+        for one in [*efforts, best]
+    )

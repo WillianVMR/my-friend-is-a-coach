@@ -9,9 +9,11 @@ import type {
   StreamsBatch,
   SyncRun,
   SyncStatus,
+  ThresholdProposals,
   Thresholds,
 } from '../api/types'
 import activity from './examples/activity.json'
+import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
 import calendar from './examples/calendar.json'
@@ -53,6 +55,7 @@ const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedThresholds: AsJson<Thresholds> = thresholds
 const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
   intervalsThresholds
+const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -66,3 +69,5 @@ export const activityExample = checkedActivity as ActivityDetail
 export const thresholdsExample = checkedThresholds as Thresholds
 export const intervalsThresholdsExample =
   checkedIntervalsThresholds as IntervalsThresholds
+export const thresholdProposalsExample =
+  checkedThresholdProposals as ThresholdProposals

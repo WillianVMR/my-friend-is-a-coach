@@ -48,6 +48,8 @@ ESTIMATE_SECONDS = 1200
 # the same.
 ESTIMATE_NUMERATOR = 19
 ESTIMATE_DENOMINATOR = 20
+# The same as a share, for a screen to say: 0.95. The estimate is never worked out with it.
+ESTIMATE_SHARE = ESTIMATE_NUMERATOR / ESTIMATE_DENOMINATOR
 
 # The durations of the cross-check's fit: those stored from 3 to 15 minutes.
 # The spec's range ran to 20 minutes, but of the ten durations from 3 to 20 the
@@ -66,6 +68,8 @@ FIT_MINIMUM = 2
 # ways would keep the very test the 95% comes from from ever raising a
 # proposal. That settles it by argument, not by a count.
 SUPPORT_PERCENT_BELOW = 3
+# The same as a share, for a screen to say: 0.03. The rule is decided in percent.
+SUPPORT_SHARE_BELOW = SUPPORT_PERCENT_BELOW / 100
 
 # How far, in percent of the FTP in force, the estimate has to stand from it to
 # be more than in line with it (spec 8.2). Only an estimate above is ever a
@@ -75,6 +79,8 @@ SUPPORT_PERCENT_BELOW = 3
 # proposal to lower would have stood on 242 days, and following it would have
 # moved the FTP 8 times, 4 up and 4 down. Upward only, that year raises none.
 MARGIN_PERCENT = 2
+# The same as a share, for a screen to say: 0.02. The verdict is decided in percent.
+MARGIN_SHARE = MARGIN_PERCENT / 100
 
 
 @dataclass(frozen=True)

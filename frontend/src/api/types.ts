@@ -453,8 +453,11 @@ export interface ThresholdConfirmation {
   value: number
   /** The first day it holds; today on the athlete's calendar when left out. */
   valid_from?: string
-  /** An estimate of ours is not something the screen can claim. */
-  source: 'manual' | 'imported'
+  /**
+   * Our estimate only while it is the FTP the rides give: otherwise the
+   * server refuses it with a 409 and writes nothing.
+   */
+  source: ThresholdSource
 }
 
 export interface IntervalsThreshold {
@@ -469,4 +472,82 @@ export interface IntervalsThresholds {
   indoor_ftp: boolean
   /** Only what Intervals.icu holds. */
   thresholds: IntervalsThreshold[]
+}
+
+/**
+ * What the athlete model makes of a threshold against the one in force
+ * (spec 8.2). Never more than a proposal: nothing changes until confirmed.
+ */
+export type ProposalVerdict =
+  'no_estimate' | 'candidate' | 'proposed' | 'unsupported' | 'in_line' | 'below'
+
+/** The highest power held for one duration, and the day of the ride that held it. */
+export interface ProposalEffort {
+  seconds: number
+  watts: number
+  /** As YYYY-MM-DD. */
+  day: string
+}
+
+/** The best 20 minutes of the period, and the ride that held them. */
+export interface BestTwentyMinutes {
+  watts: number
+  day: string
+  /** Our id of the ride: its page is /calendar/activity/{id}. */
+  activity_id: string
+  name: string | null
+}
+
+/** A second reading of the curve: the critical power of the efforts from 3 to 15 minutes. */
+export interface ProposalCrossCheck {
+  critical_power: number
+  /** (critical power - estimate) / estimate, with the unrounded estimate. */
+  difference: number
+  /** How far below the estimate it may be and still support it. Above, by any amount. */
+  tolerance: number
+  supports: boolean
+  /** The efforts that entered the fit, shortest first. */
+  efforts: ProposalEffort[]
+}
+
+/** The FTP the rides show: a share of the best 20 minutes. */
+export interface ProposalEstimate {
+  /** Whole watts: what confirming it would store. */
+  value: number
+  /** Unrounded. */
+  watts: number
+  /** The share of the best 20 minutes it is. */
+  share: number
+  best: BestTwentyMinutes
+  /** (value - FTP in force) / FTP in force. Null when no FTP is in force. */
+  difference: number | null
+  /** How far from the FTP in force, either way, it is still in line with it. */
+  margin: number
+  /** Null when fewer than two of its durations are there. */
+  cross_check: ProposalCrossCheck | null
+}
+
+/** What the athlete model makes of one threshold. */
+export interface ThresholdProposal {
+  sport: 'bike'
+  kind: 'ftp'
+  verdict: ProposalVerdict
+  /** The value that holds today, which the estimate is held against. */
+  in_force: number | null
+  /** The period the estimate is taken from: the last 90 days, as YYYY-MM-DD. */
+  first_day: string
+  last_day: string
+  /** Rides of the period whose curves were read. */
+  rides: number
+  /** Rides of the period still waiting for their streams or their numbers. */
+  waiting: number
+  /** Null when no ride of the period reaches 20 minutes. */
+  estimate: ProposalEstimate | null
+}
+
+export interface ThresholdProposals {
+  /** Today on the athlete's calendar: the day the period ends. Null before the first sync. */
+  today: string | null
+  /** So far only the bike's FTP. Empty before the first sync. */
+  proposals: ThresholdProposal[]
 }

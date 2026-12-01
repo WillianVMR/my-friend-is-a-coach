@@ -1,7 +1,9 @@
 """The athlete's thresholds (spec 3.1, 4.4 and 16). Every value here is made up."""
 
+import itertools
+import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -10,7 +12,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Athlete, Threshold
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE
+from app.db.base import Base
+from app.db.models import Activity, ActivityCurve, Athlete, Threshold
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -21,10 +25,16 @@ pytestmark = pytest.mark.db
 
 THRESHOLDS = "/api/v1/athlete/thresholds"
 AT_INTERVALS = "/api/v1/athlete/thresholds/intervals"
+PROPOSALS = "/api/v1/athlete/threshold-proposals"
 
 # Noon on 1 December where the athlete lives (America/Sao_Paulo, three hours behind UTC).
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
 TODAY = "2026-12-01"
+# The first of the 90 days that end today.
+FIRST_DAY = "2026-09-03"
+
+# Intervals.icu's ids of the made-up rides, unique within an athlete.
+NUMBERS = itertools.count(1)
 
 NOTHING_HOLDS = [
     {"sport": "bike", "kind": "ftp", "lowest": 50, "highest": 600, "in_force": None, "earlier": []},
@@ -120,6 +130,15 @@ def of(thresholds: dict[str, Any], kind: str) -> dict[str, Any]:
 def rows(engine: Engine) -> int:
     with Session(engine) as session:
         return session.scalars(select(func.count()).select_from(Threshold)).one()
+
+
+def every_table(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
+    """Every row of every table, in a fixed order: what a read must leave as it was."""
+    with Session(engine) as session:
+        return {
+            table.name: sorted((tuple(row) for row in session.execute(select(table))), key=repr)
+            for table in Base.metadata.sorted_tables
+        }
 
 
 # --- reading ----------------------------------------------------------------------------------
@@ -339,8 +358,7 @@ def test_the_two_heart_rates_are_held_against_each_other_as_they_hold_on_that_da
     [
         {"value": 250, "sport": "run"},
         {"value": 250, "kind": "css"},
-        # An estimate of ours is not something a caller can claim.
-        {"value": 250, "source": "estimated"},
+        {"value": 250, "source": "a guess"},
         {"value": "NaN"},
         {"value": None},
         {"value": 250, "valid_from": "next week"},
@@ -448,5 +466,487 @@ def test_every_answer_about_thresholds_is_not_to_be_stored(
         api.get(THRESHOLDS),
         api.post(THRESHOLDS, json={"sport": "bike", "kind": "ftp", "value": 1, "source": "manual"}),
         api.get(AT_INTERVALS),
+        api.get(PROPOSALS),
     ):
         assert response.headers["cache-control"] == "no-store"
+
+
+# --- the FTP the rides show -------------------------------------------------------------------
+
+
+def ride(
+    engine: Engine,
+    athlete: Athlete,
+    day: str,
+    curve: dict[int, float] | None = None,
+    *,
+    hour: int = 10,
+    **values: Any,
+) -> uuid.UUID:
+    """A ride on `day` that counts, its streams read and its numbers of the current formulas.
+
+    With its stored power curve, by duration in seconds, if it has one. It
+    starts at `hour` in UTC. `values` sets any other column. Answers with our
+    id of the activity.
+    """
+    when = date.fromisoformat(day)
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(NUMBERS)}",
+            sport="bike",
+            type="VirtualRide",
+            start_time=datetime(when.year, when.month, when.day, hour, 0, tzinfo=UTC),
+            local_date=when,
+            raw={},
+            **({"streams_fetched_at": NOW, "model_version": MODEL_VERSION} | values),
+        )
+        session.add(activity)
+        session.flush()
+        if curve is not None:
+            session.add(
+                ActivityCurve(
+                    activity_id=activity.id,
+                    kind=POWER_CURVE,
+                    durations=list(curve),
+                    best_values=list(curve.values()),
+                )
+            )
+        return activity.id
+
+
+def proposal(api: TestClient) -> dict[str, Any]:
+    """The one proposal there is so far: the bike's FTP."""
+    response = api.get(PROPOSALS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["today"] == TODAY
+    (ftp,) = body["proposals"]
+    found: dict[str, Any] = ftp
+    return found
+
+
+def test_the_proposals_need_a_login(anonymous: TestClient) -> None:
+    assert anonymous.get(PROPOSALS).status_code == 401
+
+
+def test_before_the_first_sync_there_is_nothing_to_propose(api: TestClient) -> None:
+    response = api.get(PROPOSALS)
+
+    assert response.status_code == 200
+    assert response.json() == {"today": None, "proposals": []}
+
+
+def test_with_no_rides_there_is_no_estimate_but_the_period_is_given(
+    api: TestClient, athlete: Athlete
+) -> None:
+    response = api.get(PROPOSALS)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "today": TODAY,
+        "proposals": [
+            {
+                "sport": "bike",
+                "kind": "ftp",
+                "verdict": "no_estimate",
+                "in_force": None,
+                # 2026-12-01 and the 89 days before: 1 December, 30 of November,
+                # 31 of October, 28 of September down to the 3rd (30 - 3 + 1).
+                # 1 + 30 + 31 + 28 = 90.
+                "first_day": FIRST_DAY,
+                "last_day": TODAY,
+                "rides": 0,
+                "waiting": 0,
+                "estimate": None,
+            }
+        ],
+    }
+
+
+def test_with_no_ftp_in_force_the_estimate_is_a_candidate(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    held = ride(engine, athlete, "2026-11-14", {1200: 260.0}, name="Made-up twenty")
+    ride(engine, athlete, "2026-11-20", {300: 300.0, 600: 270.0})
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["in_force"]) == ("candidate", None)
+    assert (found["rides"], found["waiting"]) == (2, 0)
+    assert found["estimate"] == {
+        # 260 * 19 / 20 = 4940 / 20 = 247.0, a whole watt already.
+        "value": 247,
+        "watts": 247.0,
+        "share": 0.95,
+        "best": {
+            "watts": 260.0,
+            "day": "2026-11-14",
+            "activity_id": str(held),
+            "name": "Made-up twenty",
+        },
+        # No FTP in force to hold it against.
+        "difference": None,
+        "margin": 0.02,
+        "cross_check": {
+            # Work: 300 * 300 = 90,000 J and 270 * 600 = 162,000 J. Through two
+            # points the line is exact: CP = (162000 - 90000) / (600 - 300)
+            # = 72000 / 300 = 240.
+            "critical_power": 240.0,
+            # (240 - 247) / 247 = -7 / 247 = -0.02834...
+            "difference": (240 - 247) / 247,
+            "tolerance": 0.03,
+            # 100 * 240 = 24000 >= 97 * 247 = 23959: within 3% below.
+            "supports": True,
+            "efforts": [
+                {"seconds": 300, "watts": 300.0, "day": "2026-11-20"},
+                {"seconds": 600, "watts": 270.0, "day": "2026-11-20"},
+            ],
+        },
+    }
+
+
+def test_an_estimate_well_above_with_support_is_proposed(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    held = ride(engine, athlete, "2026-11-14", {1200: 280.0}, name="Made-up twenty")
+    ride(engine, athlete, "2026-11-20", {300: 330.0, 600: 300.0})
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["in_force"]) == ("proposed", 250.0)
+    assert found["estimate"] == {
+        # 280 * 19 / 20 = 5320 / 20 = 266.0.
+        "value": 266,
+        "watts": 266.0,
+        "share": 0.95,
+        "best": {
+            "watts": 280.0,
+            "day": "2026-11-14",
+            "activity_id": str(held),
+            "name": "Made-up twenty",
+        },
+        # (266 - 250) / 250 = 16 / 250 = 0.064; 100 * 16 = 1600 > 2 * 250 = 500: above.
+        "difference": 0.064,
+        "margin": 0.02,
+        "cross_check": {
+            # Work: 330 * 300 = 99,000 J and 300 * 600 = 180,000 J;
+            # CP = (180000 - 99000) / 300 = 81000 / 300 = 270.
+            "critical_power": 270.0,
+            # (270 - 266) / 266 = 4 / 266 = 0.01503...
+            "difference": (270 - 266) / 266,
+            "tolerance": 0.03,
+            # Above the estimate: 27000 >= 97 * 266 = 25802.
+            "supports": True,
+            "efforts": [
+                {"seconds": 300, "watts": 330.0, "day": "2026-11-20"},
+                {"seconds": 600, "watts": 300.0, "day": "2026-11-20"},
+            ],
+        },
+    }
+
+
+def test_an_estimate_well_above_without_support_is_unsupported(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    held = ride(engine, athlete, "2026-11-14", {1200: 280.0}, name="Made-up twenty")
+    ride(engine, athlete, "2026-11-20", {300: 280.0, 600: 260.0})
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["in_force"]) == ("unsupported", 250.0)
+    assert found["estimate"] == {
+        # 280 * 19 / 20 = 266.0.
+        "value": 266,
+        "watts": 266.0,
+        "share": 0.95,
+        "best": {
+            "watts": 280.0,
+            "day": "2026-11-14",
+            "activity_id": str(held),
+            "name": "Made-up twenty",
+        },
+        # (266 - 250) / 250 = 0.064: above by more than 2%.
+        "difference": 0.064,
+        "margin": 0.02,
+        "cross_check": {
+            # Work: 280 * 300 = 84,000 J and 260 * 600 = 156,000 J;
+            # CP = (156000 - 84000) / 300 = 72000 / 300 = 240.
+            "critical_power": 240.0,
+            # (240 - 266) / 266 = -26 / 266 = -0.0977...
+            "difference": (240 - 266) / 266,
+            "tolerance": 0.03,
+            # 100 * 240 = 24000 < 97 * 266 = 25802: more than 3% below.
+            "supports": False,
+            "efforts": [
+                {"seconds": 300, "watts": 280.0, "day": "2026-11-20"},
+                {"seconds": 600, "watts": 260.0, "day": "2026-11-20"},
+            ],
+        },
+    }
+
+
+def test_an_estimate_well_above_with_no_cross_check_is_unsupported(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    held = ride(engine, athlete, "2026-11-14", {300: 330.0, 1200: 280.0})
+
+    found = proposal(api)
+
+    assert found["verdict"] == "unsupported"
+    assert found["estimate"] == {
+        # 280 * 19 / 20 = 266.0.
+        "value": 266,
+        "watts": 266.0,
+        "share": 0.95,
+        "best": {"watts": 280.0, "day": "2026-11-14", "activity_id": str(held), "name": None},
+        # (266 - 250) / 250 = 0.064.
+        "difference": 0.064,
+        "margin": 0.02,
+        # One of the fit's durations is no line.
+        "cross_check": None,
+    }
+
+
+def test_an_estimate_within_2_percent_is_in_line(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    held = ride(engine, athlete, "2026-11-14", {1200: 266.0}, name="Made-up twenty")
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["in_force"]) == ("in_line", 250.0)
+    assert found["estimate"] == {
+        # 266 * 19 / 20 = 5054 / 20 = 252.7, to the nearest whole watt 253.
+        "value": 253,
+        "watts": 252.7,
+        "share": 0.95,
+        "best": {
+            "watts": 266.0,
+            "day": "2026-11-14",
+            "activity_id": str(held),
+            "name": "Made-up twenty",
+        },
+        # (253 - 250) / 250 = 3 / 250 = 0.012; 100 * 3 = 300 <= 500: in line.
+        "difference": 0.012,
+        "margin": 0.02,
+        "cross_check": None,
+    }
+
+
+def test_an_estimate_well_below_is_below_whatever_the_cross_check_says(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    held = ride(engine, athlete, "2026-11-14", {1200: 240.0}, name="Made-up twenty")
+    ride(engine, athlete, "2026-11-20", {300: 280.0, 600: 260.0})
+
+    found = proposal(api)
+
+    assert (found["verdict"], found["in_force"]) == ("below", 250.0)
+    assert found["estimate"] == {
+        # 240 * 19 / 20 = 4560 / 20 = 228.0.
+        "value": 228,
+        "watts": 228.0,
+        "share": 0.95,
+        "best": {
+            "watts": 240.0,
+            "day": "2026-11-14",
+            "activity_id": str(held),
+            "name": "Made-up twenty",
+        },
+        # (228 - 250) / 250 = -22 / 250 = -0.088; 100 * 22 = 2200 > 500: below.
+        "difference": -0.088,
+        "margin": 0.02,
+        "cross_check": {
+            # As above: CP = (156000 - 84000) / 300 = 240.
+            "critical_power": 240.0,
+            # (240 - 228) / 228 = 12 / 228 = 0.0526...
+            "difference": (240 - 228) / 228,
+            "tolerance": 0.03,
+            # 24000 >= 97 * 228 = 22116.
+            "supports": True,
+            "efforts": [
+                {"seconds": 300, "watts": 280.0, "day": "2026-11-20"},
+                {"seconds": 600, "watts": 260.0, "day": "2026-11-20"},
+            ],
+        },
+    }
+
+
+def test_the_estimate_is_held_against_the_ftp_in_force_today(
+    api: TestClient, engine: Engine, athlete: Athlete, clock: Clock
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-10")
+    clock.now += timedelta(minutes=1)
+    # Confirmed later, but for an earlier day: 250 holds today, from 10 November.
+    confirm(api, value=240, valid_from="2026-09-01")
+    ride(engine, athlete, "2026-11-14", {1200: 266.0})
+
+    found = proposal(api)
+
+    assert found["in_force"] == 250.0
+    # 266 * 19 / 20 = 252.7, value 253. Against 250: 3 / 250 = 0.012, in line.
+    # Against 240 it would have been 13 / 240 = 0.054, above.
+    assert (found["verdict"], found["estimate"]["difference"]) == ("in_line", 0.012)
+
+
+def test_rides_still_waiting_are_counted_and_their_curves_left_out(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride(engine, athlete, "2026-11-14", {1200: 260.0})
+    # Numbers of older formulas: computed again before they are used.
+    ride(engine, athlete, "2026-11-15", {1200: 300.0}, model_version=MODEL_VERSION - 1)
+    # Streams still to fetch.
+    ride(engine, athlete, "2026-11-16", streams_fetched_at=None, model_version=None)
+
+    found = proposal(api)
+
+    assert (found["rides"], found["waiting"]) == (1, 2)
+    # 260 * 19 / 20 = 247.0: from the one ride read, not from the 300 W one.
+    assert found["estimate"]["best"]["watts"] == 260.0
+    assert found["estimate"]["value"] == 247
+
+
+def test_the_ride_of_the_best_20_minutes_is_one_whose_detail_can_be_read(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride(engine, athlete, "2026-11-10", {1200: 250.0}, name="Not the best")
+    held = ride(engine, athlete, "2026-11-14", {1200: 270.0}, name="Made-up twenty")
+
+    best = proposal(api)["estimate"]["best"]
+
+    assert (best["activity_id"], best["name"], best["day"]) == (
+        str(held),
+        "Made-up twenty",
+        "2026-11-14",
+    )
+    detail = api.get(f"/api/v1/activities/{best['activity_id']}")
+    assert detail.status_code == 200
+    assert (detail.json()["id"], detail.json()["day"]) == (str(held), "2026-11-14")
+
+
+def test_the_90_days_end_today_where_the_athlete_lives(
+    api: TestClient, engine: Engine, athlete: Athlete, clock: Clock
+) -> None:
+    # Two at night on 2 December in UTC is eleven at night on 1 December in Sao Paulo.
+    clock.now = datetime(2026, 12, 2, 2, 0, tzinfo=UTC)
+    ride(engine, athlete, "2026-09-03", {1200: 260.0})
+    # The day before the period, which would be in it if today were 2 December.
+    ride(engine, athlete, "2026-09-02", {1200: 300.0})
+
+    found = proposal(api)
+
+    assert (found["first_day"], found["last_day"]) == (FIRST_DAY, TODAY)
+    assert found["rides"] == 1
+    assert (found["estimate"]["best"]["day"], found["estimate"]["best"]["watts"]) == (
+        "2026-09-03",
+        260.0,
+    )
+
+
+def test_reading_the_proposals_writes_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    ride(engine, athlete, "2026-11-14", {1200: 280.0})
+    ride(engine, athlete, "2026-11-20", {300: 330.0, 600: 300.0})
+    ride(engine, athlete, "2026-11-21", streams_fetched_at=None, model_version=None)
+    before = every_table(engine)
+
+    first = api.get(PROPOSALS)
+    second = api.get(PROPOSALS)
+
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert every_table(engine) == before
+
+
+def test_the_proposals_are_in_the_openapi_document(api: TestClient) -> None:
+    described = api.get("/api/openapi.json").json()
+
+    assert "get" in described["paths"]["/api/v1/athlete/threshold-proposals"]
+
+
+# --- confirming the estimate ------------------------------------------------------------------
+
+
+def test_the_estimate_can_be_confirmed_as_ours_and_is_then_in_line(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, value=250, valid_from="2026-11-01")
+    ride(engine, athlete, "2026-11-14", {1200: 280.0})
+    ride(engine, athlete, "2026-11-20", {300: 330.0, 600: 300.0})
+    # 280 * 19 / 20 = 266: proposed against 250, as above.
+    assert proposal(api)["verdict"] == "proposed"
+
+    after = confirm(api, value=266, source="estimated")
+
+    assert of(after, "ftp")["in_force"] == {
+        "value": 266.0,
+        "valid_from": TODAY,
+        "source": "estimated",
+        "confirmed_at": "2026-12-01T15:00:00Z",
+    }
+    found = proposal(api)
+    # (266 - 266) / 266 = 0.
+    assert (found["verdict"], found["in_force"], found["estimate"]["difference"]) == (
+        "in_line",
+        266.0,
+        0.0,
+    )
+
+
+def test_a_value_that_is_not_the_estimate_cannot_be_confirmed_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride(engine, athlete, "2026-11-14", {1200: 280.0})
+
+    # The estimate is 266, not 265.
+    assert refusal(api, value=265, source="estimated") == (
+        409,
+        "That is not our estimate any more. Look at what your rides show again",
+    )
+    assert rows(engine) == 0
+
+
+def test_with_no_estimate_nothing_can_be_confirmed_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Five minutes, but no twenty.
+    ride(engine, athlete, "2026-11-14", {300: 330.0})
+
+    assert refusal(api, value=266, source="estimated") == (
+        409,
+        "That is not our estimate any more. Look at what your rides show again",
+    )
+    assert rows(engine) == 0
+
+
+def test_only_the_ftp_can_be_confirmed_as_ours(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride(engine, athlete, "2026-11-14", {1200: 280.0})
+
+    assert refusal(api, kind="lthr", value=165, source="estimated") == (
+        422,
+        "Only the FTP has an estimate of ours",
+    )
+    assert rows(engine) == 0
+
+
+def test_the_same_estimate_confirmed_twice_is_one_row(
+    api: TestClient, engine: Engine, athlete: Athlete, clock: Clock
+) -> None:
+    ride(engine, athlete, "2026-11-14", {1200: 280.0})
+
+    first = confirm(api, value=266, source="estimated")
+    clock.now += timedelta(minutes=1)
+    second = confirm(api, value=266, source="estimated")
+
+    assert second == first
+    assert rows(engine) == 1

@@ -3,11 +3,13 @@
 A threshold never changes without the athlete confirming it. So there is one
 write here, and it is a confirmation: it adds a value that holds from a day,
 and nothing is ever edited (`app.athlete.thresholds`). What Intervals.icu
-holds is only shown, as something the athlete may confirm.
+holds, and what the athlete model estimates from the rides, are only shown,
+as something the athlete may confirm.
 
 In this stage the thresholds are the bike's: FTP, LTHR and maximum heart rate.
 """
 
+import uuid
 from datetime import date, datetime
 from typing import Literal
 
@@ -17,17 +19,30 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client
+from app.athlete.curve import BestEffort
+from app.athlete.ftp import (
+    ESTIMATE_SHARE,
+    MARGIN_SHARE,
+    SUPPORT_SHARE_BELOW,
+    Assessment,
+    Ride,
+    Verdict,
+    assess,
+    evidence,
+)
 from app.athlete.thresholds import (
     BIKE,
     BOUNDS,
     KINDS,
     Confirmed,
     Kind,
+    NotOurEstimate,
     Refused,
     Source,
     confirm,
     confirmed,
     held_at_intervals,
+    in_force,
     timeline,
     today_of,
 )
@@ -86,9 +101,10 @@ class Confirmation(BaseModel):
     # The first day it holds: today on the athlete's calendar when left out,
     # and never a day to come.
     valid_from: date | None = None
-    # Typed by the athlete, or taken from what Intervals.icu holds. An estimate
-    # of ours is not something a caller can claim.
-    source: Literal["manual", "imported"]
+    # Typed by the athlete, taken from what Intervals.icu holds, or our
+    # estimate. A value claimed as our estimate has to be the FTP the rides
+    # give at this moment; the claim is held to that before anything is written.
+    source: Source
 
 
 class IntervalsThreshold(BaseModel):
@@ -107,6 +123,84 @@ class IntervalsThresholds(BaseModel):
     thresholds: list[IntervalsThreshold]
 
 
+class ProposalEffort(BaseModel):
+    """The highest power held for one duration, and the day of the ride that held it."""
+
+    seconds: int
+    watts: float
+    day: date
+
+
+class BestTwentyMinutes(BaseModel):
+    """The best 20 minutes of the period, and the ride that held them."""
+
+    watts: float
+    day: date
+    # Our id of the ride: its detail is asked by it.
+    activity_id: uuid.UUID
+    name: str | None
+
+
+class ProposalCrossCheck(BaseModel):
+    """A second reading of the curve: the critical power of the efforts from 3 to 15 minutes."""
+
+    critical_power: float
+    # (critical power - estimate) / estimate, with the unrounded estimate.
+    difference: float
+    # How far below the estimate the critical power may be and still support it.
+    # Above it, it may be by any amount.
+    tolerance: float
+    supports: bool
+    # The efforts that entered the fit, shortest first.
+    efforts: list[ProposalEffort]
+
+
+class ProposalEstimate(BaseModel):
+    """The FTP the rides show: a share of the best 20 minutes."""
+
+    # Whole watts: what confirming it would store.
+    value: int
+    # Unrounded.
+    watts: float
+    # The share of the best 20 minutes it is.
+    share: float
+    best: BestTwentyMinutes
+    # (value - FTP in force) / FTP in force. Null when no FTP is in force.
+    difference: float | None
+    # How far from the FTP in force, either way, it is still in line with it.
+    margin: float
+    # Null when fewer than two of its durations are there.
+    cross_check: ProposalCrossCheck | None
+
+
+class ThresholdProposal(BaseModel):
+    """What the athlete model makes of one threshold. Never more than a proposal."""
+
+    sport: Literal["bike"]
+    kind: Literal["ftp"]
+    verdict: Verdict
+    # The value that holds today, which the estimate is held against. Null when none does.
+    in_force: float | None
+    # The period the estimate is taken from: the last 90 days, on the athlete's calendar.
+    first_day: date
+    last_day: date
+    # Rides of the period whose curves were read.
+    rides: int
+    # Rides of the period still waiting for their streams or their numbers:
+    # once done, they may change the estimate.
+    waiting: int
+    # Null when no ride of the period reaches 20 minutes.
+    estimate: ProposalEstimate | None
+
+
+class ThresholdProposals(BaseModel):
+    # Today on the athlete's calendar: the day the period ends. Null before the first sync.
+    today: date | None
+    # One per threshold the athlete model estimates: so far only the bike's FTP.
+    # Empty before the first sync, when there is no athlete.
+    proposals: list[ThresholdProposal]
+
+
 @router.get("/thresholds")
 def get_thresholds(request: Request, session: Session = Depends(get_session)) -> Thresholds:  # noqa: B008
     """The thresholds that hold today, since when, and what held before."""
@@ -116,7 +210,12 @@ def get_thresholds(request: Request, session: Session = Depends(get_session)) ->
 @router.post(
     "/thresholds",
     responses={
-        409: {"description": "There is no athlete yet: nothing was synced"},
+        409: {
+            "description": (
+                "There is no athlete yet: nothing was synced. Or the value claimed as our"
+                " estimate is not the estimate now; the sentence says which"
+            )
+        },
         422: {"description": "The value cannot be confirmed; the sentence says why"},
     },
 )
@@ -127,7 +226,9 @@ def confirm_threshold(said: Confirmation, request: Request) -> Thresholds:
     value is added, and what held before stays on record. A value that already
     holds on that day changes nothing and is not added, so this is safe to
     repeat. A value that cannot be confirmed answers 422 with a fixed sentence,
-    having written nothing.
+    having written nothing. A value claimed as our estimate that is not the
+    estimate at this moment answers 409, also with a fixed sentence and having
+    written nothing: the rides may make it ours again.
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
@@ -148,8 +249,50 @@ def confirm_threshold(said: Confirmation, request: Request) -> Thresholds:
             )
         except Refused as refused:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+        except NotOurEstimate as not_ours:
+            raise HTTPException(status.HTTP_409_CONFLICT, not_ours.sentence) from None
     with Session(engine) as session:
         return _thresholds(session, now)
+
+
+@router.get("/threshold-proposals")
+def get_threshold_proposals(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> ThresholdProposals:
+    """What the rides of the last 90 days show for each threshold, held against the one in force.
+
+    So far only the bike's FTP: 95% of the best 20 minutes, a cross-check of
+    it, and a verdict. Worked out here from the stored curves because the
+    period ends today. Reads, and writes nothing: confirming the estimate is
+    a confirmation like any other, with the source `estimated`.
+    """
+    # Version 1 has one athlete (decision D5); it exists after the first sync.
+    athlete = session.scalars(select(Athlete)).first()
+    if athlete is None:
+        return ThresholdProposals(today=None, proposals=[])
+
+    today = today_of(athlete, request.app.state.clock())
+    held = in_force(confirmed(session, athlete.id)["ftp"], today)
+    found = evidence(session, athlete.id, today)
+    # A confirmed FTP is always a whole number of watts (`thresholds.check`).
+    assessment = assess(found.efforts, int(held.value) if held is not None else None)
+    return ThresholdProposals(
+        today=today,
+        proposals=[
+            ThresholdProposal(
+                sport=BIKE,
+                kind="ftp",
+                verdict=assessment.verdict,
+                in_force=held.value if held is not None else None,
+                first_day=found.first_day,
+                last_day=found.last_day,
+                rides=found.rides,
+                waiting=found.waiting,
+                estimate=_estimate(found.estimate_ride, assessment),
+            )
+        ],
+    )
 
 
 @router.get("/thresholds/intervals", responses=CANNOT_ASK)
@@ -199,3 +342,40 @@ def _value(one: Confirmed) -> ThresholdValue:
         source=one.source,
         confirmed_at=one.confirmed_at,
     )
+
+
+def _estimate(ride: Ride | None, assessment: Assessment) -> ProposalEstimate | None:
+    """The estimate as the answer has it. Every number is the rules' own.
+
+    The evidence names a ride exactly when a ride reaches 20 minutes, which is
+    exactly when there is an estimate: both come from the same rides.
+    """
+    found, checked = assessment.estimate, assessment.cross_check
+    if found is None or ride is None:
+        return None
+    return ProposalEstimate(
+        value=found.value,
+        watts=found.watts,
+        share=ESTIMATE_SHARE,
+        best=BestTwentyMinutes(
+            watts=found.effort.watts,
+            day=found.effort.day,
+            activity_id=ride.activity_id,
+            name=ride.name,
+        ),
+        difference=assessment.share,
+        margin=MARGIN_SHARE,
+        cross_check=ProposalCrossCheck(
+            critical_power=checked.critical_power,
+            difference=checked.difference,
+            tolerance=SUPPORT_SHARE_BELOW,
+            supports=checked.supports,
+            efforts=[_effort(one) for one in checked.efforts],
+        )
+        if checked is not None
+        else None,
+    )
+
+
+def _effort(one: BestEffort) -> ProposalEffort:
+    return ProposalEffort(seconds=one.seconds, watts=one.watts, day=one.day)
