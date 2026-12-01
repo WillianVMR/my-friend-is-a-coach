@@ -99,6 +99,11 @@ class Activity(Base):
     __table_args__ = (
         UniqueConstraint("athlete_id", "intervals_id", name="uq_activity_athlete_id_intervals_id"),
         Index("ix_activity_athlete_id_local_date", "athlete_id", "local_date"),
+        CheckConstraint("load_ftp_source in ('ours', 'intervals')", name="load_ftp_source"),
+        CheckConstraint(
+            "(load_ftp is null) = (load_ftp_source is null)", name="load_ftp_with_source"
+        ),
+        CheckConstraint("load_ftp > 0", name="load_ftp"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -149,6 +154,12 @@ class Activity(Base):
     # 8.5). They are set next to Intervals.icu's so the two can be compared.
     normalized_watts: Mapped[float | None]
     load: Mapped[float | None]
+    # The FTP, in whole watts, that our load was worked out with, and whose it
+    # was: the athlete's own ("ours") or the one Intervals.icu recorded on the
+    # ride ("intervals"), as `app.athlete.load` chooses. Both empty when there
+    # is no load of ours.
+    load_ftp: Mapped[int | None]
+    load_ftp_source: Mapped[str | None] = mapped_column(Text)
     # The version of the formulas that produced those two and the activity's
     # curve (`app.athlete.compute`). Empty means they are still to be computed.
     model_version: Mapped[int | None]
