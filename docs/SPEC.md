@@ -615,10 +615,12 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 2 at the earliest |
 | Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-**Built so far:** nothing. Decided on 2026-12-01: the sync job is part of stage 1
-(17), because 7.2 makes the scheduled run the baseline that keeps the data correct.
-Until it runs, a sync is started from the Settings screen (4.4). A run every three
-hours does not replace that button right after a workout.
+**Built so far:** the endpoint of the sync job, `POST /api/internal/jobs/sync`. The
+workflow that calls it on a schedule is not built yet, so until then a sync is
+started from the Settings screen (4.4). The sync job is part of stage 1 (17; decided
+on 2026-12-01), because 7.2 makes the scheduled run the baseline that keeps the
+data correct. A run every three hours does not replace that button right after a
+workout.
 
 **What a job does.**
 
@@ -630,14 +632,32 @@ hours does not replace that button right after a workout.
   in one transaction, one batch of streams, one batch of our own numbers, and the
   daily series.
 - It is idempotent: called twice, the second call finds nothing to do.
-- It answers with a status and no body. The log of a workflow in a public
-  repository is public, and even a count of new activities would say when the
-  athlete trained. What a run found is on the Settings screen, behind the login.
-  What stays public is when each run happened, how long it took and whether it
-  failed.
+- It answers with a status and no body, whether its work succeeded or not. The log
+  of a workflow in a public repository is public, and even a count of new
+  activities would say when the athlete trained. What a run found, and why one
+  failed, is on the Settings screen, behind the login. What stays public is when
+  each run happened, how long it took and whether it failed.
+  - `204` when the work was done, and also when the same work was already being
+    done: someone pressed Sync now at that moment.
+  - When the work fails, the status Sync now would get. `409` when the service
+    cannot sync as things stand: no API key is set, or much of what is stored is
+    missing (7.2). `502` when Intervals.icu refused the key or could not be
+    reached. `503` with `Retry-After` when it limits the calls.
+  - The sentence that goes with such a status stays behind the login. One of them
+    holds counts of activities.
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
+
+- The secret is sent as a bearer token, `Authorization: Bearer ...`, and compared
+  in constant time. It has at least 32 characters, like the session's; a shorter
+  one stops the service at start-up.
+- A session does not open a job, and the job secret opens no route behind the login.
+- While no secret is set on the service a call answers `403`; a missing or wrong
+  secret answers `401`. The two differ because the status is all the caller's log
+  shows: it has to say which side is not set up.
+- A refused call is logged with the caller's address, like a refused login (5.6),
+  and never with what it sent.
 
 - The workflow needs two values: the job secret, and the address of the service,
   which is deliberately not written in this repository. Both are GitHub Actions
@@ -688,7 +708,8 @@ Eight a day come to some 70 of the month's 750 free hours (5.4).
   Entries further left come from the caller and are ignored, so a made-up header
   cannot dodge the limit. With the setting at 0 the header is never read.
 - **Security log:** refused logins are logged with the client address and the raw
-  forwarded chain. Passwords are never logged.
+  forwarded chain. Passwords are never logged. Refused job calls (5.5) are logged
+  with the client address, and never with the secret they sent.
 - **Secrets** live in the host's environment settings: session signing key, password
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
@@ -1926,7 +1947,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
-| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (shared secret header) |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` is built |
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
@@ -1984,7 +2005,8 @@ Added on 2026-12-01, when this list was brought up to what the stage holds:
 - Built already: Sync now on the Settings screen (4.4), the page of an activity
   (4.1), the athlete's choice between copies (7.3), and a sync whose window reaches
   back to the last one (7.2).
-- Still to build: the scheduled sync (5.5).
+- Still to build: the workflow that runs the sync on a schedule (5.5). The
+  endpoint it calls is built.
 
 Moved to later stages the same day: the FTP proposal and the stream checks to stage
 2, heart-rate load to stage 3, and importing the history from the screen to stage 2.
@@ -2025,7 +2047,8 @@ Lines 7 to 11 are one walk through the deployed screens, at both widths.
   - 3 waits for a real pair (R17). When that ride is recorded, the Calendar is
     where to look. The choice has only been tried on made-up pairs: the real one
     is also the first it can be tried on.
-  - 6 waits for the scheduled sync, which is decided and not built (5.5).
+  - 6 waits for the workflow of the scheduled sync (5.5). The endpoint it calls
+    is built.
   - 7 to 11 are built, and were only ever looked at with invented data. They wait
     for the walk.
 
@@ -2119,7 +2142,7 @@ of it: it is stage 2.
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
-| R22 | Rebuilding from nothing (R5) needs steps that no screen offers and no file asks for: importing the history is two calls from the browser's console (4.4), and `render.yaml` does not ask for the Intervals.icu API key, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` names the key when the job endpoint adds a secret of its own (5.5) |
+| R22 | Rebuilding from nothing (R5) needs a step that no screen offers: importing the history is two calls from the browser's console (4.4). Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 

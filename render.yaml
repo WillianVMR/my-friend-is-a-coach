@@ -24,6 +24,18 @@ services:
         sync: false
       - key: PASSWORD_HASH
         sync: false
+      # Optional, both of them: the service runs without. Render asks for a
+      # `sync: false` value only when it first creates a service. On a service
+      # that already exists, type them into its Environment page.
+      #
+      # The personal Intervals.icu API key (spec 7.1). Without it nothing syncs.
+      - key: INTERVALS_API_KEY
+        sync: false
+      # What the scheduled sync sends to be let in (spec 5.5): the same value as
+      # the JOB_SECRET secret of the repository's Actions. Without it no job can
+      # be called.
+      - key: JOB_SECRET
+        sync: false
       # Render generates a random 256-bit value once and keeps it.
       - key: SESSION_SECRET
         generateValue: true

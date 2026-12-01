@@ -19,6 +19,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "FRONTEND_DIST_DIR",
         "TRUSTED_PROXY_HOPS",
         "INTERVALS_API_KEY",
+        "JOB_SECRET",
     ):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
@@ -98,6 +99,44 @@ def test_intervals_api_key_is_optional_and_secret() -> None:
     assert settings.intervals_api_key is not None
     assert settings.intervals_api_key.get_secret_value() == "key-123"
     assert "key-123" not in repr(settings)
+
+
+JOB_SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
+
+
+def test_job_secret_is_optional_and_secret() -> None:
+    # The application must start without it. Until it is set, no job can be called.
+    assert make_settings().job_secret is None
+    # An empty line in .env means "not set", not "the secret is an empty string".
+    assert make_settings(job_secret="").job_secret is None
+
+    settings = make_settings(job_secret=JOB_SECRET)
+
+    assert settings.job_secret is not None
+    assert settings.job_secret.get_secret_value() == JOB_SECRET
+    assert JOB_SECRET not in repr(settings)
+
+
+def test_job_secret_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("JOB_SECRET", JOB_SECRET)
+
+    settings = settings_from_env()
+
+    assert settings.job_secret is not None
+    assert settings.job_secret.get_secret_value() == JOB_SECRET
+
+
+def test_job_secret_shorter_than_32_characters_is_rejected() -> None:
+    # Whoever holds it can start a sync at will, so it is held to the session's length.
+    short = "only-31-characters-long-secret-"
+    assert len(short) == 31
+
+    with pytest.raises(ValidationError, match="job_secret") as error:
+        make_settings(job_secret=short)
+
+    assert short not in str(error.value)
 
 
 def test_database_connect_timeout_defaults_to_10_seconds_and_has_a_floor() -> None:

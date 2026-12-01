@@ -142,6 +142,11 @@ both sides on every push.
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
+- Job routes (`app/api/jobs.py`, spec 5.5) depend on
+  `app.auth.job.require_job_secret` instead, never on the session, and the job
+  secret opens nothing else. A job works inside the request and answers with a
+  status and no body, on failure too: its caller's log is public. The sync job and
+  `POST /sync/run` share `sync_once`, so change what a sync does there.
 - The caller's address comes from `app.auth.client.client_address`, which trusts
   only `TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For`. Do not read that header or
   `request.client` directly.
