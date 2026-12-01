@@ -6,6 +6,8 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay } from '../../format'
 import styles from './settings.module.css'
+import { SyncNow } from './SyncNow'
+import { waits } from './waits'
 
 /**
  * The connection to Intervals.icu: whether there is one, when data last came
@@ -128,10 +130,10 @@ function Connection({ status }: { status: SyncStatus }) {
         ) : (
           <>
             {status.streams_pending > 0 && (
-              <li>{waiting(status.streams_pending, 'streams')}</li>
+              <li>{waits(status.streams_pending, 'streams')}</li>
             )}
             {status.model_pending > 0 && (
-              <li>{waiting(status.model_pending, 'numbers')}</li>
+              <li>{waits(status.model_pending, 'numbers')}</li>
             )}
           </>
         )}
@@ -156,16 +158,7 @@ function Connection({ status }: { status: SyncStatus }) {
         )}
       </ul>
 
-      <button type="button" className="button" disabled={!status.configured}>
-        Sync now
-      </button>
+      <SyncNow connected={status.configured} />
     </>
   )
-}
-
-/** "12 activities wait for their streams." */
-function waiting(count: number, what: 'streams' | 'numbers'): string {
-  return count === 1
-    ? `1 activity waits for its ${what}.`
-    : `${count} activities wait for their ${what}.`
 }

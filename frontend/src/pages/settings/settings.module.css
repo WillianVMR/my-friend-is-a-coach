@@ -49,6 +49,27 @@
   margin-top: 0.25rem;
 }
 
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.progress,
+.failure {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.progress {
+  color: var(--ink-soft);
+}
+
+.failure {
+  color: var(--danger);
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;

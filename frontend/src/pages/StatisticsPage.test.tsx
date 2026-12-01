@@ -230,12 +230,17 @@ describe('the chart of fitness, fatigue and form', () => {
     expect(shown().Day).toBe('30 Nov 2026')
   })
 
-  it('says up to which day the series goes', async () => {
+  it('says up to which day the series goes, and where to sync', async () => {
     const { section } = await open()
 
     expect(
       within(section).getByText('Up to 30 Nov 2026, the day of the last sync.'),
     ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('link', {
+        name: 'Sync on the Settings screen',
+      }),
+    ).toHaveAttribute('href', '/settings')
   })
 
   it('gives the same days as a table, newest first', async () => {

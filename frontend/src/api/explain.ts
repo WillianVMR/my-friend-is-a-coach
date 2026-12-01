@@ -1,0 +1,31 @@
+import { ApiError } from './http'
+
+/**
+ * What went wrong with a request, in words for the person at the screen.
+ *
+ * Our server explains some refusals in fixed sentences of its own: that a
+ * sync is already running, or that it could not get what it needed from
+ * Intervals.icu. Those are worth repeating. Anything else a failing server
+ * says is not shown.
+ */
+export function explain(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "Can't reach the server. It may still be waking up."
+  }
+  const { detail } = error
+  // 409 is the application saying "not now", always with its reason.
+  if (detail && (error.status === 409 || detail.startsWith('Intervals.icu'))) {
+    const wait =
+      error.retryAfterSeconds === null
+        ? ''
+        : ` Try again in ${minutes(error.retryAfterSeconds)}.`
+    return `${detail}.${wait}`
+  }
+  // It is up and it failed: waiting would not help.
+  return 'The server answered with an error.'
+}
+
+function minutes(seconds: number): string {
+  const count = Math.ceil(seconds / 60)
+  return `${count} ${count === 1 ? 'minute' : 'minutes'}`
+}

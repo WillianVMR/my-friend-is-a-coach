@@ -1,13 +1,25 @@
 import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { SyncStatus } from '../api/types'
+import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
-import { syncStatusExample } from '../test/examples'
+import {
+  curveCheckExample,
+  dataCheckExample,
+  loadExample,
+  powerCurveExample,
+  syncRunExample,
+  syncStatusExample,
+  syncStreamsExample,
+} from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const STATUS = 'GET /api/v1/sync/status'
+const RUN = 'POST /api/v1/sync/run'
+const STREAMS = 'POST /api/v1/sync/streams'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -23,6 +35,12 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
 
 const status = (changes: Partial<SyncStatus>) =>
   json({ ...syncStatusExample, ...changes })
+
+const defaultTiming = { ...timing }
+
+afterEach(() => {
+  Object.assign(timing, defaultTiming)
+})
 
 async function open(routes = {}) {
   const calls = backend(routes)
@@ -90,6 +108,18 @@ describe('the Intervals.icu connection', () => {
     expect(
       within(section).queryByText(/^Nothing is waiting/),
     ).not.toBeInTheDocument()
+  })
+
+  it('does not say that nothing waits when only the numbers do', async () => {
+    const { section } = await open({
+      [STATUS]: status({ streams_pending: 0, model_pending: 4 }),
+    })
+
+    expect(
+      within(section).getByText('4 activities wait for their numbers.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/^Nothing is waiting/)).toBeNull()
+    expect(within(section).queryByText(/for their streams/)).toBeNull()
   })
 
   it('says what it knows of refused streams, of copies and of the history import', async () => {
@@ -222,5 +252,386 @@ describe('the Intervals.icu connection', () => {
     expect(await within(section).findByRole('alert')).toHaveTextContent(
       'The server answered with an error.',
     )
+  })
+})
+
+describe('Sync now', () => {
+  const sent = (calls: { method: string; path: string }[], path: string) =>
+    calls.filter((call) => call.method === 'POST' && call.path === path).length
+
+  it('runs a sync, says so while it runs, and then shows the new state', async () => {
+    const user = userEvent.setup()
+    let synced = false
+    let finish = () => {}
+    const { section, calls } = await open({
+      [STATUS]: () =>
+        Response.json({
+          ...syncStatusExample,
+          last_succeeded_at: synced
+            ? '2026-12-01T08:30:00Z'
+            : syncStatusExample.last_succeeded_at,
+        }),
+      [RUN]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => {
+            synced = true
+            resolve(Response.json(syncRunExample))
+          }
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(
+        'Asking Intervals.icu for the last 14 days.',
+      ),
+    ).toHaveRole('status')
+    expect(
+      within(section).getByRole('button', { name: 'Syncing\u2026' }),
+    ).toBeDisabled()
+
+    finish()
+
+    expect(await within(section).findByText('Synced.')).toHaveRole('status')
+    expect(
+      figures(within(section).getByRole('group', { name: 'Connection' }))[
+        'Last sync'
+      ],
+    ).toBe('1 Dec 2026, 08:30')
+    expect(
+      within(section).getByRole('button', { name: 'Sync now' }),
+    ).toBeEnabled()
+    expect(sent(calls, '/api/v1/sync/run')).toBe(1)
+    // Nothing was left waiting, so nothing more was fetched.
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(0)
+  })
+
+  it('fetches what is left in batches until nothing waits', async () => {
+    const user = userEvent.setup()
+    // What the state says is waiting: before the sync, after it, at the end.
+    let waiting = { streams_pending: 0, model_pending: 0 }
+    const batches = [
+      {
+        ...syncStreamsExample,
+        pending: 10,
+        model: { computed: 50, pending: 10 },
+      },
+      {
+        ...syncStreamsExample,
+        pending: 0,
+        model: { computed: 10, pending: 0 },
+      },
+    ]
+    let release = () => {}
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 60, model_pending: 60 }
+        return Response.json(syncRunExample)
+      },
+      [STREAMS]: () =>
+        new Promise<Response>((resolve) => {
+          const batch = batches.shift()!
+          release = () => {
+            waiting = {
+              streams_pending: batch.pending,
+              model_pending: batch.model.pending,
+            }
+            resolve(Response.json(batch))
+          }
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    // The first batch is on its way: it says what is still waiting.
+    expect(
+      await within(section).findByText(
+        'Fetching what is left. 60 activities wait for their streams. 60 activities wait for their numbers.',
+      ),
+    ).toHaveRole('status')
+    release()
+    expect(
+      await within(section).findByText(
+        'Fetching what is left. 10 activities wait for their streams. 10 activities wait for their numbers.',
+      ),
+    ).toBeInTheDocument()
+    release()
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(2)
+    expect(
+      within(section).getByText(
+        'Nothing is waiting to be fetched or worked out.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('stops when a batch gets nowhere, and says that some is left', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, model_pending: 0 }
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 5, model_pending: 0 }
+        return Response.json(syncRunExample)
+      },
+      // Intervals.icu refuses these five every time: nothing moves.
+      [STREAMS]: () =>
+        Response.json({
+          fetched: 0,
+          failed: 0,
+          pending: 5,
+          model: { computed: 0, pending: 0 },
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(
+        'Synced, but not everything could be finished. Try again later.',
+      ),
+    ).toHaveRole('status')
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(1)
+  })
+
+  it('goes on while either the streams or the numbers move', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, model_pending: 0 }
+    const batches = [
+      // The streams are in; the numbers could not be worked out this time.
+      { fetched: 5, failed: 0, pending: 0, model: null },
+      // Nothing moved: that is where it stops.
+      { fetched: 0, failed: 0, pending: 0, model: null },
+    ]
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 5, model_pending: 3 }
+        return Response.json(syncRunExample)
+      },
+      [STREAMS]: () => Response.json(batches.shift()),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(
+        'Synced, but not everything could be finished. Try again later.',
+      ),
+    ).toBeInTheDocument()
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(2)
+  })
+
+  it('goes on while only the numbers move', async () => {
+    const user = userEvent.setup()
+    // After new formulas every activity is due again, and no stream is.
+    let waiting = { streams_pending: 0, model_pending: 300 }
+    const batches = [
+      {
+        fetched: 0,
+        failed: 0,
+        pending: 0,
+        model: { computed: 200, pending: 100 },
+      },
+      {
+        fetched: 0,
+        failed: 0,
+        pending: 0,
+        model: { computed: 100, pending: 0 },
+      },
+    ]
+    const { section, calls } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => Response.json(syncRunExample),
+      [STREAMS]: () => {
+        const batch = batches.shift()!
+        waiting = { streams_pending: 0, model_pending: batch.model.pending }
+        return Response.json(batch)
+      },
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(sent(calls, '/api/v1/sync/streams')).toBe(2)
+  })
+
+  it('has the Statistics screen ask for its numbers again', async () => {
+    const user = userEvent.setup()
+    const calls = backend({
+      [RUN]: () => Response.json(syncRunExample),
+      'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+      'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
+      'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
+      'GET /api/v1/stats/data-check/power-curve': () =>
+        Response.json(curveCheckExample),
+    })
+    const asked = () =>
+      calls.filter((call) => call.path === '/api/v1/stats/load?sport=all')
+        .length
+    renderApp('/statistics')
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(1)
+
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+    await user.click(await screen.findByRole('button', { name: 'Sync now' }))
+    await screen.findByText('Synced.')
+    await user.click(
+      within(navigation).getByRole('link', { name: 'Statistics' }),
+    )
+
+    await screen.findByRole('group', { name: 'Day shown' })
+    // Within a minute it would have kept what it had, had nothing been synced.
+    expect(asked()).toBe(2)
+  })
+})
+
+describe('when a sync cannot run', () => {
+  it('says that a sync is already running, and can be tried again', async () => {
+    const user = userEvent.setup()
+    let running = true
+    const { section, calls } = await open({
+      [RUN]: () =>
+        running
+          ? Response.json(
+              { detail: 'A sync is already running' },
+              { status: 409 },
+            )
+          : Response.json(syncRunExample),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'A sync is already running.',
+    )
+    // A refusal is an answer: nothing asks whether the server is awake.
+    expect(calls.filter((call) => call.path === '/health')).toHaveLength(0)
+
+    running = false
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says that Intervals.icu could not be reached', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [RUN]: () =>
+        Response.json(
+          { detail: 'Intervals.icu could not be reached' },
+          { status: 502 },
+        ),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'Intervals.icu could not be reached.',
+    )
+  })
+
+  it('says how long to wait when Intervals.icu limits the calls', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [RUN]: () =>
+        Response.json(
+          { detail: 'Intervals.icu rate limit reached' },
+          { status: 503, headers: { 'Retry-After': '370' } },
+        ),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'Intervals.icu rate limit reached. Try again in 7 minutes.',
+    )
+  })
+
+  it('says that the sync went through when only the rest failed', async () => {
+    const user = userEvent.setup()
+    let waiting = { streams_pending: 0, model_pending: 0 }
+    const { section } = await open({
+      [STATUS]: () => Response.json({ ...syncStatusExample, ...waiting }),
+      [RUN]: () => {
+        waiting = { streams_pending: 60, model_pending: 60 }
+        return Response.json(syncRunExample)
+      },
+      [STREAMS]: () =>
+        Response.json(
+          { detail: 'Intervals.icu could not be reached' },
+          { status: 502 },
+        ),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'The sync went through. What was left could not be finished: Intervals.icu could not be reached.',
+    )
+    // The card says what is still waiting.
+    expect(
+      within(section).getByText('60 activities wait for their streams.'),
+    ).toBeInTheDocument()
+  })
+
+  it('waits for a sleeping server, then syncs', async () => {
+    const user = userEvent.setup()
+    timing.pollMs = 5
+    let up = false
+    const { section, calls } = await open({
+      [RUN]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return Response.json(syncRunExample)
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    // A sync can be sent twice: the same data writes nothing.
+    expect(
+      calls.filter((call) => call.path === '/api/v1/sync/run'),
+    ).toHaveLength(2)
+  })
+
+  it('reads the state again after a failure, which may have changed it', async () => {
+    const user = userEvent.setup()
+    let failed = false
+    const { section } = await open({
+      [STATUS]: () =>
+        Response.json({
+          ...syncStatusExample,
+          last_error: failed ? 'GET /athlete/0/activities: 503' : null,
+        }),
+      [RUN]: () => {
+        failed = true
+        return Response.json(
+          { detail: 'Intervals.icu could not be reached' },
+          { status: 502 },
+        )
+      },
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(
+      await within(section).findByText(/^The last attempt failed on /),
+    ).toBeInTheDocument()
   })
 })
