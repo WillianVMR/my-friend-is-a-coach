@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import Engine, select, text, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, Athlete, SyncState, WellnessDay
+from app.db.models import Activity, Athlete, DedupChoice, SyncState, WellnessDay
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
 from app.ingestion.sync import (
     SyncAlreadyRunning,
@@ -954,3 +954,107 @@ def test_an_arrival_time_that_cannot_be_read_is_treated_as_unknown(
     sync(engine, client)
 
     assert counted(engine) == {"i300002"}
+
+
+# --- the athlete's own word on copies (spec 7.3) ---------------------------------------------
+
+
+def choose(engine: Engine, intervals_id: str, choice: str, at: datetime = NOW) -> None:
+    """Store what the athlete said about one recording. The next sync has to honour it."""
+    with Session(engine) as session, session.begin():
+        chosen = session.scalars(
+            select(Activity).where(Activity.intervals_id == intervals_id)
+        ).one()
+        session.add(DedupChoice(activity_id=chosen.id, choice=choice, chosen_at=at))
+
+
+def choices(engine: Engine) -> list[tuple[str, datetime, datetime]]:
+    with Session(engine) as session:
+        return [
+            (row.choice, row.chosen_at, row.updated_at)
+            for row in session.scalars(select(DedupChoice))
+        ]
+
+
+def test_the_copy_the_athlete_chose_is_the_one_a_sync_counts(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    assert counted(engine) == {"i100001"}
+    choose(engine, "i100003", "counts")
+
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    zwift, watch = activity(engine, "i100001"), activity(engine, "i100003")
+    assert zwift.dedup_group_id == watch.dedup_group_id is not None
+    assert (zwift.is_canonical, watch.is_canonical) == (False, True)
+    assert counted(engine) == {"i100003"}
+
+
+def test_a_recording_the_athlete_calls_no_copy_counts_beside_the_other(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    choose(engine, "i100003", "alone")
+
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    zwift, watch = activity(engine, "i100001"), activity(engine, "i100003")
+    assert (zwift.dedup_group_id, watch.dedup_group_id) == (None, None)
+    assert counted(engine) == {"i100001", "i100003"}
+
+
+def test_a_sync_after_a_choice_writes_nothing_and_leaves_the_choice_alone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    choose(engine, "i100003", "counts")
+    serve(server, PAIR, [])
+    sync(engine, client)
+    before, said = versions(engine), choices(engine)
+
+    serve(server, PAIR, [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=2)
+    assert versions(engine) == before
+    assert choices(engine) == said
+    assert counted(engine) == {"i100003"}
+
+
+def test_a_choice_waits_while_its_activity_is_gone_and_holds_when_it_comes_back(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    choose(engine, "i100003", "counts")
+
+    # The watch's recording disappears from Intervals.icu, and comes back.
+    serve(server, [payloads.TRAINER_RIDE], [])
+    sync(engine, client)
+    assert counted(engine) == {"i100001"}
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    assert activity(engine, "i100003").deleted_at is None
+    assert counted(engine) == {"i100003"}
+
+
+def test_between_two_chosen_copies_a_sync_counts_the_one_chosen_last(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, PAIR, [])
+    sync(engine, client)
+    # Zwift's file is what the rules prefer, and it was chosen first.
+    choose(engine, "i100001", "counts", at=NOW.replace(hour=16))
+    choose(engine, "i100003", "counts", at=NOW.replace(hour=17))
+
+    serve(server, PAIR, [])
+    sync(engine, client)
+
+    assert counted(engine) == {"i100003"}

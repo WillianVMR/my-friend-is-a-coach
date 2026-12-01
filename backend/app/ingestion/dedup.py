@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity
+from app.db.models import Activity, DedupChoice
 
 # Two recordings are the same workout when they share this much of the longer
 # one. Measured against the longer, not the shorter: a short file inside a long
@@ -158,6 +158,19 @@ def _preference(
 
 _ALONE = Verdict(group_id=None, is_canonical=True)
 
+# What the athlete can say about a recording (spec 7.3), as it is stored.
+COUNTS = "counts"
+ALONE = "alone"
+
+# Nothing was said about a recording.
+_NOTHING: tuple[str | None, datetime | None] = (None, None)
+
+
+def _preferred(said: tuple[str | None, datetime | None]) -> datetime | None:
+    """When the athlete chose the recording as the one that counts, if they did."""
+    choice, chosen_at = said
+    return chosen_at if choice == COUNTS else None
+
 
 def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
     """Make every activity of the athlete agree with the rules. The caller owns the transaction.
@@ -167,7 +180,18 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
     never be left half updated. Only a few columns are read, so this stays
     small however long the history is, and a row is written only when its
     group or its flag changes.
+
+    The athlete's choices are read and handed to the rules. They are never
+    written here: a choice is the athlete's to make and to take back.
     """
+    said = {
+        activity_id: (choice, chosen_at)
+        for activity_id, choice, chosen_at in session.execute(
+            select(DedupChoice.activity_id, DedupChoice.choice, DedupChoice.chosen_at)
+            .join(Activity, Activity.id == DedupChoice.activity_id)
+            .where(Activity.athlete_id == athlete_id)
+        )
+    }
     rows = session.execute(
         select(
             Activity.id,
@@ -196,6 +220,8 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             trainer_power=bool(row.indoor and row.measured_power),
             heart_rate=row.average_heartrate is not None,
             arrived=_arrival(row.created),
+            alone=said.get(row.id, _NOTHING)[0] == ALONE,
+            preferred_at=_preferred(said.get(row.id, _NOTHING)),
         )
         for row in rows
         # A deleted activity is no longer anyone's copy, and nothing is its copy.
