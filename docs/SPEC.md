@@ -2057,7 +2057,9 @@ Moved to later stages the same day: the FTP proposal and the stream checks to st
 
 Lines 7 to 11 are one walk through the deployed screens, at both widths.
 
-**State on 2026-12-01.**
+**State on 2026-12-01.** Everything the stage builds is built, merged and
+deployed. The stage is not closed: it is closed when the open lines below are met,
+and that is then written here.
 
 - **Met:** 1, 2 and 5.
 - **Met on the local copy of the data only:** the tolerances of 4 (8.8). Reading
@@ -2066,10 +2068,15 @@ Lines 7 to 11 are one walk through the deployed screens, at both widths.
   - 3 waits for a real pair (R17). When that ride is recorded, the Calendar is
     where to look. The choice has only been tried on made-up pairs: the real one
     is also the first it can be tried on.
-  - 6 is counted from the first run of the scheduled sync that succeeds on the
-    live service (5.5): seven days in a row. It needs the two secrets in place.
+  - 6 counts from 2026-12-01. The scheduled sync (5.5) ran for the first time that
+    day, started by hand, and succeeded. Seven days in a row are complete on
+    2026-12-07; the repository's Actions tab lists every run.
   - 7 to 11 are built, and were only ever looked at with invented data. They wait
     for the walk.
+
+**Stage 2 starts meanwhile** (decided on 2026-12-01). None of the open lines waits
+for anything to be built: they wait for days to pass, for one ride and for the
+athlete's own look at the screens.
 
 ### Stage 2 — First methodology, bike only
 
