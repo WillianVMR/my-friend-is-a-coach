@@ -1922,38 +1922,66 @@ sync runs.
 
 Each stage ships a working slice: backend, tests and screen.
 
+So the "Done when" of a stage has a line for every screen the stage builds or
+changes. Those lines are judged on the deployed data, at desktop and at phone width,
+by the athlete: nobody else can log in. Stage 1's are below. A later stage gets its
+own when it is planned, because its screens are not designed yet.
+
 ### Stage 1 — Data
 
 **Builds:** project skeleton, CI, deployment, login; Intervals.icu client; backfill and
 reconciliation; deduplication; bike athlete model, load, fitness, fatigue and form;
 Statistics screen with the data check; Calendar showing completed activities only.
 
+Added on 2026-12-01, when this list was brought up to what the stage holds:
+
+- Built already: Sync now on the Settings screen (4.4), the page of an activity
+  (4.1), and the athlete's choice between copies (7.3).
+- Still to build: the scheduled sync (5.5), and a sync whose window reaches back to
+  the last one (7.2).
+
+Moved to later stages the same day: the FTP proposal and the stream checks to stage
+2, heart-rate load to stage 3, and importing the history from the screen to stage 2.
+
 **Done when:**
 
-- The application is deployed on the free tier and reachable behind the login.
-- At least 12 months of history are imported; rerunning the sync changes nothing.
-- A known Zwift and Garmin duplicate is detected and counted once.
-- Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
-  power curve.
-- The webhook question (7.2) is answered and recorded in this document.
+1. The application is deployed on the free tier and reachable behind the login.
+2. At least 12 months of history are imported; rerunning the sync changes nothing.
+3. A known Zwift and Garmin duplicate is set aside and counted once: the Calendar
+   shows both recordings and which of them counts, and the choice on the activity's
+   page can swap them and be taken back.
+4. Section 8.8 tolerances are met for rides with power, fitness and fatigue, and the
+   power curve, and the Statistics screen shows each of those rows within its
+   tolerance on the deployed data.
+5. The webhook question (7.2) is answered and recorded in this document.
+6. Data arrives by itself: on seven days in a row, with nobody pressing Sync now,
+   the Settings screen shows a sync of that day.
+7. **Statistics** shows fitness, fatigue and form up to the day of the last sync,
+   which it names, the power curve of its three periods, and the data check. Every
+   chart reads as text and as a table.
+8. **The Calendar** shows the imported months, a month on a wide screen and a week
+   on a phone, and the load of each week is the sum of its days.
+9. **The page of an activity** shows its stored numbers and its other recordings,
+   and leads back to its day.
+10. **Settings** says when data last came in and what still waits, and Sync now
+    brings every screen up to date.
+11. A page that was left open while the service slept says that it is waking, and
+    then shows its numbers.
 
-**State on 2026-12-01.** Met: deployed behind the login; twelve months imported, and
-a second sync changes nothing; the tolerances of 8.8, measured on the local copy of
-the data (the Statistics screen shows every row of them, on the deployed data as
-well); the webhook question, answered in 7.2. Open: the duplicate, which waits for a
-real pair (R17). When that ride is recorded, the Calendar is where to look: it shows
-both recordings on their day, and which of them is counted.
+Lines 7 to 11 are one walk through the deployed screens, at both widths.
 
-Everything in the list above is built: the Calendar (4.1) was the last of it. Built
-since, and in no stage's list: the page of an activity (4.1) and the choice between
-copies (7.3). The choice has only been tried on made-up pairs: the real one that
-R17 waits for is also the first it can be tried on. Still in no list: the scheduled
-sync (5.5), which has no stage yet.
+**State on 2026-12-01.**
 
-The application can also start a sync itself now (4.4), which the list above does
-not name. It was built before the Calendar, on the author's decision of 2026-12-01:
-the Statistics screen says "up to the day of the last sync", and until then a sync
-needed the browser's console.
+- **Met:** 1, 2 and 5.
+- **Met on the local copy of the data only:** the tolerances of 4 (8.8). Reading
+  them on the deployed data is part of the walk.
+- **Open:**
+  - 3 waits for a real pair (R17). When that ride is recorded, the Calendar is
+    where to look. The choice has only been tried on made-up pairs: the real one
+    is also the first it can be tried on.
+  - 6 waits for the scheduled sync, which is decided and not built (5.5).
+  - 7 to 11 are built, and were only ever looked at with invented data. They wait
+    for the walk.
 
 ### Stage 2 — First methodology, bike only
 
