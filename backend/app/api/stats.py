@@ -3,8 +3,9 @@
 Reads only. Everything here was computed and stored by the passes that follow a
 sync (spec 8.9). A request works out only what follows from stored numbers at
 once and cannot be stored for good: ramp, the distance between our value and
-Intervals.icu's, and the best of the rides' stored curves over periods that end
-today.
+Intervals.icu's, the best of the rides' stored curves over periods that end
+today, and the data check's loads and daily series worked out with the FTP
+Intervals.icu used (`app.athlete.check`).
 
 The data check gives real values of single days. That is the athlete's own
 data shown to the athlete, behind the login, like every other screen. The
@@ -37,6 +38,7 @@ from app.athlete.check import (
     count_agreeing_days,
     count_agreeing_rides,
     count_load_sources,
+    count_rides_on_another_ftp,
     curve_is_met,
     day_comparisons,
     enough_rides_agree,
@@ -228,6 +230,8 @@ class DayCheck(BaseModel):
     day: date
     # The first days of both series say little: shown, not counted.
     in_warm_up: bool
+    # Ours are those of a series built with each ride's load worked out with
+    # the FTP Intervals.icu used, not the stored series the other screens show.
     fitness: float
     intervals_fitness: float
     # Ours minus theirs.
@@ -240,7 +244,13 @@ class DayCheck(BaseModel):
 
 
 class DailyCheck(BaseModel):
-    """Fitness and fatigue of all sports together against Intervals.icu's daily values."""
+    """Fitness and fatigue of all sports together against Intervals.icu's daily values.
+
+    Ours come from a series built when the check is read, with each ride's
+    load worked out with the FTP Intervals.icu used, so that the formulas are
+    what is tested. It is not the stored series the other screens show, which
+    uses the athlete's own FTP where one holds.
+    """
 
     # How far apart a day's two values may be, and how many days are left out first.
     tolerance: float
@@ -268,6 +278,8 @@ class RideCheck(BaseModel):
     # Ours, rounded to whole watts as theirs is, minus theirs: what is judged.
     normalized_watts_difference: int
     normalized_watts_agrees: bool
+    # Our formula's load worked out with the FTP Intervals.icu used, not the
+    # stored load, which may use the athlete's own FTP.
     load: float
     intervals_load: int
     load_difference: float
@@ -287,6 +299,10 @@ class RidesCheck(BaseModel):
     # Reported only: spec 8.8 has no row for it.
     normalized_power: Count
     load: Agreement
+    # Of the rides compared, how many have a stored load worked out with
+    # another FTP than Intervals.icu's. Reported only: it measures how far the
+    # two FTPs part, which the comparison above leaves out.
+    rides_on_another_ftp: int
     # Every ride compared, newest first.
     rides: list[RideCheck]
 
@@ -348,6 +364,7 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
             load=Agreement(
                 compared=load.compared, agreeing=load.agreeing, met=enough_rides_agree(load)
             ),
+            rides_on_another_ftp=count_rides_on_another_ftp(rides),
             rides=[
                 RideCheck(
                     day=ride.day,

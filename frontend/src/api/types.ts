@@ -42,6 +42,10 @@ export interface DayCheck {
   day: string
   /** The first days of both series say little: shown, not counted. */
   in_warm_up: boolean
+  /**
+   * Ours are those of a series built with each ride's load worked out with the FTP
+   * Intervals.icu used, not the stored series the other screens show.
+   */
   fitness: number
   intervals_fitness: number
   /** Ours minus theirs. */
@@ -97,6 +101,7 @@ export interface RideCheck {
   /** Ours, rounded to whole watts as theirs is, minus theirs: what is judged. */
   normalized_watts_difference: number
   normalized_watts_agrees: boolean
+  /** Our formula's load worked out with the FTP Intervals.icu used, not the stored load. */
   load: number
   intervals_load: number
   load_difference: number
@@ -113,6 +118,11 @@ export interface RidesCheck {
   /** Reported only: nothing asks for a share of the rides here. */
   normalized_power: Count
   load: Agreement
+  /**
+   * Of the rides compared, how many have a stored load worked out with another FTP than
+   * Intervals.icu's. Reported only: it measures how far the two FTPs part.
+   */
+  rides_on_another_ftp: number
   /** Every ride compared, newest first. */
   rides: RideCheck[]
 }
@@ -121,6 +131,10 @@ export interface DataCheck {
   model_version: number
   /** Of the activities behind the daily series, how many bring a load of ours. */
   load_sources: { ours: number; total: number }
+  /**
+   * Fitness and fatigue against Intervals.icu's daily values, on a series built with each
+   * ride's load worked out with the FTP Intervals.icu used: not the stored series.
+   */
   daily: {
     tolerance: number
     warm_up_days: number

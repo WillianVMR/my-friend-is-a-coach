@@ -496,6 +496,7 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "load_required_share": 0.95,
             "normalized_power": {"compared": 0, "agreeing": 0},
             "load": nothing,
+            "rides_on_another_ftp": 0,
             "rides": [],
         },
     }
@@ -727,7 +728,7 @@ def add_a_ride_on_the_athletes_ftp(engine: Engine, athlete: Athlete) -> None:
     store_series(engine, 90)
 
 
-def test_the_data_check_compares_rides_and_days_on_intervals_ftp(
+def test_the_data_check_compares_rides_and_days_on_intervals_ftp_and_counts_another_ftp(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
     add_a_ride_on_the_athletes_ftp(engine, athlete)
@@ -735,6 +736,8 @@ def test_the_data_check_compares_rides_and_days_on_intervals_ftp(
     body = api.get(DATA_CHECK).json()
 
     rides = body["rides"]
+    # The one ride compared: stored with the athlete's 200, where Intervals.icu used 250.
+    assert rides["rides_on_another_ftp"] == 1
     assert rides["load"] == {"compared": 1, "agreeing": 1, "met": True}
     (ride,) = rides["rides"]
     assert ride["day"] == "2026-04-01"

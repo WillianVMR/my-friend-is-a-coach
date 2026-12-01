@@ -82,6 +82,7 @@
       "agreeing": 2,
       "met": false
     },
+    "rides_on_another_ftp": 1,
     "rides": [
       {
         "day": "2026-11-29",

@@ -182,6 +182,7 @@ function dataCheck(): DataCheck {
         agreeing: rides.filter((ride) => ride.load_agrees).length,
         met: true,
       },
+      rides_on_another_ftp: 0,
       rides,
     },
   }
