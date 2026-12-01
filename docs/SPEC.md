@@ -222,7 +222,8 @@ bar on phones.
 **Built so far** (stage 1): completed activities only. Nothing is planned yet, so
 there is no planned side, no compliance mark, no intensity distribution, no marker
 and no link to Planning. Readiness (8.7) and the marks of the stream checks (7.4)
-are not shown either: neither exists yet.
+are not shown either: neither exists yet. The stream checks come in stage 2 and
+readiness in stage 4 (17); where on this screen each is shown is still open (R21).
 
 - **A week** runs from Monday to Sunday: the training week, at whose end the weekly
   adaptation runs (5.5). The backend decides it. A period is answered in whole
@@ -377,7 +378,10 @@ Intervals.icu connection status and last sync time; and the destination checklis
 
 Importing the history is not on the screen yet: it is rare, and it can find that
 much of the stored history is gone from Intervals.icu, which needs a confirmation
-of its own (7.2). Until then it is two calls behind the login.
+of its own (7.2). It comes in stage 2, with the first run that Settings then leads
+through (4.5, 17; decided on 2026-12-01). Until then it is two calls behind the
+login. For a screen to offer that confirmation, the refusal has to be recognizable
+by more than its sentence, which today names a parameter of the call.
 
 ### 4.5 Main flows
 
@@ -881,7 +885,17 @@ Intervals.icu's on those days by design, and the data check (8.8) has to allow f
   made-up records (**Verify**, 7.1).
 - Stream checks: power spikes above a configurable ceiling, HR dropouts, gaps. A
   flagged segment is excluded from curves and threshold estimates, and the activity is
-  marked on the Calendar.
+  marked on the Calendar. **Not built: they come in stage 2** (decided on 2026-12-01),
+  right before the FTP proposal (8.2), which is the first number of ours that a bad
+  segment could reach and that the athlete then trains by.
+  - Nothing in stage 1 waits for them. Counted on 2026-12-01 on the local copy of a
+    year: no ride of 134 has a power sample above 1,500 W, and 2 of 267 activities
+    with heart rate have a reading under 30 after their first one.
+  - What a gap is has to be defined before they are built. A pause shows as a jump
+    in `time` (7.1), and 133 of 269 activities have a step longer than 10 seconds,
+    so as written a gap cannot be told from a pause.
+  - A flagged segment makes our curve differ from Intervals.icu's on purpose. The
+    data check (8.8) has to allow for that from the day the checks exist.
 - An activity with no usable stream still counts for load through its summary values.
 - Text from devices is not clean: some device names arrive with stray control
   characters. Such characters are removed before text is stored or shown.
@@ -941,7 +955,13 @@ configurable and should be reviewed (item R9 in section 18).
     efforts between 3 and 20 minutes (`work = CP × t + W′`).
   - A proposal appears when the two agree within 3% and differ from the current FTP by
     more than 2%.
-- Outdoor rides have no power. They contribute to load through heart rate (8.5).
+  - **Not built: the proposal comes in stage 2** (decided on 2026-12-01). It is
+    measured against the FTP the athlete confirmed, and there is none, and nowhere
+    to confirm one, until thresholds are kept in this application (8.5). The stored
+    curves already hold ten durations from 3 to 20 minutes for the fit, so nothing
+    has to be computed again for it.
+- Outdoor rides have no power. They contribute to load through heart rate (8.5),
+  from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
 ### 8.3 Run
 
@@ -984,9 +1004,23 @@ load      = hours × intensity^k × 100
 function of its HR reserve fraction, summed, and scaled so that one hour at LTHR
 scores 100.
 
+**Not built: it comes in stage 3**, with the run and swim models (decided on
+2026-12-01; R8).
+
+- It needs LTHR and the maximum heart rate, which arrive with the `threshold` table
+  in stage 2, and it has to weight each sample by the time it stands for: the watch
+  does not record once a second (7.1).
+- Until then every activity without trainer power brings Intervals.icu's own load
+  (8.9). Measured on 2026-12-01 on the local copy of a year, that is 38% of all
+  load: 11% of the bike's, from 9 outdoor rides, and all of the swims', the runs'
+  and the other activities'. Every one of those activities has a heart-rate stream.
+- So through stage 2 the completed load of an outdoor ride is Intervals.icu's while
+  its planned load is ours. The card says whose load it shows (4.1).
+
 Source priority within a session: power, then pace, then heart rate. The exact
-variants (for example, moving time against elapsed time for swims) are fixed in
-stage 1 by matching Intervals.icu (8.8). Fixed so far, for rides with power: the hours
+variants (for example, moving time against elapsed time for swims) are fixed by
+matching Intervals.icu (8.8) as each model arrives: for rides with power in stage 1,
+for everything else in stage 3. Fixed so far, for rides with power: the hours
 are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
 the time from start to finish, on 67.
 
@@ -1101,9 +1135,10 @@ fatigue are met. The rows for the other sports are reported once their models ex
 
 **What the fitness row tests in stage 1.** The daily values are built from our load
 for rides with trainer power and from Intervals.icu's own load for every other
-activity (8.9): 134 of the 269 activities brought a load of ours. So the row tests
-our bike load and the formulas of 8.6 together, on a series that is partly borrowed
-(R19). It tests more of ours as the run and swim models arrive.
+activity (8.9): 134 of the 269 activities brought a load of ours, and 62% of the
+load was ours (8.5). So the row tests our bike load and the formulas of 8.6
+together, on a series that is partly borrowed (R19). It tests more of ours as the
+run and swim models and heart-rate load arrive in stage 3.
 
 ### 8.9 Computing and recomputing
 
@@ -1860,6 +1895,15 @@ methodology); methodology schema, loader and primitives; Polarized 80/20 file; p
 for bike; validator; publisher; Calendar with planned against completed; destination
 checklist.
 
+Moved here from stage 1 on 2026-12-01:
+
+- Thresholds kept in this application, the `threshold` table (8.5), and with them
+  the FTP proposal (8.2). They come early in the stage: trainer targets need an FTP
+  the athlete confirmed.
+- The stream checks (7.4), before the FTP proposal.
+- Importing the history from the Settings screen, with the confirmation it needs
+  (4.4), as part of the first run (4.5).
+
 **Done when:**
 
 - A generated bike week passes every invariant and shows in the Calendar.
@@ -1872,6 +1916,10 @@ checklist.
 **Builds:** run and swim athlete models; cross-sport rules; goal types `marker` and
 multi-event seasons; Pyramidal, Long distance and Norwegian files; Planning screen with
 manual commands, impact panel, warnings and history.
+
+Moved here from stage 1 on 2026-12-01: heart-rate load (8.5), for outdoor rides and
+for every activity that has neither power nor pace. With it and the two models,
+every load behind fitness is ours (R8, R19).
 
 **Done when:**
 
@@ -1899,6 +1947,10 @@ Automatic threshold detection (including CSS from lap data), race-day plan, own 
 Calendar integration (14.6), grade-adjusted run pace, and the groundwork for more than
 one user (OAuth with Intervals.icu, per-user credentials).
 
+Automatic threshold detection is about the thresholds the athlete enters by hand
+until then, such as the swim test times of 8.4. The FTP proposal of 8.2 is not part
+of it: it is stage 2.
+
 ---
 
 ## 18. Risks and open items
@@ -1912,7 +1964,7 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort | Late sync or adaptation | Jobs are idempotent and catch up; manual "sync now" button |
-| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 1 |
+| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change; checklist item |
@@ -1923,8 +1975,10 @@ one user (OAuth with Intervals.icu, per-user credentials).
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
+| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R19 | In stage 1 half of the load behind fitness and fatigue is Intervals.icu's own: only rides with trainer power have a load of ours, and the run and swim models are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own run and swim loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Open. To be decided when stage 2 is planned, before its Calendar step |
+| R22 | Rebuilding from nothing (R5) needs steps that no screen offers and no file asks for: importing the history is two calls from the browser's console (4.4), and `render.yaml` does not ask for the Intervals.icu API key, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` names the key when the job endpoint adds a secret of its own (5.5) |
 
 ---
 
