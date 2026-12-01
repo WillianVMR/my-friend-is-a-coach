@@ -1330,11 +1330,15 @@ configurable and should be reviewed (item R9 in section 18).
   - **Nothing is stored.** The proposal is worked out when it is read, from the
     stored curves, the day and the FTP in force: the 90 days end today, and the
     verdict changes with every confirmation. There is no table for it.
-    - There is no dismissal. A proposal shows on the Settings screen only, and it
-      ends when its value is confirmed, when an FTP within 2% of it or above it is
-      confirmed, or when the effort leaves the 90 days. Until then the same
-      evidence keeps proposing. A dismissal belongs with the first screen that
-      announces a proposal somewhere else.
+    - There is no dismissal. A proposal shows on the Settings screen only. It
+      ends when the FTP in force is one the estimate is no longer more than 2%
+      above, the 2% being of that FTP: confirming the estimate itself brings this
+      about, and so does confirming any higher value or one close enough below
+      it. It also ends when the rides of the 90 days no longer give it: the best
+      20 minutes leave the period, or the efforts from 3 to 15 minutes stop
+      supporting the estimate. Until then the same evidence keeps proposing. A
+      dismissal belongs with the first screen that announces a proposal somewhere
+      else.
   - **Confirming it** is a confirmation like any other, with the source
     `estimated`, which the server holds to the estimate of that moment (3.1, 16).
     Rides that still wait do not block it.
@@ -2590,7 +2594,7 @@ of it: it is stage 2.
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
-| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The checklist item (14.5), and the test matrix row that checks trainer targets in Zwift, come with the publisher, the destination checklist and the test matrix, step 13 of stage 2 (17) |
+| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference is measured from step 4 of stage 2, a ride's load by our own threshold: the data check then counts the rides whose load here used another FTP than Intervals.icu's (8.5, 17). The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
