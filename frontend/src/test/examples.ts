@@ -2,14 +2,18 @@ import type {
   ActivityDetail,
   Calendar,
   DataCheck,
+  IntervalsThresholds,
   LoadSeries,
   PowerCurve,
   PowerCurveCheck,
   StreamsBatch,
   SyncRun,
   SyncStatus,
+  Thresholds,
 } from '../api/types'
 import activity from './examples/activity.json'
+import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
+import thresholds from './examples/athlete-thresholds.json'
 import calendar from './examples/calendar.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
@@ -46,6 +50,9 @@ const checkedSyncRun: AsJson<SyncRun> = syncRun
 const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
+const checkedThresholds: AsJson<Thresholds> = thresholds
+const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
+  intervalsThresholds
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -56,3 +63,6 @@ export const syncRunExample = checkedSyncRun as SyncRun
 export const syncStreamsExample = checkedSyncStreams as StreamsBatch
 export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
+export const thresholdsExample = checkedThresholds as Thresholds
+export const intervalsThresholdsExample =
+  checkedIntervalsThresholds as IntervalsThresholds

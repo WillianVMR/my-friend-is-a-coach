@@ -376,3 +376,67 @@ export interface ActivityDetail {
   /** The other recordings of the same workout, the one that counts first. */
   copies: ActivityCopy[]
 }
+
+/** The thresholds kept so far: the bike's FTP, LTHR and maximum heart rate (spec 3.1). */
+export type ThresholdKind = 'ftp' | 'lthr' | 'max_hr'
+
+/** Typed by the athlete, taken from Intervals.icu, or proposed by the athlete model. */
+export type ThresholdSource = 'manual' | 'imported' | 'estimated'
+
+/** One value the athlete confirmed. */
+export interface ThresholdValue {
+  /** In the unit of its kind: watts for an FTP, beats per minute for a heart rate. */
+  value: number
+  /** The first day it holds, on the athlete's calendar, as YYYY-MM-DD. */
+  valid_from: string
+  source: ThresholdSource
+  confirmed_at: string
+}
+
+/** One threshold: what holds today, and what held before. */
+export interface ThresholdOf {
+  sport: 'bike'
+  kind: ThresholdKind
+  /** What a value may be at all. A confirmation outside them is refused. */
+  lowest: number
+  highest: number
+  /** Null while nothing was confirmed. */
+  in_force: ThresholdValue | null
+  /** The values that held before it, the latest first. */
+  earlier: ThresholdValue[]
+}
+
+export interface Thresholds {
+  /**
+   * Today on the athlete's calendar: the last day a value may hold from. Null
+   * before the first sync, when there is no athlete to hold a threshold.
+   */
+  today: string | null
+  /** FTP, LTHR and maximum heart rate, always in that order. */
+  thresholds: ThresholdOf[]
+}
+
+/** A value the athlete confirms. */
+export interface ThresholdConfirmation {
+  sport: 'bike'
+  kind: ThresholdKind
+  value: number
+  /** The first day it holds; today on the athlete's calendar when left out. */
+  valid_from?: string
+  /** An estimate of ours is not something the screen can claim. */
+  source: 'manual' | 'imported'
+}
+
+export interface IntervalsThreshold {
+  sport: 'bike'
+  kind: ThresholdKind
+  value: number
+}
+
+/** What Intervals.icu holds now. Nothing here holds in the application until confirmed. */
+export interface IntervalsThresholds {
+  /** True when the FTP is the one Intervals.icu keeps for the trainer. */
+  indoor_ftp: boolean
+  /** Only what Intervals.icu holds. */
+  thresholds: IntervalsThreshold[]
+}

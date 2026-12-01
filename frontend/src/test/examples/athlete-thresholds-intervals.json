@@ -1,0 +1,8 @@
+{
+  "indoor_ftp": true,
+  "thresholds": [
+    { "sport": "bike", "kind": "ftp", "value": 245 },
+    { "sport": "bike", "kind": "lthr", "value": 165 },
+    { "sport": "bike", "kind": "max_hr", "value": 188 }
+  ]
+}
