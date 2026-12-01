@@ -1,7 +1,10 @@
 """Small, pure helpers for turning Intervals.icu records into ours."""
 
 import unicodedata
-from typing import Any
+from typing import Any, Literal
+
+# What an activity is filed under: a sport of the triathlon, or everything else.
+Sport = Literal["bike", "run", "swim", "other"]
 
 # The groups Intervals.icu's own sport settings use (spec 7.1). Anything else,
 # from Pilates to kayaking, still counts for load under "other".
