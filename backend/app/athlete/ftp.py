@@ -7,22 +7,34 @@ the FTP in force, and the verdict says what a screen should make of it. A
 threshold never changes without the athlete confirming it: a verdict is never
 more than a proposal.
 
-The period is not chosen here. The input is the athlete's best efforts as
+The rules do not choose a period. Their input is the athlete's best efforts as
 `app.athlete.curve.best_efforts` returns them for whichever period the caller
 picked, and the FTP in force on the day it asks about.
 
-Pure functions. Nothing here reads a stream or touches the database. Every
-limit is a default (spec 8); where the spec left a choice open, the count that
-settled it stands next to it, taken on 2026-12-01 on a year of real recordings,
-simulated day by day, each day with its own 90 days.
+The rules are pure functions, and none of them reads a stream or touches the
+database. Every limit is a default (spec 8); where the spec left a choice
+open, the count that settled it stands next to it, taken on 2026-12-01 on a
+year of real recordings, simulated day by day, each day with its own 90 days.
+
+The function at the end reads the evidence for them from the stored curves:
+the best efforts of the last 90 days, and how many rides of those days are
+still waiting. It writes nothing.
 """
 
 import math
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from datetime import date
+from typing import Literal, cast
 
-from app.athlete.curve import BestEffort
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.athlete.compute import MODEL_VERSION, POWER_CURVE, to_compute
+from app.athlete.curve import BestEffort, RideCurve, best_efforts, windows
+from app.db.models import Activity, ActivityCurve
+from app.ingestion.streams import to_fetch
 
 Verdict = Literal["no_estimate", "candidate", "proposed", "unsupported", "in_line", "below"]
 
@@ -184,3 +196,67 @@ def assess(efforts: Sequence[BestEffort], ftp: int | None) -> Assessment:
     else:
         verdict = "in_line"
     return Assessment(found, checked, ftp, apart / ftp, verdict)
+
+
+# --- stored ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """What an estimate stands on: the best efforts of the last 90 days, and what is missing."""
+
+    # The period, on the athlete's calendar: today and the 89 days before.
+    first_day: date
+    last_day: date
+    # The best of the period's rides at each duration, as `best_efforts` returns them.
+    efforts: tuple[BestEffort, ...]
+    # How many rides those efforts were taken from.
+    rides: int
+    # Rides of the period whose streams are still to fetch or whose numbers are
+    # still to compute: once done, they may change the efforts.
+    waiting: int
+
+
+def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
+    """The athlete's best efforts of the 90 days that end `today`, and the rides still waiting.
+
+    `today` is today on the athlete's calendar. The period is the Statistics
+    screen's last 90 days. Only the curves of rides that count and carry
+    numbers of the current formulas are read: a curve of older formulas is
+    waiting to be computed again, and is not used meanwhile, as a load of
+    older formulas is not (`app.athlete.load`). Reads a few columns and writes
+    nothing.
+    """
+    period = windows(today)[0]
+    # A period of the curve always has both days; only all of the history has none.
+    first_day, last_day = cast(date, period.first_day), cast(date, period.last_day)
+    within = (
+        Activity.athlete_id == athlete_id,
+        Activity.counts,
+        Activity.local_date.between(first_day, last_day),
+    )
+    rides = [
+        RideCurve(day=day, best=dict(zip(durations, best_values, strict=True)))
+        for day, durations, best_values in session.execute(
+            select(Activity.local_date, ActivityCurve.durations, ActivityCurve.best_values)
+            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+            .where(
+                *within,
+                Activity.model_version == MODEL_VERSION,
+                ActivityCurve.kind == POWER_CURVE,
+            )
+        )
+    ]
+    waiting = session.scalars(
+        select(func.count())
+        .select_from(Activity)
+        # The same two conditions the sync goes by, so what waits here is what it will do.
+        .where(*within, Activity.sport == "bike", or_(and_(*to_fetch()), and_(*to_compute())))
+    ).one()
+    return Evidence(
+        first_day=first_day,
+        last_day=last_day,
+        efforts=tuple(best_efforts(rides)),
+        rides=len(rides),
+        waiting=waiting,
+    )

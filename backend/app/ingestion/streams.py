@@ -85,7 +85,7 @@ def fetch_missing_streams(
                 raise StreamsAlreadyRunning
             activity = session.scalars(
                 select(Activity)
-                .where(*_pending())
+                .where(*to_fetch())
                 .order_by(Activity.start_time.desc(), Activity.id.desc())
                 .limit(1)
             ).one_or_none()
@@ -111,7 +111,7 @@ def fetch_missing_streams(
 
 def count_pending(session: Session) -> int:
     """How many activities are still waiting for their streams."""
-    return session.scalars(select(func.count()).select_from(Activity).where(*_pending())).one()
+    return session.scalars(select(func.count()).select_from(Activity).where(*to_fetch())).one()
 
 
 def count_refused(session: Session) -> int:
@@ -123,7 +123,8 @@ def count_refused(session: Session) -> int:
     ).one()
 
 
-def _pending() -> tuple[ColumnElement[bool], ...]:
+def to_fetch() -> tuple[ColumnElement[bool], ...]:
+    """Still to fetch: streams not read yet, and not refused by Intervals.icu."""
     # Version 1 has one athlete (decision D5), the one the API key belongs to.
     return (
         Activity.deleted_at.is_(None),
