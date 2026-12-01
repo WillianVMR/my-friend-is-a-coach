@@ -276,6 +276,8 @@ describe('confirming a threshold', () => {
       maximum.getByText('since 1 Dec 2026, typed by hand'),
     ).toBeInTheDocument()
     expect(maximum.getByText('Confirmed.')).toHaveRole('status')
+    // A heart rate changes no load: the announcement is the one word.
+    expect(maximum.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
     expect(maximum.queryByRole('form')).toBeNull()
     expect(confirmations(calls)).toEqual([
       {
@@ -404,6 +406,13 @@ describe('confirming a threshold', () => {
 
     expect(ftp.getByText('No ride’s load changed.')).toBeInTheDocument()
     expect(ftp.getByText(ZWIFT_TOO)).toBeInTheDocument()
+    // One announcement says both; the reminder is advice, not the outcome.
+    expect(ftp.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. No ride’s load changed\.$/,
+    )
+    expect(ftp.getByRole('status')).not.toContainElement(
+      ftp.getByText(ZWIFT_TOO),
+    )
   })
 
   it('after an FTP is confirmed, says when the load of one ride was worked out again', async () => {
@@ -414,6 +423,12 @@ describe('confirming a threshold', () => {
     expect(
       ftp.getByText('The load of 1 ride was worked out again.'),
     ).toBeInTheDocument()
+    expect(ftp.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. The load of 1 ride was worked out again\.$/,
+    )
+    expect(ftp.getByRole('status')).not.toContainElement(
+      ftp.getByText(ZWIFT_TOO),
+    )
   })
 
   it('after an FTP is confirmed, says how many rides had their load worked out again', async () => {
@@ -430,6 +445,12 @@ describe('confirming a threshold', () => {
       count.compareDocumentPosition(ftp.getByText(ZWIFT_TOO)) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    expect(ftp.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. The load of 12 rides was worked out again\.$/,
+    )
+    expect(ftp.getByRole('status')).not.toContainElement(
+      ftp.getByText(ZWIFT_TOO),
+    )
   })
 
   it('says nothing of loads after a heart rate is confirmed', async () => {
@@ -445,6 +466,7 @@ describe('confirming a threshold', () => {
     await user.click(lthr.getByRole('button', { name: 'Confirm' }))
 
     await lthr.findByText('Confirmed.')
+    expect(lthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
     expect(within(section).queryByText(/load changed/)).toBeNull()
     expect(within(section).queryByText(/worked out again/)).toBeNull()
   })

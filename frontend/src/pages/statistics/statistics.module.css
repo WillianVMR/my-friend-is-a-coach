@@ -45,7 +45,9 @@
   margin-bottom: 0.5rem;
 }
 
+/* A long note wraps where the opening paragraph does. */
 .note {
+  max-width: 40rem;
   margin: 0.5rem 0 0.75rem;
   font-size: 0.875rem;
   color: var(--ink-soft);

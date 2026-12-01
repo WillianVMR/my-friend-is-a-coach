@@ -295,12 +295,18 @@ function Threshold({
       </div>
 
       {confirmed !== null && (
+        // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
           Confirmed.
+          {kind === 'ftp' && (
+            <>
+              {' '}
+              <span className={styles.loadsWorkedOut}>
+                {loadsWorkedOut(confirmed)}
+              </span>
+            </>
+          )}
         </p>
-      )}
-      {confirmed !== null && kind === 'ftp' && (
-        <p className={styles.reminder}>{loadsWorkedOut(confirmed)}</p>
       )}
       {confirmed !== null && kind === 'ftp' && (
         <p className={styles.reminder}>
