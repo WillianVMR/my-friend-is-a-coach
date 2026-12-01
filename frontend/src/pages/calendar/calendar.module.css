@@ -1,0 +1,279 @@
+.calendar {
+  margin-top: 1rem;
+}
+
+/* The period on the left, the ways to another one on the right. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.period {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.moves {
+  display: flex;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--lane);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.move:hover {
+  border-color: var(--line-strong);
+  color: var(--lane-deep);
+}
+
+/* The two arrows. */
+.move span[aria-hidden] {
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.empty {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* What is on screen stays, dimmed, while what replaces it is on its way. */
+.waiting {
+  opacity: 0.55;
+}
+
+/* There for a screen reader, and for nobody's eyes. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- the month ---------------------------------------------------------- */
+
+.frame {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.month {
+  width: 100%;
+  border-collapse: collapse;
+  /* Seven days as wide as each other, whatever a title is long. */
+  table-layout: fixed;
+  font-size: 0.8125rem;
+}
+
+.month th {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* The week's sums need a little more room than a day. */
+.month th:last-child {
+  width: 14.5%;
+}
+
+.month td {
+  /* A floor: a cell grows with what is in it. */
+  height: 6.5rem;
+  padding: 0.375rem;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.month tbody tr:first-child td {
+  border-top: 0;
+}
+
+.month td:first-child {
+  border-left: 0;
+}
+
+/* A day of the month before or after: there, and out of the way. */
+.dayOutside {
+  background: var(--paper);
+}
+
+.dayOutside .card {
+  background: var(--surface);
+}
+
+.month td.week {
+  border-left: 2px solid var(--line-strong);
+}
+
+.date {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.375rem;
+  margin: 0 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+[aria-current='date'] .number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--lane);
+  color: #ffffff;
+}
+
+.today {
+  color: var(--lane);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- an activity -------------------------------------------------------- */
+
+.cards {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card,
+.cardSetAside {
+  display: grid;
+  /* A long title is cut short, never the cell widened. */
+  min-width: 0;
+  padding: 0.25rem 0.375rem;
+  border-left: 3px solid var(--lane);
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+/* A copy that is not counted: an outline where the others are filled. */
+.cardSetAside {
+  border: 1px dashed var(--line-strong);
+  background: none;
+  color: var(--ink-soft);
+}
+
+.kind {
+  display: flex;
+  gap: 0.375rem;
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.time {
+  color: var(--ink);
+}
+
+.name {
+  overflow: hidden;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name:hover {
+  color: var(--lane-deep);
+  text-decoration: underline;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  color: var(--ink-soft);
+}
+
+.setAside {
+  font-size: 0.6875rem;
+  font-style: italic;
+}
+
+/* --- what a week adds up to --------------------------------------------- */
+
+.sums {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+}
+
+.sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sum dt {
+  color: var(--ink-soft);
+}
+
+.sum dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.asOf {
+  margin: 0.25rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+}
+
+/* --- said once, under the calendar -------------------------------------- */
+
+.notes {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.notes p {
+  max-width: 44rem;
+  margin: 0 0 0.25rem;
+}
+
+.notes a {
+  color: var(--lane);
+  font-weight: 600;
+}
