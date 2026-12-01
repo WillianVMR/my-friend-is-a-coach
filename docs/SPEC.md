@@ -1645,7 +1645,8 @@ Intervals.icu's FTP (8.5):
 - How soon the stored series would part from Intervals.icu's by design, worked
   out with no real FTP of the athlete's: with every ride's load worked out with
   an FTP 5% lower than Intervals.icu's, 225 days agree on fitness and 221 on
-  fatigue; 10% lower, 29 and 111; 5% higher, 246 and 245.
+  fatigue; 10% lower, 29 and 111; 5% higher, 246 and 245. Each count is of the
+  same 275 days compared after the warm-up.
 
 **What the fitness row tests in stage 1.** The daily values are built from our load
 for rides with trainer power and from Intervals.icu's own load for every other
@@ -1673,9 +1674,10 @@ below).
   make an activity due again. A rename does not, and since stage 2 neither does a
   changed FTP from Intervals.icu: it goes into the load alone.
 - Changing the formula of normalized power or of the power curve, or a stream
-  check, means raising the formula version, which makes every activity due again. A changed load formula
-  needs no new version: the rebuild of the loads brings every stored load in line.
-  Moving the load to the athlete's own FTP raised no version either (8.5).
+  check, means raising the formula version, which makes every activity due again.
+  A changed load formula needs no new version: the rebuild of the loads brings
+  every stored load in line. Moving the load to the athlete's own FTP raised no
+  version either (8.5).
 - The pass also runs the stream checks (7.4), on every activity that has streams
   and not only on rides, and stores what they flag. A change to a check raises
   the version like a change to a formula. It is 2 since the checks exist.
