@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import auth, health, stats, sync
+from app.api import auth, calendar, health, stats, sync
 from app.api.frontend import mount_frontend
 from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
@@ -65,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(sync.router)
     app.include_router(stats.router)
+    app.include_router(calendar.router)
 
     if settings.frontend_dist_dir is not None:
         # Last, so the catch-all never shadows an API route.
