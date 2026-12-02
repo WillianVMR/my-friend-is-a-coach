@@ -1,0 +1,329 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { explain } from '../../api/explain'
+import {
+  changeEvent,
+  goalsKey,
+  setEvent,
+  useGoals,
+  type Goal,
+  type Goals,
+  type GoalState,
+} from '../../api/goals'
+import { Figures, type Figure } from '../../components/Figures'
+import { Pending } from '../../components/Pending'
+import { Problem } from '../../components/Problem'
+import { formatDay, formatDayInFull, formatKilometres } from '../../format'
+import { EventForm } from './EventForm'
+import { newEvent, sent, storedEvent, type EventDraft } from './eventDraft'
+import styles from './settings.module.css'
+
+/** Where the Goal section is on the page, for the links to it. */
+export const GOAL_ID = 'goal'
+
+/** What an earlier event is, in words. The server says which. */
+const STATES: Record<GoalState, string> = {
+  in_force: 'in force',
+  past: 'past',
+  set_aside: 'set aside',
+}
+
+/** What the section says after a write went through. */
+type Done = 'Saved.' | 'Set aside.' | 'Taken back.'
+
+/**
+ * The athlete's goal: the event they train for, or a base when there is none,
+ * and the events before it (spec 3.2 and 4.4).
+ *
+ * The server says everything that is worked out here: whether an event is in
+ * force, past or may be taken back, and whether what was typed can be one.
+ */
+export function GoalSection() {
+  const headingId = useId()
+  const asked = useGoals()
+
+  return (
+    <section
+      id={GOAL_ID}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+        Goal
+      </h2>
+      <p className={styles.lede}>
+        What you train for: one event at a time, or a base when there is no
+        event.
+      </p>
+      <p className={styles.ledeNote}>
+        Nothing reads the goal yet: the plan that follows it comes in a later
+        step.
+      </p>
+      {asked.isPending ? (
+        <Pending />
+      ) : asked.isError ? (
+        <Problem
+          error={asked.error}
+          retrying={asked.isFetching}
+          onRetry={() => void asked.refetch()}
+        />
+      ) : asked.data.today === null || asked.data.in_force === null ? (
+        <p className={styles.note}>
+          Import the history first, under Intervals.icu above: a goal belongs to
+          an athlete, and there is none before anything has come in.
+        </p>
+      ) : (
+        <Standing
+          goals={asked.data}
+          today={asked.data.today}
+          inForce={asked.data.in_force}
+        />
+      )}
+    </section>
+  )
+}
+
+/** What a write that did not go through was, so that its sentence stands beside it. */
+interface Refusal {
+  id: string
+  error: unknown
+}
+
+function Standing({
+  goals,
+  today,
+  inForce,
+}: {
+  goals: Goals
+  /** Today on the athlete's calendar, as the server says. */
+  today: string
+  /** The event in force, or the base. */
+  inForce: Goal
+}) {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<EventDraft | null>(null)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState<unknown>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [done, setDone] = useState<Done | null>(null)
+  const earlierId = useId()
+
+  const open = (next: (opened: number) => EventDraft) => {
+    setDraft((before) => next((before?.opened ?? 0) + 1))
+    setFailure(null)
+    setRefusal(null)
+    setDone(null)
+  }
+
+  const cancel = () => {
+    setDraft(null)
+    setFailure(null)
+  }
+
+  /** Show what the server answers: the goals as they then stand. */
+  const took = (now: Goals, said: Done) => {
+    client.setQueryData<Goals>(goalsKey, now)
+    setDone(said)
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (draft === null) return
+    setSending(true)
+    setFailure(null)
+    try {
+      const said = sent(draft)
+      const now =
+        draft.id === null
+          ? await setEvent(said)
+          : await changeEvent(draft.id, { ...said, status: 'active' })
+      took(now, 'Saved.')
+      setDraft(null)
+    } catch (error) {
+      setFailure(error)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** Set an event aside, or take one back: the event as the server gave it, with its new status. */
+  async function move(goal: Goal, status: 'active' | 'set_aside') {
+    if (goal.id === null) return
+    setSending(true)
+    setRefusal(null)
+    setDone(null)
+    try {
+      const now = await changeEvent(goal.id, {
+        type: 'event',
+        name: goal.name ?? '',
+        discipline: 'cycling',
+        date: goal.date ?? '',
+        distance_km: goal.distance_km,
+        duration: goal.duration,
+        priority: goal.priority ?? 'A',
+        status,
+      })
+      took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
+    } catch (error) {
+      setRefusal({ id: goal.id, error })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const form = draft && (
+    <EventForm
+      draft={draft}
+      today={today}
+      lastDay={goals.last_day}
+      sending={sending}
+      failure={failure}
+      onType={(changes) =>
+        setDraft((before) => before && { ...before, ...changes })
+      }
+      onSave={(event) => void save(event)}
+      onCancel={cancel}
+    />
+  )
+  const refused = (id: string | null) =>
+    refusal !== null && refusal.id === id ? (
+      <p role="alert" className={styles.failure}>
+        {explain(refusal.error)}
+      </p>
+    ) : null
+
+  return (
+    <>
+      {inForce.type === 'base' ? (
+        <div className={styles.goal}>
+          <p className={styles.goalSays}>
+            No event is set. The plan follows a base: structured training with
+            no event in sight.
+          </p>
+          {form ?? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => open(newEvent)}
+            >
+              Set an event
+            </button>
+          )}
+        </div>
+      ) : (
+        <InForce
+          event={inForce}
+          form={form}
+          sending={sending}
+          refusal={refused(inForce.id)}
+          onChange={() => open((opened) => storedEvent(inForce, opened))}
+          onSetAside={() => void move(inForce, 'set_aside')}
+        />
+      )}
+
+      <p role="status" className={styles.confirmed}>
+        {done}
+      </p>
+
+      {goals.earlier.length > 0 && (
+        <div className={styles.block}>
+          <h3 id={earlierId} className={styles.subheading}>
+            Earlier events
+          </h3>
+          <ul aria-labelledby={earlierId} className={styles.events}>
+            {goals.earlier.map((one) => (
+              <li key={one.id} className={styles.candidate}>
+                <span className={styles.thresholdName}>{one.name}</span>
+                <span className={`${styles.holds} ${styles.since}`}>
+                  {one.date === null ? '' : `${formatDay(one.date)}, `}
+                  {STATES[one.state]}
+                </span>
+                {one.can_take_back && (
+                  <button
+                    type="button"
+                    className={`${styles.quiet} ${styles.act}`}
+                    disabled={sending}
+                    onClick={() => void move(one, 'active')}
+                  >
+                    {/* The space stands outside the hidden part, or the name runs together. */}
+                    {'Take back '}
+                    <span className={styles.unseen}>{one.name}</span>
+                  </button>
+                )}
+                {refused(one.id)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The event in force: what it is, and the ways to change it or set it aside. */
+function InForce({
+  event,
+  form,
+  sending,
+  refusal,
+  onChange,
+  onSetAside,
+}: {
+  event: Goal
+  /** The open form, while the event is being changed. */
+  form: ReactNode
+  sending: boolean
+  /** The server's sentence, when setting it aside was refused. */
+  refusal: ReactNode
+  onChange: () => void
+  onSetAside: () => void
+}) {
+  const nameId = useId()
+  const figures: Figure[] = []
+  if (event.date !== null) {
+    figures.push({ name: 'Day', value: formatDayInFull(event.date) })
+  }
+  if (event.distance_km !== null) {
+    figures.push({
+      name: 'Distance',
+      value: formatKilometres(event.distance_km),
+    })
+  }
+  if (event.duration !== null) {
+    // As the server writes it: hours and minutes, "5:30".
+    figures.push({ name: 'Duration', value: event.duration })
+  }
+  if (event.priority !== null) {
+    figures.push({ name: 'Priority', value: event.priority })
+  }
+
+  return (
+    <div role="group" aria-labelledby={nameId} className={styles.goal}>
+      <h3 id={nameId} className={styles.eventName}>
+        {event.name}
+      </h3>
+      <Figures label="The event" figures={figures} />
+      {form ?? (
+        <div className={styles.goalButtons}>
+          <button
+            type="button"
+            className="button"
+            disabled={sending}
+            onClick={onChange}
+          >
+            Change
+          </button>
+          <button
+            type="button"
+            className={styles.quiet}
+            disabled={sending}
+            onClick={onSetAside}
+          >
+            Set aside
+          </button>
+        </div>
+      )}
+      {refusal}
+    </div>
+  )
+}

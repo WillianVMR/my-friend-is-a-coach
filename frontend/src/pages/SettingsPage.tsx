@@ -1,4 +1,5 @@
 import titles from './Screen.module.css'
+import { GoalSection } from './settings/GoalSection'
 import { IntervalsSection } from './settings/IntervalsSection'
 import { ThresholdsSection } from './settings/ThresholdsSection'
 
@@ -13,6 +14,7 @@ export function SettingsPage() {
       <h1 className={titles.title}>Settings</h1>
       <IntervalsSection />
       <ThresholdsSection />
+      <GoalSection />
     </>
   )
 }
