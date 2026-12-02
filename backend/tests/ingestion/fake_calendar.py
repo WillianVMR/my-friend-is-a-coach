@@ -17,8 +17,9 @@ import json
 import re
 from collections.abc import Mapping
 from copy import deepcopy
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal, NoReturn
+from typing import Any, Literal, NoReturn, Self
 
 import httpx2
 
@@ -64,6 +65,48 @@ _ONE_EVENT = re.compile(r"/events/(?P<id>[1-9][0-9]*)")
 _STEP_OF_MINUTES = re.compile(r"-\s+(?P<minutes>[0-9]+)m(?=\s|$)")
 _FLAGS = ("upsert", "upsertOnUid", "updatePlanApplied")
 
+# What a garbled answer holds by default: not what any of the calls returns.
+GARBLED: dict[str, Any] = {"made_up": "not what this call returns"}
+
+
+@dataclass(frozen=True)
+class Fault:
+    """What goes wrong with one request; arranged with `fault_at` or `fault_every`.
+
+    - `Fault.answer(status, headers=...)`: answered with that status (a 500, a 429
+      with Retry-After, a 403, a 422); the request is not applied.
+    - `Fault.before(error)`: the error (such as httpx2.ConnectError) is raised
+      before the request is applied.
+    - `Fault.cut(error)`: the request is applied, then the error (such as
+      httpx2.ReadTimeout) is raised instead of the answer. The write landed and
+      its answer was lost.
+    - `Fault.garbled(body=..., text=...)`: the request is applied and answered 200
+      with a body that is not what the call returns (`GARBLED`, or `text`).
+    """
+
+    kind: Literal["answer", "before", "cut", "garbled"]
+    status: int = 200
+    headers: Mapping[str, str] = field(default_factory=dict)
+    error: httpx2.RequestError | None = None
+    body: Any = None
+    text: str | None = None
+
+    @classmethod
+    def answer(cls, status: int, *, headers: Mapping[str, str] | None = None) -> Self:
+        return cls("answer", status=status, headers=dict(headers or {}))
+
+    @classmethod
+    def before(cls, error: httpx2.RequestError) -> Self:
+        return cls("before", error=error)
+
+    @classmethod
+    def cut(cls, error: httpx2.RequestError) -> Self:
+        return cls("cut", error=error)
+
+    @classmethod
+    def garbled(cls, body: Any = None, *, text: str | None = None) -> Self:
+        return cls("garbled", body=GARBLED if body is None and text is None else body, text=text)
+
 
 class FakeCalendar:
     """The athlete's Intervals.icu calendar, as its API describes it.
@@ -88,6 +131,10 @@ class FakeCalendar:
     - `delete_event_refused_with`: a status, such as 403, that every
       `DELETE .../events/{id}` is answered with, deleting nothing.
     - `rate_limit_headers`: headers, such as `X-RateLimit-Limit`, put on every answer.
+
+    Failures on demand: requests are numbered from 1 in the order received, and
+    `fault_at(number, fault)` makes one go wrong; `fault_every(call, fault)` makes
+    every request for a call go wrong until `stop_faults`. See `Fault`.
     """
 
     def __init__(
@@ -128,6 +175,8 @@ class FakeCalendar:
         self._clock = CLOCK_START
         # The athlete's own events, as added: id and `updated` stamp.
         self._own: dict[int, str] = {}
+        self._faults_at: dict[int, Fault] = {}
+        self._faults_every: dict[Call, Fault] = {}
 
     # --- for tests ---------------------------------------------------------------------
 
@@ -229,10 +278,59 @@ class FakeCalendar:
     # --- the transport -----------------------------------------------------------------
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
-        """Answer one request as the calendar would; give it to httpx2.MockTransport."""
+        """Answer one request as the calendar would; give it to httpx2.MockTransport.
+
+        In order: the request is recorded and numbered; a violation is recorded and
+        raised, whatever fault was arranged; then a fault arranged for its number,
+        or else for its call, takes effect; otherwise the request is applied.
+        """
         self.requests.append(request)
+        number = len(self.requests)
         call, event_id = self._call_of(request)
-        return self._apply(call, event_id, request)
+        fault = self._faults_at.pop(number, None) or self._faults_every.get(call)
+        if fault is None:
+            return self._apply(call, event_id, request)
+        if fault.kind == "answer":
+            headers = {**self._rate_limit_headers, **fault.headers}
+            return httpx2.Response(
+                fault.status, json={"error": "made up: failure on demand"}, headers=headers
+            )
+        if fault.kind == "before":
+            assert fault.error is not None
+            raise fault.error
+        self._apply(call, event_id, request)
+        if fault.kind == "cut":
+            assert fault.error is not None
+            raise fault.error
+        if fault.text is not None:
+            return httpx2.Response(200, text=fault.text, headers=self._rate_limit_headers)
+        return self._response(200, fault.body)
+
+    @property
+    def next_request_number(self) -> int:
+        """The number the next request will have; requests are numbered from 1."""
+        return len(self.requests) + 1
+
+    def fault_at(self, number: int, fault: Fault) -> None:
+        """Make request number `number` (counted from 1) go wrong as `fault` says."""
+        if number < self.next_request_number:
+            raise ValueError(f"request {number} was already received")
+        self._faults_at[number] = fault
+
+    def fault_every(self, call: Call, fault: Fault) -> None:
+        """Make every request for `call` go wrong from now on, until `stop_faults`.
+
+        For instance `fault_every("list_events", Fault.answer(503))`: the calendar
+        can no longer be read, and the other calls still work.
+        """
+        self._faults_every[call] = fault
+
+    def stop_faults(self, call: Call | None = None) -> None:
+        """End the faults arranged by call: for `call`, or for every call."""
+        if call is None:
+            self._faults_every.clear()
+        else:
+            self._faults_every.pop(call, None)
 
     def _call_of(self, request: httpx2.Request) -> tuple[Call, int | None]:
         """What the request asks for. A violation is recorded and raised here."""

@@ -11,18 +11,22 @@ from collections.abc import Callable, Iterator
 from datetime import date, datetime
 from typing import Any
 
+import httpx2
 import pytest
 
 from app.ingestion.intervals import (
     IntervalsAuthError,
     IntervalsClient,
+    IntervalsRateLimited,
     IntervalsRequestError,
+    IntervalsUnavailable,
+    IntervalsUnexpectedResponse,
     IntervalsWritesOff,
     RateLimitStatus,
 )
 from app.ingestion.schemas import EventToSend
 from tests.ingestion import payloads
-from tests.ingestion.fake_calendar import FakeCalendar
+from tests.ingestion.fake_calendar import FakeCalendar, Fault
 
 FEB_1 = date(2027, 2, 1)
 FEB_3 = date(2027, 2, 3)
@@ -634,6 +638,201 @@ def test_without_rate_limit_headers_none_are_sent(calendar: FakeCalendar) -> Non
     client.get_athlete()
 
     assert client.rate_limit is None
+
+
+# --- failures on demand ------------------------------------------------------------------------
+
+
+def test_requests_are_numbered_from_1(calendar: FakeCalendar, writer: IntervalsClient) -> None:
+    assert calendar.next_request_number == 1
+
+    writer.get_athlete()
+    writer.list_events(oldest=FEB_3, newest=FEB_3)
+
+    assert calendar.next_request_number == 3
+
+
+def test_a_fault_cannot_be_arranged_for_a_request_already_received(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    writer.get_athlete()
+
+    with pytest.raises(ValueError, match="already received"):
+        calendar.fault_at(1, Fault.answer(500))
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "error_type"),
+    [
+        (500, {}, IntervalsUnavailable),
+        (429, {"Retry-After": "7"}, IntervalsRateLimited),
+        (403, {}, IntervalsAuthError),
+        (422, {}, IntervalsRequestError),
+    ],
+)
+def test_an_answer_on_demand_does_not_apply_the_request(
+    calendar: FakeCalendar,
+    writer: IntervalsClient,
+    status: int,
+    headers: dict[str, str],
+    error_type: type[Exception],
+) -> None:
+    writer.get_athlete()
+    calendar.fault_at(2, Fault.answer(status, headers=headers))
+
+    with pytest.raises(error_type):
+        writer.upsert_events([session()], match="external_id")
+
+    assert ours(calendar) == []
+    assert calendar.sleeps == []
+    # Only request 2 was arranged: the same write goes through as request 3.
+    (created,) = writer.upsert_events([session()], match="external_id")
+    assert [event["id"] for event in ours(calendar)] == [created.id]
+
+
+def test_a_429_on_demand_to_a_read_is_waited_out_by_the_client(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_at(1, Fault.answer(429, headers={"Retry-After": "7"}))
+
+    listed = writer.list_events(oldest=FEB_3, newest=FEB_3)
+
+    assert len(listed) == 2
+    assert calendar.sleeps == [7]
+    assert len(calendar.requests) == 2
+
+
+def test_an_error_before_the_request_does_not_apply_it(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_at(1, Fault.before(httpx2.ConnectError("made-up failure")))
+
+    with pytest.raises(IntervalsUnavailable, match="ConnectError"):
+        writer.upsert_events([session()], match="external_id")
+
+    assert ours(calendar) == []
+    assert len(calendar.requests) == 1
+
+
+def test_a_cut_applies_the_request_and_loses_its_answer(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_at(1, Fault.cut(httpx2.ReadTimeout("made-up failure")))
+
+    with pytest.raises(IntervalsUnavailable, match="ReadTimeout"):
+        writer.upsert_events([session()], match="external_id")
+
+    (landed,) = ours(calendar)
+    assert landed["external_id"] == "made-up-session-0001"
+
+    calendar.fault_at(2, Fault.cut(httpx2.ReadTimeout("made-up failure")))
+    with pytest.raises(IntervalsUnavailable):
+        writer.delete_event(landed["id"])
+    assert ours(calendar) == []
+
+
+def test_a_garbled_answer_applies_the_request(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_at(1, Fault.garbled())
+
+    with pytest.raises(IntervalsUnexpectedResponse):
+        writer.upsert_events([session()], match="external_id")
+
+    (landed,) = ours(calendar)
+
+    calendar.fault_at(2, Fault.garbled(text="not JSON"))
+    with pytest.raises(IntervalsUnexpectedResponse, match="not JSON"):
+        writer.update_event(landed["id"], session(name="Renamed"))
+    renamed = calendar.event(landed["id"])
+    assert renamed is not None
+    assert renamed["name"] == "Renamed"
+    assert renamed["updated"] > landed["updated"]
+
+    calendar.fault_at(3, Fault.garbled())
+    with pytest.raises(IntervalsUnexpectedResponse, match="eventsDeleted"):
+        writer.delete_events_by_id([landed["id"]])
+    assert ours(calendar) == []
+
+
+def test_a_garbled_answer_to_deleting_one_event_goes_unnoticed_by_the_client(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    # delete_event does not read the reply: any success will do.
+    (created,) = writer.upsert_events([session()], match="external_id")
+    calendar.fault_at(2, Fault.garbled(text="not JSON"))
+
+    writer.delete_event(created.id)
+
+    assert ours(calendar) == []
+
+
+def test_every_read_of_the_events_can_fail_from_now_on(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    (created,) = writer.upsert_events([session()], match="external_id")
+    calendar.fault_every("list_events", Fault.answer(503))
+
+    for _ in range(3):
+        with pytest.raises(IntervalsUnavailable, match="HTTP 503"):
+            writer.list_events(oldest=FEB_3, newest=FEB_3)
+    # Other calls still work.
+    writer.get_athlete()
+    assert writer.delete_events_by_id([created.id]) == 1
+
+    calendar.stop_faults()
+    assert len(writer.list_events(oldest=FEB_3, newest=FEB_3)) == 2
+
+
+def test_a_fault_by_number_comes_before_a_fault_by_call(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_every("list_events", Fault.before(httpx2.ConnectError("made-up failure")))
+    calendar.fault_at(1, Fault.answer(500))
+
+    with pytest.raises(IntervalsUnavailable, match="HTTP 500"):
+        writer.list_events(oldest=FEB_3, newest=FEB_3)
+    with pytest.raises(IntervalsUnavailable, match="ConnectError"):
+        writer.list_events(oldest=FEB_3, newest=FEB_3)
+
+
+def test_faults_by_call_can_be_stopped_one_call_at_a_time(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_every("list_events", Fault.answer(503))
+    calendar.fault_every("bulk_delete", Fault.answer(503))
+
+    calendar.stop_faults("bulk_delete")
+
+    assert writer.delete_events_by_id([999_999]) == 0
+    with pytest.raises(IntervalsUnavailable):
+        writer.list_events(oldest=FEB_3, newest=FEB_3)
+
+
+def test_an_answer_on_demand_carries_the_rate_limit_headers(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(rate_limit_headers=LIMITS)
+    writer = calendar.connect(allow_writes=True)
+    calendar.fault_at(1, Fault.answer(500))
+
+    with pytest.raises(IntervalsUnavailable):
+        writer.get_athlete()
+
+    assert writer.rate_limit is not None
+    assert writer.rate_limit.window_remaining == 2493
+
+
+def test_a_violation_is_raised_whatever_fault_was_arranged(
+    calendar: FakeCalendar, writer: IntervalsClient
+) -> None:
+    calendar.fault_at(1, Fault.cut(httpx2.ReadTimeout("made-up failure")))
+
+    with pytest.raises(AssertionError, match="every event of a period"):
+        raw_request(writer, "DELETE", "/athlete/0/events")
+
+    assert len(calendar.violations) == 1
+    calendar.violations.clear()
 
 
 # --- the athlete's own events ------------------------------------------------------------------
