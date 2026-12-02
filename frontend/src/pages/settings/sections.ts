@@ -7,6 +7,7 @@ export const SECTIONS = [
   { id: 'intervals', name: 'Intervals.icu' },
   { id: 'thresholds', name: 'Thresholds' },
   { id: 'goal', name: 'Goal' },
+  { id: 'availability', name: 'Availability' },
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number]['id']

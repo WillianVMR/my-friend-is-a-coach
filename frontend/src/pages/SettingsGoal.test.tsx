@@ -128,7 +128,12 @@ describe('the goal', () => {
       .getAllByRole('region')
       .map((region) => region.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id ?? '')?.textContent)
-    expect(names).toEqual(['Intervals.icu', 'Thresholds', 'Goal'])
+    expect(names).toEqual([
+      'Intervals.icu',
+      'Thresholds',
+      'Goal',
+      'Availability',
+    ])
   })
 
   it('shows the event in force: its name, its day in full, its distance, its duration and its priority', async () => {

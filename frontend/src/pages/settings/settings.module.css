@@ -531,3 +531,53 @@
 .onThisPage a:hover {
   color: var(--lane-deep);
 }
+
+/* --- the availability ----------------------------------------------------- */
+
+/* The seven days, one under another: on a phone each day's windows under its name, on a wide screen beside it. */
+.week {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.weekday {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.125rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.weekday:first-child {
+  border-top: 0;
+}
+
+.weekdayName {
+  font-weight: 600;
+}
+
+.windows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limitsName {
+  margin-top: 1.25rem;
+}
+
+.limits {
+  margin: 0;
+  padding-left: 1.125rem;
+}
+
+.limits li + li {
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 48rem) {
+  .weekday {
+    grid-template-columns: 7.5rem 1fr;
+  }
+}

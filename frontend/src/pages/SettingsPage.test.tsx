@@ -97,6 +97,7 @@ describe('the links to the sections', () => {
       'Intervals.icu',
       'Thresholds',
       'Goal',
+      'Availability',
     ])
     for (const link of links) {
       const target = document.getElementById(
@@ -110,6 +111,7 @@ describe('the links to the sections', () => {
       '#intervals',
       '#thresholds',
       '#goal',
+      '#availability',
     ])
   })
 
@@ -144,6 +146,30 @@ describe('the links to the sections', () => {
       ).toHaveFocus()
     } finally {
       // jsdom has none of its own.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('brings the availability into view from its address, its heading taking focus', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      backend({})
+      renderApp('/settings#availability')
+
+      const section = await screen.findByRole('region', {
+        name: 'Availability',
+      })
+      await within(section).findByRole('list', { name: 'The week' })
+      await waitFor(() => expect(scrolled).toHaveBeenCalled())
+      expect(scrolled.mock.contexts).toEqual([section])
+      expect(
+        within(section).getByRole('heading', {
+          level: 2,
+          name: 'Availability',
+        }),
+      ).toHaveFocus()
+    } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
   })

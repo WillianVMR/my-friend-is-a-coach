@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import titles from './Screen.module.css'
 import { useArrival } from './settings/arrival'
+import { AvailabilitySection } from './settings/AvailabilitySection'
 import { GoalSection } from './settings/GoalSection'
 import { IntervalsSection } from './settings/IntervalsSection'
 import { SECTIONS } from './settings/sections'
@@ -9,8 +10,8 @@ import { ThresholdsSection } from './settings/ThresholdsSection'
 
 /**
  * What the application is set up with (spec 4.4). So far that is the
- * connection to Intervals.icu, the athlete's thresholds and their goal;
- * availability and the methodology follow.
+ * connection to Intervals.icu, the athlete's thresholds, their goal and when
+ * they can train; the preferences and the methodology follow.
  */
 export function SettingsPage() {
   const nameId = useId()
@@ -33,6 +34,7 @@ export function SettingsPage() {
       <IntervalsSection />
       <ThresholdsSection />
       <GoalSection />
+      <AvailabilitySection />
     </>
   )
 }
