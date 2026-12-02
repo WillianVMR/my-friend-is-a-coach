@@ -14,9 +14,11 @@ from typing import Any
 import pytest
 
 from app.ingestion.intervals import (
+    IntervalsAuthError,
     IntervalsClient,
     IntervalsRequestError,
     IntervalsWritesOff,
+    RateLimitStatus,
 )
 from app.ingestion.schemas import EventToSend
 from tests.ingestion import payloads
@@ -32,6 +34,8 @@ TWENTY_MINUTES = "Warm-up\n- 10m 50-60%\n- 5m 70-75%\n- 5m 50-60%"
 THIRTY_TWO_MINUTES = "Warm-up\n- 15m 55-70%\n\n5x\n- 4m 106-112%\n- 3m 45-55%\n\n- 10m 50-60%"
 
 OUR_UID = "0000aaaa-0000-4000-8000-000000000001"
+
+LIMITS = {"X-RateLimit-Limit": "2500,5000", "X-RateLimit-Remaining": "2493,4871"}
 
 
 def session(**changes: Any) -> EventToSend:
@@ -451,6 +455,185 @@ def test_what_it_hands_out_is_a_copy(calendar: FakeCalendar, writer: IntervalsCl
         "Invented easy run",
         "Invented threshold session",
     }
+
+
+# --- the switches: each a way the real service may turn out to behave ---------------------------
+
+
+def test_with_upsert_not_matching_external_id_sending_twice_leaves_two(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(upsert_matches_external_id=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (first,) = writer.upsert_events([session()], match="external_id")
+    (second,) = writer.upsert_events([session()], match="external_id")
+
+    assert second.id != first.id
+    assert [event["id"] for event in calendar.with_external_id("made-up-session-0001")] == [
+        first.id,
+        second.id,
+    ]
+    # Deleting by external_id is a separate switch, still on here.
+    assert writer.delete_events_by_external_id(["made-up-session-0001"]) == 2
+
+
+def test_with_bulk_delete_not_matching_external_id_nothing_is_deleted(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(bulk_delete_matches_external_id=False)
+    writer = calendar.connect(allow_writes=True)
+    (created,) = writer.upsert_events([session()], match="external_id")
+
+    assert writer.delete_events_by_external_id(["made-up-session-0001"]) == 0
+
+    assert calendar.event(created.id) is not None
+    # By id it still works.
+    assert writer.delete_events_by_id([created.id]) == 1
+
+
+def test_with_the_external_id_dropped_it_is_neither_stored_nor_answered(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(keeps_external_id=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (first,) = writer.upsert_events([session()], match="external_id")
+    (second,) = writer.upsert_events([session()], match="external_id")
+    listed = writer.list_events(oldest=FEB_3, newest=FEB_3, fields=["id", "external_id"])
+
+    assert first.external_id is None
+    assert first.raw["external_id"] is None
+    assert calendar.with_external_id("made-up-session-0001") == []
+    assert [event.raw for event in listed if event.id == first.id] == [{"id": first.id}]
+    # So nothing can match on it: the second send made a second event.
+    assert second.id != first.id
+    assert writer.delete_events_by_external_id(["made-up-session-0001"]) == 0
+
+
+def test_with_upsert_not_matching_uid_sending_twice_leaves_two(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(upsert_matches_uid=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (first,) = writer.upsert_events([session(external_id=None, uid=OUR_UID)], match="uid")
+    (second,) = writer.upsert_events([session(external_id=None, uid=OUR_UID)], match="uid")
+
+    assert second.id != first.id
+    assert len(ours(calendar)) == 2
+
+
+def test_with_sent_uids_replaced_the_server_makes_its_own(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(keeps_sent_uid=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (first,) = writer.upsert_events([session(external_id=None, uid=OUR_UID)], match="uid")
+    assert first.uid is not None
+    assert first.uid != OUR_UID
+    # Ours matches nothing now, and the server's still does.
+    (second,) = writer.upsert_events([session(external_id=None, uid=OUR_UID)], match="uid")
+    (third,) = writer.upsert_events(
+        [session(external_id=None, uid=first.uid, name="Renamed")], match="uid"
+    )
+
+    assert second.id != first.id
+    assert (third.id, third.uid, third.name) == (first.id, first.uid, "Renamed")
+
+
+def test_with_indoor_dropped_it_is_answered_as_null(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(keeps_indoor=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (created,) = writer.upsert_events([session(indoor=True)], match="external_id")
+    updated = writer.update_event(created.id, session(indoor=True))
+
+    assert created.indoor is None
+    assert updated.indoor is None
+    stored = calendar.event(created.id)
+    assert stored is not None
+    assert stored["indoor"] is None
+
+
+def test_with_duration_and_load_left_out_no_answer_carries_them(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(answers_duration_and_load=False)
+    writer = calendar.connect(allow_writes=True)
+
+    (created,) = writer.upsert_events([session()], match="external_id")
+    updated = writer.update_event(created.id, session(name="Renamed"))
+    listed = writer.list_events(oldest=FEB_3, newest=FEB_3)
+
+    for raw in (created.raw, updated.raw, *(event.raw for event in listed)):
+        assert "moving_time" not in raw
+        assert "icu_training_load" not in raw
+    assert (created.moving_time, created.training_load) == (None, None)
+
+
+def test_with_bulk_delete_not_matching_ids_nothing_is_deleted(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(bulk_delete_matches_id=False)
+    writer = calendar.connect(allow_writes=True)
+    (created,) = writer.upsert_events([session()], match="external_id")
+
+    assert writer.delete_events_by_id([created.id]) == 0
+
+    assert calendar.event(created.id) is not None
+    # By external_id it still works.
+    assert writer.delete_events_by_external_id(["made-up-session-0001"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"), [(403, IntervalsAuthError), (405, IntervalsRequestError)]
+)
+def test_deleting_one_event_can_be_refused(
+    make_seeded: Callable[..., FakeCalendar], status: int, error_type: type[Exception]
+) -> None:
+    calendar = make_seeded(delete_event_refused_with=status)
+    writer = calendar.connect(allow_writes=True)
+    (created,) = writer.upsert_events([session()], match="external_id")
+
+    with pytest.raises(error_type, match=f"HTTP {status}"):
+        writer.delete_event(created.id)
+
+    assert calendar.event(created.id) is not None
+    # Refused for an id that is not there too: the refusal comes first.
+    with pytest.raises(error_type):
+        writer.delete_event(999_999)
+
+
+def test_every_answer_can_carry_rate_limit_headers(
+    make_seeded: Callable[..., FakeCalendar],
+) -> None:
+    calendar = make_seeded(rate_limit_headers=LIMITS)
+    writer = calendar.connect(allow_writes=True)
+    expected = RateLimitStatus(
+        window_limit=2500, window_remaining=2493, daily_limit=5000, daily_remaining=4871
+    )
+
+    writer.get_athlete()
+    assert writer.rate_limit == expected
+    writer.rate_limit = None
+    writer.upsert_events([session()], match="external_id")
+    assert writer.rate_limit == expected
+    writer.rate_limit = None
+    with pytest.raises(IntervalsRequestError):
+        writer.delete_event(999_999)
+    assert writer.rate_limit == expected
+
+
+def test_without_rate_limit_headers_none_are_sent(calendar: FakeCalendar) -> None:
+    client = calendar.connect()
+
+    client.get_athlete()
+
+    assert client.rate_limit is None
 
 
 # --- the athlete's own events ------------------------------------------------------------------

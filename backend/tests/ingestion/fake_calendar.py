@@ -71,6 +71,23 @@ class FakeCalendar:
     Holds events as plain dicts, as the API returns them. Every request is kept in
     `requests`, in order. A call the application must never make is kept in
     `violations` and raised as AssertionError.
+
+    Each switch is one way the real service may turn out to behave with a personal
+    key; the defaults are the hopeful case, where everything matches:
+
+    - `upsert_matches_external_id`: off, `upsert=true` always creates.
+    - `bulk_delete_matches_external_id`: off, a bulk delete by external_id deletes
+      nothing and answers `eventsDeleted` 0.
+    - `keeps_external_id`: off, a written event's external_id is dropped (null).
+    - `upsert_matches_uid`: off, `upsertOnUid=true` always creates.
+    - `keeps_sent_uid`: off, a new event gets a uid the server makes, whatever was sent.
+    - `keeps_indoor`: off, a written event's `indoor` is dropped (null).
+    - `answers_duration_and_load`: off, written events carry no `moving_time` and no
+      `icu_training_load`, so no answer carries them.
+    - `bulk_delete_matches_id`: off, a bulk delete by id deletes nothing and answers 0.
+    - `delete_event_refused_with`: a status, such as 403, that every
+      `DELETE .../events/{id}` is answered with, deleting nothing.
+    - `rate_limit_headers`: headers, such as `X-RateLimit-Limit`, put on every answer.
     """
 
     def __init__(
@@ -78,10 +95,30 @@ class FakeCalendar:
         *,
         timezone: str | None = None,
         first_event_id: int = FIRST_EVENT_ID,
+        upsert_matches_external_id: bool = True,
+        bulk_delete_matches_external_id: bool = True,
+        keeps_external_id: bool = True,
+        upsert_matches_uid: bool = True,
+        keeps_sent_uid: bool = True,
+        keeps_indoor: bool = True,
+        answers_duration_and_load: bool = True,
+        bulk_delete_matches_id: bool = True,
+        delete_event_refused_with: int | None = None,
+        rate_limit_headers: Mapping[str, str] | None = None,
     ) -> None:
         self.requests: list[httpx2.Request] = []
         self.sleeps: list[float] = []
         self.violations: list[str] = []
+        self._upsert_matches_external_id = upsert_matches_external_id
+        self._bulk_delete_matches_external_id = bulk_delete_matches_external_id
+        self._keeps_external_id = keeps_external_id
+        self._upsert_matches_uid = upsert_matches_uid
+        self._keeps_sent_uid = keeps_sent_uid
+        self._keeps_indoor = keeps_indoor
+        self._answers_duration_and_load = answers_duration_and_load
+        self._bulk_delete_matches_id = bulk_delete_matches_id
+        self._delete_event_refused_with = delete_event_refused_with
+        self._rate_limit_headers = dict(rate_limit_headers or {})
         self._athlete: dict[str, Any] = dict(payloads.ATHLETE)
         if timezone is not None:
             self._athlete["timezone"] = timezone
@@ -275,7 +312,7 @@ class FakeCalendar:
             oldest = date.fromisoformat(params["oldest"])
             newest = date.fromisoformat(params["newest"])
         except ValueError:
-            return _unprocessable()
+            return self._unprocessable()
         listed = [event for event in self.events if _on_days(event, oldest, newest)]
         listed.sort(key=lambda event: (event["start_date_local"], event["id"]))
         if categories := params.get("category"):
@@ -298,13 +335,14 @@ class FakeCalendar:
             isinstance(fields, dict) and _local_time(fields.get("start_date_local"))
             for fields in sent
         ):
-            return _unprocessable()
+            return self._unprocessable()
         written = []
         for fields in sent:
             target = None
             if upsert:
-                target = self._matching_external_id(fields.get("external_id"))
-            elif upsert_on_uid:
+                if self._upsert_matches_external_id:
+                    target = self._matching_external_id(fields.get("external_id"))
+            elif upsert_on_uid and self._upsert_matches_uid:
                 target = self._matching_uid(fields.get("uid"))
             written.append(self._write(fields, target))
         return self._response(200, written)
@@ -312,12 +350,14 @@ class FakeCalendar:
     def _bulk_delete(self, request: httpx2.Request) -> httpx2.Response:
         entries = _body(request)
         if not isinstance(entries, list) or not all(_entry(entry) for entry in entries):
-            return _unprocessable()
+            return self._unprocessable()
         deleted = 0
         for entry in entries:
+            doomed: list[int] = []
             if "id" in entry:
-                doomed = [entry["id"]] if entry["id"] in self._events else []
-            else:
+                if self._bulk_delete_matches_id and entry["id"] in self._events:
+                    doomed = [entry["id"]]
+            elif self._bulk_delete_matches_external_id:
                 doomed = [event["id"] for event in self._ours(entry["external_id"])]
             for event_id in doomed:
                 del self._events[event_id]
@@ -329,15 +369,17 @@ class FakeCalendar:
         if not isinstance(fields, dict) or (
             "start_date_local" in fields and not _local_time(fields["start_date_local"])
         ):
-            return _unprocessable()
+            return self._unprocessable()
         target = self._events.get(event_id)
         if target is None:
-            return _not_found()
+            return self._not_found()
         return self._response(200, self._write(fields, target))
 
     def _delete(self, event_id: int) -> httpx2.Response:
+        if self._delete_event_refused_with is not None:
+            return self._response(self._delete_event_refused_with, {"error": "made up: refused"})
         if event_id not in self._events:
-            return _not_found()
+            return self._not_found()
         del self._events[event_id]
         return self._response(200, {})
 
@@ -378,17 +420,26 @@ class FakeCalendar:
             event = {
                 **_EMPTY_EVENT,
                 "id": self._make_id(),
-                "uid": uid if isinstance(uid, str) and uid else self._make_uid(),
+                "uid": uid if self._keeps_sent_uid and isinstance(uid, str) and uid else None,
                 "athlete_id": self._athlete["id"],
             }
+            event["uid"] = event["uid"] or self._make_uid()
         else:
             # An update keeps the id and the uid.
             event = target
         event.update(sent)
-        minutes = _minutes_of_steps(event.get("description"))
-        event["moving_time"] = minutes * 60
-        # Made up: one point of load a minute.
-        event["icu_training_load"] = minutes
+        if not self._keeps_external_id:
+            event["external_id"] = None
+        if not self._keeps_indoor:
+            event["indoor"] = None
+        if self._answers_duration_and_load:
+            minutes = _minutes_of_steps(event.get("description"))
+            event["moving_time"] = minutes * 60
+            # Made up: one point of load a minute.
+            event["icu_training_load"] = minutes
+        else:
+            event.pop("moving_time", None)
+            event.pop("icu_training_load", None)
         event["updated"] = self._tick()
         self._events[event["id"]] = event
         return deepcopy(event)
@@ -407,7 +458,13 @@ class FakeCalendar:
         return self._clock.isoformat(timespec="milliseconds")
 
     def _response(self, status: int, payload: Any) -> httpx2.Response:
-        return httpx2.Response(status, json=payload)
+        return httpx2.Response(status, json=payload, headers=self._rate_limit_headers)
+
+    def _unprocessable(self) -> httpx2.Response:
+        return self._response(422, {"error": "made up: the request could not be read"})
+
+    def _not_found(self) -> httpx2.Response:
+        return self._response(404, {"error": "made up: no such event"})
 
 
 def _ids(event_ids: list[int]) -> str:
@@ -461,11 +518,3 @@ def _minutes_of_steps(description: object) -> int:
         for line in description.splitlines()
         if (step := _STEP_OF_MINUTES.match(line.strip()))
     )
-
-
-def _unprocessable() -> httpx2.Response:
-    return httpx2.Response(422, json={"error": "made up: the request could not be read"})
-
-
-def _not_found() -> httpx2.Response:
-    return httpx2.Response(404, json={"error": "made up: no such event"})
