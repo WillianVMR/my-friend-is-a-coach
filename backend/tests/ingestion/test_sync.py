@@ -997,6 +997,107 @@ def test_the_sync_still_marks_whatever_is_gone_from_its_14_days(
     assert result == SyncResult(activities_deleted=12)
 
 
+# --- a stored activity whose record comes back empty -------------------------------------------
+# Intervals.icu can answer for a stored activity with a record that holds no usable
+# data (spec 7.4). That says nothing about whether the activity is gone.
+
+
+def empty_record_of(ride: dict[str, Any]) -> dict[str, Any]:
+    return {**payloads.STRAVA_STUB, "id": ride["id"]}
+
+
+def row_of(engine: Engine, intervals_id: str) -> dict[str, Any]:
+    """Every stored column of an activity, to see that none of them changed."""
+    row = activity(engine, intervals_id)
+    return {column.key: getattr(row, column.key) for column in Activity.__table__.columns}
+
+
+def mark_deleted(engine: Engine, intervals_id: str, at: datetime) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            update(Activity).where(Activity.intervals_id == intervals_id).values(deleted_at=at)
+        )
+
+
+def test_the_sync_leaves_a_stored_activity_whose_record_comes_back_empty_as_it_is(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_streams_as_read(engine)
+    before = row_of(engine, "i100001")
+
+    serve(server, [payloads.OUTDOOR_RIDE, empty_record_of(payloads.TRAINER_RIDE)], [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i100001") == before
+
+
+def test_a_deleted_activity_whose_record_comes_back_empty_stays_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_deleted(engine, "i100001", EARLIER)
+    before = row_of(engine, "i100001")
+
+    serve(server, [payloads.OUTDOOR_RIDE, empty_record_of(payloads.TRAINER_RIDE)], [])
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i100001") == before
+    assert activity(engine, "i100001").deleted_at == EARLIER
+
+
+def test_a_late_sync_counts_activities_whose_records_come_back_empty_as_still_there(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    before = {ride["id"]: row_of(engine, ride["id"]) for ride in rides}
+
+    # Eleven of twelve come back empty: none of them is gone, so nothing is refused.
+    serve(server, [rides[0], *map(empty_record_of, rides[1:])], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=11)
+    assert {ride["id"]: row_of(engine, ride["id"]) for ride in rides} == before
+
+
+def test_an_import_leaves_a_stored_activity_whose_record_comes_back_empty_as_it_is(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(2)
+    serve(server, history, [])
+    backfill(engine, client)
+    mark_streams_as_read(engine)
+    before = row_of(engine, "i200001")
+
+    serve(server, [history[0], empty_record_of(history[1])], [])
+    result = backfill(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i200001") == before
+
+
+def test_an_import_leaves_a_deleted_activity_whose_record_comes_back_empty_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(2)
+    serve(server, history, [])
+    backfill(engine, client)
+    mark_deleted(engine, "i200001", EARLIER)
+    before = row_of(engine, "i200001")
+
+    serve(server, [history[0], empty_record_of(history[1])], [])
+    result = backfill(engine, client)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i200001") == before
+
+
 def test_backfill_keeps_its_outcome_apart_from_the_last_sync(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

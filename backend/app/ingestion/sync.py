@@ -306,12 +306,15 @@ def _store_activities(
         if (values := _activity_values(item, athlete)) is not None
     }
     counts["stubs_skipped"] += len(fetched) - len(usable)
+    # An empty record still says the activity is there. A stored one it names is
+    # neither gone nor changed: it is left exactly as it is, deleted or not.
+    named = {item.id for item in fetched}
 
     stored = {
         row.intervals_id: row
         for row in session.scalars(
             select(Activity).where(
-                Activity.athlete_id == athlete.id, Activity.intervals_id.in_(usable)
+                Activity.athlete_id == athlete.id, Activity.intervals_id.in_(named)
             )
         )
     }
@@ -324,7 +327,7 @@ def _store_activities(
             Activity.athlete_id == athlete.id,
             Activity.local_date.between(window.oldest, newest),
             Activity.deleted_at.is_(None),
-            Activity.intervals_id.not_in(usable),
+            Activity.intervals_id.not_in(named),
         )
     ).all()
     if (
