@@ -52,7 +52,11 @@ def lock_athlete(session: Session, athlete: Athlete) -> None:
 
 
 def planning_setting(session: Session, athlete_id: uuid.UUID) -> PlanningSetting | None:
-    """The athlete's limits and preferences as stored, or None before the first save."""
+    """The athlete's limits and preferences as stored, or None while no row was made.
+
+    A save of the defaults makes no row (`set_planning`), so None means the
+    defaults hold.
+    """
     return session.scalars(
         select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
     ).first()

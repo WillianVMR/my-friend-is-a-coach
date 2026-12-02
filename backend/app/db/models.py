@@ -215,10 +215,11 @@ class AvailabilityOverride(Base):
 class PlanningSetting(Base):
     """The athlete's limits and preferences for planning (spec 3).
 
-    One row per athlete, made on the first save. The limits (sessions a day,
-    weekly time) and the preferences (long ride, rest day, easy rides) are
-    saved apart, and each save writes its own columns and leaves the others
-    alone. Before the row exists the defaults hold.
+    At most one row per athlete, made by the first save that says something
+    other than the defaults; a save of the defaults makes none. The limits
+    (sessions a day, weekly time) and the preferences (long ride, rest day,
+    easy rides) are saved apart, and each save writes its own columns and
+    leaves the others alone. Before the row exists the defaults hold.
     """
 
     __tablename__ = "planning_setting"
