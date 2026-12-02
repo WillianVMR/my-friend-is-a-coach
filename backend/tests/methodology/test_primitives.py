@@ -70,7 +70,7 @@ def refused_at(model: type[BaseModel], data: object) -> list[tuple[Any, ...]]:
 
 
 def test_step_cycle_builds_then_eases_across_cycles() -> None:
-    # Three build weeks, 6% each above the one before, across recoveries; each
+    # Three build weeks, each 6% above the build week before it, across recoveries; each
     # recovery week is 65% of the last build week before it (decision 8).
     #   week 0: build 1                          = 1.0
     #   week 1: build 2: 1.06                    = 1.06
@@ -111,12 +111,12 @@ def test_step_cycle_has_no_week_before_the_first() -> None:
 
 def test_step_cycle_describes_itself() -> None:
     assert step_cycle().describe() == (
-        "Three weeks of building, each 6% above the one before, "
-        "then one lighter week at 65% of the last."
+        "Three weeks of building, each 6% above the build week before it, "
+        "then one lighter week at 65% of the last build week."
     )
     assert step_cycle(build_weeks=1, recovery_weeks=2, increase=0.065).describe() == (
-        "One week of building, each 6.5% above the one before, "
-        "then two lighter weeks at 65% of the last."
+        "One week of building, each 6.5% above the build week before it, "
+        "then two lighter weeks at 65% of the last build week."
     )
     assert step_cycle(build_weeks=12).describe().startswith("12 weeks of building")
 
@@ -162,16 +162,16 @@ def test_taper_has_no_week_outside_it(week: int) -> None:
 
 def test_taper_describes_itself() -> None:
     assert taper().describe() == (
-        "Two weeks of tapering, at 75% then 55% of the load of the week before it, "
-        "keeping the intensity."
+        "Two weeks of tapering, at 75% then 55% of the load of the last week "
+        "before the taper, keeping the intensity."
     )
     assert taper(weeks=1, volume_factors=[0.6], keep_intensity=False).describe() == (
-        "One week of tapering, at 60% of the load of the week before it, "
+        "One week of tapering, at 60% of the load of the last week before the taper, "
         "without keeping the intensity."
     )
     assert taper(weeks=3, volume_factors=[0.8, 0.65, 0.5]).describe() == (
-        "Three weeks of tapering, at 80%, 65% then 50% of the load of the week before it, "
-        "keeping the intensity."
+        "Three weeks of tapering, at 80%, 65% then 50% of the load of the last week "
+        "before the taper, keeping the intensity."
     )
 
 

@@ -118,9 +118,9 @@ class StepCycle(Primitive):
         params = self.params
         return _first(
             f"{_counted(params.build_weeks, 'week', 'weeks')} of building, "
-            f"each {_percent(params.increase)} above the one before, "
+            f"each {_percent(params.increase)} above the build week before it, "
             f"then {_counted(params.recovery_weeks, 'lighter week', 'lighter weeks')} "
-            f"at {_percent(params.recovery_factor)} of the last."
+            f"at {_percent(params.recovery_factor)} of the last build week."
         )
 
 
@@ -160,7 +160,11 @@ class Taper(Primitive):
     params: TaperParams
 
     def factor(self, week: int) -> float:
-        """The load of week `week` of the taper (0 is the first) against the week before it."""
+        """The load of week `week` of the taper (0 is the first).
+
+        It is a share of the load of the last week before the taper, not of the
+        taper's week before it.
+        """
         if not 0 <= week < self.params.weeks:
             raise ValueError("the taper has no such week")
         return self.params.volume_factors[week]
@@ -171,7 +175,7 @@ class Taper(Primitive):
         keeping = "keeping" if params.keep_intensity else "without keeping"
         return _first(
             f"{_counted(params.weeks, 'week', 'weeks')} of tapering, at {shares} "
-            f"of the load of the week before it, {keeping} the intensity."
+            f"of the load of the last week before the taper, {keeping} the intensity."
         )
 
 
@@ -212,7 +216,10 @@ class Ladder(Primitive):
 
 
 class MaxHardDaysInRow(Primitive):
-    """No more than `value` hard days one after the other (W-HARDROW)."""
+    """No more than `value` hard days one after the other (W-HARDROW).
+
+    What makes a day hard is the validator's (step 9).
+    """
 
     invariant: ClassVar[str] = "W-HARDROW"
     rule: Literal["max_hard_days_in_row"]
@@ -223,7 +230,10 @@ class MaxHardDaysInRow(Primitive):
 
 
 class MinHoursBetweenKeySessions(Primitive):
-    """At least `value` hours from the start of one key session to the next (W-SPACING)."""
+    """At least `value` hours between two key sessions (W-SPACING).
+
+    How the hours are counted is the validator's (step 9).
+    """
 
     invariant: ClassVar[str] = "W-SPACING"
     rule: Literal["min_hours_between_key_sessions"]
