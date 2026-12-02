@@ -1,13 +1,25 @@
-"""Client for the Intervals.icu REST API (spec 7.1). Read-only so far.
+"""Client for the Intervals.icu REST API (spec 7.1 and 14.2).
+
+It reads activities, wellness and settings, and it can write events on the
+athlete's calendar. Nothing in the application calls the writes yet.
 
 - Personal API key: HTTP Basic with the literal user name `API_KEY`.
 - Athlete id `0` in a path means "the athlete this key belongs to".
 - Rate limits: the client records what the response headers report and, on a
-  429, waits only when the server says how long and the wait is short. It never
-  retries blindly, and it retries nothing else: the sync that uses it is
+  429 to a read, waits only when the server says how long and the wait is short.
+  It never retries blindly, and it retries nothing else: the sync that uses it is
   idempotent and runs again on its own schedule (spec 7.2).
-- Errors carry a path and a status, never a response body: bodies are health
-  data, and errors end up in logs (spec 5.6).
+- Writes are off unless the client is built with `allow_writes=True`, which
+  `from_settings` takes from ALLOW_INTERVALS_WRITES (spec 14.2). Until then every
+  request that is not a GET is refused before it is sent.
+- A write is sent once and never again by the client: not on a 429, not after a
+  timeout, not on a server error. When a write ends in IntervalsUnavailable, it is
+  not known whether it was applied.
+- Errors carry a path and a status, never a response body or a request body:
+  bodies are health data, and errors end up in logs (spec 5.6). A read's errors
+  name the path alone; a write's name the method as well.
+- The calls that change every event of a period are never made. They are the
+  by-id paths without the id, so an event id is checked before a path is built.
 """
 
 import time
@@ -15,7 +27,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import httpx2
 from pydantic import TypeAdapter, ValidationError
@@ -25,6 +37,8 @@ from app.ingestion.schemas import (
     ActivityPowerCurves,
     ActivityStream,
     Athlete,
+    Event,
+    EventToSend,
     SportSettings,
     WellnessDay,
 )
@@ -70,11 +84,25 @@ class IntervalsRequestError(IntervalsError):
 
 
 class IntervalsUnavailable(IntervalsError):
-    """No usable answer: network failure, timeout or a server error."""
+    """No usable answer: network failure, timeout or a server error.
+
+    For a write, it means it is not known whether the write was applied.
+    """
 
 
 class IntervalsUnexpectedResponse(IntervalsError):
     """The answer did not have the shape this client understands."""
+
+
+class IntervalsWritesOff(IntervalsError):
+    """A request that is not a read, refused before it was sent (ALLOW_INTERVALS_WRITES)."""
+
+    def __init__(self, method: str, path: str) -> None:
+        super().__init__(
+            f"{method} {path}: writes to Intervals.icu are off (ALLOW_INTERVALS_WRITES)"
+        )
+        self.method = method
+        self.path = path
 
 
 @dataclass(frozen=True)
@@ -93,6 +121,8 @@ _STREAMS = TypeAdapter(list[ActivityStream])
 _SPORT_SETTINGS = TypeAdapter(list[SportSettings])
 _ATHLETE = TypeAdapter(Athlete)
 _POWER_CURVES = TypeAdapter(ActivityPowerCurves)
+_EVENTS = TypeAdapter(list[Event])
+_EVENT = TypeAdapter(Event)
 
 
 class IntervalsClient:
@@ -104,16 +134,22 @@ class IntervalsClient:
         transport: httpx2.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         max_wait_seconds: float = DEFAULT_MAX_WAIT_SECONDS,
+        allow_writes: bool = False,
     ) -> None:
         self._athlete_id = athlete_id
         self._sleep = sleep
         self._max_wait_seconds = max_wait_seconds
+        self._allow_writes = allow_writes
+        # Every request this client makes goes through this one object, so the wall
+        # against writes sits on it: a request hook runs just before a request is
+        # sent, and what it raises reaches the caller as it is.
         self._http = httpx2.Client(
             base_url=BASE_URL,
             auth=httpx2.BasicAuth("API_KEY", api_key),
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
             timeout=httpx2.Timeout(10.0, read=30.0),
             transport=transport,
+            event_hooks={"request": [] if allow_writes else [_refuse_writes]},
         )
         self.rate_limit: RateLimitStatus | None = None
 
@@ -121,7 +157,15 @@ class IntervalsClient:
     def from_settings(cls, settings: Settings) -> Self:
         if settings.intervals_api_key is None:
             raise IntervalsNotConfigured("INTERVALS_API_KEY is not set")
-        return cls(settings.intervals_api_key.get_secret_value())
+        return cls(
+            settings.intervals_api_key.get_secret_value(),
+            allow_writes=settings.allow_intervals_writes,
+        )
+
+    @property
+    def writes_allowed(self) -> bool:
+        """True only when the client was built to send requests other than reads."""
+        return self._allow_writes
 
     def close(self) -> None:
         self._http.close()
@@ -186,46 +230,221 @@ class IntervalsClient:
         path = f"/athlete/{self._athlete_id}/sport-settings"
         return _parse(_SPORT_SETTINGS, self._get(path), path)
 
+    def list_events(
+        self,
+        *,
+        oldest: date,
+        newest: date,
+        category: Sequence[str] | None = None,
+        fields: Sequence[str] | None = None,
+    ) -> list[Event]:
+        """Events on the athlete's calendar whose local day is in the range, both included.
+
+        Both days are always sent: the API has defaults for them, which this client
+        never relies on. `category` (such as WORKOUT) and `fields` (the field names
+        to include; the API then also leaves out null values) are sent only when given.
+        """
+        path = f"/athlete/{self._athlete_id}/events"
+        params = {"oldest": oldest.isoformat(), "newest": newest.isoformat()}
+        if category:
+            params["category"] = ",".join(category)
+        if fields:
+            params["fields"] = ",".join(fields)
+        return _parse(_EVENTS, self._get(path, params), path)
+
+    # --- writes (spec 14.2): each is sent once, and only by a client allowed to write ---
+
+    def upsert_events(
+        self, events: Sequence[EventToSend], *, match: Literal["external_id", "uid"]
+    ) -> list[Event]:
+        """Create the events, or update those that match on `external_id` or on `uid`.
+
+        The API's three flags are always sent, written out. Every event must carry
+        what it is matched on, or nothing is sent. Returns one event per event
+        created or updated. Never sent twice: IntervalsUnavailable means it is not
+        known whether the events were written.
+        """
+        if match not in ("external_id", "uid"):
+            raise ValueError("events are matched on external_id or on uid")
+        if not events:
+            return []
+        for event in events:
+            if not getattr(event, match):
+                raise ValueError(f"every event must carry its {match} to be matched on it")
+        path = f"/athlete/{self._athlete_id}/events/bulk"
+        params = {
+            "upsert": "true" if match == "external_id" else "false",
+            "upsertOnUid": "true" if match == "uid" else "false",
+            "updatePlanApplied": "false",
+        }
+        body = [event.to_payload() for event in events]
+        response = self._write("POST", path, params=params, body=body)
+        where = f"POST {path}"
+        return _parse(_EVENTS, _json(response, where), where)
+
+    def delete_events_by_external_id(self, external_ids: Sequence[str]) -> int:
+        """Delete the events with these external ids; returns how many were deleted.
+
+        Events that do not exist are ignored by the API. IntervalsUnavailable means
+        it is not known whether anything was deleted.
+        """
+        if isinstance(external_ids, str):
+            raise ValueError("external ids must be given as a list, not as one string")
+        for external_id in external_ids:
+            if not isinstance(external_id, str) or not external_id:
+                raise ValueError("an external id must be a string that is not empty")
+        return self._bulk_delete([{"external_id": external_id} for external_id in external_ids])
+
+    def delete_events_by_id(self, event_ids: Sequence[int]) -> int:
+        """Delete the events with these ids; returns how many were deleted.
+
+        Events that do not exist are ignored by the API. IntervalsUnavailable means
+        it is not known whether anything was deleted.
+        """
+        return self._bulk_delete([{"id": _event_id(event_id)} for event_id in event_ids])
+
+    def update_event(self, event_id: int, event: EventToSend) -> Event:
+        """Replace what one event says; returns the event as the API now has it.
+
+        IntervalsUnavailable means it is not known whether the event was changed.
+        """
+        path = f"/athlete/{self._athlete_id}/events/{_event_id(event_id)}"
+        response = self._write("PUT", path, body=event.to_payload())
+        where = f"PUT {path}"
+        return _parse(_EVENT, _json(response, where), where)
+
+    def delete_event(self, event_id: int) -> None:
+        """Delete one event. Any success will do; what the reply holds is not read.
+
+        No query is ever sent: not `others`, which deletes the events added at the
+        same time, and not `notBefore`. IntervalsUnavailable means it is not known
+        whether the event was deleted.
+        """
+        path = f"/athlete/{self._athlete_id}/events/{_event_id(event_id)}"
+        self._write("DELETE", path)
+
+    def _bulk_delete(self, entries: list[dict[str, Any]]) -> int:
+        # Each entry holds one key: given both, the API would use external_id.
+        if not entries:
+            return 0
+        path = f"/athlete/{self._athlete_id}/events/bulk-delete"
+        where = f"PUT {path}"
+        reply = _json(self._write("PUT", path, body=entries), where)
+        deleted = reply.get("eventsDeleted") if isinstance(reply, dict) else None
+        if isinstance(deleted, bool) or not isinstance(deleted, int):
+            raise IntervalsUnexpectedResponse(f"{where}: the reply has no eventsDeleted count")
+        return deleted
+
     # --- transport ---------------------------------------------------------------
 
     def _get(self, path: str, params: Mapping[str, str] | None = None) -> Any:
-        response = self._send(path, params)
+        """A read. On a 429 with a short wait it waits and asks once more."""
+        response = self._send("GET", path, params=params)
         if response.status_code == 429:
             wait = _retry_after_seconds(response)
             if wait is None or wait > self._max_wait_seconds:
                 raise IntervalsRateLimited(path, wait)
             self._sleep(wait)
-            response = self._send(path, params)
+            response = self._send("GET", path, params=params)
             if response.status_code == 429:
                 raise IntervalsRateLimited(path, _retry_after_seconds(response))
+        _check_status(response, path)
+        return _json(response, path)
 
-        status = response.status_code
-        if status in (401, 403):
-            raise IntervalsAuthError(f"{path}: HTTP {status}, the API key was not accepted")
-        if status >= 500:
-            raise IntervalsUnavailable(f"{path}: HTTP {status}")
-        if status >= 400:
-            raise IntervalsRequestError(path, status)
+    def _write(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: Any = None,
+    ) -> httpx2.Response:
+        """A write, sent once and never again by this client.
 
-        # Each error below is raised after its `except` block has ended, not inside
-        # it. Raised inside, the original exception stays attached as context, and
-        # those originals hold the response body or the rejected values.
-        try:
-            return response.json()
-        except ValueError:
-            pass
-        raise IntervalsUnexpectedResponse(f"{path}: the reply is not JSON")
+        Not on a 429 (the wait is handed to the caller at once), not after a
+        timeout, not on a server error. IntervalsUnavailable from a write means
+        it is not known whether the write was applied. Only a 2xx is a success;
+        any other status that is not an error above is IntervalsUnexpectedResponse.
+        """
+        where = f"{method} {path}"
+        response = self._send(method, path, params=params, body=body)
+        if response.status_code == 429:
+            raise IntervalsRateLimited(where, _retry_after_seconds(response))
+        _check_status(response, where)
+        # Only 200 to 299 is a success for a write: a 1xx or a 3xx (not followed)
+        # does not say the write was done.
+        if not 200 <= response.status_code < 300:
+            raise IntervalsUnexpectedResponse(f"{where}: HTTP {response.status_code}")
+        return response
 
-    def _send(self, path: str, params: Mapping[str, str] | None) -> httpx2.Response:
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: Any = None,
+    ) -> httpx2.Response:
+        # A read's errors name the path alone, as they always have: the sync stores
+        # them as its last failure. A write's name the method as well.
+        where = path if method == "GET" else f"{method} {path}"
+        # Every failure of a request becomes IntervalsUnavailable: a transport error,
+        # and also a reply that could not be decoded or too many redirects. For a
+        # write, each means it was perhaps sent and it is not known whether it was
+        # applied. Only the class's name is kept, raised after the `except` block.
         failure: str | None = None
         try:
-            response = self._http.get(path, params=params)
-        except httpx2.TransportError as error:
+            response = self._http.request(method, path, params=params, json=body)
+        except httpx2.RequestError as error:
             failure = type(error).__name__
         if failure is not None:
-            raise IntervalsUnavailable(f"{path}: {failure}")
+            raise IntervalsUnavailable(f"{where}: {failure}")
         self.rate_limit = _rate_limit_status(response) or self.rate_limit
         return response
+
+
+def _check_status(response: httpx2.Response, where: str) -> None:
+    """Raise for an answer that is not a success; a 429 is handled before this."""
+    status = response.status_code
+    if status in (401, 403):
+        raise IntervalsAuthError(f"{where}: HTTP {status}, the API key was not accepted")
+    if status >= 500:
+        raise IntervalsUnavailable(f"{where}: HTTP {status}")
+    if status >= 400:
+        raise IntervalsRequestError(where, status)
+
+
+def _json(response: httpx2.Response, where: str) -> Any:
+    # Each error in this module is raised after its `except` block has ended, not
+    # inside it. Raised inside, the original exception stays attached as context,
+    # and those originals hold the response body or the rejected values.
+    try:
+        return response.json()
+    except ValueError:
+        pass
+    raise IntervalsUnexpectedResponse(f"{where}: the reply is not JSON")
+
+
+def _event_id(value: object) -> int:
+    """An event id, checked before it goes into a path or a delete entry.
+
+    The calls that change every event of a period are the by-id paths without
+    the id, so anything but a positive whole number is refused here.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("an event id must be a positive whole number")
+    return value
+
+
+_BASE_PATH = httpx2.URL(BASE_URL).path.rstrip("/")
+
+
+def _refuse_writes(request: httpx2.Request) -> None:
+    """A request hook: refuse, before it is sent, any request that is not a read."""
+    if request.method != "GET":
+        # The path as the other errors give it, relative to the base URL, and
+        # nothing else of the request: no query, no body.
+        raise IntervalsWritesOff(request.method, request.url.path.removeprefix(_BASE_PATH))
 
 
 def _parse[T](adapter: TypeAdapter[T], payload: Any, path: str) -> T:

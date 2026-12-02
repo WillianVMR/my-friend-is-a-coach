@@ -172,6 +172,38 @@ ACTIVITY_POWER_CURVES: dict[str, Any] = {
     ],
 }
 
+# A planned workout on the athlete's calendar, as the events calls return it.
+EVENT: dict[str, Any] = {
+    "id": 4201,
+    "uid": "00000000-0000-4000-8000-000000000001",
+    "external_id": "made-up-session-0001",
+    "oauth_client_id": 9001,
+    "athlete_id": "i0001",
+    "category": "WORKOUT",
+    "type": "Ride",
+    "name": "Invented tempo session",
+    "description": "- 10m 55%\n- 3x8m 88%\n- 10m 50%",
+    "start_date_local": "2027-02-01T07:00:00",
+    "end_date_local": None,
+    "indoor": True,
+    "moving_time": 3600,
+    "icu_training_load": 64,
+    "color": None,
+    "updated": "2026-12-02T10:15:00.000+00:00",
+    "a_field_added_by_the_api_later": {"anything": 1},
+}
+
+# A note: what a list asked for with `fields` looks like, nulls left out.
+NOTE_EVENT: dict[str, Any] = {
+    "id": 4202,
+    "category": "NOTE",
+    "name": "Invented note",
+    "start_date_local": "2027-02-02T00:00:00",
+}
+
+# What a bulk delete answers.
+BULK_DELETED: dict[str, Any] = {"eventsDeleted": 2}
+
 SPORT_SETTINGS: list[dict[str, Any]] = [
     {
         "id": 11,

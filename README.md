@@ -315,6 +315,99 @@ connection string belongs only in the host's settings. As a safeguard, the
 application refuses a database on another machine unless `ALLOW_REMOTE_DATABASE=true`
 is set, which only the production image does.
 
+### Writing to Intervals.icu
+
+The application writes nothing to Intervals.icu yet. Its client has the calls that
+will put planned workouts on the Intervals.icu calendar (spec 14.2), and two things
+keep them unused until the publisher comes, later in stage 2:
+
+- No route or job calls them, and a test fails if a file of `backend/app` other
+  than the client and the probe below names one.
+- The client refuses every request that is not a read, before sending it, unless
+  `ALLOW_INTERVALS_WRITES` is set to `true`. No deploy file, workflow or
+  `.env.example` sets it, and a test says so. Do not set it on your machine. The
+  pull request that brings the publisher sets it in the production image.
+
+**The probe.** Whether Intervals.icu matches and deletes events written with a
+personal API key is not known yet (spec 14.2, R2). The probe,
+`backend/app/publishing/probe.py`, is the command that will find out, by writing
+two made-up test events on one day 60 to 90 days ahead and deleting them again. Its
+preview has been run once, on 2026-12-02; no run that writes has been made (spec
+14.2, "How it is tried", point 4). It writes on the athlete's own calendar, so
+it writes only when it is given `--send`, and `--send` is used only after the
+athlete has read the preview and said yes for that run. A new run needs a new yes.
+No test, check or script sends a write to Intervals.icu: the tests run the probe
+against a stand-in calendar.
+
+The preview, from `backend/`, makes real reads of Intervals.icu and writes nothing;
+its client cannot write:
+
+```bash
+uv run python -m app.publishing.probe
+```
+
+It needs `INTERVALS_API_KEY`, from the environment or from a file named with
+`--env-file PATH`; the environment wins. No `.env` is read unless it is named, only
+that key is taken from it, and no database is touched. The preview prints:
+
+- the athlete's time zone and today's date there;
+- how many events lie between 90 days back and 30 ahead, per category, and which
+  field names they carry: they are read whole to see that real events can be read;
+- how many days of the window, 60 to 90 days ahead, hold an event, and the day it
+  chose, the first in the window that holds none;
+- every request a run on that day would send, in order and with its body, the
+  steps a run may leave out, the requests of the cleanup, and the command for that
+  run.
+
+When it cannot read what it needs, or no day of the window is free, it says so and
+offers no run. Whatever the mode, the probe prints counts, in all and per category
+under the API's own category names, field names, days, the time zone, yes or no,
+its own made-up events and ids, and what went wrong: the client's error sentence
+(method, path, HTTP status) with an event's id masked, a sentence of its own, or
+only the kind of an unexpected error. It prints no name, text, id or time of the
+athlete's, so its output can be shown to someone else.
+
+| Command, after `uv run python -m app.publishing.probe` | What it does                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| (nothing)                                              | The preview. Reads only                                                         |
+| `--clean --day YYYY-MM-DD`                             | Counts what of the probe's is on that day, from any run. Reads only             |
+| `--send --day YYYY-MM-DD`                              | A run. Writes: only after the athlete's yes for that run                        |
+| `--clean --send --day YYYY-MM-DD`                      | Deletes what of the probe's is on that day. Writes: only after a yes for it too |
+
+`--attempt N`, from 1 to 99, gives the preview and a run another set of the probe's
+own ids for the same day; it is 1 when left out. It does not go with `--clean`,
+which looks for every attempt.
+
+A run writes only on a day of the window that a read finds empty, and otherwise
+writes nothing. It takes at most ten steps of one write each, reads the day after
+each, and gives yes, no or not tried for each question. A run has begun once its
+day was read and found empty; from then on its cleanup runs after the last step,
+after a failed step and after Ctrl-C. A run refused or stopped before that wrote
+nothing and has no cleanup. The cleanup deletes by id only what the probe
+knows as its own: an event whose id an answer of the run gave for one of its events,
+one whose `external_id` or `uid` the probe makes for that day, or a workout whose
+name begins with `TEST my-friend-is-a-coach probe`. An event an answer gave that no
+read of the day showed is deleted by id all the same, and the run says that this
+cannot be confirmed from the day. Nothing else is changed or deleted.
+
+Its exit status says how it ended:
+
+- **0**: the preview chose a day; a run took or left out each step and left nothing
+  of the probe's on the day; or `--clean` found nothing of the probe's on the day,
+  or deleted all of it.
+- **1**: nothing was written, or what a run wrote is gone. There was no key or no
+  readable `--env-file`; the preview chose no day; the run refused, or was stopped,
+  before its first write; or a step failed or Ctrl-C stopped the run, and the
+  cleanup left nothing of the probe's on the day.
+- **2**: the command line was mistyped, or holds options that do not go together.
+  Nothing was asked.
+- **3**: something of the probe's is, or may be, on the calendar, and the last lines
+  say which day and what to do. The cleanup could not delete everything; the day
+  could not be read at the end, or Ctrl-C stopped the cleanup; an event an answer
+  gave never showed in a read of the day; a run found an earlier run's events on
+  its day, and wrote nothing; or `--clean` could not read the day or, without
+  `--send`, found events of the probe's.
+
 ## Database migrations
 
 From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:
@@ -348,6 +441,7 @@ It reads its settings from the environment:
 | `ALLOW_REMOTE_DATABASE`            | Must be `true` to use a database on another machine. The image sets it; elsewhere it is off |
 | `INTERVALS_API_KEY`                | Personal Intervals.icu API key. Optional: without it the sync answers 409                   |
 | `JOB_SECRET`                       | What a scheduled job sends to be let in, 32 characters or more. Optional: see below         |
+| `ALLOW_INTERVALS_WRITES`           | Must be `true` for the client to write to Intervals.icu. The image does not set it yet: off |
 
 ## Deploy (Render and Neon, free tiers)
 

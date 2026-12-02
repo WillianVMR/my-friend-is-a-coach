@@ -46,7 +46,11 @@ uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
+uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 ```
+
+The probe writes on the athlete's own calendar when it is given `--send`, with a
+run or with `--clean`: see its rule under "How the code is organized".
 
 The history backfill of a development database runs through Compose, which pins the
 local database, and prints counts only:
@@ -241,6 +245,51 @@ both sides on every push.
   Its errors never carry response bodies, and test payloads are made up
   (`tests/ingestion/payloads.py`): real responses are health data and are never
   committed or logged.
+- Writes to Intervals.icu (spec 14.2) stop at a wall in the client: a client not
+  built with `allow_writes=True` refuses every request that is not a GET before it
+  is sent (`IntervalsWritesOff`). The application builds its client from
+  `ALLOW_INTERVALS_WRITES` (`IntervalsClient.from_settings`), which is off unless
+  set to true. Do not set it in a working tree, Compose, a deploy file, a workflow
+  or `.env.example` (only commented lines there may name it): the pull request that
+  brings the publisher sets it in the production image, and until then
+  `tests/test_settings.py` fails if one of those files sets it.
+- A write is sent once: the client never sends one again, not after a 429, a
+  timeout or a 5xx. A write that failed after it was sent may have landed, so
+  whatever would send it again reads the calendar first. Reads keep their one retry
+  on a short 429. An event id must be a positive whole number before it goes into
+  a path: the calls over a period are the paths of one event without the id.
+- The path of an update or a delete of one event holds that event's id, and so do
+  the errors of those calls. Whatever prints or logs such an error masks the id, as
+  the probe does (`_without_event_ids`).
+- Whatever writes events and reads them back is tested against the stand-in
+  calendar, `tests/ingestion/fake_calendar.py`, not against canned replies: it
+  keeps events, has a switch for each point the API's description leaves open and
+  faults on demand, by the number of a request or by its call. A call the
+  application must never make (a delete or change over a period, a query on the
+  delete of one event, a bulk call without its three flags) is a violation that
+  fails the test. The client's own tests of the shape of a request replay canned
+  replies (`tests/ingestion/fake.py`).
+- The probe (`app/publishing/probe.py`, spec 14.2) is a command run by hand. It
+  reads only `INTERVALS_API_KEY`, from the environment or from a file named with
+  `--env-file`: no database, none of the application's settings, no `.env` unless
+  named. Its client can write only when `--send` was given. A run writes only on a
+  day 60 to 90 days ahead that a read finds empty; `--clean --send` deletes the
+  probe's own events on any day. Once a run has begun (its day was read and found
+  empty) its cleanup runs after the last step, a failure or Ctrl-C. Both delete by
+  id only the probe's own events: ids from its answers about its own events, the
+  `external_id`s and `uid`s it makes for the day, or a workout named with its
+  marker. It prints nothing personal; an event id is masked. Its tests run it only
+  against the stand-in calendar (`tests/publishing`), and a test fails if one of
+  them could build a real client. No test, check or script may reach the real
+  Intervals.icu with a write, and nothing but a person runs the probe with
+  `--send`, after the athlete saw the preview and said yes for that run; a new run
+  needs a new yes.
+- "The application writes nothing yet" is held by tests: no deploy file sets the
+  switch (`tests/test_settings.py`), the client the application hands out cannot
+  write, and only `app/ingestion/intervals.py` and `app/publishing/probe.py` name a
+  write call or `allow_writes` (`tests/publishing/test_probe_isolation.py`). The
+  pull request that brings the publisher changes these tests on purpose; nothing
+  else may.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts.
 - The frontend calls the API on its own origin. In development Vite proxies `/api`

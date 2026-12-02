@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # Personal API key for Intervals.icu (spec 7.1). Optional: the application
     # starts without it, and what needs it says that it is missing.
     intervals_api_key: SecretStr | None = None
+    # Writes to Intervals.icu (events on the athlete's calendar, spec 14.2) are
+    # refused unless this is true. It is off by default so that nothing but
+    # production can put anything on the athlete's calendar. Nothing sets it yet:
+    # the pull request that brings the publisher turns it on in the production image.
+    allow_intervals_writes: bool = False
     # What a scheduled job sends to be let in (spec 5.5). Optional: until it is
     # set, every job call is refused. Whoever holds it can start a job at will,
     # so it is held to the length of the session's secret.

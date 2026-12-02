@@ -4,12 +4,15 @@ Field names follow the API's OpenAPI document (https://intervals.icu/api/v1/docs
 Unknown fields are ignored, so additions on their side do not break us. Almost
 everything is optional: activities imported through Strava come back as stubs
 with no data (spec 7.4), and wellness days are often partly empty.
+
+`EventToSend`, what this application sends, is the other way round: it refuses
+any field it does not know.
 """
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class _ApiModel(BaseModel):
@@ -123,6 +126,78 @@ class ActivityPowerCurve(_ApiModel):
 class ActivityPowerCurves(_ApiModel):
     secs: list[int] = Field(default_factory=list)
     curves: list[ActivityPowerCurve] = Field(default_factory=list)
+
+
+class Event(_ApiModel):
+    """An event on the athlete's calendar, such as a planned workout (spec 14.2)."""
+
+    id: int
+    # A UUID the server makes for the event.
+    uid: str | None = None
+    # Ours: the planned session's id, when the event was sent by this application.
+    external_id: str | None = None
+    oauth_client_id: int | None = None
+    category: str | None = None  # WORKOUT, NOTE, ...
+    type: str | None = None  # the sport, such as Ride
+    name: str | None = None
+    description: str | None = None
+    # Local wall-clock time, with no zone.
+    start_date_local: datetime | None = None
+    # Local wall-clock time, listed in the API's description with nothing more said.
+    # How a real event over several days fills it (its last day, or the day after)
+    # is not yet seen (spec 7.1).
+    end_date_local: datetime | None = None
+    indoor: bool | None = None
+    moving_time: int | None = None  # seconds
+    # Intervals.icu's own load for the event, which can be held against ours.
+    training_load: int | None = Field(default=None, alias="icu_training_load")
+    updated: datetime | None = None
+    # The record exactly as the API sent it, so a caller can tell which field
+    # names a reply carried. Left out of the repr, as for an activity.
+    raw: dict[str, Any] = Field(default_factory=dict, repr=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_the_payload(cls, value: Any) -> Any:
+        if isinstance(value, dict) and "raw" not in value:
+            return {**value, "raw": value}
+        return value
+
+
+class EventToSend(BaseModel):
+    """What this application sends for an event (spec 14.2).
+
+    Frozen, and it refuses fields it does not know, so nothing reaches the far
+    side by accident. It has no id: an event's id only ever goes into a path or
+    a delete entry.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    category: Literal["WORKOUT"] = "WORKOUT"
+    # The session's start in the athlete's zone, as wall-clock time with no zone.
+    start_date_local: datetime
+    type: str  # the sport, such as Ride
+    name: str
+    description: str
+    indoor: bool | None = None
+    external_id: str | None = None
+    uid: str | None = None
+
+    @field_validator("start_date_local")
+    @classmethod
+    def _local_wall_clock_time(cls, value: datetime) -> datetime:
+        if value.utcoffset() is not None:
+            raise ValueError(
+                "must be local wall-clock time in the athlete's zone, without a time zone"
+            )
+        return value
+
+    def to_payload(self) -> dict[str, Any]:
+        """The JSON object to send: seconds always written, no zone, None left out."""
+        payload = self.model_dump(exclude_none=True)
+        payload["start_date_local"] = self.start_date_local.isoformat(timespec="seconds")
+        return payload
 
 
 class SportSettings(_ApiModel):
