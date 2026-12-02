@@ -2,6 +2,9 @@ import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
   ActivityDetail,
+  Availability,
+  AvailabilityDay,
+  AvailabilitySent,
   Backfill,
   Calendar,
   CalendarActivity,
@@ -40,6 +43,8 @@ import type {
   Thresholds,
   ThresholdsConfirmed,
   ThresholdValue,
+  Weekday,
+  WindowSport,
 } from '../src/api/types.ts'
 
 /**
@@ -1508,10 +1513,10 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
 // --- goals -------------------------------------------------------------------------------------
 
 /**
- * Scenes of the athlete's inputs, so that each state of the Goal section can
- * be looked at without a restart. Open Settings with one in the address,
- * `/settings?inputs=earlier`; it is read like `rides=` and `history=` and
- * goes with any of their scenes.
+ * Scenes of the athlete's inputs, so that each state of the Goal section, and
+ * of the Availability section below, can be looked at without a restart. Open
+ * Settings with one in the address, `/settings?inputs=earlier`; it is read
+ * like `rides=` and `history=` and goes with any of their scenes.
  *
  *   (none), set   an event in force, one past and one set aside under it
  *   first         an athlete and no event: the base
@@ -1834,6 +1839,251 @@ function changeGoal(
   return { status: 200, body: goals(inputs, history) }
 }
 
+// --- availability ------------------------------------------------------------------------------
+
+/**
+ * The weekly template and its limits, under the same scenes as the goals:
+ *
+ *   (none), set   an invented week: a day with two windows, one for the swim
+ *                 only, others for any sport, days with none; at most 2
+ *                 sessions a day and 9 hours a week
+ *   earlier       the same week, at most 1 session a day and no weekly hours
+ *   first         an athlete with an empty week and the defaults
+ *   none          no athlete yet
+ *
+ * Each scene keeps its week while this server runs. The rules are roughly the
+ * server's, with its sentences, so that a refusal can be looked at. Standing in
+ * for the server, it adds up the windows and orders them itself.
+ */
+
+const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+
+const WEEKDAY_NAMES: Record<Weekday, string> = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+}
+
+const WINDOW_SPORTS: WindowSport[] = ['bike', 'run', 'swim']
+
+/** The week and its limits as this stand-in keeps them. */
+interface StoredWeek {
+  week: AvailabilityDay[]
+  max_sessions_per_day: 1 | 2
+  /** Minutes, as the server keeps them. */
+  weekly_minutes_max: number | null
+}
+
+const emptyWeek = (): AvailabilityDay[] =>
+  WEEKDAYS.map((day) => ({ day, windows: [] }))
+
+const inventedWeek = (): AvailabilityDay[] => [
+  {
+    day: 'mon',
+    windows: [
+      { start: '06:15', end: '07:15', sports: null },
+      { start: '18:00', end: '19:30', sports: ['bike'] },
+    ],
+  },
+  {
+    day: 'tue',
+    windows: [{ start: '12:30', end: '13:15', sports: ['swim'] }],
+  },
+  { day: 'wed', windows: [] },
+  {
+    day: 'thu',
+    windows: [{ start: '06:00', end: '07:30', sports: ['bike', 'run'] }],
+  },
+  { day: 'fri', windows: [] },
+  {
+    day: 'sat',
+    windows: [{ start: '07:30', end: '11:30', sports: null }],
+  },
+  {
+    day: 'sun',
+    windows: [{ start: '09:00', end: '10:30', sports: ['run'] }],
+  },
+]
+
+function freshWeek(inputs: Inputs): StoredWeek {
+  switch (inputs) {
+    case 'set':
+      return {
+        week: inventedWeek(),
+        max_sessions_per_day: 2,
+        weekly_minutes_max: 540,
+      }
+    case 'earlier':
+      return {
+        week: inventedWeek(),
+        max_sessions_per_day: 1,
+        weekly_minutes_max: null,
+      }
+    default:
+      return {
+        week: emptyWeek(),
+        max_sessions_per_day: 2,
+        weekly_minutes_max: null,
+      }
+  }
+}
+
+const storedWeeks = new Map<Inputs, StoredWeek>()
+
+function weekOf(inputs: Inputs): StoredWeek {
+  let found = storedWeeks.get(inputs)
+  if (!found) {
+    found = freshWeek(inputs)
+    storedWeeks.set(inputs, found)
+  }
+  return found
+}
+
+const AVAILABILITY_BOUNDS: Availability['bounds'] = {
+  weekly_hours_max: { min: 1, max: 40 },
+  window_minutes_min: 15,
+  windows_per_day_max: 4,
+}
+
+/** "06:15" as minutes from midnight. */
+const minutesOf = (time: string) =>
+  Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+
+function availability(inputs: Inputs, history: History): Availability {
+  if (!hasAthlete(inputs, history)) {
+    return {
+      timezone: null,
+      week: emptyWeek(),
+      max_sessions_per_day: 2,
+      weekly_hours_max: null,
+      windows_seconds: 0,
+      bounds: AVAILABILITY_BOUNDS,
+    }
+  }
+  const stored = weekOf(inputs)
+  const minutes = stored.week
+    .flatMap((day) => day.windows)
+    .reduce((sum, one) => sum + minutesOf(one.end) - minutesOf(one.start), 0)
+  return {
+    timezone: 'Europe/Lisbon',
+    week: stored.week,
+    max_sessions_per_day: stored.max_sessions_per_day,
+    weekly_hours_max:
+      stored.weekly_minutes_max === null
+        ? null
+        : stored.weekly_minutes_max / 60,
+    windows_seconds: minutes * 60,
+    bounds: AVAILABILITY_BOUNDS,
+  }
+}
+
+const A_CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Whether a body is a week at all, as the framework would read it; it says no sentence otherwise. */
+function isWeek(said: unknown): said is AvailabilitySent {
+  const sent = said as Partial<AvailabilitySent> | null
+  if (sent === null || typeof sent !== 'object') return false
+  if (sent.max_sessions_per_day !== 1 && sent.max_sessions_per_day !== 2) {
+    return false
+  }
+  if (
+    sent.weekly_hours_max !== null &&
+    typeof sent.weekly_hours_max !== 'number'
+  ) {
+    return false
+  }
+  if (!Array.isArray(sent.week) || sent.week.length !== WEEKDAYS.length) {
+    return false
+  }
+  if (!WEEKDAYS.every((day) => sent.week?.some((one) => one.day === day))) {
+    return false
+  }
+  return sent.week.every(
+    (one) =>
+      Array.isArray(one.windows) &&
+      one.windows.every(
+        (window) =>
+          A_CLOCK_TIME.test(window.start) &&
+          A_CLOCK_TIME.test(window.end) &&
+          (window.sports === null ||
+            (Array.isArray(window.sports) &&
+              window.sports.every((sport) => WINDOW_SPORTS.includes(sport)) &&
+              new Set(window.sports).size === window.sports.length)),
+      ),
+  )
+}
+
+/** The first fault of one day's windows, as the tail of the server's sentence. */
+function dayFault(windows: AvailabilityDay['windows']): string | null {
+  if (windows.length > AVAILABILITY_BOUNDS.windows_per_day_max) {
+    return 'a day can have at most 4 windows'
+  }
+  for (const one of windows) {
+    const length = minutesOf(one.end) - minutesOf(one.start)
+    if (length <= 0) return 'a window has to end after it starts'
+    if (length < AVAILABILITY_BOUNDS.window_minutes_min) {
+      return 'a window has to be at least 15 minutes long'
+    }
+    if (one.sports !== null && one.sports.length === 0) {
+      return 'a window that names sports has to name at least one'
+    }
+  }
+  const byStart = [...windows].sort((a, b) => a.start.localeCompare(b.start))
+  for (let index = 1; index < byStart.length; index += 1) {
+    if (byStart[index]!.start < byStart[index - 1]!.end) {
+      return 'two windows overlap'
+    }
+  }
+  return null
+}
+
+function saveWeek(
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  if (!isWeek(body)) {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not a week' }] } }
+  }
+  const refuse = (detail: string) => ({ status: 422, body: { detail } })
+  const windowsOn = (day: Weekday) =>
+    body.week.find((one) => one.day === day)?.windows ?? []
+  for (const day of WEEKDAYS) {
+    const fault = dayFault(windowsOn(day))
+    if (fault !== null) return refuse(`On ${WEEKDAY_NAMES[day]}, ${fault}`)
+  }
+  const hours = body.weekly_hours_max
+  if (
+    hours !== null &&
+    !(hours >= 1 && hours <= 40 && Number.isInteger(hours * 2))
+  ) {
+    return refuse('The weekly hours have to be between 1 and 40, in half hours')
+  }
+  const stored = weekOf(inputs)
+  stored.week = WEEKDAYS.map((day) => ({
+    day,
+    windows: [...windowsOn(day)]
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((one) => ({
+        start: one.start,
+        end: one.end,
+        sports:
+          one.sports === null
+            ? null
+            : WINDOW_SPORTS.filter((sport) => one.sports?.includes(sport)),
+      })),
+  }))
+  stored.max_sessions_per_day = body.max_sessions_per_day
+  stored.weekly_minutes_max = hours === null ? null : Math.round(hours * 60)
+  return { status: 200, body: availability(inputs, history) }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -1914,6 +2164,10 @@ function answer(
       return { status: 200, body: goals(inputs, history) }
     case 'POST /api/v1/goals':
       return setGoal(sent, inputs, history)
+    case 'GET /api/v1/availability':
+      return { status: 200, body: availability(inputs, history) }
+    case 'PUT /api/v1/availability':
+      return saveWeek(sent, inputs, history)
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -1957,7 +2211,7 @@ export function mockBackend(): Plugin {
           reply(undefined)
           return
         }
-        // A write may say something: a choice about copies does, and an event.
+        // A write may say something: a choice about copies does, an event, and a week.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {
