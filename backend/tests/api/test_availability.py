@@ -636,7 +636,9 @@ def test_what_is_not_a_number_is_refused_with_the_weekly_hours_sentence(
     # sentence; the framework's own answer would have to repeat them.
     put(api, body(full(), max_sessions_per_day=1, weekly_hours_max=7.5))
     before = every_table(engine)
-    sent = json.dumps(body(full())).replace('"weekly_hours_max": null', f'"weekly_hours_max": {number}')
+    sent = json.dumps(body(full())).replace(
+        '"weekly_hours_max": null', f'"weekly_hours_max": {number}'
+    )
     assert number in sent
 
     response = api.put(AVAILABILITY, content=sent, headers={"content-type": "application/json"})
