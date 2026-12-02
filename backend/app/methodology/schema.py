@@ -2,7 +2,7 @@
 
 The models are as wide as stage 2 reads: one sport, the bike; two anchors, FTP
 and LTHR; two environments, the trainer and outdoors; steps measured by time.
-Runs, swims, pools and their anchors come with their sports in stage 5. A
+Runs, swims, pools and their anchors come with their sports in stage 3. A
 field the models do not know is refused, so a file cannot say something that
 nothing reads.
 

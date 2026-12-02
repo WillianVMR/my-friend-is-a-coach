@@ -6,8 +6,11 @@ file, and what is wrong: `polarized_80_20.yaml: key_sessions.templates[1].steps[
 a duration is written with units, like 15m or 1h30m`. Where is a dotted path
 to a field, or a line for what is wrong with the YAML itself.
 
-A message holds nothing but those three: never a value from the file beyond
-the name of a key, so it can be shown and logged as it is.
+A message holds nothing but those three, so it can be shown and logged as it
+is. It never quotes a line of the file. A few give the numbers at fault, such
+as `the targets sum to 1.05, not 1`. For a file that is not valid YAML, the
+YAML parser's own description of what is wrong is kept, which may name the
+character at fault, and the snippet of the file it would print is left out.
 """
 
 from collections.abc import Iterable, Sequence
