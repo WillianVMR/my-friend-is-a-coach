@@ -84,6 +84,15 @@ function Connection({ status }: { status: SyncStatus }) {
         </p>
       )}
 
+      {status.configured &&
+        status.last_succeeded_at === null &&
+        status.last_backfill === null && (
+          <p className={styles.warning}>
+            Nothing has come in yet. Start with Import history below: a sync
+            asks only about the last two weeks.
+          </p>
+        )}
+
       {stubs && (
         <p className={styles.warning}>
           Intervals.icu holds activities that came through Strava, which cannot

@@ -166,7 +166,7 @@ describe('the thresholds', () => {
     ).toBeEnabled()
   })
 
-  it('before the first sync says to sync first, and offers nothing to confirm', async () => {
+  it('before anything has come in says to import the history first, and offers nothing to confirm', async () => {
     backend({
       [THRESHOLDS]: json({
         today: null,
@@ -183,7 +183,7 @@ describe('the thresholds', () => {
     const section = await screen.findByRole('region', { name: 'Thresholds' })
     expect(
       await within(section).findByText(
-        'Sync with Intervals.icu first: a threshold belongs to an athlete, and there is none before the first sync.',
+        'Import the history first, under Intervals.icu above: a threshold belongs to an athlete, and there is none before anything has come in.',
       ),
     ).toBeInTheDocument()
     expect(within(section).queryAllByRole('button')).toEqual([])

@@ -648,7 +648,7 @@ describe('Sync now', () => {
       calls.filter((call) => call.path === '/api/v1/athlete/thresholds').length
     renderApp('/settings')
     const thresholds = await screen.findByRole('region', { name: 'Thresholds' })
-    await within(thresholds).findByText(/^Sync with Intervals.icu first/)
+    await within(thresholds).findByText(/^Import the history first/)
     expect(asked()).toBe(1)
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }))
@@ -657,7 +657,7 @@ describe('Sync now', () => {
     const ftp = await within(thresholds).findByRole('group', { name: 'FTP' })
     expect(within(ftp).getByText('250 W')).toBeInTheDocument()
     expect(
-      within(thresholds).queryByText(/^Sync with Intervals.icu first/),
+      within(thresholds).queryByText(/^Import the history first/),
     ).toBeNull()
     expect(asked()).toBe(2)
   })

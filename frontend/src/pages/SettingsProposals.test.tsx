@@ -438,7 +438,7 @@ describe('what the rides show', () => {
     })
     renderApp('/settings')
     const section = await screen.findByRole('region', { name: 'Thresholds' })
-    await within(section).findByText(/^Sync with Intervals.icu first/)
+    await within(section).findByText(/^Import the history first/)
 
     expect(within(section).queryByRole('group', { name: NAME })).toBeNull()
     expect(asked(calls)).toBe(0)

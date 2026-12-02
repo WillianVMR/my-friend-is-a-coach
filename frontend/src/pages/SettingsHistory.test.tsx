@@ -135,6 +135,77 @@ describe('the history block', () => {
   })
 })
 
+const FIRST =
+  'Nothing has come in yet. Start with Import history below: a sync asks only about the last two weeks.'
+
+describe('the first run', () => {
+  it('says to start with an import when nothing has come in', async () => {
+    const { section } = await open({
+      [STATUS]: status({
+        last_succeeded_at: null,
+        last_result: null,
+        last_backfill: null,
+      }),
+    })
+
+    expect(within(section).getByText(FIRST)).toBeInTheDocument()
+  })
+
+  it('says nothing of it once something has come in', async () => {
+    const { section } = await open()
+
+    expect(within(section).queryByText(/^Nothing has come in yet/)).toBeNull()
+  })
+
+  it('says nothing of it once a sync succeeded, though no import did', async () => {
+    const { section } = await open({
+      [STATUS]: status({ last_backfill: null }),
+    })
+
+    expect(
+      figures(within(section).getByRole('group', { name: 'Connection' }))[
+        'History imported'
+      ],
+    ).toBe('Never')
+    expect(within(section).queryByText(/^Nothing has come in yet/)).toBeNull()
+  })
+
+  it('says nothing of it without a key', async () => {
+    const { section } = await open({
+      [STATUS]: status({
+        configured: false,
+        last_succeeded_at: null,
+        last_result: null,
+        last_backfill: null,
+      }),
+    })
+
+    expect(within(section).queryByText(/^Nothing has come in yet/)).toBeNull()
+  })
+
+  it('has the thresholds say to import the history first', async () => {
+    backend({
+      [THRESHOLDS]: json({
+        today: null,
+        thresholds: thresholdsExample.thresholds.map((one) => ({
+          ...one,
+          in_force: null,
+          earlier: [],
+        })),
+      }),
+    })
+
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Thresholds' })
+    expect(
+      await within(section).findByText(
+        'Import the history first, under Intervals.icu above: a threshold belongs to an athlete, and there is none before anything has come in.',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('Import history', () => {
   it('imports, says so while it runs, and says what came in', async () => {
     const user = userEvent.setup()

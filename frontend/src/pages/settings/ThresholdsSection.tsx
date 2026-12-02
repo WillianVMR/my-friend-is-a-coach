@@ -99,8 +99,8 @@ export function ThresholdsSection() {
         />
       ) : asked.data.today === null ? (
         <p className={styles.note}>
-          Sync with Intervals.icu first: a threshold belongs to an athlete, and
-          there is none before the first sync.
+          Import the history first, under Intervals.icu above: a threshold
+          belongs to an athlete, and there is none before anything has come in.
         </p>
       ) : (
         <Bike thresholds={asked.data} today={asked.data.today} />
