@@ -1821,8 +1821,9 @@ scores 100.
   - Where it is written (built in step 8 of stage 2): `power_equivalent`, a
     fraction range of FTP, on the template's `lthr` target. Every `lthr` target
     must have one, and an `ftp` target cannot (9.2). In the Polarized file the
-    outdoor endurance ride holds one, a default not yet reviewed (9.3). Nothing
-    works a planned load out from it yet: the planner of steps 9 and 10 will.
+    outdoor endurance ride holds one, accepted by the athlete on 2026-12-02
+    (9.3). Nothing works a planned load out from it yet: the planner of steps 9
+    and 10 will.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
@@ -2306,10 +2307,11 @@ bike only, and holds:
   intensity. There is no `peak`, which is therefore the base;
 - the six constraints of 9.4.
 
-**Every number is a default, not yet reviewed (R9).** Each is proposed from the
-published sources the file lists, and the athlete has reviewed none of them. The
-file says so at its top, and a number that no published source gives says so in a
-comment beside it.
+**The athlete reviewed every number and accepted it on 2026-12-02 (R9).** Each is
+proposed from the published sources the file lists, and a number that no published
+source gives says so in a comment beside it. The file says at its top that the
+athlete accepted them. A number added or changed later is a default until the
+athlete reviews it.
 
 **How the shares count.** By intensity, as 8.1 does: the time of a step goes to the
 zone of its target, so warm-ups, recoveries and cool-downs are low time, and only
@@ -2320,8 +2322,9 @@ file cites (Sylta 2014). The earlier example's high band, 8% to 20%, fit neither
 way of counting. By intensity, a week of 8 hours or more at the lower levels could
 not reach 8% even with two key sessions; counting whole sessions, one interval
 session alone is more than 20% of any week under about 5 hours. Hence 3% to 15%,
-aiming at 7%. The counting itself is applied by the validator of step 9, and one
-point of it is still open (8.1).
+aiming at 7%. The athlete accepted this counting with the numbers. The counting
+itself is applied by the validator of step 9, and one point of it is still open
+(8.1).
 
 ### 9.4 Primitive catalog
 
@@ -2538,10 +2541,10 @@ methodology.
 
 - **Where the methodology defines it** (built in step 8 of stage 2): in
   `intensity_distribution.short_week`, two durations, `under` and `tolerance`
-  (9.2). The Polarized file says under 4 hours and 15 minutes, defaults not yet
-  reviewed (9.3). What "missing by the tolerance" means exactly, for a zone's min
-  and max, and whether a week of exactly `under` is short, are the validator's
-  (step 9).
+  (9.2). The Polarized file says under 4 hours and 15 minutes, accepted by the
+  athlete on 2026-12-02 (9.3). What "missing by the tolerance" means exactly, for
+  a zone's min and max, and whether a week of exactly `under` is short, are the
+  validator's (step 9).
 - **How `W-DIST` counts a week's time**: by intensity, step by step, as 8.1 says,
   and not by whole sessions. The Polarized file's shares are set for that. The
   validator of step 9 applies it, and settles how a step whose range straddles a
@@ -3446,11 +3449,11 @@ Moved here from stage 1 on 2026-12-01:
   place.
 - The methodology (9), on 2026-12-02: the schema, a strict loader, the phases
   merged onto the base by one function, the primitives the Polarized file names,
-  and that file, bike only, whose numbers are defaults proposed from published
-  sources and not yet reviewed (R9). The files live next to the code and are read
-  once as the application starts; a file that fails stops the start (9.1). The
-  athlete chooses one on Settings, which also shows what it holds (3.4, 4.4, 16).
-  Nothing reads the choice yet. PyYAML came with it (5.2).
+  and that file, bike only, whose numbers are proposed from published sources and
+  were accepted by the athlete the same day (R9). The files live next to the code
+  and are read once as the application starts; a file that fails stops the start
+  (9.1). The athlete chooses one on Settings, which also shows what it holds (3.4,
+  4.4, 16). Nothing reads the choice yet. PyYAML came with it (5.2).
 
 **Done when:**
 
@@ -3567,7 +3570,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number a default proposed from them; a number no published source gives says so beside it. Open: the athlete has reviewed none of those numbers, nor the zone boundaries of 8.1, and how a step that straddles a boundary counts is the validator's to settle in step 9 (8.1, 11.1) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Open: the zone boundaries of 8.1, which the athlete has not reviewed, and how a step that straddles a boundary counts, which is the validator's to settle in step 9 (8.1, 11.1) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |

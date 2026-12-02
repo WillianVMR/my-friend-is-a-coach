@@ -261,8 +261,8 @@ both sides on every push.
   invariant of spec 11.1 it bounds. A phase is laid over the base by
   `phases.merge` alone, and the merged phase passes the same model and
   cross-checks. A change to a shipped file is reviewed against the sources it
-  lists, and every number in it is a default until the athlete has reviewed it
-  (R9).
+  lists, and a number added or changed in it is a default until the athlete has
+  reviewed it (R9).
 - The methodologies' routes (`app/api/methodologies.py`) read
   `request.app.state.methodologies`, never the directory. The choice is
   `planning_setting.methodology_id`, written by `app/athlete/methodology.py` alone,

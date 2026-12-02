@@ -366,9 +366,10 @@ yet: plans come later in stage 2.
 - **Methodology.** One of the methodologies installed, chosen by name. Under the one
   chosen, what it holds opens on request: the shares of the week, the sessions, the
   progression, the rules, the phases and the published sources behind the numbers.
-  One ships so far, Polarized 80/20, for the bike only. Its numbers are defaults
-  proposed from those sources and not yet reviewed (spec 9.3, R9). A methodology
-  chosen and since removed counts as none chosen, and the screen says so.
+  One ships so far, Polarized 80/20, for the bike only. Its numbers are proposed
+  from those sources, and the athlete reviewed and accepted them on 2026-12-02
+  (spec 9.3, R9). A methodology chosen and since removed counts as none chosen,
+  and the screen says so.
 
 The server checks what you type and says what cannot be, and the form keeps it.
 Write decimals with a point, like 120.5.

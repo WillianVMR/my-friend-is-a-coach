@@ -1,5 +1,6 @@
-# Every number in this file is a starting default proposed from the sources
-# below, not yet reviewed by the athlete (R9).
+# Every number in this file is proposed from the sources below, or says beside
+# it that no published source gives it. The athlete reviewed them and accepted
+# them on 2026-12-02 (R9), with the counting of the zone shares that follows.
 # The zone shares count time by intensity (spec 8.1): only steps above 100% of
 # FTP count as high, so warm-ups, recoveries and cool-downs are low time.
 schema_version: 1
@@ -118,8 +119,8 @@ intensity_distribution:
     moderate: {target: 0.00, min: 0.00, max: 0.05}
     high:     {target: 0.07, min: 0.03, max: 0.15}
   short_week:
-    under: 4h  # no published source; a default (R9)
-    tolerance: 15m  # no published source; a default (R9)
+    under: 4h  # no published source (R9)
+    tolerance: 15m  # no published source (R9)
 
 key_sessions:
   per_week: {min: 1, max: 2}
@@ -149,7 +150,7 @@ key_sessions:
         - {reps: 6, work: 5m, rest: 2m30s}
       progression:
         strategy: ladder
-        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source; a default (R9)
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
 
     - id: bike_long_intervals
       name: Long intervals
@@ -173,7 +174,7 @@ key_sessions:
         - {reps: 5}
       progression:
         strategy: ladder
-        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source; a default (R9)
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
 
 fill_sessions:
   templates:
@@ -183,7 +184,7 @@ fill_sessions:
       sport: bike
       environment: trainer
       category: low
-      duration: {min: 45m, max: 2h}  # no published source; a default (R9)
+      duration: {min: 45m, max: 2h}  # no published source (R9)
       target: {anchor: ftp, range: [0.56, 0.75]}
     - id: bike_endurance_outdoor
       name: Endurance ride outdoors
@@ -191,10 +192,10 @@ fill_sessions:
       sport: bike
       environment: outdoor
       category: low
-      duration: {min: 1h, max: 5h}  # no published source; a default (R9)
+      duration: {min: 1h, max: 5h}  # no published source (R9)
       target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
   long_session:
-    bike: {max_share_of_week: 0.40}  # no published source; a default (R9)
+    bike: {max_share_of_week: 0.40}  # no published source (R9)
 
 progression:
   weekly_load:
@@ -202,12 +203,12 @@ progression:
     params:
       build_weeks: 3
       recovery_weeks: 1
-      increase: 0.06  # no published source; a default (R9)
-      recovery_factor: 0.65  # no published source; a default (R9)
+      increase: 0.06  # no published source (R9)
+      recovery_factor: 0.65  # no published source (R9)
 
 phases:
   base:
-    # no published source for these shares; a default (R9)
+    # no published source for these shares (R9)
     intensity_distribution:
       zones:
         low: {target: 0.95, max: 0.98}
@@ -227,6 +228,6 @@ constraints:
   - {rule: max_hard_days_in_row, value: 1}
   - {rule: min_hours_between_key_sessions, value: 48}
   - {rule: max_fitness_ramp_per_week, value: 5}
-  - {rule: max_sessions_per_day, value: 2}  # no published source; a default (R9)
+  - {rule: max_sessions_per_day, value: 2}  # no published source (R9)
   - {rule: key_bike_power_sessions_on_trainer}
   - {rule: recovery_week_every, value: 4}
