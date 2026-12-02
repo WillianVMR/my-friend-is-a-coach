@@ -325,9 +325,27 @@ describe('Import history', () => {
       ),
     ).toBeInTheDocument()
     expect(within(section).getByText(LEAVE)).toBeInTheDocument()
+    // The notes say what the progress line says, not what waited before.
+    expect(
+      within(section).getByText('200 activities wait for their streams.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('200 activities wait for their numbers.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('250 activities wait for their streams.'),
+    ).toBeNull()
+    expect(
+      within(section).queryByText('250 activities wait for their numbers.'),
+    ).toBeNull()
     release()
 
     expect(await within(section).findByText('Imported.')).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Nothing is waiting to be fetched or worked out.',
+      ),
+    ).toBeInTheDocument()
     expect(within(section).queryByText(LEAVE)).toBeNull()
     expect(within(section).queryByText(/^Fetching what is left/)).toBeNull()
     expect(within(section).getByText(IN)).toBeInTheDocument()

@@ -132,6 +132,17 @@ async function fetchWhatWaits(
       const moved =
         next.streams < waiting.streams || next.numbers < waiting.numbers
       waiting = next
+      // What the batch says is waiting is what the stored state now holds:
+      // the screen says it at once, without asking for the state again.
+      client.setQueryData<SyncStatus>(syncStatusKey, (stored) =>
+        stored === undefined
+          ? undefined
+          : {
+              ...stored,
+              streams_pending: next.streams,
+              model_pending: next.numbers,
+            },
+      )
       if (!moved) break
     }
     return waiting

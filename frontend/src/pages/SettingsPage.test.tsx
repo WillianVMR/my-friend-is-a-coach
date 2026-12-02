@@ -393,6 +393,19 @@ describe('Sync now', () => {
         'Fetching what is left. 10 activities wait for their streams. 10 activities wait for their numbers.',
       ),
     ).toBeInTheDocument()
+    // The notes say what the progress line says, not what waited before.
+    expect(
+      within(section).getByText('10 activities wait for their streams.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('10 activities wait for their numbers.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('60 activities wait for their streams.'),
+    ).toBeNull()
+    expect(
+      within(section).queryByText('60 activities wait for their numbers.'),
+    ).toBeNull()
     release()
 
     expect(await within(section).findByText('Synced.')).toBeInTheDocument()
