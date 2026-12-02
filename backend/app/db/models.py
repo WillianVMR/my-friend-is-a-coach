@@ -217,9 +217,10 @@ class PlanningSetting(Base):
 
     At most one row per athlete, made by the first save that says something
     other than the defaults; a save of the defaults makes none. The limits
-    (sessions a day, weekly time) and the preferences (long ride, rest day,
-    easy rides) are saved apart, and each save writes its own columns and
-    leaves the others alone. Before the row exists the defaults hold.
+    (sessions a day, weekly time), the preferences (long ride, rest day,
+    easy rides) and the methodology chosen are saved apart, and each save
+    writes its own columns and leaves the others alone. Before the row exists
+    the defaults hold, and no methodology is chosen.
     """
 
     __tablename__ = "planning_setting"
@@ -247,6 +248,10 @@ class PlanningSetting(Base):
     rest_day: Mapped[str | None] = mapped_column(Text)
     # Where easy rides go: on the trainer or outdoors.
     easy_rides: Mapped[str] = mapped_column(Text, server_default="trainer")
+    # The id of the methodology file the athlete chose, or null before a
+    # choice. No foreign key: the files are not in the database, and an id no
+    # longer installed counts as none chosen.
+    methodology_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

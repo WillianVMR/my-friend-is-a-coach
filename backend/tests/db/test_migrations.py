@@ -278,3 +278,90 @@ def test_downgrade_from_0012_removes_the_planning_tables_and_upgrade_works_again
     command.upgrade(alembic_config(migrated_database), "head")
 
     assert set(PLANNING_TABLES) <= set(inspect(engine).get_table_names())
+
+
+def _planning_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select max_sessions_per_day, weekly_minutes_max, long_ride_day, rest_day, "
+                    "easy_rides, created_at, updated_at from planning_setting"
+                )
+            )
+        ]
+
+
+def _store_a_planning_row_at_0012(engine: Engine) -> None:
+    """An athlete with saved limits and preferences, as revision 0012 holds them: made up."""
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        connection.execute(
+            text(
+                "insert into planning_setting (id, athlete_id, max_sessions_per_day, "
+                "weekly_minutes_max, long_ride_day, rest_day, easy_rides) values "
+                "(:id, :athlete, 1, 600, 'sat', 'mon', 'outdoor')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+
+
+def test_migration_0013_adds_an_empty_methodology_choice_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0012")
+    _store_a_planning_row_at_0012(engine)
+    before = _planning_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "head")
+
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("planning_setting")
+    }
+    assert columns["methodology_id"] == ("TEXT", True)
+    # No foreign key: the methodologies are files, not rows.
+    assert inspect(engine).get_foreign_keys("planning_setting") == [
+        {
+            "name": "fk_planning_setting_athlete_id_athlete",
+            "constrained_columns": ["athlete_id"],
+            "referred_schema": None,
+            "referred_table": "athlete",
+            "referred_columns": ["id"],
+            "options": {"ondelete": "CASCADE"},
+            "comment": None,
+        }
+    ]
+    assert _planning_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select methodology_id from planning_setting")
+        ).scalars().all() == [None]
+
+
+def test_downgrade_from_0013_removes_the_choice_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0012")
+    _store_a_planning_row_at_0012(engine)
+    before = _planning_rows(engine)
+    command.upgrade(alembic_config(migrated_database), "head")
+    with engine.begin() as connection:
+        connection.execute(text("update planning_setting set methodology_id = 'made_up'"))
+
+    command.downgrade(alembic_config(migrated_database), "0012")
+
+    columns = {column["name"] for column in inspect(engine).get_columns("planning_setting")}
+    assert "methodology_id" not in columns
+    # Every other column as it was, `updated_at` among them: nothing touched it.
+    assert [row[:5] for row in _planning_rows(engine)] == [row[:5] for row in before]
+
+    command.upgrade(alembic_config(migrated_database), "head")
+
+    assert "methodology_id" in {
+        column["name"] for column in inspect(engine).get_columns("planning_setting")
+    }
