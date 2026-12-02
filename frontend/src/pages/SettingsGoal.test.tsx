@@ -5,6 +5,7 @@ import type { Goal, Goals } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
+  availabilityExample,
   goalsExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -19,6 +20,8 @@ const STATUS = 'GET /api/v1/sync/status'
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
 const GOALS = 'GET /api/v1/goals'
+// The Availability section asks for the week when the screen opens.
+const AVAILABILITY = 'GET /api/v1/availability'
 const SET = 'POST /api/v1/goals'
 const HEALTH = 'GET /health'
 
@@ -75,6 +78,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
+    [AVAILABILITY]: json(availabilityExample),
     ...routes,
   })
 }

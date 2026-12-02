@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
 import { itIs } from './test/clock'
 import {
+  availabilityExample,
   calendarExample,
   curveCheckExample,
   dataCheckExample,
@@ -37,6 +38,7 @@ const SETTINGS = {
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),
   'GET /api/v1/goals': () => Response.json(goalsExample),
+  'GET /api/v1/availability': () => Response.json(availabilityExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */
