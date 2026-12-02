@@ -43,8 +43,11 @@ from app.methodology.errors import Problem, dotted
 from app.methodology.primitives import TAGS as PRIMITIVE_TAGS
 from app.methodology.primitives import (
     Constraint,
+    KeyBikePowerSessionsOnTrainer,
     LoadProgression,
     Primitive,
+    RecoveryWeekEvery,
+    StepCycle,
     TemplateProgression,
 )
 
@@ -577,6 +580,45 @@ def _check_outdoor(
             )
 
 
+def _check_on_trainer(
+    template: KeyTemplate, at: Path, targets: list[tuple[Path, Any]]
+) -> Iterator[Problem]:
+    # Named in a file, key_bike_power_sessions_on_trainer (S-ENV, D3): a bike
+    # key session above low intensity is ridden on the trainer, by power.
+    rule = "key_bike_power_sessions_on_trainer"
+    if template.sport != "bike" or template.category == "low":
+        return
+    if template.environment != "trainer":
+        yield Problem(
+            dotted((*at, "environment")),
+            f"a key bike session above low intensity is on the trainer ({rule})",
+        )
+    for path, target in targets:
+        if target.anchor != "ftp":
+            yield Problem(
+                dotted(path),
+                f"a key bike session above low intensity has power targets, against ftp ({rule})",
+            )
+
+
+def _check_recovery(methodology: Methodology) -> Iterator[Problem]:
+    # Named with a step cycle, recovery_week_every (B-RECOVERY) bounds the
+    # build weeks: a cycle of as many build weeks as the bound would put a
+    # recovery week further apart than it allows.
+    rule = methodology.constraint(RecoveryWeekEvery)
+    weekly_load = methodology.progression.weekly_load
+    if rule is None or not isinstance(weekly_load, StepCycle):
+        return
+    room = rule.value - 1
+    if weekly_load.params.build_weeks > room:
+        weeks = "build week" if room == 1 else "build weeks"
+        yield Problem(
+            dotted(("progression", "weekly_load", "params", "build_weeks")),
+            f"a recovery week at least every {rule.value} weeks leaves room for at most "
+            f"{room} {weeks} ({rule.rule})",
+        )
+
+
 def _check_rules(methodology: Methodology) -> Iterator[Problem]:
     rules: set[str] = set()
     for index, constraint in enumerate(methodology.constraints):
@@ -609,6 +651,7 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
                 )
             )
 
+    on_trainer = methodology.constraint(KeyBikePowerSessionsOnTrainer) is not None
     seen: set[str] = set()
     templates: list[tuple[Path, KeyTemplate | FillTemplate]] = [
         *((("key_sessions", "templates", i), t) for i, t in enumerate(key_sessions.templates)),
@@ -626,6 +669,9 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
         else:
             targets = [((*at, "target"), template.target)]
         problems.extend(_check_outdoor(template, at, targets))
+        if on_trainer and isinstance(template, KeyTemplate):
+            problems.extend(_check_on_trainer(template, at, targets))
 
+    problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
     return problems

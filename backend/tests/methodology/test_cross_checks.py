@@ -12,11 +12,21 @@ import pytest
 from app.methodology.duration import NOT_A_DURATION, WRITTEN_WITH_UNITS
 from app.methodology.errors import Problem
 from app.methodology.loader import load_file
+from app.methodology.primitives import RecoveryWeekEvery
 from app.methodology.schema import cross_checks
 from tests.methodology.documents import FILE_NAME, document, ftp, lthr, refusal, write
-from tests.methodology.test_schema import Change, changed, fill, key
+from tests.methodology.test_schema import Change, a_taper, changed, fill, key, weekly
 
 LADDER = {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": True}}
+ON_TRAINER = "key_bike_power_sessions_on_trainer"
+POWER = "a key bike session above low intensity has power targets, against ftp (" + ON_TRAINER + ")"
+
+
+def without(data: dict[str, Any], rule: str) -> list[dict[str, Any]]:
+    """Take a rule out of the file's constraints; the constraints left."""
+    data["constraints"] = [item for item in data["constraints"] if item["rule"] != rule]
+    left: list[dict[str, Any]] = data["constraints"]
+    return left
 
 
 def outdoors(template: dict[str, Any], category: str = "low") -> dict[str, Any]:
@@ -115,8 +125,49 @@ CROSS: list[tuple[str, Change, list[str]]] = [
     ),
     (
         "an outdoor key template that is not low",
-        lambda data: outdoors(key(data, 1), category="moderate"),
+        lambda data: (outdoors(key(data, 1), category="moderate"), without(data, ON_TRAINER)),
         ["key_sessions.templates[1].category: an outdoor ride is low intensity (spec 10.5)"],
+    ),
+    (
+        "an outdoor key template that is not low, with power sessions on the trainer",
+        lambda data: outdoors(key(data, 1), category="moderate"),
+        [
+            "key_sessions.templates[1].category: an outdoor ride is low intensity (spec 10.5)",
+            "key_sessions.templates[1].environment: a key bike session above low intensity "
+            f"is on the trainer ({ON_TRAINER})",
+            f"key_sessions.templates[1].steps[0].target: {POWER}",
+            f"key_sessions.templates[1].steps[1].target: {POWER}",
+            f"key_sessions.templates[1].steps[2].target: {POWER}",
+        ],
+    ),
+    (
+        "a key template on the trainer by heart rate, with power sessions on the trainer",
+        lambda data: key(data, 1)["steps"][1].update(target=lthr(0.8, 0.9, 0.75, 0.85)),
+        [f"key_sessions.templates[1].steps[1].target: {POWER}"],
+    ),
+    (
+        "a heart rate step inside a repeat, with power sessions on the trainer",
+        lambda data: key(data)["steps"][1]["steps"][1].update(target=lthr(0.5, 0.6, 0.4, 0.5)),
+        [f"key_sessions.templates[0].steps[1].steps[1].target: {POWER}"],
+    ),
+    (
+        "as many build weeks as the weeks between recoveries",
+        lambda data: weekly(data)["params"].update(build_weeks=3),
+        [
+            "progression.weekly_load.params.build_weeks: a recovery week at least every 3 weeks "
+            "leaves room for at most 2 build weeks (recovery_week_every)"
+        ],
+    ),
+    (
+        "more build weeks than the weeks between recoveries",
+        lambda data: (
+            weekly(data)["params"].update(build_weeks=5),
+            data["constraints"][5].update(value=2),
+        ),
+        [
+            "progression.weekly_load.params.build_weeks: a recovery week at least every 2 weeks "
+            "leaves room for at most 1 build week (recovery_week_every)"
+        ],
     ),
     (
         "an outdoor key template with a power target",
@@ -222,3 +273,39 @@ def test_a_sport_outside_the_files_sports_is_refused_wherever_it_is_named(
 
 def test_a_valid_file_has_no_cross_check_problem(tmp_path: Path) -> None:
     assert cross_checks(load_file(write(tmp_path, document())).methodology) == []
+
+
+def test_a_key_template_by_heart_rate_on_the_trainer_is_allowed_without_the_rule(
+    tmp_path: Path,
+) -> None:
+    data = document()
+    without(data, ON_TRAINER)
+    key(data, 1)["steps"][1]["target"] = lthr(0.8, 0.9, 0.75, 0.85)
+
+    assert load_file(write(tmp_path, data)).methodology.constraint(RecoveryWeekEvery) is not None
+
+
+def test_a_low_key_template_by_heart_rate_on_the_trainer_is_allowed_with_the_rule(
+    tmp_path: Path,
+) -> None:
+    data = document()
+    key(data, 1)["category"] = "low"
+    key(data, 1)["steps"][1]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
+
+    load_file(write(tmp_path, data))
+
+
+def test_many_build_weeks_are_allowed_without_a_recovery_rule(tmp_path: Path) -> None:
+    data = document()
+    without(data, "recovery_week_every")
+    weekly(data)["params"]["build_weeks"] = 8
+
+    load_file(write(tmp_path, data))
+
+
+def test_the_recovery_rule_asks_nothing_of_a_taper(tmp_path: Path) -> None:
+    # A file whose load progression is a taper has no build weeks to count.
+    data = document()
+    data["progression"]["weekly_load"] = a_taper([0.7, 0.5, 0.3])
+
+    load_file(write(tmp_path, data))
