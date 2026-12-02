@@ -38,6 +38,13 @@ export function SyncNow({
   // Leaving the screen stops the waiting, not a call that is already on its way.
   const leaving = useRef<AbortController | null>(null)
   useEffect(() => () => leaving.current?.abort(), [])
+  // When an import starts, what this button last said is no longer what
+  // stands. Done while rendering, as the import's start is seen here.
+  const [heldBefore, setHeldBefore] = useState(held)
+  if (held !== heldBefore) {
+    setHeldBefore(held)
+    if (held) setState({ phase: 'idle' })
+  }
 
   const busy = state.phase === 'syncing' || state.phase === 'finishing'
 

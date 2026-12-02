@@ -913,3 +913,122 @@ describe('an import that finds stored activities missing', () => {
     ])
   })
 })
+
+describe('what the other button last said', () => {
+  const SYNC_REFUSED =
+    '11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed. If they really are gone, import the history and confirm the deletions.'
+
+  it('clears the line of Sync now when an import starts', async () => {
+    const user = userEvent.setup()
+    let finish = () => {}
+    const { section } = await open({
+      [RUN]: () =>
+        Response.json(
+          {
+            detail: SYNC_REFUSED.slice(0, -1),
+            code: 'deletions',
+            deletions: {
+              gone: 11,
+              stored: 12,
+              oldest: '2026-10-18',
+              newest: '2026-11-22',
+              first_gone: '2026-11-10',
+              last_gone: '2026-11-20',
+            },
+          },
+          { status: 409 },
+        ),
+      [BACKFILL]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => resolve(found())
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      SYNC_REFUSED,
+    )
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+
+    await within(section).findByText(
+      'Asking Intervals.icu for the last 24 months.',
+    )
+    expect(within(section).queryByRole('alert')).toBeNull()
+    expect(within(section).queryByText(SYNC_REFUSED)).toBeNull()
+
+    finish()
+
+    expect(await within(section).findByText('Imported.')).toBeInTheDocument()
+    expect(within(section).queryByRole('alert')).toBeNull()
+    expect(within(section).queryByText(SYNC_REFUSED)).toBeNull()
+  })
+
+  it('clears the lines of an import when a sync starts', async () => {
+    const user = userEvent.setup()
+    let finish = () => {}
+    const { section } = await open({
+      [BACKFILL]: () => found(),
+      [RUN]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => resolve(Response.json(syncRunExample))
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    expect(await within(section).findByText('Imported.')).toBeInTheDocument()
+    expect(within(section).getByText(IN)).toBeInTheDocument()
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    await within(section).findByText('Asking Intervals.icu what has changed.')
+    expect(within(section).queryByText('Imported.')).toBeNull()
+    expect(within(section).queryByText(IN)).toBeNull()
+
+    finish()
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(within(section).queryByText('Imported.')).toBeNull()
+    expect(within(section).queryByText(IN)).toBeNull()
+  })
+
+  it('clears the refusal of an import when a sync starts', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [BACKFILL]: () =>
+        Response.json({ detail: 'A sync is already running' }, { status: 409 }),
+      [RUN]: () => Response.json(syncRunExample),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'A sync is already running.',
+    )
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(within(section).queryByRole('alert')).toBeNull()
+  })
+
+  it('clears "Nothing was changed." when a sync starts', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [BACKFILL]: () => refusal(),
+      [RUN]: () => Response.json(syncRunExample),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    await user.click(
+      await within(section).findByRole('button', { name: 'Leave them' }),
+    )
+    expect(within(section).getByText('Nothing was changed.')).toHaveRole(
+      'status',
+    )
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(within(section).queryByText('Nothing was changed.')).toBeNull()
+  })
+})

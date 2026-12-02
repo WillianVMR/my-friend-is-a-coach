@@ -54,6 +54,17 @@ export function ImportHistory({
   useEffect(() => {
     if (state.phase === 'left') button.current?.focus()
   }, [state.phase])
+  // When a sync starts, what this block last said is no longer what stands.
+  // An open question still stands: the sync does not answer it. Done while
+  // rendering, as the sync's start is seen here.
+  const [heldBefore, setHeldBefore] = useState(held)
+  if (held !== heldBefore) {
+    setHeldBefore(held)
+    if (held) {
+      if (state.phase !== 'asking') setState({ phase: 'idle' })
+      setFound(null)
+    }
+  }
 
   const busy = state.phase === 'importing' || state.phase === 'finishing'
   const asking = state.phase === 'asking'
