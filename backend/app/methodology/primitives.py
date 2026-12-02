@@ -281,7 +281,7 @@ class KeyBikePowerSessionsOnTrainer(Primitive):
     rule: Literal["key_bike_power_sessions_on_trainer"]
 
     def describe(self) -> str:
-        return "Key bike sessions with power targets are ridden on the trainer."
+        return "Key bike sessions above low intensity are ridden on the trainer, by power."
 
 
 class RecoveryWeekEvery(Primitive):

@@ -428,7 +428,9 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
             {
                 "rule": "key_bike_power_sessions_on_trainer",
                 "invariant": "S-ENV",
-                "sentence": "Key bike sessions with power targets are ridden on the trainer.",
+                "sentence": (
+                    "Key bike sessions above low intensity are ridden on the trainer, by power."
+                ),
             },
             {
                 "rule": "recovery_week_every",

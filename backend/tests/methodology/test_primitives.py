@@ -251,7 +251,7 @@ DESCRIBED: list[tuple[dict[str, Any], str]] = [
     ({"rule": "max_sessions_per_day", "value": 2}, "At most two sessions on a day."),
     (
         {"rule": "key_bike_power_sessions_on_trainer"},
-        "Key bike sessions with power targets are ridden on the trainer.",
+        "Key bike sessions above low intensity are ridden on the trainer, by power.",
     ),
     ({"rule": "recovery_week_every", "value": 4}, "A recovery week at least every four weeks."),
 ]
