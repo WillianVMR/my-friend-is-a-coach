@@ -684,3 +684,75 @@ export interface EventSent {
 export interface EventChanged extends EventSent {
   status: 'active' | 'set_aside'
 }
+
+/** The days of the week as the API names them. A week is answered Monday first. */
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+/** A sport a window can be for. */
+export type WindowSport = 'bike' | 'run' | 'swim'
+
+/** A stretch of a day when the athlete can train, on their own clock. */
+export interface AvailabilityWindow {
+  /** "HH:MM", 24 hours, two digits each. */
+  start: string
+  end: string
+  /** In the order bike, run, swim. Null: any sport. */
+  sports: WindowSport[] | null
+}
+
+export interface AvailabilityDay {
+  day: Weekday
+  /** Ordered by start. Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
+/** What may be sent at all. Outside them the server refuses with a fixed sentence. */
+export interface AvailabilityBounds {
+  weekly_hours_max: GoalRange<number>
+  window_minutes_min: number
+  windows_per_day_max: number
+}
+
+/** The weekly template of windows and the limits on the week. */
+export interface Availability {
+  /** The athlete's time zone, whose clock the windows are on. Null before there is an athlete. */
+  timezone: string | null
+  /** Always the seven days, Monday first. */
+  week: AvailabilityDay[]
+  /** 2 until the athlete says otherwise. */
+  max_sessions_per_day: 1 | 2
+  /** In half hours. Null: the windows are the limit. */
+  weekly_hours_max: number | null
+  /** The lengths of the template's windows added up, worked out by the server. */
+  windows_seconds: number
+  bounds: AvailabilityBounds
+}
+
+/** The whole week and its limits (PUT /availability). The server checks every field. */
+export interface AvailabilitySent {
+  /** Each of the seven days once. */
+  week: AvailabilityDay[]
+  max_sessions_per_day: 1 | 2
+  weekly_hours_max: number | null
+}
+
+/** Where easy rides go. */
+export type EasyRides = 'trainer' | 'outdoor'
+
+/** The athlete's preferences for planning. */
+export interface Preferences {
+  /** Whether there is an athlete to hold them yet. */
+  athlete: boolean
+  /** Null: no preference. */
+  long_ride_day: Weekday | null
+  rest_day: Weekday | null
+  /** "trainer" until the athlete says otherwise. */
+  easy_rides: EasyRides
+}
+
+/** The preferences as sent (PUT /preferences). The server checks them. */
+export interface PreferencesSent {
+  long_ride_day: Weekday | null
+  rest_day: Weekday | null
+  easy_rides: EasyRides
+}

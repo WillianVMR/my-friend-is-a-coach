@@ -17,7 +17,8 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel
 
-from app.api import activities, athlete, calendar, goals, stats, sync
+from app.api import activities, athlete, availability, calendar, goals, preferences, stats, sync
+from app.athlete import availability as rules
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.ingestion.sync import TooManyDeletions
@@ -43,6 +44,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
     "goals.json": goals.Goals,
+    "availability.json": availability.Availability,
+    "preferences.json": preferences.Preferences,
 }
 
 
@@ -69,7 +72,9 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, goals, sync])
+@pytest.mark.parametrize(
+    "screen", [stats, calendar, activities, athlete, goals, availability, preferences, sync]
+)
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:
@@ -168,3 +173,23 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
         proposal["first_day"] <= one.day.isoformat() <= proposal["last_day"]
         for one in [*efforts, best]
     )
+
+
+def test_the_availability_example_adds_up_its_windows() -> None:
+    """The made-up week's `windows_seconds` is the sum of its windows' lengths.
+
+    06:00 to 07:15 is 4,500 s; 18:30 to 19:30, 3,600 s; 12:00 to 13:00, 3,600 s;
+    06:00 to 07:30, 5,400 s; 08:00 to 12:00, 14,400 s:
+    4,500 + 3,600 + 3,600 + 5,400 + 14,400 = 31,500.
+    """
+    example = json.loads((_examples() / "availability.json").read_text())
+    windows = [
+        rules.Window(
+            start=rules.clock_time(one["start"]), end=rules.clock_time(one["end"]), sports=None
+        )
+        for day in example["week"]
+        for one in day["windows"]
+    ]
+
+    assert example["windows_seconds"] == rules.windows_seconds(windows) == 31_500
+    assert [day["day"] for day in example["week"]] == list(rules.WEEKDAYS)
