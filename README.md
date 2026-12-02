@@ -11,8 +11,9 @@ week of workouts under a methodology you choose. The full specification is in
 the deployed data; stage 2 (the first methodology, bike only) is under way. The
 Calendar shows completed activities, Statistics shows fitness, fatigue and form, the
 power curve and a data check against Intervals.icu, and Settings holds the sync, the
-history import, the thresholds, the goal, the availability and the preferences;
-Planning only says that weeks will be planned there once there is a plan.
+history import, the thresholds, the goal, the availability, the preferences and the
+methodology, the last built in step 8 of stage 2; Planning only says that weeks will
+be planned there once there is a plan.
 
 ## Run it locally
 
@@ -139,6 +140,20 @@ own, chosen with `inputs=`, which combines with the other two, as in
 | `none`        | No athlete yet: each of the three sections says to import the history first                                |
 
 Each scene keeps what is saved on the screen until the stand-in restarts.
+
+The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
+which combines with all the others, as in `/settings?methodology=chosen#methodology`.
+Three invented methodologies are installed. Without a scene, none is chosen.
+
+| Scene          | What it shows                                                       |
+| -------------- | ------------------------------------------------------------------- |
+| (none), `none` | Nothing chosen yet                                                  |
+| `chosen`       | Made-up polarized chosen, and what it holds under it                |
+| `gone`         | A methodology chosen before that is no longer installed             |
+
+With no athlete (`inputs=none`, or `history=first` before an import) nothing is
+chosen and a choice is refused in the server's sentence. Each scene keeps its choice
+until the stand-in restarts.
 
 ## Intervals.icu
 
@@ -333,7 +348,7 @@ connection string belongs only in the host's settings. As a safeguard, the
 application refuses a database on another machine unless `ALLOW_REMOTE_DATABASE=true`
 is set, which only the production image does.
 
-### Goal, availability and preferences
+### Goal, availability, preferences and methodology
 
 The **Settings** screen also holds what plans will be made from. Nothing reads it
 yet: plans come later in stage 2.
@@ -348,6 +363,12 @@ yet: plans come later in stage 2.
   today to 365 days ahead can have other windows, or none.
 - **Preferences.** The day of the long ride, a rest day, which the plan keeps when
   the week allows, and whether easy rides go on the trainer or outdoors.
+- **Methodology.** One of the methodologies installed, chosen by name. Under the one
+  chosen, what it holds opens on request: the shares of the week, the sessions, the
+  progression, the rules, the phases and the published sources behind the numbers.
+  One ships so far, Polarized 80/20, for the bike only. Its numbers are defaults
+  proposed from those sources and not yet reviewed (spec 9.3, R9). A methodology
+  chosen and since removed counts as none chosen, and the screen says so.
 
 The server checks what you type and says what cannot be, and the form keeps it.
 Write decimals with a point, like 120.5.
@@ -575,9 +596,9 @@ with a status and no body:
 ## Layout
 
 ```text
-backend/        FastAPI application, tests, migrations (backend/app/db/migrations)
+backend/        FastAPI application, tests, migrations (backend/app/db/migrations),
+                and the methodology files (backend/app/methodology/files)
 frontend/       React and TypeScript application
-methodologies/  one YAML file per methodology (from stage 2)
 docs/SPEC.md    the specification: source of truth
 ```
 
