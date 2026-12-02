@@ -655,6 +655,13 @@ def test_a_sync_after_a_silence_refuses_to_mark_much_of_what_is_stored_as_delete
         run_sync(engine, client, now=NOW)
 
     assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # The days it asked about, from 14 days before 1 November, and the days of
+    # the first and the last ride it lost: 21 and 31 October.
+    assert (refusal.value.oldest, refusal.value.newest) == (date(2026, 10, 18), date(2026, 11, 22))
+    assert (refusal.value.first_gone, refusal.value.last_gone) == (
+        date(2026, 10, 21),
+        date(2026, 10, 31),
+    )
     # Nothing was written: not the deletions, and not the rename either.
     assert len(live_ids(engine)) == 12
     assert activity(engine, "i400000").name == "Morning trainer ride"
@@ -944,6 +951,13 @@ def test_backfill_refuses_to_mark_much_of_the_history_as_deleted(
         backfill(engine, client)
 
     assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # 24 months back from today on the athlete's calendar, and the rides of
+    # 2 and 12 March are the first and the last it lost.
+    assert (refusal.value.oldest, refusal.value.newest) == (date(2024, 11, 22), date(2026, 11, 22))
+    assert (refusal.value.first_gone, refusal.value.last_gone) == (
+        date(2026, 3, 2),
+        date(2026, 3, 12),
+    )
     # Nothing was written: not the deletions, and not the rename either.
     assert len(live_ids(engine)) == 12
     assert activity(engine, "i200000").name == "Morning trainer ride"

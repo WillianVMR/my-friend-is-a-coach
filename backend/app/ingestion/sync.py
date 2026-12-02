@@ -86,12 +86,30 @@ class SyncAlreadyRunning(Exception):
 
 
 class TooManyDeletions(Exception):
-    """A run would mark much of what is stored in its window as deleted. Nothing was written."""
+    """A run would mark more as deleted than it may. Nothing was written.
 
-    def __init__(self, gone: int, stored: int) -> None:
+    It says how many are gone out of how many stored for the days asked about,
+    which days those were (`oldest` to `newest`, today, on the athlete's
+    calendar), and the days of the earliest and the latest activity gone.
+    """
+
+    def __init__(
+        self,
+        *,
+        gone: int,
+        stored: int,
+        oldest: date,
+        newest: date,
+        first_gone: date,
+        last_gone: date,
+    ) -> None:
         super().__init__(f"{gone} of {stored} stored activities are missing from the reply")
         self.gone = gone
         self.stored = stored
+        self.oldest = oldest
+        self.newest = newest
+        self.first_gone = first_gone
+        self.last_gone = last_gone
 
     @property
     def sentence(self) -> str:
@@ -335,7 +353,15 @@ def _store_activities(
         and len(gone) > MAX_UNCONFIRMED_DELETIONS
         and len(gone) > MAX_UNCONFIRMED_DELETED_SHARE * (still_there + len(gone))
     ):
-        raise TooManyDeletions(gone=len(gone), stored=still_there + len(gone))
+        days_gone = [missing.local_date for missing in gone]
+        raise TooManyDeletions(
+            gone=len(gone),
+            stored=still_there + len(gone),
+            oldest=window.oldest,
+            newest=newest,
+            first_gone=min(days_gone),
+            last_gone=max(days_gone),
+        )
     for missing in gone:
         missing.deleted_at = now
         counts["activities_deleted"] += 1
