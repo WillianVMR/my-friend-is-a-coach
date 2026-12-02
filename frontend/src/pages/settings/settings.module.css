@@ -581,3 +581,105 @@
     grid-template-columns: 7.5rem 1fr;
   }
 }
+
+/* The clock the times are on: a quiet line above the week and its form. */
+.clock {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.changeWeek {
+  margin-top: 1.25rem;
+}
+
+/* The section's status region holds nothing until a save goes through. */
+.changeWeek + .confirmed:empty,
+.weekForm + .confirmed:empty {
+  margin: 0;
+}
+
+/* The form of the week takes the focus when it opens; the button that opened it is gone. */
+.weekForm:focus {
+  outline: none;
+}
+
+/* A day of the form: its name, its rows one under another, and a way to add one. */
+.weekdayRows {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.weekdayRows legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/*
+ * One window: on a phone the two times side by side, the sports under them,
+ * and the remove button under those when it does not fit beside them; on a
+ * wide screen all of it on one line.
+ */
+.windowRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.windowTime {
+  flex: 1 1 7rem;
+}
+
+.windowTime label {
+  margin-bottom: 0.25rem;
+}
+
+.timeInput {
+  min-height: 2.75rem;
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.windowChoices {
+  flex: 1 1 100%;
+  align-items: center;
+}
+
+.tick {
+  min-width: 0;
+  padding: 0 0.625rem;
+}
+
+/* Tall enough for a thumb, as the boxes beside them are. */
+.removeWindow,
+.addWindow {
+  min-height: 2.75rem;
+}
+
+.removeWindow {
+  margin-left: auto;
+}
+
+.hoursInput {
+  max-width: 10rem;
+}
+
+@media (min-width: 48rem) {
+  .windowRow {
+    flex-wrap: nowrap;
+  }
+
+  .windowTime {
+    flex: 0 0 8rem;
+  }
+
+  .windowChoices {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+}

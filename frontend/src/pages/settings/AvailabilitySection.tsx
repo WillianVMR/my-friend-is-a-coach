@@ -1,11 +1,19 @@
-import { useId } from 'react'
-import { useAvailability, type Availability } from '../../api/availability'
+import { useQueryClient } from '@tanstack/react-query'
+import { useId, useState, type FormEvent } from 'react'
+import {
+  availabilityKey,
+  saveAvailability,
+  useAvailability,
+  type Availability,
+} from '../../api/availability'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatHours, formatHoursAsSent } from '../../format'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
+import { sentWeek, storedWeek, type WeekDraft } from './weekDraft'
 import { WEEKDAY_NAMES } from './weekdays'
+import { WeekForm } from './WeekForm'
 import { windowInWords } from './windows'
 
 /**
@@ -50,20 +58,94 @@ export function AvailabilitySection() {
           to an athlete, and there is none before anything has come in.
         </p>
       ) : (
-        <Week availability={asked.data} timezone={asked.data.timezone} />
+        <Standing availability={asked.data} timezone={asked.data.timezone} />
       )}
     </section>
   )
 }
 
-/** The week as stored: each day's windows, the clock they are on, and the limits. */
-function Week({
+/** The week as stored, and the form it is changed in. */
+function Standing({
   availability,
   timezone,
 }: {
   availability: Availability
   timezone: string
 }) {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<WeekDraft | null>(null)
+  const [opened, setOpened] = useState(0)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState<unknown>(null)
+  const [done, setDone] = useState(false)
+
+  const open = () => {
+    setDraft(storedWeek(availability, opened + 1))
+    setOpened(opened + 1)
+    setFailure(null)
+    setDone(false)
+  }
+
+  const cancel = () => {
+    setDraft(null)
+    setFailure(null)
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (draft === null) return
+    setSending(true)
+    setFailure(null)
+    try {
+      const now = await saveAvailability(sentWeek(draft))
+      // Show what the server answers: the week as it then stands.
+      client.setQueryData<Availability>(availabilityKey, now)
+      setDone(true)
+      setDraft(null)
+    } catch (error) {
+      setFailure(error)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <>
+      <p className={styles.clock}>
+        The times are on your own clock, in the time zone {timezone}.
+      </p>
+      {draft === null ? (
+        <>
+          <Week availability={availability} />
+          <button
+            type="button"
+            className={`button ${styles.changeWeek}`}
+            onClick={open}
+          >
+            Change the week
+          </button>
+        </>
+      ) : (
+        <WeekForm
+          draft={draft}
+          sending={sending}
+          failure={failure}
+          onType={(changes) =>
+            setDraft((before) => before && { ...before, ...changes })
+          }
+          onSave={(event) => void save(event)}
+          onCancel={cancel}
+        />
+      )}
+      <p role="status" className={styles.confirmed}>
+        {done ? 'Saved.' : null}
+      </p>
+    </>
+  )
+}
+
+/** The week as stored: each day's windows, and the limits. */
+function Week({ availability }: { availability: Availability }) {
   const weekId = useId()
   const limitsId = useId()
   const hours = availability.weekly_hours_max
@@ -89,9 +171,6 @@ function Week({
           </li>
         ))}
       </ul>
-      <p className={styles.hint}>
-        The times are on your own clock, in the time zone {timezone}.
-      </p>
 
       <h3 id={limitsId} className={`${styles.subheading} ${styles.limitsName}`}>
         Limits
