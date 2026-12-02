@@ -779,3 +779,16 @@
     grid-column: 2;
   }
 }
+
+/* --- the preferences ------------------------------------------------------ */
+
+.wish {
+  margin: 0.75rem 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* As tall as the boxes of the choices, for a thumb. */
+.select {
+  min-height: 2.75rem;
+}

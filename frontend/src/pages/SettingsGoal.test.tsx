@@ -140,6 +140,7 @@ describe('the goal', () => {
       'Thresholds',
       'Goal',
       'Availability',
+      'Preferences',
     ])
   })
 

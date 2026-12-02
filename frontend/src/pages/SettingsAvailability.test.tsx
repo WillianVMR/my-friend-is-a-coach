@@ -125,6 +125,7 @@ describe('the availability', () => {
       'Thresholds',
       'Goal',
       'Availability',
+      'Preferences',
     ])
   })
 
