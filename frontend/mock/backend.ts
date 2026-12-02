@@ -11,8 +11,13 @@ import type {
   DataCheck,
   DayCheck,
   Deletions,
+  EventChanged,
   FlaggedStretch,
   FlagKind,
+  Goal,
+  GoalPriority,
+  Goals,
+  GoalState,
   IntervalsThresholds,
   LastBackfill,
   LoadDay,
@@ -1106,6 +1111,7 @@ function activity(id: string, scene: Scene): ActivityDetail | undefined {
 
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
+const A_GOAL = /^PUT \/api\/v1\/goals\/([^/]+)$/
 
 const NO_SUCH_ACTIVITY = {
   status: 404,
@@ -1499,6 +1505,335 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
   return { today: dayBefore(0), proposals: [proposal] }
 }
 
+// --- goals -------------------------------------------------------------------------------------
+
+/**
+ * Scenes of the athlete's inputs, so that each state of the Goal section can
+ * be looked at without a restart. Open Settings with one in the address,
+ * `/settings?inputs=earlier`; it is read like `rides=` and `history=` and
+ * goes with any of their scenes.
+ *
+ *   (none), set   an event in force, one past and one set aside under it
+ *   first         an athlete and no event: the base
+ *   earlier       no event in force; one past, and one set aside that may be
+ *                 taken back
+ *   none          no athlete yet (as before anything has come in with
+ *                 `history=first`)
+ *
+ * Each scene keeps its events while this server runs, so setting, changing,
+ * setting aside and taking back can be played through. The rules are roughly
+ * the server's, with its sentences, so that a refusal can be looked at.
+ */
+const INPUTS = ['set', 'first', 'earlier', 'none'] as const
+type Inputs = (typeof INPUTS)[number]
+
+function inputsOf(referer: string | undefined): Inputs {
+  if (referer === undefined) return 'set'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('inputs')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return INPUTS.find((inputs) => inputs === asked) ?? 'set'
+}
+
+/** An event as this stand-in keeps it. */
+interface StoredEvent {
+  id: string
+  name: string
+  date: string
+  distance_km: number | null
+  /** Minutes. */
+  duration: number | null
+  priority: GoalPriority
+  status: 'active' | 'set_aside'
+  /** In the order the events were made. */
+  made: number
+}
+
+let eventsMade = 0
+
+function invented(
+  name: string,
+  daysAhead: number,
+  distanceKm: number | null,
+  duration: number | null,
+  priority: GoalPriority,
+  status: StoredEvent['status'],
+): StoredEvent {
+  eventsMade += 1
+  return {
+    id: `019a8f2e-0000-7000-8000-${String(eventsMade).padStart(12, '0')}`,
+    name,
+    date: dayBefore(-daysAhead),
+    distance_km: distanceKm,
+    duration,
+    priority,
+    status,
+    made: eventsMade,
+  }
+}
+
+function freshEvents(inputs: Inputs): StoredEvent[] {
+  switch (inputs) {
+    case 'set':
+      return [
+        invented('Made-up Autumn Century', -50, 160, null, 'B', 'active'),
+        invented('Made-up Hill Climb', 95, 42.195, null, 'C', 'set_aside'),
+        invented('Made-up Gran Fondo', 160, 120.5, 330, 'A', 'active'),
+      ]
+    case 'earlier':
+      return [
+        invented('Made-up Autumn Century', -50, 160, null, 'B', 'active'),
+        invented('Made-up Coast Ride', 120, null, 285, 'A', 'set_aside'),
+      ]
+    default:
+      return []
+  }
+}
+
+const storedEvents = new Map<Inputs, StoredEvent[]>()
+
+function eventsOf(inputs: Inputs): StoredEvent[] {
+  let found = storedEvents.get(inputs)
+  if (!found) {
+    found = freshEvents(inputs)
+    storedEvents.set(inputs, found)
+  }
+  return found
+}
+
+const GOAL_LAST_DAY_AHEAD = 730
+
+const stateOf = (one: StoredEvent): GoalState =>
+  one.status === 'set_aside'
+    ? 'set_aside'
+    : one.date < dayBefore(0)
+      ? 'past'
+      : 'in_force'
+
+const eventInForce = (events: StoredEvent[]) =>
+  events.find((one) => stateOf(one) === 'in_force')
+
+const durationText = (minutes: number) =>
+  `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+
+const BASE_GOAL: Goal = {
+  id: null,
+  type: 'base',
+  state: 'in_force',
+  name: null,
+  discipline: null,
+  sports: ['bike'],
+  date: null,
+  distance_km: null,
+  duration: null,
+  priority: null,
+  can_take_back: false,
+}
+
+const GOAL_BOUNDS: Goals['bounds'] = {
+  distance_km: { min: 1, max: 1000 },
+  duration: { min: '0:10', max: '48:00' },
+  name_length: { min: 1, max: 80 },
+}
+
+function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
+  const state = stateOf(one)
+  return {
+    id: one.id,
+    type: 'event',
+    state,
+    name: one.name,
+    discipline: 'cycling',
+    sports: ['bike'],
+    date: one.date,
+    distance_km: one.distance_km,
+    duration: one.duration === null ? null : durationText(one.duration),
+    priority: one.priority,
+    can_take_back:
+      state === 'set_aside' &&
+      one.date >= dayBefore(0) &&
+      eventInForce(events) === undefined,
+  }
+}
+
+const hasAthlete = (inputs: Inputs, history: History) =>
+  inputs !== 'none' && anythingIn(syncOf(history))
+
+function goals(inputs: Inputs, history: History): Goals {
+  if (!hasAthlete(inputs, history)) {
+    return {
+      today: null,
+      last_day: null,
+      bounds: GOAL_BOUNDS,
+      in_force: null,
+      earlier: [],
+    }
+  }
+  const events = eventsOf(inputs)
+  const current = eventInForce(events)
+  return {
+    today: dayBefore(0),
+    last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
+    bounds: GOAL_BOUNDS,
+    in_force: current ? goalOf(current, events) : BASE_GOAL,
+    earlier: events
+      .filter((one) => one !== current)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.made - a.made)
+      .map((one) => goalOf(one, events)),
+  }
+}
+
+const NO_ATHLETE = {
+  status: 409,
+  body: { detail: 'There is no athlete yet. Sync with Intervals.icu first' },
+}
+const ALREADY_AN_EVENT = {
+  status: 409,
+  body: {
+    detail: 'There is already an event. Change it or set it aside first',
+  },
+}
+
+/** What was sent, checked as the server checks it: the first fault's sentence, or the event. */
+function checkedEvent(
+  body: unknown,
+):
+  | { refused: { status: number; body: unknown } }
+  | { event: Omit<StoredEvent, 'id' | 'status' | 'made'> } {
+  const said = body as Partial<EventChanged> | null
+  const refuse = (detail: string) => ({
+    refused: { status: 422, body: { detail } },
+  })
+  if (
+    said === null ||
+    said.type !== 'event' ||
+    said.discipline !== 'cycling' ||
+    typeof said.name !== 'string' ||
+    typeof said.date !== 'string' ||
+    !A_DAY.test(said.date)
+  ) {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return {
+      refused: { status: 422, body: { detail: [{ msg: 'Not an event' }] } },
+    }
+  }
+  const name = said.name.trim()
+  if (name === '') return refuse('An event needs a name')
+  if (name.length > 80) {
+    return refuse("An event's name can have at most 80 characters")
+  }
+  if (said.date < dayBefore(0)) {
+    return refuse('An event cannot be on a day that has passed')
+  }
+  if (said.date > dayBefore(-GOAL_LAST_DAY_AHEAD)) {
+    return refuse('An event can be at most two years ahead')
+  }
+  const distance = said.distance_km ?? null
+  const durationSaid = said.duration?.trim() ?? null
+  if (distance === null && durationSaid === null) {
+    return refuse('An event needs a distance or a duration')
+  }
+  if (
+    distance !== null &&
+    !(Number.isFinite(distance) && distance >= 1 && distance <= 1000)
+  ) {
+    return refuse('The distance has to be between 1 and 1,000 km')
+  }
+  let duration: number | null = null
+  if (durationSaid !== null) {
+    const written = /^(\d{1,2}):([0-5]\d)$/.exec(durationSaid)
+    if (!written) {
+      return refuse('A duration is written as hours and minutes, like 5:30')
+    }
+    duration = Number(written[1]) * 60 + Number(written[2])
+    if (duration < 10 || duration > 48 * 60) {
+      return refuse('The duration has to be between 0:10 and 48:00')
+    }
+  }
+  return {
+    event: {
+      name,
+      date: said.date,
+      // Kept to the metre, as the server keeps it.
+      distance_km:
+        distance === null ? null : Math.round(distance * 1000) / 1000,
+      duration,
+      priority: said.priority ?? 'A',
+    },
+  }
+}
+
+const sameEvent = (
+  one: StoredEvent,
+  event: Omit<StoredEvent, 'id' | 'status' | 'made'>,
+) =>
+  one.name === event.name &&
+  one.date === event.date &&
+  one.distance_km === event.distance_km &&
+  one.duration === event.duration &&
+  one.priority === event.priority
+
+function setGoal(
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  const checked = checkedEvent(body)
+  if ('refused' in checked) return checked.refused
+  const events = eventsOf(inputs)
+  const current = eventInForce(events)
+  if (current) {
+    // The same event again writes nothing: safe to send twice.
+    if (sameEvent(current, checked.event)) {
+      return { status: 200, body: goals(inputs, history) }
+    }
+    return ALREADY_AN_EVENT
+  }
+  eventsMade += 1
+  events.push({
+    ...checked.event,
+    id: `019a8f2e-0000-7000-8000-${String(eventsMade).padStart(12, '0')}`,
+    status: 'active',
+    made: eventsMade,
+  })
+  return { status: 200, body: goals(inputs, history) }
+}
+
+function changeGoal(
+  id: string,
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  const events = eventsOf(inputs)
+  const one = events.find((each) => each.id === id)
+  if (!one) return { status: 404, body: { detail: 'There is no such goal' } }
+  const status = (body as Partial<EventChanged> | null)?.status
+  if (status !== 'active' && status !== 'set_aside') {
+    return {
+      status: 422,
+      body: { detail: [{ msg: 'Not an event as changed' }] },
+    }
+  }
+  // On record once its day has passed: it stays as it was.
+  if (one.date < dayBefore(0)) {
+    return { status: 409, body: { detail: "This event's day has passed" } }
+  }
+  const checked = checkedEvent(body)
+  if ('refused' in checked) return checked.refused
+  const current = eventInForce(events)
+  if (status === 'active' && current !== undefined && current !== one) {
+    return ALREADY_AN_EVENT
+  }
+  Object.assign(one, checked.event, { status })
+  return { status: 200, body: goals(inputs, history) }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -1517,6 +1852,7 @@ function answer(
   sent: unknown,
   scene: Scene,
   history: History,
+  inputs: Inputs,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -1528,6 +1864,8 @@ function answer(
   }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  const changed = A_GOAL.exec(route)
+  if (changed) return changeGoal(changed[1] ?? '', sent, inputs, history)
   switch (route) {
     case 'GET /api/v1/auth/me':
       return { status: 200, body: { authenticated: true } }
@@ -1572,6 +1910,10 @@ function answer(
       return { status: 200, body: thresholdProposals(scene) }
     case 'GET /api/v1/athlete/thresholds/intervals':
       return { status: 200, body: thresholdsAtIntervals }
+    case 'GET /api/v1/goals':
+      return { status: 200, body: goals(inputs, history) }
+    case 'POST /api/v1/goals':
+      return setGoal(sent, inputs, history)
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -1584,11 +1926,13 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
-        // The page that asked, for the scenes of what the rides show and of the history.
+        // The page that asked, for the scenes of what the rides show, of the
+        // history and of the athlete's inputs.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
+        const inputs = inputsOf(request.headers.referer)
         const reply = (sent: unknown) => {
-          const found = answer(method, url, sent, scene, history)
+          const found = answer(method, url, sent, scene, history, inputs)
           if (found === undefined) {
             next()
             return
@@ -1609,11 +1953,11 @@ export function mockBackend(): Plugin {
             send()
           }
         }
-        if (method !== 'POST') {
+        if (method !== 'POST' && method !== 'PUT') {
           reply(undefined)
           return
         }
-        // A write may say something: a choice about copies does.
+        // A write may say something: a choice about copies does, and an event.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {
