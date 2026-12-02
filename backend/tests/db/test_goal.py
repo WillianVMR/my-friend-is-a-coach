@@ -1,0 +1,152 @@
+"""What the athlete trains for (spec 3 and 6). Every value here is made up."""
+
+from datetime import date
+from typing import Any
+
+import pytest
+from psycopg.errors import CheckViolation
+from sqlalchemy import Engine, delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db.models import Athlete, Goal
+
+pytestmark = pytest.mark.db
+
+
+def an_athlete(session: Session) -> Athlete:
+    athlete = Athlete(name="Test Athlete")
+    session.add(athlete)
+    session.flush()
+    return athlete
+
+
+def an_event(athlete: Athlete, **values: Any) -> Goal:
+    values.setdefault("type", "event")
+    values.setdefault("name", "Made-up Gran Fondo")
+    values.setdefault("discipline", "cycling")
+    values.setdefault("sports", ["bike"])
+    values.setdefault("event_date", date(2027, 5, 16))
+    values.setdefault("distance_m", 160_000)
+    values.setdefault("priority", "A")
+    values.setdefault("status", "active")
+    return Goal(athlete_id=athlete.id, **values)
+
+
+def test_an_event_is_stored_with_the_athlete_it_belongs_to(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(an_event(an_athlete(session), duration_s=19_800))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(Goal)).one()
+        owner = session.get_one(Athlete, stored.athlete_id)
+
+    assert stored.id.version == 7
+    assert owner.name == "Test Athlete"
+    assert (stored.type, stored.name, stored.discipline, stored.sports) == (
+        "event",
+        "Made-up Gran Fondo",
+        "cycling",
+        ["bike"],
+    )
+    assert (stored.event_date, stored.distance_m, stored.duration_s, stored.target_s) == (
+        date(2027, 5, 16),
+        160_000,
+        19_800,
+        None,
+    )
+    assert (stored.priority, stored.status) == ("A", "active")
+    assert stored.created_at is not None
+    assert stored.updated_at is not None
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"distance_m": 160_000, "duration_s": None},
+        {"distance_m": None, "duration_s": 19_800},
+    ],
+)
+def test_an_event_with_a_distance_or_a_duration_alone_is_stored(
+    engine: Engine, values: dict[str, Any]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(an_event(an_athlete(session), **values))
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Goal)) == 1
+
+
+@pytest.mark.parametrize("goal_type", ["marker", "base"])
+def test_a_goal_that_is_no_event_needs_no_day_priority_discipline_or_size(
+    engine: Engine, goal_type: str
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        session.add(
+            Goal(
+                athlete_id=athlete.id,
+                type=goal_type,
+                name="Made-up goal",
+                sports=[],
+                status="active",
+            )
+        )
+
+    with Session(engine) as session:
+        stored = session.scalars(select(Goal)).one()
+
+    assert (stored.event_date, stored.priority, stored.discipline) == (None, None, None)
+    assert (stored.distance_m, stored.duration_s) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"event_date": None}, "ck_goal_event"),
+        ({"priority": None}, "ck_goal_event"),
+        ({"discipline": None}, "ck_goal_event"),
+        ({"distance_m": None, "duration_s": None}, "ck_goal_event"),
+        ({"type": "race"}, "ck_goal_type"),
+        ({"discipline": "rowing"}, "ck_goal_discipline"),
+        ({"priority": "D"}, "ck_goal_priority"),
+        ({"status": "deleted"}, "ck_goal_status"),
+        ({"distance_m": 0}, "ck_goal_distance_m"),
+        ({"duration_s": -60}, "ck_goal_duration_s"),
+        ({"target_s": 0}, "ck_goal_target_s"),
+    ],
+)
+def test_what_is_not_a_goal_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(an_event(an_athlete(session), **values))
+
+        with pytest.raises(IntegrityError) as refused:
+            session.commit()
+
+    assert isinstance(refused.value.orig, CheckViolation)
+    assert refused.value.orig.diag.constraint_name == constraint
+
+
+def test_an_athlete_can_hold_several_active_events(engine: Engine) -> None:
+    # One event in force is the application's rule: an event whose day has
+    # passed stays active in storage.
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        session.add(an_event(athlete, event_date=date(2026, 3, 1)))
+        session.add(an_event(athlete))
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Goal)) == 2
+
+
+def test_removing_an_athlete_removes_their_goals(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(an_event(an_athlete(session)))
+
+    with Session(engine) as session, session.begin():
+        session.execute(delete(Athlete))
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Goal)) == 0
