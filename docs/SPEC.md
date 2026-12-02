@@ -181,6 +181,12 @@ entered in the application (Settings screen, section 4.4).
   reads the LTHR or the maximum heart rate before stage 3, when heart-rate load
   is built.
 
+**Not built yet:** the rest of the profile. The sports practiced are collected
+nowhere, so nothing yet says which sports a base trains (3.2) (R27). The time zone
+and the units cannot be set in the application: no route reads or writes the
+profile (16), and the time zone is the one Intervals.icu's profile gives at each
+sync (R28).
+
 ### 3.2 Goals
 
 | Type | Fields | Example |
@@ -199,6 +205,60 @@ entered in the application (Settings screen, section 4.4).
   together than the minimum taper-plus-rebuild span.
 - A plan always has at least one goal. With no goal set, the default is `base` on all
   practiced sports.
+
+**Built so far** (stage 2, decided and built on 2026-12-02): an `event` of one
+discipline, cycling, and the `base`.
+
+- **What an event is.** A name, a day, a distance, a duration or both, and a
+  priority, A, B or C, which is A when none is said. A cycling event trains the
+  bike; the server says so, the athlete does not. Triathlon, the other single
+  sports and `marker` goals are not built. No target time is asked for: the
+  column is kept for later (6).
+- **One event at a time.** In stage 2 at most one event is in force; seasons of
+  several events are stage 3 (17). While one is in force, another is refused with
+  a sentence that says to change it or set it aside first. The event in force
+  sent again, the same in every field (the name without the spaces around it, the
+  day, the distance to the metre, the duration to the minute, the priority), is
+  not another: it writes nothing, so sending it twice is safe.
+- **The base is worked out when read.** With no event in force the goal is the
+  base: structured training with no event in sight. It is never stored and has no
+  row. Its sport is the bike, the one sport of stage 2, since the sports practiced
+  are not collected yet (3.1).
+- **In force, past or set aside.** What is stored is one of two statuses, active
+  or set aside. Whether an event is past is the server's verdict when read, from
+  its day and today on the athlete's calendar: an active event is past from the
+  day after its day. On its own day it is still in force, because that is the day
+  it was trained for. A set-aside event is said to be set aside whether its day
+  has passed or not. Nothing has to write "past" at midnight, so nothing can
+  forget to.
+- **Nothing deletes a goal.** An event that no longer holds is set aside, and
+  stays on record. It can be taken back while its day is still to come, today
+  included, and no other event is in force. Once its day has passed, an event,
+  set aside or not, can be neither changed nor taken back.
+- **Changed in place.** An event is changed where it is stored, and no earlier
+  version of it is kept. So a plan cannot learn afterwards what the goal was when
+  it was made: it keeps a copy of the inputs it read (6, `plan`; step 11 of stage
+  2, 17).
+- **What an event can be.** Bounds that catch a slip of the finger and judge
+  nobody's plans: a name of 1 to 80 characters, not counting the spaces around
+  it; a day from today to 730 days ahead, both included; a distance from 1 to
+  1,000 km as sent, before it is kept in whole metres; a duration written as
+  hours and minutes, like 5:30, from 0:10 to 48:00. Today is the athlete's: the
+  day where the athlete lives, whatever the date in UTC. The first fault in this
+  order is refused with its fixed sentence, which holds no value of the athlete's
+  (16):
+  1. "An event needs a name"; "An event's name can have at most 80 characters".
+  2. "An event cannot be on a day that has passed".
+  3. "An event can be at most two years ahead".
+  4. "An event needs a distance or a duration".
+  5. "The distance has to be between 1 and 1,000 km", also for a distance that is
+     not a number.
+  6. "A duration is written as hours and minutes, like 5:30".
+  7. "The duration has to be between 0:10 and 48:00".
+- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
+- **Open: how long the taper is.** 10.2 counts it back by the event's duration,
+  and the methodology file of 9.3 gives a taper of its own. Which one rules is
+  decided in the plan of step 9 (R26).
 
 ### 3.3 Availability
 
@@ -224,17 +284,95 @@ Availability is a weekly template of time windows, with overrides for specific d
 }
 ```
 
+The example shows the design, not the API. What is built is below, and the bodies
+of its routes are in 16: the week and the single days have routes of their own, and
+the weekly hours have a most and no least.
+
 - A window may restrict which sports fit in it (pool opening hours, for example). A
   window with no `sports` field accepts any sport.
 - An override with an empty list marks the day as unavailable.
-- Two windows on one day allow two sessions that day.
+- A window holds one session (decided on 2026-12-02). So two sessions on one day
+  need two windows, and how many sessions a day holds is also bound by the limits
+  below.
 - `weekly_hours` is optional. Without it, the sum of the windows is the upper limit.
+
+**Built so far** (stage 2, decided and built on 2026-12-02): the weekly template, its
+limits and the single days.
+
+- **A window** is a stretch of one day on the athlete's own clock, to the minute.
+  Its times are kept without a time zone and never converted: the athlete's week
+  is told in the hours of their own day. It ends after it starts, on the same day,
+  so a window across midnight is refused, and the latest it can end is 23:59. It
+  is at least 15 minutes long, 15 included. It may touch another, one ending when
+  the next starts, and not overlap it; two with the same start overlap. A day has
+  at most 4 windows. A window may name sports out of bike, run and swim, each once,
+  and is answered with them in that order; naming none means any sport, and a list
+  that names none is refused.
+- **The week is saved whole.** One write holds the seven days and the limits, and
+  replaces what is stored: a window stored and not sent is removed. Only what
+  differs is written. A window is known by its day and its start, so one whose end
+  or sports changed is changed in place, and the same week twice writes nothing.
+- **The limits.** At most 1 or 2 sessions a day, 2 until the athlete says
+  otherwise. Optionally, a most of weekly hours, in half hours from 1 to 40; without
+  it the windows are the limit. A least of weekly hours is not collected (R29).
+- **What a week can be.** The days are judged from Monday on, and the first fault
+  is refused with a fixed sentence that names its day ("On Tuesday, two windows
+  overlap"). Within a day, in this order: "a day can have at most 4 windows"; then
+  each window in the order sent, "a window has to end after it starts", "a window
+  has to be at least 15 minutes long", "a window that names sports has to name at
+  least one"; then "two windows overlap", judged on the windows by start. After
+  the seven days: "The weekly hours have to be between 1 and 40, in half hours",
+  also for hours that are not a number.
+- **What the windows add up to** in a week is the server's, in its answer: the
+  screen adds nothing up.
+- **Single days** (the overrides above). A day of the calendar may have windows of
+  its own in place of its weekday's, set one day at a time, from today to 365 days
+  ahead, both included. Its windows follow the rules of the template's, and no
+  window means the athlete is not available that day. Setting a day replaces what
+  it had, and the same windows again, in any order, write nothing. A day is given
+  back to the week by removing it. A day that has passed is on record: it stays
+  stored, is no longer listed, and can be neither set nor given back. Nothing but
+  the athlete removes a day: no sync, job or read does.
+  - Setting a day is refused, in this order: "A day that has passed cannot be
+    changed" for a day before today; "A day can be set at most 365 days ahead"
+    after the last day; then the window rules above, said on their own ("Two
+    windows overlap").
+  - Giving a day back is refused only for a day before today, with the same first
+    sentence. Any other day without windows of its own, past the last day
+    included, has nothing to give back: it changes nothing and is no fault, so
+    giving a day back twice is safe.
+- **For the planner** (decided on 2026-12-02, for steps 9 and 10 of stage 2):
+  - A window holds one session (above).
+  - Of the three limits on the sessions of a day, the athlete's here, the
+    methodology's (`max_sessions_per_day`, 9.3) and the default of 10.4, the
+    lowest holds.
+  - The rest day is a wish, not an invariant (3.4).
+- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
 
 ### 3.4 Methodology and preferences
 
 - One methodology per plan, chosen from the installed files (section 9).
 - Preferences: preferred day for the long ride and the long run, preferred rest day,
   whether easy rides default to the trainer or outdoors.
+
+**Built so far** (stage 2, decided and built on 2026-12-02): three preferences.
+The methodology comes with step 8 of stage 2, and has no section on Settings
+before it (17).
+
+- The day of the long ride and the rest day, each a weekday or no preference, which
+  is how both start. The two cannot be the same day, which is refused with the
+  fixed sentence "The long ride and the rest day cannot be the same day".
+- Where easy rides are done, on the trainer or outdoors: on the trainer until the
+  athlete says otherwise (10.5).
+- No day for the long run before stage 3, which builds the run.
+- **The rest day is a wish** (decided on 2026-12-02): the plan keeps it when the
+  week allows, and it is not an invariant (10.3, 11.1). The screen says so.
+- **Where they are kept.** The preferences and the limits on the week (3.3) share
+  one row per athlete, which is made by the first save that says something other
+  than the defaults; until then the defaults hold. Each is saved by a route of its
+  own, which writes its own columns and leaves the other's as they are. The same
+  preferences twice write nothing.
+- **What reads them.** Nothing yet: the planner of steps 9 and 10 will (17).
 
 ---
 
