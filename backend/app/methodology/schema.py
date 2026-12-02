@@ -16,8 +16,9 @@ checked by `cross_checks`, which names the exact field at fault.
 
 The load progression, a template's progression and the constraints name
 primitives (`app.methodology.primitives`), each by its own discriminating
-field; a name the registry does not hold is refused. The phases come in the
-next commit of this step; until then a file that names them is refused.
+field; a name the registry does not hold is refused. A phase is kept here as
+the file writes it: merged onto the base, it is checked as a whole file by
+`app.methodology.phases`.
 """
 
 import re
@@ -409,6 +410,26 @@ class FillSessions(_Model):
     long_session: dict[Sport, LongSession]
 
 
+PhaseName = Literal["base", "build", "peak", "taper"]
+# The phases of spec 10.2, in the order they come before an event.
+PHASE_NAMES: tuple[PhaseName, ...] = ("base", "build", "peak", "taper")
+
+
+class PhaseOverride(_Model):
+    """What a phase changes of the blocks that shape a week, as the file writes it.
+
+    Each block is kept as written: only once it is merged onto the base file
+    (`app.methodology.phases`) is the whole checked, by the same model and
+    the same cross-checks as the file itself.
+    """
+
+    intensity_distribution: dict[str, Any] | None = None
+    key_sessions: dict[str, Any] | None = None
+    fill_sessions: dict[str, Any] | None = None
+    progression: dict[str, Any] | None = None
+    constraints: list[Any] | None = None
+
+
 class Progression(_Model):
     """How the load changes from week to week: a load progression primitive."""
 
@@ -434,6 +455,8 @@ class Methodology(_Model):
     progression: Progression
     # Each rule at most once, which `cross_checks` makes sure of.
     constraints: tuple[Constraint, ...]
+    # Empty in the merged view of a phase.
+    phases: dict[PhaseName, PhaseOverride] = Field(default_factory=dict)
 
     def constraint(self, kind: type[_Rule]) -> _Rule | None:
         """The constraint of this kind the file names, if it names one."""

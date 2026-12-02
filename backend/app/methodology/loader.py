@@ -10,15 +10,18 @@ twice in one mapping, which YAML would otherwise settle by keeping the last.
 Anchors, aliases and the merge key `<<` are refused too: each line of a file
 says all it means, so a reviewer reads the file line by line (R9), and a merge
 would let a key be set twice with no refusal.
-What the data must then hold is `app.methodology.schema`'s. Every problem of
-every file is gathered before the files are refused, so one start-up shows them
-all.
+What the data must then hold is `app.methodology.schema`'s. Once the base
+file holds, each phase it has is merged onto it and checked as a whole file
+(`app.methodology.phases`). Every problem of every file is gathered before the
+files are refused, so one start-up shows them all.
 """
 
 import hashlib
 from collections.abc import Hashable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any
 
 import yaml
 from pydantic import ValidationError
@@ -26,7 +29,8 @@ from yaml.events import AliasEvent, Event
 from yaml.nodes import MappingNode, Node
 
 from app.methodology.errors import MethodologyError, Problem
-from app.methodology.schema import Methodology, cross_checks, problems_of
+from app.methodology.phases import merged_phases
+from app.methodology.schema import Methodology, PhaseName, cross_checks, problems_of
 
 NOT_A_MAPPING = "the file is not a mapping of fields"
 NO_TAGS = "a tag is not allowed in a methodology file"
@@ -106,12 +110,21 @@ def read_yaml(data: bytes, file_name: str) -> dict[object, object]:
 
 @dataclass(frozen=True)
 class LoadedMethodology:
-    """A file that loaded: the methodology, and the hash a plan made from it stores."""
+    """A file that loaded: the methodology, its phases, and the hash a plan stores.
+
+    `phases` holds the merged view of each phase the file has, in the order
+    base, build, peak, taper; it cannot be changed.
+    """
 
     methodology: Methodology
     # SHA-256, in hex, of the bytes that were parsed.
     sha256: str
     file_name: str
+    phases: Mapping[PhaseName, Methodology] = field(default_factory=lambda: MappingProxyType({}))
+
+    def phase(self, name: PhaseName) -> Methodology:
+        """The blocks that hold in a phase: its merged view, or the base where it has none."""
+        return self.phases.get(name, self.methodology)
 
 
 def load_file(path: Path) -> LoadedMethodology:
@@ -131,7 +144,18 @@ def load_file(path: Path) -> LoadedMethodology:
         problems.insert(0, Problem("id", NOT_THE_FILE_NAME))
     if problems:
         raise MethodologyError.of(path.name, problems)
-    return LoadedMethodology(methodology=methodology, sha256=sha256, file_name=path.name)
+    # Only once the base holds: a fault of the base would be the same fault in
+    # every merged phase.
+    fields: dict[str, Any] = {str(key): value for key, value in document.items()}
+    phases, problems = merged_phases(fields, methodology)
+    if problems:
+        raise MethodologyError.of(path.name, problems)
+    return LoadedMethodology(
+        methodology=methodology,
+        sha256=sha256,
+        file_name=path.name,
+        phases=MappingProxyType(phases),
+    )
 
 
 class Installed(Mapping[str, LoadedMethodology]):

@@ -11,6 +11,17 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
+from pydantic import ValidationError
+
+from app.methodology.errors import Problem
+from app.methodology.schema import (
+    PHASE_NAMES,
+    Methodology,
+    PhaseName,
+    cross_checks,
+    problems_of,
+)
+
 # A mapping holding this key names a primitive, such as a load progression.
 _PRIMITIVE = "strategy"
 
@@ -34,3 +45,37 @@ def merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any
         else:
             merged[key] = copy.deepcopy(value)
     return merged
+
+
+def _in_phase(name: PhaseName, problem: Problem) -> Problem:
+    prefix = f"phases.{name}(merged)"
+    return Problem(f"{prefix}.{problem.where}" if problem.where else prefix, problem.reason)
+
+
+def merged_phases(
+    document: Mapping[str, Any], methodology: Methodology
+) -> tuple[dict[PhaseName, Methodology], list[Problem]]:
+    """Each phase the file has, merged onto the file, and every problem of them.
+
+    `document` is the file as read and `methodology` the base it validated
+    into. The phases come in their order, base, build, peak, taper, whatever
+    the file's; each problem's path starts `phases.<name>(merged).`.
+    """
+    base = {key: value for key, value in document.items() if key != "phases"}
+    merged: dict[PhaseName, Methodology] = {}
+    problems: list[Problem] = []
+    for name in PHASE_NAMES:
+        override = methodology.phases.get(name)
+        if override is None:
+            continue
+        data = merge(base, override.model_dump(exclude_unset=True))
+        try:
+            phase = Methodology.model_validate(data)
+        except ValidationError as invalid:
+            problems.extend(_in_phase(name, problem) for problem in problems_of(invalid))
+            continue
+        found = cross_checks(phase)
+        problems.extend(_in_phase(name, problem) for problem in found)
+        if not found:
+            merged[name] = phase
+    return merged, problems

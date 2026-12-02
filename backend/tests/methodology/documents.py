@@ -138,6 +138,14 @@ def document() -> dict[str, Any]:
                 },
             }
         },
+        "phases": {
+            "base": {
+                "intensity_distribution": {
+                    "zones": {"low": {"target": 0.75}, "moderate": {"target": 0.15}}
+                },
+                "key_sessions": {"per_week": {"min": 1, "max": 1}},
+            }
+        },
         "constraints": [
             {"rule": "max_hard_days_in_row", "value": 2},
             {"rule": "min_hours_between_key_sessions", "value": 36},
