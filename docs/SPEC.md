@@ -763,7 +763,8 @@ thresholds.
   the form dropping it. A decimal comma is not read as a decimal point, since
   "1,000" would then be one kilometre: the hint of the distance says to write
   decimals with a point, and that of the weekly hours gives one, as in 7.5. A
-  duration is sent as the text typed.
+  duration is sent as the text typed, and an empty one, or one of spaces only, as
+  none.
 - **Saving.** Nothing is saved before Save, and Cancel puts back what is stored.
   After a write the section shows the server's answer, without asking for it
   again, and announces it in a status region: "Saved.", "Set aside.", "Taken
