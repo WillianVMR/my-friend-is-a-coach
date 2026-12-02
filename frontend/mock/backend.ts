@@ -1,6 +1,7 @@
 import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
+  Backfill,
   ActivityDetail,
   Calendar,
   CalendarActivity,
@@ -12,6 +13,7 @@ import type {
   FlaggedStretch,
   FlagKind,
   IntervalsThresholds,
+  LastBackfill,
   LoadDay,
   LoadSeries,
   PowerCurve,
@@ -357,42 +359,126 @@ const FOUND: SyncCounts = {
 /** How many activities a batch gets through, as on the real server. */
 const BATCH = 50
 
-const sync = {
-  lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-  // The first day the last sync asked about: two weeks before the one before it.
-  oldest: dayBefore(14),
-  streamsPending: 0,
-  modelPending: 0,
+/**
+ * Scenes of the history, so that a first run and an import can be looked at
+ * without a restart. Open Settings with one in the address,
+ * `/settings?history=first`; it is read like `rides=` and goes with any of
+ * those scenes, as in `/settings?history=first&rides=below`.
+ *
+ *   (none)   the history was imported two days ago. An import finds late
+ *            history: 120 new activities, then three batches of what waits.
+ *            A second one finds nothing new and leaves nothing waiting.
+ *   first    nothing has come in: never synced, never imported, no daily
+ *            series and no athlete, so no thresholds. An import brings 269
+ *            activities and 367 wellness days, then six batches of what
+ *            waits; afterwards it all stands as in the usual scenes.
+ *   cut      an import like the one with no value, after which every batch
+ *            of streams answers that Intervals.icu could not be reached.
+ *
+ * Each scene keeps a state of its own while this server runs.
+ */
+const HISTORIES = ['imported', 'first', 'cut'] as const
+type History = (typeof HISTORIES)[number]
+
+function historyOf(referer: string | undefined): History {
+  if (referer === undefined) return 'imported'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('history')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return HISTORIES.find((history) => history === asked) ?? 'imported'
 }
 
-function syncStatus(): SyncStatus {
+/** What one scene of the history has been through while this server runs. */
+interface SyncState {
+  lastSucceededAt: string | null
+  /** The first day the last sync asked about: two weeks before the one before it. */
+  oldest: string | null
+  backfill: LastBackfill | null
+  /** How many imports this scene has had since the server started. */
+  imports: number
+  streamsPending: number
+  modelPending: number
+}
+
+/** The first day a history import of 24 months asks about. */
+const HISTORY_OLDEST_BACK = 730
+
+function freshSync(history: History): SyncState {
+  if (history === 'first') {
+    return {
+      lastSucceededAt: null,
+      oldest: null,
+      backfill: null,
+      imports: 0,
+      streamsPending: 0,
+      modelPending: 0,
+    }
+  }
+  return {
+    lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    oldest: dayBefore(14),
+    backfill: {
+      ...FOUND,
+      activities_created: 250,
+      activities_unchanged: 19,
+      wellness_created: 352,
+      wellness_unchanged: 15,
+      at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      oldest: dayBefore(HISTORY_OLDEST_BACK),
+    },
+    imports: 0,
+    streamsPending: 0,
+    modelPending: 0,
+  }
+}
+
+const syncs = new Map<History, SyncState>()
+
+function syncOf(history: History): SyncState {
+  let found = syncs.get(history)
+  if (found === undefined) {
+    found = freshSync(history)
+    syncs.set(history, found)
+  }
+  return found
+}
+
+/** Whether anything has come in yet: before that there is no athlete. */
+const anythingIn = (sync: SyncState) =>
+  sync.lastSucceededAt !== null || sync.backfill !== null
+
+function syncStatus(history: History): SyncStatus {
+  const sync = syncOf(history)
+  const any = anythingIn(sync)
   return {
     configured: true,
     last_succeeded_at: sync.lastSucceededAt,
     last_failed_at: null,
     last_error: null,
-    last_result: { ...FOUND, oldest: sync.oldest },
-    last_backfill: {
-      ...FOUND,
-      activities_created: 250,
-      wellness_created: 352,
-      at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-      oldest: dayBefore(730),
-    },
+    last_result:
+      sync.lastSucceededAt === null ? null : { ...FOUND, oldest: sync.oldest },
+    last_backfill: sync.backfill,
     streams_pending: sync.streamsPending,
-    streams_failed: 1,
+    streams_failed: any ? 1 : 0,
     model_pending: sync.modelPending,
-    daily_load_days: DAYS,
-    duplicates: 2,
+    daily_load_days: any ? DAYS : 0,
+    duplicates: any ? 2 : 0,
     strava_stubs: null,
     refused: null,
   }
 }
 
 /** A sync that leaves more waiting than one batch gets through, to show the batches. */
-function syncRun(): SyncRun {
+function syncRun(history: History): SyncRun {
+  const sync = syncOf(history)
   // As on the real server: from two weeks before the sync before this one.
-  const sinceTheLast = Date.now() - Date.parse(sync.lastSucceededAt)
+  const sinceTheLast =
+    sync.lastSucceededAt === null
+      ? 0
+      : Date.now() - Date.parse(sync.lastSucceededAt)
   sync.oldest = dayBefore(14 + Math.floor(sinceTheLast / 86_400_000))
   sync.lastSucceededAt = new Date().toISOString()
   sync.streamsPending = 120
@@ -405,17 +491,59 @@ function syncRun(): SyncRun {
   }
 }
 
-function syncStreams(): StreamsBatch {
+/**
+ * An import of the last 24 months: the first brings everything, a later one
+ * the history that came in late, and the one after that nothing new.
+ */
+function syncBackfill(history: History): Backfill {
+  const sync = syncOf(history)
+  const first = sync.backfill === null && sync.lastSucceededAt === null
+  const late = !first && sync.imports === 0
+  const counts: SyncCounts = {
+    activities_created: first ? 269 : late ? 120 : 0,
+    activities_updated: 0,
+    activities_unchanged: first ? 0 : late ? 149 : 269,
+    activities_deleted: 0,
+    stubs_skipped: 0,
+    wellness_created: first ? 367 : 0,
+    wellness_updated: 0,
+    wellness_unchanged: first ? 0 : 367,
+  }
+  sync.imports += 1
+  sync.backfill = {
+    ...counts,
+    at: new Date().toISOString(),
+    oldest: dayBefore(HISTORY_OLDEST_BACK),
+  }
+  // An import fetches no streams: what it brought in waits for a batch.
+  sync.streamsPending += counts.activities_created
+  sync.modelPending += counts.activities_created
+  return {
+    ...counts,
+    streams_pending: sync.streamsPending,
+    duplicates: 2,
+  }
+}
+
+const UNREACHABLE = {
+  status: 502,
+  body: { detail: 'Intervals.icu could not be reached' },
+}
+
+function syncStreams(history: History): { status: number; body: unknown } {
+  const sync = syncOf(history)
+  if (history === 'cut' && sync.imports > 0) return UNREACHABLE
   const fetched = Math.min(BATCH, sync.streamsPending)
   const computed = Math.min(BATCH, sync.modelPending)
   sync.streamsPending -= fetched
   sync.modelPending -= computed
-  return {
+  const batch: StreamsBatch = {
     fetched,
     failed: 0,
     pending: sync.streamsPending,
     model: { computed, pending: sync.modelPending },
   }
+  return { status: 200, body: batch }
 }
 
 // --- the calendar: a year of invented weeks that all look alike -----------------------------
@@ -1009,6 +1137,19 @@ const athleteThresholds = (scene: Scene): Thresholds => ({
   thresholds: thresholdsOf(scene),
 })
 
+/** The thresholds as the server answers before anything has come in: no athlete, no day. */
+function thresholdsBefore(scene: Scene, history: History): Thresholds {
+  if (anythingIn(syncOf(history))) return athleteThresholds(scene)
+  return {
+    today: null,
+    thresholds: thresholdsOf(scene).map((one) => ({
+      ...one,
+      in_force: null,
+      earlier: [],
+    })),
+  }
+}
+
 /** What the invented account holds at Intervals.icu: not quite what holds here. */
 const thresholdsAtIntervals: IntervalsThresholds = {
   indoor_ftp: true,
@@ -1241,6 +1382,7 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
+  'POST /api/v1/sync/backfill',
   'POST /api/v1/sync/streams',
   'GET /api/v1/athlete/thresholds/intervals',
 ])
@@ -1254,6 +1396,7 @@ function answer(
   url: URL,
   sent: unknown,
   scene: Scene,
+  history: History,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -1285,11 +1428,13 @@ function answer(
         : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
-      return { status: 200, body: syncStatus() }
+      return { status: 200, body: syncStatus(history) }
     case 'POST /api/v1/sync/run':
-      return { status: 200, body: syncRun() }
+      return { status: 200, body: syncRun(history) }
+    case 'POST /api/v1/sync/backfill':
+      return { status: 200, body: syncBackfill(history) }
     case 'POST /api/v1/sync/streams':
-      return { status: 200, body: syncStreams() }
+      return syncStreams(history)
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
@@ -1297,7 +1442,7 @@ function answer(
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete/thresholds':
-      return { status: 200, body: athleteThresholds(scene) }
+      return { status: 200, body: thresholdsBefore(scene, history) }
     case 'POST /api/v1/athlete/thresholds':
       return confirmThreshold(sent, scene)
     case 'GET /api/v1/athlete/threshold-proposals':
@@ -1316,10 +1461,11 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
-        // The page that asked, for the scenes of what the rides show.
+        // The page that asked, for the scenes of what the rides show and of the history.
         const scene = sceneOf(request.headers.referer)
+        const history = historyOf(request.headers.referer)
         const reply = (sent: unknown) => {
-          const found = answer(method, url, sent, scene)
+          const found = answer(method, url, sent, scene, history)
           if (found === undefined) {
             next()
             return
