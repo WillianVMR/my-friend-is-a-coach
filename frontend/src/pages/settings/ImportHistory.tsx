@@ -158,6 +158,7 @@ export function ImportHistory({
         <MissingQuestion
           said={state.said}
           deletions={state.deletions}
+          held={held}
           onAccept={(gone) => {
             // The accept button goes, and a disabled button cannot hold the
             // keyboard: the heading of the block takes it.

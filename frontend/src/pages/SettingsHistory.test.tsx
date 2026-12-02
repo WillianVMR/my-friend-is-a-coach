@@ -804,6 +804,46 @@ describe('an import that finds stored activities missing', () => {
     expect(sent(calls, '/api/v1/sync/backfill?months=24')).toBe(1)
   })
 
+  it('cannot be accepted while a sync runs, and stays open through it', async () => {
+    const user = userEvent.setup()
+    let finish = () => {}
+    const { section, calls } = await open({
+      [BACKFILL]: () => refusal(),
+      [RUN]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => resolve(Response.json(syncRunExample))
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    const question = await within(section).findByRole('group', {
+      name: MISSING,
+    })
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+    await within(section).findByRole('button', { name: 'Syncing…' })
+
+    const accept = within(question).getByRole('button', {
+      name: 'Accept that 12 activities are gone',
+    })
+    expect(accept).toBeDisabled()
+    expect(
+      within(question).getByRole('button', { name: 'Leave them' }),
+    ).toBeEnabled()
+
+    finish()
+
+    expect(await within(section).findByText('Synced.')).toBeInTheDocument()
+    expect(
+      within(section).getByRole('group', { name: MISSING }),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('button', {
+        name: 'Accept that 12 activities are gone',
+      }),
+    ).toBeEnabled()
+    expect(importsSent(calls)).toEqual(['/api/v1/sync/backfill?months=24'])
+  })
+
   it('lifts a refused sync once the import that accepted the deletions has answered', async () => {
     const user = userEvent.setup()
     let lifted = false

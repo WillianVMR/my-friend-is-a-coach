@@ -12,15 +12,20 @@ import styles from './settings.module.css'
  * It takes the keyboard when it appears, so a keyboard is at the question and
  * a screen reader says it. `said` is the server's sentence, through `explain`;
  * every count and day is the server's too.
+ *
+ * `held` is true while a sync runs: only one of the two runs at a time, so
+ * the question cannot be accepted meanwhile. It can still be left.
  */
 export function MissingQuestion({
   said,
   deletions,
+  held,
   onAccept,
   onLeave,
 }: {
   said: string
   deletions: Deletions
+  held: boolean
   /** Import again, accepting as many as the screen showed. */
   onAccept: (gone: number) => void
   onLeave: () => void
@@ -56,7 +61,12 @@ export function MissingQuestion({
         again.
       </p>
       <div className={styles.confirmingButtons}>
-        <button type="button" className="button" onClick={() => onAccept(gone)}>
+        <button
+          type="button"
+          className="button"
+          disabled={held}
+          onClick={() => onAccept(gone)}
+        >
           {`Accept that ${countOf(gone, 'activity', 'activities')} ${gone === 1 ? 'is' : 'are'} gone`}
         </button>
         <button type="button" className={styles.quiet} onClick={onLeave}>
