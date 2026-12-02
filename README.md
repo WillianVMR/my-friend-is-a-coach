@@ -331,8 +331,9 @@ keep them unused until the publisher comes, later in stage 2:
 **The probe.** Whether Intervals.icu matches and deletes events written with a
 personal API key is not known yet (spec 14.2, R2). The probe,
 `backend/app/publishing/probe.py`, is the command that will find out, by writing
-two made-up test events on one day 60 to 90 days ahead and deleting them again. It
-has not been run against Intervals.icu. It writes on the athlete's own calendar, so
+two made-up test events on one day 60 to 90 days ahead and deleting them again. Its
+preview has been run once, on 2026-12-02; no run that writes has been made (spec
+14.2, "How it is tried", point 4). It writes on the athlete's own calendar, so
 it writes only when it is given `--send`, and `--send` is used only after the
 athlete has read the preview and said yes for that run. A new run needs a new yes.
 No test, check or script sends a write to Intervals.icu: the tests run the probe
@@ -359,8 +360,12 @@ that key is taken from it, and no database is touched. The preview prints:
   run.
 
 When it cannot read what it needs, or no day of the window is free, it says so and
-offers no run. It prints no name, text, id or time of the athlete's, so its output
-can be shown to someone else.
+offers no run. Whatever the mode, the probe prints counts, in all and per category
+under the API's own category names, field names, days, the time zone, yes or no,
+its own made-up events and ids, and what went wrong: the client's error sentence
+(method, path, HTTP status) with an event's id masked, a sentence of its own, or
+only the kind of an unexpected error. It prints no name, text, id or time of the
+athlete's, so its output can be shown to someone else.
 
 | Command, after `uv run python -m app.publishing.probe` | What it does                                                                    |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -375,8 +380,10 @@ which looks for every attempt.
 
 A run writes only on a day of the window that a read finds empty, and otherwise
 writes nothing. It takes at most ten steps of one write each, reads the day after
-each, and gives yes, no or not tried for each question. Then its cleanup runs, also
-after a failed step and after Ctrl-C. The cleanup deletes by id only what the probe
+each, and gives yes, no or not tried for each question. A run has begun once its
+day was read and found empty; from then on its cleanup runs after the last step,
+after a failed step and after Ctrl-C. A run refused or stopped before that wrote
+nothing and has no cleanup. The cleanup deletes by id only what the probe
 knows as its own: an event whose id an answer of the run gave for one of its events,
 one whose `external_id` or `uid` the probe makes for that day, or a workout whose
 name begins with `TEST my-friend-is-a-coach probe`. An event an answer gave that no

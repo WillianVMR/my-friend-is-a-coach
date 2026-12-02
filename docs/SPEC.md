@@ -1034,7 +1034,8 @@ account, so that case stays marked **Verify**.
   Settings.
 - Athlete id `0` in a path means "the athlete this key belongs to". One call found
   so far refuses it with a 403 and needs the athlete's own id: the activity power
-  curves below. The events calls use `0` as well, which is untried (14.2).
+  curves below. The events calls use `0` as well: the read answered with it on
+  2026-12-02, and the writes are untried (14.2).
 - **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC),
   and a separate limit of 10 calls per second per address. Over a limit the API answers
   `429` with `Retry-After` in seconds.
@@ -1075,7 +1076,7 @@ account, so that case stays marked **Verify**.
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
-| Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. An event over several days has an `end_date_local`. Built on 2026-12-02 with the writes of 14.2, and not yet called with a real key |
+| Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen |
 
 `uv run python -m app.ingestion.check` makes these calls with the configured key and
 reports what came back as counts and names of things, with no personal values. It
@@ -2381,7 +2382,8 @@ with the publisher.
   client makes none of them, and the stand-in of the tests fails a test that sends
   one.
 - Athlete `0` on the events calls with a personal key comes from the guide
-  (Appendix B) and is untried.
+  (Appendix B). Since tried for the read only: it answered on 2026-12-02 (point 4
+  below). With the writes it is untried.
 
 **How it is tried** (decided on 2026-12-01). Nothing touches the athlete's calendar
 before the athlete says so:
@@ -2400,23 +2402,32 @@ before the athlete says so:
    built: `python -m app.publishing.probe` (`backend/app/publishing/probe.py`),
    built on 2026-12-02. It is run by hand, and only after the athlete has seen its
    preview and said yes for that run; a new run needs a new yes. No test, check or
-   script sends a write to Intervals.icu. **It has not run yet**, so what was read
-   above is still unconfirmed.
+   script sends a write to Intervals.icu. **No run that writes has been made**, so
+   what was read above about writes is still unconfirmed. The preview was run
+   once, on 2026-12-02, with the personal key, and wrote nothing. Its three reads
+   all answered, with athlete `0` in the path. The 120 days it read whole held one
+   event, which the client's schema read without error: each of the fourteen
+   fields the schema reads was among the 61 field names that event carried. The
+   window held no event, so three things are still unseen on a real event: what
+   `fields` leaves out, how an event over several days gives its end, and the read
+   of a single day (`oldest` and `newest` the same day), which a run depends on and
+   the preview does not make.
    - Its preview, with neither `--send` nor `--clean`, only reads, with a client
      that cannot write: the athlete, the events from 90 days back to 30 ahead, read
      whole to see that real events can be parsed, and the window from 60 to 90
      days ahead. It chooses the first day of the window that holds no event and
      prints every request a run on that day would send.
-   - With `--send --day` it writes only on a day of the window that a read finds
-     empty, and writes nothing otherwise. It writes two made-up test events in at
-     most ten steps of one write each, reads the day after each of those writes,
-     and then cleans up (below). The first event is created, sent twice more,
-     changed on its `external_id`, on the `uid` the server gave it and by its own
-     id, and deleted by `external_id`. The second is created with a `uid` of ours,
-     sent again, and deleted by its own id. A step is left out when an earlier
-     answer makes it pointless: 3 and 4 when step 2 left a copy of the first event,
-     5 when the server gave no uid, 8 when our uid was not kept. When a step fails,
-     no further step is taken.
+   - A run, `--send --day` without `--clean`, writes only on a day of the window
+     that a read finds empty, and writes nothing otherwise. It writes two made-up
+     test events in at most ten steps of one write each, reads the day after each
+     of those writes, and then cleans up (below). The first event is created (step
+     1), sent twice more (2 and 3), changed on its `external_id` (4), on the `uid`
+     the server gave it (5) and by its own id (6), and deleted by `external_id`
+     (9). The second is created with a `uid` of ours (7), sent again (8), and
+     deleted by its own id (10). A step is left out when an earlier answer makes it
+     pointless: 3 and 4 when step 2 left a copy of the first event, 5 when the
+     server gave no uid, 8 when our uid was not kept. When a step fails, no further
+     step is taken.
    - It answers yes, no or not tried to each question: whether `external_id`
      matches for an update and for a delete, whether the server's `uid` matches
      for an update, whether a `uid` of ours is kept and matches, whether the update
@@ -2424,21 +2435,26 @@ before the athlete says so:
      kept and follows an update, whether a write's answer carries a duration and a
      load and whether the duration is ours, and whether a write's answer carries
      the rate-limit headers.
-   - Once a run has begun, its cleanup runs after the last step, after a failure
-     and after Ctrl-C. It deletes by id, in one bulk delete and then one at a time
-     for any that remain, and only what it knows as its own: an event whose id an
-     answer of the run gave, kept only when the answer named an event of the
-     command's own; one whose `external_id` or `uid` is one the command makes for
-     that day; or a workout whose name begins with its marker. An event an answer gave
-     that no read of the day showed is deleted by id all the same, and the run
-     says that this cannot be confirmed. When the day can no longer be read, it
-     deletes the events whose ids answers gave and says that it cannot tell what
-     is left. `--clean --day` looks for its leftovers on any day, and deletes them
-     only with `--send`.
+   - A run has begun once its day was read and found empty. From then on its
+     cleanup runs after the last step, after a failure and after Ctrl-C. It
+     deletes by id, in one bulk delete and then one at a time for any that remain,
+     and only what it knows as its own: an event whose id an answer of the run
+     gave, kept only when the answer named an event of the command's own; one
+     whose `external_id` or `uid` is one the command makes for that day; or a
+     workout whose name begins with its marker. An event an answer gave that no
+     read of the day showed is deleted by id all the same, and the run says that
+     this cannot be confirmed. When the day can no longer be read, it deletes the
+     events whose ids answers gave and says that it cannot tell what is left.
+     `--clean --day` looks for its leftovers on any day, in the window or not, and
+     deletes them, in the same way, only with `--send`.
    - It reads `INTERVALS_API_KEY`, from the environment or from a file named with
      `--env-file`, and nothing else of the application's settings, and touches no
-     database. It prints counts, field names, days, the athlete's time zone and
-     yes or no, never a name, a text, an id or a time of the athlete's.
+     database. It prints counts, in all and per category under the API's own
+     category names; field names; days and the athlete's time zone; yes or no; its
+     own made-up events and ids; and what went wrong: the client's error sentence
+     (method, path, HTTP status) with an event's id masked, a sentence of its own,
+     or only the kind of an unexpected error. It never prints a name, a text, an
+     id or a time of the athlete's.
 
    Because it writes 60 to 90 days ahead, it cannot show whether an event created
    through the API reaches Zwift, the watch or Google Calendar, which look only
@@ -2886,10 +2902,12 @@ Moved here from stage 1 on 2026-12-01:
   (7.1). With `ALLOW_INTERVALS_WRITES` off, as it is everywhere so far, it refuses
   every write before sending it (5.6). The application itself writes nothing yet:
   no route or job calls a write, and tests hold it so. The command,
-  `python -m app.publishing.probe`, previews by reading only, writes on a day 60
-  to 90 days ahead only with `--send` and after the athlete's yes for that run, and
-  then deletes what it wrote, or says what it could not. It has not run against
-  Intervals.icu, so what it is to settle stays **Verify** (R2).
+  `python -m app.publishing.probe`, previews by reading only. A run writes on a
+  day 60 to 90 days ahead, only with `--send` and after the athlete's yes for that
+  run, and then deletes what it wrote, or says what it could not; `--clean --send`
+  deletes its leftovers on any day. The preview ran once on 2026-12-02, and its
+  three reads answered; no run that writes has been made, so what the command is to
+  settle stays **Verify** (14.2, R2).
 
 **Done when:**
 
@@ -2995,7 +3013,7 @@ of it: it is stage 2.
 | # | Item | Impact | Handling |
 |---|---|---|---|
 | R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted in stage 5. Look again if a webhook for API keys ships |
-| R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Test in stage 2, before the publisher is built, with the command of 14.2 that tries it on a far day. The command was built on 2026-12-02 and has not run yet. The fallbacks as they stand: store each published session's remote event id (6), and update and delete by it (`PUT` or `DELETE /athlete/0/events/{id}`, or a bulk delete by `id`). Matching on `uid` could save updates, never deletes: if `external_id` does not match, the remote event id is needed whatever `uid` does (14.2) |
+| R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Test in stage 2, before the publisher is built, with the command of 14.2 that tries it on a far day. The command was built on 2026-12-02; its preview ran once that day, and no run that writes has been made (14.2). The fallbacks as they stand: store each published session's remote event id (6), and update and delete by it (`PUT` or `DELETE /athlete/0/events/{id}`, or a bulk delete by `id`). Matching on `uid` could save updates, never deletes: if `external_id` does not match, the remote event id is needed whatever `uid` does (14.2) |
 | R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |

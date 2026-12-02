@@ -50,8 +50,7 @@ uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
-run or with `--clean`. Never run it with `--send` without the athlete's yes for
-that run, given after they saw the preview; a new run needs a new yes.
+run or with `--clean`: see its rule under "How the code is organized".
 
 The history backfill of a development database runs through Compose, which pins the
 local database, and prints counts only:
@@ -274,12 +273,17 @@ both sides on every push.
   reads only `INTERVALS_API_KEY`, from the environment or from a file named with
   `--env-file`: no database, none of the application's settings, no `.env` unless
   named. Its client can write only when `--send` was given. A run writes only on a
-  day 60 to 90 days ahead that a read finds empty. Once a run has begun its cleanup
-  runs after the last step, a failure or Ctrl-C, and it deletes by id only the probe's own events: ids from its answers about its own
-  events, the `external_id`s and `uid`s it makes for the day, or a workout named
-  with its marker. It prints nothing personal; an event id is masked. Its tests run
-  it only against the stand-in calendar (`tests/publishing`), and a test fails if
-  one of them could build a real client.
+  day 60 to 90 days ahead that a read finds empty; `--clean --send` deletes the
+  probe's own events on any day. Once a run has begun (its day was read and found
+  empty) its cleanup runs after the last step, a failure or Ctrl-C. Both delete by
+  id only the probe's own events: ids from its answers about its own events, the
+  `external_id`s and `uid`s it makes for the day, or a workout named with its
+  marker. It prints nothing personal; an event id is masked. Its tests run it only
+  against the stand-in calendar (`tests/publishing`), and a test fails if one of
+  them could build a real client. No test, check or script may reach the real
+  Intervals.icu with a write, and nothing but a person runs the probe with
+  `--send`, after the athlete saw the preview and said yes for that run; a new run
+  needs a new yes.
 - "The application writes nothing yet" is held by tests: no deploy file sets the
   switch (`tests/test_settings.py`), the client the application hands out cannot
   write, and only `app/ingestion/intervals.py` and `app/publishing/probe.py` name a
