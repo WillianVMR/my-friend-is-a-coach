@@ -90,7 +90,7 @@ export function EventForm({
         </p>
       </div>
       <div className={styles.field}>
-        <label htmlFor={durationId}>Duration, in hours and minutes</label>
+        <label htmlFor={durationId}>Duration</label>
         <input
           id={durationId}
           className={styles.input}
@@ -102,7 +102,7 @@ export function EventForm({
           onChange={(event) => onType({ duration: event.target.value })}
         />
         <p id={durationHintId} className={styles.hint}>
-          Like 5:30.
+          Hours and minutes, like 5:30.
         </p>
       </div>
       <fieldset

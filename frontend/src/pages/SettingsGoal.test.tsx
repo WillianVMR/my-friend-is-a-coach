@@ -347,11 +347,7 @@ describe('setting an event', () => {
     if (day) await user.type(form.getByLabelText('Day'), day)
     if (distance)
       await user.type(form.getByLabelText('Distance, in km'), distance)
-    if (duration)
-      await user.type(
-        form.getByLabelText('Duration, in hours and minutes'),
-        duration,
-      )
+    if (duration) await user.type(form.getByLabelText('Duration'), duration)
     await user.click(form.getByRole('radio', { name: priority }))
     return { user, form }
   }
@@ -371,9 +367,11 @@ describe('setting an event', () => {
     expect(day).toHaveAttribute('min', '2026-12-01')
     expect(day).toHaveAttribute('max', '2028-11-30')
     expect(form.getByLabelText('Distance, in km')).toHaveValue('')
-    const duration = form.getByLabelText('Duration, in hours and minutes')
+    const duration = form.getByLabelText('Duration')
     expect(duration).toHaveValue('')
-    expect(duration).toHaveAccessibleDescription('Like 5:30.')
+    expect(duration).toHaveAccessibleDescription(
+      'Hours and minutes, like 5:30.',
+    )
     expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
     expect(form.getByRole('radio', { name: 'B' })).not.toBeChecked()
     expect(form.getByRole('radio', { name: 'C' })).not.toBeChecked()
@@ -509,9 +507,7 @@ describe('setting an event', () => {
     )
     expect(form.getByLabelText('Day')).toHaveValue('2027-04-18')
     expect(form.getByLabelText('Distance, in km')).toHaveValue('95')
-    expect(form.getByLabelText('Duration, in hours and minutes')).toHaveValue(
-      '5:30',
-    )
+    expect(form.getByLabelText('Duration')).toHaveValue('5:30')
     expect(form.getByRole('radio', { name: 'B' })).toBeChecked()
     expect(within(section).getByRole('status')).toHaveTextContent('')
     expect(within(section).queryByText('Saved.')).toBeNull()
@@ -579,9 +575,7 @@ describe('changing the event', () => {
     expect(form.getByLabelText('Name')).toHaveValue('Made-up Gran Fondo')
     expect(form.getByLabelText('Day')).toHaveValue('2027-05-16')
     expect(form.getByLabelText('Distance, in km')).toHaveValue('120.5')
-    expect(form.getByLabelText('Duration, in hours and minutes')).toHaveValue(
-      '5:30',
-    )
+    expect(form.getByLabelText('Duration')).toHaveValue('5:30')
     expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
   })
 
@@ -637,7 +631,7 @@ describe('changing the event', () => {
       ),
     })
 
-    const duration = form.getByLabelText('Duration, in hours and minutes')
+    const duration = form.getByLabelText('Duration')
     await user.clear(duration)
     await user.type(duration, '5h30')
     await user.click(form.getByRole('button', { name: 'Save' }))
