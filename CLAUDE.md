@@ -248,6 +248,28 @@ both sides on every push.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
+- The methodologies (`app/methodology/`, spec 9) are YAML files of data in
+  `app/methodology/files/`, one `<id>.yaml` each beside a README, and nothing else
+  goes there. They are read once, in `create_app`, and kept on
+  `app.state.methodologies`, where a test may put others; a file that fails stops
+  the start, naming the file and the field. Loading stays strict: plain YAML with
+  no tag, anchor, alias, merge key or key written twice, frozen models that refuse
+  an unknown field, durations as text with units, and every problem listed at
+  once. Behaviour lives in primitives (`primitives.py`), never in a file: a new one
+  comes with its parameter model, a docstring, a `describe()` sentence, its place
+  in the registry and tests worked out by hand, and a constraint names the
+  invariant of spec 11.1 it bounds. A phase is laid over the base by
+  `phases.merge` alone, and the merged phase passes the same model and
+  cross-checks. A change to a shipped file is reviewed against the sources it
+  lists, and every number in it is a default until the athlete has reviewed it
+  (R9).
+- The methodologies' routes (`app/api/methodologies.py`) read
+  `request.app.state.methodologies`, never the directory. The choice is
+  `planning_setting.methodology_id`, written by `app/athlete/methodology.py` alone,
+  only where it differs and holding the athlete's row; nothing clears it, and an id
+  no longer installed counts as none chosen and is answered as `gone`. A share
+  goes out as a fraction and a duration as seconds, and a primitive speaks through
+  its own sentence.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -402,7 +424,9 @@ both sides on every push.
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none`, which combines with both (the
-  list is above `INPUTS`).
+  list is above `INPUTS`). The methodology goes by
+  `/settings?methodology=none|chosen|gone`, which combines with all of them (the
+  list is above `METHODOLOGY_SCENES`).
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
   requests, and the stylesheet uses the same width. A test is on a wide screen
