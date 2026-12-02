@@ -7,7 +7,12 @@ data from Intervals.icu, estimates current fitness in each sport, and plans the 
 week of workouts under a methodology you choose. The full specification is in
 [docs/SPEC.md](docs/SPEC.md).
 
-**Status:** stage 1, project skeleton. You can log in and see four empty screens.
+**Status:** stage 1 (data) is built and deployed, and waits for its last checks on
+the deployed data; stage 2 (the first methodology, bike only) is under way. The
+Calendar shows completed activities, Statistics shows fitness, fatigue and form, the
+power curve and a data check against Intervals.icu, and Settings holds the sync, the
+history import, the thresholds, the goal, the availability and the preferences;
+Planning only says that weeks will be planned there once there is a plan.
 
 ## Run it locally
 
