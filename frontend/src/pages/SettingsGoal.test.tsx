@@ -144,6 +144,7 @@ describe('the goal', () => {
       'Goal',
       'Availability',
       'Preferences',
+      'Methodology',
     ])
   })
 

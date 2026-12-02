@@ -109,6 +109,7 @@ describe('the links to the sections', () => {
       'Goal',
       'Availability',
       'Preferences',
+      'Methodology',
     ])
     for (const link of links) {
       const target = document.getElementById(
@@ -124,6 +125,7 @@ describe('the links to the sections', () => {
       '#goal',
       '#availability',
       '#preferences',
+      '#methodology',
     ])
   })
 
