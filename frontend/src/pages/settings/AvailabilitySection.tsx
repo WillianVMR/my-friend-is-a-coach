@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
   availabilityKey,
   saveAvailability,
@@ -9,6 +9,7 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatHours, formatHoursAsSent } from '../../format'
+import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import { sentWeek, storedWeek, type WeekDraft } from './weekDraft'
@@ -25,6 +26,7 @@ import { windowInWords } from './windows'
  */
 export function AvailabilitySection() {
   const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
   const asked = useAvailability()
 
   return (
@@ -33,7 +35,7 @@ export function AvailabilitySection() {
       aria-labelledby={headingId}
       className={styles.section}
     >
-      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Availability
       </h2>
       <p className={styles.lede}>
@@ -58,7 +60,11 @@ export function AvailabilitySection() {
           to an athlete, and there is none before anything has come in.
         </p>
       ) : (
-        <Standing availability={asked.data} timezone={asked.data.timezone} />
+        <Standing
+          availability={asked.data}
+          timezone={asked.data.timezone}
+          heading={heading}
+        />
       )}
     </section>
   )
@@ -68,11 +74,22 @@ export function AvailabilitySection() {
 function Standing({
   availability,
   timezone,
+  heading,
 }: {
   availability: Availability
   timezone: string
+  /** The section's heading: where the focus goes when nothing nearer is there. */
+  heading: RefObject<HTMLHeadingElement | null>
 }) {
   const client = useQueryClient()
+  const changeButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useReturnFocus(availabilityKey, availability)
+  /** The form closes: the focus goes back to the button that opens it. */
+  const closed = () =>
+    returnFocus(
+      () => changeButton.current,
+      () => heading.current,
+    )
   const [draft, setDraft] = useState<WeekDraft | null>(null)
   const [opened, setOpened] = useState(0)
   const [sending, setSending] = useState(false)
@@ -89,6 +106,7 @@ function Standing({
   const cancel = () => {
     setDraft(null)
     setFailure(null)
+    closed()
   }
 
   async function save(event: FormEvent) {
@@ -102,6 +120,7 @@ function Standing({
       client.setQueryData<Availability>(availabilityKey, now)
       setDone(true)
       setDraft(null)
+      closed()
     } catch (error) {
       setFailure(error)
     } finally {
@@ -118,6 +137,7 @@ function Standing({
         <>
           <Week availability={availability} />
           <button
+            ref={changeButton}
             type="button"
             className={`button ${styles.changeWeek}`}
             onClick={open}

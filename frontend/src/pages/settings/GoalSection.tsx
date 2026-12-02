@@ -1,5 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { explain } from '../../api/explain'
 import {
   changeEvent,
@@ -16,6 +23,7 @@ import { Problem } from '../../components/Problem'
 import { formatDay, formatDayInFull, formatKilometres } from '../../format'
 import { EventForm } from './EventForm'
 import { newEvent, sent, storedEvent, type EventDraft } from './eventDraft'
+import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
 
@@ -38,6 +46,7 @@ type Done = 'Saved.' | 'Set aside.' | 'Taken back.'
  */
 export function GoalSection() {
   const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
   const asked = useGoals()
 
   return (
@@ -46,7 +55,7 @@ export function GoalSection() {
       aria-labelledby={headingId}
       className={styles.section}
     >
-      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
+      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Goal
       </h2>
       <p className={styles.lede}>
@@ -75,6 +84,7 @@ export function GoalSection() {
           goals={asked.data}
           today={asked.data.today}
           inForce={asked.data.in_force}
+          heading={heading}
         />
       )}
     </section>
@@ -91,14 +101,26 @@ function Standing({
   goals,
   today,
   inForce,
+  heading,
 }: {
   goals: Goals
   /** Today on the athlete's calendar, as the server says. */
   today: string
   /** The event in force, or the base. */
   inForce: Goal
+  /** The section's heading: where the focus goes when nothing nearer is there. */
+  heading: RefObject<HTMLHeadingElement | null>
 }) {
   const client = useQueryClient()
+  // The button that opens the form: Set an event, or Change once there is one.
+  const opener = useRef<HTMLButtonElement>(null)
+  const returnFocus = useReturnFocus(goalsKey, goals)
+  /** The form closes: the focus goes to the button that opens it now. */
+  const closed = () =>
+    returnFocus(
+      () => opener.current,
+      () => heading.current,
+    )
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -116,6 +138,7 @@ function Standing({
   const cancel = () => {
     setDraft(null)
     setFailure(null)
+    closed()
   }
 
   /** Show what the server answers: the goals as they then stand. */
@@ -137,6 +160,7 @@ function Standing({
           : await changeEvent(draft.id, { ...said, status: 'active' })
       took(now, 'Saved.')
       setDraft(null)
+      closed()
     } catch (error) {
       setFailure(error)
     } finally {
@@ -200,6 +224,7 @@ function Standing({
           </p>
           {form ?? (
             <button
+              ref={opener}
               type="button"
               className="button"
               onClick={() => open(newEvent)}
@@ -214,6 +239,7 @@ function Standing({
           form={form}
           sending={sending}
           refusal={refused(inForce.id)}
+          opener={opener}
           onChange={() => open((opened) => storedEvent(inForce, opened))}
           onSetAside={() => void move(inForce, 'set_aside')}
         />
@@ -264,6 +290,7 @@ function InForce({
   form,
   sending,
   refusal,
+  opener,
   onChange,
   onSetAside,
 }: {
@@ -273,6 +300,8 @@ function InForce({
   sending: boolean
   /** The server's sentence, when setting it aside was refused. */
   refusal: ReactNode
+  /** Held by Change, which opens the form. */
+  opener: RefObject<HTMLButtonElement | null>
   onChange: () => void
   onSetAside: () => void
 }) {
@@ -304,6 +333,7 @@ function InForce({
       {form ?? (
         <div className={styles.goalButtons}>
           <button
+            ref={opener}
             type="button"
             className="button"
             disabled={sending}

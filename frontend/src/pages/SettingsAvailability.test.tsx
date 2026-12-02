@@ -744,3 +744,46 @@ describe('changing the week', () => {
     expect(writes(calls)).toHaveLength(2)
   })
 })
+
+describe('where the focus goes when the form of the week closes', () => {
+  it('goes back to the button that opens it once the week is saved, and the section says it is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [SAVE]: json(SAVED) })
+    await user.click(
+      within(section).getByRole('button', { name: 'Change the week' }),
+    )
+
+    await user.click(
+      within(
+        within(section).getByRole('form', { name: 'Change the week' }),
+      ).getByRole('button', { name: 'Save' }),
+    )
+
+    expect(await within(section).findByRole('status')).toHaveTextContent(
+      /^Saved\.$/,
+    )
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change the week' }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('goes back to the button that opens it on Cancel', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    await user.click(
+      within(section).getByRole('button', { name: 'Change the week' }),
+    )
+
+    await user.click(
+      within(
+        within(section).getByRole('form', { name: 'Change the week' }),
+      ).getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(
+      within(section).getByRole('button', { name: 'Change the week' }),
+    ).toHaveFocus()
+  })
+})

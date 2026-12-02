@@ -842,3 +842,92 @@ describe('setting aside and taking back', () => {
     expect(writes(calls)).toHaveLength(2)
   })
 })
+
+describe('where the focus goes when the form closes', () => {
+  it('goes to the button that changes the event once a new one is saved, and the section says it is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: SPRING_CLASSIC })),
+    })
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    const form = theForm(section, 'Set an event')
+    await user.type(form.getByLabelText('Name'), 'Made-up Spring Classic')
+    await user.type(form.getByLabelText('Day'), '2027-04-18')
+    await user.type(form.getByLabelText('Distance, in km'), '95')
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Spring Classic',
+    })
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(/^Saved\.$/)
+  })
+
+  it('goes back to the button that opened it on Cancel', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [GOALS]: json(onBase) })
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+
+    await user.click(
+      theForm(section, 'Set an event').getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    ).toHaveFocus()
+  })
+
+  it('goes back to Change once the event is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: json(
+        goals({
+          in_force: {
+            ...GRAN_FONDO,
+            name: 'Made-up Gran Fondo, the long route',
+          },
+        }),
+      ),
+    })
+    await user.click(within(section).getByRole('button', { name: 'Change' }))
+    const form = theForm(section, 'Change the event')
+    await user.type(form.getByLabelText('Name'), ', the long route')
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Gran Fondo, the long route',
+    })
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('goes back to Change on Cancel', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    await user.click(within(section).getByRole('button', { name: 'Change' }))
+
+    await user.click(
+      theForm(section, 'Change the event').getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+
+    expect(
+      within(section).getByRole('button', { name: 'Change' }),
+    ).toHaveFocus()
+  })
+})
