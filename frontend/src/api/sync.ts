@@ -1,7 +1,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
 import { thresholdProposalsKey, thresholdsKey } from './thresholds'
-import type { StreamsBatch, SyncRun, SyncStatus } from './types'
+import type { Backfill, StreamsBatch, SyncRun, SyncStatus } from './types'
 import { whenAwake } from './wake'
 
 /** Bringing data in from Intervals.icu, and how that went (spec 7.2 and 16). */
@@ -24,19 +24,25 @@ export interface Waiting {
   numbers: number
 }
 
-/** A sync got through, and what was left to fetch afterwards did not. */
+/** A sync or an import got through, and what was left to fetch afterwards did not. */
 export class LeftUnfinished extends Error {
   readonly reason: unknown
 
   constructor(reason: unknown) {
-    super('The sync went through, but what was left could not be finished')
+    super('What came in went through, but what was left could not be finished')
     this.name = 'LeftUnfinished'
     this.reason = reason
   }
 }
 
-// A batch is at most 50 activities, so this is far more than a history holds.
-const MOST_BATCHES = 40
+// A batch of streams ends after 50 activities or after 20 seconds, whichever
+// comes first, so the count of activities does not bound the number of
+// batches. The loop ends when a batch moves nothing; this only guards against
+// a server that always claims to have moved something.
+const MOST_BATCHES = 100
+
+/** How far back a history import asks. The screen's sentences say this number too. */
+export const HISTORY_MONTHS = 24
 
 /**
  * Sync now: the days since the last sync, and then whatever still waits.
@@ -61,7 +67,31 @@ export async function syncNow(
 }
 
 /**
- * Fetch what still waits after a sync: the batch route is repeated until
+ * Import history: the last `HISTORY_MONTHS` months again, summaries only, and
+ * then whatever still waits, as after a sync.
+ *
+ * The import is safe to send twice: the same history writes nothing. So a
+ * sleeping server is waited for and asked again, like the sync.
+ *
+ * Says what the import answered through `onImported`, what is left through
+ * `onWaiting`, and answers with what is left at the end.
+ */
+export async function importHistory(
+  client: QueryClient,
+  onImported: (found: Backfill) => void,
+  onWaiting: (waiting: Waiting) => void,
+  signal: AbortSignal,
+): Promise<Waiting> {
+  const found = await whenAwake(
+    () => postJson<Backfill>(`/api/v1/sync/backfill?months=${HISTORY_MONTHS}`),
+    signal,
+  )
+  onImported(found)
+  return fetchWhatWaits(client, onWaiting, signal)
+}
+
+/**
+ * Fetch what still waits after a sync or an import: the batch route is repeated until
  * nothing waits, or until a batch moves nothing, which happens when
  * Intervals.icu keeps refusing the streams of an activity.
  *

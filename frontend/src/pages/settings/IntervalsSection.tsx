@@ -1,10 +1,11 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useSyncStatus } from '../../api/sync'
 import type { SyncStatus } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay } from '../../format'
+import { ImportHistory } from './ImportHistory'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
 import { waits } from './waits'
@@ -45,6 +46,9 @@ export function IntervalsSection() {
 function Connection({ status }: { status: SyncStatus }) {
   const found = status.last_result
   const stubs = status.strava_stubs
+  // Only one of the two runs at a time: each button is held while the other runs.
+  const [syncing, setSyncing] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   return (
     <>
@@ -59,6 +63,12 @@ function Connection({ status }: { status: SyncStatus }) {
             name: 'Last sync',
             value: status.last_succeeded_at
               ? formatDateTime(status.last_succeeded_at)
+              : 'Never',
+          },
+          {
+            name: 'History imported',
+            value: status.last_backfill
+              ? formatDateTime(status.last_backfill.at)
               : 'Never',
           },
           {
@@ -158,13 +168,20 @@ function Connection({ status }: { status: SyncStatus }) {
         )}
         {status.last_backfill && (
           <li>
-            History imported on {formatDateTime(status.last_backfill.at)}, back
-            to {formatDay(status.last_backfill.oldest)}.
+            The last history import asked about the days since{' '}
+            {formatDay(status.last_backfill.oldest)}.
           </li>
         )}
       </ul>
 
-      <SyncNow connected={status.configured} />
+      <SyncNow
+        connected={status.configured}
+        held={importing}
+        onBusy={setSyncing}
+      />
+      {status.configured && (
+        <ImportHistory held={syncing} onBusy={setImporting} />
+      )}
     </>
   )
 }

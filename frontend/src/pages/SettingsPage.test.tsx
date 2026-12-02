@@ -71,6 +71,7 @@ describe('the Intervals.icu connection', () => {
       Connection: 'Connected',
       // The tests run in UTC; a browser shows its own time zone.
       'Last sync': '30 Nov 2026, 19:55',
+      'History imported': '28 Nov 2026, 10:00',
       'Daily series': '365 days',
     })
   })
@@ -170,7 +171,7 @@ describe('the Intervals.icu connection', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'History imported on 28 Nov 2026, 10:00, back to 28 Nov 2024.',
+        'The last history import asked about the days since 28 Nov 2024.',
       ),
     ).toBeInTheDocument()
   })
@@ -186,7 +187,7 @@ describe('the Intervals.icu connection', () => {
 
     expect(within(section).queryByText(/refused the streams/)).toBeNull()
     expect(within(section).queryByText(/set aside as copies/)).toBeNull()
-    expect(within(section).queryByText(/^History imported/)).toBeNull()
+    expect(within(section).queryByText(/^The last history import/)).toBeNull()
   })
 
   it('says so when it has never synced', async () => {
@@ -205,6 +206,7 @@ describe('the Intervals.icu connection', () => {
     ).toEqual({
       Connection: 'Connected',
       'Last sync': 'Never',
+      'History imported': 'Never',
       'Daily series': '0 days',
     })
     expect(

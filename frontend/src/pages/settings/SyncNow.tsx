@@ -17,8 +17,22 @@ type State =
   | { phase: 'done'; everything: boolean }
   | { phase: 'failed'; error: unknown }
 
-/** The button that brings in what is new since the last sync, and says how that is going. */
-export function SyncNow({ connected }: { connected: boolean }) {
+/**
+ * The button that brings in what is new since the last sync, and says how
+ * that is going.
+ *
+ * `held` is true while a history import runs, and `onBusy` tells the section
+ * while a sync does, so that only one of the two runs at a time.
+ */
+export function SyncNow({
+  connected,
+  held,
+  onBusy,
+}: {
+  connected: boolean
+  held: boolean
+  onBusy: (busy: boolean) => void
+}) {
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
   // Leaving the screen stops the waiting, not a call that is already on its way.
@@ -31,6 +45,7 @@ export function SyncNow({ connected }: { connected: boolean }) {
     const controller = new AbortController()
     leaving.current = controller
     setState({ phase: 'syncing' })
+    onBusy(true)
     try {
       const left = await syncNow(
         client,
@@ -44,6 +59,7 @@ export function SyncNow({ connected }: { connected: boolean }) {
     } catch (error) {
       setState({ phase: 'failed', error })
     } finally {
+      onBusy(false)
       // Whatever happened, the state on this card may have changed, and after
       // a sync so may much else.
       askAgainAfterSync(client)
@@ -55,7 +71,7 @@ export function SyncNow({ connected }: { connected: boolean }) {
       <button
         type="button"
         className="button"
-        disabled={!connected || busy}
+        disabled={!connected || held || busy}
         onClick={() => void sync()}
       >
         {busy ? 'Syncing\u2026' : 'Sync now'}
