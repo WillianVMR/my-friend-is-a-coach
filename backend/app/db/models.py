@@ -6,7 +6,7 @@ safe to match on even if the database is rebuilt from scratch.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import (
@@ -22,6 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     and_,
     func,
+    text,
     true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -31,6 +32,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 DEFAULT_TIMEZONE = "America/Sao_Paulo"  # spec 3.1
+
+# The days of the week as the planning inputs name them (spec 3).
+WEEKDAYS = "('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')"
 
 
 class Athlete(Base):
@@ -86,6 +90,167 @@ class Threshold(Base):
     valid_from: Mapped[date]
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Goal(Base):
+    """What the athlete trains for (spec 3 and 6).
+
+    Written only when the athlete saves one. A goal is never deleted: one that
+    no longer holds is set aside, and an event whose day has passed stays
+    `active` in storage. Whether an event is in force, past or set aside is
+    worked out when read (`app.athlete.goals`), and so is the one-event rule;
+    the base the athlete trains for without an event is no stored row.
+    """
+
+    __tablename__ = "goal"
+    __table_args__ = (
+        CheckConstraint("type in ('event', 'marker', 'base')", name="type"),
+        CheckConstraint(
+            "discipline in ('triathlon', 'cycling', 'running', 'swimming')", name="discipline"
+        ),
+        CheckConstraint("distance_m > 0", name="distance_m"),
+        CheckConstraint("duration_s > 0", name="duration_s"),
+        CheckConstraint("target_s > 0", name="target_s"),
+        CheckConstraint("priority in ('A', 'B', 'C')", name="priority"),
+        CheckConstraint("status in ('active', 'set_aside')", name="status"),
+        # An event has a day, a priority, a discipline and a size.
+        CheckConstraint(
+            "type <> 'event' or (event_date is not null and priority is not null "
+            "and discipline is not null and (distance_m is not null or duration_s is not null))",
+            name="event",
+        ),
+        Index("ix_goal_athlete_id_status", "athlete_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # "event": a day to be ready for. "marker" and "base" are room for later;
+    # the application writes only events so far.
+    type: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    # The application accepts only "cycling" so far.
+    discipline: Mapped[str | None] = mapped_column(Text)
+    # The sports the goal trains, "bike", "run" or "swim", set by the server
+    # from the discipline: ["bike"] for a cycling event.
+    sports: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # The day of the event, on the athlete's own calendar.
+    event_date: Mapped[date | None]
+    # How long the event is, in whole metres or in seconds; an event has one
+    # or both. `target_s`, a time the athlete aims at, is not written yet.
+    distance_m: Mapped[int | None]
+    duration_s: Mapped[int | None]
+    target_s: Mapped[int | None]
+    priority: Mapped[str | None] = mapped_column(Text)
+    # "set_aside" when the athlete put it aside; it can be taken back.
+    status: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AvailabilityWindow(Base):
+    """One window of the athlete's weekly template: when they can train on a weekday (spec 3).
+
+    Written only when the athlete saves the week, which replaces the whole
+    template; a weekday without a window is a day they cannot train. Times are
+    on the athlete's own clock, kept without a zone and never converted.
+    """
+
+    __tablename__ = "availability_window"
+    __table_args__ = (
+        UniqueConstraint(
+            "athlete_id",
+            "weekday",
+            "start_time",
+            name="uq_availability_window_athlete_id_weekday_start_time",
+        ),
+        CheckConstraint(f"weekday in {WEEKDAYS}", name="weekday"),
+        CheckConstraint("end_time > start_time", name="span"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    weekday: Mapped[str] = mapped_column(Text)
+    # A window ends on the day it starts: none runs across midnight.
+    start_time: Mapped[time]
+    end_time: Mapped[time]
+    # The sports that fit in the window, "bike", "run" or "swim". Null means
+    # any sport.
+    sports: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AvailabilityOverride(Base):
+    """One day on which the athlete's windows differ from the weekly template (spec 3).
+
+    Written and removed only by the athlete; removing it gives the day back to
+    the template. Nothing else removes one, past days included: they stay
+    stored and are only no longer listed.
+    """
+
+    __tablename__ = "availability_override"
+    __table_args__ = (
+        UniqueConstraint(
+            "athlete_id", "local_date", name="uq_availability_override_athlete_id_local_date"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The day, on the athlete's own calendar.
+    local_date: Mapped[date]
+    # The day's windows, as {"start": "HH:MM", "end": "HH:MM", "sports": [...]
+    # or null for any sport}. An empty list means the day is not available.
+    windows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PlanningSetting(Base):
+    """The athlete's limits and preferences for planning (spec 3).
+
+    At most one row per athlete, made by the first save that says something
+    other than the defaults; a save of the defaults makes none. The limits
+    (sessions a day, weekly time) and the preferences (long ride, rest day,
+    easy rides) are saved apart, and each save writes its own columns and
+    leaves the others alone. Before the row exists the defaults hold.
+    """
+
+    __tablename__ = "planning_setting"
+    __table_args__ = (
+        UniqueConstraint("athlete_id", name="uq_planning_setting_athlete_id"),
+        CheckConstraint("max_sessions_per_day in (1, 2)", name="max_sessions_per_day"),
+        CheckConstraint("weekly_minutes_max > 0", name="weekly_minutes_max"),
+        CheckConstraint(f"long_ride_day in {WEEKDAYS}", name="long_ride_day"),
+        CheckConstraint(f"rest_day in {WEEKDAYS}", name="rest_day"),
+        CheckConstraint(
+            "long_ride_day is null or rest_day is null or long_ride_day <> rest_day",
+            name="long_ride_not_rest",
+        ),
+        CheckConstraint("easy_rides in ('trainer', 'outdoor')", name="easy_rides"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    max_sessions_per_day: Mapped[int] = mapped_column(server_default=text("2"))
+    # The most the athlete trains in a week, in minutes. Null: the windows of
+    # the template are the limit.
+    weekly_minutes_max: Mapped[int | None]
+    # Weekdays, or null when the athlete has no preference.
+    long_ride_day: Mapped[str | None] = mapped_column(Text)
+    rest_day: Mapped[str | None] = mapped_column(Text)
+    # Where easy rides go: on the trainer or outdoors.
+    easy_rides: Mapped[str] = mapped_column(Text, server_default="trainer")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Activity(Base):

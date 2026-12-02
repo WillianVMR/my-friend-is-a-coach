@@ -1,13 +1,17 @@
 import type {
   ActivityDetail,
+  Availability,
+  AvailabilityOverrides,
   Backfill,
   Calendar,
   DataCheck,
   DeletionsRefused,
+  Goals,
   IntervalsThresholds,
   LoadSeries,
   PowerCurve,
   PowerCurveCheck,
+  Preferences,
   StreamsBatch,
   SyncRun,
   SyncStatus,
@@ -20,7 +24,11 @@ import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
+import availabilityOverrides from './examples/availability-overrides.json'
+import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
+import goals from './examples/goals.json'
+import preferences from './examples/preferences.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
@@ -40,14 +48,19 @@ import syncStreams from './examples/sync-streams.json'
  * hand-written types expect. So neither side can change a field alone.
  */
 
-/** T with its unions of fixed words widened to plain strings, as a JSON import has them. */
+/**
+ * T with its unions of fixed words widened to plain strings, and of fixed
+ * numbers to plain numbers, as a JSON import has them.
+ */
 type AsJson<T> = T extends string
   ? string
-  : T extends readonly (infer Item)[]
-    ? AsJson<Item>[]
-    : T extends object
-      ? { [Key in keyof T]: AsJson<T[Key]> }
-      : T
+  : T extends number
+    ? number
+    : T extends readonly (infer Item)[]
+      ? AsJson<Item>[]
+      : T extends object
+        ? { [Key in keyof T]: AsJson<T[Key]> }
+        : T
 
 const checkedLoad: AsJson<LoadSeries> = load
 const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
@@ -66,6 +79,11 @@ const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
 const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
   intervalsThresholds
 const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
+const checkedGoals: AsJson<Goals> = goals
+const checkedAvailability: AsJson<Availability> = availability
+const checkedAvailabilityOverrides: AsJson<AvailabilityOverrides> =
+  availabilityOverrides
+const checkedPreferences: AsJson<Preferences> = preferences
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -85,3 +103,8 @@ export const intervalsThresholdsExample =
   checkedIntervalsThresholds as IntervalsThresholds
 export const thresholdProposalsExample =
   checkedThresholdProposals as ThresholdProposals
+export const goalsExample = checkedGoals as Goals
+export const availabilityExample = checkedAvailability as Availability
+export const availabilityOverridesExample =
+  checkedAvailabilityOverrides as AvailabilityOverrides
+export const preferencesExample = checkedPreferences as Preferences

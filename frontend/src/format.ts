@@ -238,8 +238,26 @@ export function formatDistance(metres: number, sport: string): string {
     : `${kilometres.format(metres / 1000)} km`
 }
 
+const kilometresAsSent = new Intl.NumberFormat('en-GB', {
+  maximumFractionDigits: 3,
+})
+
+/** A distance the server gives in kilometres, to the metre it keeps: 120.5 km, 42.195 km. */
+export function formatKilometres(km: number): string {
+  return `${kilometresAsSent.format(km)} km`
+}
+
 /** Intervals.icu's name for a kind of activity, in words: VirtualRide as Virtual ride. */
 export function formatActivityType(type: string): string {
   const words = type.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const hoursAsSent = new Intl.NumberFormat('en-GB', {
+  maximumFractionDigits: 2,
+})
+
+/** A number of hours as the server gives it, with its word: 1 hour, 7.5 hours, 40 hours. */
+export function formatHoursAsSent(hours: number): string {
+  return `${hoursAsSent.format(hours)} ${hours === 1 ? 'hour' : 'hours'}`
 }

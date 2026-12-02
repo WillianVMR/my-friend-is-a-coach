@@ -4,11 +4,15 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
 import { itIs } from './test/clock'
 import {
+  availabilityExample,
+  availabilityOverridesExample,
   calendarExample,
   curveCheckExample,
   dataCheckExample,
+  goalsExample,
   loadExample,
   powerCurveExample,
+  preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -35,6 +39,11 @@ const SETTINGS = {
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),
+  'GET /api/v1/goals': () => Response.json(goalsExample),
+  'GET /api/v1/availability': () => Response.json(availabilityExample),
+  'GET /api/v1/availability/overrides': () =>
+    Response.json(availabilityOverridesExample),
+  'GET /api/v1/preferences': () => Response.json(preferencesExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */

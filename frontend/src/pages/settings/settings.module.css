@@ -382,3 +382,402 @@
     grid-template-areas: 'name holds act';
   }
 }
+
+/* --- the goal ------------------------------------------------------------- */
+
+/* The goal in force, or the base: what it is, then the way to change it. */
+.goal > * + * {
+  margin-top: 0.75rem;
+}
+
+.goalSays {
+  margin: 0;
+}
+
+.eventName {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.goalButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+/* The goal's status region holds nothing until a write goes through. */
+.goal + .confirmed:empty {
+  margin: 0;
+}
+
+/* A field, or a line, across the whole form. */
+.whole {
+  flex-basis: 100%;
+}
+
+.priorities {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.priorities legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Each priority a box big enough for a thumb, the radio inside it. */
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 4rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--lane);
+  box-shadow: inset 0 0 0 1px var(--lane);
+}
+
+.choice input {
+  margin: 0;
+  accent-color: var(--lane);
+}
+
+.confirming .aside {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events .thresholdName {
+  overflow-wrap: anywhere;
+}
+
+/* A refusal beside an earlier event: under it, across the row. */
+.candidate > .failure {
+  grid-column: 1 / -1;
+}
+
+/* A link on the page leads here; the heading takes focus, and is not hidden by it. */
+.section {
+  scroll-margin-top: 1rem;
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.heading:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+/* --- the links to the sections -------------------------------------------- */
+
+.onThisPage {
+  max-width: 44rem;
+  margin-top: 0.5rem;
+}
+
+.onThisPageName {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.onThisPage ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tall enough for a thumb, and the lane's color like the other links. */
+.onThisPage a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.onThisPage a:hover {
+  color: var(--lane-deep);
+}
+
+/* --- the availability ----------------------------------------------------- */
+
+/* The seven days, one under another: on a phone each day's windows under its name, on a wide screen beside it. */
+.week {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.weekday {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.125rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.weekday:first-child {
+  border-top: 0;
+}
+
+.weekdayName {
+  font-weight: 600;
+}
+
+.windows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limitsName {
+  margin-top: 1.25rem;
+}
+
+.limits {
+  margin: 0;
+  padding-left: 1.125rem;
+}
+
+.limits li + li {
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 48rem) {
+  .weekday {
+    grid-template-columns: 7.5rem 1fr;
+  }
+}
+
+/* The clock the times are on: a quiet line above the week and its form. */
+.clock {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.changeWeek {
+  margin-top: 1.25rem;
+}
+
+/* The section's status region holds nothing until a save goes through. */
+.changeWeek + .confirmed:empty,
+.weekForm + .confirmed:empty {
+  margin: 0;
+}
+
+/* The form of the week takes the focus when it opens; the button that opened it is gone. */
+.weekForm:focus {
+  outline: none;
+}
+
+/* A day of the form: its name, its rows one under another, and a way to add one. */
+.weekdayRows {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.weekdayRows legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/*
+ * One window: on a phone the two times side by side, the sports under them,
+ * and the remove button under those when it does not fit beside them; on a
+ * wide screen all of it on one line.
+ */
+.windowRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.windowTime {
+  flex: 1 1 7rem;
+}
+
+.windowTime label {
+  margin-bottom: 0.25rem;
+}
+
+.timeInput {
+  min-height: 2.75rem;
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.windowChoices {
+  flex: 1 1 100%;
+  align-items: center;
+}
+
+.tick {
+  min-width: 0;
+  padding: 0 0.625rem;
+}
+
+/* Tall enough for a thumb, as the boxes beside them are. */
+.removeWindow,
+.addWindow {
+  min-height: 2.75rem;
+}
+
+.removeWindow {
+  margin-left: auto;
+}
+
+.hoursInput {
+  max-width: 10rem;
+}
+
+@media (min-width: 48rem) {
+  .windowRow {
+    flex-wrap: nowrap;
+  }
+
+  .windowTime {
+    flex: 0 0 8rem;
+  }
+
+  .windowChoices {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+}
+
+/* --- the days that differ ------------------------------------------------- */
+
+/* A heading the focus is put on when the buttons below it are gone. */
+.focusable:focus {
+  outline: none;
+}
+
+.focusable:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+/*
+ * The days, one under another, at every width: the date on a line of its own,
+ * its windows under it, its buttons under those, and a refusal under the
+ * buttons. A date in words is too long to stand beside its windows.
+ */
+.days {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.125rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.day:first-child,
+.dayChanging:first-child {
+  border-top: 0;
+}
+
+.dayChanging {
+  padding: 0.25rem 0 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Each button tall enough for a thumb; they wrap when they do not fit side by side. */
+.dayButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.dayButtons .quiet {
+  min-height: 2.75rem;
+}
+
+.day > .failure {
+  margin: 0;
+}
+
+.addDay {
+  margin-top: 0.75rem;
+}
+
+/* The form of a day takes the focus when it opens to change one; the button that opened it is gone. */
+.dayForm:focus {
+  outline: none;
+}
+
+.dayInput {
+  max-width: 12rem;
+  min-height: 2.75rem;
+}
+
+.dayName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.dayRows {
+  min-width: 0;
+}
+
+/* The status region of the days holds nothing until a write goes through. */
+.addDay + .confirmed:empty,
+.dayForm + .confirmed:empty {
+  margin: 0;
+}
+
+/* --- the preferences ------------------------------------------------------ */
+
+.wish {
+  margin: 0.75rem 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* As tall as the boxes of the choices, for a thumb. */
+.select {
+  min-height: 2.75rem;
+}

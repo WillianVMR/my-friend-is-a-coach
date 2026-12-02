@@ -12,6 +12,10 @@ import type {
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
+  availabilityExample,
+  availabilityOverridesExample,
+  goalsExample,
+  preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsConfirmedExample,
@@ -29,6 +33,13 @@ const STATUS = 'GET /api/v1/sync/status'
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const CONFIRM = 'POST /api/v1/athlete/thresholds'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
+// The Goal section asks for the goals when the screen opens.
+const GOALS = 'GET /api/v1/goals'
+// The Availability section asks for the week when the screen opens.
+const AVAILABILITY = 'GET /api/v1/availability'
+// It asks for the single days too, and the Preferences section for the preferences.
+const OVERRIDES = 'GET /api/v1/availability/overrides'
+const PREFERENCES = 'GET /api/v1/preferences'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -111,6 +122,10 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [STATUS]: json(syncStatusExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
+    [GOALS]: json(goalsExample),
+    [AVAILABILITY]: json(availabilityExample),
+    [OVERRIDES]: json(availabilityOverridesExample),
+    [PREFERENCES]: json(preferencesExample),
     ...routes,
   })
 }

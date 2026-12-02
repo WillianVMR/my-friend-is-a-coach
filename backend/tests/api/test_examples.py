@@ -17,7 +17,8 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel
 
-from app.api import activities, athlete, calendar, stats, sync
+from app.api import activities, athlete, availability, calendar, goals, preferences, stats, sync
+from app.athlete import availability as rules
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.ingestion.sync import TooManyDeletions
@@ -42,6 +43,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
+    "goals.json": goals.Goals,
+    "availability.json": availability.Availability,
+    "availability-overrides.json": availability.Overrides,
+    "preferences.json": preferences.Preferences,
 }
 
 
@@ -68,7 +73,9 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, sync])
+@pytest.mark.parametrize(
+    "screen", [stats, calendar, activities, athlete, goals, availability, preferences, sync]
+)
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:
@@ -167,3 +174,43 @@ def test_the_proposal_example_is_what_the_formulas_give() -> None:
         proposal["first_day"] <= one.day.isoformat() <= proposal["last_day"]
         for one in [*efforts, best]
     )
+
+
+def test_the_availability_example_adds_up_its_windows() -> None:
+    """The made-up week's `windows_seconds` is the sum of its windows' lengths.
+
+    06:00 to 07:15 is 4,500 s; 18:30 to 19:30, 3,600 s; 12:00 to 13:00, 3,600 s;
+    06:00 to 07:30, 5,400 s; 08:00 to 12:00, 14,400 s:
+    4,500 + 3,600 + 3,600 + 5,400 + 14,400 = 31,500.
+    """
+    example = json.loads((_examples() / "availability.json").read_text())
+    windows = [
+        rules.Window(
+            start=rules.clock_time(one["start"]), end=rules.clock_time(one["end"]), sports=None
+        )
+        for day in example["week"]
+        for one in day["windows"]
+    ]
+
+    assert example["windows_seconds"] == rules.windows_seconds(windows) == 31_500
+    assert [day["day"] for day in example["week"]] == list(rules.WEEKDAYS)
+
+
+def test_the_overrides_example_holds_to_the_rules() -> None:
+    """The made-up overrides are ones the rules let through, listed as the route lists them.
+
+    2026-12-01 + 365 days is 2027-12-01: the days between hold no 29 February.
+    """
+    example = json.loads((_examples() / "availability-overrides.json").read_text())
+    today = date.fromisoformat(example["today"])
+    days = [date.fromisoformat(one["date"]) for one in example["overrides"]]
+
+    assert example["last_day"] == rules.override_last_day(today).isoformat() == "2027-12-01"
+    assert days == sorted(days)
+    for one, day in zip(example["overrides"], days, strict=True):
+        windows = rules.from_stored(one["windows"])
+        rules.check_override(day, windows, today=today)
+        assert rules.to_stored(windows) == one["windows"]
+    # A day not available, and a day with two windows.
+    assert [] in [one["windows"] for one in example["overrides"]]
+    assert 2 in [len(one["windows"]) for one in example["overrides"]]

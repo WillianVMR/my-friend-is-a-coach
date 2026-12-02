@@ -1,0 +1,37 @@
+{
+  "timezone": "Europe/Lisbon",
+  "week": [
+    {
+      "day": "mon",
+      "windows": [
+        { "start": "06:00", "end": "07:15", "sports": null },
+        { "start": "18:30", "end": "19:30", "sports": ["bike"] }
+      ]
+    },
+    {
+      "day": "tue",
+      "windows": [{ "start": "12:00", "end": "13:00", "sports": ["swim"] }]
+    },
+    { "day": "wed", "windows": [] },
+    {
+      "day": "thu",
+      "windows": [
+        { "start": "06:00", "end": "07:30", "sports": ["bike", "run"] }
+      ]
+    },
+    { "day": "fri", "windows": [] },
+    {
+      "day": "sat",
+      "windows": [{ "start": "08:00", "end": "12:00", "sports": null }]
+    },
+    { "day": "sun", "windows": [] }
+  ],
+  "max_sessions_per_day": 2,
+  "weekly_hours_max": 8.5,
+  "windows_seconds": 31500,
+  "bounds": {
+    "weekly_hours_max": { "min": 1, "max": 40 },
+    "window_minutes_min": 15,
+    "windows_per_day_max": 4
+  }
+}

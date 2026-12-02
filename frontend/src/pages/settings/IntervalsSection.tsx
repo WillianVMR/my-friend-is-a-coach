@@ -7,6 +7,7 @@ import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
 import { ImportHistory } from './ImportHistory'
 import { MissingDays } from './MissingDays'
+import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
 import { waits } from './waits'
@@ -20,8 +21,12 @@ export function IntervalsSection() {
   const status = useSyncStatus()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
+    <section
+      id={'intervals' satisfies SectionId}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
         Intervals.icu
       </h2>
       <p className={styles.lede}>

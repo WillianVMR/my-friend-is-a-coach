@@ -1,0 +1,1048 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Goal, Goals } from '../api/types'
+import { timing } from '../api/wake'
+import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import {
+  availabilityExample,
+  availabilityOverridesExample,
+  goalsExample,
+  preferencesExample,
+  syncStatusExample,
+  thresholdProposalsExample,
+  thresholdsExample,
+} from '../test/examples'
+import { renderApp } from '../test/render'
+
+/** The Goal section of the Settings screen (spec 3.2 and 4.4). Every name, day and number is made up. */
+
+const ME = 'GET /api/v1/auth/me'
+const STATUS = 'GET /api/v1/sync/status'
+const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
+const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
+const GOALS = 'GET /api/v1/goals'
+// The Availability section asks for the week when the screen opens.
+const AVAILABILITY = 'GET /api/v1/availability'
+// It asks for the single days too, and the Preferences section for the preferences.
+const OVERRIDES = 'GET /api/v1/availability/overrides'
+const PREFERENCES = 'GET /api/v1/preferences'
+const SET = 'POST /api/v1/goals'
+const HEALTH = 'GET /health'
+
+const json = (body: unknown) => () => Response.json(body)
+const refused = (status: number, detail: string) => () =>
+  Response.json({ detail }, { status })
+
+const GRAN_FONDO = goalsExample.in_force!
+const HILL_CLIMB = goalsExample.earlier[0]!
+const AUTUMN_CENTURY = goalsExample.earlier[1]!
+const CHANGE = `PUT /api/v1/goals/${GRAN_FONDO.id}`
+const TAKE_BACK = `PUT /api/v1/goals/${HILL_CLIMB.id}`
+
+/** What the athlete trains for when no event is in force. */
+const BASE: Goal = {
+  id: null,
+  type: 'base',
+  state: 'in_force',
+  name: null,
+  discipline: null,
+  sports: ['bike'],
+  date: null,
+  distance_km: null,
+  duration: null,
+  priority: null,
+  can_take_back: false,
+}
+
+/** The example with some of its fields changed. */
+const goals = (changes: Partial<Goals>): Goals => ({
+  ...goalsExample,
+  ...changes,
+})
+
+/** No event in force: the base, and the example's earlier events. */
+const onBase = goals({ in_force: BASE })
+
+/** What the server answers once an event called "Made-up Spring Classic" is set. */
+const SPRING_CLASSIC: Goal = {
+  ...GRAN_FONDO,
+  id: '019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d09',
+  name: 'Made-up Spring Classic',
+  date: '2027-04-18',
+  distance_km: 95,
+  duration: null,
+  priority: 'B',
+}
+
+/** A logged-in backend that answers what the Settings screen asks. */
+function backend(routes: Record<string, () => Response | Promise<Response>>) {
+  return stubBackend({
+    [ME]: loggedIn,
+    [STATUS]: json(syncStatusExample),
+    [THRESHOLDS]: json(thresholdsExample),
+    [PROPOSALS]: json(thresholdProposalsExample),
+    [GOALS]: json(goalsExample),
+    [AVAILABILITY]: json(availabilityExample),
+    [OVERRIDES]: json(availabilityOverridesExample),
+    [PREFERENCES]: json(preferencesExample),
+    ...routes,
+  })
+}
+
+/** Open Settings and wait for the goal to be read. */
+async function open(routes = {}) {
+  const calls = backend(routes)
+  renderApp('/settings')
+  const section = await screen.findByRole('region', { name: 'Goal' })
+  await waitFor(() =>
+    expect(within(section).queryByText('Loading…')).toBeNull(),
+  )
+  return { section, calls }
+}
+
+const writes = (calls: RecordedCall[]) =>
+  calls
+    .filter((call) => call.method !== 'GET')
+    .map(({ method, path, body }) => ({ method, path, body }))
+
+const defaultTiming = { ...timing }
+
+afterEach(() => {
+  Object.assign(timing, defaultTiming)
+})
+
+describe('the goal', () => {
+  it('says what it is, and that nothing reads it yet', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByText(
+        'What you train for: one event at a time, or a base when there is no event.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Nothing reads the goal yet: the plan that follows it comes in a later step.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('comes after the thresholds', async () => {
+    await open()
+
+    const names = screen
+      .getAllByRole('region')
+      .map((region) => region.getAttribute('aria-labelledby'))
+      .map((id) => document.getElementById(id ?? '')?.textContent)
+    expect(names).toEqual([
+      'Intervals.icu',
+      'Thresholds',
+      'Goal',
+      'Availability',
+      'Preferences',
+    ])
+  })
+
+  it('shows the event in force: its name, its day in full, its distance, its duration and its priority', async () => {
+    const { section } = await open()
+
+    const event = within(
+      within(section).getByRole('group', { name: 'Made-up Gran Fondo' }),
+    )
+    expect(
+      event.getByRole('heading', { name: 'Made-up Gran Fondo' }),
+    ).toBeInTheDocument()
+    const figures = within(event.getByRole('group', { name: 'The event' }))
+    expect(figures.getByText('Day').nextSibling).toHaveTextContent(
+      'Sunday 16 May 2027',
+    )
+    expect(figures.getByText('Distance').nextSibling).toHaveTextContent(
+      '120.5 km',
+    )
+    expect(figures.getByText('Duration').nextSibling).toHaveTextContent('5:30')
+    expect(figures.getByText('Priority').nextSibling).toHaveTextContent('A')
+    expect(event.getByRole('button', { name: 'Change' })).toBeEnabled()
+    expect(event.getByRole('button', { name: 'Set aside' })).toBeEnabled()
+    expect(
+      within(section).queryByRole('button', { name: 'Set an event' }),
+    ).toBeNull()
+  })
+
+  it('shows only the distance of an event set by its distance, and only the duration of one set by its duration', async () => {
+    const { section } = await open({
+      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, duration: null } })),
+    })
+
+    const figures = within(
+      within(section).getByRole('group', { name: 'The event' }),
+    )
+    expect(figures.getByText('120.5 km')).toBeInTheDocument()
+    expect(figures.queryByText('Duration')).toBeNull()
+  })
+
+  it('shows only the duration of an event with no distance', async () => {
+    const { section } = await open({
+      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, distance_km: null } })),
+    })
+
+    const figures = within(
+      within(section).getByRole('group', { name: 'The event' }),
+    )
+    expect(figures.getByText('5:30')).toBeInTheDocument()
+    expect(figures.queryByText('Distance')).toBeNull()
+  })
+
+  it('with no event in force says the plan follows a base, and offers to set an event', async () => {
+    const { section } = await open({ [GOALS]: json(onBase) })
+
+    expect(
+      within(section).getByText(
+        'No event is set. The plan follows a base: structured training with no event in sight.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    ).toBeEnabled()
+    expect(within(section).queryByRole('button', { name: 'Change' })).toBeNull()
+    expect(
+      within(section).queryByRole('button', { name: 'Set aside' }),
+    ).toBeNull()
+  })
+
+  it('before anything has come in says to import the history first, and offers nothing', async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({ today: null, last_day: null, in_force: null, earlier: [] }),
+      ),
+    })
+
+    expect(
+      within(section).getByText(
+        'Import the history first, under Intervals.icu above: a goal belongs to an athlete, and there is none before anything has come in.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).queryAllByRole('button')).toEqual([])
+  })
+
+  it('lists the earlier events with their day and whether each is past or set aside', async () => {
+    const { section } = await open()
+
+    const earlier = within(
+      within(section).getByRole('list', { name: 'Earlier events' }),
+    )
+    const items = earlier.getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Made-up Hill Climb7 Mar 2027, set aside',
+      'Made-up Autumn Century11 Oct 2026, past',
+    ])
+    // The server says none may be taken back: one event is in force.
+    expect(earlier.queryByRole('button')).toBeNull()
+  })
+
+  it('offers to take back an event the server says may be', async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+    })
+
+    const earlier = within(
+      within(section).getByRole('list', { name: 'Earlier events' }),
+    )
+    expect(
+      earlier.getByRole('button', { name: 'Take back Made-up Hill Climb' }),
+    ).toBeEnabled()
+    expect(earlier.getAllByRole('button')).toHaveLength(1)
+  })
+
+  it('lists nothing while there is no earlier event', async () => {
+    const { section } = await open({
+      [GOALS]: json(goals({ earlier: [] })),
+    })
+
+    expect(within(section).queryByRole('list')).toBeNull()
+    expect(within(section).queryByText('Earlier events')).toBeNull()
+  })
+
+  it('says so when it cannot be read, and the other sections stand', async () => {
+    backend({
+      [GOALS]: refused(500, 'Internal Server Error'),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Goal' })
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(
+      within(section).getByRole('button', { name: 'Try again' }),
+    ).toBeEnabled()
+    const thresholds = screen.getByRole('region', { name: 'Thresholds' })
+    expect(
+      await within(thresholds).findByRole('group', { name: 'FTP' }),
+    ).toBeInTheDocument()
+  })
+
+  it('stands when the thresholds cannot be read', async () => {
+    backend({
+      [THRESHOLDS]: refused(500, 'Internal Server Error'),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Goal' })
+    expect(
+      await within(section).findByRole('heading', {
+        name: 'Made-up Gran Fondo',
+      }),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('alert')).toBeNull()
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Thresholds' }),
+      ).findByRole('alert'),
+    ).toHaveTextContent('The server answered with an error.')
+  })
+
+  it('waits for a sleeping server, then shows the goal', async () => {
+    timing.pollMs = 5
+    let up = false
+    const calls = backend({
+      [GOALS]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return Response.json(goalsExample)
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Goal' })
+    expect(
+      await within(section).findByRole('heading', {
+        name: 'Made-up Gran Fondo',
+      }),
+    ).toBeInTheDocument()
+    expect(calls.filter((call) => call.path === '/api/v1/goals')).toHaveLength(
+      2,
+    )
+  })
+})
+
+/** The form of the section, once it is open. */
+const theForm = (section: HTMLElement, name: string) =>
+  within(within(section).getByRole('form', { name }))
+
+describe('setting an event', () => {
+  /** Open the form for a new event and fill it in, Save left to the test. */
+  async function fillIn(
+    section: HTMLElement,
+    {
+      name = 'Made-up Spring Classic',
+      day = '2027-04-18',
+      distance = '95',
+      duration = '',
+      priority = 'B',
+    } = {},
+  ) {
+    const user = userEvent.setup()
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    const form = theForm(section, 'Set an event')
+    if (name) await user.type(form.getByLabelText('Name'), name)
+    if (day) await user.type(form.getByLabelText('Day'), day)
+    if (distance)
+      await user.type(form.getByLabelText('Distance, in km'), distance)
+    if (duration) await user.type(form.getByLabelText('Duration'), duration)
+    await user.click(form.getByRole('radio', { name: priority }))
+    return { user, form }
+  }
+
+  it('offers an empty form, with the days an event may be on, and priority A', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [GOALS]: json(onBase) })
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+
+    const form = theForm(section, 'Set an event')
+    expect(form.getByLabelText('Name')).toHaveValue('')
+    const day = form.getByLabelText('Day')
+    expect(day).toHaveValue('')
+    expect(day).toHaveAttribute('min', '2026-12-01')
+    expect(day).toHaveAttribute('max', '2028-11-30')
+    const distance = form.getByLabelText('Distance, in km')
+    expect(distance).toHaveValue('')
+    // A comma is not read as a decimal point: "1,000" would be one kilometre.
+    expect(distance).toHaveAccessibleDescription(
+      'A distance, a duration, or both. Decimals with a point, like 120.5.',
+    )
+    const duration = form.getByLabelText('Duration')
+    expect(duration).toHaveValue('')
+    expect(duration).toHaveAccessibleDescription(
+      'Hours and minutes, like 5:30.',
+    )
+    expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
+    expect(form.getByRole('radio', { name: 'B' })).not.toBeChecked()
+    expect(form.getByRole('radio', { name: 'C' })).not.toBeChecked()
+    expect(
+      form.getByText('Only cycling events can be set so far.'),
+    ).toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    // The form, not a button beside it, is where the event is set now.
+    expect(
+      within(section).queryByRole('button', { name: 'Set an event' }),
+    ).toBeNull()
+  })
+
+  it('sends what was typed, then shows what the server answers and says it is saved', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: SPRING_CLASSIC })),
+    })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await within(section).findByRole('heading', {
+        name: 'Made-up Spring Classic',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('Sunday 18 April 2027'),
+    ).toBeInTheDocument()
+    expect(within(section).getByText('95 km')).toBeInTheDocument()
+    expect(within(section).getByRole('status')).toHaveTextContent(/^Saved\.$/)
+    expect(within(section).queryByRole('form')).toBeNull()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/goals',
+        body: {
+          type: 'event',
+          name: 'Made-up Spring Classic',
+          discipline: 'cycling',
+          date: '2027-04-18',
+          distance_km: 95,
+          duration: null,
+          priority: 'B',
+        },
+      },
+    ])
+  })
+
+  it('sends a duration as the text typed, and an empty distance as null', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: GRAN_FONDO })),
+    })
+
+    const { user, form } = await fillIn(section, {
+      distance: '',
+      duration: '4:15',
+      priority: 'A',
+    })
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)[0]?.body).toMatchObject({
+      distance_km: null,
+      duration: '4:15',
+      priority: 'A',
+    })
+  })
+
+  it('sends a distance as the number typed, with nothing rounded', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: GRAN_FONDO })),
+    })
+
+    const { user, form } = await fillIn(section, { distance: '42.1955' })
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)[0]?.body).toMatchObject({ distance_km: 42.1955 })
+  })
+
+  it('sends a distance that cannot be read as a number as 0, for the server to refuse', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: refused(422, 'The distance has to be between 1 and 1,000 km'),
+    })
+
+    const { user, form } = await fillIn(section, { distance: '12,5' })
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      'The distance has to be between 1 and 1,000 km.',
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({ distance_km: 0 })
+  })
+
+  it('sends neither distance nor duration as null when both are empty', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: refused(422, 'An event needs a distance or a duration'),
+    })
+
+    const { user, form } = await fillIn(section, { distance: '' })
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      'An event needs a distance or a duration.',
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({
+      distance_km: null,
+      duration: null,
+    })
+  })
+
+  it('shows a refusal in the server’s sentence, keeps what was typed, and announces nothing', async () => {
+    const { section } = await open({
+      [GOALS]: json(onBase),
+      [SET]: refused(422, 'An event needs a name'),
+    })
+
+    const { user, form } = await fillIn(section, {
+      name: '',
+      duration: '5:30',
+    })
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^An event needs a name\.$/,
+    )
+    expect(form.getByLabelText('Day')).toHaveValue('2027-04-18')
+    expect(form.getByLabelText('Distance, in km')).toHaveValue('95')
+    expect(form.getByLabelText('Duration')).toHaveValue('5:30')
+    expect(form.getByRole('radio', { name: 'B' })).toBeChecked()
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+    expect(within(section).queryByText('Saved.')).toBeNull()
+  })
+
+  it('shows a refusal of a second event in the server’s sentence', async () => {
+    const { section } = await open({
+      [GOALS]: json(onBase),
+      [SET]: refused(
+        409,
+        'There is already an event. Change it or set it aside first',
+      ),
+    })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^There is already an event\. Change it or set it aside first\.$/,
+    )
+    expect(form.getByLabelText('Name')).toHaveValue('Made-up Spring Classic')
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('sends nothing on Cancel, and puts back what is stored', async () => {
+    const { section, calls } = await open({ [GOALS]: json(onBase) })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('button', { name: 'Cancel' }))
+
+    expect(within(section).queryByRole('form')).toBeNull()
+    expect(
+      within(section).getByText(
+        'No event is set. The plan follows a base: structured training with no event in sight.',
+      ),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toEqual([])
+    // Opened again, the form is empty: nothing typed before was kept.
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    expect(theForm(section, 'Set an event').getByLabelText('Name')).toHaveValue(
+      '',
+    )
+  })
+})
+
+describe('changing the event', () => {
+  async function startChanging(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open(routes)
+    await user.click(
+      within(opened.section).getByRole('button', { name: 'Change' }),
+    )
+    return {
+      ...opened,
+      user,
+      form: theForm(opened.section, 'Change the event'),
+    }
+  }
+
+  it('starts from what is stored', async () => {
+    const { form } = await startChanging()
+
+    expect(form.getByLabelText('Name')).toHaveValue('Made-up Gran Fondo')
+    expect(form.getByLabelText('Day')).toHaveValue('2027-05-16')
+    expect(form.getByLabelText('Distance, in km')).toHaveValue('120.5')
+    expect(form.getByLabelText('Duration')).toHaveValue('5:30')
+    expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
+  })
+
+  it('leaves empty what the event does not have', async () => {
+    const { form } = await startChanging({
+      [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, distance_km: null } })),
+    })
+
+    expect(form.getByLabelText('Distance, in km')).toHaveValue('')
+  })
+
+  it('sends the event with what was changed, still active, and shows the answer', async () => {
+    const answered = goals({
+      in_force: { ...GRAN_FONDO, name: 'Made-up Gran Fondo, the long route' },
+    })
+    const { section, calls, user, form } = await startChanging({
+      [CHANGE]: json(answered),
+    })
+
+    await user.type(form.getByLabelText('Name'), ', the long route')
+    await user.click(form.getByRole('radio', { name: 'C' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await within(section).findByRole('heading', {
+        name: 'Made-up Gran Fondo, the long route',
+      }),
+    ).toBeInTheDocument()
+    expect(within(section).getByRole('status')).toHaveTextContent(/^Saved\.$/)
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/v1/goals/${GRAN_FONDO.id}`,
+        body: {
+          type: 'event',
+          name: 'Made-up Gran Fondo, the long route',
+          discipline: 'cycling',
+          date: '2027-05-16',
+          distance_km: 120.5,
+          duration: '5:30',
+          priority: 'C',
+          status: 'active',
+        },
+      },
+    ])
+  })
+
+  it('shows a refusal in the server’s sentence and keeps what was typed', async () => {
+    const { section, user, form } = await startChanging({
+      [CHANGE]: refused(
+        422,
+        'A duration is written as hours and minutes, like 5:30',
+      ),
+    })
+
+    const duration = form.getByLabelText('Duration')
+    await user.clear(duration)
+    await user.type(duration, '5h30')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      'A duration is written as hours and minutes, like 5:30.',
+    )
+    expect(duration).toHaveValue('5h30')
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('sends nothing on Cancel, and puts back what is stored', async () => {
+    const { section, calls, user, form } = await startChanging()
+
+    await user.clear(form.getByLabelText('Name'))
+    await user.type(form.getByLabelText('Name'), 'Something else')
+    await user.click(form.getByRole('button', { name: 'Cancel' }))
+
+    expect(within(section).queryByRole('form')).toBeNull()
+    expect(
+      within(section).getByRole('heading', { name: 'Made-up Gran Fondo' }),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toEqual([])
+    await user.click(within(section).getByRole('button', { name: 'Change' }))
+    expect(
+      theForm(section, 'Change the event').getByLabelText('Name'),
+    ).toHaveValue('Made-up Gran Fondo')
+  })
+})
+
+describe('setting aside and taking back', () => {
+  const setAside: Goals = goals({
+    in_force: BASE,
+    earlier: [
+      { ...GRAN_FONDO, state: 'set_aside', can_take_back: true },
+      HILL_CLIMB,
+      AUTUMN_CENTURY,
+    ],
+  })
+
+  it('sets the event aside in one click, sending it as the server gave it', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({ [CHANGE]: json(setAside) })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    expect(
+      await within(section).findByText(
+        'No event is set. The plan follows a base: structured training with no event in sight.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Set aside\.$/,
+    )
+    const earlier = within(
+      within(section).getByRole('list', { name: 'Earlier events' }),
+    )
+    expect(earlier.getAllByRole('listitem')[0]).toHaveTextContent(
+      'Made-up Gran Fondo16 May 2027, set aside',
+    )
+    expect(
+      earlier.getByRole('button', { name: 'Take back Made-up Gran Fondo' }),
+    ).toBeEnabled()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/v1/goals/${GRAN_FONDO.id}`,
+        body: {
+          type: 'event',
+          name: 'Made-up Gran Fondo',
+          discipline: 'cycling',
+          date: '2027-05-16',
+          distance_km: 120.5,
+          duration: '5:30',
+          priority: 'A',
+          status: 'set_aside',
+        },
+      },
+    ])
+  })
+
+  it('takes an event back, sending it as the server gave it, active', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: json(
+        goals({
+          in_force: { ...HILL_CLIMB, state: 'in_force' },
+          earlier: [AUTUMN_CENTURY],
+        }),
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    expect(
+      await within(section).findByRole('heading', {
+        name: 'Made-up Hill Climb',
+      }),
+    ).toBeInTheDocument()
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Taken back\.$/,
+    )
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/v1/goals/${HILL_CLIMB.id}`,
+        body: {
+          type: 'event',
+          name: 'Made-up Hill Climb',
+          discipline: 'cycling',
+          date: '2027-03-07',
+          distance_km: 42.195,
+          duration: null,
+          priority: 'B',
+          status: 'active',
+        },
+      },
+    ])
+  })
+
+  it('says a refusal to set aside in the server’s sentence, and announces nothing', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: refused(409, "This event's day has passed"),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      /^This event's day has passed\.$/,
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+    expect(
+      within(section).getByRole('heading', { name: 'Made-up Gran Fondo' }),
+    ).toBeInTheDocument()
+  })
+
+  it('says a refusal to take back in the server’s sentence, and announces nothing', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: refused(
+        409,
+        'There is already an event. Change it or set it aside first',
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'There is already an event. Change it or set it aside first.',
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('waits for a sleeping server, then sets the event aside', async () => {
+    const user = userEvent.setup()
+    timing.pollMs = 5
+    let up = false
+    const { section, calls } = await open({
+      [CHANGE]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return Response.json(setAside)
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    expect(await within(section).findByText('Set aside.')).toBeInTheDocument()
+    // Setting aside can be sent twice: the same content writes nothing.
+    expect(writes(calls)).toHaveLength(2)
+  })
+})
+
+describe('where the focus goes when the form closes', () => {
+  it('goes to the button that changes the event once a new one is saved, and the section says it is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: SPRING_CLASSIC })),
+    })
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+    const form = theForm(section, 'Set an event')
+    await user.type(form.getByLabelText('Name'), 'Made-up Spring Classic')
+    await user.type(form.getByLabelText('Day'), '2027-04-18')
+    await user.type(form.getByLabelText('Distance, in km'), '95')
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Spring Classic',
+    })
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(/^Saved\.$/)
+  })
+
+  it('goes back to the button that opened it on Cancel', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [GOALS]: json(onBase) })
+    await user.click(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    )
+
+    await user.click(
+      theForm(section, 'Set an event').getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(
+      within(section).getByRole('button', { name: 'Set an event' }),
+    ).toHaveFocus()
+  })
+
+  it('goes back to Change once the event is saved', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: json(
+        goals({
+          in_force: {
+            ...GRAN_FONDO,
+            name: 'Made-up Gran Fondo, the long route',
+          },
+        }),
+      ),
+    })
+    await user.click(within(section).getByRole('button', { name: 'Change' }))
+    const form = theForm(section, 'Change the event')
+    await user.type(form.getByLabelText('Name'), ', the long route')
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Gran Fondo, the long route',
+    })
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('goes back to Change on Cancel', async () => {
+    const user = userEvent.setup()
+    const { section } = await open()
+    await user.click(within(section).getByRole('button', { name: 'Change' }))
+
+    await user.click(
+      theForm(section, 'Change the event').getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+
+    expect(
+      within(section).getByRole('button', { name: 'Change' }),
+    ).toHaveFocus()
+  })
+})
+
+describe('where the focus goes after setting aside and taking back', () => {
+  it('goes to Set an event once the event is set aside', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: json(
+        goals({
+          in_force: BASE,
+          earlier: [
+            { ...GRAN_FONDO, state: 'set_aside', can_take_back: true },
+            HILL_CLIMB,
+            AUTUMN_CENTURY,
+          ],
+        }),
+      ),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Set an event' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Set aside\.$/,
+    )
+  })
+
+  it('goes to Change once an event is taken back', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: json(
+        goals({
+          in_force: { ...HILL_CLIMB, state: 'in_force' },
+          earlier: [AUTUMN_CENTURY],
+        }),
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Taken back\.$/,
+    )
+  })
+
+  it('stays on Set aside when it is refused', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: refused(409, "This event's day has passed"),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await within(section).findByRole('alert')
+    expect(document.body).not.toHaveFocus()
+    expect(
+      within(section).getByRole('button', { name: 'Set aside' }),
+    ).toHaveFocus()
+  })
+
+  it('stays on Take back when it is refused', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: refused(
+        409,
+        'There is already an event. Change it or set it aside first',
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    await within(section).findByRole('alert')
+    expect(document.body).not.toHaveFocus()
+    expect(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    ).toHaveFocus()
+  })
+})

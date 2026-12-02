@@ -34,7 +34,7 @@ export class NetworkError extends Error {
 }
 
 export async function request(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<Response> {
@@ -123,6 +123,26 @@ export async function getJson<T>(path: string): Promise<T> {
 /** POST to `path`, with a JSON body if there is one, and read the answer as JSON, on the same terms as `getJson`. */
 export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   const response = await request('POST', path, body)
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new NetworkError()
+  }
+}
+
+/** PUT to `path` with a JSON body, and read the answer as JSON, on the same terms as `getJson`. */
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await request('PUT', path, body)
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new NetworkError()
+  }
+}
+
+/** DELETE `path`, and read the answer as JSON, on the same terms as `getJson`. */
+export async function deleteJson<T>(path: string): Promise<T> {
+  const response = await request('DELETE', path)
   try {
     return (await response.json()) as T
   } catch {

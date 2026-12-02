@@ -616,3 +616,167 @@ export interface ThresholdProposals {
   /** So far only the bike's FTP. Empty before the first sync. */
   proposals: ThresholdProposal[]
 }
+
+/** Worked out by the server when read: never by the frontend. */
+export type GoalState = 'in_force' | 'past' | 'set_aside'
+
+export type GoalPriority = 'A' | 'B' | 'C'
+
+/** What the athlete trains for: a stored event, or the base when no event is in force. */
+export interface Goal {
+  /** Null for the base, which is no stored row. */
+  id: string | null
+  type: 'event' | 'base'
+  state: GoalState
+  /** Null for the base. */
+  name: string | null
+  discipline: 'cycling' | null
+  sports: ('bike' | 'run' | 'swim')[]
+  /** The day of the event, on the athlete's calendar, as YYYY-MM-DD. Null for the base. */
+  date: string | null
+  distance_km: number | null
+  /** Hours without a leading zero and two digits of minutes: "5:30". */
+  duration: string | null
+  priority: GoalPriority | null
+  /** Set aside, its day not passed, and no event in force: the server says so. */
+  can_take_back: boolean
+}
+
+export interface GoalRange<T> {
+  min: T
+  max: T
+}
+
+/** What may be sent at all. Outside them the server refuses with a fixed sentence. */
+export interface GoalBounds {
+  distance_km: GoalRange<number>
+  duration: GoalRange<string>
+  name_length: GoalRange<number>
+}
+
+export interface Goals {
+  /** Today on the athlete's calendar, as YYYY-MM-DD. Null before there is an athlete. */
+  today: string | null
+  /** The latest day an event may be on. Null before there is an athlete. */
+  last_day: string | null
+  bounds: GoalBounds
+  /** The event in force, else the base. Null before there is an athlete. */
+  in_force: Goal | null
+  /** Past and set-aside events, latest event day first, then latest created first. */
+  earlier: Goal[]
+}
+
+/** An event the athlete sets (POST /goals). The server checks every field. */
+export interface EventSent {
+  type: 'event'
+  name: string
+  discipline: 'cycling'
+  /** As YYYY-MM-DD. */
+  date: string
+  distance_km: number | null
+  /** Hours and minutes, like "5:30"; null when not given. */
+  duration: string | null
+  /** "A" when left out. */
+  priority?: GoalPriority
+}
+
+/** An event as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */
+export interface EventChanged extends EventSent {
+  status: 'active' | 'set_aside'
+}
+
+/** The days of the week as the API names them. A week is answered Monday first. */
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+
+/** A sport a window can be for. */
+export type WindowSport = 'bike' | 'run' | 'swim'
+
+/** A stretch of a day when the athlete can train, on their own clock. */
+export interface AvailabilityWindow {
+  /** "HH:MM", 24 hours, two digits each. */
+  start: string
+  end: string
+  /** In the order bike, run, swim. Null: any sport. */
+  sports: WindowSport[] | null
+}
+
+export interface AvailabilityDay {
+  day: Weekday
+  /** Ordered by start. Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
+/** What may be sent at all. Outside them the server refuses with a fixed sentence. */
+export interface AvailabilityBounds {
+  weekly_hours_max: GoalRange<number>
+  window_minutes_min: number
+  windows_per_day_max: number
+}
+
+/** The weekly template of windows and the limits on the week. */
+export interface Availability {
+  /** The athlete's time zone, whose clock the windows are on. Null before there is an athlete. */
+  timezone: string | null
+  /** Always the seven days, Monday first. */
+  week: AvailabilityDay[]
+  /** 2 until the athlete says otherwise. */
+  max_sessions_per_day: 1 | 2
+  /** In half hours. Null: the windows are the limit. */
+  weekly_hours_max: number | null
+  /** The lengths of the template's windows added up, worked out by the server. */
+  windows_seconds: number
+  bounds: AvailabilityBounds
+}
+
+/** The whole week and its limits (PUT /availability). The server checks every field. */
+export interface AvailabilitySent {
+  /** Each of the seven days once. */
+  week: AvailabilityDay[]
+  max_sessions_per_day: 1 | 2
+  weekly_hours_max: number | null
+}
+
+/** One day of the calendar with windows of its own, in place of the template's. */
+export interface AvailabilityOverride {
+  /** As YYYY-MM-DD, on the athlete's calendar. */
+  date: string
+  /** Ordered by start. Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
+/** The single days set from today on (GET /availability/overrides). */
+export interface AvailabilityOverrides {
+  /** Today on the athlete's calendar: the first day that may be set. Null before there is an athlete. */
+  today: string | null
+  /** The latest day that may be set. Null before there is an athlete. */
+  last_day: string | null
+  /** From today on, oldest first. */
+  overrides: AvailabilityOverride[]
+}
+
+/** The windows of one day (PUT /availability/overrides/{date}). The server checks them. */
+export interface AvailabilityOverrideSent {
+  /** Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
+/** Where easy rides go. */
+export type EasyRides = 'trainer' | 'outdoor'
+
+/** The athlete's preferences for planning. */
+export interface Preferences {
+  /** Whether there is an athlete to hold them yet. */
+  athlete: boolean
+  /** Null: no preference. */
+  long_ride_day: Weekday | null
+  rest_day: Weekday | null
+  /** "trainer" until the athlete says otherwise. */
+  easy_rides: EasyRides
+}
+
+/** The preferences as sent (PUT /preferences). The server checks them. */
+export interface PreferencesSent {
+  long_ride_day: Weekday | null
+  rest_day: Weekday | null
+  easy_rides: EasyRides
+}

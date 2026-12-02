@@ -4,7 +4,7 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import Engine, func, inspect, select, table, text
 
 from app.db.base import Base
 from tests.conftest import alembic_config
@@ -204,3 +204,77 @@ def test_downgrade_from_0011_removes_the_refusal(migrated_database: str, engine:
     columns = {column["name"] for column in inspect(engine).get_columns("sync_state")}
     assert "last_refusal" not in columns
     assert "last_error" in columns
+
+
+PLANNING_TABLES = ["availability_override", "availability_window", "goal", "planning_setting"]
+
+
+def _store_rows_at_0011(engine: Engine) -> None:
+    """An athlete with a threshold and an activity, as revision 0011 holds them: made up."""
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        connection.execute(
+            text(
+                "insert into threshold (id, athlete_id, sport, kind, value, source, valid_from, "
+                "confirmed_at) values (:id, :athlete, 'bike', 'ftp', 250, 'manual', "
+                "current_date, now())"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+        connection.execute(
+            text(
+                "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                "local_date, raw) values (:id, :athlete, 'i100001', 'bike', 'VirtualRide', now(), "
+                "current_date, '{}')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+
+
+def _stored_rows(engine: Engine) -> dict[str, int]:
+    names = ["athlete", "threshold", "activity", *PLANNING_TABLES]
+    present = set(inspect(engine).get_table_names())
+    with engine.connect() as connection:
+        return {
+            name: connection.execute(select(func.count()).select_from(table(name))).scalar_one()
+            for name in names
+            if name in present
+        }
+
+
+def test_migration_0012_adds_the_planning_tables_empty_beside_stored_rows(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0011")
+    _store_rows_at_0011(engine)
+
+    command.upgrade(alembic_config(migrated_database), "head")
+
+    assert _stored_rows(engine) == {
+        "athlete": 1,
+        "threshold": 1,
+        "activity": 1,
+        "availability_override": 0,
+        "availability_window": 0,
+        "goal": 0,
+        "planning_setting": 0,
+    }
+
+
+def test_downgrade_from_0012_removes_the_planning_tables_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0011")
+    _store_rows_at_0011(engine)
+    command.upgrade(alembic_config(migrated_database), "head")
+
+    command.downgrade(alembic_config(migrated_database), "0011")
+
+    assert _stored_rows(engine) == {"athlete": 1, "threshold": 1, "activity": 1}
+
+    command.upgrade(alembic_config(migrated_database), "head")
+
+    assert set(PLANNING_TABLES) <= set(inspect(engine).get_table_names())

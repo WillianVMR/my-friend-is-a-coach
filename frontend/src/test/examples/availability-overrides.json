@@ -1,0 +1,18 @@
+{
+  "today": "2026-12-01",
+  "last_day": "2027-12-01",
+  "overrides": [
+    { "date": "2026-12-05", "windows": [] },
+    {
+      "date": "2026-12-12",
+      "windows": [
+        { "start": "07:00", "end": "08:30", "sports": ["run"] },
+        { "start": "15:00", "end": "17:30", "sports": null }
+      ]
+    },
+    {
+      "date": "2027-01-02",
+      "windows": [{ "start": "09:00", "end": "12:00", "sports": ["bike"] }]
+    }
+  ]
+}

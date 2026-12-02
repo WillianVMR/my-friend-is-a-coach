@@ -223,6 +223,28 @@ both sides on every push.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
+- The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
+  `availability.py` and `preferences.py`, with what they share in `inputs.py`:
+  `the_athlete`, `lock_athlete`, which every write takes first, and `Refused`
+  (goals has its own, with `NotNow` and `NoSuchGoal`). The routes
+  (`app/api/goals.py`, `availability.py`, `preferences.py`) only turn those into
+  answers: 422 for what cannot be, 409 for what cannot be now, 404 for what is not
+  there. "Today" is `today_of`, the athlete's day. None takes the sync lock.
+- A refusal is a fixed sentence next to the rule that raises it, with no full stop
+  and no value the athlete typed. The order they are checked in is tested and
+  written in spec 3; add a rule in its place in that order, not at the end.
+- The base is never stored, and "past" is never written: both are worked out when
+  read (`state_of`, `in_force`, `can_take_back`). One event in force is the
+  application's rule, not the table's. Nothing deletes a goal: there is no
+  `DELETE /goals/{id}`, and do not add one; an event is set aside instead.
+- The week is written whole (`save_week`) and only where it differs: a window is
+  known by its weekday and start. What its answer adds up (`windows_seconds`)
+  comes from the server. A single day (`set_override`, `clear_override`) is
+  listed from today on; one that has passed stays stored and cannot be changed.
+  Nothing but the athlete's `DELETE` removes one.
+- `planning_setting` holds the limits of the week and the preferences: two routes
+  share the row, each writes only its own columns through `set_planning`, and no
+  row is made while what is sent is the defaults.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -356,6 +378,16 @@ both sides on every push.
   Calendar and the pages of activities. A heart rate asks for none of them. How
   many loads changed is the server's `loads_changed`, said inside the
   announcement of "Confirmed."; the screen counts nothing itself.
+- The sections of Settings are listed once, in `src/pages/settings/sections.ts`:
+  the links under the title come from it, and `useArrival` (`arrival.ts`) brings
+  the section an address names (`/settings#goal`) into view and focuses its
+  heading once nothing is still being fetched.
+- The forms of the goal, the week, a single day and the preferences check nothing:
+  they send what was typed (`eventDraft.ts`, `weekDraft.ts`) and show the server's
+  sentence. Save is held only while a day or a time is empty. After a write the
+  section shows the answer (`setQueryData`); it does not ask again. `WindowRows`
+  is shared by the week and a single day and knows nothing of either. When a form
+  closes or the button pressed is gone, `useReturnFocus` puts the focus back.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. A chart shows the numbers of one point
@@ -368,7 +400,9 @@ both sides on every push.
   and every screen so far had a fault only looking at it showed. Settings has
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
-  `frontend/mock/backend.ts`).
+  `frontend/mock/backend.ts`). The goal, the availability and the preferences go
+  by `/settings?inputs=set|first|earlier|none`, which combines with both (the
+  list is above `INPUTS`).
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
   requests, and the stylesheet uses the same width. A test is on a wide screen
