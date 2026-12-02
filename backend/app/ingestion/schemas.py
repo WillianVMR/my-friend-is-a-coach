@@ -143,8 +143,9 @@ class Event(_ApiModel):
     description: str | None = None
     # Local wall-clock time, with no zone.
     start_date_local: datetime | None = None
-    # Where an event covers several days, such as a note over a holiday: its last
-    # day, as local wall-clock time. Most events have none.
+    # Local wall-clock time, listed in the API's description with nothing more said.
+    # How a real event over several days fills it (its last day, or the day after)
+    # is not yet seen (spec 7.1).
     end_date_local: datetime | None = None
     indoor: bool | None = None
     moving_time: int | None = None  # seconds
