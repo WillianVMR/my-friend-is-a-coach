@@ -9,7 +9,7 @@ on the same data writes nothing.
   keep the system correct; webhooks, if they ever arrive, only make it faster.
 - The history backfill is the same reconciliation over 24 months or more. It
   is how old activities arrive, and how a deletion older than a sync's window
-  is seen.
+  is seen. It marks nothing as deleted that the athlete did not accept.
 
 Neither fetches streams: see `app.ingestion.streams`.
 """
@@ -34,12 +34,12 @@ from app.ingestion.sport import clean_text, sport_of, without_nul
 SYNC_DAYS = 14
 BACKFILL_MONTHS = 24
 
-# A backfill asks about a long window, so one bad reply could mark a year of
-# training as deleted. When more than a handful of activities, and more than
-# this share of those stored in the window, would be marked, it writes nothing
-# and says so instead. The caller repeats it with the deletions confirmed.
-# A sync that asks about more than its usual 14 days is held to the same, and
-# has nobody to confirm it: see `run_sync`.
+# A sync that asks about more than its usual 14 days, after a silence, could
+# lose weeks of training to one bad reply. When more than a handful of
+# activities, and more than this share of those stored in its window, would be
+# marked deleted, it writes nothing and says so instead. Nobody confirms a
+# sync: see `run_sync`. A history import is held to more than this: it marks
+# no more than the athlete accepted (`run_backfill`).
 MAX_UNCONFIRMED_DELETIONS = 10
 MAX_UNCONFIRMED_DELETED_SHARE = 0.25
 
@@ -120,13 +120,28 @@ class TooManyDeletions(Exception):
         )
 
 
+# Whether a run refuses to mark `gone` activities deleted, of `stored` in its window.
+_Refuses = Callable[[int, int], bool]
+
+
+def _refuses_nothing(_gone: int, _stored: int) -> bool:
+    return False
+
+
+def _refuses_much_of_what_is_stored(gone: int, stored: int) -> bool:
+    return gone > MAX_UNCONFIRMED_DELETIONS and gone > MAX_UNCONFIRMED_DELETED_SHARE * stored
+
+
+def _refuses_more_than(accepted: int) -> _Refuses:
+    return lambda gone, _stored: gone > accepted
+
+
 @dataclass(frozen=True)
 class _Window:
     """The days one reconciliation asks about. They always end today."""
 
     oldest: date
-    # Whether a reply that loses much of what is stored here is refused.
-    guard_deletions: bool
+    refuses: _Refuses
 
 
 # How a reconciliation picks its window, once it knows the athlete and the day.
@@ -138,8 +153,8 @@ def run_sync(engine: Engine, client: IntervalsClient, *, now: datetime) -> SyncR
 
     Raises TooManyDeletions, having changed nothing, when it asked about more
     than its usual 14 days and much of what is stored for them is missing from
-    the reply. That is a backfill's refusal, and a backfill with the deletions
-    confirmed is what lifts it; a reply that is whole again does too.
+    the reply. A history import told to accept those deletions is what lifts
+    it; a reply that is whole again does too.
     """
 
     def work(session: Session) -> SyncResult:
@@ -164,19 +179,21 @@ def run_backfill(
     *,
     now: datetime,
     months: int = BACKFILL_MONTHS,
-    confirm_deletions: bool = False,
+    accept_deletions: int = 0,
 ) -> SyncResult:
     """Reconcile the last `months` months in one transaction (spec 7.2).
 
     The same reconciliation as the sync over a longer window, so it is as safe
     to repeat, and repeating it is how history that arrived late is picked up.
-    Raises TooManyDeletions, having written nothing, when much of the stored
-    history is missing from the reply and `confirm_deletions` is not set.
+    It marks as deleted only what the athlete accepted: it raises
+    TooManyDeletions, having written nothing, when more stored activities are
+    missing from the reply than `accept_deletions`. Told nothing, it marks
+    nothing, and one activity gone is enough to refuse.
     """
 
     def work(session: Session) -> SyncResult:
         athlete, result, oldest = _reconcile(
-            session, client, now, _the_last_months(months, guard_deletions=not confirm_deletions)
+            session, client, now, _the_last_months(months, _refuses_more_than(accept_deletions))
         )
         state = _state_of(session, athlete)
         state.last_error = None
@@ -227,7 +244,7 @@ def hold_the_sync_lock(session: Session) -> bool:
 
 
 def _the_last_14_days(_session: Session, _athlete: Athlete, today: date) -> _Window:
-    return _Window(today - timedelta(days=SYNC_DAYS), guard_deletions=False)
+    return _Window(today - timedelta(days=SYNC_DAYS), _refuses_nothing)
 
 
 def _since_the_last_sync(session: Session, athlete: Athlete, today: date) -> _Window:
@@ -249,12 +266,14 @@ def _since_the_last_sync(session: Session, athlete: Athlete, today: date) -> _Wi
     )
     # The usual 14 days are marked as they are found: that is how it has worked,
     # and a fortnight comes back with the next good reply. Over more days one
-    # bad reply could take weeks of training away, as in a backfill.
-    return _Window(oldest, guard_deletions=oldest < usual.oldest)
+    # bad reply could take weeks of training away.
+    if oldest < usual.oldest:
+        return _Window(oldest, _refuses_much_of_what_is_stored)
+    return usual
 
 
-def _the_last_months(months: int, *, guard_deletions: bool) -> _WindowOf:
-    return lambda _session, _athlete, today: _Window(_months_before(today, months), guard_deletions)
+def _the_last_months(months: int, refuses: _Refuses) -> _WindowOf:
+    return lambda _session, _athlete, today: _Window(_months_before(today, months), refuses)
 
 
 def _months_before(today: date, months: int) -> date:
@@ -348,11 +367,7 @@ def _store_activities(
             Activity.intervals_id.not_in(named),
         )
     ).all()
-    if (
-        window.guard_deletions
-        and len(gone) > MAX_UNCONFIRMED_DELETIONS
-        and len(gone) > MAX_UNCONFIRMED_DELETED_SHARE * (still_there + len(gone))
-    ):
+    if gone and window.refuses(len(gone), still_there + len(gone)):
         days_gone = [missing.local_date for missing in gone]
         raise TooManyDeletions(
             gone=len(gone),

@@ -254,13 +254,14 @@ def test_backfill_that_would_delete_much_of_the_history_is_refused(
     response = api.post(BACKFILL)
 
     assert response.status_code == 409
+    # The sentence alone, and no full stop: the frontend repeats it and ends it.
     assert response.json()["detail"] == (
         "11 of the 12 activities stored for this period are missing from Intervals.icu. "
-        "Nothing was changed. If they really are gone, repeat with confirm_deletions=true."
+        "Nothing was changed"
     )
 
 
-def test_backfill_marks_them_once_the_deletions_are_confirmed(
+def test_backfill_told_to_accept_fewer_than_are_gone_is_refused_again(
     api: TestClient, server: FakeIntervals
 ) -> None:
     history = march_rides(12)
@@ -268,7 +269,34 @@ def test_backfill_marks_them_once_the_deletions_are_confirmed(
     api.post(BACKFILL)
 
     serve_a_backfill(server, history[:1])
-    response = api.post(BACKFILL, params={"confirm_deletions": "true"})
+    response = api.post(BACKFILL, params={"confirm_deletions": 10})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed"
+    )
+
+
+@pytest.mark.parametrize("accepted", ["true", "-1"])
+def test_backfill_refuses_a_number_of_deletions_that_makes_no_sense(
+    api: TestClient, server: FakeIntervals, accepted: str
+) -> None:
+    response = api.post(BACKFILL, params={"confirm_deletions": accepted})
+
+    assert response.status_code == 422
+    assert server.requests == []
+
+
+def test_backfill_marks_them_once_told_to_accept_as_many_as_are_gone(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    history = march_rides(12)
+    serve_a_backfill(server, history)
+    api.post(BACKFILL)
+
+    serve_a_backfill(server, history[:1])
+    response = api.post(BACKFILL, params={"confirm_deletions": 11})
 
     assert response.status_code == 200
     assert response.json() == {

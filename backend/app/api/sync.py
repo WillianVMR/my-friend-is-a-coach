@@ -168,7 +168,7 @@ def sync_once(request: Request) -> SyncRun:
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
-    # was told the deletions are real.
+    # was told to accept those deletions.
     with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
         result = run_sync(engine, client, now=now)
         try:
@@ -191,14 +191,15 @@ def sync_once(request: Request) -> SyncRun:
 def backfill(
     request: Request,
     months: Annotated[int, Query(ge=1, le=MAX_BACKFILL_MONTHS)] = BACKFILL_MONTHS,
-    confirm_deletions: bool = False,
+    confirm_deletions: Annotated[int, Query(ge=0)] = 0,
 ) -> Backfill:
     """Bring in the history: activities and wellness of the last `months` months.
 
     Summaries only, in one go. The streams follow through `POST /sync/streams`.
     Safe to repeat, and repeating it picks up history that arrived late. It
-    answers 409, having changed nothing, when much of the stored history is
-    missing from Intervals.icu; `confirm_deletions=true` accepts that.
+    marks as deleted only what it was told to accept: when more stored
+    activities are missing from Intervals.icu than `confirm_deletions`, it
+    answers 409, having changed nothing, with a sentence that says how many.
     """
     engine = request.app.state.engine
     with _intervals(request) as client:
@@ -207,7 +208,7 @@ def backfill(
             client,
             now=request.app.state.clock(),
             months=months,
-            confirm_deletions=confirm_deletions,
+            accept_deletions=confirm_deletions,
         )
     with Session(engine) as session:
         return Backfill(
@@ -276,9 +277,10 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
     return model
 
 
-# What to do about a refusal, after the sentence that says what was found. The
-# one for a sync has no full stop: the frontend repeats it and adds its own.
-_REPEAT_IT_CONFIRMED = "If they really are gone, repeat with confirm_deletions=true."
+# What to do about a refused sync, after the sentence that says what was found.
+# Nobody confirms a sync. A refused import says what was found and nothing
+# more: the screen that sent it knows how to ask again. Neither ends with a
+# full stop: the frontend repeats them and adds its own.
 _IMPORT_THE_HISTORY = "If they really are gone, import the history and confirm the deletions"
 
 
@@ -291,7 +293,7 @@ class AlreadyRunning(HTTPException):
 
 @contextmanager
 def _intervals(
-    request: Request, *, if_much_is_gone: str = _REPEAT_IT_CONFIRMED
+    request: Request, *, if_much_is_gone: str | None = None
 ) -> Iterator[IntervalsClient]:
     """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
     try:
@@ -302,6 +304,9 @@ def _intervals(
     except StreamsAlreadyRunning:
         raise AlreadyRunning("Streams are already being fetched") from None
     except TooManyDeletions as refusal:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"{refusal.sentence} {if_much_is_gone}"
-        ) from None
+        detail = (
+            refusal.sentence.removesuffix(".")
+            if if_much_is_gone is None
+            else f"{refusal.sentence} {if_much_is_gone}"
+        )
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from None

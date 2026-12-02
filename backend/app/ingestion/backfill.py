@@ -12,6 +12,12 @@ our own numbers, each activity's load, then the daily series of load and
 fitness. It is as safe to run again. The deployed service has no shell:
 there, the two calls are the way.
 
+It marks nothing as deleted that it was not told to accept. When stored
+activities are missing from Intervals.icu it stops, changes nothing, and says
+how many; if they really are gone, run it again with that number:
+
+    docker compose exec backend python -m app.ingestion.backfill --accept-deletions 3
+
 Like the connection check, it reports counts only, never a person's name or a
 measurement.
 """
@@ -49,11 +55,11 @@ def backfill_to_the_end(
     clock: Callable[[], datetime],
     out: TextIO,
     months: int = BACKFILL_MONTHS,
-    confirm_deletions: bool = False,
+    accept_deletions: int = 0,
     batch_activities: int = BATCH_ACTIVITIES,
 ) -> None:
     result = run_backfill(
-        engine, client, now=clock(), months=months, confirm_deletions=confirm_deletions
+        engine, client, now=clock(), months=months, accept_deletions=accept_deletions
     )
     print(
         f"Last {months} months: {result.activities_created} activities new, "
@@ -100,13 +106,23 @@ def backfill_to_the_end(
     print(f"Daily load: {daily.days} days, {daily.written} rows written", file=out)
 
 
+def _not_negative(text: str) -> int:
+    number = int(text)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"{number} is less than 0")
+    return number
+
+
 def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(description="Backfill a development database.")
     parser.add_argument("--months", type=int, default=BACKFILL_MONTHS)
     parser.add_argument(
-        "--confirm-deletions",
-        action="store_true",
-        help="mark activities deleted even when much of the stored history is missing",
+        "--accept-deletions",
+        type=_not_negative,
+        default=0,
+        metavar="N",
+        help="mark as deleted up to N stored activities missing from Intervals.icu; "
+        "with more missing, or without this, it changes nothing and says how many",
     )
     arguments = parser.parse_args(argv)
 
@@ -124,12 +140,13 @@ def main(argv: Sequence[str] | None = None, *, settings: Settings | None = None)
                 clock=lambda: datetime.now(UTC),
                 out=sys.stdout,
                 months=arguments.months,
-                confirm_deletions=arguments.confirm_deletions,
+                accept_deletions=arguments.accept_deletions,
             )
     except TooManyDeletions as refusal:
+        # Counts only: the days it carries stay off a terminal that may be pasted.
         print(
             f"Backfill stopped: {refusal}. Nothing was changed. If they really are gone, "
-            "run it again with --confirm-deletions.",
+            f"run it again with --accept-deletions {refusal.gone}.",
             file=sys.stderr,
         )
         return 1
