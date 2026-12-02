@@ -1,0 +1,232 @@
+# Every number in this file is a starting default proposed from the sources
+# below, not yet reviewed by the athlete (R9).
+# The zone shares count time by intensity (spec 8.1): only steps above 100% of
+# FTP count as high, so warm-ups, recoveries and cool-downs are low time.
+schema_version: 1
+id: polarized_80_20
+name: Polarized 80/20
+version: 1
+summary: >
+  Most training time at low intensity, a small share at high intensity,
+  and as little as possible in between. Bike only.
+sports: [bike]
+
+sources:
+  - title: What is best practice for training intensity and duration distribution in endurance athletes?
+    author: Seiler S
+    year: 2010
+    url: https://doi.org/10.1123/ijspp.5.3.276
+    supports: intensity_distribution.zones.low and .high
+  - title: "From heart-rate data to training quantification: a comparison of 3 methods of training-intensity analysis"
+    author: Sylta Ø, Tønnessen E, Seiler S
+    year: 2014
+    url: https://doi.org/10.1123/ijspp.2013-0298
+    supports: intensity_distribution.zones.low and .high
+  - title: "The road to gold: training and peaking characteristics in the year prior to a gold medal endurance performance"
+    author: Tønnessen E, Sylta Ø, Haugen TA, Hem E, Svendsen IS, Seiler S
+    year: 2014
+    url: https://doi.org/10.1371/journal.pone.0101796
+    supports: intensity_distribution.zones.low; the direction of phases.base.intensity_distribution
+  - title: Six weeks of a polarized training-intensity distribution leads to greater physiological and performance adaptations than a threshold model in trained cyclists
+    author: Neal CM, Hunter AM, Brennan L, O'Sullivan A, Hamilton DL, De Vito G, Galloway SDR
+    year: 2013
+    url: https://doi.org/10.1152/japplphysiol.00652.2012
+    supports: intensity_distribution.zones.moderate
+  - title: "Quantifying training intensity distribution in elite endurance athletes: is there evidence for an \"optimal\" distribution?"
+    author: Seiler S, Kjerland GØ
+    year: 2006
+    url: https://doi.org/10.1111/j.1600-0838.2004.00418.x
+    supports: intensity_distribution.zones.moderate
+  - title: The training intensity distribution among well-trained and elite endurance athletes
+    author: Stöggl TL, Sperlich B
+    year: 2015
+    url: https://doi.org/10.3389/fphys.2015.00295
+    supports: intensity_distribution.zones.moderate; key_sessions.per_week
+  - title: "Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration"
+    author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
+    year: 2013
+    url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
+    supports: key_sessions.per_week; the long intervals' work and levels
+  - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
+    author: Stöggl T, Sperlich B
+    year: 2014
+    url: https://doi.org/10.3389/fphys.2014.00033
+    supports: key_sessions.per_week; the key sessions' warm-up, recovery and cool-down; the short intervals' first level
+  - title: Aerobic high-intensity intervals improve VO2max more than moderate training
+    author: Helgerud J et al.
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e3180304570
+    supports: the short intervals' recovery and first level
+  - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
+    author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
+    year: 2020
+    url: https://doi.org/10.1111/sms.13627
+    supports: the short intervals' third level
+  - title: Superior physiological adaptations after a microcycle of short intervals versus long intervals in cyclists
+    author: Rønnestad BR, Øfsteng SJ, Zambolin F, Raastad T, Hammarström D
+    year: 2021
+    url: https://doi.org/10.1123/ijspp.2020-0647
+    supports: the short intervals' fifth level
+  - title: The impact of rest duration on work intensity and RPE during interval training
+    author: Seiler S, Hetlelid KJ
+    year: 2005
+    url: https://doi.org/10.1249/01.mss.0000177560.18014.d8
+    supports: the long intervals' recovery
+  - title: Power training levels
+    author: Coggan A
+    url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
+    supports: the FTP range of every step and fill session; the outdoor ride's LTHR range and power_equivalent
+  - title: Recovery week design
+    author: Friel J
+    year: 2012
+    url: https://joefrieltraining.com/recovery-week-design/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Recovery weeks
+    author: TrainerRoad
+    url: https://www.trainerroad.com/blog/recovery-weeks/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Why ramp rate is an important training metric
+    author: Friel J
+    url: https://www.trainingpeaks.com/learn/articles/why-ramp-rate-is-an-important-training-metric/
+    supports: max_fitness_ramp_per_week
+  - title: "Cardiac parasympathetic reactivation following exercise: implications for training prescription"
+    author: Stanley J, Peake JM, Buchheit M
+    year: 2013
+    url: https://doi.org/10.1007/s40279-013-0083-4
+    supports: max_hard_days_in_row; min_hours_between_key_sessions
+  - title: "Effects of tapering on performance: a meta-analysis"
+    author: Bosquet L, Montpetit J, Arvisais D, Mujika I
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e31806010e0
+    supports: phases.taper (its shares, weeks, volume_factors and keep_intensity)
+  - title: Scientific bases for precompetition tapering strategies
+    author: Mujika I, Padilla S
+    year: 2003
+    url: https://doi.org/10.1249/01.MSS.0000074448.73931.11
+    supports: phases.taper (its shares, volume_factors and keep_intensity)
+  - title: "Effects of tapering on performance in endurance athletes: a systematic review and meta-analysis"
+    author: Wang Z, Wang YT, Gao W, Zhong Y
+    year: 2023
+    url: https://doi.org/10.1371/journal.pone.0282838
+    supports: phases.taper keep_intensity
+
+intensity_distribution:
+  basis: time_in_zone
+  scope: week
+  zones:
+    low:      {target: 0.93, min: 0.85, max: 0.97}
+    moderate: {target: 0.00, min: 0.00, max: 0.05}
+    high:     {target: 0.07, min: 0.03, max: 0.15}
+  short_week:
+    under: 4h  # no published source; a default (R9)
+    tolerance: 15m  # no published source; a default (R9)
+
+key_sessions:
+  per_week: {min: 1, max: 2}
+  per_sport_max: {bike: 2}
+  templates:
+    - id: bike_short_intervals
+      name: Short intervals
+      description: >
+        Repeats of four to five minutes above FTP with easy spinning between,
+        after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 4, work: 4m, rest: 3m}
+        - {reps: 5, work: 4m, rest: 3m}
+        - {reps: 4, work: 5m, rest: 2m30s}
+        - {reps: 5, work: 5m, rest: 2m30s}
+        - {reps: 6, work: 5m, rest: 2m30s}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source; a default (R9)
+
+    - id: bike_long_intervals
+      name: Long intervals
+      description: >
+        Repeats of eight minutes just above FTP with two easy minutes between,
+        after a long warm-up. One more repeat at each level.
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 8m, target: {anchor: ftp, range: [1.01, 1.06]}}
+            - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 3}
+        - {reps: 4}
+        - {reps: 5}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source; a default (R9)
+
+fill_sessions:
+  templates:
+    - id: bike_endurance_trainer
+      name: Endurance ride indoors
+      description: A steady easy ride on the trainer, by power.
+      sport: bike
+      environment: trainer
+      category: low
+      duration: {min: 45m, max: 2h}  # no published source; a default (R9)
+      target: {anchor: ftp, range: [0.56, 0.75]}
+    - id: bike_endurance_outdoor
+      name: Endurance ride outdoors
+      description: A steady easy ride outside, by heart rate.
+      sport: bike
+      environment: outdoor
+      category: low
+      duration: {min: 1h, max: 5h}  # no published source; a default (R9)
+      target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
+  long_session:
+    bike: {max_share_of_week: 0.40}  # no published source; a default (R9)
+
+progression:
+  weekly_load:
+    strategy: step_cycle
+    params:
+      build_weeks: 3
+      recovery_weeks: 1
+      increase: 0.06  # no published source; a default (R9)
+      recovery_factor: 0.65  # no published source; a default (R9)
+
+phases:
+  base:
+    # no published source for these shares; a default (R9)
+    intensity_distribution:
+      zones:
+        low: {target: 0.95, max: 0.98}
+        high: {target: 0.05, min: 0.02}
+  build: {}
+  taper:
+    intensity_distribution:
+      zones:
+        low: {target: 0.90, min: 0.80}
+        high: {target: 0.10, max: 0.20}
+    progression:
+      weekly_load:
+        strategy: taper
+        params: {weeks: 2, volume_factors: [0.65, 0.45], keep_intensity: true}
+
+constraints:
+  - {rule: max_hard_days_in_row, value: 1}
+  - {rule: min_hours_between_key_sessions, value: 48}
+  - {rule: max_fitness_ramp_per_week, value: 5}
+  - {rule: max_sessions_per_day, value: 2}  # no published source; a default (R9)
+  - {rule: key_bike_power_sessions_on_trainer}
+  - {rule: recovery_week_every, value: 4}
