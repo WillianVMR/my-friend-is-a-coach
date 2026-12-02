@@ -718,6 +718,74 @@ own under the connection.
 - Before anything has come in there is no athlete to hold a threshold, and the
   section says to import the history first.
 
+**Built so far** (stage 2, decided and built on 2026-12-02): the goal, the
+availability and the preferences (3.2 to 3.4), in three sections under the
+thresholds.
+
+- **On this page.** Under the title, links lead to the sections of the page, in
+  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences. An
+  address that names a section, such as `/settings#goal`, brings it into view with
+  its heading focused. That is done once nothing the page asked for is still on
+  its way, since the sections fill in as their answers come and the place would
+  move.
+- **Each section by itself.** Each loads and fails by itself, and the days that
+  differ load and fail apart from the week above them. Before anything has come in
+  there is no athlete to hold them, and each says to import the history first.
+  Each says that nothing reads it yet.
+- **Goal.** The event in force, with its day, distance, duration and priority, or
+  that the plan follows a base. Set an event, or Change, opens the form, which says
+  that only cycling events can be set so far. Set aside sets the event in force
+  aside. Earlier events are listed with their day and whether each is past or set
+  aside, and Take back stands beside one the server says can be taken back. Only
+  the event in force is changed on the screen.
+- **Availability.** Each day of the week, Monday first, with its windows and the
+  sports that fit in each, or that it has none; the time zone whose clock they are
+  on; the limits; and what the windows add up to in a week. Change the week opens
+  one form for the seven days and the limits: a row for each window, with its
+  times and a box for each sport, where none ticked means any sport, a way to
+  remove a row and one to add one, the sessions a day, and the weekly hours, empty
+  for none.
+  - **Days that differ**, under the week: each single day the server lists, with
+    its windows or that it is not available, a button to change it and one to give
+    it back to the usual week. Add a day opens the same form with a date field,
+    which says so when the day chosen already differs, and that saving replaces
+    what it has. A day's rows are the same as a weekday's.
+- **Preferences.** The day of the long ride and the rest day, each or no
+  preference, and where easy rides are done, changed in one form. The section says
+  that the rest day is a wish, kept when the week allows.
+- **A form checks nothing itself.** The server says what cannot be, in its fixed
+  sentence, which stands under the form, and what was typed stays. The one
+  exception: Save stays disabled while the event's day, the date of a day being
+  added, or a time of a window is empty, because the browser holds nothing to send
+  for it. A distance and the weekly hours are typed into text fields and sent as
+  the number typed, and an empty one as none. What cannot be read as a number is
+  sent as 0, so the server refuses it in its sentence about that field rather than
+  the form dropping it. A decimal comma is not read as a decimal point, since
+  "1,000" would then be one kilometre: the hint of the distance says to write
+  decimals with a point, and that of the weekly hours gives one, as in 7.5. A
+  duration is sent as the text typed.
+- **Saving.** Nothing is saved before Save, and Cancel puts back what is stored.
+  After a write the section shows the server's answer, without asking for it
+  again, and announces it in a status region: "Saved.", "Set aside.", "Taken
+  back.", or that a day follows the usual week again. A refusal puts nothing in
+  the status region: its sentence stands as an alert under the form, or beside
+  the event or the day. Every write
+  here is safe to send twice, so a sleeping server is waited for and the write
+  sent again, as for a read (5.4).
+- **No question.** Set aside, removing a window and then saving, and Back to the
+  usual week on a single day ask nothing: the athlete's click is the
+  confirmation. They change the athlete's own inputs, not training data. The
+  question asked before activities are marked as deleted (7.2) is untouched.
+- **Where the focus goes.** When a form closes, or the button pressed leaves the
+  page, the focus goes to the button that opens the form again or stands in its
+  place: Set an event once the event is set aside, Change once one is taken back.
+  Failing that it goes to the heading above, as when a day is given back and its
+  buttons go with it. A row removed sends it to the button that adds a window to
+  the same day.
+- **Not built here.** The methodology's section comes with step 8 of stage 2. The
+  list of what is still missing before a week can be generated comes with step 11
+  (4.5, 17).
+
 ### 4.5 Main flows
 
 1. **First run:** log in → import the history → confirm the thresholds → set a goal,
@@ -725,8 +793,8 @@ own under the connection.
    The Intervals.icu API key is set on the server (5.6), not on a screen. With a key
    set and nothing come in yet, Settings leads to Import history (4.4). There is no
    stepper: what is still missing before a week can be generated is to be listed on
-   Settings once goals, availability and methodology exist (steps 7, 8 and 11 of
-   stage 2's order, 17).
+   Settings in step 11 of stage 2's order (17), when the goal and the availability
+   (step 7, built), the methodology (step 8) and a plan to generate all exist.
    With no FTP confirmed there is nothing to propose against: the estimate of the
    rides, what Intervals.icu holds and a typed value are candidates to choose from
    (3.1). A proposal comes only once a value holds (8.2).
