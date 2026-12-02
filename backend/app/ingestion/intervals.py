@@ -8,6 +8,9 @@
   idempotent and runs again on its own schedule (spec 7.2).
 - Errors carry a path and a status, never a response body: bodies are health
   data, and errors end up in logs (spec 5.6).
+- Writes are off unless the client is built with `allow_writes=True`, which
+  `from_settings` takes from ALLOW_INTERVALS_WRITES (spec 14.2). Until then every
+  request that is not a GET is refused before it is sent.
 """
 
 import time
@@ -77,6 +80,17 @@ class IntervalsUnexpectedResponse(IntervalsError):
     """The answer did not have the shape this client understands."""
 
 
+class IntervalsWritesOff(IntervalsError):
+    """A request that is not a read, refused before it was sent (ALLOW_INTERVALS_WRITES)."""
+
+    def __init__(self, method: str, path: str) -> None:
+        super().__init__(
+            f"{method} {path}: writes to Intervals.icu are off (ALLOW_INTERVALS_WRITES)"
+        )
+        self.method = method
+        self.path = path
+
+
 @dataclass(frozen=True)
 class RateLimitStatus:
     """What the last response reported: the rolling 15-minute window and the day."""
@@ -104,16 +118,22 @@ class IntervalsClient:
         transport: httpx2.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         max_wait_seconds: float = DEFAULT_MAX_WAIT_SECONDS,
+        allow_writes: bool = False,
     ) -> None:
         self._athlete_id = athlete_id
         self._sleep = sleep
         self._max_wait_seconds = max_wait_seconds
+        self._allow_writes = allow_writes
+        # Every request this client makes goes through this one object, so the wall
+        # against writes sits on it: a request hook runs just before a request is
+        # sent, and what it raises reaches the caller as it is.
         self._http = httpx2.Client(
             base_url=BASE_URL,
             auth=httpx2.BasicAuth("API_KEY", api_key),
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
             timeout=httpx2.Timeout(10.0, read=30.0),
             transport=transport,
+            event_hooks={"request": [] if allow_writes else [_refuse_writes]},
         )
         self.rate_limit: RateLimitStatus | None = None
 
@@ -121,7 +141,15 @@ class IntervalsClient:
     def from_settings(cls, settings: Settings) -> Self:
         if settings.intervals_api_key is None:
             raise IntervalsNotConfigured("INTERVALS_API_KEY is not set")
-        return cls(settings.intervals_api_key.get_secret_value())
+        return cls(
+            settings.intervals_api_key.get_secret_value(),
+            allow_writes=settings.allow_intervals_writes,
+        )
+
+    @property
+    def writes_allowed(self) -> bool:
+        """True only when the client was built to send requests other than reads."""
+        return self._allow_writes
 
     def close(self) -> None:
         self._http.close()
@@ -226,6 +254,17 @@ class IntervalsClient:
             raise IntervalsUnavailable(f"{path}: {failure}")
         self.rate_limit = _rate_limit_status(response) or self.rate_limit
         return response
+
+
+_BASE_PATH = httpx2.URL(BASE_URL).path.rstrip("/")
+
+
+def _refuse_writes(request: httpx2.Request) -> None:
+    """A request hook: refuse, before it is sent, any request that is not a read."""
+    if request.method != "GET":
+        # The path as the other errors give it, relative to the base URL, and
+        # nothing else of the request: no query, no body.
+        raise IntervalsWritesOff(request.method, request.url.path.removeprefix(_BASE_PATH))
 
 
 def _parse[T](adapter: TypeAdapter[T], payload: Any, path: str) -> T:

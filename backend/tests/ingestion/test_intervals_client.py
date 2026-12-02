@@ -14,6 +14,7 @@ from app.ingestion.intervals import (
     IntervalsRequestError,
     IntervalsUnavailable,
     IntervalsUnexpectedResponse,
+    IntervalsWritesOff,
     RateLimitStatus,
 )
 from tests.conftest import make_settings
@@ -465,6 +466,7 @@ def test_every_failure_is_an_intervals_error() -> None:
         IntervalsUnavailable,
         IntervalsUnexpectedResponse,
         IntervalsNotConfigured,
+        IntervalsWritesOff,
     ):
         assert issubclass(error, IntervalsError)
 
@@ -531,3 +533,60 @@ def test_client_is_built_from_settings() -> None:
 def test_without_a_key_in_settings_the_client_says_what_is_missing() -> None:
     with pytest.raises(IntervalsNotConfigured, match="INTERVALS_API_KEY"):
         IntervalsClient.from_settings(make_settings())
+
+
+# --- writes are off unless the client was built to allow them (spec 14.2) -------------------
+
+
+def test_a_client_refuses_writes_unless_built_to_allow_them(
+    make_client: Callable[..., IntervalsClient],
+) -> None:
+    assert make_client().writes_allowed is False
+    assert make_client(allow_writes=True).writes_allowed is True
+
+
+def test_a_client_from_settings_writes_only_when_the_setting_allows_it() -> None:
+    # Built only to read the property: nothing is sent.
+    with IntervalsClient.from_settings(make_settings(intervals_api_key="key")) as client:
+        assert client.writes_allowed is False
+
+    allowed = make_settings(intervals_api_key="key", allow_intervals_writes=True)
+    with IntervalsClient.from_settings(allowed) as client:
+        assert client.writes_allowed is True
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
+def test_any_request_that_is_not_a_read_is_refused_before_it_is_sent(
+    client: IntervalsClient, server: FakeIntervals, method: str
+) -> None:
+    # The private HTTP object is reached on purpose: the wall sits on it, so a
+    # request that skips the client's own methods, or a write method added later
+    # that forgets to check, is refused all the same.
+    with pytest.raises(IntervalsWritesOff) as error:
+        client._http.request(method, "/athlete/0/events", params={"oldest": "2026-11-01"})
+
+    assert str(error.value) == (
+        f"{method} /athlete/0/events: writes to Intervals.icu are off (ALLOW_INTERVALS_WRITES)"
+    )
+    assert server.requests == []
+
+
+def test_reads_still_work_while_writes_are_off(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.ATHLETE)
+
+    assert client.get_athlete().id == "i0001"
+    assert len(server.requests) == 1
+
+
+def test_a_client_allowed_to_write_sends_a_write(
+    make_client: Callable[..., IntervalsClient], server: FakeIntervals
+) -> None:
+    client = make_client(allow_writes=True)
+    server.reply({})
+
+    response = client._http.request("PUT", "/athlete/0/events/1", json={"name": "x"})
+
+    assert response.status_code == 200
+    assert server.last_request.method == "PUT"
