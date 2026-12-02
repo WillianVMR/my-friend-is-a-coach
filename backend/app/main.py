@@ -24,6 +24,7 @@ from app.api import (
     stats,
     sync,
 )
+from app.api import methodologies as methodology_routes
 from app.api.frontend import mount_frontend
 from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
@@ -100,6 +101,7 @@ def create_app(
     app.include_router(goals.router)
     app.include_router(availability.router)
     app.include_router(preferences.router)
+    app.include_router(methodology_routes.router)
 
     if settings.frontend_dist_dir is not None:
         # Last, so the catch-all never shadows an API route.

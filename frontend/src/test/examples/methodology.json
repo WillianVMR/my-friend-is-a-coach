@@ -1,0 +1,105 @@
+{
+  "id": "made_up_polarized",
+  "name": "Made-up polarized",
+  "version": 2,
+  "summary": "An invented methodology: mostly easy riding and a little hard riding.",
+  "sports": ["bike"],
+  "sha256": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "sources": [
+    {
+      "title": "An invented book on easy riding",
+      "author": "A. Nobody",
+      "year": 2001,
+      "url": "https://example.org/invented-book",
+      "supports": "intensity_distribution.zones"
+    },
+    {
+      "title": "An invented note",
+      "author": "B. Nobody",
+      "year": null,
+      "url": null,
+      "supports": "progression.weekly_load"
+    }
+  ],
+  "distribution": {
+    "basis": "time_in_zone",
+    "low": { "target": 0.85, "min": 0.75, "max": 0.95 },
+    "moderate": { "target": 0.05, "min": 0.0, "max": 0.1 },
+    "high": { "target": 0.1, "min": 0.05, "max": 0.2 },
+    "short_week_under_seconds": 10800,
+    "short_week_tolerance_seconds": 1200
+  },
+  "key_sessions": {
+    "per_week_min": 1,
+    "per_week_max": 2,
+    "per_sport_max": [{ "sport": "bike", "max": 2 }]
+  },
+  "templates": [
+    {
+      "id": "bike_made_up_intervals",
+      "name": "Made-up intervals",
+      "description": "Invented repeats above FTP, more of them at each level.",
+      "kind": "key",
+      "sport": "bike",
+      "environment": "trainer",
+      "category": "high"
+    },
+    {
+      "id": "bike_made_up_easy_trainer",
+      "name": "Made-up easy ride indoors",
+      "description": "An invented easy ride on the trainer, by power.",
+      "kind": "fill",
+      "sport": "bike",
+      "environment": "trainer",
+      "category": "low"
+    },
+    {
+      "id": "bike_made_up_easy_outdoor",
+      "name": "Made-up easy ride outdoors",
+      "description": "An invented easy ride outside, by heart rate.",
+      "kind": "fill",
+      "sport": "bike",
+      "environment": "outdoor",
+      "category": "low"
+    }
+  ],
+  "long_session": [{ "sport": "bike", "max_share_of_week": 0.35 }],
+  "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
+  "rules": [
+    {
+      "rule": "max_hard_days_in_row",
+      "invariant": "W-HARDROW",
+      "sentence": "At most one hard day in a row."
+    },
+    {
+      "rule": "min_hours_between_key_sessions",
+      "invariant": "W-SPACING",
+      "sentence": "At least 36 hours between two key sessions."
+    },
+    {
+      "rule": "recovery_week_every",
+      "invariant": "B-RECOVERY",
+      "sentence": "A recovery week at least every three weeks."
+    }
+  ],
+  "phases": [
+    {
+      "name": "base",
+      "low": { "target": 0.9, "min": 0.75, "max": 0.95 },
+      "moderate": { "target": 0.05, "min": 0.0, "max": 0.1 },
+      "high": { "target": 0.05, "min": 0.02, "max": 0.2 },
+      "per_week_min": 1,
+      "per_week_max": 1,
+      "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week."
+    },
+    {
+      "name": "taper",
+      "low": { "target": 0.85, "min": 0.75, "max": 0.95 },
+      "moderate": { "target": 0.05, "min": 0.0, "max": 0.1 },
+      "high": { "target": 0.1, "min": 0.05, "max": 0.2 },
+      "per_week_min": 1,
+      "per_week_max": 2,
+      "progression": "Two weeks of tapering, at 60% then 40% of the load of the last week before the taper, keeping the intensity."
+    }
+  ]
+}

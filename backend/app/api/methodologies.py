@@ -1,0 +1,312 @@
+"""The methodologies installed, and the one the athlete chose (spec 3.4, 9 and 16).
+
+The installed files were read as the application started and are on
+`app.state.methodologies`; the rules of the choice are
+`app.athlete.methodology`'s. Here they become answers. What a file says is
+sent as the file holds it: shares stay fractions of 0 to 1, durations whole
+seconds, and the primitives speak through their own sentences, so the
+frontend formats and computes nothing (decisions D1 and D2).
+"""
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.api.athlete import NO_ATHLETE
+from app.athlete import methodology as rules
+from app.athlete.inputs import the_athlete
+from app.auth.session import require_session
+from app.db.models import Athlete
+from app.db.session import get_session
+from app.methodology.loader import Installed, LoadedMethodology
+from app.methodology.schema import Category, Environment, Methodology, PhaseName, Sport, Zone
+
+router = APIRouter(
+    prefix="/api/v1", tags=["methodologies"], dependencies=[Depends(require_session)]
+)
+
+# The fixed sentence for a screen. No full stop: the frontend adds it. It does
+# not repeat the id that was asked for.
+NOT_INSTALLED = "That methodology is not installed"
+
+
+class MethodologySummary(BaseModel):
+    id: str
+    name: str
+    version: int
+    summary: str
+    sports: list[Sport]
+
+
+class Methodologies(BaseModel):
+    # Whether there is an athlete to choose yet.
+    athlete: bool
+    # The id of an installed methodology, or null when none is chosen.
+    chosen: str | None
+    # The id stored when it is no longer installed; `chosen` is then null.
+    gone: str | None
+    # By name, then by id.
+    installed: list[MethodologySummary]
+
+
+class MethodologyChoice(BaseModel):
+    id: str
+
+
+class MethodologySource(BaseModel):
+    title: str
+    author: str
+    year: int | None
+    url: str | None
+    # Which numbers of the file it backs.
+    supports: str
+
+
+class ZoneShares(BaseModel):
+    # Fractions of the week's time, 0 to 1.
+    target: float
+    min: float
+    max: float
+
+
+class MethodologyDistribution(BaseModel):
+    basis: Literal["time_in_zone"]
+    low: ZoneShares
+    moderate: ZoneShares
+    high: ZoneShares
+    # Under this much planned time a week, the shares may miss by the tolerance.
+    short_week_under_seconds: int
+    short_week_tolerance_seconds: int
+
+
+class SportMax(BaseModel):
+    sport: Sport
+    max: int
+
+
+class MethodologyKeySessions(BaseModel):
+    per_week_min: int
+    per_week_max: int
+    per_sport_max: list[SportMax]
+
+
+class MethodologyTemplate(BaseModel):
+    id: str
+    name: str
+    description: str
+    # A key session, or an easy one that fills the week.
+    kind: Literal["key", "fill"]
+    sport: Sport
+    environment: Environment
+    category: Category
+
+
+class LongSessionShare(BaseModel):
+    sport: Sport
+    # The most of the week's time the long session may take, 0 to 1.
+    max_share_of_week: float
+
+
+class MethodologyRule(BaseModel):
+    rule: str
+    # The check of spec 11.1 it bounds.
+    invariant: str
+    sentence: str
+
+
+class MethodologyPhase(BaseModel):
+    name: PhaseName
+    low: ZoneShares
+    moderate: ZoneShares
+    high: ZoneShares
+    per_week_min: int
+    per_week_max: int
+    # The sentence of the phase's load progression.
+    progression: str
+
+
+class MethodologyDetail(BaseModel):
+    id: str
+    name: str
+    version: int
+    summary: str
+    sports: list[Sport]
+    # SHA-256, in hex, of the file's bytes.
+    sha256: str
+    sources: list[MethodologySource]
+    distribution: MethodologyDistribution
+    key_sessions: MethodologyKeySessions
+    # Key templates first, then fill templates, each in the file's order.
+    templates: list[MethodologyTemplate]
+    long_session: list[LongSessionShare]
+    # The sentence of the load progression.
+    progression: str
+    # In the file's order.
+    rules: list[MethodologyRule]
+    # Only the phases the file has, in the order base, build, peak, taper.
+    phases: list[MethodologyPhase]
+
+
+_NOT_INSTALLED: dict[int | str, dict[str, object]] = {
+    404: {"description": NOT_INSTALLED},
+}
+_CHOICE_REFUSALS: dict[int | str, dict[str, object]] = {
+    409: {"description": "There is no athlete yet"},
+    **_NOT_INSTALLED,
+}
+
+
+@router.get("/methodologies")
+def get_methodologies(
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> Methodologies:
+    """The installed methodologies and the athlete's choice. Writes nothing."""
+    return _methodologies(session, the_athlete(session), request.app.state.methodologies)
+
+
+@router.put("/methodologies/chosen", responses=_CHOICE_REFUSALS)
+def choose_methodology(said: MethodologyChoice, request: Request) -> Methodologies:
+    """Choose an installed methodology. Answers with the choice as it then stands.
+
+    Only what differs is written, so the same choice twice writes nothing.
+    """
+    installed: Installed = request.app.state.methodologies
+    with Session(request.app.state.engine) as session:
+        with session.begin():
+            athlete = the_athlete(session)
+            if athlete is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            if said.id not in installed:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_INSTALLED)
+            rules.choose(session, athlete, said.id)
+        return _methodologies(session, athlete, installed)
+
+
+@router.get("/methodologies/{methodology_id}", responses=_NOT_INSTALLED)
+def get_methodology(methodology_id: str, request: Request) -> MethodologyDetail:
+    """What an installed methodology holds. Needs no athlete, and reads no database."""
+    installed: Installed = request.app.state.methodologies
+    if methodology_id not in installed:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_INSTALLED)
+    return _detail(installed[methodology_id])
+
+
+def _methodologies(
+    session: Session, athlete: Athlete | None, installed: Installed
+) -> Methodologies:
+    stored = rules.stored_choice(session, athlete.id) if athlete is not None else None
+    standing = rules.standing(stored, installed)
+    return Methodologies(
+        athlete=athlete is not None,
+        chosen=standing.chosen,
+        gone=standing.gone,
+        installed=[_summary(one.methodology) for one in installed.values()],
+    )
+
+
+def _summary(methodology: Methodology) -> MethodologySummary:
+    return MethodologySummary(
+        id=methodology.id,
+        name=methodology.name,
+        version=methodology.version,
+        summary=methodology.summary,
+        sports=list(methodology.sports),
+    )
+
+
+def _shares(zone: Zone) -> ZoneShares:
+    return ZoneShares(target=zone.target, min=zone.min, max=zone.max)
+
+
+def _detail(loaded: LoadedMethodology) -> MethodologyDetail:
+    methodology = loaded.methodology
+    distribution = methodology.intensity_distribution
+    key_sessions = methodology.key_sessions
+    fill_sessions = methodology.fill_sessions
+    return MethodologyDetail(
+        **_summary(methodology).model_dump(),
+        sha256=loaded.sha256,
+        sources=[
+            MethodologySource(
+                title=source.title,
+                author=source.author,
+                year=source.year,
+                url=source.url,
+                supports=source.supports,
+            )
+            for source in methodology.sources
+        ],
+        distribution=MethodologyDistribution(
+            basis=distribution.basis,
+            low=_shares(distribution.zones.low),
+            moderate=_shares(distribution.zones.moderate),
+            high=_shares(distribution.zones.high),
+            short_week_under_seconds=distribution.short_week.under,
+            short_week_tolerance_seconds=distribution.short_week.tolerance,
+        ),
+        key_sessions=MethodologyKeySessions(
+            per_week_min=key_sessions.per_week.min,
+            per_week_max=key_sessions.per_week.max,
+            per_sport_max=[
+                SportMax(sport=sport, max=most)
+                for sport, most in key_sessions.per_sport_max.items()
+            ],
+        ),
+        templates=[
+            *(
+                MethodologyTemplate(
+                    id=template.id,
+                    name=template.name,
+                    description=template.description,
+                    kind="key",
+                    sport=template.sport,
+                    environment=template.environment,
+                    category=template.category,
+                )
+                for template in key_sessions.templates
+            ),
+            *(
+                MethodologyTemplate(
+                    id=template.id,
+                    name=template.name,
+                    description=template.description,
+                    kind="fill",
+                    sport=template.sport,
+                    environment=template.environment,
+                    category=template.category,
+                )
+                for template in fill_sessions.templates
+            ),
+        ],
+        long_session=[
+            LongSessionShare(sport=sport, max_share_of_week=long.max_share_of_week)
+            for sport, long in fill_sessions.long_session.items()
+        ],
+        progression=methodology.progression.weekly_load.describe(),
+        rules=[
+            MethodologyRule(
+                rule=constraint.rule,
+                invariant=constraint.invariant,
+                sentence=constraint.describe(),
+            )
+            for constraint in methodology.constraints
+        ],
+        phases=[_phase(name, phase) for name, phase in loaded.phases.items()],
+    )
+
+
+def _phase(name: PhaseName, phase: Methodology) -> MethodologyPhase:
+    zones = phase.intensity_distribution.zones
+    per_week = phase.key_sessions.per_week
+    return MethodologyPhase(
+        name=name,
+        low=_shares(zones.low),
+        moderate=_shares(zones.moderate),
+        high=_shares(zones.high),
+        per_week_min=per_week.min,
+        per_week_max=per_week.max,
+        progression=phase.progression.weekly_load.describe(),
+    )

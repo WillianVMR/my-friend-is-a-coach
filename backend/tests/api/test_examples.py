@@ -17,7 +17,17 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel
 
-from app.api import activities, athlete, availability, calendar, goals, preferences, stats, sync
+from app.api import (
+    activities,
+    athlete,
+    availability,
+    calendar,
+    goals,
+    methodologies,
+    preferences,
+    stats,
+    sync,
+)
 from app.athlete import availability as rules
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
@@ -47,6 +57,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "availability.json": availability.Availability,
     "availability-overrides.json": availability.Overrides,
     "preferences.json": preferences.Preferences,
+    "methodologies.json": methodologies.Methodologies,
+    "methodology.json": methodologies.MethodologyDetail,
 }
 
 
@@ -74,7 +86,8 @@ def test_every_example_has_a_model() -> None:
 
 
 @pytest.mark.parametrize(
-    "screen", [stats, calendar, activities, athlete, goals, availability, preferences, sync]
+    "screen",
+    [stats, calendar, activities, athlete, goals, availability, preferences, methodologies, sync],
 )
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,

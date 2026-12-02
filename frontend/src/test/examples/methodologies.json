@@ -1,0 +1,21 @@
+{
+  "athlete": true,
+  "chosen": "made_up_polarized",
+  "gone": null,
+  "installed": [
+    {
+      "id": "made_up_polarized",
+      "name": "Made-up polarized",
+      "version": 2,
+      "summary": "An invented methodology: mostly easy riding and a little hard riding.",
+      "sports": ["bike"]
+    },
+    {
+      "id": "made_up_threshold",
+      "name": "Made-up threshold",
+      "version": 1,
+      "summary": "Another invented methodology, with more riding near threshold.",
+      "sports": ["bike"]
+    }
+  ]
+}
