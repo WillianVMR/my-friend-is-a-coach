@@ -289,14 +289,24 @@
 }
 
 .proposal a,
-.shown a {
+.shown a,
+.question a,
+.warning a {
   color: var(--lane);
   font-weight: 600;
 }
 
 .proposal a:hover,
-.shown a:hover {
+.shown a:hover,
+.question a:hover,
+.warning a:hover {
   color: var(--lane-deep);
+}
+
+/* A day is one thing: it does not break across two lines. */
+.question a,
+.warning a {
+  white-space: nowrap;
 }
 
 /* --- what the rides show -------------------------------------------------- */
