@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Availability, AvailabilityDay } from '../api/types'
 import { timing } from '../api/wake'
-import { loggedIn, stubBackend } from '../test/backend'
+import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   availabilityExample,
   goalsExample,
@@ -20,6 +21,7 @@ const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
 const GOALS = 'GET /api/v1/goals'
 const AVAILABILITY = 'GET /api/v1/availability'
+const SAVE = 'PUT /api/v1/availability'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -67,6 +69,11 @@ const windowsOf = (section: HTMLElement, day: string) =>
   within(within(section).getByRole('list', { name: day }))
     .getAllByRole('listitem')
     .map((item) => item.textContent)
+
+const writes = (calls: RecordedCall[]) =>
+  calls
+    .filter((call) => call.method !== 'GET')
+    .map(({ method, path, body }) => ({ method, path, body }))
 
 const defaultTiming = { ...timing }
 
@@ -305,5 +312,435 @@ describe('the availability', () => {
     expect(
       calls.filter((call) => call.path === '/api/v1/availability'),
     ).toHaveLength(2)
+  })
+})
+
+/** What the server answers once the week of the test below is saved. */
+const SAVED: Availability = availability({
+  week: [
+    {
+      day: 'mon',
+      windows: [
+        { start: '05:00', end: '05:30', sports: null },
+        { start: '05:45', end: '07:15', sports: null },
+        { start: '18:30', end: '19:30', sports: ['bike', 'swim'] },
+      ],
+    },
+    { day: 'tue', windows: [] },
+    {
+      day: 'wed',
+      windows: [{ start: '17:00', end: '18:00', sports: ['run', 'swim'] }],
+    },
+    availabilityExample.week[3]!,
+    { day: 'fri', windows: [] },
+    availabilityExample.week[5]!,
+    { day: 'sun', windows: [] },
+  ],
+  max_sessions_per_day: 1,
+  weekly_hours_max: 7.5,
+  windows_seconds: 34200,
+})
+
+describe('changing the week', () => {
+  /** Open Settings and the form of the week. */
+  async function startChanging(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open(routes)
+    await user.click(
+      within(opened.section).getByRole('button', { name: 'Change the week' }),
+    )
+    const form = within(
+      within(opened.section).getByRole('form', { name: 'Change the week' }),
+    )
+    return { ...opened, user, form }
+  }
+
+  it('offers to change the week', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section).getByRole('button', { name: 'Change the week' }),
+    ).toBeEnabled()
+    expect(within(section).queryByRole('form')).toBeNull()
+  })
+
+  it('opens one form for the whole week and its limits, starting from what is stored', async () => {
+    const { section, form } = await startChanging()
+
+    expect(
+      form
+        .getAllByRole('group')
+        .map((group) => group.querySelector('legend')?.textContent),
+    ).toEqual([
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+      'Sessions a day, at most',
+    ])
+    expect(form.getByLabelText('Start of window 1, Monday')).toHaveValue(
+      '06:00',
+    )
+    expect(form.getByLabelText('End of window 1, Monday')).toHaveValue('07:15')
+    for (const sport of ['Bike', 'Run', 'Swim']) {
+      expect(
+        form.getByRole('checkbox', { name: `${sport}, window 1, Monday` }),
+      ).not.toBeChecked()
+    }
+    expect(form.getByLabelText('Start of window 2, Monday')).toHaveValue(
+      '18:30',
+    )
+    expect(
+      form.getByRole('checkbox', { name: 'Bike, window 2, Monday' }),
+    ).toBeChecked()
+    expect(
+      form.getByRole('checkbox', { name: 'Run, window 2, Monday' }),
+    ).not.toBeChecked()
+    expect(
+      form.getByRole('checkbox', { name: 'Swim, window 1, Tuesday' }),
+    ).toBeChecked()
+    expect(
+      within(form.getByRole('group', { name: 'Wednesday' })).queryAllByRole(
+        'textbox',
+      ),
+    ).toEqual([])
+    expect(
+      within(form.getByRole('group', { name: 'Wednesday' })).queryByLabelText(
+        /^Start/,
+      ),
+    ).toBeNull()
+    expect(
+      form.getAllByText('No sport ticked: the window is for any sport.'),
+    ).toHaveLength(1)
+    expect(form.getByRole('radio', { name: '2' })).toBeChecked()
+    expect(form.getByRole('radio', { name: '1' })).not.toBeChecked()
+    const hours = form.getByLabelText('Weekly hours, at most')
+    expect(hours).toHaveValue('8.5')
+    expect(hours).toHaveAttribute('inputmode', 'decimal')
+    expect(hours).toHaveAccessibleDescription(
+      'In half hours, like 7.5. Empty: the windows are the limit.',
+    )
+    expect(form.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    // The form, not a button beside it, is where the week is changed now.
+    expect(
+      within(section).queryByRole('button', { name: 'Change the week' }),
+    ).toBeNull()
+  })
+
+  it('tells each row’s fields and its remove button apart by their names', async () => {
+    const { form } = await startChanging()
+
+    for (const name of [
+      'Start of window 1, Monday',
+      'End of window 1, Monday',
+      'Start of window 2, Monday',
+      'End of window 2, Monday',
+      'Start of window 1, Saturday',
+    ]) {
+      expect(form.getByLabelText(name)).toHaveAttribute('type', 'time')
+    }
+    expect(
+      form.getByRole('button', { name: 'Remove window 2, Monday' }),
+    ).toBeEnabled()
+    expect(
+      form.getByRole('button', { name: 'Add a window on Wednesday' }),
+    ).toBeEnabled()
+    const names = [
+      ...form.getAllByRole('button'),
+      ...form.getAllByRole('checkbox'),
+      ...document.querySelectorAll('form input[type="time"]'),
+    ].map((control) =>
+      control instanceof HTMLInputElement && control.labels?.[0]
+        ? control.labels[0].textContent
+        : control.textContent,
+    )
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('adds a row with empty times, its start taking the focus, and keeps Save from sending while a time is empty', async () => {
+    const { user, form } = await startChanging()
+
+    await user.click(
+      form.getByRole('button', { name: 'Add a window on Wednesday' }),
+    )
+
+    const start = form.getByLabelText('Start of window 1, Wednesday')
+    const end = form.getByLabelText('End of window 1, Wednesday')
+    expect(start).toHaveValue('')
+    expect(end).toHaveValue('')
+    expect(start).toHaveFocus()
+    const save = form.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    await user.type(start, '17:00')
+    expect(save).toBeDisabled()
+    await user.type(end, '18:00')
+    expect(save).toBeEnabled()
+    await user.clear(form.getByLabelText('End of window 1, Monday'))
+    expect(save).toBeDisabled()
+  })
+
+  it('sends the whole week as typed, in the order on the screen, then shows the answer and says it is saved', async () => {
+    const { section, calls, user, form } = await startChanging({
+      [SAVE]: json(SAVED),
+    })
+
+    // Monday: the first window starts earlier, the second is for the swim
+    // too, and a third is added before them all.
+    const mondayStart = form.getByLabelText('Start of window 1, Monday')
+    await user.clear(mondayStart)
+    await user.type(mondayStart, '05:45')
+    await user.click(
+      form.getByRole('checkbox', { name: 'Swim, window 2, Monday' }),
+    )
+    await user.click(
+      form.getByRole('button', { name: 'Add a window on Monday' }),
+    )
+    await user.type(form.getByLabelText('Start of window 3, Monday'), '05:00')
+    await user.type(form.getByLabelText('End of window 3, Monday'), '05:30')
+    // Tuesday's window goes, with no question asked.
+    await user.click(
+      form.getByRole('button', { name: 'Remove window 1, Tuesday' }),
+    )
+    // Wednesday gets one, the swim ticked before the run.
+    await user.click(
+      form.getByRole('button', { name: 'Add a window on Wednesday' }),
+    )
+    await user.type(
+      form.getByLabelText('Start of window 1, Wednesday'),
+      '17:00',
+    )
+    await user.type(form.getByLabelText('End of window 1, Wednesday'), '18:00')
+    await user.click(
+      form.getByRole('checkbox', { name: 'Swim, window 1, Wednesday' }),
+    )
+    await user.click(
+      form.getByRole('checkbox', { name: 'Run, window 1, Wednesday' }),
+    )
+    await user.click(form.getByRole('radio', { name: '1' }))
+    const hours = form.getByLabelText('Weekly hours, at most')
+    await user.clear(hours)
+    await user.type(hours, '7.5')
+    expect(writes(calls)).toEqual([])
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByRole('status')).toHaveTextContent(
+      /^Saved\.$/,
+    )
+    expect(within(section).queryByRole('form')).toBeNull()
+    expect(windowsOf(section, 'Wednesday')).toEqual([
+      '17:00 to 18:00, run and swim',
+    ])
+    expect(
+      within(section).getByText('At most 7.5 hours a week.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('The windows add up to 9 h 30 min a week.'),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/availability',
+        body: {
+          week: [
+            {
+              day: 'mon',
+              windows: [
+                { start: '05:45', end: '07:15', sports: null },
+                { start: '18:30', end: '19:30', sports: ['bike', 'swim'] },
+                { start: '05:00', end: '05:30', sports: null },
+              ],
+            },
+            { day: 'tue', windows: [] },
+            {
+              day: 'wed',
+              windows: [
+                { start: '17:00', end: '18:00', sports: ['run', 'swim'] },
+              ],
+            },
+            {
+              day: 'thu',
+              windows: [
+                { start: '06:00', end: '07:30', sports: ['bike', 'run'] },
+              ],
+            },
+            { day: 'fri', windows: [] },
+            {
+              day: 'sat',
+              windows: [{ start: '08:00', end: '12:00', sports: null }],
+            },
+            { day: 'sun', windows: [] },
+          ],
+          max_sessions_per_day: 1,
+          weekly_hours_max: 7.5,
+        },
+      },
+    ])
+  })
+
+  it('sends the sports of a row whose boxes are all unticked as null: any sport', async () => {
+    const { section, calls, user, form } = await startChanging({
+      [SAVE]: json(availabilityExample),
+    })
+
+    await user.click(
+      form.getByRole('checkbox', { name: 'Bike, window 2, Monday' }),
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)[0]?.body).toMatchObject({
+      week: expect.arrayContaining([
+        {
+          day: 'mon',
+          windows: [
+            { start: '06:00', end: '07:15', sports: null },
+            { start: '18:30', end: '19:30', sports: null },
+          ],
+        },
+      ]) as unknown,
+    })
+  })
+
+  it('sends empty weekly hours as null', async () => {
+    const { section, calls, user, form } = await startChanging({
+      [SAVE]: json(availability({ weekly_hours_max: null })),
+    })
+
+    await user.clear(form.getByLabelText('Weekly hours, at most'))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(
+      await within(section).findByText(
+        'No limit on the hours of a week: the windows are the limit.',
+      ),
+    ).toBeInTheDocument()
+    expect(writes(calls)[0]?.body).toMatchObject({
+      max_sessions_per_day: 2,
+      weekly_hours_max: null,
+    })
+  })
+
+  it('sends weekly hours that cannot be read as a number as 0, for the server to refuse', async () => {
+    const { calls, user, form } = await startChanging({
+      [SAVE]: refused(
+        422,
+        'The weekly hours have to be between 1 and 40, in half hours',
+      ),
+    })
+
+    const hours = form.getByLabelText('Weekly hours, at most')
+    await user.clear(hours)
+    await user.type(hours, 'abc')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^The weekly hours have to be between 1 and 40, in half hours\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({ weekly_hours_max: 0 })
+  })
+
+  it('shows a refusal in the server’s sentence, naming the day, keeps what was typed, and announces nothing', async () => {
+    const { section, user, form } = await startChanging({
+      [SAVE]: refused(422, 'On Tuesday, a window has to end after it starts'),
+    })
+
+    const end = form.getByLabelText('End of window 1, Tuesday')
+    await user.clear(end)
+    await user.type(end, '11:00')
+    await user.click(form.getByRole('radio', { name: '1' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^On Tuesday, a window has to end after it starts\.$/,
+    )
+    expect(form.getByLabelText('End of window 1, Tuesday')).toHaveValue('11:00')
+    expect(form.getByRole('radio', { name: '1' })).toBeChecked()
+    expect(form.getByLabelText('Weekly hours, at most')).toHaveValue('8.5')
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+    expect(within(section).queryByText('Saved.')).toBeNull()
+  })
+
+  it('shows a refusal for want of an athlete in the server’s sentence', async () => {
+    const { section, form, user } = await startChanging({
+      [SAVE]: refused(
+        409,
+        'There is no athlete yet. Sync with Intervals.icu first',
+      ),
+    })
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^There is no athlete yet\. Sync with Intervals\.icu first\.$/,
+    )
+    expect(form.getByLabelText('Start of window 1, Monday')).toHaveValue(
+      '06:00',
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('sends nothing on Cancel, and puts back what is stored', async () => {
+    const { section, calls, user, form } = await startChanging()
+
+    await user.click(
+      form.getByRole('button', { name: 'Remove window 1, Monday' }),
+    )
+    await user.click(
+      form.getByRole('button', { name: 'Add a window on Sunday' }),
+    )
+    await user.clear(form.getByLabelText('Weekly hours, at most'))
+    await user.click(form.getByRole('button', { name: 'Cancel' }))
+
+    expect(within(section).queryByRole('form')).toBeNull()
+    expect(windowsOf(section, 'Monday')).toEqual([
+      '06:00 to 07:15, any sport',
+      '18:30 to 19:30, bike only',
+    ])
+    expect(writes(calls)).toEqual([])
+    // Opened again, the form holds what is stored: nothing typed before was kept.
+    await user.click(
+      within(section).getByRole('button', { name: 'Change the week' }),
+    )
+    const again = within(
+      within(section).getByRole('form', { name: 'Change the week' }),
+    )
+    expect(again.getByLabelText('Start of window 1, Monday')).toHaveValue(
+      '06:00',
+    )
+    expect(again.queryByLabelText('Start of window 1, Sunday')).toBeNull()
+    expect(again.getByLabelText('Weekly hours, at most')).toHaveValue('8.5')
+  })
+
+  it('starts the weekly hours empty when none are set', async () => {
+    const { form } = await startChanging({
+      [AVAILABILITY]: json(availability({ weekly_hours_max: null })),
+    })
+
+    expect(form.getByLabelText('Weekly hours, at most')).toHaveValue('')
+  })
+
+  it('waits for a sleeping server, then saves', async () => {
+    timing.pollMs = 5
+    let up = false
+    const { section, calls, user, form } = await startChanging({
+      [SAVE]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return Response.json(availabilityExample)
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    // The week can be sent twice: the same week writes nothing.
+    expect(writes(calls)).toHaveLength(2)
   })
 })
