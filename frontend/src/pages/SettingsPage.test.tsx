@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SyncStatus } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
@@ -79,6 +79,89 @@ async function open(routes = {}) {
   await within(section).findByRole('group', { name: 'Connection' })
   return { section, calls }
 }
+
+describe('the links to the sections', () => {
+  it('lists each section of the page, in order, each leading to it', async () => {
+    backend({})
+    renderApp('/settings')
+
+    const links = within(
+      await screen.findByRole('navigation', { name: 'On this page' }),
+    ).getAllByRole('link')
+
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Intervals.icu',
+      'Thresholds',
+      'Goal',
+    ])
+    for (const link of links) {
+      const target = document.getElementById(
+        (link.getAttribute('href') ?? '').replace(/^#/, ''),
+      )
+      expect(target).toBe(
+        screen.getByRole('region', { name: link.textContent ?? '' }),
+      )
+    }
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '#intervals',
+      '#thresholds',
+      '#goal',
+    ])
+  })
+
+  it('stands under the title', async () => {
+    backend({})
+    renderApp('/settings')
+
+    const navigation = await screen.findByRole('navigation', {
+      name: 'On this page',
+    })
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Settings' })
+        .nextElementSibling,
+    ).toBe(navigation)
+  })
+
+  it('brings the section an address names into view once it is there, its heading taking focus', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      backend({})
+      renderApp('/settings#goal')
+
+      const section = await screen.findByRole('region', { name: 'Goal' })
+      await within(section).findByRole('heading', {
+        name: 'Made-up Gran Fondo',
+      })
+      await waitFor(() => expect(scrolled).toHaveBeenCalled())
+      expect(scrolled.mock.contexts).toEqual([section])
+      expect(
+        within(section).getByRole('heading', { level: 2, name: 'Goal' }),
+      ).toHaveFocus()
+    } finally {
+      // jsdom has none of its own.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('moves nothing when the address names no section', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      backend({})
+      renderApp('/settings')
+
+      const section = await screen.findByRole('region', { name: 'Goal' })
+      await within(section).findByRole('heading', {
+        name: 'Made-up Gran Fondo',
+      })
+      expect(scrolled).not.toHaveBeenCalled()
+      expect(document.body).toHaveFocus()
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+})
 
 describe('the Intervals.icu connection', () => {
   it('says that it is connected, when it last synced and how far the series goes', async () => {

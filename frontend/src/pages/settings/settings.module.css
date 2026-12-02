@@ -496,3 +496,38 @@
   outline: 2px solid var(--lane);
   outline-offset: 2px;
 }
+
+/* --- the links to the sections -------------------------------------------- */
+
+.onThisPage {
+  max-width: 44rem;
+  margin-top: 0.5rem;
+}
+
+.onThisPageName {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.onThisPage ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tall enough for a thumb, and the lane's color like the other links. */
+.onThisPage a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.onThisPage a:hover {
+  color: var(--lane-deep);
+}

@@ -16,6 +16,7 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDay, formatHeartRate, formatWatts } from '../../format'
+import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
@@ -76,8 +77,12 @@ export function ThresholdsSection() {
   const asked = useThresholds()
 
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.heading}>
+    <section
+      id={'thresholds' satisfies SectionId}
+      aria-labelledby={headingId}
+      className={styles.section}
+    >
+      <h2 id={headingId} className={styles.heading} tabIndex={-1}>
         Thresholds
       </h2>
       <p className={styles.lede}>

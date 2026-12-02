@@ -16,10 +16,8 @@ import { Problem } from '../../components/Problem'
 import { formatDay, formatDayInFull, formatKilometres } from '../../format'
 import { EventForm } from './EventForm'
 import { newEvent, sent, storedEvent, type EventDraft } from './eventDraft'
+import type { SectionId } from './sections'
 import styles from './settings.module.css'
-
-/** Where the Goal section is on the page, for the links to it. */
-export const GOAL_ID = 'goal'
 
 /** What an earlier event is, in words. The server says which. */
 const STATES: Record<GoalState, string> = {
@@ -44,7 +42,7 @@ export function GoalSection() {
 
   return (
     <section
-      id={GOAL_ID}
+      id={'goal' satisfies SectionId}
       aria-labelledby={headingId}
       className={styles.section}
     >
