@@ -355,9 +355,8 @@ limits and the single days.
 - Preferences: preferred day for the long ride and the long run, preferred rest day,
   whether easy rides default to the trainer or outdoors.
 
-**Built so far** (stage 2, decided and built on 2026-12-02): three preferences.
-The methodology comes with step 8 of stage 2, and has no section on Settings
-before it (17).
+**Built so far** (stage 2, decided and built on 2026-12-02): three preferences,
+and the methodology chosen (below).
 
 - The day of the long ride and the rest day, each a weekday or no preference, which
   is how both start. The two cannot be the same day, which is refused with the
@@ -373,6 +372,18 @@ before it (17).
   own, which writes its own columns and leaves the other's as they are. The same
   preferences twice write nothing.
 - **What reads them.** Nothing yet: the planner of steps 9 and 10 will (17).
+- **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
+  Settings (4.4) from the installed files (9.1), by its id, and kept as
+  `planning_setting.methodology_id`, on the row the preferences and the limits
+  share (6). Until a choice, none is chosen. Choosing makes that row when there is
+  none, writes only that column and leaves the others as they are, and the same
+  choice twice writes nothing. Nothing clears a choice: choosing another replaces
+  it.
+- **A methodology no longer installed.** The files are not in the database, so a
+  stored id can name a file that has since been removed. It then counts as none
+  chosen, and the answer says which id it was (16), as does the screen. The row
+  keeps it: installed again, it is the one chosen.
+- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
 
 ---
 
@@ -723,9 +734,9 @@ availability and the preferences (3.2 to 3.4), in three sections under the
 thresholds.
 
 - **On this page.** Under the title, links lead to the sections of the page, in
-  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences. An
-  address that names a section, such as `/settings#goal`, brings it into view with
-  its heading focused. That is done once nothing the page asked for is still on
+  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences, and
+  Methodology since step 8 (below). An address that names a section, such as
+  `/settings#goal`, brings it into view with its heading focused. That is done once nothing the page asked for is still on
   its way, since the sections fill in as their answers come and the place would
   move.
 - **Each section by itself.** Each loads and fails by itself, and the days that
@@ -783,9 +794,33 @@ thresholds.
   Failing that it goes to the heading above, as when a day is given back and its
   buttons go with it. A row removed sends it to the button that adds a window to
   the same day.
-- **Not built here.** The methodology's section comes with step 8 of stage 2. The
-  list of what is still missing before a week can be generated comes with step 11
-  (4.5, 17).
+- **Not built here.** The list of what is still missing before a week can be
+  generated comes with step 11 (4.5, 17).
+
+**Built so far** (stage 2, step 8, decided and built on 2026-12-02): the
+methodology (3.4, 9), in a section of its own after the preferences. It loads and
+fails by itself, and says that nothing reads the methodology yet.
+
+- **What stands.** The methodology chosen, by its name and summary; or that none is
+  chosen yet; or, when the one chosen before is no longer installed, its id, and to
+  choose another.
+- **The form.** Choose a methodology, or Change the methodology once one is chosen,
+  opens one form with a radio for each methodology installed, by name and summary,
+  starting on the one chosen. Save stays disabled until one is picked, and Cancel
+  closes the form. The form sends the id picked and checks nothing itself: a
+  refusal is the server's sentence, as an alert under the form. After a save the
+  section shows the server's answer, announces "Saved." in a status region, and the
+  focus goes back to the button that opens the form.
+- **What it holds.** Under the methodology chosen, a disclosure asks the server for
+  what it holds only once it is opened, and keeps it from then on: the shares of the
+  week as a table of aim, least and most for each zone; what a short week may miss
+  by; the key sessions a week; the most of the week the long ride may take; the key
+  sessions and the easy rides by name, each with its description; the progression
+  and the rules, in the server's sentences; each phase the file has, with its
+  shares, its key sessions and its progression; and the sources, with what each
+  backs. Every number is the server's, only formatted (D1, D2).
+- Before anything has come in there is no athlete to choose, and the section says
+  to import the history first.
 
 ### 4.5 Main flows
 
@@ -795,7 +830,8 @@ thresholds.
    set and nothing come in yet, Settings leads to Import history (4.4). There is no
    stepper: what is still missing before a week can be generated is to be listed on
    Settings in step 11 of stage 2's order (17), when the goal and the availability
-   (step 7, built), the methodology (step 8) and a plan to generate all exist.
+   (step 7, built), the methodology (step 8, built) and a plan to generate all
+   exist.
    With no FTP confirmed there is nothing to propose against: the estimate of the
    rides, what Intervals.icu holds and a typed value are candidates to choose from
    (3.1). A proposal comes only once a value holds (8.2).
@@ -864,8 +900,8 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2 |
-| Backend tooling | uv, Ruff (lint and format), mypy (strict) |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, PyYAML |
+| Backend tooling | uv, Ruff (lint and format), mypy (strict) with types-PyYAML |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
 | Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
@@ -884,6 +920,11 @@ is the import name. It replaced httpx on 2026-11-30 because Starlette's test cli
 which every backend test goes through, now expects it and deprecates httpx. It checks
 TLS certificates against the operating system's store, so the production image must
 carry CA certificates.
+
+PyYAML reads the methodology files, and types-PyYAML gives mypy its types. Both were
+added in step 8 of stage 2, approved for that step. The files are read through a
+loader of our own built on PyYAML's `SafeLoader`, which constructs plain data only
+(9.2).
 
 **Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
 takes only the arithmetic of a chart from three small modules: d3-scale (axes and
@@ -915,7 +956,8 @@ my-friend-is-a-coach/
 │   │   ├── auth/          # password hash, session, login rate limit
 │   │   ├── ingestion/     # Intervals.icu client, sync, deduplication
 │   │   ├── athlete/       # thresholds, load, curves, recovery
-│   │   ├── methodology/   # schema, loader, primitives
+│   │   ├── methodology/   # schema, loader, primitives, phases
+│   │   │   └── files/     # one YAML file per methodology (9.1)
 │   │   ├── planner/       # periodization, week builder, scheduler
 │   │   ├── validation/    # invariants
 │   │   ├── editing/       # commands, preview, history
@@ -925,7 +967,6 @@ my-friend-is-a-coach/
 │   │   └── db/            # models and migrations
 │   └── tests/
 ├── frontend/              # React + TypeScript
-├── methodologies/         # one YAML file per methodology
 ├── docs/
 │   └── SPEC.md
 ├── Dockerfile             # multi-stage: frontend build, then the API image (D21)
@@ -1205,7 +1246,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), status (active, set aside) | Section 3.2. The application writes only cycling events so far, and no target. The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
-| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer) | The limits on the week (3.3) and the preferences (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ. Saving the week writes the two limits and saving the preferences the other three, each leaving the rest as it is |
+| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ. Saving the week writes the two limits, saving the preferences the next three, and choosing a methodology its id, each leaving the rest as it is. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
 | `plan` | methodology id, methodology file hash, parameters, status | The hash makes a plan reproducible. `parameters` keeps a copy of the inputs the plan was made from, its goal, availability and preferences, because those are changed in place and keep no earlier version (3.2, 3.3); decided on 2026-12-02, for step 11 of stage 2 (17) |
 | `plan_phase` | name (base, build, peak, taper, recovery, maintenance), start, end, focus | The outline |
 | `plan_week` | week start, phase, target load, target hours, recovery flag | |
@@ -1596,6 +1637,14 @@ These boundaries are **defaults** based on common threshold-anchored zone system
 They approximate the first threshold, which this system cannot measure. They are
 configurable and should be reviewed (item R9 in section 18).
 
+**A week's shares count time by intensity.** The time of each planned step goes to
+the zone of its target, so the warm-up, the recoveries and the cool-down of an
+interval session are low time, and only its work above the second boundary is high.
+The shares of the Polarized file (9.3) are set for this counting, which is why its
+high share aims at 7% and not at the 20% of its name, a share of sessions. The
+validator of step 9 applies it to `W-DIST` (11.1). Open until then: how a step whose
+target range straddles a boundary counts. None of the Polarized file's steps does.
+
 ### 8.2 Bike
 
 - **Power curve.** For each ride with trainer power, compute the best average power
@@ -1769,6 +1818,11 @@ scores 100.
     formula of ours before stage 3. Its template names, in the methodology file,
     the power range it stands for, and its planned load is worked out from that.
     It is data, reviewed with the file (R9), and no new formula.
+  - Where it is written (built in step 8 of stage 2): `power_equivalent`, a
+    fraction range of FTP, on the template's `lthr` target. Every `lthr` target
+    must have one, and an `ftp` target cannot (9.2). In the Polarized file the
+    outdoor endurance ride holds one, a default not yet reviewed (9.3). Nothing
+    works a planned load out from it yet: the planner of steps 9 and 10 will.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
@@ -2080,165 +2134,259 @@ no formulas and no code.
 
 Methodologies planned: Polarized 80/20 (first), Pyramidal, Long distance, Norwegian.
 
+**Built** (step 8 of stage 2, decided and built on 2026-12-02): the schema, the
+loader, the primitives the Polarized file names (9.4) and that file (9.3). The
+code is `backend/app/methodology/`.
+
+- **Where the files live.** In `backend/app/methodology/files/`, one `<id>.yaml`
+  per methodology, named after the id it holds, beside a `README.md`. Next to the
+  code, they are carried by the production image and by the development mount
+  alike, with no setting. Anything else there is refused: a `.yml` file with a
+  sentence that the extension is `.yaml`, any other file or directory as not
+  belonging there. A directory that holds no methodology file, or no directory at
+  all, is refused too: no methodology is installed.
+- **Read once, as the application starts.** `create_app` reads every file before
+  anything else and keeps them on `app.state.methodologies`, by id, in the order of
+  the names they hold and then of their ids. A file that fails raises out of
+  `create_app`, so the application does not start. `GET /health` reads no
+  methodology. Tests name another directory through an argument of `create_app`,
+  never through a setting.
+- **The message.** One line per problem: the file's name, where, and what is
+  wrong, as in `polarized_80_20.yaml: key_sessions.templates[1].steps[0].duration:
+  a duration is written with units, like 15m or 1h30m`. Where is a dotted path to a
+  field, with `phases.<name>(merged).` in front for a phase (9.2), or a line of the
+  file for a fault of the YAML itself. A message quotes no line of the file; a few
+  give the numbers at fault, such as what the zone targets sum to.
+- **Every problem at once.** The problems of every file are gathered, and the
+  start is refused once with all of them. In one file the checks come in turn, and
+  each lists every problem it finds: the YAML, which stops at its first fault; the
+  model; the cross-checks with the id; then the phases, only once the base holds,
+  since a fault of the base would be the same fault in every phase.
+- **The hash** is the SHA-256, in hex, of the file's bytes: the same bytes that
+  were parsed, read once. The detail of a methodology gives it (16). No plan
+  stores one yet: plans come with step 11 (6).
+
 ### 9.2 File structure
 
 | Block | Content |
 |---|---|
-| Header | `schema_version`, `id`, `name`, `version`, `summary`, `sports` |
-| `intensity_distribution` | Basis (time in zone or session count), scope, and target, min and max share for each of the three zones |
+| Header | `schema_version`, `id`, `name`, `version`, `summary`, `sports`, `sources` |
+| `intensity_distribution` | Basis (time in zone or session count), scope, target, min and max share for each of the three zones, and the short week (11.1) |
 | `key_sessions` | How many per week, per-sport caps, and the template library |
 | `fill_sessions` | Low-intensity templates and long-session limits |
 | `progression` | Named strategy and parameters for weekly load |
-| `phases` | Per-phase overrides of any block above |
+| `phases` | Per-phase overrides of the blocks above |
 | `constraints` | List of named rules with values |
 
-A **session template** has a sport, an environment (trainer, outdoor, pool, any), a
-zone category, a list of steps, and optionally a list of **levels** with a progression
-strategy. A **step** has a type (warm-up, work, recovery, cool-down, repeat), a
-duration or distance, and a target expressed against an anchor:
+A **session template** has an id, a name, a description, a sport, an environment
+(trainer, outdoor, pool, any), a zone category, a list of steps, and optionally a list
+of **levels** with a progression strategy. A **step** has a type (warm-up, work,
+recovery, cool-down, repeat), a duration or distance, and a target expressed against
+an anchor:
 
 | Anchor | Target form | Used for |
 |---|---|---|
 | `ftp` | Fraction range of FTP | Trainer rides |
-| `lthr` | Fraction range of LTHR | Outdoor rides, HR-capped steps |
+| `lthr` | Fraction range of LTHR, and the fraction range of FTP it stands for (`power_equivalent`) | Outdoor rides, HR-capped steps |
 | `threshold_pace` | Fraction range of threshold speed | Runs |
 | `css` | Offset range in seconds per 100 m | Swims |
 
-### 9.3 Example: Polarized 80/20
+**As built in stage 2** (step 8, 2026-12-02). The schema is as wide as stage 2
+reads, and a field it does not know is refused, so a file cannot say something
+that nothing reads.
 
-The numbers below illustrate the format. They are starting defaults and must be
-reviewed before the file ships (R9).
+- **Width.** One sport, `bike`; two anchors, `ftp` and `lthr`; two environments,
+  `trainer` and `outdoor`; steps measured by time, never by distance. The basis is
+  `time_in_zone` and the scope `week`. Runs, swims, pools, `any`, distances,
+  `threshold_pace`, `css` and `session_count` come with the files that need them.
+- **Fields the format lacked**, added in step 8:
+  - `sources`, in the header: at least one published work, each with its title,
+    author and `supports` (which numbers of the file it backs), and a year and an
+    address (`http` or `https`) where it has them (R9).
+  - `intensity_distribution.short_week`: `under` and `tolerance`, two durations
+    (11.1).
+  - `power_equivalent` on every `lthr` target, where it is required, and refused on
+    an `ftp` target: the range of FTP the step stands for, from which the planned
+    load of a ride by heart rate is to be worked out (8.5).
+  - `name` and `description` on every template, which Settings shows (4.4).
+  - The constraint `recovery_week_every` (9.4), named in the Polarized file.
+- **Durations** are text with units: whole hours, minutes and seconds in that
+  order, each at most once, with no spaces and no leading zero, as in `15m`,
+  `1h30m`, `3m30s`, `2h`. `90m` is a duration too. A bare number is refused, with a
+  sentence that a duration is written with units, and so is `1:30`, which YAML
+  reads as the number 90; a fraction, a space and a total of zero are refused as
+  well. The model holds a duration as whole seconds. Shares and target ranges are
+  fractions: of the week's time, and of the anchor.
+- **Strict loading.** The YAML is read as plain data only, by a loader built on
+  PyYAML's `SafeLoader`: mappings, lists, text, numbers and booleans. Refused, each
+  with its line: a tag of any kind; anchors, aliases and the merge key `<<`, so
+  that each line says all it means and a file is reviewed line by line (R9); a key
+  written twice in one mapping, which YAML would otherwise settle by keeping the
+  last; and a file that is not a mapping. Then the models, which are frozen and
+  refuse an unknown field at its path.
+- **What one block checks by itself.**
+  - `schema_version` is 1. The `id` is lower-case letters, digits and `_`, starting
+    with a letter, is the file's name without `.yaml`, and is never `chosen`, which
+    a route reserves (16). `version` is a whole number from 1. `sports` names at
+    least one sport, none twice.
+  - A zone's shares keep 0 ≤ min ≤ target ≤ max ≤ 1, and the three targets sum to 1
+    (within 1e-9), from which it follows that the mins sum to at most 1 and the
+    maxes to at least 1.
+  - `key_sessions.per_week` keeps 0 ≤ min ≤ max, and its max is no more than
+    `per_sport_max` adds up to, or it could not be reached. Key and fill templates
+    are each at least one.
+  - A key template's category is `low`, `moderate` or `high`; a fill template is
+    `low`, with a `duration` from `min` to `max` and one target.
+  - A step is a warm-up, work, recovery or cool-down with a duration and a target,
+    or a `repeat` with a `count` from 1 and its steps; a repeat holds no repeat. A
+    duration or a count may instead name a level, `{level: <name>}`.
+  - A target range keeps 0 < low ≤ high. No upper bound is set here: whether a
+    target is inside sane bounds (`S-TARGET`) is the validator's (step 9).
+  - `long_session.<sport>.max_share_of_week` is above 0 and at most 1.
+  - `constraints` is a list, which may be empty, of rules each named at most once.
+- **Cross-checks**, which need the whole file, each refused at the field at fault:
+  - Every sport of `per_sport_max`, of `long_session` and of a template is a sport
+    of the file.
+  - No two templates, key or fill, share an id.
+  - A key template has `levels` exactly when one of its steps names a level, and a
+    `progression` exactly when it has levels. It has at least two levels, each with
+    the same names; every name a step uses is in the levels and every name in the
+    levels is used. A name used as a count holds a whole number from 1 in every
+    level, one used as a duration holds a duration in every level, and no name is
+    used as both.
+  - An `outdoor` bike template is `low` and all its targets are `lthr` (10.5, D3),
+    whatever the constraints say.
+  - When the file names `key_bike_power_sessions_on_trainer`, every bike key
+    template above `low` is on the `trainer` and all its targets are `ftp`.
+  - When the file names `recovery_week_every` and its load progression is a
+    `step_cycle`, the cycle has fewer build weeks than the rule's value.
+- **Phases.** `phases` may hold `base`, `build`, `peak` and `taper` (10.2), each
+  optional; another name is refused. A phase may override `intensity_distribution`,
+  `key_sessions`, `fill_sessions`, `progression` and `constraints`, and nothing
+  else.
+  - One function lays a phase over the base file, `merge` in
+    `app/methodology/phases.py`: mappings are merged key by key, at every depth;
+    anything else, a number, a text or a list, is replaced whole. A mapping that
+    names a primitive, one that holds `strategy`, is replaced whole too, whether or
+    not the strategy differs, since its parameters belong to that strategy alone.
+  - So a phase that names a load progression writes all its parameters: a taper
+    over a `step_cycle` base holds the taper's parameters only. A phase that writes
+    `templates` or `constraints` replaces the base's list, and so can leave out a
+    rule the base names; that rule's cross-check then does not apply in that phase.
+  - Each phase the file has, merged, is checked as a whole file by the same model
+    and the same cross-checks, so a bound is declared once and holds in every
+    phase. Its problems are named `phases.<name>(merged).`, as in
+    `phases.base(merged).intensity_distribution.zones: the targets sum to 1.05, not 1`.
+  - The loaded file holds the merged view of each phase it has, in the order base,
+    build, peak, taper. A phase that writes nothing, such as `build: {}`, is the
+    base blocks, and so is a phase the file does not have: a file with no `phases`
+    has the base in every phase.
 
-```yaml
-schema_version: 1
-id: polarized_80_20
-name: Polarized 80/20
-version: 1
-summary: >
-  Most training time at low intensity, a small share at high intensity,
-  and as little as possible in between.
-sports: [bike, run, swim]
+### 9.3 The Polarized 80/20 file
 
-intensity_distribution:
-  basis: time_in_zone          # time_in_zone | session_count
-  scope: week                  # all sports combined
-  zones:
-    low:      {target: 0.80, min: 0.75, max: 0.90}
-    moderate: {target: 0.05, min: 0.00, max: 0.10}
-    high:     {target: 0.15, min: 0.08, max: 0.20}
+The file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is the
+example of the format now. It replaced, in step 8 of stage 2, the example for three
+sports that stood here, whose numbers only illustrated the format. It is for the
+bike only, and holds:
 
-key_sessions:
-  per_week: {min: 2, max: 3}
-  per_sport_max: {bike: 2, run: 1, swim: 1}
-  templates:
-    - id: bike_vo2_intervals
-      sport: bike
-      environment: trainer
-      category: high
-      steps:
-        - {type: warmup, duration: 15m, target: {anchor: ftp, range: [0.55, 0.70]}}
-        - type: repeat
-          count: {level: reps}
-          steps:
-            - {type: work,     duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.12]}}
-            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
-        - {type: cooldown, duration: 10m, target: {anchor: ftp, range: [0.50, 0.60]}}
-      levels:
-        - {reps: 4, work: 4m, rest: 3m}
-        - {reps: 5, work: 4m, rest: 3m}
-        - {reps: 6, work: 4m, rest: 3m}
-        - {reps: 5, work: 5m, rest: 3m}
-        - {reps: 6, work: 5m, rest: 3m}
-      progression: {strategy: ladder, params: {advance_after: 2, hold_on_miss: true}}
+- its sources, each with the numbers it backs;
+- the distribution by time in zone over the week: low aims at 93%, between 85% and
+  97%; moderate at 0%, at most 5%; high at 7%, between 3% and 15%; and a short week
+  of under 4 hours, whose shares may miss by 15 minutes (11.1);
+- one or two key sessions a week, at most two on the bike, from two templates on
+  the trainer by power: short intervals, five levels from 4 × 4 minutes to 6 × 5,
+  and long intervals, three levels from 3 × 8 minutes to 5 × 8, each climbing by
+  the `ladder`;
+- two fill templates, an endurance ride indoors by power and one outdoors by heart
+  rate with its `power_equivalent` (8.5), and a long ride of at most 40% of the
+  week;
+- a `step_cycle` of three build weeks and one recovery week;
+- three phases: `base`, with less high time; `build: {}`, which is the base; and
+  `taper`, with a higher high share and a `taper` of two weeks that keeps the
+  intensity. There is no `peak`, which is therefore the base;
+- the six constraints of 9.4.
 
-    - id: run_vo2_intervals
-      sport: run
-      category: high
-      steps:
-        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.72, 0.82]}}
-        - type: repeat
-          count: {level: reps}
-          steps:
-            - {type: work,     duration: 3m, target: {anchor: threshold_pace, range: [1.03, 1.08]}}
-            - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.75]}}
-        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.70, 0.80]}}
-      levels: [{reps: 4}, {reps: 5}, {reps: 6}]
-      progression: {strategy: ladder, params: {advance_after: 2, hold_on_miss: true}}
+**Every number is a default, not yet reviewed (R9).** Each is proposed from the
+published sources the file lists, and the athlete has reviewed none of them. The
+file says so at its top, and a number that no published source gives says so in a
+comment beside it.
 
-fill_sessions:
-  templates:
-    - id: bike_endurance_trainer
-      sport: bike
-      environment: trainer
-      category: low
-      duration: {min: 45m, max: 2h}
-      target: {anchor: ftp, range: [0.56, 0.72]}
-    - id: bike_endurance_outdoor
-      sport: bike
-      environment: outdoor
-      category: low
-      duration: {min: 1h, max: 5h}
-      target: {anchor: lthr, range: [0.70, 0.86]}
-    - id: run_easy
-      sport: run
-      category: low
-      duration: {min: 30m, max: 2h30m}
-      target: {anchor: threshold_pace, range: [0.72, 0.85]}
-    - id: swim_aerobic
-      sport: swim
-      environment: pool
-      category: low
-      duration: {min: 30m, max: 1h30m}
-      target: {anchor: css, offset_s_per_100m: [8, 15]}
-  long_session:
-    bike: {max_share_of_week: 0.40}
-    run:  {max_share_of_week: 0.35}
+**How the shares count.** By intensity, as 8.1 does: the time of a step goes to the
+zone of its target, so warm-ups, recoveries and cool-downs are low time, and only
+work above FTP is high. The "80/20" of the name counts sessions instead: about one
+session in five is hard. Counted by time, a hard session holds much less high time
+than its length, about a third of the session-count share in the measurements the
+file cites (Sylta 2014). The earlier example's high band, 8% to 20%, fit neither
+way of counting. By intensity, a week of 8 hours or more at the lower levels could
+not reach 8% even with two key sessions; counting whole sessions, one interval
+session alone is more than 20% of any week under about 5 hours. Hence 3% to 15%,
+aiming at 7%. The counting itself is applied by the validator of step 9, and one
+point of it is still open (8.1).
 
-progression:
-  weekly_load:
-    strategy: step_cycle
-    params: {build_weeks: 3, recovery_weeks: 1, increase: 0.06, recovery_factor: 0.65}
+### 9.4 Primitive catalog
 
-phases:
-  base:
-    intensity_distribution: {zones: {low: {target: 0.85}, high: {target: 0.10, min: 0.05}}}
-    key_sessions: {per_week: {min: 1, max: 2}}
-  build: {}
-  taper:
-    progression:
-      weekly_load: {strategy: taper, params: {weeks: 2, volume_factors: [0.75, 0.55], keep_intensity: true}}
-
-constraints:
-  - {rule: max_hard_days_in_row, value: 1}
-  - {rule: min_hours_between_key_sessions, value: 48}
-  - {rule: max_fitness_ramp_per_week, value: 5}
-  - {rule: max_sessions_per_day, value: 2}
-  - {rule: no_key_run_after_key_bike_within_hours, value: 24}
-  - {rule: key_bike_power_sessions_on_trainer}
-```
-
-### 9.4 Primitive catalog (initial)
-
-| Kind | Name | Parameters | Behavior |
-|---|---|---|---|
-| Load progression | `step_cycle` | build weeks, recovery weeks, increase, recovery factor | N building weeks, then a lighter week |
-| | `linear` | increase | Constant weekly increase |
-| | `hold` | – | Keep last week's load |
-| | `taper` | weeks, volume factors, keep intensity | Cut volume before an event, keep intensity |
-| Template progression | `ladder` | advance after, hold on miss | Move to the next level after N completed sessions |
-| | `extend_duration` | step, cap | Lengthen the main set |
-| Constraint | `max_hard_days_in_row` | value | |
-| | `min_hours_between_key_sessions` | value | |
-| | `max_fitness_ramp_per_week` | value | Projected fitness gain per week |
-| | `max_sessions_per_day` | value | |
-| | `no_key_run_after_key_bike_within_hours` | value | |
-| | `key_bike_power_sessions_on_trainer` | – | Enforces D3 |
-| | `long_run_not_after_long_ride` | – | Unless the template is a brick |
-| | `recovery_week_every` | weeks | |
+| Kind | Name | Parameters | Behavior | Built |
+|---|---|---|---|---|
+| Load progression | `step_cycle` | build weeks, recovery weeks, increase, recovery factor | N building weeks, then a lighter week | Yes, with the factor of a week |
+| | `linear` | increase | Constant weekly increase | No |
+| | `hold` | – | Keep last week's load | No |
+| | `taper` | weeks, volume factors, keep intensity | Cut volume before an event, keep intensity | Yes, with the factor of a week |
+| Template progression | `ladder` | advance after, hold on miss | Move to the next level after N completed sessions | Its description only |
+| | `extend_duration` | step, cap | Lengthen the main set | No |
+| Constraint | `max_hard_days_in_row` | value | Bounds `W-HARDROW` | Yes |
+| | `min_hours_between_key_sessions` | value | Bounds `W-SPACING` | Yes |
+| | `max_fitness_ramp_per_week` | value | Projected fitness gain per week; bounds `W-RAMP` | Yes |
+| | `max_sessions_per_day` | value | Bounds `S-DAYMAX` | Yes |
+| | `no_key_run_after_key_bike_within_hours` | value | | No |
+| | `key_bike_power_sessions_on_trainer` | – | Enforces D3; bounds `S-ENV` | Yes |
+| | `long_run_not_after_long_ride` | – | Unless the template is a brick | No |
+| | `recovery_week_every` | weeks | Bounds `B-RECOVERY` | Yes |
 
 Each primitive has a typed parameter model, a docstring that states its behavior, and
 its own unit tests. Adding a methodology that needs new behavior means adding a
 primitive first.
+
+**Built in step 8 of stage 2** (2026-12-02): the primitives the Polarized file names,
+in `app/methodology/primitives.py`. Each has a parameter model that refuses an unknown
+field, a docstring, a sentence that says what it does with its parameters
+(`describe()`, which Settings shows, 4.4) and unit tests whose expected values are
+worked out by hand. A file names a load progression and a template progression by
+`strategy` and a constraint by `rule`; a name the registry does not hold is refused at
+its path. A test holds that the registry, the models and the unions agree, and that
+every constraint names the invariant of 11.1 it bounds.
+
+- **`step_cycle`**: `build_weeks` and `recovery_weeks` from 1, `increase` and
+  `recovery_factor` each strictly between 0 and 1. A run starts with a build week
+  at 1.0. Each build week is `increase` above the build week before it, across the
+  recovery weeks between them; each recovery week is `recovery_factor` times the
+  last build week before it. With 3, 1, 0.06 and 0.65 the weeks run 1.0, 1.06,
+  1.1236, 0.73034, 1.191016, and so on.
+- **`taper`**: `weeks` from 1, one `volume_factors` entry a week, each strictly
+  between 0 and 1 and each below the one before (`B-TAPER`), and `keep_intensity`.
+  Week n of the taper, counted from 0, carries `volume_factors[n]` of the load of
+  the last week before the taper, not of the taper's week before it. Which week
+  that is when the taper follows a `step_cycle`, and whether the taper's length
+  comes from the file or from the event's duration, are the planner's to settle in
+  step 9 (R26).
+- **`ladder`**: `advance_after` from 1 and `hold_on_miss`. Only its sentence is
+  built: climbing needs completed sessions matched with planned ones (13.1), and
+  comes with step 10.
+- **The six constraints**, each naming the invariant of 11.1 it bounds; checking
+  one against a week is the validator's (step 9):
+  - `max_hard_days_in_row`, a whole number from 1, `W-HARDROW`. What makes a day
+    hard is the validator's.
+  - `min_hours_between_key_sessions`, a whole number from 1, `W-SPACING`. How the
+    hours are counted is the validator's.
+  - `max_fitness_ramp_per_week`, a number above 0: fitness, the CTL of 8.6, a week.
+    `W-RAMP`.
+  - `max_sessions_per_day`, 1 or 2: a methodology may only tighten the default of
+    10.4, and the lowest of the three limits holds (3.3). `S-DAYMAX`.
+  - `key_bike_power_sessions_on_trainer`, no value, `S-ENV`, which loading checks
+    against the templates (9.2).
+  - `recovery_week_every`, a whole number of weeks from 2, `B-RECOVERY`, which
+    loading checks against a `step_cycle` (9.2).
+- **Not built**, since no file names them: `linear`, `hold` and `extend_duration`;
+  and the two rules about runs, which come with the run in stage 3.
 
 ### 9.5 Norwegian approximation
 
@@ -2387,6 +2535,19 @@ invariant: it is a wish (3.4).
 Very short weeks (under about four hours) cannot always meet percentage targets. The
 distribution check then uses an absolute tolerance in minutes defined by the
 methodology.
+
+- **Where the methodology defines it** (built in step 8 of stage 2): in
+  `intensity_distribution.short_week`, two durations, `under` and `tolerance`
+  (9.2). The Polarized file says under 4 hours and 15 minutes, defaults not yet
+  reviewed (9.3). What "missing by the tolerance" means exactly, for a zone's min
+  and max, and whether a week of exactly `under` is short, are the validator's
+  (step 9).
+- **How `W-DIST` counts a week's time**: by intensity, step by step, as 8.1 says,
+  and not by whole sessions. The Polarized file's shares are set for that. The
+  validator of step 9 applies it, and settles how a step whose range straddles a
+  zone boundary counts (8.1).
+- **Which bounds hold in a week**: those of the phase the week is in, merged onto
+  the base file (9.2).
 
 ### 11.2 Property-based tests
 
@@ -2850,7 +3011,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal |
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
-| Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
+| Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
 | Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
 | Sessions | `GET /sessions/{id}` |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
@@ -2957,8 +3118,8 @@ holds one entry per threshold:
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
 
-**The athlete's inputs** (3.2 to 3.4): the goal, the availability and the
-preferences. Their routes share these terms:
+**The athlete's inputs** (3.2 to 3.4): the goal, the availability, the
+preferences and the methodology chosen. Their routes share these terms:
 
 - Today is today on the athlete's calendar, worked out from the time zone stored
   for the athlete, so near midnight it may be another date than in UTC.
@@ -3060,6 +3221,40 @@ nothing.
 before the first sync, and with 422 "The long ride and the rest day cannot be the
 same day". It leaves the limits on the week as they are. The defaults sent while
 nothing is stored make no row (6).
+
+**The methodologies** (3.4, 9), built in step 8 of stage 2. They are read from the
+files loaded when the application started (9.1), and the choice is one of the
+athlete's inputs, under the terms above. A share is a fraction from 0 to 1 and a
+duration whole seconds, as the file holds them, and each primitive speaks through
+its own sentence, so the screen formats and computes nothing (D1, D2).
+
+**`GET /methodologies`** answers with `athlete`, whether there is an athlete to
+choose yet; `chosen`, the id of the installed methodology chosen, or null; `gone`,
+the id stored when it is no longer installed, with `chosen` then null; and
+`installed`, each with its id, name, version, summary and sports, by name and then
+by id. Before the first sync the methodologies installed are listed, with nothing
+chosen. It writes nothing.
+
+**`GET /methodologies/{id}`** answers with what one installed methodology holds,
+its blocks as the base file writes them: its summary's fields, the hash of its
+file (9.1), its sources, its distribution (the three zones' target, min and max,
+and the short week's `under` and `tolerance` in seconds), its key sessions a week
+and per sport, its templates, key first and then fill, each with its name,
+description, kind, sport, environment and category, its long session's share, the sentence of its load progression, its rules
+in the file's order, each with the invariant it bounds and its sentence, and each
+phase the file has, in the order base, build, peak, taper, with its shares, key
+sessions a week and the sentence of its load progression. It needs no athlete and
+reads no database. An id that is not installed answers 404 "That methodology is
+not installed".
+
+**`PUT /methodologies/chosen`** takes `{"id": ...}` and answers with the
+methodologies as they then stand, as `GET /methodologies` does. It is refused, in
+this order: 409 before the first sync, whatever the id; 404 "That methodology is
+not installed" for an id that is not. It holds the athlete's row while it writes,
+writes the id only where it differs, so the same choice twice writes nothing and it
+is safe to send again, and leaves the limits and the preferences as they are.
+Nothing clears a choice. `chosen`, the last part of its path, can never be the id
+of a methodology (9.2).
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
@@ -3249,6 +3444,13 @@ Moved here from stage 1 on 2026-12-01:
   limits on the sessions of a day, the rest day a wish (3.3, 3.4), and a plan that
   keeps a copy of the inputs it was made from (6), since an event is changed in
   place.
+- The methodology (9), on 2026-12-02: the schema, a strict loader, the phases
+  merged onto the base by one function, the primitives the Polarized file names,
+  and that file, bike only, whose numbers are defaults proposed from published
+  sources and not yet reviewed (R9). The files live next to the code and are read
+  once as the application starts; a file that fails stops the start (9.1). The
+  athlete chooses one on Settings, which also shows what it holds (3.4, 4.4, 16).
+  Nothing reads the choice yet. PyYAML came with it (5.2).
 
 **Done when:**
 
@@ -3365,7 +3567,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources before it ships; record sources in the file |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number a default proposed from them; a number no published source gives says so beside it. Open: the athlete has reviewed none of those numbers, nor the zone boundaries of 8.1, and how a step that straddles a boundary counts is the validator's to settle in step 9 (8.1, 11.1) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
