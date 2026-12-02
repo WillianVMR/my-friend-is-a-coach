@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatShareChange } from './format'
+import { formatKilometres, formatShareChange } from './format'
 
 describe('a share with its direction', () => {
   it('writes a plus sign above zero', () => {
@@ -17,5 +17,20 @@ describe('a share with its direction', () => {
 
   it('writes no decimal where there is none', () => {
     expect(formatShareChange(0.1)).toBe('+10%')
+  })
+})
+
+describe('a distance in kilometres, as the server gives it', () => {
+  it('writes every decimal it has, up to the metre', () => {
+    expect(formatKilometres(120.5)).toBe('120.5 km')
+    expect(formatKilometres(42.195)).toBe('42.195 km')
+  })
+
+  it('writes no decimal where there is none', () => {
+    expect(formatKilometres(100)).toBe('100 km')
+  })
+
+  it('groups the thousands', () => {
+    expect(formatKilometres(1000)).toBe('1,000 km')
   })
 })
