@@ -766,13 +766,13 @@ thresholds.
   duration is sent as the text typed, and an empty one, or one of spaces only, as
   none.
 - **Saving.** Nothing is saved before Save, and Cancel puts back what is stored.
-  After a write the section shows the server's answer, without asking for it
-  again, and announces it in a status region: "Saved.", "Set aside.", "Taken
-  back.", or that a day follows the usual week again. A refusal puts nothing in
-  the status region: its sentence stands as an alert under the form, or beside
-  the event or the day. Every write
-  here is safe to send twice, so a sleeping server is waited for and the write
-  sent again, as for a read (5.4).
+  After a write the section shows the server's answer, without asking for it again,
+  and announces it in a status region: "Saved.", "Set aside.", "Taken back.", or
+  that a day follows the usual week again. A refusal puts nothing in the status
+  region: its sentence stands as an alert under the form, or beside the event or
+  the day. The same write sent again writes nothing the second time (16), which is
+  why a sleeping server is waited for and the write sent again, as for a read
+  (5.4).
 - **No question.** Set aside, removing a window and then saving, and Back to the
   usual week on a single day ask nothing: the athlete's click is the
   confirmation. They change the athlete's own inputs, not training data. The
@@ -3244,10 +3244,11 @@ Moved here from stage 1 on 2026-12-01:
   sessions a day and a most of weekly hours, and single days are set from today to
   365 days ahead and given back to the week. The preferences are the long ride's
   day, the rest day and where easy rides go. Every refusal of the rules is a fixed
-  sentence, in an order the tests hold. Nothing reads these inputs yet. Decided with them, for
-  the steps that will: one session in a window, the lowest of three limits on the
-  sessions of a day, the rest day a wish (3.3, 3.4), and a plan that keeps a copy
-  of the inputs it was made from (6), since an event is changed in place.
+  sentence, in an order the tests hold. Nothing reads these inputs yet. Decided
+  with them, for the steps that will: one session in a window, the lowest of three
+  limits on the sessions of a day, the rest day a wish (3.3, 3.4), and a plan that
+  keeps a copy of the inputs it was made from (6), since an event is changed in
+  place.
 
 **Done when:**
 
