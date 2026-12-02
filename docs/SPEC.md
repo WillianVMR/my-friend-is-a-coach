@@ -454,20 +454,78 @@ Intervals.icu connection status and last sync time; and the destination checklis
 - From which day the last sync asked (7.2). It is the server that says so: after
   a silence it is more than 14 days back.
 - The warning of 7.4 when Intervals.icu holds activities that came through Strava,
-  and the reason of the last failed attempt, until a sync succeeds.
+  and the reason of the last failed attempt, until a sync or a history import
+  succeeds.
 - **Sync now.** It runs a sync (7.2) and then fetches what is still waiting, a batch
-  at a time, saying how much is left. It stops when nothing waits or when a batch
-  moves nothing, and then says that not everything could be finished. A failure is
-  said in the server's own fixed sentence.
+  at a time, saying how much is left; the notes of the section follow each batch.
+  It stops when nothing waits or when a batch moves nothing, and then says that not
+  everything could be finished. A failure is said in the server's own fixed
+  sentence.
 - After a sync the Statistics screen asks for its numbers again, and its note on
   the day of the last sync leads here.
 
-Importing the history is not on the screen yet: it is rare, and it can find that
-much of the stored history is gone from Intervals.icu, which needs a confirmation
-of its own (7.2). It comes in stage 2, with the first run that Settings then leads
-through (4.5, 17; decided on 2026-12-01). Until then it is two calls behind the
-login. For a screen to offer that confirmation, the refusal has to be recognizable
-by more than its sentence, which today names a parameter of the call.
+**Built so far** (stage 2, decided and built on 2026-12-02): importing the history,
+in the same section.
+
+- The figures say when the history was last imported, or Never, and the notes
+  from which day the last import asked.
+- **History.** A block under Sync now with one button, Import history. It is there
+  whenever an API key is set, and never changes place: only its lines change. It
+  asks for the last 24 months, a number fixed on the screen; `months` stays a
+  parameter of the call and of the command (7.2).
+- **How it runs.** Like Sync now, and through the same loop: the import's own call
+  (16), then what waits is fetched a batch at a time, until nothing waits or a
+  batch moves nothing. It says that it is asking Intervals.icu for the last 24
+  months; then what came in (new, changed and unchanged activities, how many are no
+  longer there when the import accepted some, and new wellness days), how many
+  activities still wait for their streams and for their numbers, and that the page
+  can be left: what is fetched stays, and every sync carries on with what waits. It
+  ends "Imported.", or says that not everything could be finished and that Sync now
+  carries on. A failure is said in the server's fixed sentence: the import's own,
+  or, when a batch failed after the import went through, that it was imported but
+  what was left could not be finished, why, and that Sync now carries on.
+- The import's call, plain or with a count accepted, is safe to send twice, so a
+  sleeping server is waited for and the call is sent once more, as for a read
+  (5.4).
+- **One at a time.** Only one of Sync now and Import history runs at a time: each
+  button is held while the other runs, and when one starts, what the other last
+  said is cleared, except an open question, which stays through a sync (below).
+  While batches run, the notes of the section say what the last
+  batch left waiting.
+- **What is asked again.** Everything Sync now asks for again: the state, the
+  Statistics screen, the Calendar, the pages of activities, the thresholds and what
+  the rides show, and not what Intervals.icu holds. Once as soon as the import's
+  own call has answered, and again at the end, whatever happened: also after a
+  refusal or a failure.
+- **The question.** When the import is refused because stored activities are
+  missing from Intervals.icu (7.2), the block asks instead of failing. It gives the
+  server's sentence, which says how many are missing of how many, then the days the
+  import asked about, then the day of the first and of the last one missing, or of
+  the only one, each a link to that day on the Calendar (4.1). It says what
+  accepting means: they are marked as deleted here and leave the Calendar, the loads
+  and the fitness, and one that returns at Intervals.icu comes back with the next
+  import. And what leaving means: nothing changes, and the next import asks again.
+  - Accept sends the import again with the count that was on the screen. If more
+    are missing by then, it is refused again and asks with the new counts.
+  - Leave sends nothing, and the block says that nothing was changed.
+  - The question takes the keyboard when it appears. It cannot be accepted while a
+    sync runs, and stays open through one.
+- **A refused sync.** While the status holds a sync refused over deletions (7.2,
+  16), one warning says when the sync was refused, the server's sentence, the days
+  it asked about, the days of the first and the last one missing, or of the only
+  one, as links to the Calendar, that every sync is refused while they are missing,
+  and to start Import history, which asks before it accepts that they are gone. It
+  replaces the warning of a failed attempt, which would repeat the sentence. An
+  import that accepted the deletions lifts it, and so does a sync whose reply is
+  whole again. A sync or an import that then fails on an error of Intervals.icu's
+  replaces it with the warning of a failed attempt (7.2).
+- **The first run** (4.5). With a key set and nothing come in yet, no sync and no
+  import having succeeded, the section says to start with Import history, because
+  a sync asks only about the last two weeks. With no key set there is no History
+  block and no such sentence: the section says to set the key on the server (5.6).
+  The thresholds' section says to import the history first whenever nothing has
+  come in, with a key set or not.
+- Every count and day in the block, the question and the warning is the server's.
 
 **Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
 own under the connection.
@@ -519,13 +577,18 @@ own under the connection.
 - After an FTP is confirmed the Calendar, Statistics and the pages of activities
   are asked for again: the server rebuilt the loads and the daily series before
   it answered (8.5). A heart rate changes none of them.
-- Before the first sync there is no athlete to hold a threshold, and the section
-  says to sync first.
+- Before anything has come in there is no athlete to hold a threshold, and the
+  section says to import the history first.
 
 ### 4.5 Main flows
 
-1. **First run:** log in → connect Intervals.icu → backfill history → confirm the
-   thresholds → set a goal, availability and methodology → generate the first week.
+1. **First run:** log in → import the history → confirm the thresholds → set a goal,
+   availability and methodology → generate the first week.
+   The Intervals.icu API key is set on the server (5.6), not on a screen. With a key
+   set and nothing come in yet, Settings leads to Import history (4.4). There is no
+   stepper: what is still missing before a week can be generated is to be listed on
+   Settings once goals, availability and methodology exist (steps 7, 8 and 11 of
+   stage 2's order, 17).
    With no FTP confirmed there is nothing to propose against: the estimate of the
    rides, what Intervals.icu holds and a typed value are candidates to choose from
    (3.1). A proposal comes only once a value holds (8.2).
@@ -703,12 +766,15 @@ Consequences the design must absorb:
   database resumes in well under a second. The frontend's "waking up" state covers
   calls from a page that was already open: when a read gets no answer from the
   application, the frontend asks `/health` until the service is up and then asks
-  once more, and after two minutes it gives up and offers to try again. An error
-  status while `/health` answers is reported at once, because the service is up and
-  failing, not asleep. **Verify:** what such a call receives from a sleeping service
-  has not been measured (no answer, an error status, the host's loading page, or a
-  request held until the service is up); two attempts on 2026-11-30 found the
-  service awake. The frontend handles all four.
+  once more, and after two minutes it gives up and offers to try again. A write
+  that is safe to send twice is waited for and sent once more in the same way: a
+  sync, a batch of streams, a choice about copies, a confirmed threshold, and a
+  history import, with or without a count accepted. Nothing else is sent again by
+  itself. An error status while `/health` answers is reported at once, because the
+  service is up and failing, not asleep. **Verify:** what such a call receives from
+  a sleeping service has not been measured (no answer, an error status, the host's
+  loading page, or a request held until the service is up); two attempts on
+  2026-11-30 found the service awake. The frontend handles all four.
   - A third attempt, on 2026-12-01, found it awake as well, twenty minutes after
     our own last request: the address is public, and something else had asked in
     between. From outside there is no telling whether the service sleeps without
@@ -719,6 +785,9 @@ Consequences the design must absorb:
     answer within 60 seconds, while the next request, seconds later, was answered
     at once. That fits a request that is held, for a client that is not a
     browser. It is not the measurement of a page's own call.
+  - On 2026-12-02, in passing, a plain unauthenticated `GET` to the sleeping
+    service was held 58.5 seconds and then answered 200. It is again a client that
+    is not a browser, so it does not settle what a page's own call receives.
 - **Migrations at start.** With no pre-deploy command, the container runs the
   migrations each time it starts, before it serves. A failed migration stops the
   container, and Render keeps the previous deploy running.
@@ -929,7 +998,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
-| `sync_state` | last success, last failure and its reason, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2) |
+| `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
 
@@ -1007,7 +1076,8 @@ system correct.
   - Only a run that succeeded counts as the last one: not a failed one, and not a
     history import.
   - No run asks further back than a history import does by default, 24 months.
-    After a longer silence, import the history.
+    After a longer silence, import the history over more months, through the
+    `months` of the call or of the command: the screen asks for 24 (4.4).
 - The athlete row itself is created from the Intervals.icu profile on the first run
   and follows it afterwards.
 - A second run on the same data writes nothing. An activity counts as changed only
@@ -1017,13 +1087,27 @@ system correct.
   an activity that comes back is restored.
   - The usual 14 days are marked as they are found. A fortnight that a bad reply
     took away comes back with the next good one.
-  - A run that asks about more than 14 days is held to the guard of the backfill
-    below: if it would mark more than 10 activities and more than a quarter of
-    those stored for its window, it writes nothing.
-  - Nobody is asked to confirm a sync. So the refusal is kept as the reason of the
-    last failed attempt, and the Settings screen shows it (4.4). A reply that is
-    whole again lifts it, and so does a history import with the deletions
-    confirmed. Until then every run asks about the same days and brings nothing in.
+  - A run that asks about more than 14 days has a guard of its own: if it would
+    mark more than 10 activities and more than a quarter of those stored for its
+    window, it writes nothing. A history import is held to more than that (see
+    Backfill below).
+  - Nobody is asked to confirm a sync, and a sync has no way to accept deletions.
+    So the refusal is kept as the reason of the last failed attempt, in its
+    sentence and as what it found: how many stored activities are missing, of how
+    many stored for the days asked about, the first and the last of those days, and
+    the days of the first and the last activity missing (16). The Settings screen
+    shows it and leads to the history import (4.4). A reply that is whole again
+    lifts it, and so does a history import that accepted the deletions. A sync or
+    an import that fails on an error of Intervals.icu's (the key refused, no
+    answer, the rate limit) takes its place as the last failed attempt, and the
+    counts and days go with it. Until then
+    every run asks about the same days and brings nothing in.
+- A record that comes back empty, such as a Strava stub (7.4), still names its
+  activity, so the activity is not missing. A stored activity it names is left
+  exactly as it is, deleted or not: it is neither marked deleted, nor restored, nor
+  changed. One that is not deleted counts among those still there. A usable record
+  still restores a deleted activity. Until 2026-12-02 an activity whose record came
+  back empty counted as missing.
 - Strava stubs (7.4) are counted in the result and not stored.
 - One run at a time, in one transaction: a failed call leaves the data as it was.
 - A run is started by the schedule, every three hours (5.5), and by hand: the Sync
@@ -1060,19 +1144,35 @@ exponential backoff.
   2 seconds and the last after 256, about eight and a half minutes in all, which a
   service that takes a minute to wake would still answer (R6).
 
-**Backfill.** On first connection the system imports history: 24 months by default,
-more on request. Fitness needs at least 120 days of load to be meaningful.
+**Backfill.** The history is imported when the athlete starts it from the Settings
+screen (4.4), or with the command `python -m app.ingestion.backfill` on a development
+database; nothing imports it by itself. 24 months by default; the `months` of the
+call and of the command ask for more or fewer, while the screen always asks for 24.
+Fitness needs at least 120 days of load to be meaningful.
 
 - **Summaries.** The backfill is the reconciliation above over a longer window, in
   one transaction: activities and wellness go through the same upsert, stubs are
   counted and not stored, and a second run on the same data writes nothing. A year
   of activities is one reply of about 1 MB. Running it again is also how history
   that reached Intervals.icu late is picked up.
-- **Deletions.** An activity missing from the reply is marked deleted, as in the
-  sync; nothing else notices a deletion older than a sync's window. Because one bad
-  reply could mark a whole year, a run that would mark more than 10 activities and
-  more than a quarter of those stored in its window writes nothing and says so. It
-  goes ahead when the caller confirms the deletions.
+- **Deletions** (decided on 2026-12-02). Nothing else notices a deletion older than a
+  sync's window, but one bad reply could mark a whole year. So an import marks as
+  deleted only as many stored activities as it was told to accept. Told nothing, it
+  accepts none: if any stored activity of the days it asked about is missing from
+  the reply, it writes nothing and refuses, with the counts and days a refused sync
+  keeps (above).
+  - What it is told is a count, not a yes: `accept_deletions` in `run_backfill`,
+    `confirm_deletions` on `POST /sync/backfill` (16), `--accept-deletions N` on
+    the command. It goes ahead when at most that many are missing, and refuses
+    again, with the new counts, when more are. So a repeat of the call, or a reply
+    that has lost more by then, cannot accept more than the athlete saw.
+  - Until 2026-12-02 an import refused only above 10 activities and above a
+    quarter of those stored for its window, the guard a sync keeps. A plain import
+    of 24 months could then mark up to a quarter of the history unasked, and lift
+    a refused sync that way.
+  - A refused import changes nothing and is not remembered: the athlete who started
+    it is at the screen, and what the status says about the last sync stays. One
+    that succeeds clears the reason of the last failed attempt, as a sync does.
 - **Streams.** Fetched apart from the summaries, newest activity first, one
   activity per transaction, in batches bounded in number and in time (5.4). An
   activity whose streams were never read is still to be fetched: that is the whole
@@ -1086,15 +1186,17 @@ more on request. Fitness needs at least 120 days of load to be meaningful.
   about one activity (network, key, rate limit) ends the batch.
 - **On the host.** The free host may cut a long request short and may restart at
   any time (5.4), so no single call does the whole backfill and nothing runs in the
-  background. `POST /sync/backfill` brings in the summaries and answers with the
-  number of activities waiting for streams. `POST /sync/streams` fetches one batch,
-  at most 50 activities or about 20 seconds, then computes one batch of our own
-  numbers and rebuilds the loads and the daily series (8.9). It answers with how
-  many activities still wait for their streams and for their numbers. The caller
-  repeats it until nothing is pending. How long the host lets a request run
-  is not documented (**Verify**; Render's pages were read again on 2026-12-01 and
-  still do not say); the batch is sized to stay far below any limit
-  seen so far, and a batch that is cut off loses one activity's work.
+  background. `POST /sync/backfill` brings in the summaries, brings every
+  activity's load and then the daily series up to date (8.9), and answers with the
+  number of activities waiting for streams. It fetches no streams and computes none
+  of our numbers. `POST /sync/streams` fetches one batch, at most 50 activities or
+  about 20 seconds, then computes one batch of our own numbers and rebuilds the
+  loads and the daily series (8.9). It answers with how many activities still wait
+  for their streams and for their numbers. The caller repeats it until nothing is
+  pending. How long the host lets a request run is not documented (**Verify**;
+  Render's pages were read again on 2026-12-01 and still do not say); the batch is
+  sized to stay far below any limit seen so far, and a batch that is cut off loses
+  one activity's work.
 
 ### 7.3 Deduplication
 
@@ -1184,7 +1286,8 @@ with Intervals.icu's. If they do not, that points to both being counted there.
   Intervals.icu directly. The Settings screen warns when a stub is seen:
   `GET /sync/status` reports how many the last sync and the last backfill counted.
   The account used so far holds none, so the warning has only been exercised with
-  made-up records (**Verify**, 7.1).
+  made-up records (**Verify**, 7.1). A stored activity whose record comes back as a
+  stub is left as it is, and is not marked deleted (7.2).
 - **Stream checks.** Three checks run on the stored streams of every activity, in
   the pass that computes our numbers (8.9), and each flags the stretches it does
   not trust. Built in stage 2, before the FTP proposal (8.2), which is the first
@@ -1698,20 +1801,20 @@ FTP it is differ are written. A second run writes nothing.
 - The order is numbers, loads, daily series: after every batch of numbers, also
   when another batch was found running, the loads are rebuilt and then the daily
   series, which is made of them. A confirmed FTP runs the same two rebuilds before
-  its answer (16).
+  its answer (16), and so does a history import (7.2).
 - A rebuild of the loads waits for one that is running instead of skipping, and
   reads the thresholds once it holds the lock: one that skipped could leave out an
-  FTP confirmed while the other was already reading. After a confirmed FTP the
-  daily series waits in the same way, for the loads it reads.
+  FTP confirmed while the other was already reading. After a confirmed FTP or a
+  history import the daily series waits in the same way, for the loads it reads.
 - The backfill command (7.2) prints how many activities the rebuild of the loads
   wrote, between our numbers and the daily series.
 
 The daily series (8.6) follows from the activities and holds nothing of its own, so
-it is not kept up piece by piece. At the end of every sync and stream batch it is
-worked out again, from a few columns of the activities that count, up to today on the
-athlete's calendar, and compared with what is stored; only the rows that differ are
-written. A new activity, a changed load, a copy set aside and a deletion all reach it
-this way, and a second run writes nothing.
+it is not kept up piece by piece. At the end of every sync, history import and stream
+batch it is worked out again, from a few columns of the activities that count, up to
+today on the athlete's calendar, and compared with what is stored; only the rows that
+differ are written. A new activity, a changed load, a copy set aside and a deletion
+all reach it this way, and a second run writes nothing.
 
 - **Which load.** An activity brings our load when the current formulas produced
   one, and Intervals.icu's otherwise. In stage 1 that is ours for rides with trainer
@@ -2415,7 +2518,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
-| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=`, `POST /sync/streams`, `GET /destinations/checklist` |
+| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` is built |
@@ -2518,9 +2621,43 @@ Every number is the rules' own: the screen works none out. Before the first sync
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
 sentence for each case: no API key is set, a sync is already running, or a window
-longer than 14 days would lose much of what is stored. **`GET /sync/status`** says
-of the last sync what it found and the first day it asked about, which the answer
-of the sync itself does not repeat.
+longer than 14 days would lose much of what is stored. The last is a refusal over
+deletions (below): its sentence also says to import the history and confirm the
+deletions, and it carries the code and the counts. The other two carry the sentence
+alone. **`GET /sync/status`** says of the last sync what it found and the first day
+it asked about, which the answer of the sync itself does not repeat. It also gives
+`refused`: what the last attempt found, when it was a sync refused over deletions,
+and null otherwise.
+
+**`POST /sync/backfill`** takes `months`, from 1 to 600 and 24 when left out, and
+`confirm_deletions`, a whole number from 0 and 0 when left out: how many stored
+activities missing from Intervals.icu it may mark as deleted (7.2). The old `true` is
+refused with 422. It imports the summaries of the last `months` months, brings every
+activity's load and then the daily series up to date, waiting for a rebuild that is
+running, and answers with what it did, how many activities wait for their streams,
+and how many are set aside as copies (7.3). It fetches no streams and computes none
+of our numbers. When more stored activities are missing than `confirm_deletions`, it
+answers 409, having changed nothing and rebuilt nothing, as a refusal over deletions
+whose sentence says nothing more. Its other 409s, no API key set or a sync already
+running, carry the sentence alone. It is safe to send again: the same history writes
+nothing, and a repeat accepts no more than the same count.
+
+**`POST /sync/streams`** takes nothing. It fetches one batch of streams, then
+computes one batch of our numbers, then rebuilds the loads and the daily series
+(7.2, 8.9). It answers with how many activities it read and how many were refused,
+how many still wait for their streams, and, under `model`, how many it computed and
+how many still wait for their numbers; `model` is null when another batch was
+computing at the same moment. It is repeated until nothing is pending.
+
+**A refusal over deletions** (`DeletionsRefused`), on `POST /sync/run` and
+`POST /sync/backfill`, is a 409 whose body holds `detail`, the fixed sentence ("N
+of the M activities stored for this period are missing from Intervals.icu. Nothing
+was changed", with no full stop), `code` with the value `deletions`, and
+`deletions`: `gone` of `stored` activities stored and not deleted for the days
+asked about, the first and the last of those days (`oldest`, `newest`), and the days
+of the first and the last activity missing (`first_gone`, `last_gone`). A screen
+recognizes the refusal by the code, not by its words. The job route answers a
+refused sync with the status 409 and no body, like every failure of a job (5.5).
 
 ---
 
@@ -2632,6 +2769,14 @@ Moved here from stage 1 on 2026-12-01:
   (4.1). The data check works its loads and its days out with Intervals.icu's
   FTP and counts the rides whose load here used another (4.3, 8.8). The heart
   rates are read by nothing yet.
+- Importing the history from the Settings screen (4.4), on 2026-12-02: the History
+  block asks for 24 months, fetches what waits a batch at a time, and leads the
+  first run. An import marks as deleted only as many activities as the athlete
+  accepted, as a count, after a question that names how many and on which days
+  (7.2). A refusal over deletions answers with a code and its counts, a refused
+  sync keeps them, and Settings leads from it to the import (16). A stored activity
+  whose record comes back empty is left as it is (7.2). The import brings the loads
+  and the daily series up to date before it answers (8.9).
 
 **Done when:**
 
@@ -2755,10 +2900,10 @@ of it: it is stage 2.
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8) |
-| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). Watch the API topic; when the new path for individuals exists, read what it asks for |
+| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Where readiness is shown is open until stage 4 |
-| R22 | Rebuilding from nothing (R5) needs a step that no screen offers: importing the history is two calls from the browser's console (4.4). Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | The import comes to Settings in stage 2. `render.yaml` now asks for the key, and for the job secret (5.5) |
-| R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import confirms the deletions, which no screen offers before stage 2 (4.4). After more than 24 months the window no longer reaches the last run | Settings shows the reason of the refusal. The import with the deletions confirmed is two calls behind the login until stage 2 |
+| R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
+| R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 | R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
 

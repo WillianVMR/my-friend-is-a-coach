@@ -655,6 +655,13 @@ def test_a_sync_after_a_silence_refuses_to_mark_much_of_what_is_stored_as_delete
         run_sync(engine, client, now=NOW)
 
     assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # The days it asked about, from 14 days before 1 November, and the days of
+    # the first and the last ride it lost: 21 and 31 October.
+    assert (refusal.value.oldest, refusal.value.newest) == (date(2026, 10, 18), date(2026, 11, 22))
+    assert (refusal.value.first_gone, refusal.value.last_gone) == (
+        date(2026, 10, 21),
+        date(2026, 10, 31),
+    )
     # Nothing was written: not the deletions, and not the rename either.
     assert len(live_ids(engine)) == 12
     assert activity(engine, "i400000").name == "Morning trainer ride"
@@ -681,6 +688,58 @@ def test_a_refused_sync_is_remembered_as_the_last_failed_attempt(
     )
     assert state.last_result is not None
     assert state.last_result["oldest"] == "2026-10-18"
+    # And what it found, as data a screen can act on: 11 of the 12 rides of 20
+    # to 31 October are gone, the first on the 21st and the last on the 31st,
+    # of the days from 14 days before 1 November to today.
+    assert state.last_refusal == REFUSED_ON_THE_22ND
+
+
+# What the refused sync of the tests above found, as `sync_state.last_refusal` keeps it.
+REFUSED_ON_THE_22ND = {
+    "gone": 11,
+    "stored": 12,
+    "oldest": "2026-10-18",
+    "newest": "2026-11-22",
+    "first_gone": "2026-10-21",
+    "last_gone": "2026-10-31",
+}
+
+
+def refuse_a_late_sync(engine: Engine, client: IntervalsClient, server: FakeIntervals) -> None:
+    """Twelve rides in late October, then a sync three weeks later whose reply lost eleven."""
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+
+def test_a_sync_that_succeeds_has_no_refusal_to_remember(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, DAYS)
+
+    run_sync(engine, client, now=NOW)
+
+    assert state_of_the_sync(engine).last_refusal is None
+
+
+def test_a_failure_of_another_kind_after_a_refused_sync_is_no_refusal(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    refuse_a_late_sync(engine, client, server)
+
+    server.reply(status=503, text="down")
+    later = NOW.replace(hour=18)
+    with pytest.raises(IntervalsUnavailable):
+        run_sync(engine, client, now=later)
+
+    # The last attempt failed because Intervals.icu was down, not over deletions.
+    state = state_of_the_sync(engine)
+    assert state.last_failed_at == later
+    assert state.last_error == "/athlete/0: HTTP 503"
+    assert state.last_refusal is None
 
 
 def test_a_refused_sync_goes_through_once_the_reply_is_whole_again(
@@ -703,6 +762,7 @@ def test_a_refused_sync_goes_through_once_the_reply_is_whole_again(
     state = state_of_the_sync(engine)
     assert state.last_succeeded_at == later
     assert state.last_error is None
+    assert state.last_refusal is None
 
 
 def test_a_refused_sync_goes_through_after_an_import_confirmed_the_deletions(
@@ -716,13 +776,48 @@ def test_a_refused_sync_goes_through_after_an_import_confirmed_the_deletions(
         run_sync(engine, client, now=NOW)
 
     serve(server, rides[:1], [])
-    backfill(engine, client, confirm_deletions=True)
+    backfill(engine, client, accept_deletions=11)
+    # The import that accepted them clears the refusal, before any sync.
+    assert state_of_the_sync(engine).last_error is None
+    assert state_of_the_sync(engine).last_refusal is None
     serve(server, rides[:1], [])
     result = run_sync(engine, client, now=NOW)
 
     assert result == SyncResult(activities_unchanged=1)
     assert live_ids(engine) == {"i400000"}
     assert state_of_the_sync(engine).last_error is None
+    assert state_of_the_sync(engine).last_refusal is None
+
+
+def test_after_a_refused_sync_an_import_told_nothing_is_refused_too(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client)
+    # The person who sent the import is at the screen and was told. What the
+    # screen says about the sync stays as the sync left it.
+    state = state_of_the_sync(engine)
+    assert state.last_failed_at == NOW
+    assert state.last_error == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed."
+    )
+    assert state.last_refusal == REFUSED_ON_THE_22ND
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions) as again:
+        run_sync(engine, client, now=NOW)
+
+    assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    assert (again.value.gone, again.value.stored) == (11, 12)
+    assert len(live_ids(engine)) == 12
 
 
 def test_a_second_sync_after_a_silence_writes_nothing(
@@ -923,15 +1018,23 @@ def test_backfill_notices_an_old_activity_that_is_gone_from_intervals(
     serve(server, [payloads.TRAINER_RIDE, *rides_in_march(2)], [])
     backfill(engine, client)
 
+    # Told nothing, an import marks nothing: one activity gone is enough to refuse.
     serve(server, [payloads.TRAINER_RIDE, rides_in_march(2)[0]], [])
-    result = backfill(engine, client)
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client)
+    assert (refusal.value.gone, refusal.value.stored) == (1, 3)
+    assert refusal.value.first_gone == refusal.value.last_gone == date(2026, 3, 2)
+    assert len(live_ids(engine)) == 3
+
+    serve(server, [payloads.TRAINER_RIDE, rides_in_march(2)[0]], [])
+    result = backfill(engine, client, accept_deletions=1)
 
     assert result == SyncResult(activities_deleted=1, activities_unchanged=2)
     assert activity(engine, "i200001").deleted_at == NOW
     assert live_ids(engine) == {"i100001", "i200000"}
 
 
-def test_backfill_refuses_to_mark_much_of_the_history_as_deleted(
+def test_an_import_told_nothing_marks_nothing_and_refuses(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     history = rides_in_march(12)
@@ -944,12 +1047,19 @@ def test_backfill_refuses_to_mark_much_of_the_history_as_deleted(
         backfill(engine, client)
 
     assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    # 24 months back from today on the athlete's calendar, and the rides of
+    # 2 and 12 March are the first and the last it lost.
+    assert (refusal.value.oldest, refusal.value.newest) == (date(2024, 11, 22), date(2026, 11, 22))
+    assert (refusal.value.first_gone, refusal.value.last_gone) == (
+        date(2026, 3, 2),
+        date(2026, 3, 12),
+    )
     # Nothing was written: not the deletions, and not the rename either.
     assert len(live_ids(engine)) == 12
     assert activity(engine, "i200000").name == "Morning trainer ride"
 
 
-def test_backfill_marks_them_when_the_deletions_are_confirmed(
+def test_an_import_told_to_accept_fewer_than_are_gone_is_refused_again(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     history = rides_in_march(12)
@@ -957,13 +1067,51 @@ def test_backfill_marks_them_when_the_deletions_are_confirmed(
     backfill(engine, client)
 
     serve(server, history[:1], [])
-    result = backfill(engine, client, confirm_deletions=True)
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client, accept_deletions=10)
+
+    assert (refusal.value.gone, refusal.value.stored) == (11, 12)
+    assert len(live_ids(engine)) == 12
+
+
+@pytest.mark.parametrize("accepted", [11, 12])
+def test_an_import_marks_them_when_told_to_accept_as_many_or_more(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, accepted: int
+) -> None:
+    history = rides_in_march(12)
+    serve(server, history, [])
+    backfill(engine, client)
+
+    serve(server, history[:1], [])
+    result = backfill(engine, client, accept_deletions=accepted)
 
     assert result == SyncResult(activities_deleted=11, activities_unchanged=1)
     assert live_ids(engine) == {"i200000"}
 
 
-def test_backfill_accepts_many_deletions_when_they_are_a_small_part_of_the_history(
+def test_an_accepted_import_sent_again_writes_nothing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(12)
+    serve(server, history, [])
+    backfill(engine, client)
+    serve(server, history[:1], [])
+    backfill(engine, client, accept_deletions=11)
+    with Session(engine) as session:
+        before = dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
+
+    # The same number again: those eleven are already marked, so none is gone now.
+    serve(server, history[:1], [])
+    result = backfill(engine, client, now=NOW.replace(hour=18), accept_deletions=11)
+
+    assert result == SyncResult(activities_unchanged=1)
+    with Session(engine) as session:
+        after = dict(session.execute(select(Activity.intervals_id, Activity.updated_at)).all())
+    assert after == before
+    assert live_ids(engine) == {"i200000"}
+
+
+def test_an_import_refuses_even_a_small_part_of_the_history_unless_it_is_accepted(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
     history = rides_in_march(31) + [
@@ -973,11 +1121,38 @@ def test_backfill_accepts_many_deletions_when_they_are_a_small_part_of_the_histo
     serve(server, history, [])
     backfill(engine, client)
 
-    # Eleven of 51 gone: more than a handful, but well under a quarter.
+    # Eleven of 51 gone, the rides of 1 to 11 March: well under a quarter, and
+    # still not marked unless the athlete accepted them.
     serve(server, history[11:], [])
-    result = backfill(engine, client)
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client)
+    assert (refusal.value.gone, refusal.value.stored) == (11, 51)
+    assert (refusal.value.first_gone, refusal.value.last_gone) == (
+        date(2026, 3, 1),
+        date(2026, 3, 11),
+    )
+    assert len(live_ids(engine)) == 51
+
+    serve(server, history[11:], [])
+    result = backfill(engine, client, accept_deletions=11)
 
     assert result == SyncResult(activities_deleted=11, activities_unchanged=40)
+
+
+def test_an_import_counts_an_empty_record_as_there_and_a_missing_one_as_gone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(3)
+    serve(server, history, [])
+    backfill(engine, client)
+
+    serve(server, [history[0], {**payloads.STRAVA_STUB, "id": history[1]["id"]}], [])
+    with pytest.raises(TooManyDeletions) as refusal:
+        backfill(engine, client)
+
+    assert (refusal.value.gone, refusal.value.stored) == (1, 3)
+    assert refusal.value.first_gone == refusal.value.last_gone == date(2026, 3, 3)
+    assert len(live_ids(engine)) == 3
 
 
 def test_the_sync_still_marks_whatever_is_gone_from_its_14_days(
@@ -995,6 +1170,107 @@ def test_the_sync_still_marks_whatever_is_gone_from_its_14_days(
     result = run_sync(engine, client, now=NOW)
 
     assert result == SyncResult(activities_deleted=12)
+
+
+# --- a stored activity whose record comes back empty -------------------------------------------
+# Intervals.icu can answer for a stored activity with a record that holds no usable
+# data (spec 7.4). That says nothing about whether the activity is gone.
+
+
+def empty_record_of(ride: dict[str, Any]) -> dict[str, Any]:
+    return {**payloads.STRAVA_STUB, "id": ride["id"]}
+
+
+def row_of(engine: Engine, intervals_id: str) -> dict[str, Any]:
+    """Every stored column of an activity, to see that none of them changed."""
+    row = activity(engine, intervals_id)
+    return {column.key: getattr(row, column.key) for column in Activity.__table__.columns}
+
+
+def mark_deleted(engine: Engine, intervals_id: str, at: datetime) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            update(Activity).where(Activity.intervals_id == intervals_id).values(deleted_at=at)
+        )
+
+
+def test_the_sync_leaves_a_stored_activity_whose_record_comes_back_empty_as_it_is(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_streams_as_read(engine)
+    before = row_of(engine, "i100001")
+
+    serve(server, [payloads.OUTDOOR_RIDE, empty_record_of(payloads.TRAINER_RIDE)], [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i100001") == before
+
+
+def test_a_deleted_activity_whose_record_comes_back_empty_stays_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, [])
+    sync(engine, client)
+    mark_deleted(engine, "i100001", EARLIER)
+    before = row_of(engine, "i100001")
+
+    serve(server, [payloads.OUTDOOR_RIDE, empty_record_of(payloads.TRAINER_RIDE)], [])
+    result = sync(engine, client)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i100001") == before
+    assert activity(engine, "i100001").deleted_at == EARLIER
+
+
+def test_a_late_sync_counts_activities_whose_records_come_back_empty_as_still_there(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    before = {ride["id"]: row_of(engine, ride["id"]) for ride in rides}
+
+    # Eleven of twelve come back empty: none of them is gone, so nothing is refused.
+    serve(server, [rides[0], *map(empty_record_of, rides[1:])], [])
+    result = run_sync(engine, client, now=NOW)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=11)
+    assert {ride["id"]: row_of(engine, ride["id"]) for ride in rides} == before
+
+
+def test_an_import_leaves_a_stored_activity_whose_record_comes_back_empty_as_it_is(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(2)
+    serve(server, history, [])
+    backfill(engine, client)
+    mark_streams_as_read(engine)
+    before = row_of(engine, "i200001")
+
+    serve(server, [history[0], empty_record_of(history[1])], [])
+    result = backfill(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i200001") == before
+
+
+def test_an_import_leaves_a_deleted_activity_whose_record_comes_back_empty_deleted(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    history = rides_in_march(2)
+    serve(server, history, [])
+    backfill(engine, client)
+    mark_deleted(engine, "i200001", EARLIER)
+    before = row_of(engine, "i200001")
+
+    serve(server, [history[0], empty_record_of(history[1])], [])
+    result = backfill(engine, client)
+
+    assert result == SyncResult(activities_unchanged=1, stubs_skipped=1)
+    assert row_of(engine, "i200001") == before
 
 
 def test_backfill_keeps_its_outcome_apart_from_the_last_sync(

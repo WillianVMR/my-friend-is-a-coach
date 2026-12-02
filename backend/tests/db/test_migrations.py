@@ -171,3 +171,36 @@ def test_downgrade_from_0010_leaves_the_activity_table_as_it_was(
     command.downgrade(alembic_config(migrated_database), "0009")
 
     assert _activity_table(engine) == before
+
+
+def test_migration_0011_leaves_a_stored_sync_state_without_a_refusal(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0010")
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        # A sync refused before the counts were kept: the sentence alone.
+        connection.execute(
+            text(
+                "insert into sync_state (athlete_id, last_failed_at, last_error) "
+                "values (:id, now(), 'A refusal from before 0011.')"
+            ),
+            {"id": athlete_id},
+        )
+
+    command.upgrade(alembic_config(migrated_database), "0011")
+
+    with engine.connect() as connection:
+        row = connection.execute(text("select last_error, last_refusal from sync_state")).one()
+    assert (row.last_error, row.last_refusal) == ("A refusal from before 0011.", None)
+
+
+def test_downgrade_from_0011_removes_the_refusal(migrated_database: str, engine: Engine) -> None:
+    command.downgrade(alembic_config(migrated_database), "0010")
+
+    columns = {column["name"] for column in inspect(engine).get_columns("sync_state")}
+    assert "last_refusal" not in columns
+    assert "last_error" in columns

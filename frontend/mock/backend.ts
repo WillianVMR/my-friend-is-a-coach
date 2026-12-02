@@ -2,6 +2,7 @@ import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
   ActivityDetail,
+  Backfill,
   Calendar,
   CalendarActivity,
   CalendarWeek,
@@ -9,9 +10,11 @@ import type {
   CurvePoint,
   DataCheck,
   DayCheck,
+  Deletions,
   FlaggedStretch,
   FlagKind,
   IntervalsThresholds,
+  LastBackfill,
   LoadDay,
   LoadSeries,
   PowerCurve,
@@ -357,64 +360,310 @@ const FOUND: SyncCounts = {
 /** How many activities a batch gets through, as on the real server. */
 const BATCH = 50
 
-const sync = {
-  lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-  // The first day the last sync asked about: two weeks before the one before it.
-  oldest: dayBefore(14),
-  streamsPending: 0,
-  modelPending: 0,
+/**
+ * Scenes of the history, so that a first run and an import can be looked at
+ * without a restart. Open Settings with one in the address,
+ * `/settings?history=first`; it is read like `rides=` and goes with any of
+ * those scenes, as in `/settings?history=first&rides=below`.
+ *
+ *   (none)   the history was imported two days ago. An import finds late
+ *            history: 120 new activities, then three batches of what waits.
+ *            A second one finds nothing new and leaves nothing waiting.
+ *   first    nothing has come in: never synced, never imported, no daily
+ *            series and no athlete, so no thresholds. An import brings 269
+ *            activities and 367 wellness days, then six batches of what
+ *            waits; afterwards it all stands as in the usual scenes.
+ *   cut      an import like the one with no value, after which every batch
+ *            of streams answers that Intervals.icu could not be reached.
+ *   gone     as with no value, but 12 of the 269 stored activities are
+ *            missing from Intervals.icu: an import changes nothing and asks.
+ *            Sent with confirm_deletions=12 or more it goes through (12 no
+ *            longer there, 257 unchanged); with fewer, or none, it asks again.
+ *            After that, an import finds nothing missing.
+ *   sync-refused
+ *            the last sync succeeded three weeks ago, and the last attempt,
+ *            two hours ago, was refused: 11 of the 12 activities of the last
+ *            five weeks are missing. Sync now is refused the same way. An
+ *            import finds 11 of 269 missing and asks; accepted with 11 or
+ *            more it goes through, and from then on Sync now works as with no
+ *            value.
+ *
+ * Each scene keeps a state of its own while this server runs.
+ */
+const HISTORIES = ['imported', 'first', 'cut', 'gone', 'sync-refused'] as const
+type History = (typeof HISTORIES)[number]
+
+function historyOf(referer: string | undefined): History {
+  if (referer === undefined) return 'imported'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('history')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return HISTORIES.find((history) => history === asked) ?? 'imported'
 }
 
-function syncStatus(): SyncStatus {
+/** What one scene of the history has been through while this server runs. */
+interface SyncState {
+  lastSucceededAt: string | null
+  /** The first day the last sync asked about: two weeks before the one before it. */
+  oldest: string | null
+  backfill: LastBackfill | null
+  /** How many imports this scene has had since the server started. */
+  imports: number
+  streamsPending: number
+  modelPending: number
+  /** Activities stored here. */
+  stored: number
+  /** Of those, how many are missing from Intervals.icu. */
+  missing: number
+  /** When the last attempt failed, as an instant. */
+  failedAt: string | null
+  /** What the last sync, refused over deletions, found. */
+  refused: Deletions | null
+}
+
+/** The first day a history import of 24 months asks about. */
+const HISTORY_OLDEST_BACK = 730
+
+/** The activities stored once the history is in. */
+const STORED = 269
+
+function freshSync(history: History): SyncState {
+  if (history === 'first') {
+    return {
+      lastSucceededAt: null,
+      oldest: null,
+      backfill: null,
+      imports: 0,
+      streamsPending: 0,
+      modelPending: 0,
+      stored: 0,
+      missing: 0,
+      failedAt: null,
+      refused: null,
+    }
+  }
+  if (history === 'sync-refused') {
+    return {
+      ...freshSync('imported'),
+      lastSucceededAt: new Date(Date.now() - 21 * 86_400_000).toISOString(),
+      oldest: dayBefore(35),
+      missing: 11,
+      failedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      // From two weeks before the last sync that succeeded, to today.
+      refused: {
+        gone: 11,
+        stored: 12,
+        oldest: dayBefore(35),
+        newest: dayBefore(0),
+        first_gone: dayBefore(12),
+        last_gone: dayBefore(3),
+      },
+    }
+  }
   return {
-    configured: true,
-    last_succeeded_at: sync.lastSucceededAt,
-    last_failed_at: null,
-    last_error: null,
-    last_result: { ...FOUND, oldest: sync.oldest },
-    last_backfill: {
+    lastSucceededAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    oldest: dayBefore(14),
+    backfill: {
       ...FOUND,
       activities_created: 250,
+      activities_unchanged: 19,
       wellness_created: 352,
+      wellness_unchanged: 15,
       at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-      oldest: dayBefore(730),
+      oldest: dayBefore(HISTORY_OLDEST_BACK),
     },
-    streams_pending: sync.streamsPending,
-    streams_failed: 1,
-    model_pending: sync.modelPending,
-    daily_load_days: DAYS,
-    duplicates: 2,
-    strava_stubs: null,
+    imports: 0,
+    streamsPending: 0,
+    modelPending: 0,
+    stored: STORED,
+    missing: history === 'gone' ? 12 : 0,
+    failedAt: null,
+    refused: null,
   }
 }
 
-/** A sync that leaves more waiting than one batch gets through, to show the batches. */
-function syncRun(): SyncRun {
+const syncs = new Map<History, SyncState>()
+
+function syncOf(history: History): SyncState {
+  let found = syncs.get(history)
+  if (found === undefined) {
+    found = freshSync(history)
+    syncs.set(history, found)
+  }
+  return found
+}
+
+/** Whether anything has come in yet: before that there is no athlete. */
+const anythingIn = (sync: SyncState) =>
+  sync.lastSucceededAt !== null || sync.backfill !== null
+
+function syncStatus(history: History): SyncStatus {
+  const sync = syncOf(history)
+  const any = anythingIn(sync)
+  return {
+    configured: true,
+    last_succeeded_at: sync.lastSucceededAt,
+    last_failed_at: sync.failedAt,
+    last_error:
+      sync.refused === null
+        ? null
+        : `${missingFrom(sync.refused.gone, sync.refused.stored)}.`,
+    last_result:
+      sync.lastSucceededAt === null ? null : { ...FOUND, oldest: sync.oldest },
+    last_backfill: sync.backfill,
+    streams_pending: sync.streamsPending,
+    streams_failed: any ? 1 : 0,
+    model_pending: sync.modelPending,
+    daily_load_days: any ? DAYS : 0,
+    duplicates: any ? 2 : 0,
+    strava_stubs: null,
+    refused: sync.refused,
+  }
+}
+
+/** The server's sentence for a refusal over deletions, with no full stop. */
+const missingFrom = (gone: number, stored: number) =>
+  `${gone} of the ${stored} activities stored for this period are missing from Intervals.icu. Nothing was changed`
+
+/** The 409 of a sync or an import that would mark activities deleted. */
+function refusal(detail: string, deletions: Deletions) {
+  return { status: 409, body: { detail, code: 'deletions', deletions } }
+}
+
+/**
+ * A sync that leaves more waiting than one batch gets through, to show the
+ * batches; or, while a refused sync stands, the same refusal again.
+ */
+function syncRun(history: History): { status: number; body: unknown } {
+  const sync = syncOf(history)
+  if (sync.refused !== null) {
+    sync.failedAt = new Date().toISOString()
+    return refusal(
+      `${missingFrom(sync.refused.gone, sync.refused.stored)}. If they really are gone, import the history and confirm the deletions`,
+      sync.refused,
+    )
+  }
   // As on the real server: from two weeks before the sync before this one.
-  const sinceTheLast = Date.now() - Date.parse(sync.lastSucceededAt)
+  const sinceTheLast =
+    sync.lastSucceededAt === null
+      ? 0
+      : Date.now() - Date.parse(sync.lastSucceededAt)
   sync.oldest = dayBefore(14 + Math.floor(sinceTheLast / 86_400_000))
   sync.lastSucceededAt = new Date().toISOString()
   sync.streamsPending = 120
   sync.modelPending = 120
-  return {
+  const run: SyncRun = {
     ...FOUND,
     streams: { fetched: BATCH, failed: 0, pending: sync.streamsPending },
     model: { computed: BATCH, pending: sync.modelPending },
     duplicates: 2,
   }
+  return { status: 200, body: run }
 }
 
-function syncStreams(): StreamsBatch {
+/**
+ * An import of the last 24 months: the first brings everything, a later one
+ * the history that came in late, and the one after that nothing new.
+ *
+ * While stored activities are missing from Intervals.icu it changes nothing
+ * and is refused, unless `confirm` accepts at least as many as are missing:
+ * then they are marked as deleted, and nothing else changes.
+ */
+function syncBackfill(
+  history: History,
+  confirm: number,
+): { status: number; body: unknown } {
+  const sync = syncOf(history)
+  if (sync.missing > 0) {
+    if (confirm < sync.missing) {
+      return refusal(missingFrom(sync.missing, sync.stored), {
+        gone: sync.missing,
+        stored: sync.stored,
+        oldest: dayBefore(HISTORY_OLDEST_BACK),
+        newest: dayBefore(0),
+        first_gone: sync.refused?.first_gone ?? dayBefore(600),
+        last_gone: sync.refused?.last_gone ?? dayBefore(480),
+      })
+    }
+    return { status: 200, body: acceptGone(sync) }
+  }
+  const first = sync.backfill === null && sync.lastSucceededAt === null
+  const late = !first && sync.imports === 0
+  if (first) sync.stored = STORED
+  const counts: SyncCounts = {
+    activities_created: first ? STORED : late ? 120 : 0,
+    activities_updated: 0,
+    activities_unchanged: first ? 0 : late ? sync.stored - 120 : sync.stored,
+    activities_deleted: 0,
+    stubs_skipped: 0,
+    wellness_created: first ? 367 : 0,
+    wellness_updated: 0,
+    wellness_unchanged: first ? 0 : 367,
+  }
+  sync.imports += 1
+  sync.backfill = {
+    ...counts,
+    at: new Date().toISOString(),
+    oldest: dayBefore(HISTORY_OLDEST_BACK),
+  }
+  // An import fetches no streams: what it brought in waits for a batch.
+  sync.streamsPending += counts.activities_created
+  sync.modelPending += counts.activities_created
+  const found: Backfill = {
+    ...counts,
+    streams_pending: sync.streamsPending,
+    duplicates: 2,
+  }
+  return { status: 200, body: found }
+}
+
+/** An import that accepted the deletions: they are marked, and the refusal goes. */
+function acceptGone(sync: SyncState): Backfill {
+  const gone = sync.missing
+  sync.stored -= gone
+  sync.missing = 0
+  sync.refused = null
+  sync.imports += 1
+  const counts: SyncCounts = {
+    activities_created: 0,
+    activities_updated: 0,
+    activities_unchanged: sync.stored,
+    activities_deleted: gone,
+    stubs_skipped: 0,
+    wellness_created: 0,
+    wellness_updated: 0,
+    wellness_unchanged: 367,
+  }
+  sync.backfill = {
+    ...counts,
+    at: new Date().toISOString(),
+    oldest: dayBefore(HISTORY_OLDEST_BACK),
+  }
+  return { ...counts, streams_pending: sync.streamsPending, duplicates: 2 }
+}
+
+const UNREACHABLE = {
+  status: 502,
+  body: { detail: 'Intervals.icu could not be reached' },
+}
+
+function syncStreams(history: History): { status: number; body: unknown } {
+  const sync = syncOf(history)
+  if (history === 'cut' && sync.imports > 0) return UNREACHABLE
   const fetched = Math.min(BATCH, sync.streamsPending)
   const computed = Math.min(BATCH, sync.modelPending)
   sync.streamsPending -= fetched
   sync.modelPending -= computed
-  return {
+  const batch: StreamsBatch = {
     fetched,
     failed: 0,
     pending: sync.streamsPending,
     model: { computed, pending: sync.modelPending },
   }
+  return { status: 200, body: batch }
 }
 
 // --- the calendar: a year of invented weeks that all look alike -----------------------------
@@ -1008,6 +1257,19 @@ const athleteThresholds = (scene: Scene): Thresholds => ({
   thresholds: thresholdsOf(scene),
 })
 
+/** The thresholds as the server answers before anything has come in: no athlete, no day. */
+function thresholdsBefore(scene: Scene, history: History): Thresholds {
+  if (anythingIn(syncOf(history))) return athleteThresholds(scene)
+  return {
+    today: null,
+    thresholds: thresholdsOf(scene).map((one) => ({
+      ...one,
+      in_force: null,
+      earlier: [],
+    })),
+  }
+}
+
 /** What the invented account holds at Intervals.icu: not quite what holds here. */
 const thresholdsAtIntervals: IntervalsThresholds = {
   indoor_ftp: true,
@@ -1240,6 +1502,7 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
+  'POST /api/v1/sync/backfill',
   'POST /api/v1/sync/streams',
   'GET /api/v1/athlete/thresholds/intervals',
 ])
@@ -1253,6 +1516,7 @@ function answer(
   url: URL,
   sent: unknown,
   scene: Scene,
+  history: History,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -1284,11 +1548,16 @@ function answer(
         : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
-      return { status: 200, body: syncStatus() }
+      return { status: 200, body: syncStatus(history) }
     case 'POST /api/v1/sync/run':
-      return { status: 200, body: syncRun() }
+      return syncRun(history)
+    case 'POST /api/v1/sync/backfill': {
+      // None accepted unless the address says how many, as a whole number.
+      const confirm = Number(url.searchParams.get('confirm_deletions') ?? 0)
+      return syncBackfill(history, Number.isInteger(confirm) ? confirm : 0)
+    }
     case 'POST /api/v1/sync/streams':
-      return { status: 200, body: syncStreams() }
+      return syncStreams(history)
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
@@ -1296,7 +1565,7 @@ function answer(
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete/thresholds':
-      return { status: 200, body: athleteThresholds(scene) }
+      return { status: 200, body: thresholdsBefore(scene, history) }
     case 'POST /api/v1/athlete/thresholds':
       return confirmThreshold(sent, scene)
     case 'GET /api/v1/athlete/threshold-proposals':
@@ -1315,10 +1584,11 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
-        // The page that asked, for the scenes of what the rides show.
+        // The page that asked, for the scenes of what the rides show and of the history.
         const scene = sceneOf(request.headers.referer)
+        const history = historyOf(request.headers.referer)
         const reply = (sent: unknown) => {
-          const found = answer(method, url, sent, scene)
+          const found = answer(method, url, sent, scene, history)
           if (found === undefined) {
             next()
             return

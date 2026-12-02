@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from app.api import activities, athlete, calendar, stats, sync
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.ingestion.sync import TooManyDeletions
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -28,10 +29,13 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
-    # The sync routes the frontend calls. The history import is not one of them yet.
+    # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     "sync-run.json": sync.SyncRun,
+    "sync-backfill.json": sync.Backfill,
     "sync-streams.json": sync.StreamsBatch,
+    # The 409 of the history import and of a sync that would mark much as deleted.
+    "sync-refused.json": sync.DeletionsRefused,
     "calendar.json": calendar.Calendar,
     "activity.json": activities.ActivityDetail,
     "athlete-thresholds.json": athlete.Thresholds,
@@ -64,13 +68,31 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete])
+@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, sync])
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:
     answered = {route.response_model for route in screen.router.routes}
 
     assert answered <= set(MODELS.values())
+
+
+def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:
+    """The sentence of the made-up refusal is the one the import sends for those counts."""
+    example = json.loads((_examples() / "sync-refused.json").read_text())
+    counts = example["deletions"]
+    refusal = TooManyDeletions(
+        gone=counts["gone"],
+        stored=counts["stored"],
+        **{
+            day: date.fromisoformat(counts[day])
+            for day in ("oldest", "newest", "first_gone", "last_gone")
+        },
+    )
+
+    # The import's 409 is the sentence without its full stop.
+    assert example["detail"] == refusal.sentence.removesuffix(".")
+    assert (counts["gone"], counts["stored"]) == (12, 269)
 
 
 def test_the_proposal_example_is_what_the_formulas_give() -> None:

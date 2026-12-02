@@ -1,0 +1,12 @@
+{
+  "detail": "12 of the 269 activities stored for this period are missing from Intervals.icu. Nothing was changed",
+  "code": "deletions",
+  "deletions": {
+    "gone": 12,
+    "stored": 269,
+    "oldest": "2024-11-30",
+    "newest": "2026-11-30",
+    "first_gone": "2025-03-03",
+    "last_gone": "2025-06-28"
+  }
+}

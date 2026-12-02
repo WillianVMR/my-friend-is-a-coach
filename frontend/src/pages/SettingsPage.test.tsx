@@ -47,6 +47,21 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
 const status = (changes: Partial<SyncStatus>) =>
   json({ ...syncStatusExample, ...changes })
 
+/** A sync refused because most of what it asked about is missing. */
+const REFUSED: Partial<SyncStatus> = {
+  last_error:
+    '11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+  last_failed_at: '2026-11-29T06:10:00Z',
+  refused: {
+    gone: 11,
+    stored: 12,
+    oldest: '2026-10-18',
+    newest: '2026-11-22',
+    first_gone: '2026-11-10',
+    last_gone: '2026-11-20',
+  },
+}
+
 const defaultTiming = { ...timing }
 
 afterEach(() => {
@@ -71,6 +86,7 @@ describe('the Intervals.icu connection', () => {
       Connection: 'Connected',
       // The tests run in UTC; a browser shows its own time zone.
       'Last sync': '30 Nov 2026, 19:55',
+      'History imported': '28 Nov 2026, 10:00',
       'Daily series': '365 days',
     })
   })
@@ -170,7 +186,7 @@ describe('the Intervals.icu connection', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'History imported on 28 Nov 2026, 10:00, back to 28 Nov 2024.',
+        'The last history import asked about the days since 28 Nov 2024.',
       ),
     ).toBeInTheDocument()
   })
@@ -186,7 +202,7 @@ describe('the Intervals.icu connection', () => {
 
     expect(within(section).queryByText(/refused the streams/)).toBeNull()
     expect(within(section).queryByText(/set aside as copies/)).toBeNull()
-    expect(within(section).queryByText(/^History imported/)).toBeNull()
+    expect(within(section).queryByText(/^The last history import/)).toBeNull()
   })
 
   it('says so when it has never synced', async () => {
@@ -205,6 +221,7 @@ describe('the Intervals.icu connection', () => {
     ).toEqual({
       Connection: 'Connected',
       'Last sync': 'Never',
+      'History imported': 'Never',
       'Daily series': '0 days',
     })
     expect(
@@ -263,6 +280,34 @@ describe('the Intervals.icu connection', () => {
         'The last attempt failed on 29 Nov 2026, 06:10: GET /athlete/0/activities: 503',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says that the last sync was refused, what it found, and where to go', async () => {
+    const { section } = await open({ [STATUS]: status(REFUSED) })
+
+    const first = within(section).getByRole('link', { name: '10 Nov 2026' })
+    expect(first).toHaveAttribute('href', '/calendar?day=2026-11-10')
+    expect(
+      within(section).getByRole('link', { name: '20 Nov 2026' }),
+    ).toHaveAttribute('href', '/calendar?day=2026-11-20')
+    expect(first.closest('p')?.textContent).toBe(
+      'The last sync was refused on 29 Nov 2026, 06:10: 11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed. ' +
+        'It asked about 18 Oct – 22 Nov 2026. The first one missing is on 10 Nov 2026, the last on 20 Nov 2026. ' +
+        'While they are missing, every sync is refused and brings nothing in. Start Import history below: it asks before it accepts that they are gone.',
+    )
+    // The same sentence is not said twice.
+    expect(within(section).queryByText(/The last attempt failed/)).toBeNull()
+  })
+
+  it('leaves out when the sync was refused, when that is not known', async () => {
+    const { section } = await open({
+      [STATUS]: status({ ...REFUSED, last_failed_at: null }),
+    })
+
+    const first = within(section).getByRole('link', { name: '10 Nov 2026' })
+    expect(first.closest('p')?.textContent).toMatch(
+      /^The last sync was refused: 11 of the 12 activities stored/,
+    )
   })
 
   it('says nothing of an old failure once a sync has succeeded', async () => {
@@ -391,6 +436,19 @@ describe('Sync now', () => {
         'Fetching what is left. 10 activities wait for their streams. 10 activities wait for their numbers.',
       ),
     ).toBeInTheDocument()
+    // The notes say what the progress line says, not what waited before.
+    expect(
+      within(section).getByText('10 activities wait for their streams.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('10 activities wait for their numbers.'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('60 activities wait for their streams.'),
+    ).toBeNull()
+    expect(
+      within(section).queryByText('60 activities wait for their numbers.'),
+    ).toBeNull()
     release()
 
     expect(await within(section).findByText('Synced.')).toBeInTheDocument()
@@ -646,7 +704,7 @@ describe('Sync now', () => {
       calls.filter((call) => call.path === '/api/v1/athlete/thresholds').length
     renderApp('/settings')
     const thresholds = await screen.findByRole('region', { name: 'Thresholds' })
-    await within(thresholds).findByText(/^Sync with Intervals.icu first/)
+    await within(thresholds).findByText(/^Import the history first/)
     expect(asked()).toBe(1)
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }))
@@ -655,7 +713,7 @@ describe('Sync now', () => {
     const ftp = await within(thresholds).findByRole('group', { name: 'FTP' })
     expect(within(ftp).getByText('250 W')).toBeInTheDocument()
     expect(
-      within(thresholds).queryByText(/^Sync with Intervals.icu first/),
+      within(thresholds).queryByText(/^Import the history first/),
     ).toBeNull()
     expect(asked()).toBe(2)
   })
@@ -739,6 +797,36 @@ describe('when a sync cannot run', () => {
         'Nothing was changed. If they really are gone, import the history and confirm ' +
         'the deletions.',
     )
+  })
+
+  it("says a refusal over deletions in the server's words, and asks nothing", async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [STATUS]: status(REFUSED),
+      [RUN]: () =>
+        Response.json(
+          {
+            detail:
+              '11 of the 12 activities stored for this period are missing from Intervals.icu. ' +
+              'Nothing was changed. If they really are gone, import the history and confirm ' +
+              'the deletions',
+            code: 'deletions',
+            deletions: REFUSED.refused,
+          },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      /^11 of the 12 activities stored for this period are missing from Intervals\.icu\. Nothing was changed\. If they really are gone, import the history and confirm the deletions\.$/,
+    )
+    // Nobody confirms a sync: only an import asks.
+    expect(within(section).queryByRole('group', { name: /missing/ })).toBeNull()
+    expect(
+      within(section).queryByRole('button', { name: /^Accept that/ }),
+    ).toBeNull()
   })
 
   it('says that Intervals.icu could not be reached', async () => {

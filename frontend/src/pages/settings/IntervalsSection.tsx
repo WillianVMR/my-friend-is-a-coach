@@ -1,10 +1,12 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useSyncStatus } from '../../api/sync'
 import type { SyncStatus } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDateTime, formatDay } from '../../format'
+import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
+import { ImportHistory } from './ImportHistory'
+import { MissingDays } from './MissingDays'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
 import { waits } from './waits'
@@ -45,6 +47,9 @@ export function IntervalsSection() {
 function Connection({ status }: { status: SyncStatus }) {
   const found = status.last_result
   const stubs = status.strava_stubs
+  // Only one of the two runs at a time: each button is held while the other runs.
+  const [syncing, setSyncing] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   return (
     <>
@@ -62,6 +67,12 @@ function Connection({ status }: { status: SyncStatus }) {
               : 'Never',
           },
           {
+            name: 'History imported',
+            value: status.last_backfill
+              ? formatDateTime(status.last_backfill.at)
+              : 'Never',
+          },
+          {
             name: 'Daily series',
             value: countOf(status.daily_load_days, 'day', 'days'),
           },
@@ -74,6 +85,31 @@ function Connection({ status }: { status: SyncStatus }) {
         </p>
       )}
 
+      {status.configured &&
+        status.last_succeeded_at === null &&
+        status.last_backfill === null && (
+          <p className={styles.warning}>
+            Nothing has come in yet. Start with Import history below: a sync
+            asks only about the last two weeks.
+          </p>
+        )}
+
+      {status.refused !== null && (
+        // Said instead of the warning of a failed attempt, which would repeat
+        // the same sentence.
+        <p className={styles.warning}>
+          The last sync was refused
+          {status.last_failed_at
+            ? ` on ${formatDateTime(status.last_failed_at)}`
+            : ''}
+          : {status.last_error} It asked about{' '}
+          {formatDays(status.refused.oldest, status.refused.newest)}.{' '}
+          <MissingDays deletions={status.refused} /> While they are missing,
+          every sync is refused and brings nothing in. Start Import history
+          below: it asks before it accepts that they are gone.
+        </p>
+      )}
+
       {stubs && (
         <p className={styles.warning}>
           Intervals.icu holds activities that came through Strava, which cannot
@@ -83,7 +119,7 @@ function Connection({ status }: { status: SyncStatus }) {
         </p>
       )}
 
-      {status.last_error !== null && (
+      {status.last_error !== null && status.refused === null && (
         <p className={styles.warning}>
           The last attempt failed
           {status.last_failed_at
@@ -158,13 +194,20 @@ function Connection({ status }: { status: SyncStatus }) {
         )}
         {status.last_backfill && (
           <li>
-            History imported on {formatDateTime(status.last_backfill.at)}, back
-            to {formatDay(status.last_backfill.oldest)}.
+            The last history import asked about the days since{' '}
+            {formatDay(status.last_backfill.oldest)}.
           </li>
         )}
       </ul>
 
-      <SyncNow connected={status.configured} />
+      <SyncNow
+        connected={status.configured}
+        held={importing}
+        onBusy={setSyncing}
+      />
+      {status.configured && (
+        <ImportHistory held={syncing} onBusy={setImporting} />
+      )}
     </>
   )
 }

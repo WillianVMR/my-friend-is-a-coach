@@ -3,7 +3,8 @@
 - `POST /sync/run`: the days since the last sync, then the streams of what is
   new, then our own numbers for what has streams, then each activity's load,
   then the daily series of load and fitness.
-- `POST /sync/backfill`: the history, summaries only.
+- `POST /sync/backfill`: the history, summaries only, then each activity's
+  load and the daily series.
 - `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
   the loads and the daily series.
   Repeated until nothing is pending, it finishes a backfill on a host that may
@@ -14,9 +15,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -50,10 +52,7 @@ router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(r
 MAX_BACKFILL_MONTHS = 600
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
-    409: {
-        "description": "No API key is set, the same work is already running, or much of "
-        "what is stored is missing from Intervals.icu"
-    },
+    409: {"description": "No API key is set, or the same work is already running"},
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
 }
@@ -106,6 +105,30 @@ class Backfill(SyncCounts):
     duplicates: int
 
 
+class Deletions(BaseModel):
+    """What a run refused over deletions found. Nothing was changed."""
+
+    # Stored activities missing from Intervals.icu, of those stored for the days asked about.
+    gone: int
+    stored: int
+    # The first and the last day it asked about, on the athlete's calendar.
+    oldest: date
+    newest: date
+    # The days of the first and the last activity gone.
+    first_gone: date
+    last_gone: date
+
+
+class DeletionsRefused(BaseModel):
+    """The 409 of a run that would mark more activities deleted than it may."""
+
+    # The fixed sentence the frontend repeats, with no full stop.
+    detail: str
+    # What the refusal is about, so that a screen does not go by the sentence.
+    code: Literal["deletions"]
+    deletions: Deletions
+
+
 class LastSync(SyncCounts):
     # The first day of the period it asked about: 14 days before the sync
     # before it, so more than 14 days back after a silence (spec 7.2). Null for
@@ -145,9 +168,25 @@ class SyncStatus(BaseModel):
     duplicates: int
     # Null unless the last sync or the last backfill saw such activities.
     strava_stubs: StravaStubs | None
+    # What the last attempt found, when it was a sync refused over deletions.
+    # Null otherwise; `last_error` holds its sentence either way.
+    refused: Deletions | None
 
 
-@router.post("/run", responses=_CANNOT_RUN)
+# The two routes that reconcile. Their refusal over deletions carries a code and
+# its counts; their other refusals, the sentence alone.
+_MAY_REFUSE_DELETIONS: dict[int | str, dict[str, Any]] = {
+    **_CANNOT_RUN,
+    409: {
+        "model": DeletionsRefused,
+        "description": "Much of what is stored is missing from Intervals.icu, with the code "
+        "`deletions` and the counts. The other refusals, no API key set or the same work "
+        "already running, carry `detail` alone",
+    },
+}
+
+
+@router.post("/run", responses=_MAY_REFUSE_DELETIONS)
 def run(request: Request) -> SyncRun:
     """Reconcile the days since the last sync now. Safe to repeat: the same data writes nothing.
 
@@ -168,7 +207,7 @@ def sync_once(request: Request) -> SyncRun:
     """
     engine, now = request.app.state.engine, request.app.state.clock()
     # Nobody confirms a sync. What lifts the refusal is a history import that
-    # was told the deletions are real.
+    # was told to accept those deletions.
     with _intervals(request, if_much_is_gone=_IMPORT_THE_HISTORY) as client:
         result = run_sync(engine, client, now=now)
         try:
@@ -187,28 +226,38 @@ def sync_once(request: Request) -> SyncRun:
         )
 
 
-@router.post("/backfill", responses=_CANNOT_RUN)
+@router.post("/backfill", responses=_MAY_REFUSE_DELETIONS)
 def backfill(
     request: Request,
     months: Annotated[int, Query(ge=1, le=MAX_BACKFILL_MONTHS)] = BACKFILL_MONTHS,
-    confirm_deletions: bool = False,
+    confirm_deletions: Annotated[int, Query(ge=0)] = 0,
 ) -> Backfill:
     """Bring in the history: activities and wellness of the last `months` months.
 
     Summaries only, in one go. The streams follow through `POST /sync/streams`.
     Safe to repeat, and repeating it picks up history that arrived late. It
-    answers 409, having changed nothing, when much of the stored history is
-    missing from Intervals.icu; `confirm_deletions=true` accepts that.
+    marks as deleted only what it was told to accept: when more stored
+    activities are missing from Intervals.icu than `confirm_deletions`, it
+    answers 409, having changed nothing, with the code `deletions` and the
+    counts. Before it answers, each activity's load and the daily series are
+    brought up to date with what it stored.
     """
-    engine = request.app.state.engine
+    engine, now = request.app.state.engine, request.app.state.clock()
     with _intervals(request) as client:
         result = run_backfill(
             engine,
             client,
-            now=request.app.state.clock(),
+            now=now,
             months=months,
-            confirm_deletions=confirm_deletions,
+            accept_deletions=confirm_deletions,
         )
+    # What it brought in, and what it marked deleted or set aside as a copy,
+    # count in fitness at once, not at the next batch of streams. The series
+    # is made of the loads, so the loads come first, and neither is skipped
+    # for a rebuild that is running: both wait for it, as a confirmed FTP
+    # does. No numbers are computed here: that is `POST /sync/streams`'s.
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=now, wait=True)
     with Session(engine) as session:
         return Backfill(
             **asdict(result),
@@ -239,6 +288,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
     state = session.get(SyncState, athlete.id) if athlete is not None else None
     last_result = state.last_result if state else None
     last_backfill = state.last_backfill if state else None
+    last_refusal = state.last_refusal if state else None
     stubs = StravaStubs(
         last_sync=(last_result or {}).get("stubs_skipped", 0),
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
@@ -256,6 +306,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         daily_load_days=count_days(session),
         duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
+        refused=Deletions(**last_refusal) if last_refusal else None,
     )
 
 
@@ -276,10 +327,39 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
     return model
 
 
-# What to do about a refusal, after the sentence that says what was found. The
-# one for a sync has no full stop: the frontend repeats it and adds its own.
-_REPEAT_IT_CONFIRMED = "If they really are gone, repeat with confirm_deletions=true."
+# What to do about a refused sync, after the sentence that says what was found.
+# Nobody confirms a sync. A refused import says what was found and nothing
+# more: the screen that sent it knows how to ask again. Neither ends with a
+# full stop: the frontend repeats them and adds its own.
 _IMPORT_THE_HISTORY = "If they really are gone, import the history and confirm the deletions"
+
+
+class RefusedOverDeletions(HTTPException):
+    """A 409 that carries what the run refused over deletions found.
+
+    `deletions_refused` writes its body. A job, which catches HTTPException,
+    still answers with the status alone.
+    """
+
+    def __init__(self, sentence: str, refusal: TooManyDeletions) -> None:
+        super().__init__(status.HTTP_409_CONFLICT, sentence)
+        self.deletions = Deletions(
+            gone=refusal.gone,
+            stored=refusal.stored,
+            oldest=refusal.oldest,
+            newest=refusal.newest,
+            first_gone=refusal.first_gone,
+            last_gone=refusal.last_gone,
+        )
+
+
+def deletions_refused(_request: Request, refusal: Exception) -> JSONResponse:
+    """The body of a RefusedOverDeletions: the sentence, the code and the counts."""
+    if not isinstance(refusal, RefusedOverDeletions):
+        # Registered for RefusedOverDeletions alone, so never reached.
+        raise refusal
+    body = DeletionsRefused(detail=refusal.detail, code="deletions", deletions=refusal.deletions)
+    return JSONResponse(body.model_dump(mode="json"), status_code=refusal.status_code)
 
 
 class AlreadyRunning(HTTPException):
@@ -291,7 +371,7 @@ class AlreadyRunning(HTTPException):
 
 @contextmanager
 def _intervals(
-    request: Request, *, if_much_is_gone: str = _REPEAT_IT_CONFIRMED
+    request: Request, *, if_much_is_gone: str | None = None
 ) -> Iterator[IntervalsClient]:
     """The Intervals.icu client, with every way the work of a sync can fail as an HTTP error."""
     try:
@@ -302,6 +382,9 @@ def _intervals(
     except StreamsAlreadyRunning:
         raise AlreadyRunning("Streams are already being fetched") from None
     except TooManyDeletions as refusal:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"{refusal.sentence} {if_much_is_gone}"
-        ) from None
+        detail = (
+            refusal.sentence.removesuffix(".")
+            if if_much_is_gone is None
+            else f"{refusal.sentence} {if_much_is_gone}"
+        )
+        raise RefusedOverDeletions(detail, refusal) from None
