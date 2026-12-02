@@ -1,12 +1,19 @@
 """Reading the methodology files (spec 9.1).
 
+The installed methodologies are the `.yaml` files of one directory, each named
+after the id it holds. A file is read once: the bytes are hashed, for the plan
+that will store which file produced it, and the same bytes are parsed.
+
 Loading is strict. The YAML is read as plain data only: mappings, lists, text,
 numbers and booleans. A tag of any kind is refused, and so is a key written
 twice in one mapping, which YAML would otherwise settle by keeping the last.
+What the data must then hold is `app.methodology.schema`'s. Every problem of
+every file is gathered before the files are refused, so one start-up shows them
+all.
 """
 
 import hashlib
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +29,14 @@ NOT_A_MAPPING = "the file is not a mapping of fields"
 NO_TAGS = "a tag is not allowed in a methodology file"
 NOT_YAML = "the file is not YAML in UTF-8"
 NOT_THE_FILE_NAME = "is not the file's name without .yaml"
+NOT_YML = "the extension of a methodology file is .yaml"
+NOT_A_FILE_OF_HERE = "only methodology files, ending in .yaml, and a README.md belong here"
+NONE_INSTALLED = "no methodology is installed"
+
+# Where the installed files live: next to the code, so that the production
+# image and the development mount both carry them.
+INSTALLED_DIR = Path(__file__).parent / "files"
+README = "README.md"
 
 # The key `<<` merges another mapping in; it is not a field of its own.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
@@ -111,3 +126,51 @@ def load_file(path: Path) -> LoadedMethodology:
     if problems:
         raise MethodologyError.of(path.name, problems)
     return LoadedMethodology(methodology=methodology, sha256=sha256, file_name=path.name)
+
+
+class Installed(Mapping[str, LoadedMethodology]):
+    """The installed methodologies by id, in a stable order: by name, then by id."""
+
+    def __init__(self, loaded: Iterable[LoadedMethodology]) -> None:
+        ordered = sorted(loaded, key=lambda one: (one.methodology.name, one.methodology.id))
+        self._by_id = {one.methodology.id: one for one in ordered}
+
+    def __getitem__(self, methodology_id: str) -> LoadedMethodology:
+        return self._by_id[methodology_id]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._by_id)
+
+    def __len__(self) -> int:
+        return len(self._by_id)
+
+
+def load_installed(directory: Path) -> Installed:
+    """Every methodology file of a directory, or MethodologyError with every problem.
+
+    The files are read in the order of their names, and the problems of all of
+    them are listed before anything is refused. Two files cannot hold the same
+    id: an id is its file's name.
+    """
+    entries = (
+        sorted(directory.iterdir(), key=lambda entry: entry.name) if directory.is_dir() else []
+    )
+    loaded: list[LoadedMethodology] = []
+    lines: list[str] = []
+    for entry in entries:
+        if entry.name == README:
+            continue
+        if entry.suffix == ".yml" and entry.is_file():
+            lines.extend(MethodologyError.of(entry.name, [Problem("", NOT_YML)]).lines)
+        elif entry.suffix != ".yaml" or not entry.is_file():
+            lines.extend(MethodologyError.of(entry.name, [Problem("", NOT_A_FILE_OF_HERE)]).lines)
+        else:
+            try:
+                loaded.append(load_file(entry))
+            except MethodologyError as error:
+                lines.extend(error.lines)
+    if lines:
+        raise MethodologyError(lines)
+    if not loaded:
+        raise MethodologyError.of(directory.name, [Problem("", NONE_INSTALLED)])
+    return Installed(loaded)
