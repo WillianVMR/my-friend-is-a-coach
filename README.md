@@ -107,6 +107,21 @@ proposed.
 
 A confirmation on the screen is kept for its scene until the stand-in restarts.
 
+The connection on **Settings** has scenes of the history too, chosen with `history=`:
+<http://localhost:5174/settings?history=first>. The two can be combined in one
+address, as in `/settings?history=first&rides=below`. Without one, the history was
+imported two days ago.
+
+| Scene          | What it shows                                                       |
+| -------------- | ------------------------------------------------------------------- |
+| (none)         | An import finds late history, then three batches of what waits      |
+| `first`        | Nothing has come in, no thresholds; an import brings 269 activities |
+| `cut`          | An import, after which every batch of streams fails                 |
+| `gone`         | An import finds 12 of 269 stored activities missing, and asks       |
+| `sync-refused` | The last sync was refused; an import asks about 11 and lifts it     |
+
+Each scene keeps its own state until the stand-in restarts.
+
 ## Intervals.icu
 
 The application reads training data through the Intervals.icu API. Generate a
@@ -148,49 +163,50 @@ It says which database it works on, then reports counts only, never a name or a
 measurement: among them how many activities had their load written, between our
 numbers and the daily series. Add `--months 6` for a shorter period.
 
-**On the deployed service** there is no shell, and the host may cut a long request
-short, so the backfill is two calls behind the login:
+If stored activities are missing from Intervals.icu, the command stops before it
+changes anything and prints, for example, `Backfill stopped: 3 of 269 stored
+activities are missing from the reply. Nothing was changed. If they really are gone,
+run it again with --accept-deletions 3.` Run it again with that option if they
+really were deleted there: it then marks up to that many as deleted, and stops
+again if more are missing. `--accept-deletions N` replaced `--confirm-deletions`.
 
-1. `POST /api/v1/sync/backfill` brings in activities and wellness and answers with
-   `streams_pending`. Add `?months=` for a period other than 24 months.
+**On the deployed service**, log in, open **Settings** and press **Import history**,
+under Sync now. It asks Intervals.icu about the last 24 months, says what came in,
+and then fetches the streams and works out the numbers of what waits, a batch at a
+time, saying how much is left. You can leave the page meanwhile: what is fetched
+stays, and every sync carries on with what waits. Only one of Sync now and Import
+history runs at a time. Before anything has come in, Settings says to start here.
+
+Behind the button are two calls, which `/api/docs` can also send:
+
+1. `POST /api/v1/sync/backfill` brings in activities and wellness, brings every
+   activity's load and the daily series up to date, and answers with what it did
+   and `streams_pending`. Add `?months=` for a period other than 24 months.
 2. `POST /api/v1/sync/streams` fetches one batch of streams, at most 50 activities or
    about 20 seconds, then computes our own numbers (normalized power, power curve)
    for the activities that have streams, and then every activity's load and the
    daily series. It answers with `pending` and `model.pending`. Repeat it until
-   both are 0.
+   both are 0, or until a batch moves nothing.
 
-The simplest way to send them: log in to the application in a browser, open the
-developer console on that page, and paste this.
+Every activity is stored on its own, so a batch that fails loses nothing fetched
+before it. `GET /api/v1/sync/status` shows how many activities still wait for streams
+and for their numbers.
 
-```js
-const post = async (path) => {
-  const response = await fetch(path, { method: "POST" });
-  if (!response.ok)
-    throw new Error(`${path}: ${response.status} ${await response.text()}`);
-  return response.json();
-};
-console.log(await post("/api/v1/sync/backfill"));
-for (let left = 1; left > 0;) {
-  const batch = await post("/api/v1/sync/streams");
-  console.log(batch);
-  left = batch.pending + (batch.model ? batch.model.pending : 0);
-}
-```
+An import marks nothing as deleted that you did not accept. If any stored activity of
+the period is missing from Intervals.icu, it changes nothing and answers 409 with the
+code `deletions` and what it found: how many are missing of how many, the period,
+and the days of the first and the last one missing. On Settings this is a question,
+with those days as links to the Calendar. Accept sends the import again with
+`?confirm_deletions=<count>`, the count that was on the screen; with more missing by
+then, it asks again. Leave sends nothing, and the next import asks again. A record
+that comes back empty, such as a Strava stub, does not count as missing: the stored
+activity is left as it is.
 
-It stops at the first error. Every activity is stored on its own, so nothing fetched
-before the error is lost, and pasting the loop again carries on from there.
-`GET /api/v1/sync/status` shows how many activities still wait for streams and for
-their numbers.
-
-If much of the stored history is missing from Intervals.icu, the backfill changes
-nothing and answers 409 with the numbers. When the activities really were deleted
-there, repeat it with `?confirm_deletions=true` (`--confirm-deletions` for the
-command).
-
-A sync that comes after a pause is held to the same rule, because it asks about more
-than 14 days. It has nobody to ask, so it changes nothing and Settings shows why. If
-the reply was at fault, the next sync goes through by itself. If the activities really
-are gone, the backfill with the deletions confirmed is what lets it through.
+A sync that comes after a pause asks about more than 14 days, and is held to a guard
+of its own: if it would mark more than 10 activities and more than a quarter of those
+stored for its period as deleted, it changes nothing. It has nobody to ask, so every
+sync is refused until the reply is whole again or an import accepts the deletions.
+Settings shows the refusal with its period and days, and leads to Import history.
 
 ### Duplicates
 
