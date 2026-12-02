@@ -420,6 +420,25 @@ def test_network_failure_is_unavailable(
         client.get_athlete()
 
 
+@pytest.mark.parametrize(
+    "failure", [httpx2.DecodingError("resting HR 47"), httpx2.TooManyRedirects("resting HR 47")]
+)
+def test_a_request_that_fails_otherwise_is_unavailable_too(
+    client: IntervalsClient, server: FakeIntervals, failure: Exception
+) -> None:
+    # Not transport errors, but failures of a request all the same: every failure
+    # of the client is an IntervalsError.
+    server.fail_with(failure)
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        client.list_wellness(oldest=NOV_1, newest=NOV_21)
+
+    assert str(error.value) == f"/athlete/0/wellness: {type(failure).__name__}"
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+    assert len(server.requests) == 1
+
+
 def test_other_client_errors_carry_their_status(
     client: IntervalsClient, server: FakeIntervals
 ) -> None:

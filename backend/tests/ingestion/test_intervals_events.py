@@ -695,3 +695,28 @@ def test_an_error_of_a_write_that_failed_on_the_way_holds_no_body(
     assert "made-up-session-0001" not in text
     assert error.value.__cause__ is None
     assert error.value.__context__ is None
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx2.DecodingError("Invented tempo session made-up-session-0001"),
+        httpx2.TooManyRedirects("Invented tempo session made-up-session-0001"),
+    ],
+)
+def test_a_write_whose_request_failed_otherwise_is_unavailable_too(
+    writer: IntervalsClient, server: FakeIntervals, write: str, failure: Exception
+) -> None:
+    # Failures of a request that are not transport errors: the write was sent, and
+    # it is not known whether it was applied.
+    server.fail_with(failure)
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        WRITES[write](writer)
+
+    assert str(error.value) == f"{WHERE[write]}: {type(failure).__name__}"
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+    assert "made-up-session-0001" not in describe(error.value)
+    assert len(server.requests) == 1

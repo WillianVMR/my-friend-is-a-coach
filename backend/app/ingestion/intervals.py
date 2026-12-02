@@ -388,10 +388,14 @@ class IntervalsClient:
         # A read's errors name the path alone, as they always have: the sync stores
         # them as its last failure. A write's name the method as well.
         where = path if method == "GET" else f"{method} {path}"
+        # Every failure of a request becomes IntervalsUnavailable: a transport error,
+        # and also a reply that could not be decoded or too many redirects. For a
+        # write, each means it was perhaps sent and it is not known whether it was
+        # applied. Only the class's name is kept, raised after the `except` block.
         failure: str | None = None
         try:
             response = self._http.request(method, path, params=params, json=body)
-        except httpx2.TransportError as error:
+        except httpx2.RequestError as error:
             failure = type(error).__name__
         if failure is not None:
             raise IntervalsUnavailable(f"{where}: {failure}")
