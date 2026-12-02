@@ -1,6 +1,7 @@
 """The probe of spec 14.2: what Intervals.icu does with events written with a personal key.
 
     uv run python -m app.publishing.probe [--env-file PATH] [--attempt N]
+    uv run python -m app.publishing.probe --send --day YYYY-MM-DD [--env-file PATH] [--attempt N]
 
 The API's description says that matching an update or a delete on `external_id`
 works only for events "created by the same OAuth application", and a personal API
@@ -8,8 +9,14 @@ key belongs to no application. The probe settles that, and what was read with it
 (spec 14.2, "How it is tried", point 4), with two made-up test events on one day
 from 60 to 90 days ahead.
 
-This version only previews: it reads the athlete and the calendar with a client
-that cannot write, chooses the day, and prints every request a run would send.
+Without --send it only previews: it reads the athlete and the calendar with a
+client that cannot write, chooses the day, and prints every request a run would
+send. With --send it runs on the day given, and only on a day in the window that
+holds no event: ten writes at most, a read of the day after each, a verdict per
+question, and a cleanup that always runs and deletes only the probe's events.
+
+A run writes on the athlete's own calendar. It is run by hand, and only after the
+athlete has seen the preview and said yes for that run; a new run needs a new yes.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with
 --env-file (the environment wins); no other file is read, and no other setting
@@ -20,6 +27,7 @@ so the output can be pasted into a chat.
 
 import argparse
 import json
+import re
 import sys
 import time
 import uuid
@@ -29,6 +37,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as wall_clock
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, TextIO
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -41,6 +50,7 @@ from app.ingestion.intervals import (
     IntervalsClient,
     IntervalsError,
     IntervalsUnexpectedResponse,
+    RateLimitStatus,
 )
 from app.ingestion.schemas import Event, EventToSend
 
@@ -448,7 +458,7 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
     try:
         athlete = ask(client.get_athlete)
     except IntervalsError as error:
-        say(f"Could not read the athlete: {error}.")
+        say(f"Could not read the athlete: {_sentence(error)}.")
         return 1
     today = today_of(athlete.timezone, now())
     if today is None:
@@ -461,11 +471,11 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
     try:
         events = ask(lambda: client.list_events(oldest=oldest, newest=newest))
     except IntervalsUnexpectedResponse as error:
-        say(f"The events from {oldest} to {newest} could not be read: {error}")
+        say(f"The events from {oldest} to {newest} could not be read: {_sentence(error)}")
         say("A run could not read the day either, so none is offered.")
         return 1
     except IntervalsError as error:
-        say(f"Could not read the events from {oldest} to {newest}: {error}.")
+        say(f"Could not read the events from {oldest} to {newest}: {_sentence(error)}.")
         return 1
     say(f"Events from {oldest} to {newest}: {len(events)}, all read.")
     say(f"  per category: {_tally(event.category for event in events)}")
@@ -476,7 +486,7 @@ def preview(client: IntervalsClient, *, now: Clock, ask: _Asker, say: _Out, atte
     try:
         in_window = ask(lambda: client.list_events(oldest=first, newest=last, fields=WINDOW_FIELDS))
     except IntervalsError as error:
-        say(f"Could not read the window from {first} to {last}: {error}.")
+        say(f"Could not read the window from {first} to {last}: {_sentence(error)}.")
         return 1
     taken: set[date] = set()
     for event in in_window:
@@ -547,6 +557,548 @@ def show_requests(say: _Out, day: date, attempt: int) -> None:
     say("Every request but the first waits half a second.")
 
 
+# --- the day of a run or of --clean, and the cleanup -----------------------------------------
+
+NOTHING_WRITTEN = "Nothing was written to the calendar."
+DAY_MISMATCH = "the day does not hold what the answer said"
+
+
+class _StepFailed(Exception):
+    """A step that did not go as expected; the sentence holds nothing of the athlete's."""
+
+
+def _sentence(error: Exception) -> str:
+    """What to say about an error: the client's own sentence, or only the error's kind.
+
+    The client's errors hold a method, a path and a status, never a body; but the path
+    of an update or a delete of one event holds that event's id, which is not printed.
+    Any other error is named by its class alone, since its message could hold anything.
+    """
+    if isinstance(error, IntervalsError | _StepFailed):
+        return _without_event_ids(str(error))
+    return f"an unexpected error ({type(error).__name__})"
+
+
+def _without_event_ids(sentence: str) -> str:
+    return re.sub(r"/events/[0-9]+", "/events/<its id>", sentence)
+
+
+def _yes(value: bool | None) -> str:
+    return "not tried" if value is None else "yes" if value else "no"
+
+
+def _count(count: int) -> str:
+    return f"{count} event" if count == 1 else f"{count} events"
+
+
+def _of_the_probes(count: int) -> str:
+    return "no event of the probe's" if count == 0 else f"{_count(count)} of the probe's"
+
+
+def _by_id(events: Iterable[Event], event_id: int | None) -> Event | None:
+    return next((event for event in events if event.id == event_id), None)
+
+
+class _OnTheDay:
+    """What a run and --clean share: the day, the probe's ids for it, and the cleanup."""
+
+    def __init__(self, client: IntervalsClient, *, ask: _Asker, say: _Out, day: date) -> None:
+        self.client = client
+        self.ask = ask
+        self.say = say
+        self.day = day
+        self.day_ids = every_probe_id(day)
+        # The ids of events that answers of this run named.
+        self.answered: set[int] = set()
+        # For when the day can no longer be read: how many events of the probe's the
+        # last read that worked found, and how many writes that can create one were
+        # sent since. Their sum is the most that can be left.
+        self.seen_at_last_read = 0
+        self.creations_since = 0
+
+    def probes(self, events: Iterable[Event]) -> list[Event]:
+        return [
+            event
+            for event in events
+            if is_probes(event, day_ids=self.day_ids, answered=self.answered)
+        ]
+
+    def saw(self, events: list[Event]) -> None:
+        self.seen_at_last_read = len(self.probes(events))
+        self.creations_since = 0
+
+    def read_five(self) -> list[Event]:
+        """The day, with only the fields that tell the probe's events: no text is fetched."""
+        events = self.ask(
+            lambda: self.client.list_events(oldest=self.day, newest=self.day, fields=DAY_FIELDS)
+        )
+        self.saw(events)
+        return events
+
+    def cleanup_read(self) -> list[Event] | None:
+        """The day, tried up to three times; None when no read worked."""
+        for _ in range(CLEANUP_READ_TRIES):
+            try:
+                return self.read_five()
+            except Exception as error:
+                self.say(f"Cleanup: a read of the day failed: {_sentence(error)}.")
+        return None
+
+    def cleanup(self) -> list[Event] | None:
+        """Delete every event of the probe's on the day; the last read, or None if not read.
+
+        Nothing that is not the probe's is ever deleted. An error from a delete does
+        not stop it: the last read decides.
+        """
+        try:
+            return self.delete_leftovers(self.cleanup_read())
+        except KeyboardInterrupt:
+            self.say("Cleanup: stopped by Ctrl-C.")
+            return None
+
+    def delete_leftovers(self, found: list[Event] | None) -> list[Event] | None:
+        if found is None:
+            # The day cannot be read: the events whose ids answers named are deleted
+            # all the same, and the verdict will say that it is not known what is left.
+            targets = sorted(self.answered)
+            if not targets:
+                self.say(
+                    "Cleanup: the day could not be read, and no answer named an event,"
+                    " so nothing is deleted."
+                )
+                return None
+            head = (
+                f"Cleanup: the day could not be read; deleting by id the {_count(len(targets))}"
+                " whose id came from an answer of the run: "
+            )
+        else:
+            targets = [event.id for event in self.probes(found)]
+            if not targets:
+                self.say("Cleanup: the day holds no event of the probe's, so nothing is deleted.")
+                return found
+            head = f"Cleanup: the day holds {_of_the_probes(len(targets))}; deleting them by id, "
+        try:
+            deleted = self.ask(lambda: self.client.delete_events_by_id(targets))
+            self.say(f"{head}the server says {deleted} deleted.")
+        except Exception as error:
+            self.say(f"{head}which failed: {_sentence(error)}.")
+
+        found = self.read_again()
+        remaining = targets if found is None else [event.id for event in self.probes(found)]
+        if not remaining:
+            return found
+        refused = 0
+        for event_id in remaining:
+            try:
+                self.ask(partial(self.client.delete_event, event_id))
+            except Exception:
+                # It does not stop the cleanup: the last read decides.
+                refused += 1
+        accepted = len(remaining) - refused
+        self.say(f"Cleanup: deleting them one by one: {accepted} of {len(remaining)} accepted.")
+        return self.read_again()
+
+    def read_again(self) -> list[Event] | None:
+        found = self.cleanup_read()
+        if found is not None:
+            self.say(
+                f"Cleanup: read again, the day holds {_of_the_probes(len(self.probes(found)))}."
+            )
+        return found
+
+    def verdict(self, found: list[Event] | None, *, completed: bool, empty: str) -> int:
+        """The last line: what is on the day now, and the exit status that goes with it."""
+        if found is None:
+            most = self.seen_at_last_read + self.creations_since
+            self.say(
+                f"Could not read the day {self.day}, so it is not known whether anything is"
+                f' left: at most {_count(most)} named "{MARKER} ..." may be on it.'
+                f" To look: {COMMAND} --clean --day {self.day}"
+            )
+            return 3
+        left = self.probes(found)
+        others = len(found) - len(left)
+        untouched = (
+            f"the {_count(others)} on it that {'is' if others == 1 else 'are'} not the"
+            f" probe's {'was' if others == 1 else 'were'} not touched"
+        )
+        if left:
+            if others:
+                self.say(f"On {self.day}, {untouched}.")
+            self.say(
+                f"Could not delete {len(left)} of its events on {self.day}. They are named"
+                f' "{MARKER} ...": delete them on the Intervals.icu calendar, or, after a new'
+                f" go-ahead, run: {COMMAND} --clean --send --day {self.day}"
+            )
+            return 3
+        if others:
+            self.say(f"Nothing of the probe's is left on {self.day}; {untouched}.")
+        else:
+            self.say(empty)
+        return 0 if completed else 1
+
+
+# --- a run -----------------------------------------------------------------------------------
+
+
+class _Run(_OnTheDay):
+    """Ten writes at most on a day that holds no event, a verdict per question, a cleanup."""
+
+    def __init__(
+        self,
+        client: IntervalsClient,
+        *,
+        ask: _Asker,
+        say: _Out,
+        now: Clock,
+        day: date,
+        attempt: int,
+    ) -> None:
+        super().__init__(client, ask=ask, say=say, day=day)
+        self.now = now
+        self.attempt = attempt
+        self.ids = probe_ids(day, attempt)
+        self.steps = plan(day, attempt)
+        self.step = 0
+        self.first_id: int | None = None
+        self.first_uid: str | None = None
+        self.second_id: int | None = None
+        # The ids of the first event and of every copy of it that a step made.
+        self.first_ids: set[int] = set()
+        # Events on the day at the last read.
+        self.count = 0
+        # What was found, question by question; None is not tried.
+        self.update_matches: list[bool] = []
+        self.copies_after_step_2 = False
+        self.external_id_delete: bool | None = None
+        self.server_uid_matches: bool | None = None
+        self.our_uid_kept: bool | None = None
+        self.our_uid_matches: bool | None = None
+        self.update_by_id: bool | None = None
+        self.delete_by_id: bool | None = None
+        self.external_id_kept: bool | None = None
+        self.indoor_kept: bool | None = None
+        self.indoor_follows: bool | None = None
+        self.duration_and_load: bool | None = None
+        self.duration_ours: bool | None = None
+        self.write_answered = False
+        self.limits: RateLimitStatus | None = None
+
+    @property
+    def known(self) -> dict[Placeholder, str | int]:
+        known: dict[Placeholder, str | int] = {}
+        if self.first_uid is not None:
+            known[Placeholder.FIRST_UID] = self.first_uid
+        if self.first_id is not None:
+            known[Placeholder.FIRST_ID] = self.first_id
+        if self.second_id is not None:
+            known[Placeholder.SECOND_ID] = self.second_id
+        return known
+
+    def run(self) -> int:
+        try:
+            refused = self.check()
+        except KeyboardInterrupt:
+            self.say("Stopped by Ctrl-C before the first write.")
+            self.say(NOTHING_WRITTEN)
+            return 1
+        if refused is not None:
+            return refused
+        completed = False
+        try:
+            completed = self.take_steps()
+        except KeyboardInterrupt:
+            self.say(f"Stopped by Ctrl-C during step {self.step}. Nothing more is asked.")
+        finally:
+            # Whatever happened, the cleanup runs; an exception other than Ctrl-C goes
+            # on after it.
+            try:
+                self.show_verdicts()
+            finally:
+                found = self.cleanup()
+        return self.verdict(
+            found,
+            completed=completed,
+            empty=f"The day {self.day} holds no event, as before the run.",
+        )
+
+    def check(self) -> int | None:
+        """Everything before the first write; an exit status when the run is refused."""
+        self.say(
+            f"Run on {self.day}, attempt {self.attempt}: two test events are written on that"
+            " day and deleted again."
+        )
+        try:
+            athlete = self.ask(self.client.get_athlete)
+        except IntervalsError as error:
+            return self.refuse(f"Could not read the athlete: {_sentence(error)}.")
+        today = today_of(athlete.timezone, self.now())
+        if today is None:
+            return self.refuse(NO_ZONE)
+        first, last = window_of(today)
+        self.say(
+            f"Time zone {athlete.timezone}: today there is {today}; the window is {first}"
+            f" to {last}."
+        )
+        if not first <= self.day <= last:
+            return self.refuse(f"{self.day} is not in the window from {first} to {last}.")
+        try:
+            found = self.read_five()
+        except IntervalsError as error:
+            return self.refuse(f"Could not read the day: {_sentence(error)}.")
+        if not found:
+            self.say("The day holds no event, so the run begins.")
+            return None
+        self.say(
+            f"The day holds {_count(len(found))}, so nothing is written: a run writes only on"
+            " a day that holds none."
+        )
+        leftovers = len(self.probes(found))
+        if not leftovers:
+            return self.refuse(None)
+        self.say(
+            f"{leftovers} of them {'is' if leftovers == 1 else 'are'} the probe's, left by an"
+            f" earlier run. To look: {COMMAND} --clean --day {self.day}"
+        )
+        self.say(NOTHING_WRITTEN)
+        return 3
+
+    def refuse(self, sentence: str | None) -> int:
+        if sentence is not None:
+            self.say(sentence)
+        self.say(NOTHING_WRITTEN)
+        return 1
+
+    def take_steps(self) -> bool:
+        """The steps in order; False when one failed, and then nothing more is asked."""
+        for step in self.steps:
+            self.step = step.number
+            reason = self.reason_to_leave_out(step)
+            if reason is not None:
+                self.say(f"Step {step.number}, {step.title}: not tried, because {reason}.")
+                continue
+            try:
+                self.take(step)
+            except Exception as error:
+                self.say(f"Step {step.number} failed: {_sentence(error)}. Nothing more is asked.")
+                return False
+        return True
+
+    def reason_to_leave_out(self, step: Step) -> str | None:
+        if step.number in (3, 4) and self.copies_after_step_2:
+            # external_id does not match: a third copy would teach nothing.
+            return "step 2 left more than one event on the day"
+        if step.uid is not None and self.first_uid is None:
+            return "the server gave no uid in step 1"
+        if step.number == 8 and self.our_uid_kept is False:
+            return "step 7 did not keep our uid"
+        return None
+
+    def write[T](self, request: Callable[[], T]) -> T:
+        """One write; whether its answer carried the rate-limit headers is noted."""
+        self.client.rate_limit = None
+        try:
+            answer = self.ask(request)
+        finally:
+            if self.client.rate_limit is not None:
+                self.limits = self.client.rate_limit
+        self.write_answered = True
+        return answer
+
+    def read_after(self) -> list[Event]:
+        """The day after a write, whole, to see what arrived; it fails the step if it fails."""
+        try:
+            events = self.ask(lambda: self.client.list_events(oldest=self.day, newest=self.day))
+        except Exception as error:
+            raise _StepFailed(f"the read of the day after it failed: {_sentence(error)}") from None
+        self.saw(events)
+        return events
+
+    def take(self, step: Step) -> None:
+        """Send the step's write, as `request_of` shows it, then read the day and judge."""
+        known = self.known
+        if step.call == "upsert":
+            event = event_of(step, known)
+            # Counted before it is sent: a write that fails may still have landed.
+            self.creations_since += 1
+            answer = self.write(lambda: self.client.upsert_events([event], match=step.match))
+            if len(answer) != 1:
+                raise _StepFailed("the answer did not hold exactly one event")
+            self.after_upsert(step, answer[0])
+        elif step.call == "update":
+            event = event_of(step, known)
+            event_id = int(known[_event_id(step)])
+            self.after_update(step, self.write(lambda: self.client.update_event(event_id, event)))
+        elif step.call == "delete_by_external_id":
+            external_ids = [step.external_id or ""]
+            deleted = self.write(lambda: self.client.delete_events_by_external_id(external_ids))
+            self.after_delete(step, deleted)
+        else:
+            event_ids = [int(known[_event_id(step)])]
+            self.after_delete(step, self.write(lambda: self.client.delete_events_by_id(event_ids)))
+
+    def after_upsert(self, step: Step, answered: Event) -> None:
+        self.answered.add(answered.id)
+        if step.number <= 5:
+            self.first_ids.add(answered.id)
+        if step.number == 1:
+            self.first_id = answered.id
+            self.first_uid = answered.uid or None
+            day = self.read_after()
+            on_day = _by_id(day, answered.id)
+            if on_day is None or len(day) != 1:
+                raise _StepFailed(DAY_MISMATCH)
+            self.count = 1
+            self.report_first(step, answered, on_day)
+            return
+        if step.number == 7:
+            self.second_id = answered.id
+            day = self.read_after()
+            on_day = _by_id(day, answered.id)
+            if on_day is None or len(day) != self.count + 1:
+                raise _StepFailed(DAY_MISMATCH)
+            self.count = len(day)
+            self.our_uid_kept = on_day.uid == self.ids.second_uid
+            self.say(
+                f"Step 7, {step.title}: the day holds {_count(self.count)};"
+                f" our uid kept: {_yes(self.our_uid_kept)}."
+            )
+            return
+        # Steps 2, 3, 4, 5 and 8: the same event again, or a new one.
+        same_as = self.second_id if step.number == 8 else self.first_id
+        day = self.read_after()
+        on_day = _by_id(day, answered.id)
+        if on_day is not None and answered.id == same_as and len(day) == self.count:
+            same = True
+        elif on_day is not None and answered.id != same_as and len(day) == self.count + 1:
+            same = False
+        else:
+            raise _StepFailed(DAY_MISMATCH)
+        self.count = len(day)
+        what = "external_id" if step.match == "external_id" else "the uid"
+        line = f"Step {step.number}, {step.title}: the day holds {_count(self.count)}, " + (
+            "the same one" if same else f"a new one: {what} did not match"
+        )
+        arrived = False
+        if same and step.number in (4, 5):
+            text, arrived = self.arrival(step, on_day)
+            line += f"; {text}"
+        self.say(f"{line}.")
+        if step.number in (2, 3):
+            self.update_matches.append(same)
+            self.copies_after_step_2 = self.copies_after_step_2 or not same
+        elif step.number == 4:
+            self.update_matches.append(same and arrived)
+        elif step.number == 5:
+            self.server_uid_matches = same and arrived
+        else:
+            self.our_uid_matches = same
+
+    def after_update(self, step: Step, answered: Event) -> None:
+        if answered.id != self.first_id:
+            raise _StepFailed("the answer named another event")
+        self.answered.add(answered.id)
+        day = self.read_after()
+        on_day = _by_id(day, self.first_id)
+        if on_day is None or len(day) != self.count:
+            raise _StepFailed(DAY_MISMATCH)
+        text, self.update_by_id = self.arrival(step, on_day)
+        self.say(
+            f"Step {step.number}, {step.title}: the day holds {_count(self.count)},"
+            f" the same one; {text}."
+        )
+
+    def after_delete(self, step: Step, deleted: int) -> None:
+        day = self.read_after()
+        self.count = len(day)
+        if step.call == "delete_by_external_id":
+            self.external_id_delete = not any(event.id in self.first_ids for event in day)
+            gone, which = self.external_id_delete, "first"
+        else:
+            self.delete_by_id = _by_id(day, self.second_id) is None
+            gone, which = self.delete_by_id, "second"
+        self.say(
+            f"Step {step.number}, {step.title}: the server says {deleted} deleted;"
+            f" the {which} is gone from the day: {_yes(gone)}; the day holds"
+            f" {_count(self.count)}."
+        )
+
+    def arrival(self, step: Step, on_day: Event) -> tuple[str, bool]:
+        """What of a change was read back from the day; it arrived when name and hour did."""
+        if step.version is None:
+            raise ValueError(f"step {step.number} sends no event")
+        version = step.version
+        name = on_day.name == version.name
+        hour = on_day.start_date_local == version.start(self.day)
+        indoor = on_day.indoor == version.indoor
+        seconds = on_day.moving_time == version.seconds
+        if self.indoor_follows is None and self.indoor_kept:
+            self.indoor_follows = indoor
+        text = (
+            f"name arrived: {_yes(name)}; hour arrived: {_yes(hour)};"
+            f" indoor arrived: {_yes(indoor)}; {version.seconds} seconds: {_yes(seconds)}"
+        )
+        return text, name and hour
+
+    def report_first(self, step: Step, answered: Event, on_day: Event) -> None:
+        came_back = answered.external_id == self.ids.first_external_id
+        self.say(f"Step 1, {step.title}: the day holds 1 event.")
+        self.say(f"  the answer carried the fields: {', '.join(sorted(answered.raw))}")
+        self.say(f"  external_id came back: {_yes(came_back)}")
+        self.say(f"  the server gave a uid: {_yes(self.first_uid is not None)}")
+        self.say(f"  oauth_client_id: {'empty' if answered.oauth_client_id is None else 'set'}")
+        self.say(f"  indoor kept: {_yes(answered.indoor is True)}")
+        if answered.moving_time is None:
+            self.say("  a duration came back: no")
+        else:
+            ours = answered.moving_time == FIRST.seconds
+            self.say(
+                f"  a duration came back: yes; it is our {FIRST.seconds} seconds: {_yes(ours)}"
+            )
+        self.say(f"  a load came back: {_yes(answered.training_load is not None)}")
+        self.external_id_kept = came_back and on_day.external_id == self.ids.first_external_id
+        self.indoor_kept = on_day.indoor is True
+        self.duration_and_load = (
+            answered.moving_time is not None and answered.training_load is not None
+        )
+        self.duration_ours = (
+            None if answered.moving_time is None else answered.moving_time == FIRST.seconds
+        )
+
+    def show_verdicts(self) -> None:
+        # Not kept is no; kept, it is whether it followed the first update that ran.
+        indoor: bool | None = self.indoor_follows if self.indoor_kept else self.indoor_kept
+        if self.limits is not None:
+            limits = (
+                f"yes, {self.limits.window_remaining} of {self.limits.window_limit} left in this"
+                f" 15-minute window, {self.limits.daily_remaining} of {self.limits.daily_limit}"
+                " today"
+            )
+        else:
+            limits = "no" if self.write_answered else "not tried"
+        found = (
+            ("external_id matches for an update", _all(self.update_matches)),
+            ("external_id matches for a delete", self.external_id_delete),
+            ("the server's uid matches for an update", self.server_uid_matches),
+            ("a uid of ours is kept", self.our_uid_kept),
+            ("a uid of ours matches", self.our_uid_matches),
+            ("update by the event's own id", self.update_by_id),
+            ("delete by the event's own id", self.delete_by_id),
+            ("external_id is kept and comes back", self.external_id_kept),
+            ("indoor is kept and follows an update", indoor),
+            ("a write's answer carries the duration and the load", self.duration_and_load),
+            ("the duration in a write's answer is ours", self.duration_ours),
+        )
+        self.say("Verdicts:")
+        for question, answer in found:
+            self.say(f"  {question}: {_yes(answer)}")
+        self.say(f"  a write's answer carried the rate-limit headers: {limits}")
+
+
+def _all(values: list[bool]) -> bool | None:
+    return all(values) if values else None
+
+
 # --- the command line ------------------------------------------------------------------------
 
 
@@ -556,16 +1108,37 @@ def _attempt(text: str) -> int:
     return int(text)
 
 
-def _parser() -> argparse.ArgumentParser:
+def _day(text: str) -> date:
+    try:
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+            return date.fromisoformat(text)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("a day written as YYYY-MM-DD")
+
+
+def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    """The command line; a mistyped one raises SystemExit(2) after argparse says why."""
     parser = argparse.ArgumentParser(
         prog="python -m app.publishing.probe",
-        description="The probe of spec 14.2. Without --send it only reads.",
+        description="The probe of spec 14.2. Without --send nothing is written.",
     )
     parser.add_argument("--env-file", type=Path, help="a file that sets INTERVALS_API_KEY")
     parser.add_argument(
-        "--attempt", type=_attempt, default=1, help="1 to 99: another set of ids for the day"
+        "--attempt", type=_attempt, help="1 to 99: another set of ids, 1 if left out"
     )
-    return parser
+    parser.add_argument(
+        "--send",
+        action="store_true",
+        help="write: only after the athlete's go-ahead for this run",
+    )
+    parser.add_argument("--day", type=_day, help="the day of a run, YYYY-MM-DD")
+    args = parser.parse_args(argv)
+    if args.send and args.day is None:
+        parser.error("--send needs --day: the day the preview chose")
+    if args.day is not None and not args.send:
+        parser.error("--day goes with --send; a preview chooses the day itself")
+    return args
 
 
 def main(
@@ -578,7 +1151,7 @@ def main(
 ) -> int:
     say = _Out(out if out is not None else sys.stdout)
     try:
-        args = _parser().parse_args(argv)
+        args = _parse(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
     env_file: Path | None = args.env_file
@@ -594,9 +1167,16 @@ def main(
     if key is None:
         say(NO_KEY)
         return 1
+    attempt: int = args.attempt or 1
     make = connect if connect is not None else connect_to_intervals
-    with make(key.get_secret_value(), False) as client:
-        return preview(client, now=clock, ask=_Asker(sleep), say=say, attempt=args.attempt)
+    # The client can write only when --send was given: in a preview not even a bug can.
+    writes = bool(args.send)
+    with make(key.get_secret_value(), writes) as client:
+        ask = _Asker(sleep)
+        if args.send:
+            run = _Run(client, ask=ask, say=say, now=clock, day=args.day, attempt=attempt)
+            return run.run()
+        return preview(client, now=clock, ask=ask, say=say, attempt=attempt)
 
 
 if __name__ == "__main__":

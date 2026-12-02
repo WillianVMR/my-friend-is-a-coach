@@ -117,7 +117,7 @@ class Harness:
         self.now = now
         self.connects: list[tuple[str, bool]] = []
         self.waits: list[float] = []
-        # Called with the number of each wait (from 1) before it is recorded.
+        # Called with the number of each wait (from 1) once it is recorded.
         self.on_wait: Callable[[int], None] | None = None
         # Changes what the calendar answered before the client reads it.
         self.rewrite: Rewrite | None = None
@@ -125,6 +125,8 @@ class Harness:
         self.handed_out_uids: set[str] = set()
         # Uids sent before the calendar ever handed them out: the probe's own.
         self.sent_first: set[str] = set()
+        # What the calendar answered to each write that got an answer it could read.
+        self.answers: list[tuple[httpx2.Request, Any]] = []
         self.outputs: list[str] = []
 
     def connect(self, api_key: str, allow_writes: bool) -> IntervalsClient:
@@ -153,6 +155,8 @@ class Harness:
             payload = json.loads(response.read())
         except ValueError:
             return response
+        if request.method != "GET":
+            self.answers.append((request, payload))
         if request.url.path.endswith("/events") or "/events/" in request.url.path:
             for event_id in _values(payload, "id"):
                 if isinstance(event_id, int):
@@ -173,9 +177,9 @@ class Harness:
         )
 
     def sleep(self, seconds: float) -> None:
-        if self.on_wait is not None:
-            self.on_wait(len(self.waits) + 1)
         self.waits.append(seconds)
+        if self.on_wait is not None:
+            self.on_wait(len(self.waits))
 
     def run(self, *argv: str) -> Outcome:
         out = io.StringIO()
@@ -215,6 +219,61 @@ def _values(payload: Any, key: str) -> Iterator[Any]:
     elif isinstance(payload, list):
         for item in payload:
             yield from _values(item, key)
+
+
+# --- what a preview showed, against what a run sent ----------------------------------------
+
+Request = tuple[str, str, list[tuple[str, str]], Any]
+
+
+def shown_writes(preview_output: str) -> dict[int, tuple[str, str]]:
+    """The request line and the body the preview printed for each step, by step number."""
+    lines = preview_output.splitlines()
+    at = next(n for n, line in enumerate(lines) if line.startswith("Ten writes"))
+    shown: dict[int, tuple[str, str]] = {}
+    while (found := re.fullmatch(r"  Step (\d+), .*:", lines[at + 1])) is not None:
+        shown[int(found[1])] = (lines[at + 2].strip(), lines[at + 3].strip())
+        at += 3
+    return shown
+
+
+def as_shown(line: str, body: str, filled: dict[str, str]) -> Request:
+    """A previewed request with its placeholders filled in: method, path, query, body."""
+    for placeholder, value in filled.items():
+        line = line.replace(placeholder, value)
+        body = body.replace(placeholder, value)
+    method, target = line.split(" ", 1)
+    path, _, query = target.partition("?")
+    pairs = [(pair.split("=", 1)[0], pair.split("=", 1)[1]) for pair in query.split("&") if pair]
+    return method, path, pairs, json.loads(body)
+
+
+def as_sent(request: httpx2.Request) -> Request:
+    """A request the stand-in received: method, path under the base URL, query, body."""
+    body = json.loads(request.content) if request.content else None
+    path = request.url.path.removeprefix("/api/v1")
+    return request.method, path, list(request.url.params.multi_items()), body
+
+
+def steps_run(run_output: str) -> list[int]:
+    """The numbers of the steps a run sent, as it says, in order."""
+    return [
+        int(found[1])
+        for line in run_output.splitlines()
+        if (found := re.match(r"Step (\d+), ", line)) and "not tried, because" not in line
+    ]
+
+
+def verdicts(run_output: str) -> dict[str, str]:
+    lines = run_output.splitlines()
+    at = lines.index("Verdicts:")
+    found: dict[str, str] = {}
+    for line in lines[at + 1 :]:
+        if not line.startswith("  "):
+            break
+        question, _, answer = line.strip().partition(": ")
+        found[question] = answer
+    return found
 
 
 @pytest.fixture(autouse=True)

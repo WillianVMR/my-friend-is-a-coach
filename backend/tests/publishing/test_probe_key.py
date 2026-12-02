@@ -81,7 +81,7 @@ def test_without_a_key_nothing_is_asked(
     monkeypatch.delenv("INTERVALS_API_KEY")
     without_key = env_file(tmp_path, "DATABASE_URL=postgresql://made-up@db.remote.invalid/x")
 
-    for argv in ([], ["--env-file", str(without_key)]):
+    for argv in ([], ["--env-file", str(without_key)], ["--send", "--day", "2027-02-04"]):
         outcome = harness.run(*argv)
 
         assert (outcome.code, outcome.lines) == (1, [NO_KEY])
