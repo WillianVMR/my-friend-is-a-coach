@@ -867,6 +867,109 @@ def test_the_loads_are_rebuilt_while_another_batch_computes(
     assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
 
 
+# --- an import brings fitness up to date ---------------------------------------------------
+
+
+def bike_load_on(database_url: str, day: str) -> float | None:
+    """The bike series' load on a day; None when the series holds no such day."""
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        load = connection.execute(
+            text("select load from daily_load where sport = 'bike' and local_date = :day"),
+            {"day": day},
+        ).scalar_one_or_none()
+    engine.dispose()
+    return None if load is None else float(load)
+
+
+def test_an_import_alone_brings_the_daily_series_up_to_date(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, [payloads.TRAINER_RIDE, OLD_RIDE])
+
+    assert api.post(BACKFILL).status_code == 200
+
+    # No call to /sync/streams, so no load of ours: each ride brings the load
+    # Intervals.icu sent, `icu_training_load` 62 in TRAINER_RIDE, which
+    # OLD_RIDE copies. The trainer ride is on 21 November, the old one on 1 March.
+    assert bike_load_on(migrated_database, "2026-11-21") == pytest.approx(62.0)
+    assert bike_load_on(migrated_database, "2026-03-01") == pytest.approx(62.0)
+    # From 1 March to 22 November 2026, both included: 31 + 30 + 31 + 30 + 31
+    # + 31 + 30 + 31 + 22 = 267 days.
+    assert api.get(STATUS).json()["daily_load_days"] == 267
+    assert [request.url.path.split("/")[-1] for request in server.requests] == [
+        "0",
+        "activities",
+        "wellness",
+    ]
+
+
+def test_an_import_that_accepted_a_deletion_takes_its_load_out_of_the_series(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    # Two rides, on 1 and 2 March, each with Intervals.icu's load of 62.
+    # (`march_rides` will not do: its rides share one start instant, so they
+    # are copies of one workout and only one counts.)
+    history = [
+        OLD_RIDE,
+        {
+            **OLD_RIDE,
+            "id": "i200001",
+            "start_date_local": "2026-03-02T07:00:00",
+            "start_date": "2026-03-02T10:00:00Z",
+        },
+    ]
+    serve_a_backfill(server, history)
+    api.post(BACKFILL)
+    assert bike_load_on(migrated_database, "2026-03-02") == pytest.approx(62.0)
+
+    serve_a_backfill(server, history[:1])
+    response = api.post(BACKFILL, params={"confirm_deletions": 1})
+
+    assert response.json()["activities_deleted"] == 1
+    # The ride of 2 March is gone: the series still starts on 1 March, and the
+    # 2nd is a day with no load.
+    assert bike_load_on(migrated_database, "2026-03-01") == pytest.approx(62.0)
+    assert bike_load_on(migrated_database, "2026-03-02") == 0.0
+
+
+def test_an_import_brings_in_an_ftp_the_athlete_confirmed(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_sync_with_power(server)
+    server.reply(payloads.OUTDOOR_RIDE_STREAMS)
+    server.reply(A_MINUTE_AT_200_W)
+    api.post(RUN)
+    confirm_an_ftp(migrated_database, 200, "2026-11-21")
+
+    serve_a_backfill(server, [payloads.OUTDOOR_RIDE, payloads.TRAINER_RIDE])
+    assert api.post(BACKFILL).status_code == 200
+
+    # The loads first, then the series made of them: 1 h x (200 / 200)^2 x 100 = 100.
+    stored = ride(migrated_database)
+    assert stored["load"] == pytest.approx(100.0)
+    assert (stored["load_ftp"], stored["load_ftp_source"]) == (200, "ours")
+    assert bike_load_on(migrated_database, "2026-11-21") == pytest.approx(100.0)
+
+
+def test_a_refused_import_leaves_the_series_as_it_was(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_backfill(server, march_rides(2))
+    api.post(BACKFILL)
+    # A series out of step with the activities, which any rebuild would put right.
+    engine = create_engine(migrated_database)
+    with engine.begin() as connection:
+        connection.execute(text("delete from daily_load"))
+    engine.dispose()
+
+    # Both rides gone, and the import was told to accept none.
+    serve_a_backfill(server, [])
+    assert api.post(BACKFILL).status_code == 409
+
+    assert api.get(STATUS).json()["daily_load_days"] == 0
+
+
 # --- status -----------------------------------------------------------------------------
 
 

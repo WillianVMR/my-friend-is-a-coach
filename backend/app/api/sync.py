@@ -3,7 +3,8 @@
 - `POST /sync/run`: the days since the last sync, then the streams of what is
   new, then our own numbers for what has streams, then each activity's load,
   then the daily series of load and fitness.
-- `POST /sync/backfill`: the history, summaries only.
+- `POST /sync/backfill`: the history, summaries only, then each activity's
+  load and the daily series.
 - `POST /sync/streams`: one bounded batch of streams, then one of numbers, then
   the loads and the daily series.
   Repeated until nothing is pending, it finishes a backfill on a host that may
@@ -237,17 +238,26 @@ def backfill(
     Safe to repeat, and repeating it picks up history that arrived late. It
     marks as deleted only what it was told to accept: when more stored
     activities are missing from Intervals.icu than `confirm_deletions`, it
-    answers 409, having changed nothing, with a sentence that says how many.
+    answers 409, having changed nothing, with the code `deletions` and the
+    counts. Before it answers, each activity's load and the daily series are
+    brought up to date with what it stored.
     """
-    engine = request.app.state.engine
+    engine, now = request.app.state.engine, request.app.state.clock()
     with _intervals(request) as client:
         result = run_backfill(
             engine,
             client,
-            now=request.app.state.clock(),
+            now=now,
             months=months,
             accept_deletions=confirm_deletions,
         )
+    # What it brought in, and what it marked deleted or set aside as a copy,
+    # count in fitness at once, not at the next batch of streams. The series
+    # is made of the loads, so the loads come first, and neither is skipped
+    # for a rebuild that is running: both wait for it, as a confirmed FTP
+    # does. No numbers are computed here: that is `POST /sync/streams`'s.
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=now, wait=True)
     with Session(engine) as session:
         return Backfill(
             **asdict(result),
