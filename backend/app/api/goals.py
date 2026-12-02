@@ -13,11 +13,11 @@ from typing import Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.athlete import goals as rules
+from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import Athlete
@@ -136,7 +136,7 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 @router.get("/goals")
 def get_goals(request: Request, session: Session = Depends(get_session)) -> Goals:  # noqa: B008
     """The event in force, or the base, and the events before it. Writes nothing."""
-    return _goals(session, _athlete(session), request.app.state.clock())
+    return _goals(session, the_athlete(session), request.app.state.clock())
 
 
 @router.post("/goals", responses=_REFUSALS)
@@ -150,7 +150,7 @@ def set_goal(said: EventSent, request: Request) -> Goals:
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = _athlete(session)
+            athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -176,7 +176,7 @@ def change_goal(goal_id: uuid.UUID, said: EventChanged, request: Request) -> Goa
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
         with session.begin():
-            athlete = _athlete(session)
+            athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
@@ -197,12 +197,6 @@ def change_goal(goal_id: uuid.UUID, said: EventChanged, request: Request) -> Goa
             except rules.NotNow as not_now:
                 raise HTTPException(status.HTTP_409_CONFLICT, not_now.sentence) from None
         return _goals(session, athlete, now)
-
-
-def _athlete(session: Session) -> Athlete | None:
-    # Version 1 has one athlete (decision D5); it exists after the first sync.
-    # Ordered so a test with a second one knows which is asked: ids follow the clock.
-    return session.scalars(select(Athlete).order_by(Athlete.id).limit(1)).first()
 
 
 def _sent(said: EventSent) -> rules.Sent:

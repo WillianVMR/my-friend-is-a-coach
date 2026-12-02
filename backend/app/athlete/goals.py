@@ -25,6 +25,7 @@ from typing import Literal, Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete.inputs import lock_athlete
 from app.db.models import Athlete, Goal
 
 State = Literal["in_force", "past", "set_aside"]
@@ -257,11 +258,6 @@ def events(session: Session, athlete_id: uuid.UUID) -> list[Goal]:
     )
 
 
-def _lock(session: Session, athlete: Athlete) -> None:
-    """Hold the athlete's row until the transaction ends: one write at a time judges the rule."""
-    session.execute(select(Athlete.id).where(Athlete.id == athlete.id).with_for_update())
-
-
 @dataclass(frozen=True)
 class Sent:
     """What was sent for an event, unchecked, in the units of the API."""
@@ -296,7 +292,7 @@ def set_event(session: Session, athlete: Athlete, sent: Sent, *, today: date) ->
 
     The caller owns the transaction.
     """
-    _lock(session, athlete)
+    lock_athlete(session, athlete)
     said = _checked(sent, today)
     current = in_force(events(session, athlete.id), today)
     if current is not None:
@@ -341,7 +337,7 @@ def change_event(
 
     The caller owns the transaction.
     """
-    _lock(session, athlete)
+    lock_athlete(session, athlete)
     goal = session.scalars(
         select(Goal).where(Goal.id == goal_id, Goal.athlete_id == athlete.id, Goal.type == EVENT)
     ).first()
