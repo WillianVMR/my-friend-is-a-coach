@@ -28,6 +28,7 @@ from app.ingestion.schemas import (
     ActivityPowerCurves,
     ActivityStream,
     Athlete,
+    Event,
     SportSettings,
     WellnessDay,
 )
@@ -107,6 +108,7 @@ _STREAMS = TypeAdapter(list[ActivityStream])
 _SPORT_SETTINGS = TypeAdapter(list[SportSettings])
 _ATHLETE = TypeAdapter(Athlete)
 _POWER_CURVES = TypeAdapter(ActivityPowerCurves)
+_EVENTS = TypeAdapter(list[Event])
 
 
 class IntervalsClient:
@@ -213,6 +215,28 @@ class IntervalsClient:
         """Thresholds and zones per sport, as set in Intervals.icu."""
         path = f"/athlete/{self._athlete_id}/sport-settings"
         return _parse(_SPORT_SETTINGS, self._get(path), path)
+
+    def list_events(
+        self,
+        *,
+        oldest: date,
+        newest: date,
+        category: Sequence[str] | None = None,
+        fields: Sequence[str] | None = None,
+    ) -> list[Event]:
+        """Events on the athlete's calendar whose local day is in the range, both included.
+
+        Both days are always sent: the API has defaults for them, which this client
+        never relies on. `category` (such as WORKOUT) and `fields` (the field names
+        to include; the API then also leaves out null values) are sent only when given.
+        """
+        path = f"/athlete/{self._athlete_id}/events"
+        params = {"oldest": oldest.isoformat(), "newest": newest.isoformat()}
+        if category:
+            params["category"] = ",".join(category)
+        if fields:
+            params["fields"] = ",".join(fields)
+        return _parse(_EVENTS, self._get(path, params), path)
 
     # --- transport ---------------------------------------------------------------
 
