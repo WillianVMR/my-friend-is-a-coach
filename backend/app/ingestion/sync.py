@@ -119,6 +119,18 @@ class TooManyDeletions(Exception):
             "missing from Intervals.icu. Nothing was changed."
         )
 
+    @property
+    def record(self) -> dict[str, Any]:
+        """The same, as data: the two counts and the four days, as ISO days."""
+        return {
+            "gone": self.gone,
+            "stored": self.stored,
+            "oldest": self.oldest.isoformat(),
+            "newest": self.newest.isoformat(),
+            "first_gone": self.first_gone.isoformat(),
+            "last_gone": self.last_gone.isoformat(),
+        }
+
 
 # Whether a run refuses to mark `gone` activities deleted, of `stored` in its window.
 _Refuses = Callable[[int, int], bool]
@@ -162,14 +174,16 @@ def run_sync(engine: Engine, client: IntervalsClient, *, now: datetime) -> SyncR
         state = _state_of(session, athlete)
         state.last_succeeded_at = now
         state.last_error = None
+        state.last_refusal = None
         state.last_result = {"oldest": oldest.isoformat(), **asdict(result)}
         return result
 
     try:
         return _one_at_a_time(engine, now, work)
     except TooManyDeletions as refusal:
-        # Nobody is asked to confirm a sync, so the reason is kept for the screen.
-        _remember_failure(engine, now, refusal.sentence)
+        # Nobody is asked to confirm a sync, so the reason is kept for the
+        # screen: in words, and as the counts and days it can act on.
+        _remember_failure(engine, now, refusal.sentence, refusal=refusal.record)
         raise
 
 
@@ -197,6 +211,7 @@ def run_backfill(
         )
         state = _state_of(session, athlete)
         state.last_error = None
+        state.last_refusal = None
         # Kept apart from `last_result`, which stays the last 14-day sync.
         state.last_backfill = {
             "at": now.isoformat(),
@@ -205,6 +220,8 @@ def run_backfill(
         }
         return result
 
+    # A refused import is not remembered: the person who sent it is at the
+    # screen, and what the screen says about the last sync stays as it was.
     return _one_at_a_time(engine, now, work)
 
 
@@ -478,7 +495,13 @@ def _state_of(session: Session, athlete: Athlete) -> SyncState:
     return state
 
 
-def _remember_failure(engine: Engine, now: datetime, message: str) -> None:
+def _remember_failure(
+    engine: Engine, now: datetime, message: str, *, refusal: dict[str, Any] | None = None
+) -> None:
+    """Keep why the last attempt failed. `refusal` is what a sync refused over deletions found.
+
+    Any other failure clears it: the last attempt was then not that refusal.
+    """
     with Session(engine) as session, session.begin():
         # Version 1 has one athlete (decision D5). Before the first successful
         # sync there is none, and nowhere to keep the failure.
@@ -488,3 +511,4 @@ def _remember_failure(engine: Engine, now: datetime, message: str) -> None:
         state = _state_of(session, athlete)
         state.last_failed_at = now
         state.last_error = message[:_ERROR_LENGTH]
+        state.last_refusal = refusal

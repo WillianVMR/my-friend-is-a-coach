@@ -365,6 +365,12 @@ class SyncState(Base):
     last_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Why the last attempt failed; cleared by a success. Never holds response data.
     last_error: Mapped[str | None] = mapped_column(Text)
+    # When the last attempt was a sync refused over deletions, what it found:
+    # `gone` of `stored` activities, the first and the last day it asked about
+    # (`oldest`, `newest`) and the days of the first and the last one gone
+    # (`first_gone`, `last_gone`), as ISO days. Cleared with `last_error`, and
+    # by a failure of any other kind.
+    last_refusal: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Counts from the last successful run.
     last_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # The last successful history backfill: when it ran, the oldest day it

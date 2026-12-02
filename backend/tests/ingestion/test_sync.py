@@ -688,6 +688,58 @@ def test_a_refused_sync_is_remembered_as_the_last_failed_attempt(
     )
     assert state.last_result is not None
     assert state.last_result["oldest"] == "2026-10-18"
+    # And what it found, as data a screen can act on: 11 of the 12 rides of 20
+    # to 31 October are gone, the first on the 21st and the last on the 31st,
+    # of the days from 14 days before 1 November to today.
+    assert state.last_refusal == REFUSED_ON_THE_22ND
+
+
+# What the refused sync of the tests above found, as `sync_state.last_refusal` keeps it.
+REFUSED_ON_THE_22ND = {
+    "gone": 11,
+    "stored": 12,
+    "oldest": "2026-10-18",
+    "newest": "2026-11-22",
+    "first_gone": "2026-10-21",
+    "last_gone": "2026-10-31",
+}
+
+
+def refuse_a_late_sync(engine: Engine, client: IntervalsClient, server: FakeIntervals) -> None:
+    """Twelve rides in late October, then a sync three weeks later whose reply lost eleven."""
+    rides = rides_in_late_october(12)
+    serve(server, rides, [])
+    run_sync(engine, client, now=EARLIER)
+    serve(server, rides[:1], [])
+    with pytest.raises(TooManyDeletions):
+        run_sync(engine, client, now=NOW)
+
+
+def test_a_sync_that_succeeds_has_no_refusal_to_remember(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, RIDES, DAYS)
+
+    run_sync(engine, client, now=NOW)
+
+    assert state_of_the_sync(engine).last_refusal is None
+
+
+def test_a_failure_of_another_kind_after_a_refused_sync_is_no_refusal(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    refuse_a_late_sync(engine, client, server)
+
+    server.reply(status=503, text="down")
+    later = NOW.replace(hour=18)
+    with pytest.raises(IntervalsUnavailable):
+        run_sync(engine, client, now=later)
+
+    # The last attempt failed because Intervals.icu was down, not over deletions.
+    state = state_of_the_sync(engine)
+    assert state.last_failed_at == later
+    assert state.last_error == "/athlete/0: HTTP 503"
+    assert state.last_refusal is None
 
 
 def test_a_refused_sync_goes_through_once_the_reply_is_whole_again(
@@ -710,6 +762,7 @@ def test_a_refused_sync_goes_through_once_the_reply_is_whole_again(
     state = state_of_the_sync(engine)
     assert state.last_succeeded_at == later
     assert state.last_error is None
+    assert state.last_refusal is None
 
 
 def test_a_refused_sync_goes_through_after_an_import_confirmed_the_deletions(
@@ -724,12 +777,16 @@ def test_a_refused_sync_goes_through_after_an_import_confirmed_the_deletions(
 
     serve(server, rides[:1], [])
     backfill(engine, client, accept_deletions=11)
+    # The import that accepted them clears the refusal, before any sync.
+    assert state_of_the_sync(engine).last_error is None
+    assert state_of_the_sync(engine).last_refusal is None
     serve(server, rides[:1], [])
     result = run_sync(engine, client, now=NOW)
 
     assert result == SyncResult(activities_unchanged=1)
     assert live_ids(engine) == {"i400000"}
     assert state_of_the_sync(engine).last_error is None
+    assert state_of_the_sync(engine).last_refusal is None
 
 
 def test_after_a_refused_sync_an_import_told_nothing_is_refused_too(
@@ -745,6 +802,15 @@ def test_after_a_refused_sync_an_import_told_nothing_is_refused_too(
     serve(server, rides[:1], [])
     with pytest.raises(TooManyDeletions) as refusal:
         backfill(engine, client)
+    # The person who sent the import is at the screen and was told. What the
+    # screen says about the sync stays as the sync left it.
+    state = state_of_the_sync(engine)
+    assert state.last_failed_at == NOW
+    assert state.last_error == (
+        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+        "Nothing was changed."
+    )
+    assert state.last_refusal == REFUSED_ON_THE_22ND
     serve(server, rides[:1], [])
     with pytest.raises(TooManyDeletions) as again:
         run_sync(engine, client, now=NOW)
