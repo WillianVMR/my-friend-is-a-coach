@@ -44,7 +44,9 @@ export function storedEvent(goal: Goal, opened: number): EventDraft {
  *
  * An empty distance or duration is null. A distance that cannot be read as a
  * number is sent as 0, which the server refuses in its sentence about the
- * distance, rather than dropped as if nothing were typed. Nothing is
+ * distance, rather than dropped as if nothing were typed. A comma is not
+ * read as a decimal point, since "1,000" would then be one kilometre; the
+ * form's hint says to write a point instead. Nothing is
  * multiplied or rounded: the server keeps the distance to the metre.
  */
 export function sent(draft: EventDraft): EventSent {

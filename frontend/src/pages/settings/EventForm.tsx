@@ -86,7 +86,7 @@ export function EventForm({
           onChange={(event) => onType({ distance: event.target.value })}
         />
         <p id={distanceHintId} className={styles.hint}>
-          A distance, a duration, or both.
+          A distance, a duration, or both. Decimals with a point, like 120.5.
         </p>
       </div>
       <div className={styles.field}>

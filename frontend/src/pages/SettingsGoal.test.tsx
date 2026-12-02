@@ -366,7 +366,12 @@ describe('setting an event', () => {
     expect(day).toHaveValue('')
     expect(day).toHaveAttribute('min', '2026-12-01')
     expect(day).toHaveAttribute('max', '2028-11-30')
-    expect(form.getByLabelText('Distance, in km')).toHaveValue('')
+    const distance = form.getByLabelText('Distance, in km')
+    expect(distance).toHaveValue('')
+    // A comma is not read as a decimal point: "1,000" would be one kilometre.
+    expect(distance).toHaveAccessibleDescription(
+      'A distance, a duration, or both. Decimals with a point, like 120.5.',
+    )
     const duration = form.getByLabelText('Duration')
     expect(duration).toHaveValue('')
     expect(duration).toHaveAccessibleDescription(
