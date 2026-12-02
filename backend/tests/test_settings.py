@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -20,6 +22,8 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "TRUSTED_PROXY_HOPS",
         "INTERVALS_API_KEY",
         "JOB_SECRET",
+        "ALLOW_REMOTE_DATABASE",
+        "ALLOW_INTERVALS_WRITES",
     ):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
@@ -37,11 +41,13 @@ def test_settings_made_for_tests_ignore_the_environment_and_the_env_file(
     # key could end up in a request.
     monkeypatch.setenv("INTERVALS_API_KEY", "a-real-key-from-the-shell")
     monkeypatch.setenv("TRUSTED_PROXY_HOPS", "7")
+    monkeypatch.setenv("ALLOW_INTERVALS_WRITES", "true")
 
     settings = make_settings()
 
     assert settings.intervals_api_key is None
     assert settings.trusted_proxy_hops == 0
+    assert settings.allow_intervals_writes is False
 
 
 def test_reads_values_from_environment(clean_env: pytest.MonkeyPatch) -> None:
@@ -271,3 +277,48 @@ def test_permission_for_a_remote_database_comes_from_the_environment(
 
     clean_env.setenv("ALLOW_REMOTE_DATABASE", "true")
     assert settings_from_env().allow_remote_database is True
+
+
+# --- writes to Intervals.icu (spec 14.2) ------------------------------------------------------
+
+
+def test_writes_to_intervals_are_off_by_default(clean_env: pytest.MonkeyPatch) -> None:
+    # Nothing but production may put anything on the athlete's calendar.
+    assert make_settings().allow_intervals_writes is False
+
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    assert settings_from_env().allow_intervals_writes is False
+
+
+def test_permission_to_write_to_intervals_comes_from_the_environment(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("ALLOW_INTERVALS_WRITES", "true")
+
+    assert settings_from_env().allow_intervals_writes is True
+
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+
+
+def test_nothing_in_the_repository_turns_writes_to_intervals_on() -> None:
+    # Writes stay off everywhere until the pull request that brings the publisher
+    # turns them on in the production image (spec 14.2). That pull request has to
+    # change this test on purpose; nothing else may set the switch.
+    name = "ALLOW_INTERVALS_WRITES"
+    deployed = [
+        REPOSITORY / "Dockerfile",
+        REPOSITORY / "render.yaml",
+        REPOSITORY / "docker-compose.yml",
+        *(path for path in (REPOSITORY / ".github").rglob("*") if path.is_file()),
+    ]
+    assert len(deployed) > 3, "the repository root was not found"
+    for path in deployed:
+        assert name not in path.read_text(), f"{name} is set in {path.relative_to(REPOSITORY)}"
+
+    example = (REPOSITORY / ".env.example").read_text().splitlines()
+    uncommented = [line for line in example if not line.lstrip().startswith("#")]
+    assert not [line for line in uncommented if name in line], f"{name} is set in .env.example"
