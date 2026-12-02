@@ -1,0 +1,601 @@
+"""What a methodology file holds, and the rules it must keep (spec 9.2).
+
+The models are as wide as stage 2 reads: one sport, the bike; two anchors, FTP
+and LTHR; two environments, the trainer and outdoors; steps measured by time.
+Runs, swims, pools and their anchors come with their sports in stage 5. A
+field the models do not know is refused, so a file cannot say something that
+nothing reads.
+
+A duration is text with units in the file and whole seconds in the model
+(`app.methodology.duration`). Shares and target ranges are fractions: of the
+week's time, and of the anchor.
+
+What one field or one block can check on its own is checked by its model; what
+needs the whole file, such as whether a template's levels match its steps, is
+checked by `cross_checks`, which names the exact field at fault. The load
+progression, the phases and the constraints come in the next piece of this
+step; until then a file that names them is refused.
+"""
+
+import re
+from collections.abc import Iterator, Sequence
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
+
+from app.methodology.duration import WRITTEN_WITH_UNITS, parse_duration
+from app.methodology.errors import Problem, dotted
+
+# The id a route takes for the athlete's choice: `PUT /methodologies/chosen`.
+RESERVED_ID = "chosen"
+
+_ID = re.compile(r"[a-z][a-z0-9_]*")
+_URL = re.compile(r"https?://\S+")
+
+# How far a sum of fractions may be from 1 and still be 1.
+SUM_TOLERANCE = 1e-9
+
+
+def _refuse(kind: str, reason: str) -> PydanticCustomError:
+    return PydanticCustomError(kind, reason)
+
+
+# --- values -----------------------------------------------------------------------------
+
+
+def _not_blank(text: str) -> str:
+    if not text.strip():
+        raise _refuse("blank", "is empty")
+    return text
+
+
+def _an_id(text: str) -> str:
+    if not _ID.fullmatch(text):
+        raise _refuse("id", "an id is lower-case letters, digits and _, starting with a letter")
+    return text
+
+
+def _an_address(text: str) -> str:
+    if not _URL.fullmatch(text):
+        raise _refuse("url", "an address starts with http:// or https://")
+    return text
+
+
+def _seconds(value: object) -> int:
+    # A bare number above all, which YAML also makes of `1:30`.
+    if not isinstance(value, str):
+        raise _refuse("duration", WRITTEN_WITH_UNITS)
+    try:
+        return parse_duration(value)
+    except ValueError as wrong:
+        raise _refuse("duration", str(wrong)) from None
+
+
+def _level_value(value: object) -> object:
+    # A level holds counts and durations. Which one a name holds is known only
+    # from the steps that use it, so `cross_checks` checks the value itself.
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        raise _refuse("level", "a level holds whole numbers and durations")
+    return value
+
+
+Text = Annotated[str, Field(strict=True), AfterValidator(_not_blank)]
+Id = Annotated[str, Field(strict=True), AfterValidator(_an_id)]
+Address = Annotated[str, Field(strict=True), AfterValidator(_an_address)]
+# Seconds, read from text with units.
+Duration = Annotated[int, BeforeValidator(_seconds)]
+Count = Annotated[int, Field(strict=True, ge=1)]
+Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+Fraction = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+LevelValue = Annotated[int | str, BeforeValidator(_level_value)]
+
+Sport = Literal["bike"]
+Environment = Literal["trainer", "outdoor"]
+Category = Literal["low", "moderate", "high"]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# --- the header -------------------------------------------------------------------------
+
+
+class Source(_Model):
+    """A published work that backs some of the file's numbers."""
+
+    title: Text
+    author: Text
+    year: Annotated[int, Field(strict=True, ge=1)] | None = None
+    url: Address | None = None
+    supports: Text
+
+
+# --- the distribution -------------------------------------------------------------------
+
+
+class Zone(_Model):
+    """The share of the week's time in one zone: what is aimed at, and the bounds."""
+
+    target: Share
+    min: Share
+    max: Share
+
+    @model_validator(mode="after")
+    def _in_order(self) -> Zone:
+        if not self.min <= self.target <= self.max:
+            raise _refuse("zone", "a zone's shares are min <= target <= max")
+        return self
+
+
+class Zones(_Model):
+    low: Zone
+    moderate: Zone
+    high: Zone
+
+    @model_validator(mode="after")
+    def _targets_make_a_whole(self) -> Zones:
+        # Each zone keeps min <= target <= max, so when the targets sum to 1 the
+        # mins sum to at most 1 and the maxes to at least 1: those two follow.
+        total = self.low.target + self.moderate.target + self.high.target
+        if abs(total - 1) > SUM_TOLERANCE:
+            raise _refuse("zones", f"the targets sum to {round(total, 6):g}, not 1")
+        return self
+
+
+class ShortWeek(_Model):
+    """Under `under` of planned time, the shares may miss by up to `tolerance` of time.
+
+    A very short week cannot always meet a share (spec 11.1).
+    """
+
+    under: Duration
+    tolerance: Duration
+
+
+class Distribution(_Model):
+    basis: Literal["time_in_zone"]
+    scope: Literal["week"]
+    zones: Zones
+    short_week: ShortWeek
+
+
+# --- targets and steps ------------------------------------------------------------------
+
+
+def _low_to_high(bounds: tuple[float, float]) -> tuple[float, float]:
+    low, high = bounds
+    if low > high:
+        raise _refuse("range", "the low end is above the high end")
+    return bounds
+
+
+Range = Annotated[tuple[Fraction, Fraction], AfterValidator(_low_to_high)]
+
+
+class FtpTarget(_Model):
+    """A fraction range of FTP: the target of a ride on the trainer."""
+
+    anchor: Literal["ftp"]
+    range: Range
+
+
+class LthrTarget(_Model):
+    """A fraction range of LTHR: the target of a ride outdoors, or of a capped step.
+
+    `power_equivalent` is the range of FTP the step stands for, from which the
+    planned load of a ride by heart rate is worked out (spec 8.5).
+    """
+
+    anchor: Literal["lthr"]
+    range: Range
+    power_equivalent: Range
+
+
+def _anchor(value: Any) -> str | None:
+    anchor = value.get("anchor") if isinstance(value, dict) else getattr(value, "anchor", None)
+    return (
+        {"ftp": "target:ftp", "lthr": "target:lthr"}.get(anchor)
+        if isinstance(anchor, str)
+        else None
+    )
+
+
+Target = Annotated[
+    Annotated[FtpTarget, Tag("target:ftp")] | Annotated[LthrTarget, Tag("target:lthr")],
+    Discriminator(
+        _anchor,
+        custom_error_type="anchor",
+        custom_error_message="a target's anchor is ftp or lthr",
+    ),
+]
+
+
+class LevelRef(_Model):
+    """A count or a duration that each level of the template gives."""
+
+    level: Annotated[str, Field(strict=True, min_length=1)]
+
+
+def _ref_or(value_tag: str, ref_tag: str) -> Any:
+    def choose(value: Any) -> str:
+        return ref_tag if isinstance(value, dict | LevelRef) else value_tag
+
+    return Discriminator(choose)
+
+
+DurationOrLevel = Annotated[
+    Annotated[Duration, Tag("duration:value")] | Annotated[LevelRef, Tag("duration:level")],
+    _ref_or("duration:value", "duration:level"),
+]
+CountOrLevel = Annotated[
+    Annotated[Count, Tag("count:value")] | Annotated[LevelRef, Tag("count:level")],
+    _ref_or("count:value", "count:level"),
+]
+
+
+class Step(_Model):
+    """A stretch of a session at one target."""
+
+    type: Literal["warmup", "work", "recovery", "cooldown"]
+    duration: DurationOrLevel
+    target: Target
+
+
+def _not_a_repeat(value: object) -> object:
+    if isinstance(value, dict) and value.get("type") == "repeat":
+        raise _refuse("nested_repeat", "a repeat cannot hold another repeat")
+    return value
+
+
+_PLAIN_TYPES = frozenset({"warmup", "work", "recovery", "cooldown"})
+_STEP_TYPES = "a step's type is warmup, work, recovery, cooldown or repeat"
+
+
+def _step_kind(value: Any) -> str | None:
+    kind = value.get("type") if isinstance(value, dict) else getattr(value, "type", None)
+    if kind in _PLAIN_TYPES:
+        return "step:plain"
+    return "step:repeat" if kind == "repeat" else None
+
+
+InnerStep = Annotated[Step, BeforeValidator(_not_a_repeat)]
+
+
+class Repeat(_Model):
+    """Steps done `count` times over. A repeat holds no repeat."""
+
+    type: Literal["repeat"]
+    count: CountOrLevel
+    steps: Annotated[tuple[InnerStep, ...], Field(min_length=1)]
+
+
+AnyStep = Annotated[
+    Annotated[Step, Tag("step:plain")] | Annotated[Repeat, Tag("step:repeat")],
+    Discriminator(_step_kind, custom_error_type="step", custom_error_message=_STEP_TYPES),
+]
+
+# Every tag above. Pydantic puts a union's tag in the path of an error inside
+# it; a reader of the file never wrote one, so the path leaves them out.
+_TAGS = frozenset(
+    {
+        "target:ftp",
+        "target:lthr",
+        "duration:value",
+        "duration:level",
+        "count:value",
+        "count:level",
+        "step:plain",
+        "step:repeat",
+    }
+)
+
+
+# --- templates --------------------------------------------------------------------------
+
+
+class TemplateProgression(_Model):
+    """How a template moves through its levels.
+
+    Only its shape for now: the next piece of this step types it as a template
+    progression primitive, by `strategy`.
+    """
+
+    strategy: Id
+    params: dict[str, Any]
+
+
+class KeyTemplate(_Model):
+    """A quality session: the steps, and the levels it climbs through, if any."""
+
+    id: Id
+    name: Text
+    description: Text
+    sport: Sport
+    environment: Environment
+    category: Category
+    steps: Annotated[tuple[AnyStep, ...], Field(min_length=1)]
+    levels: tuple[dict[str, LevelValue], ...] | None = None
+    progression: TemplateProgression | None = None
+
+    def level_values(self, index: int) -> dict[str, int]:
+        """The counts and the durations, in seconds, that one level gives the steps.
+
+        A count is written as a whole number and a duration as text, which
+        `cross_checks` makes sure of before a template is loaded.
+        """
+        if self.levels is None:
+            raise ValueError("this template has no levels")
+        return {
+            name: parse_duration(value) if isinstance(value, str) else value
+            for name, value in self.levels[index].items()
+        }
+
+
+class DurationRange(_Model):
+    min: Duration
+    max: Duration
+
+    @model_validator(mode="after")
+    def _in_order(self) -> DurationRange:
+        if self.min > self.max:
+            raise _refuse("duration_range", "min is longer than max")
+        return self
+
+
+class FillTemplate(_Model):
+    """An easy session: a length within bounds, at one target."""
+
+    id: Id
+    name: Text
+    description: Text
+    sport: Sport
+    environment: Environment
+    category: Literal["low"]
+    duration: DurationRange
+    target: Target
+
+
+# --- the blocks -------------------------------------------------------------------------
+
+
+class PerWeek(_Model):
+    min: Annotated[int, Field(strict=True, ge=0)]
+    max: Annotated[int, Field(strict=True, ge=0)]
+
+    @model_validator(mode="after")
+    def _in_order(self) -> PerWeek:
+        if self.min > self.max:
+            raise _refuse("per_week", "min is more than max")
+        return self
+
+
+class KeySessions(_Model):
+    per_week: PerWeek
+    per_sport_max: dict[Sport, Annotated[int, Field(strict=True, ge=0)]]
+    templates: Annotated[tuple[KeyTemplate, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _reachable(self) -> KeySessions:
+        reachable = sum(self.per_sport_max.values())
+        if self.per_week.max > reachable:
+            raise _refuse(
+                "key_sessions",
+                f"per_week.max is {self.per_week.max}, and per_sport_max adds up to {reachable}",
+            )
+        return self
+
+
+class LongSession(_Model):
+    max_share_of_week: Annotated[float, Field(strict=True, gt=0, le=1, allow_inf_nan=False)]
+
+
+class FillSessions(_Model):
+    templates: Annotated[tuple[FillTemplate, ...], Field(min_length=1)]
+    long_session: dict[Sport, LongSession]
+
+
+class Methodology(_Model):
+    """A whole methodology file, as stage 2 reads it."""
+
+    schema_version: Literal[1]
+    id: Id
+    name: Text
+    version: Annotated[int, Field(strict=True, ge=1)]
+    summary: Text
+    sports: Annotated[tuple[Sport, ...], Field(min_length=1)]
+    sources: Annotated[tuple[Source, ...], Field(min_length=1)]
+    intensity_distribution: Distribution
+    key_sessions: KeySessions
+    fill_sessions: FillSessions
+
+    @field_validator("id")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value == RESERVED_ID:
+            raise _refuse("id", f"{RESERVED_ID} is reserved by a route and cannot be an id")
+        return value
+
+    @field_validator("sports")
+    @classmethod
+    def _each_once(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(value)) != len(value):
+            raise _refuse("sports", "a sport is named twice")
+        return value
+
+
+# --- Pydantic's errors as problems ------------------------------------------------------
+
+
+def _reason(error: Any) -> str:
+    kind = error["type"]
+    if kind == "missing":
+        return "is required"
+    if kind == "extra_forbidden":
+        return "is not a field here"
+    if kind == "too_short" and error.get("ctx", {}).get("min_length") == 1:
+        return "is empty"
+    return str(error["msg"])
+
+
+def _echo(error: Any) -> bool:
+    # A list whose items all failed is also too short "after validation": the
+    # items' own errors say why, and that one would only add noise.
+    return error["type"] == "too_short" and bool(error["input"])
+
+
+def problems_of(error: ValidationError) -> list[Problem]:
+    """Each error Pydantic found, as a path a reader of the file can follow."""
+    return [
+        Problem(
+            dotted(part for part in item["loc"] if part not in _TAGS and part != "[key]"),
+            _reason(item),
+        )
+        for item in error.errors()
+        if not _echo(item)
+    ]
+
+
+# --- what needs the whole file ----------------------------------------------------------
+
+Path = tuple[str | int, ...]
+
+
+def _level_refs(
+    steps: Sequence[Step | Repeat], at: Path
+) -> Iterator[tuple[Path, Literal["count", "duration"], LevelRef]]:
+    for index, step in enumerate(steps):
+        here = (*at, "steps", index)
+        if isinstance(step, Repeat):
+            if isinstance(step.count, LevelRef):
+                yield (*here, "count"), "count", step.count
+            yield from _level_refs(step.steps, here)
+        elif isinstance(step.duration, LevelRef):
+            yield (*here, "duration"), "duration", step.duration
+
+
+def _targets(
+    steps: Sequence[Step | Repeat], at: Path
+) -> Iterator[tuple[Path, FtpTarget | LthrTarget]]:
+    for index, step in enumerate(steps):
+        here = (*at, "steps", index)
+        if isinstance(step, Repeat):
+            yield from _targets(step.steps, here)
+        else:
+            yield (*here, "target"), step.target
+
+
+def _check_levels(template: KeyTemplate, at: Path) -> Iterator[Problem]:
+    refs = list(_level_refs(template.steps, at))
+    levels = template.levels
+    if levels is None:
+        if refs:
+            yield Problem(dotted((*at, "levels")), "is required when a step refers to a level")
+        if template.progression is not None:
+            yield Problem(
+                dotted((*at, "progression")), "only a template with levels has a progression"
+            )
+        return
+    if template.progression is None:
+        yield Problem(dotted((*at, "progression")), "is required with levels")
+    if not refs:
+        yield Problem(dotted((*at, "levels")), "no step refers to a level")
+        return
+    if len(levels) < 2:
+        yield Problem(dotted((*at, "levels")), "a template climbs through at least two levels")
+    names = set(levels[0])
+    for index, level in enumerate(levels[1:], start=1):
+        if set(level) != names:
+            yield Problem(
+                dotted((*at, "levels", index)), "does not have the same names as levels[0]"
+            )
+    uses: dict[str, Literal["count", "duration"]] = {}
+    for path, use, ref in refs:
+        if ref.level not in names:
+            yield Problem(dotted(path), f"no level holds {ref.level}")
+        elif uses.setdefault(ref.level, use) != use:
+            yield Problem(
+                dotted(path), f"the level {ref.level} is used as a count and as a duration"
+            )
+    for name in sorted(names - uses.keys()):
+        yield Problem(dotted((*at, "levels", 0, name)), "no step refers to this level")
+    for index, level in enumerate(levels):
+        for name, value in level.items():
+            where = dotted((*at, "levels", index, name))
+            if uses.get(name) == "count" and not (isinstance(value, int) and value >= 1):
+                yield Problem(where, "a count is a whole number of at least 1")
+            if uses.get(name) == "duration":
+                try:
+                    _seconds(value)
+                except PydanticCustomError as wrong:
+                    yield Problem(where, wrong.message())
+
+
+def _check_outdoor(
+    template: KeyTemplate | FillTemplate, at: Path, targets: list[tuple[Path, Any]]
+) -> Iterator[Problem]:
+    # Spec 10.5 and D3: power targets are for the trainer; outside, an easy
+    # ride by heart rate.
+    if template.sport != "bike" or template.environment != "outdoor":
+        return
+    if template.category != "low":
+        yield Problem(dotted((*at, "category")), "an outdoor ride is low intensity (spec 10.5)")
+    for path, target in targets:
+        if target.anchor != "lthr":
+            yield Problem(
+                dotted(path), "an outdoor ride has heart rate targets, against lthr (spec 10.5)"
+            )
+
+
+def cross_checks(methodology: Methodology) -> list[Problem]:
+    """What a file must keep across its blocks, each problem at the field at fault."""
+    problems: list[Problem] = []
+    sports = set(methodology.sports)
+    key_sessions = methodology.key_sessions
+    fill_sessions = methodology.fill_sessions
+
+    for sport in key_sessions.per_sport_max:
+        if sport not in sports:
+            problems.append(
+                Problem(
+                    dotted(("key_sessions", "per_sport_max", sport)), "is not a sport of this file"
+                )
+            )
+    for sport in fill_sessions.long_session:
+        if sport not in sports:
+            problems.append(
+                Problem(
+                    dotted(("fill_sessions", "long_session", sport)), "is not a sport of this file"
+                )
+            )
+
+    seen: set[str] = set()
+    templates: list[tuple[Path, KeyTemplate | FillTemplate]] = [
+        *((("key_sessions", "templates", i), t) for i, t in enumerate(key_sessions.templates)),
+        *((("fill_sessions", "templates", i), t) for i, t in enumerate(fill_sessions.templates)),
+    ]
+    for at, template in templates:
+        if template.id in seen:
+            problems.append(Problem(dotted((*at, "id")), "another template has this id"))
+        seen.add(template.id)
+        if template.sport not in sports:
+            problems.append(Problem(dotted((*at, "sport")), "is not a sport of this file"))
+        if isinstance(template, KeyTemplate):
+            problems.extend(_check_levels(template, at))
+            targets = list(_targets(template.steps, at))
+        else:
+            targets = [((*at, "target"), template.target)]
+        problems.extend(_check_outdoor(template, at, targets))
+    return problems

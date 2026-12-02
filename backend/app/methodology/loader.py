@@ -5,17 +5,23 @@ numbers and booleans. A tag of any kind is refused, and so is a key written
 twice in one mapping, which YAML would otherwise settle by keeping the last.
 """
 
+import hashlib
 from collections.abc import Hashable
+from dataclasses import dataclass
+from pathlib import Path
 
 import yaml
+from pydantic import ValidationError
 from yaml.events import Event
 from yaml.nodes import MappingNode, Node
 
 from app.methodology.errors import MethodologyError, Problem
+from app.methodology.schema import Methodology, cross_checks, problems_of
 
 NOT_A_MAPPING = "the file is not a mapping of fields"
 NO_TAGS = "a tag is not allowed in a methodology file"
 NOT_YAML = "the file is not YAML in UTF-8"
+NOT_THE_FILE_NAME = "is not the file's name without .yaml"
 
 # The key `<<` merges another mapping in; it is not a field of its own.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
@@ -75,3 +81,33 @@ def read_yaml(data: bytes, file_name: str) -> dict[object, object]:
     if not isinstance(parsed, dict):
         raise MethodologyError.of(file_name, [Problem("", NOT_A_MAPPING)])
     return parsed
+
+
+@dataclass(frozen=True)
+class LoadedMethodology:
+    """A file that loaded: the methodology, and the hash a plan made from it stores."""
+
+    methodology: Methodology
+    # SHA-256, in hex, of the bytes that were parsed.
+    sha256: str
+    file_name: str
+
+
+def load_file(path: Path) -> LoadedMethodology:
+    """Read one file once, hash its bytes, and validate what they hold.
+
+    Raises MethodologyError with every problem found, one line each.
+    """
+    data = path.read_bytes()
+    sha256 = hashlib.sha256(data).hexdigest()
+    document = read_yaml(data, path.name)
+    try:
+        methodology = Methodology.model_validate(document)
+    except ValidationError as invalid:
+        raise MethodologyError.of(path.name, problems_of(invalid)) from None
+    problems = cross_checks(methodology)
+    if methodology.id != path.stem:
+        problems.insert(0, Problem("id", NOT_THE_FILE_NAME))
+    if problems:
+        raise MethodologyError.of(path.name, problems)
+    return LoadedMethodology(methodology=methodology, sha256=sha256, file_name=path.name)
