@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
+import { thresholdProposalsKey, thresholdsKey } from './thresholds'
 import type { StreamsBatch, SyncRun, SyncStatus } from './types'
 import { whenAwake } from './wake'
 
@@ -42,10 +43,9 @@ const MOST_BATCHES = 40
  *
  * One sync fetches the streams of what it brought in and works out their
  * numbers, a batch of each. If more is waiting after it, the batch route is
- * repeated until nothing is, or until a batch moves nothing, which happens
- * when Intervals.icu keeps refusing the streams of an activity.
+ * repeated, as `fetchWhatWaits` says.
  *
- * Both calls are safe to send twice: the same data writes nothing. So a
+ * The sync is safe to send twice: the same data writes nothing. So a
  * sleeping server is waited for and asked again, like a read (spec 5.4).
  *
  * Says what is left through `onWaiting`, and answers with what is left at the
@@ -57,6 +57,22 @@ export async function syncNow(
   signal: AbortSignal,
 ): Promise<Waiting> {
   await whenAwake(() => postJson<SyncRun>('/api/v1/sync/run'), signal)
+  return fetchWhatWaits(client, onWaiting, signal)
+}
+
+/**
+ * Fetch what still waits after a sync: the batch route is repeated until
+ * nothing waits, or until a batch moves nothing, which happens when
+ * Intervals.icu keeps refusing the streams of an activity.
+ *
+ * A batch is safe to send twice, so a sleeping server is waited for. Any
+ * failure here is a `LeftUnfinished`: what came before it went through.
+ */
+async function fetchWhatWaits(
+  client: QueryClient,
+  onWaiting: (waiting: Waiting) => void,
+  signal: AbortSignal,
+): Promise<Waiting> {
   try {
     // What the state says, not what the run answered: the run may not have
     // been able to fetch streams at all, and then says nothing about them.
@@ -92,4 +108,23 @@ export async function syncNow(
   } catch (error) {
     throw new LeftUnfinished(error)
   }
+}
+
+/**
+ * Have every screen ask again for what a sync may have changed.
+ *
+ * The state of the connection, every number the Statistics screen shows,
+ * every activity on the Calendar and the page of any one of them. So may the
+ * thresholds, which have an athlete only once something has come in, and what
+ * the rides show, which new rides and their numbers change. Not what
+ * Intervals.icu holds: a sync does not change it, and asking calls
+ * Intervals.icu.
+ */
+export function askAgainAfterSync(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: syncStatusKey })
+  void client.invalidateQueries({ queryKey: ['stats'] })
+  void client.invalidateQueries({ queryKey: ['calendar'] })
+  void client.invalidateQueries({ queryKey: ['activities'] })
+  void client.invalidateQueries({ queryKey: thresholdsKey })
+  void client.invalidateQueries({ queryKey: thresholdProposalsKey })
 }

@@ -2,12 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { explain } from '../../api/explain'
 import {
+  askAgainAfterSync,
   LeftUnfinished,
   syncNow,
-  syncStatusKey,
   type Waiting,
 } from '../../api/sync'
-import { thresholdProposalsKey, thresholdsKey } from '../../api/thresholds'
 import styles from './settings.module.css'
 import { waits } from './waits'
 
@@ -46,18 +45,8 @@ export function SyncNow({ connected }: { connected: boolean }) {
       setState({ phase: 'failed', error })
     } finally {
       // Whatever happened, the state on this card may have changed, and after
-      // a sync so may every number the Statistics screen shows, every
-      // activity on the Calendar and the page of any one of them. So may the
-      // thresholds, which have an athlete only after the first sync, and what
-      // the rides show, which new rides and their numbers change. Not what
-      // Intervals.icu holds: a sync does not change it, and asking calls
-      // Intervals.icu.
-      void client.invalidateQueries({ queryKey: syncStatusKey })
-      void client.invalidateQueries({ queryKey: ['stats'] })
-      void client.invalidateQueries({ queryKey: ['calendar'] })
-      void client.invalidateQueries({ queryKey: ['activities'] })
-      void client.invalidateQueries({ queryKey: thresholdsKey })
-      void client.invalidateQueries({ queryKey: thresholdProposalsKey })
+      // a sync so may much else.
+      askAgainAfterSync(client)
     }
   }
 
