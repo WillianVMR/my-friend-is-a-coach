@@ -31,5 +31,6 @@
   "model_pending": 0,
   "daily_load_days": 365,
   "duplicates": 2,
-  "strava_stubs": null
+  "strava_stubs": null,
+  "refused": null
 }

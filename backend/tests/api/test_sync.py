@@ -254,11 +254,26 @@ def test_backfill_that_would_delete_much_of_the_history_is_refused(
     response = api.post(BACKFILL)
 
     assert response.status_code == 409
-    # The sentence alone, and no full stop: the frontend repeats it and ends it.
-    assert response.json()["detail"] == (
-        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
-        "Nothing was changed"
-    )
+    assert response.json() == {
+        # The sentence alone, and no full stop: the frontend repeats it and ends it.
+        "detail": (
+            "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+            "Nothing was changed"
+        ),
+        "code": "deletions",
+        # The rides of 1 to 12 March, of which the reply kept the 1st: 11 gone,
+        # from the 2nd to the 12th. The import asked about 24 months back from
+        # today, 22 November 2026.
+        "deletions": {
+            "gone": 11,
+            "stored": 12,
+            "oldest": "2024-11-22",
+            "newest": "2026-11-22",
+            "first_gone": "2026-03-02",
+            "last_gone": "2026-03-12",
+        },
+    }
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_backfill_told_to_accept_fewer_than_are_gone_is_refused_again(
@@ -366,13 +381,40 @@ def test_a_late_sync_that_would_delete_much_of_what_is_stored_is_refused(
     response = api.post(RUN)
 
     assert response.status_code == 409
-    # No parameter to repeat it with: nobody confirms a sync. And no full stop,
-    # like every sentence the frontend repeats.
-    assert response.json()["detail"] == (
-        "11 of the 12 activities stored for this period are missing from Intervals.icu. "
-        "Nothing was changed. If they really are gone, import the history and confirm "
-        "the deletions"
-    )
+    assert response.json() == {
+        # No parameter to repeat it with: nobody confirms a sync. And no full
+        # stop, like every sentence the frontend repeats.
+        "detail": (
+            "11 of the 12 activities stored for this period are missing from Intervals.icu. "
+            "Nothing was changed. If they really are gone, import the history and confirm "
+            "the deletions"
+        ),
+        "code": "deletions",
+        "deletions": REFUSED_SYNC,
+    }
+    assert response.headers["cache-control"] == "no-store"
+
+
+# The rides of 9 to 20 November, of which the reply kept the 9th: 11 gone, from
+# the 10th to the 20th. The sync asked from 14 days before 1 November to today.
+REFUSED_SYNC = {
+    "gone": 11,
+    "stored": 12,
+    "oldest": "2026-10-18",
+    "newest": "2026-11-22",
+    "first_gone": "2026-11-10",
+    "last_gone": "2026-11-20",
+}
+
+
+def refuse_a_late_sync(api: TestClient, server: FakeIntervals, database_url: str) -> None:
+    """Twelve rides imported, then a sync three weeks after the last whose reply lost eleven."""
+    rides = november_rides(12)
+    serve_a_backfill(server, rides)
+    api.post(BACKFILL)
+    pretend_the_last_sync_was_at(database_url, EARLIER)
+    serve_a_backfill(server, rides[:1])
+    assert api.post(RUN).status_code == 409
 
 
 def test_status_says_why_a_late_sync_was_refused(
@@ -393,6 +435,69 @@ def test_status_says_why_a_late_sync_was_refused(
         "11 of the 12 activities stored for this period are missing from Intervals.icu. "
         "Nothing was changed."
     )
+    # What it found, as data a screen can act on: the counts of its 409.
+    assert status["refused"] == REFUSED_SYNC
+
+
+def test_a_refused_sync_is_no_longer_said_once_the_reply_is_whole_again(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    refuse_a_late_sync(api, server, migrated_database)
+
+    serve_a_backfill(server, november_rides(12))
+    # The run goes on to the streams that wait. They are not this test's business.
+    server.reply(status=503, text="down")
+    assert api.post(RUN).status_code == 200
+
+    status = api.get(STATUS).json()
+    assert (status["last_error"], status["refused"]) == (None, None)
+
+
+def test_a_refused_sync_is_no_longer_said_once_an_import_accepted_the_deletions(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    refuse_a_late_sync(api, server, migrated_database)
+
+    serve_a_backfill(server, november_rides(12)[:1])
+    assert api.post(BACKFILL, params={"confirm_deletions": 11}).status_code == 200
+    status = api.get(STATUS).json()
+    assert (status["last_error"], status["refused"]) == (None, None)
+
+    serve_a_backfill(server, november_rides(12)[:1])
+    server.reply(status=503, text="down")
+    assert api.post(RUN).status_code == 200
+    status = api.get(STATUS).json()
+    assert (status["last_error"], status["refused"]) == (None, None)
+
+
+def test_a_failure_of_another_kind_after_a_refused_sync_is_no_refusal(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    refuse_a_late_sync(api, server, migrated_database)
+
+    server.reply(status=503, text="down")
+    assert api.post(RUN).status_code == 502
+
+    status = api.get(STATUS).json()
+    assert status["last_error"] == "/athlete/0: HTTP 503"
+    assert status["refused"] is None
+
+
+def test_a_refused_import_leaves_what_the_status_says_about_a_refused_sync(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    refuse_a_late_sync(api, server, migrated_database)
+    before = api.get(STATUS).json()
+
+    serve_a_backfill(server, november_rides(12)[:1])
+    response = api.post(BACKFILL)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "deletions"
+    status = api.get(STATUS).json()
+    assert status["last_error"] == before["last_error"]
+    assert status["last_failed_at"] == before["last_failed_at"]
+    assert status["refused"] == REFUSED_SYNC
 
 
 def test_the_usual_sync_still_marks_whatever_is_gone(
@@ -779,6 +884,7 @@ def test_status_before_any_sync(api: TestClient) -> None:
         "daily_load_days": 0,
         "streams_failed": 0,
         "strava_stubs": None,
+        "refused": None,
     }
 
 
@@ -791,6 +897,7 @@ def test_status_after_a_sync(api: TestClient, server: FakeIntervals) -> None:
     assert status["configured"] is True
     assert datetime.fromisoformat(status["last_succeeded_at"]) == NOW
     assert status["last_error"] is None
+    assert status["refused"] is None
     assert status["last_result"] == {
         **NOTHING,
         "activities_created": 2,
@@ -923,7 +1030,10 @@ def test_without_an_api_key_the_sync_says_so(
         response = api.post(route)
 
         assert response.status_code == 409
-        assert "INTERVALS_API_KEY" in response.json()["detail"]
+        # The sentence and nothing else: only a refusal over deletions has a code.
+        assert response.json() == {
+            "detail": "Intervals.icu is not connected: INTERVALS_API_KEY is not set"
+        }
     assert api.get(STATUS).json()["configured"] is False
     assert server.requests == []
 
@@ -970,7 +1080,7 @@ def test_second_sync_while_one_runs_is_refused(
 
     engine.dispose()
     assert response.status_code == 409
-    assert response.json()["detail"] == "A sync is already running"
+    assert response.json() == {"detail": "A sync is already running"}
     assert server.requests == []
 
 
@@ -985,7 +1095,7 @@ def test_backfill_while_a_sync_runs_is_refused(
 
     engine.dispose()
     assert response.status_code == 409
-    assert response.json()["detail"] == "A sync is already running"
+    assert response.json() == {"detail": "A sync is already running"}
     assert server.requests == []
 
 
@@ -998,3 +1108,30 @@ def test_error_replies_do_not_carry_what_intervals_sent(
 
     assert "Test Athlete" not in response.text
     assert "47" not in response.text
+
+
+# --- how it describes itself -------------------------------------------------------------
+
+
+def test_the_api_names_the_refusal_over_deletions_and_its_counts(api: TestClient) -> None:
+    described = api.get("/api/openapi.json").json()
+
+    for route in (RUN, BACKFILL):
+        refused = described["paths"][route]["post"]["responses"]["409"]
+        assert refused["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/DeletionsRefused"
+        }
+        assert "`detail` alone" in refused["description"]
+    # Fetching streams never refuses over deletions.
+    streams = described["paths"][STREAMS]["post"]["responses"]["409"]
+    assert "DeletionsRefused" not in str(streams)
+    schemas = described["components"]["schemas"]
+    assert set(schemas["DeletionsRefused"]["properties"]) == {"detail", "code", "deletions"}
+    assert set(schemas["Deletions"]["properties"]) == {
+        "gone",
+        "stored",
+        "oldest",
+        "newest",
+        "first_gone",
+        "last_gone",
+    }

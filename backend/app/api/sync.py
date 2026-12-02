@@ -14,9 +14,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -50,10 +51,7 @@ router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(r
 MAX_BACKFILL_MONTHS = 600
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
-    409: {
-        "description": "No API key is set, the same work is already running, or much of "
-        "what is stored is missing from Intervals.icu"
-    },
+    409: {"description": "No API key is set, or the same work is already running"},
     502: {"description": "Intervals.icu refused the key or could not be reached"},
     503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
 }
@@ -106,6 +104,30 @@ class Backfill(SyncCounts):
     duplicates: int
 
 
+class Deletions(BaseModel):
+    """What a run refused over deletions found. Nothing was changed."""
+
+    # Stored activities missing from Intervals.icu, of those stored for the days asked about.
+    gone: int
+    stored: int
+    # The first and the last day it asked about, on the athlete's calendar.
+    oldest: date
+    newest: date
+    # The days of the first and the last activity gone.
+    first_gone: date
+    last_gone: date
+
+
+class DeletionsRefused(BaseModel):
+    """The 409 of a run that would mark more activities deleted than it may."""
+
+    # The fixed sentence the frontend repeats, with no full stop.
+    detail: str
+    # What the refusal is about, so that a screen does not go by the sentence.
+    code: Literal["deletions"]
+    deletions: Deletions
+
+
 class LastSync(SyncCounts):
     # The first day of the period it asked about: 14 days before the sync
     # before it, so more than 14 days back after a silence (spec 7.2). Null for
@@ -145,9 +167,25 @@ class SyncStatus(BaseModel):
     duplicates: int
     # Null unless the last sync or the last backfill saw such activities.
     strava_stubs: StravaStubs | None
+    # What the last attempt found, when it was a sync refused over deletions.
+    # Null otherwise; `last_error` holds its sentence either way.
+    refused: Deletions | None
 
 
-@router.post("/run", responses=_CANNOT_RUN)
+# The two routes that reconcile. Their refusal over deletions carries a code and
+# its counts; their other refusals, the sentence alone.
+_MAY_REFUSE_DELETIONS: dict[int | str, dict[str, Any]] = {
+    **_CANNOT_RUN,
+    409: {
+        "model": DeletionsRefused,
+        "description": "Much of what is stored is missing from Intervals.icu, with the code "
+        "`deletions` and the counts. The other refusals, no API key set or the same work "
+        "already running, carry `detail` alone",
+    },
+}
+
+
+@router.post("/run", responses=_MAY_REFUSE_DELETIONS)
 def run(request: Request) -> SyncRun:
     """Reconcile the days since the last sync now. Safe to repeat: the same data writes nothing.
 
@@ -187,7 +225,7 @@ def sync_once(request: Request) -> SyncRun:
         )
 
 
-@router.post("/backfill", responses=_CANNOT_RUN)
+@router.post("/backfill", responses=_MAY_REFUSE_DELETIONS)
 def backfill(
     request: Request,
     months: Annotated[int, Query(ge=1, le=MAX_BACKFILL_MONTHS)] = BACKFILL_MONTHS,
@@ -240,6 +278,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
     state = session.get(SyncState, athlete.id) if athlete is not None else None
     last_result = state.last_result if state else None
     last_backfill = state.last_backfill if state else None
+    last_refusal = state.last_refusal if state else None
     stubs = StravaStubs(
         last_sync=(last_result or {}).get("stubs_skipped", 0),
         last_backfill=(last_backfill or {}).get("stubs_skipped", 0),
@@ -257,6 +296,7 @@ def get_status(request: Request, session: Session = Depends(get_session)) -> Syn
         daily_load_days=count_days(session),
         duplicates=count_duplicates(session),
         strava_stubs=stubs if stubs.last_sync or stubs.last_backfill else None,
+        refused=Deletions(**last_refusal) if last_refusal else None,
     )
 
 
@@ -284,6 +324,34 @@ def _compute(engine: Engine, now: datetime) -> ModelCounts | None:
 _IMPORT_THE_HISTORY = "If they really are gone, import the history and confirm the deletions"
 
 
+class RefusedOverDeletions(HTTPException):
+    """A 409 that carries what the run refused over deletions found.
+
+    `deletions_refused` writes its body. A job, which catches HTTPException,
+    still answers with the status alone.
+    """
+
+    def __init__(self, sentence: str, refusal: TooManyDeletions) -> None:
+        super().__init__(status.HTTP_409_CONFLICT, sentence)
+        self.deletions = Deletions(
+            gone=refusal.gone,
+            stored=refusal.stored,
+            oldest=refusal.oldest,
+            newest=refusal.newest,
+            first_gone=refusal.first_gone,
+            last_gone=refusal.last_gone,
+        )
+
+
+def deletions_refused(_request: Request, refusal: Exception) -> JSONResponse:
+    """The body of a RefusedOverDeletions: the sentence, the code and the counts."""
+    if not isinstance(refusal, RefusedOverDeletions):
+        # Registered for RefusedOverDeletions alone, so never reached.
+        raise refusal
+    body = DeletionsRefused(detail=refusal.detail, code="deletions", deletions=refusal.deletions)
+    return JSONResponse(body.model_dump(mode="json"), status_code=refusal.status_code)
+
+
 class AlreadyRunning(HTTPException):
     """The same work is being done at this moment. A person is told so; a job lets it be."""
 
@@ -309,4 +377,4 @@ def _intervals(
             if if_much_is_gone is None
             else f"{refusal.sentence} {if_much_is_gone}"
         )
-        raise HTTPException(status.HTTP_409_CONFLICT, detail) from None
+        raise RefusedOverDeletions(detail, refusal) from None

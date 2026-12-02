@@ -61,6 +61,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.intervals_client_factory = lambda: IntervalsClient.from_settings(settings)
     app.state.clock = lambda: datetime.now(UTC)
 
+    # A refusal over deletions answers with its counts, not only its sentence.
+    app.add_exception_handler(sync.RefusedOverDeletions, sync.deletions_refused)
+
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(sync.router)

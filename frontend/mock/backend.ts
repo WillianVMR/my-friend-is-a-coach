@@ -385,6 +385,7 @@ function syncStatus(): SyncStatus {
     daily_load_days: DAYS,
     duplicates: 2,
     strava_stubs: null,
+    refused: null,
   }
 }
 

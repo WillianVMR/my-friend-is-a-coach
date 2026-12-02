@@ -341,10 +341,12 @@ def test_a_late_sync_that_would_lose_much_answers_409_and_keeps_its_counts_to_it
     assert response.status_code == 409
     # "11 of the 12 activities" is for the Settings screen, not for a public log.
     assert response.content == b""
-    assert api.get(STATUS).json()["last_error"] == (
+    status = api.get(STATUS).json()
+    assert status["last_error"] == (
         "11 of the 12 activities stored for this period are missing from Intervals.icu. "
         "Nothing was changed."
     )
+    assert (status["refused"]["gone"], status["refused"]["stored"]) == (11, 12)
 
 
 # --- how it describes itself -----------------------------------------------------------------

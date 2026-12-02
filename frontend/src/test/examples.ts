@@ -2,6 +2,7 @@ import type {
   ActivityDetail,
   Calendar,
   DataCheck,
+  DeletionsRefused,
   IntervalsThresholds,
   LoadSeries,
   PowerCurve,
@@ -23,6 +24,7 @@ import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
 import powerCurve from './examples/stats-power-curve.json'
+import syncRefused from './examples/sync-refused.json'
 import syncRun from './examples/sync-run.json'
 import syncStatus from './examples/sync-status.json'
 import syncStreams from './examples/sync-streams.json'
@@ -52,6 +54,7 @@ const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
 const checkedSyncRun: AsJson<SyncRun> = syncRun
 const checkedSyncStreams: AsJson<StreamsBatch> = syncStreams
+const checkedSyncRefused: AsJson<DeletionsRefused> = syncRefused
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedThresholds: AsJson<Thresholds> = thresholds
@@ -68,6 +71,7 @@ export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
 export const syncStatusExample = checkedSyncStatus as SyncStatus
 export const syncRunExample = checkedSyncRun as SyncRun
 export const syncStreamsExample = checkedSyncStreams as StreamsBatch
+export const syncRefusedExample = checkedSyncRefused as DeletionsRefused
 export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
 export const thresholdsExample = checkedThresholds as Thresholds

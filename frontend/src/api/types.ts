@@ -230,6 +230,30 @@ export interface StreamsBatch extends StreamCounts {
   model: ModelCounts | null
 }
 
+/** What a sync or an import refused over deletions found. Nothing was changed. */
+export interface Deletions {
+  /** Stored activities missing from Intervals.icu, of those stored for the days asked about. */
+  gone: number
+  stored: number
+  /** The first and the last day it asked about, as ISO days on the athlete's calendar. */
+  oldest: string
+  newest: string
+  /** The days of the first and the last activity gone. */
+  first_gone: string
+  last_gone: string
+}
+
+/**
+ * The 409 of a sync or an import that would mark more activities deleted than
+ * it may. Every other refusal carries `detail` alone, and no code.
+ */
+export interface DeletionsRefused {
+  /** A fixed sentence with no full stop, to repeat as it is. */
+  detail: string
+  code: 'deletions'
+  deletions: Deletions
+}
+
 export interface LastSync extends SyncCounts {
   /**
    * The first day of the period it asked about: 14 days before the sync before
@@ -267,6 +291,11 @@ export interface SyncStatus {
   duplicates: number
   /** Null unless the last sync or the last import saw activities from Strava. */
   strava_stubs: { last_sync: number; last_backfill: number } | null
+  /**
+   * What the last attempt found, when it was a sync refused over deletions.
+   * Null otherwise; `last_error` holds its sentence either way.
+   */
+  refused: Deletions | null
 }
 
 /** One of the three sports of a triathlon, or everything else. */
