@@ -2,6 +2,8 @@
 
     uv run python -m app.publishing.probe [--env-file PATH] [--attempt N]
     uv run python -m app.publishing.probe --send --day YYYY-MM-DD [--env-file PATH] [--attempt N]
+    uv run python -m app.publishing.probe --clean --day YYYY-MM-DD [--env-file PATH]
+    uv run python -m app.publishing.probe --clean --send --day YYYY-MM-DD [--env-file PATH]
 
 The API's description says that matching an update or a delete on `external_id`
 works only for events "created by the same OAuth application", and a personal API
@@ -14,9 +16,12 @@ client that cannot write, chooses the day, and prints every request a run would
 send. With --send it runs on the day given, and only on a day in the window that
 holds no event: ten writes at most, a read of the day after each, a verdict per
 question, and a cleanup that always runs and deletes only the probe's events.
+--clean looks for what of the probe's is left on any day; with --send it deletes
+that, and nothing else.
 
-A run writes on the athlete's own calendar. It is run by hand, and only after the
-athlete has seen the preview and said yes for that run; a new run needs a new yes.
+A run writes on the athlete's own calendar, and so does --clean --send. Either is
+run by hand, and only after the athlete has seen what it will send and said yes for
+that run; a new run needs a new yes. Nothing is written without --send.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with
 --env-file (the environment wins); no other file is read, and no other setting
@@ -1099,6 +1104,58 @@ def _all(values: list[bool]) -> bool | None:
     return all(values) if values else None
 
 
+# --- --clean ---------------------------------------------------------------------------------
+
+
+class _Clean(_OnTheDay):
+    """Look for the probe's leftovers on any day; delete them only with --send."""
+
+    def __init__(
+        self, client: IntervalsClient, *, ask: _Asker, say: _Out, day: date, delete: bool
+    ) -> None:
+        super().__init__(client, ask=ask, say=say, day=day)
+        self.delete = delete
+
+    def run(self) -> int:
+        if self.delete:
+            self.say(f"Clean {self.day}: deletes the probe's events on that day.")
+        else:
+            self.say(
+                f"Clean {self.day}: looks for events of the probe's on that day;"
+                " nothing is deleted."
+            )
+        try:
+            found = self.cleanup_read()
+        except KeyboardInterrupt:
+            found = None
+        if found is None:
+            self.say(
+                f"Could not read the day {self.day}, so it is not known whether anything of"
+                " the probe's is on it. Nothing was deleted. To look again:"
+                f" {COMMAND} --clean --day {self.day}"
+            )
+            return 3
+        mine = len(self.probes(found))
+        self.say(f"The day {self.day} holds {_count(len(found))}; {mine} of them are the probe's.")
+        if not mine:
+            self.say(f"Nothing of the probe's is on {self.day}.")
+            return 0
+        if not self.delete:
+            self.say(
+                "Nothing was deleted. To delete them, after a new go-ahead:"
+                f" {COMMAND} --clean --send --day {self.day}"
+            )
+            return 3
+        try:
+            left = self.delete_leftovers(found)
+        except KeyboardInterrupt:
+            self.say("Cleanup: stopped by Ctrl-C.")
+            left = None
+        return self.verdict(
+            left, completed=True, empty=f"Nothing of the probe's is left on {self.day}."
+        )
+
+
 # --- the command line ------------------------------------------------------------------------
 
 
@@ -1132,12 +1189,19 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="write: only after the athlete's go-ahead for this run",
     )
-    parser.add_argument("--day", type=_day, help="the day of a run, YYYY-MM-DD")
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="look for the probe's leftovers on the day; with --send, delete them",
+    )
+    parser.add_argument("--day", type=_day, help="the day of a run or of --clean, YYYY-MM-DD")
     args = parser.parse_args(argv)
-    if args.send and args.day is None:
-        parser.error("--send needs --day: the day the preview chose")
-    if args.day is not None and not args.send:
-        parser.error("--day goes with --send; a preview chooses the day itself")
+    if (args.send or args.clean) and args.day is None:
+        parser.error("--send and --clean need --day")
+    if args.day is not None and not (args.send or args.clean):
+        parser.error("--day goes with --send or --clean; a preview chooses the day itself")
+    if args.clean and args.attempt is not None:
+        parser.error("--clean looks for every attempt; --attempt does not go with it")
     return args
 
 
@@ -1173,6 +1237,8 @@ def main(
     writes = bool(args.send)
     with make(key.get_secret_value(), writes) as client:
         ask = _Asker(sleep)
+        if args.clean:
+            return _Clean(client, ask=ask, say=say, day=args.day, delete=writes).run()
         if args.send:
             run = _Run(client, ask=ask, say=say, now=clock, day=args.day, attempt=attempt)
             return run.run()
