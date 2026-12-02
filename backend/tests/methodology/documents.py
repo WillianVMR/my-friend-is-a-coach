@@ -127,6 +127,25 @@ def document() -> dict[str, Any]:
             ],
             "long_session": {"bike": {"max_share_of_week": 0.4}},
         },
+        "progression": {
+            "weekly_load": {
+                "strategy": "step_cycle",
+                "params": {
+                    "build_weeks": 2,
+                    "recovery_weeks": 1,
+                    "increase": 0.05,
+                    "recovery_factor": 0.7,
+                },
+            }
+        },
+        "constraints": [
+            {"rule": "max_hard_days_in_row", "value": 2},
+            {"rule": "min_hours_between_key_sessions", "value": 36},
+            {"rule": "max_fitness_ramp_per_week", "value": 4},
+            {"rule": "max_sessions_per_day", "value": 2},
+            {"rule": "key_bike_power_sessions_on_trainer"},
+            {"rule": "recovery_week_every", "value": 3},
+        ],
     }
 
 

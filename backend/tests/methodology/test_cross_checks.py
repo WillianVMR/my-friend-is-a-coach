@@ -145,6 +145,24 @@ CROSS: list[tuple[str, Change, list[str]]] = [
         ],
     ),
     (
+        "a rule named twice",
+        lambda data: data["constraints"].insert(3, {"rule": "max_hard_days_in_row", "value": 1}),
+        ["constraints[3].rule: another constraint names this rule"],
+    ),
+    (
+        "a rule named three times",
+        lambda data: data["constraints"].extend(
+            [
+                {"rule": "max_sessions_per_day", "value": 1},
+                {"rule": "max_sessions_per_day", "value": 2},
+            ]
+        ),
+        [
+            "constraints[6].rule: another constraint names this rule",
+            "constraints[7].rule: another constraint names this rule",
+        ],
+    ),
+    (
         "an outdoor fill template with a power target",
         lambda data: fill(data, 1).update(target=ftp(0.5, 0.7)),
         [

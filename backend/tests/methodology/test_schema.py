@@ -15,6 +15,16 @@ import pytest
 from app.methodology.duration import NOT_A_DURATION, NOT_LONGER_THAN_ZERO, WRITTEN_WITH_UNITS
 from app.methodology.errors import MethodologyError
 from app.methodology.loader import load_file
+from app.methodology.primitives import (
+    KeyBikePowerSessionsOnTrainer,
+    Ladder,
+    MaxFitnessRampPerWeek,
+    MaxHardDaysInRow,
+    MaxSessionsPerDay,
+    MinHoursBetweenKeySessions,
+    RecoveryWeekEvery,
+    StepCycle,
+)
 from tests.methodology.documents import FILE_NAME, document, ftp, lthr, refusal, write
 
 Change = Callable[[dict[str, Any]], object]
@@ -33,6 +43,22 @@ def fill(data: dict[str, Any], index: int = 0) -> dict[str, Any]:
 def zones(data: dict[str, Any]) -> dict[str, Any]:
     found: dict[str, Any] = data["intensity_distribution"]["zones"]
     return found
+
+
+def weekly(data: dict[str, Any]) -> dict[str, Any]:
+    found: dict[str, Any] = data["progression"]["weekly_load"]
+    return found
+
+
+def a_taper(factors: list[float], weeks: int | None = None) -> dict[str, Any]:
+    return {
+        "strategy": "taper",
+        "params": {
+            "weeks": len(factors) if weeks is None else weeks,
+            "volume_factors": factors,
+            "keep_intensity": True,
+        },
+    }
 
 
 def changed(change: Change) -> dict[str, Any]:
@@ -64,6 +90,31 @@ def test_a_complete_file_loads(tmp_path: Path) -> None:
     assert methodology.fill_sessions.templates[0].duration.min == 45 * 60
     assert methodology.fill_sessions.templates[0].duration.max == 90 * 60
     assert methodology.fill_sessions.long_session["bike"].max_share_of_week == 0.4
+    weekly_load = methodology.progression.weekly_load
+    assert isinstance(weekly_load, StepCycle)
+    assert weekly_load.params.build_weeks == 2
+    assert [type(constraint) for constraint in methodology.constraints] == [
+        MaxHardDaysInRow,
+        MinHoursBetweenKeySessions,
+        MaxFitnessRampPerWeek,
+        MaxSessionsPerDay,
+        KeyBikePowerSessionsOnTrainer,
+        RecoveryWeekEvery,
+    ]
+    assert isinstance(methodology.key_sessions.templates[0].progression, Ladder)
+    assert methodology.key_sessions.templates[1].progression is None
+
+
+def test_a_constraint_is_found_by_its_kind(tmp_path: Path) -> None:
+    methodology = load_file(write(tmp_path, document())).methodology
+
+    assert methodology.constraint(RecoveryWeekEvery) == RecoveryWeekEvery(
+        rule="recovery_week_every", value=3
+    )
+    data = document()
+    data["constraints"] = []
+    bare = load_file(write(tmp_path, data)).methodology
+    assert bare.constraint(RecoveryWeekEvery) is None
 
 
 def test_durations_in_steps_are_seconds_and_level_references_stay_names(tmp_path: Path) -> None:
@@ -152,8 +203,8 @@ EXPLAINED: list[tuple[str, Change, str]] = [
     ),
     (
         "a field the file does not have",
-        lambda data: data.update(progression={}),
-        "progression: is not a field here",
+        lambda data: data.update(coach="Nobody"),
+        "coach: is not a field here",
     ),
     (
         "a zone whose least share is above its target",
@@ -283,6 +334,82 @@ EXPLAINED: list[tuple[str, Change, str]] = [
         lambda data: data["fill_sessions"].update(templates=[]),
         "fill_sessions.templates: is empty",
     ),
+    ("a missing progression", lambda data: data.pop("progression"), "progression: is required"),
+    (
+        "a progression with no weekly load",
+        lambda data: data.update(progression={}),
+        "progression.weekly_load: is required",
+    ),
+    (
+        "a progression of something other than the weekly load",
+        lambda data: data["progression"].update(monthly_load=weekly(data)),
+        "progression.monthly_load: is not a field here",
+    ),
+    (
+        "a load progression not built",
+        lambda data: weekly(data).update(strategy="linear", params={"increase": 0.05}),
+        "progression.weekly_load: a load progression's strategy is step_cycle or taper",
+    ),
+    (
+        "a load progression with no strategy",
+        lambda data: weekly(data).pop("strategy"),
+        "progression.weekly_load: a load progression's strategy is step_cycle or taper",
+    ),
+    (
+        "a step cycle's parameter it does not have",
+        lambda data: weekly(data)["params"].update(weeks=2),
+        "progression.weekly_load.params.weeks: is not a field here",
+    ),
+    (
+        "a step cycle with no recovery factor",
+        lambda data: weekly(data)["params"].pop("recovery_factor"),
+        "progression.weekly_load.params.recovery_factor: is required",
+    ),
+    (
+        "a taper whose factors do not fall",
+        lambda data: data["progression"].update(weekly_load=a_taper([0.6, 0.7])),
+        "progression.weekly_load.params.volume_factors: "
+        "each factor is below the one before (B-TAPER)",
+    ),
+    (
+        "a taper with a factor for each week but one",
+        lambda data: data["progression"].update(weekly_load=a_taper([0.6], weeks=2)),
+        "progression.weekly_load.params.volume_factors: there are 1 factors for 2 weeks",
+    ),
+    (
+        "a missing list of constraints",
+        lambda data: data.pop("constraints"),
+        "constraints: is required",
+    ),
+    (
+        "a constraint not built",
+        lambda data: data["constraints"].append({"rule": "long_run_not_after_long_ride"}),
+        "constraints[6]: a constraint's rule is max_hard_days_in_row, "
+        "min_hours_between_key_sessions, max_fitness_ramp_per_week, max_sessions_per_day, "
+        "key_bike_power_sessions_on_trainer or recovery_week_every",
+    ),
+    (
+        "a value on a constraint that takes none",
+        lambda data: data["constraints"][4].update(value=1),
+        "constraints[4].value: is not a field here",
+    ),
+    (
+        "a constraint with no value",
+        lambda data: data["constraints"][0].pop("value"),
+        "constraints[0].value: is required",
+    ),
+    (
+        "a template progression not built",
+        lambda data: key(data).update(
+            progression={"strategy": "extend_duration", "params": {"step": "5m"}}
+        ),
+        "key_sessions.templates[0].progression: a template progression's strategy is ladder",
+    ),
+    (
+        "a ladder's parameter it does not have",
+        lambda data: key(data)["progression"]["params"].update(cap=5),
+        "key_sessions.templates[0].progression.params.cap: is not a field here",
+    ),
 ]
 
 
@@ -376,6 +503,41 @@ WORDED: list[tuple[str, Change, str]] = [
         "a long session share of zero",
         lambda data: data["fill_sessions"]["long_session"]["bike"].update(max_share_of_week=0),
         "fill_sessions.long_session.bike.max_share_of_week",
+    ),
+    (
+        "a step cycle that does not grow",
+        lambda data: weekly(data)["params"].update(increase=0),
+        "progression.weekly_load.params.increase",
+    ),
+    (
+        "a step cycle of no build week",
+        lambda data: weekly(data)["params"].update(build_weeks=0),
+        "progression.weekly_load.params.build_weeks",
+    ),
+    (
+        "a taper factor of 1",
+        lambda data: data["progression"].update(weekly_load=a_taper([1.0, 0.5])),
+        "progression.weekly_load.params.volume_factors[0]",
+    ),
+    (
+        "three sessions on a day",
+        lambda data: data["constraints"][3].update(value=3),
+        "constraints[3].value",
+    ),
+    (
+        "a recovery week every week",
+        lambda data: data["constraints"][5].update(value=1),
+        "constraints[5].value",
+    ),
+    (
+        "a ramp given as text",
+        lambda data: data["constraints"][2].update(value="4"),
+        "constraints[2].value",
+    ),
+    (
+        "a ladder that advances after no session",
+        lambda data: key(data)["progression"]["params"].update(advance_after=0),
+        "key_sessions.templates[0].progression.params.advance_after",
     ),
     (
         "a long session share above 1",

@@ -12,14 +12,17 @@ week's time, and of the anchor.
 
 What one field or one block can check on its own is checked by its model; what
 needs the whole file, such as whether a template's levels match its steps, is
-checked by `cross_checks`, which names the exact field at fault. The load
-progression, the phases and the constraints come in the next piece of this
-step; until then a file that names them is refused.
+checked by `cross_checks`, which names the exact field at fault.
+
+The load progression, a template's progression and the constraints name
+primitives (`app.methodology.primitives`), each by its own discriminating
+field; a name the registry does not hold is refused. The phases come in the
+next commit of this step; until then a file that names them is refused.
 """
 
 import re
 from collections.abc import Iterator, Sequence
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -37,6 +40,13 @@ from pydantic_core import PydanticCustomError
 
 from app.methodology.duration import WRITTEN_WITH_UNITS, parse_duration
 from app.methodology.errors import Problem, dotted
+from app.methodology.primitives import TAGS as PRIMITIVE_TAGS
+from app.methodology.primitives import (
+    Constraint,
+    LoadProgression,
+    Primitive,
+    TemplateProgression,
+)
 
 # The id a route takes for the athlete's choice: `PUT /methodologies/chosen`.
 RESERVED_ID = "chosen"
@@ -289,7 +299,7 @@ AnyStep = Annotated[
 
 # Every tag above. Pydantic puts a union's tag in the path of an error inside
 # it; a reader of the file never wrote one, so the path leaves them out.
-_TAGS = frozenset(
+_TAGS = PRIMITIVE_TAGS | frozenset(
     {
         "target:ftp",
         "target:lthr",
@@ -304,17 +314,6 @@ _TAGS = frozenset(
 
 
 # --- templates --------------------------------------------------------------------------
-
-
-class TemplateProgression(_Model):
-    """How a template moves through its levels.
-
-    Only its shape for now: the next piece of this step types it as a template
-    progression primitive, by `strategy`.
-    """
-
-    strategy: Id
-    params: dict[str, Any]
 
 
 class KeyTemplate(_Model):
@@ -407,6 +406,15 @@ class FillSessions(_Model):
     long_session: dict[Sport, LongSession]
 
 
+class Progression(_Model):
+    """How the load changes from week to week: a load progression primitive."""
+
+    weekly_load: LoadProgression
+
+
+_Rule = TypeVar("_Rule", bound=Primitive)
+
+
 class Methodology(_Model):
     """A whole methodology file, as stage 2 reads it."""
 
@@ -420,6 +428,16 @@ class Methodology(_Model):
     intensity_distribution: Distribution
     key_sessions: KeySessions
     fill_sessions: FillSessions
+    progression: Progression
+    # Each rule at most once, which `cross_checks` makes sure of.
+    constraints: tuple[Constraint, ...]
+
+    def constraint(self, kind: type[_Rule]) -> _Rule | None:
+        """The constraint of this kind the file names, if it names one."""
+        for constraint in self.constraints:
+            if isinstance(constraint, kind):
+                return constraint
+        return None
 
     @field_validator("id")
     @classmethod
@@ -559,6 +577,16 @@ def _check_outdoor(
             )
 
 
+def _check_rules(methodology: Methodology) -> Iterator[Problem]:
+    rules: set[str] = set()
+    for index, constraint in enumerate(methodology.constraints):
+        if constraint.rule in rules:
+            yield Problem(
+                dotted(("constraints", index, "rule")), "another constraint names this rule"
+            )
+        rules.add(constraint.rule)
+
+
 def cross_checks(methodology: Methodology) -> list[Problem]:
     """What a file must keep across its blocks, each problem at the field at fault."""
     problems: list[Problem] = []
@@ -598,4 +626,6 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
         else:
             targets = [((*at, "target"), template.target)]
         problems.extend(_check_outdoor(template, at, targets))
+
+    problems.extend(_check_rules(methodology))
     return problems
