@@ -5,6 +5,7 @@ import type { Backfill, Deletions, SyncStatus } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
+  goalsExample,
   syncBackfillExample,
   syncRefusedExample,
   syncRunExample,
@@ -23,6 +24,8 @@ const BACKFILL = 'POST /api/v1/sync/backfill?months=24'
 const STREAMS = 'POST /api/v1/sync/streams'
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
+// The Goal section asks for the goals when the screen opens.
+const GOALS = 'GET /api/v1/goals'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -34,6 +37,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [STATUS]: json(syncStatusExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
+    [GOALS]: json(goalsExample),
     ...routes,
   })
 }

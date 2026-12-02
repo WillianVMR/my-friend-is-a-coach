@@ -7,6 +7,7 @@ import { itIs } from '../test/clock'
 import {
   activityExample,
   calendarExample,
+  goalsExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -635,6 +636,7 @@ describe('saying which recording counts', () => {
       'GET /api/v1/sync/status': json(syncStatusExample),
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),
       [`GET ${proposals}`]: json(thresholdProposalsExample),
+      'GET /api/v1/goals': json(goalsExample),
       'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30':
         json(calendarExample),
       [RIDE]: ride(COPY),
