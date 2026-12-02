@@ -17,7 +17,7 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel
 
-from app.api import activities, athlete, calendar, stats, sync
+from app.api import activities, athlete, calendar, goals, stats, sync
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.ingestion.sync import TooManyDeletions
@@ -42,6 +42,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
+    "goals.json": goals.Goals,
 }
 
 
@@ -68,7 +69,7 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, sync])
+@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, goals, sync])
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:

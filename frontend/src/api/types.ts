@@ -616,3 +616,71 @@ export interface ThresholdProposals {
   /** So far only the bike's FTP. Empty before the first sync. */
   proposals: ThresholdProposal[]
 }
+
+/** Worked out by the server when read: never by the frontend. */
+export type GoalState = 'in_force' | 'past' | 'set_aside'
+
+export type GoalPriority = 'A' | 'B' | 'C'
+
+/** What the athlete trains for: a stored event, or the base when no event is in force. */
+export interface Goal {
+  /** Null for the base, which is no stored row. */
+  id: string | null
+  type: 'event' | 'base'
+  state: GoalState
+  /** Null for the base. */
+  name: string | null
+  discipline: 'cycling' | null
+  sports: ('bike' | 'run' | 'swim')[]
+  /** The day of the event, on the athlete's calendar, as YYYY-MM-DD. Null for the base. */
+  date: string | null
+  distance_km: number | null
+  /** Hours without a leading zero and two digits of minutes: "5:30". */
+  duration: string | null
+  priority: GoalPriority | null
+  /** Set aside, its day not passed, and no event in force: the server says so. */
+  can_take_back: boolean
+}
+
+export interface GoalRange<T> {
+  min: T
+  max: T
+}
+
+/** What may be sent at all. Outside them the server refuses with a fixed sentence. */
+export interface GoalBounds {
+  distance_km: GoalRange<number>
+  duration: GoalRange<string>
+  name_length: GoalRange<number>
+}
+
+export interface Goals {
+  /** Today on the athlete's calendar, as YYYY-MM-DD. Null before there is an athlete. */
+  today: string | null
+  /** The latest day an event may be on. Null before there is an athlete. */
+  last_day: string | null
+  bounds: GoalBounds
+  /** The event in force, else the base. Null before there is an athlete. */
+  in_force: Goal | null
+  /** Past and set-aside events, latest event day first, then latest created first. */
+  earlier: Goal[]
+}
+
+/** An event the athlete sets (POST /goals). The server checks every field. */
+export interface EventSent {
+  type: 'event'
+  name: string
+  discipline: 'cycling'
+  /** As YYYY-MM-DD. */
+  date: string
+  distance_km: number | null
+  /** Hours and minutes, like "5:30"; null when not given. */
+  duration: string | null
+  /** "A" when left out. */
+  priority?: GoalPriority
+}
+
+/** An event as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */
+export interface EventChanged extends EventSent {
+  status: 'active' | 'set_aside'
+}

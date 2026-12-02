@@ -4,6 +4,7 @@ import type {
   Calendar,
   DataCheck,
   DeletionsRefused,
+  Goals,
   IntervalsThresholds,
   LoadSeries,
   PowerCurve,
@@ -21,6 +22,7 @@ import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
 import calendar from './examples/calendar.json'
+import goals from './examples/goals.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
@@ -66,6 +68,7 @@ const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
 const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
   intervalsThresholds
 const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
+const checkedGoals: AsJson<Goals> = goals
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -85,3 +88,4 @@ export const intervalsThresholdsExample =
   checkedIntervalsThresholds as IntervalsThresholds
 export const thresholdProposalsExample =
   checkedThresholdProposals as ThresholdProposals
+export const goalsExample = checkedGoals as Goals
