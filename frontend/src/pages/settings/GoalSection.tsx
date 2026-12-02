@@ -186,6 +186,8 @@ function Standing({
         status,
       })
       took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
+      // The button pressed is gone: Set an event, or Change, stands in its place.
+      closed()
     } catch (error) {
       setRefusal({ id: goal.id, error })
     } finally {

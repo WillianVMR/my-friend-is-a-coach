@@ -939,3 +939,110 @@ describe('where the focus goes when the form closes', () => {
     ).toHaveFocus()
   })
 })
+
+describe('where the focus goes after setting aside and taking back', () => {
+  it('goes to Set an event once the event is set aside', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: json(
+        goals({
+          in_force: BASE,
+          earlier: [
+            { ...GRAN_FONDO, state: 'set_aside', can_take_back: true },
+            HILL_CLIMB,
+            AUTUMN_CENTURY,
+          ],
+        }),
+      ),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Set an event' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Set aside\.$/,
+    )
+  })
+
+  it('goes to Change once an event is taken back', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: json(
+        goals({
+          in_force: { ...HILL_CLIMB, state: 'in_force' },
+          earlier: [AUTUMN_CENTURY],
+        }),
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        within(section).getByRole('button', { name: 'Change' }),
+      ).toHaveFocus(),
+    )
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      /^Taken back\.$/,
+    )
+  })
+
+  it('stays on Set aside when it is refused', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHANGE]: refused(409, "This event's day has passed"),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await within(section).findByRole('alert')
+    expect(document.body).not.toHaveFocus()
+    expect(
+      within(section).getByRole('button', { name: 'Set aside' }),
+    ).toHaveFocus()
+  })
+
+  it('stays on Take back when it is refused', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          earlier: [{ ...HILL_CLIMB, can_take_back: true }, AUTUMN_CENTURY],
+        }),
+      ),
+      [TAKE_BACK]: refused(
+        409,
+        'There is already an event. Change it or set it aside first',
+      ),
+    })
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    )
+
+    await within(section).findByRole('alert')
+    expect(document.body).not.toHaveFocus()
+    expect(
+      within(section).getByRole('button', {
+        name: 'Take back Made-up Hill Climb',
+      }),
+    ).toHaveFocus()
+  })
+})
