@@ -2286,7 +2286,9 @@ are broken by a fixed ordering, never by chance.
 
 1. **Resolve goals into phases.**
    - *A event:* count back from the date: taper (length by event duration), peak,
-     build, base. Whatever time remains beyond that is base.
+     build, base. Whatever time remains beyond that is base. Whether the taper's
+     length comes from the event's duration or from the methodology file (9.3) is
+     open until the plan of step 9 of stage 2 (R26).
    - *B event:* a short taper of 3 to 5 days inside the running phase.
    - *C event:* replaces that day's key session; no taper.
    - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
@@ -2322,6 +2324,11 @@ backtracking:
 
 Each session gets a start time at the beginning of its window.
 
+The availability bounds the search as decided on 2026-12-02 (3.3, 3.4): a window
+holds one session; the sessions of a day are at most the lowest of the athlete's
+limit, the methodology's and the default of 10.4; and the preferred rest day is a
+wish, kept when the week allows, not a constraint the search must meet.
+
 If no arrangement satisfies every constraint, the planner relaxes in a fixed order and
 reports what it did: shorten fill sessions, drop fill sessions, lower the key-session
 count to the methodology's minimum. If it is still infeasible it stops and explains
@@ -2335,7 +2342,8 @@ Defaults; each methodology may tighten them:
 - The long run is not scheduled the day after the long ride, unless the template is a
   brick (bike then run in one window).
 - A swim may share a day with a bike or run session.
-- At most two sessions per day.
+- At most two sessions per day. Where the athlete or the methodology sets a lower
+  limit, the lowest holds (3.3).
 - At least one day per week with no key session.
 
 ### 10.5 Session environment
@@ -2370,6 +2378,10 @@ and chat edits** the same checks produce warnings (D15).
 | `B-RECOVERY` | Block | A recovery week at least every N weeks |
 | `B-TAPER` | Block | Load decreases through the taper |
 | `P-PHASES` | Plan | Phases are contiguous and end on the goal date |
+
+The maximum of `S-DAYMAX` is the lowest of the three limits on the sessions of a day
+(3.3), and `S-WINDOW` allows one session in a window. The preferred rest day is not an
+invariant: it is a wish (3.4).
 
 Very short weeks (under about four hours) cannot always meet percentage targets. The
 distribution check then uses an absolute tolerance in minutes defined by the
