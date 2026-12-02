@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal, Self, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, StringConstraints, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
@@ -80,7 +80,9 @@ class AvailabilitySent(BaseModel):
     # Each of the seven days once, in any order.
     week: list[Day]
     max_sessions_per_day: Literal[1, 2]
-    weekly_hours_max: float | None = Field(allow_inf_nan=False)
+    # Not a number and the infinities reach the rule, which refuses them with
+    # its sentence: the framework's own answer would repeat them, and cannot.
+    weekly_hours_max: float | None
 
     @model_validator(mode="after")
     def _each_day_once(self) -> Self:

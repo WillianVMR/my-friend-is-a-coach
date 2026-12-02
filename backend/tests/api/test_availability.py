@@ -3,19 +3,17 @@
 Every time and number here is made up.
 """
 
-import math
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.availability import AvailabilitySent
 from app.db.base import Base
 from app.db.models import Athlete, AvailabilityWindow, PlanningSetting
 from app.main import create_app
@@ -629,14 +627,25 @@ def test_what_the_framework_refuses_is_its_own_list(
     assert windows(engine) == []
 
 
-@pytest.mark.parametrize("number", [math.nan, math.inf, -math.inf])
-def test_what_is_not_a_number_is_refused_by_the_model(number: float) -> None:
-    # JSON has no such numbers, and the screen sends null for one; the model
-    # refuses them all the same.
-    with pytest.raises(ValidationError) as refused:
-        AvailabilitySent.model_validate(body(weekly_hours_max=number))
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_what_is_not_a_number_is_refused_with_the_weekly_hours_sentence(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    # JSON has no such numbers and the screen cannot send one, but Python's
+    # reader takes them. They reach the rule, which refuses them with its
+    # sentence; the framework's own answer would have to repeat them.
+    put(api, body(full(), max_sessions_per_day=1, weekly_hours_max=7.5))
+    before = every_table(engine)
+    sent = json.dumps(body(full())).replace('"weekly_hours_max": null', f'"weekly_hours_max": {number}')
+    assert number in sent
 
-    assert [error["type"] for error in refused.value.errors()] == ["finite_number"]
+    response = api.put(AVAILABILITY, content=sent, headers={"content-type": "application/json"})
+
+    assert refusal(response) == (
+        422,
+        "The weekly hours have to be between 1 and 40, in half hours",
+    )
+    assert every_table(engine) == before
 
 
 def test_digits_of_other_scripts_are_not_a_time(api: TestClient, athlete: Athlete) -> None:

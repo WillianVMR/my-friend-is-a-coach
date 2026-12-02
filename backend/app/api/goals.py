@@ -12,7 +12,7 @@ import uuid
 from typing import Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
@@ -90,7 +90,9 @@ class EventSent(BaseModel):
     name: str
     discipline: Literal["cycling"]
     date: dt.date
-    distance_km: float | None = Field(default=None, allow_inf_nan=False)
+    # Not a number and the infinities reach the rule, which refuses them with
+    # its sentence: the framework's own answer would repeat them, and cannot.
+    distance_km: float | None = None
     # Hours and minutes: "5:30".
     duration: str | None = None
     priority: rules.Priority = "A"

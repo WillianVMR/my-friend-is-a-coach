@@ -1,5 +1,6 @@
 """The athlete's goal (spec 3, 4.4 and 16). Every name, day and number here is made up."""
 
+import json
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -317,6 +318,41 @@ def test_what_cannot_be_an_event_is_refused_with_its_sentence(
 ) -> None:
     assert refusal(api.post(GOALS, json=event(**changed))) == (422, sentence)
     assert count(engine) == 0
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_what_is_not_a_number_is_refused_with_the_distance_sentence(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    # JSON has no such numbers and the screen cannot send one, but Python's
+    # reader takes them. They reach the rule, which refuses them with its
+    # sentence; the framework's own answer would have to repeat them.
+    sent = json.dumps(event()).replace('"distance_km": 120', f'"distance_km": {number}')
+    assert number in sent
+
+    response = api.post(GOALS, content=sent, headers={"content-type": "application/json"})
+
+    assert refusal(response) == (422, "The distance has to be between 1 and 1,000 km")
+    assert count(engine) == 0
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_what_is_not_a_number_is_refused_in_a_change_too(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    goal_id = post(api)["in_force"]["id"]
+    before = stored(engine)
+    sent = json.dumps(event(status="active")).replace(
+        '"distance_km": 120', f'"distance_km": {number}'
+    )
+    assert number in sent
+
+    response = api.put(
+        f"{GOALS}/{goal_id}", content=sent, headers={"content-type": "application/json"}
+    )
+
+    assert refusal(response) == (422, "The distance has to be between 1 and 1,000 km")
+    assert stored(engine) == before
 
 
 def test_the_bounds_themselves_are_allowed(api: TestClient, athlete: Athlete) -> None:
