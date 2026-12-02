@@ -2973,8 +2973,10 @@ preferences. Their routes share these terms:
   reaches the rules and gets their sentence.
 - 409 is for what cannot be written now, 404 for what is not there.
 - Each write holds the athlete's row until it is done, so two writes cannot each
-  judge the rules on what the other is about to change. None takes the sync lock:
-  a sync writes nothing these inputs depend on.
+  judge the rules on what the other is about to change. None takes the sync lock. A
+  sync writes none of the tables these routes write, and of what it may change on
+  the athlete's row, these routes read only the time zone, from which today is
+  worked out.
 - Each write writes only what differs, so the same write twice writes nothing the
   second time.
 
