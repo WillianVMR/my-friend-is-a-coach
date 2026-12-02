@@ -4,16 +4,23 @@ Every request goes to the replaying stand-in (`tests/ingestion/fake.py`); nothin
 here reaches the real Intervals.icu.
 """
 
+import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, timezone
+from typing import Any, Literal
 
+import httpx2
 import pytest
 from pydantic import ValidationError
 
 from app.ingestion.intervals import (
+    IntervalsAuthError,
     IntervalsClient,
     IntervalsRateLimited,
+    IntervalsRequestError,
+    IntervalsUnavailable,
     IntervalsUnexpectedResponse,
+    IntervalsWritesOff,
 )
 from app.ingestion.schemas import EventToSend
 from tests.ingestion import payloads
@@ -257,3 +264,395 @@ def test_an_event_to_send_cannot_be_changed() -> None:
 
     with pytest.raises(ValidationError):
         event.name = "Another"  # type: ignore[misc]
+
+
+# --- the calls that write ------------------------------------------------------------------
+
+
+@pytest.fixture
+def writer(make_client: Callable[..., IntervalsClient]) -> IntervalsClient:
+    """A client built to send writes, to the stand-in."""
+    return make_client(allow_writes=True)
+
+
+def sent_json(request: httpx2.Request) -> Any:
+    return json.loads(request.content)
+
+
+def test_upsert_on_external_id_sends_the_events_and_the_three_flags(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([payloads.EVENT])
+
+    (event,) = writer.upsert_events([full_event()], match="external_id")
+
+    request = server.last_request
+    assert request.method == "POST"
+    assert request.url.path == "/api/v1/athlete/0/events/bulk"
+    assert dict(request.url.params) == {
+        "upsert": "true",
+        "upsertOnUid": "false",
+        "updatePlanApplied": "false",
+    }
+    assert request.headers["content-type"] == "application/json"
+    assert sent_json(request) == [full_event().to_payload()]
+    assert (event.id, event.external_id, event.training_load) == (
+        4201,
+        "made-up-session-0001",
+        64,
+    )
+    assert len(server.requests) == 1
+
+
+def test_upsert_on_uid_sends_the_three_flags_the_other_way(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    event = EventToSend(
+        start_date_local=datetime(2027, 2, 1, 7, 0),
+        type="Ride",
+        name="Invented",
+        description="- 1h 60%",
+        uid="00000000-0000-4000-8000-000000000001",
+    )
+    server.reply([payloads.EVENT, payloads.NOTE_EVENT])
+
+    replies = writer.upsert_events([event, event], match="uid")
+
+    request = server.last_request
+    assert request.method == "POST"
+    assert request.url.path == "/api/v1/athlete/0/events/bulk"
+    assert dict(request.url.params) == {
+        "upsert": "false",
+        "upsertOnUid": "true",
+        "updatePlanApplied": "false",
+    }
+    assert sent_json(request) == [event.to_payload(), event.to_payload()]
+    assert [reply.id for reply in replies] == [4201, 4202]
+
+
+def test_writes_use_the_athlete_the_client_was_built_with(
+    make_client: Callable[..., IntervalsClient], server: FakeIntervals
+) -> None:
+    client = make_client(athlete_id="i0001", allow_writes=True)
+    server.reply([payloads.EVENT])
+    server.reply(payloads.BULK_DELETED)
+    server.reply(payloads.EVENT)
+    server.reply({})
+
+    client.upsert_events([full_event()], match="external_id")
+    client.delete_events_by_id([4201])
+    client.update_event(4201, full_event())
+    client.delete_event(4201)
+
+    assert [request.url.path for request in server.requests] == [
+        "/api/v1/athlete/i0001/events/bulk",
+        "/api/v1/athlete/i0001/events/bulk-delete",
+        "/api/v1/athlete/i0001/events/4201",
+        "/api/v1/athlete/i0001/events/4201",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("match", "missing"),
+    [
+        ("external_id", {"external_id": None}),
+        ("external_id", {"external_id": ""}),
+        ("uid", {"uid": None}),
+        ("uid", {"uid": ""}),
+    ],
+)
+def test_an_event_without_what_it_is_matched_on_is_not_sent(
+    writer: IntervalsClient,
+    server: FakeIntervals,
+    match: Literal["external_id", "uid"],
+    missing: dict[str, Any],
+) -> None:
+    lacking = full_event().model_copy(update=missing)
+
+    with pytest.raises(ValueError, match=match):
+        writer.upsert_events([full_event(), lacking], match=match)
+
+    assert server.requests == []
+
+
+def test_upserting_nothing_sends_nothing(writer: IntervalsClient, server: FakeIntervals) -> None:
+    assert writer.upsert_events([], match="external_id") == []
+    assert server.requests == []
+
+
+def test_a_reply_to_an_upsert_of_the_wrong_shape_is_reported_as_such(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply({"not": "a list"})
+
+    with pytest.raises(IntervalsUnexpectedResponse, match="POST /athlete/0/events/bulk"):
+        writer.upsert_events([full_event()], match="external_id")
+
+
+def test_delete_by_external_id_sends_one_entry_per_event(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.BULK_DELETED)
+
+    deleted = writer.delete_events_by_external_id(["made-up-session-0001", "made-up-session-0002"])
+
+    request = server.last_request
+    assert request.method == "PUT"
+    assert request.url.path == "/api/v1/athlete/0/events/bulk-delete"
+    assert dict(request.url.params) == {}
+    # Never both keys in one entry: the API would use external_id and ignore the id.
+    assert sent_json(request) == [
+        {"external_id": "made-up-session-0001"},
+        {"external_id": "made-up-session-0002"},
+    ]
+    assert deleted == 2
+
+
+def test_delete_by_id_sends_one_entry_per_event(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply({"eventsDeleted": 1})
+
+    deleted = writer.delete_events_by_id([4201, 4202])
+
+    request = server.last_request
+    assert request.method == "PUT"
+    assert request.url.path == "/api/v1/athlete/0/events/bulk-delete"
+    assert dict(request.url.params) == {}
+    assert sent_json(request) == [{"id": 4201}, {"id": 4202}]
+    assert deleted == 1
+
+
+def test_deleting_nothing_sends_nothing(writer: IntervalsClient, server: FakeIntervals) -> None:
+    assert writer.delete_events_by_external_id([]) == 0
+    assert writer.delete_events_by_id([]) == 0
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("external_ids", [["made-up-session-0001", ""], "made-up-session-0001"])
+def test_an_empty_or_unlisted_external_id_is_not_sent(
+    writer: IntervalsClient, server: FakeIntervals, external_ids: Any
+) -> None:
+    # A bare string would otherwise be read as one external id per character.
+    with pytest.raises(ValueError, match="external"):
+        writer.delete_events_by_external_id(external_ids)
+
+    assert server.requests == []
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [{}, {"eventsDeleted": "2"}, {"eventsDeleted": True}, {"eventsDeleted": 2.5}, [2], None],
+)
+def test_a_bulk_delete_reply_without_a_count_is_reported_as_such(
+    writer: IntervalsClient, server: FakeIntervals, reply: object
+) -> None:
+    server.reply(reply)
+
+    with pytest.raises(IntervalsUnexpectedResponse, match="PUT /athlete/0/events/bulk-delete"):
+        writer.delete_events_by_id([4201])
+
+
+def test_update_event_sends_the_event_to_its_own_path(
+    writer: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.EVENT)
+
+    event = writer.update_event(4201, full_event())
+
+    request = server.last_request
+    assert request.method == "PUT"
+    assert request.url.path == "/api/v1/athlete/0/events/4201"
+    assert dict(request.url.params) == {}
+    assert sent_json(request) == full_event().to_payload()
+    assert (event.id, event.name) == (4201, "Invented tempo session")
+
+
+def test_delete_event_sends_no_query_at_all(writer: IntervalsClient, server: FakeIntervals) -> None:
+    # Never `others` (which deletes the events added at the same time) and never
+    # `notBefore`.
+    server.reply({"anything": "at all"})
+
+    writer.delete_event(4201)
+
+    request = server.last_request
+    assert request.method == "DELETE"
+    assert str(request.url) == "https://intervals.icu/api/v1/athlete/0/events/4201"
+    assert request.content == b""
+
+
+@pytest.mark.parametrize("status", [200, 204])
+def test_delete_event_does_not_read_the_reply(
+    writer: IntervalsClient, server: FakeIntervals, status: int
+) -> None:
+    server.reply(status=status, text="not JSON")
+
+    writer.delete_event(4201)
+
+    assert len(server.requests) == 1
+
+
+BAD_EVENT_IDS = [0, -1, True, False, "4201", 4201.0, None]
+
+
+@pytest.mark.parametrize("bad", BAD_EVENT_IDS)
+def test_an_event_id_must_be_a_positive_whole_number(
+    writer: IntervalsClient, server: FakeIntervals, bad: Any
+) -> None:
+    # The calls that change every event of a period are the by-id paths without
+    # the id. No path may end at /events.
+    with pytest.raises(ValueError, match="event id"):
+        writer.update_event(bad, full_event())
+    with pytest.raises(ValueError, match="event id"):
+        writer.delete_event(bad)
+    with pytest.raises(ValueError, match="event id"):
+        writer.delete_events_by_id([4201, bad])
+
+    assert server.requests == []
+
+
+# --- how a write is sent --------------------------------------------------------------------
+
+WRITES: dict[str, Callable[[IntervalsClient], object]] = {
+    "upsert on external_id": lambda c: c.upsert_events([full_event()], match="external_id"),
+    "upsert on uid": lambda c: c.upsert_events([full_event()], match="uid"),
+    "delete by external_id": lambda c: c.delete_events_by_external_id(["made-up-session-0001"]),
+    "delete by id": lambda c: c.delete_events_by_id([4201]),
+    "update": lambda c: c.update_event(4201, full_event()),
+    "delete one": lambda c: c.delete_event(4201),
+}
+
+WHERE = {
+    "upsert on external_id": "POST /athlete/0/events/bulk",
+    "upsert on uid": "POST /athlete/0/events/bulk",
+    "delete by external_id": "PUT /athlete/0/events/bulk-delete",
+    "delete by id": "PUT /athlete/0/events/bulk-delete",
+    "update": "PUT /athlete/0/events/4201",
+    "delete one": "DELETE /athlete/0/events/4201",
+}
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+def test_a_client_not_built_to_write_refuses_each_write(
+    client: IntervalsClient, server: FakeIntervals, write: str
+) -> None:
+    with pytest.raises(IntervalsWritesOff) as error:
+        WRITES[write](client)
+
+    assert str(error.value) == (
+        f"{WHERE[write]}: writes to Intervals.icu are off (ALLOW_INTERVALS_WRITES)"
+    )
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+def test_a_429_on_a_write_is_handed_back_at_once(
+    writer: IntervalsClient, server: FakeIntervals, write: str
+) -> None:
+    # Even a short wait is not slept through: a write is sent once.
+    server.reply(status=429, headers={"Retry-After": "7"})
+
+    with pytest.raises(IntervalsRateLimited) as error:
+        WRITES[write](writer)
+
+    assert error.value.retry_after_seconds == 7
+    assert str(error.value) == f"{WHERE[write]}: rate limited, retry after 7 s"
+    assert server.sleeps == []
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_a_server_error_on_a_write_is_unavailable_and_not_sent_again(
+    writer: IntervalsClient, server: FakeIntervals, write: str, status: int
+) -> None:
+    server.reply(status=status, text="upstream trouble")
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        WRITES[write](writer)
+
+    assert str(error.value) == f"{WHERE[write]}: HTTP {status}"
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+@pytest.mark.parametrize(
+    "failure", [httpx2.ReadTimeout("too slow"), httpx2.ConnectError("no route")]
+)
+def test_a_write_that_fails_on_the_way_is_unavailable_and_not_sent_again(
+    writer: IntervalsClient, server: FakeIntervals, write: str, failure: Exception
+) -> None:
+    server.fail_with(failure)
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        WRITES[write](writer)
+
+    assert str(error.value) == f"{WHERE[write]}: {type(failure).__name__}"
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+def test_a_rejected_key_on_a_write_is_an_auth_error(
+    writer: IntervalsClient, server: FakeIntervals, write: str
+) -> None:
+    server.reply({"error": "nope"}, status=401)
+
+    with pytest.raises(IntervalsAuthError, match=WHERE[write]):
+        WRITES[write](writer)
+
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+@pytest.mark.parametrize("status", [404, 422])
+def test_a_refused_write_carries_its_status(
+    writer: IntervalsClient, server: FakeIntervals, write: str, status: int
+) -> None:
+    server.reply({"error": "no"}, status=status)
+
+    with pytest.raises(IntervalsRequestError) as error:
+        WRITES[write](writer)
+
+    assert error.value.status_code == status
+    assert str(error.value) == f"{WHERE[write]}: HTTP {status}"
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [(422, IntervalsRequestError), (500, IntervalsUnavailable), (401, IntervalsAuthError)],
+)
+def test_an_error_of_a_write_holds_neither_body(
+    writer: IntervalsClient,
+    server: FakeIntervals,
+    write: str,
+    status: int,
+    error_type: type[Exception],
+) -> None:
+    server.reply({"error": "Invented tempo session made-up-session-0001 is wrong"}, status=status)
+
+    with pytest.raises(error_type) as error:
+        WRITES[write](writer)
+
+    text = describe(error.value)
+    assert "Invented tempo session" not in text
+    assert "made-up-session-0001" not in text
+    assert "3x8m" not in text
+    assert "00000000-0000-4000-8000-000000000001" not in text
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
+def test_an_error_of_a_write_that_failed_on_the_way_holds_no_body(
+    writer: IntervalsClient, server: FakeIntervals, write: str
+) -> None:
+    server.fail_with(httpx2.ReadTimeout("too slow"))
+
+    with pytest.raises(IntervalsUnavailable) as error:
+        WRITES[write](writer)
+
+    text = describe(error.value)
+    assert "Invented tempo session" not in text
+    assert "made-up-session-0001" not in text
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
