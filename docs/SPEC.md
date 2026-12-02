@@ -2845,9 +2845,10 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). Only the four threshold routes are built |
-| Goals | `GET/POST /goals`, `PUT/DELETE /goals/{id}` |
-| Availability | `GET/PUT /availability`, `GET/PUT /availability/overrides` |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). Only the four threshold routes are built: `GET/PUT /athlete` is not (R28) |
+| Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal |
+| Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
+| Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies`, `GET /methodologies/{id}` |
 | Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
 | Sessions | `GET /sessions/{id}` |
@@ -2954,6 +2955,111 @@ holds one entry per threshold:
 
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
+
+**The athlete's inputs** (3.2 to 3.4): the goal, the availability and the
+preferences. Their routes share these terms:
+
+- Today is today on the athlete's calendar, worked out from the time zone stored
+  for the athlete, so near midnight it may be another date than in UTC.
+- Before the first sync there is no athlete: a read answers with nothing stored,
+  and a write answers 409 "There is no athlete yet. Sync with Intervals.icu
+  first", having written nothing.
+- A value that cannot be answers 422 with the first fault in the order of 3.2 to
+  3.4, as a fixed sentence with no full stop and no value of the athlete's, which
+  the frontend repeats. What the screen cannot send at all, such as a wrong type,
+  an unknown weekday or sport, or a date that is not one, is refused by the
+  framework before anything else, with a list of its own that the frontend does
+  not show. A distance or weekly hours sent as not a number or an infinity
+  reaches the rules and gets their sentence.
+- 409 is for what cannot be written now, 404 for what is not there.
+- Each write holds the athlete's row until it is done, so two writes cannot each
+  judge the rules on what the other is about to change. None takes the sync lock:
+  a sync writes nothing these inputs depend on.
+- Each write writes only what differs, so the same write twice writes nothing the
+  second time.
+
+**`GET /goals`** answers with `today`, `last_day`, the latest day an event may be
+on (730 days on), the bounds of 3.2, `in_force`, the event in force or else the
+base, and `earlier`, the other events, past and set aside, the latest day first and,
+of one day, the latest made first. Each goal says its `state` (`in_force`, `past`
+or `set_aside`) and `can_take_back`, both worked out when read. The base has no id,
+no name and no day, and its sports are the bike. A distance is in kilometres, a
+duration in hours and minutes ("5:30"). Before the first sync `today`, `last_day`
+and `in_force` are null and nothing is listed. It writes nothing.
+
+**`POST /goals`** takes `{"type": "event", "name": ..., "discipline": "cycling",
+"date": ..., "distance_km": ..., "duration": ..., "priority": "A" | "B" | "C"}`.
+The distance and the duration may each be null or left out, and the priority is A
+when left out. It stores the event to be in force and answers with the goals as
+they then stand. It is refused, in this order: 409 before the first sync; 422 with
+the first fault of 3.2; 409 "There is already an event. Change it or set it aside
+first" while another event is in force. The event in force sent again, the same in
+every field of 3.2, writes nothing and answers 200, so it is safe to send twice.
+
+**`PUT /goals/{id}`** takes the same fields and `status`, `active` or `set_aside`:
+one call changes the event, sets it aside or takes it back. It answers with the
+goals as they then stand. It is refused, in this order: 409 before the first sync;
+404 "There is no such goal" for an id the athlete has no event under; 409 "This
+event's day has passed" when the stored event's day is before today, set aside or
+not; 422 with the first fault of 3.2, whatever the status; and 409 "There is
+already an event. Change it or set it aside first" when a set-aside event is taken
+back while another is in force. Only the fields that differ are written, so the
+same content twice writes nothing. There is no `DELETE /goals/{id}`: nothing
+deletes a goal (3.2).
+
+**`GET /availability`** answers with the athlete's time zone, whose clock the
+windows are on, the seven days Monday first, each with its windows by start,
+`max_sessions_per_day`, `weekly_hours_max` (null: the windows are the limit),
+`windows_seconds`, the lengths of the template's windows added up, and the bounds
+of 3.3. A window is `{"start": "HH:MM", "end": "HH:MM", "sports": [...] | null}`,
+its sports in the order bike, run, swim and null for any sport. Before the first
+sync the time zone is null, the seven days are empty and the limits are the
+defaults. It writes nothing.
+
+**`PUT /availability`** takes the week whole: `{"week": [{"day": "mon", "windows":
+[...]}, ...], "max_sessions_per_day": 1 | 2, "weekly_hours_max": ... | null}`, each
+of the seven days once, in any order. It replaces the template and its limits, so a
+window stored and not sent is removed, and answers with the availability as it then
+stands. It is refused, in this order: 409 before the first sync; 422 with the first
+fault of 3.3, the days from Monday on, then the weekly hours. It leaves the
+preferences as they are.
+
+**`GET /availability/overrides`** answers with `today`, `last_day` (365 days on),
+and the single days from today on, oldest first, each with its windows by start; an
+empty list is a day the athlete is not available. A day that has passed stays
+stored and is not listed. Before the first sync `today` and `last_day` are null and
+nothing is listed. It writes nothing.
+
+**`PUT /availability/overrides/{date}`** takes `{"windows": [...]}` and sets that
+day's windows, replacing what it had; an empty list says the athlete is not
+available. It answers with the single days as they then stand. It is refused, in
+this order: 409 before the first sync; 422 "A day that has passed cannot be
+changed" for a day before today, "A day can be set at most 365 days ahead" for a
+day after `last_day`, then the first fault of a day's windows, said on its own
+("Two windows overlap"). Today and `last_day` may be set. The same windows twice,
+in any order, write nothing.
+
+**`DELETE /availability/overrides/{date}`** gives that day back to the weekly
+template and answers with the single days as they then stand, with 200. It is
+refused with 409 before the first sync, and with 422 "A day that has passed cannot
+be changed" for a day before today. Any other day without windows of its own,
+after `last_day` included, changes nothing and answers 200, so it is safe to send
+twice.
+
+**`GET /preferences`** answers with `athlete`, whether there is an athlete to hold
+them yet, `long_ride_day` and `rest_day`, each a weekday or null for no preference,
+and `easy_rides`, `trainer` or `outdoor`. Before anything is saved, and before the
+first sync, it answers with the defaults: no days and the trainer. It writes
+nothing.
+
+**`PUT /preferences`** takes `{"long_ride_day": ..., "rest_day": ..., "easy_rides":
+...}` and answers with the preferences as they then stand. It is refused with 409
+before the first sync, and with 422 "The long ride and the rest day cannot be the
+same day". It leaves the limits on the week as they are. The defaults sent while
+nothing is stored make no row (6).
+
+**`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
+reads or sets the time zone, the units or the sports practiced yet (R27, R28).
 
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
