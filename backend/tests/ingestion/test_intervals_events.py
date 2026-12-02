@@ -113,6 +113,25 @@ def test_an_event_keeps_the_record_it_was_built_from(
     assert "a_field_added_by_the_api_later" not in repr(event)
 
 
+def test_an_event_over_several_days_has_its_end(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # A note over a holiday, made up: it covers the days from its start to its end.
+    server.reply(
+        [
+            {**payloads.NOTE_EVENT, "end_date_local": "2027-02-04T00:00:00"},
+            payloads.NOTE_EVENT,
+            payloads.EVENT,
+        ]
+    )
+
+    over_days, without_end, with_null_end = client.list_events(oldest=FEB_1, newest=FEB_14)
+
+    assert over_days.end_date_local == datetime(2027, 2, 4, 0, 0, 0)
+    assert without_end.end_date_local is None
+    assert with_null_end.end_date_local is None
+
+
 @pytest.mark.parametrize(
     "payload",
     [

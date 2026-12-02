@@ -143,6 +143,9 @@ class Event(_ApiModel):
     description: str | None = None
     # Local wall-clock time, with no zone.
     start_date_local: datetime | None = None
+    # Where an event covers several days, such as a note over a holiday: its last
+    # day, as local wall-clock time. Most events have none.
+    end_date_local: datetime | None = None
     indoor: bool | None = None
     moving_time: int | None = None  # seconds
     # Intervals.icu's own load for the event, which can be held against ours.
