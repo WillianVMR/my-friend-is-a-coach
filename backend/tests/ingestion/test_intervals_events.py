@@ -619,6 +619,45 @@ def test_a_refused_write_carries_its_status(
 
 
 @pytest.mark.parametrize("write", sorted(WRITES))
+def test_a_write_answered_with_a_redirect_is_not_done(
+    writer: IntervalsClient, server: FakeIntervals, write: str
+) -> None:
+    # Only 200 to 299 is a success for a write. A redirect is neither followed nor
+    # sent again, and its body is not read into the error.
+    server.reply(
+        {"error": "Invented tempo session made-up-session-0001 moved"},
+        status=302,
+        headers={"Location": "https://intervals.icu/api/v1/athlete/0/events"},
+    )
+
+    with pytest.raises(IntervalsUnexpectedResponse) as error:
+        WRITES[write](writer)
+
+    assert str(error.value) == f"{WHERE[write]}: HTTP 302"
+    text = describe(error.value)
+    assert "Invented tempo session" not in text
+    assert "made-up-session-0001" not in text
+    assert "3x8m" not in text
+    assert len(server.requests) == 1
+    assert server.sleeps == []
+
+
+@pytest.mark.parametrize("status", [101, 301, 302, 304, 307])
+def test_delete_event_answered_with_anything_but_a_success_raises(
+    writer: IntervalsClient, server: FakeIntervals, status: int
+) -> None:
+    # It does not read the reply, so the status alone says whether it was deleted.
+    server.reply(status=status, headers={"Location": "https://intervals.icu/api/v1/"})
+
+    with pytest.raises(
+        IntervalsUnexpectedResponse, match=f"DELETE /athlete/0/events/4201: HTTP {status}"
+    ):
+        writer.delete_event(4201)
+
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize("write", sorted(WRITES))
 @pytest.mark.parametrize(
     ("status", "error_type"),
     [(422, IntervalsRequestError), (500, IntervalsUnavailable), (401, IntervalsAuthError)],

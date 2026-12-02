@@ -363,13 +363,18 @@ class IntervalsClient:
 
         Not on a 429 (the wait is handed to the caller at once), not after a
         timeout, not on a server error. IntervalsUnavailable from a write means
-        it is not known whether the write was applied.
+        it is not known whether the write was applied. Only a 2xx is a success;
+        any other status that is not an error above is IntervalsUnexpectedResponse.
         """
         where = f"{method} {path}"
         response = self._send(method, path, params=params, body=body)
         if response.status_code == 429:
             raise IntervalsRateLimited(where, _retry_after_seconds(response))
         _check_status(response, where)
+        # Only 200 to 299 is a success for a write: a 1xx or a 3xx (not followed)
+        # does not say the write was done.
+        if not 200 <= response.status_code < 300:
+            raise IntervalsUnexpectedResponse(f"{where}: HTTP {response.status_code}")
         return response
 
     def _send(
