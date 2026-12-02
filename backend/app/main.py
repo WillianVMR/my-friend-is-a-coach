@@ -6,6 +6,7 @@ Run with `uvicorn app.main:create_app --factory`.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
@@ -28,11 +29,22 @@ from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
+from app.methodology.loader import INSTALLED_DIR, load_installed
 from app.settings import Settings, get_settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, methodologies_dir: Path = INSTALLED_DIR
+) -> FastAPI:
+    """The application, with the methodologies of `methodologies_dir` loaded.
+
+    A methodology file that fails raises MethodologyError, which stops the
+    start with the file and the field at fault (spec 9.1). Only tests name
+    another directory.
+    """
     settings = settings or get_settings()
+    # Read once, before anything else, so a file that fails stops the start.
+    methodologies = load_installed(methodologies_dir)
     # Creating the engine opens no connection, so start-up and /health work
     # while the database is still waking up (spec 5.4).
     engine = create_db_engine(settings)
@@ -51,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.methodologies = methodologies
     app.state.login_rate_limiter = LoginRateLimiter(
         max_attempts=settings.login_rate_limit_attempts,
         window_seconds=settings.login_rate_limit_window_seconds,
