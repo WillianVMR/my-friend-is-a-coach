@@ -8,6 +8,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   goalsExample,
+  methodologiesExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -25,6 +26,7 @@ const GOALS = 'GET /api/v1/goals'
 const AVAILABILITY = 'GET /api/v1/availability'
 // It asks for the single days too, and the Preferences section for the preferences.
 const OVERRIDES = 'GET /api/v1/availability/overrides'
+const METHODOLOGIES = 'GET /api/v1/methodologies'
 const PREFERENCES = 'GET /api/v1/preferences'
 const SAVE = 'PUT /api/v1/availability'
 const HEALTH = 'GET /health'
@@ -56,6 +58,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [AVAILABILITY]: json(availabilityExample),
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
+    [METHODOLOGIES]: json(methodologiesExample),
     ...routes,
   })
 }
