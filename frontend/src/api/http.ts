@@ -1,3 +1,5 @@
+import type { Deletions } from './types'
+
 /** The server answered, but not with success. */
 export class ApiError extends Error {
   readonly status: number
@@ -5,17 +7,21 @@ export class ApiError extends Error {
   readonly retryAfterSeconds: number | null
   /** The sentence the API gave as its reason, when it gave one. */
   readonly detail: string | null
+  /** What a refusal over deletions found, when the refusal was one (spec 7.2). */
+  readonly deletions: Deletions | null
 
   constructor(
     status: number,
     retryAfterSeconds: number | null,
     detail: string | null = null,
+    deletions: Deletions | null = null,
   ) {
     super(`Request failed with status ${status}`)
     this.name = 'ApiError'
     this.status = status
     this.retryAfterSeconds = retryAfterSeconds
     this.detail = detail
+    this.deletions = deletions
   }
 }
 
@@ -45,24 +51,57 @@ export async function request(
     throw new NetworkError()
   }
   if (!response.ok) {
+    const { detail, deletions } = await refusal(response)
     throw new ApiError(
       response.status,
       retryAfterSeconds(response),
-      await detail(response),
+      detail,
+      deletions,
     )
   }
   return response
 }
 
-/** The API explains a refusal as `{"detail": "..."}`. Anything else explains nothing. */
-async function detail(response: Response): Promise<string | null> {
+/**
+ * The API explains a refusal as `{"detail": "..."}`. Anything else explains
+ * nothing. A refusal over deletions also says what it found, as
+ * `{"code": "deletions", "deletions": {...}}`; anything short of all of that
+ * is an ordinary refusal. The body is read once.
+ */
+async function refusal(
+  response: Response,
+): Promise<{ detail: string | null; deletions: Deletions | null }> {
+  let body: unknown
   try {
-    const body: unknown = await response.json()
-    const said = (body as { detail?: unknown } | null)?.detail
-    return typeof said === 'string' ? said : null
+    body = await response.json()
   } catch {
+    return { detail: null, deletions: null }
+  }
+  const said = (body as { detail?: unknown } | null)?.detail
+  return {
+    detail: typeof said === 'string' ? said : null,
+    deletions: deletionsIn(body),
+  }
+}
+
+function deletionsIn(body: unknown): Deletions | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { code, deletions } = body as { code?: unknown; deletions?: unknown }
+  if (code !== 'deletions') return null
+  if (typeof deletions !== 'object' || deletions === null) return null
+  const found = deletions as Record<string, unknown>
+  const { gone, stored, oldest, newest, first_gone, last_gone } = found
+  if (
+    typeof gone !== 'number' ||
+    typeof stored !== 'number' ||
+    typeof oldest !== 'string' ||
+    typeof newest !== 'string' ||
+    typeof first_gone !== 'string' ||
+    typeof last_gone !== 'string'
+  ) {
     return null
   }
+  return { gone, stored, oldest, newest, first_gone, last_gone }
 }
 
 /**

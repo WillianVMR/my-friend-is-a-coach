@@ -73,6 +73,13 @@ export async function syncNow(
  * The import is safe to send twice: the same history writes nothing. So a
  * sleeping server is waited for and asked again, like the sync.
  *
+ * When stored activities are missing from Intervals.icu, the import changes
+ * nothing and is refused with what it found (`ApiError.deletions`). Only the
+ * person at the screen accepts that they are gone: `acceptGone` is the count
+ * they were shown, sent as `confirm_deletions`. That import is safe twice too:
+ * the first marks them deleted, and the repeat accepts no more than the same
+ * count and finds nothing missing.
+ *
  * Says what the import answered through `onImported`, what is left through
  * `onWaiting`, and answers with what is left at the end.
  */
@@ -81,11 +88,13 @@ export async function importHistory(
   onImported: (found: Backfill) => void,
   onWaiting: (waiting: Waiting) => void,
   signal: AbortSignal,
+  acceptGone?: number,
 ): Promise<Waiting> {
-  const found = await whenAwake(
-    () => postJson<Backfill>(`/api/v1/sync/backfill?months=${HISTORY_MONTHS}`),
-    signal,
-  )
+  const path =
+    acceptGone === undefined
+      ? `/api/v1/sync/backfill?months=${HISTORY_MONTHS}`
+      : `/api/v1/sync/backfill?months=${HISTORY_MONTHS}&confirm_deletions=${acceptGone}`
+  const found = await whenAwake(() => postJson<Backfill>(path), signal)
   onImported(found)
   return fetchWhatWaits(client, onWaiting, signal)
 }

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { explain } from '../../api/explain'
+import { ApiError } from '../../api/http'
 import {
   askAgainAfterSync,
   HISTORY_MONTHS,
@@ -8,8 +9,9 @@ import {
   LeftUnfinished,
   type Waiting,
 } from '../../api/sync'
-import type { Backfill } from '../../api/types'
+import type { Backfill, Deletions } from '../../api/types'
 import { countOf } from '../../format'
+import { MissingQuestion } from './MissingQuestion'
 import styles from './settings.module.css'
 import { waits } from './waits'
 
@@ -19,6 +21,10 @@ type State =
   | { phase: 'finishing'; waiting: Waiting }
   | { phase: 'done'; everything: boolean }
   | { phase: 'failed'; error: unknown }
+  // Refused because stored activities are missing: the question is open.
+  | { phase: 'asking'; said: string; deletions: Deletions }
+  // The question was answered by leaving them: nothing was sent.
+  | { phase: 'left' }
 
 /**
  * The block that imports the history again (spec 7.2), and says how that is
@@ -41,10 +47,19 @@ export function ImportHistory({
   // Leaving the screen stops the waiting, not a call that is already on its way.
   const leaving = useRef<AbortController | null>(null)
   useEffect(() => () => leaving.current?.abort(), [])
+  // Where the keyboard goes once the question is answered.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  // Left: the button is enabled again only now, so it takes the keyboard now.
+  useEffect(() => {
+    if (state.phase === 'left') button.current?.focus()
+  }, [state.phase])
 
   const busy = state.phase === 'importing' || state.phase === 'finishing'
+  const asking = state.phase === 'asking'
 
-  async function start() {
+  /** `acceptGone`: how many missing activities the person accepted as gone. */
+  async function start(acceptGone?: number) {
     const controller = new AbortController()
     leaving.current = controller
     setState({ phase: 'importing' })
@@ -61,13 +76,22 @@ export function ImportHistory({
         },
         (waiting) => setState({ phase: 'finishing', waiting }),
         controller.signal,
+        acceptGone,
       )
       setState({
         phase: 'done',
         everything: left.streams === 0 && left.numbers === 0,
       })
     } catch (error) {
-      setState({ phase: 'failed', error })
+      setState(
+        error instanceof ApiError && error.deletions !== null
+          ? {
+              phase: 'asking',
+              said: explain(error),
+              deletions: error.deletions,
+            }
+          : { phase: 'failed', error },
+      )
     } finally {
       onBusy(false)
       // Whatever happened, the state may have changed, and much else with it.
@@ -77,17 +101,21 @@ export function ImportHistory({
 
   return (
     <div className={styles.block}>
-      <h3 className={styles.subheading}>History</h3>
+      <h3 ref={heading} tabIndex={-1} className={styles.subheading}>
+        History
+      </h3>
       <p className={styles.aside}>
         An import asks Intervals.icu about the last {HISTORY_MONTHS} months
         again. It brings in what a sync does not reach, and the same history
-        twice changes nothing.
+        twice changes nothing. It marks nothing as deleted without asking you
+        first.
       </p>
       <div className={styles.sync}>
         <button
+          ref={button}
           type="button"
           className="button"
-          disabled={held || busy}
+          disabled={held || busy || asking}
           onClick={() => void start()}
         >
           {busy ? 'Importing\u2026' : 'Import history'}
@@ -113,6 +141,11 @@ export function ImportHistory({
               : 'Imported, but not everything could be finished. Sync now carries on.'}
           </p>
         )}
+        {state.phase === 'left' && (
+          <p role="status" className={styles.progress}>
+            Nothing was changed.
+          </p>
+        )}
         {state.phase === 'failed' && (
           <p role="alert" className={styles.failure}>
             {state.error instanceof LeftUnfinished
@@ -121,9 +154,22 @@ export function ImportHistory({
           </p>
         )}
       </div>
+      {state.phase === 'asking' && (
+        <MissingQuestion
+          said={state.said}
+          deletions={state.deletions}
+          onAccept={(gone) => {
+            // The accept button goes, and a disabled button cannot hold the
+            // keyboard: the heading of the block takes it.
+            heading.current?.focus()
+            void start(gone)
+          }}
+          onLeave={() => setState({ phase: 'left' })}
+        />
+      )}
       {found && (
         <p role="status" className={styles.note}>
-          {`The history is in: ${countOf(found.activities_created, 'new activity', 'new activities')}, ${found.activities_updated} changed, ${found.activities_unchanged} unchanged, and ${countOf(found.wellness_created, 'new wellness day', 'new wellness days')}.`}
+          {`The history is in: ${countOf(found.activities_created, 'new activity', 'new activities')}, ${found.activities_updated} changed, ${found.activities_unchanged} unchanged${found.activities_deleted > 0 ? `, ${found.activities_deleted} no longer there` : ''}, and ${countOf(found.wellness_created, 'new wellness day', 'new wellness days')}.`}
         </p>
       )}
       {state.phase === 'finishing' && (

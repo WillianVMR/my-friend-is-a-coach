@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Backfill, SyncStatus } from '../api/types'
+import type { Backfill, Deletions, SyncStatus } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
@@ -77,7 +77,7 @@ describe('the history block', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'An import asks Intervals.icu about the last 24 months again. It brings in what a sync does not reach, and the same history twice changes nothing.',
+        'An import asks Intervals.icu about the last 24 months again. It brings in what a sync does not reach, and the same history twice changes nothing. It marks nothing as deleted without asking you first.',
       ),
     ).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: IMPORT })).toBeEnabled()
@@ -436,10 +436,17 @@ describe('Import history', () => {
     expect(sent(calls, '/api/v1/sync/backfill?months=24')).toBe(2)
   })
 
-  it('says in its own words that stored activities are missing', async () => {
+  it('says a refusal over deletions whose counts are not all there as any refusal', async () => {
     const user = userEvent.setup()
+    // The day of the last one missing is not there.
+    const partly: Partial<Deletions> = { ...syncRefusedExample.deletions }
+    delete partly.last_gone
     const { section } = await open({
-      [BACKFILL]: () => Response.json(syncRefusedExample, { status: 409 }),
+      [BACKFILL]: () =>
+        Response.json(
+          { ...syncRefusedExample, deletions: partly },
+          { status: 409 },
+        ),
     })
 
     await user.click(within(section).getByRole('button', { name: IMPORT }))
@@ -447,6 +454,7 @@ describe('Import history', () => {
     expect(await within(section).findByRole('alert')).toHaveTextContent(
       /^12 of the 269 activities stored for this period are missing from Intervals\.icu\. Nothing was changed\.$/,
     )
+    expect(within(section).queryByRole('group', { name: MISSING })).toBeNull()
   })
 
   it('waits for a sleeping server, then imports', async () => {
@@ -554,5 +562,245 @@ describe('Import history', () => {
 
     expect(await screen.findByText('Imported.')).toBeInTheDocument()
     await waitFor(() => expect(asked()).toBe(3))
+  })
+})
+
+const MISSING = 'Activities are missing from Intervals.icu'
+const CONFIRMED = (count: number) =>
+  `POST /api/v1/sync/backfill?months=24&confirm_deletions=${count}`
+const ANSWER =
+  'If you removed them at Intervals.icu, accept it: they are marked as deleted here and leave the Calendar, the loads and the fitness. If one returns at Intervals.icu, the next import brings it back. If you did not remove them, leave them: nothing changes, and the next import asks again.'
+
+/** The 409 of an import that found stored activities missing. */
+const refusal = (gone = 12, changes: Partial<Deletions> = {}) =>
+  Response.json(
+    {
+      ...syncRefusedExample,
+      detail: `${gone} of the 269 activities stored for this period are missing from Intervals.icu. Nothing was changed`,
+      deletions: { ...syncRefusedExample.deletions, gone, ...changes },
+    },
+    { status: 409 },
+  )
+
+/** What a confirmed import found: nothing new, and twelve no longer there. */
+const accepted = () =>
+  found({
+    activities_created: 0,
+    activities_updated: 0,
+    activities_unchanged: 257,
+    activities_deleted: 12,
+    wellness_created: 0,
+    streams_pending: 0,
+  })
+
+const ACCEPTED =
+  'The history is in: 0 new activities, 0 changed, 257 unchanged, 12 no longer there, and 0 new wellness days.'
+
+/** The text of each paragraph of the question, in order. */
+const paragraphs = (question: HTMLElement) =>
+  Array.from(question.querySelectorAll('p'), (one) => one.textContent)
+
+const importsSent = (calls: { method: string; path: string }[]) =>
+  calls
+    .filter(
+      (call) =>
+        call.method === 'POST' && call.path.startsWith('/api/v1/sync/backfill'),
+    )
+    .map((call) => call.path)
+
+describe('an import that finds stored activities missing', () => {
+  it('asks whether they are gone, with what it found, and has the keyboard there', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [BACKFILL]: () => refusal() })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+
+    const question = await within(section).findByRole('group', {
+      name: MISSING,
+    })
+    await waitFor(() => expect(question).toHaveFocus())
+    expect(within(section).queryByRole('alert')).toBeNull()
+    expect(
+      within(question).getByRole('heading', { level: 4, name: MISSING }),
+    ).toBeInTheDocument()
+    expect(question).toHaveAccessibleDescription(
+      '12 of the 269 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+    )
+    expect(paragraphs(question)).toEqual([
+      '12 of the 269 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+      'The import asked about 30 Nov 2024 – 30 Nov 2026. The first one missing is on 3 Mar 2025, the last on 28 Jun 2025.',
+      ANSWER,
+    ])
+    expect(
+      within(question).getByRole('link', { name: '3 Mar 2025' }),
+    ).toHaveAttribute('href', '/calendar?day=2025-03-03')
+    expect(
+      within(question).getByRole('link', { name: '28 Jun 2025' }),
+    ).toHaveAttribute('href', '/calendar?day=2025-06-28')
+    expect(
+      within(question).getByRole('button', {
+        name: 'Accept that 12 activities are gone',
+      }),
+    ).toBeEnabled()
+    expect(
+      within(question).getByRole('button', { name: 'Leave them' }),
+    ).toBeEnabled()
+    // The question's buttons are the way on; a sync is not held by it.
+    expect(within(section).getByRole('button', { name: IMPORT })).toBeDisabled()
+    expect(
+      within(section).getByRole('button', { name: 'Sync now' }),
+    ).toBeEnabled()
+    expect(within(section).queryByText(/^The history is in/)).toBeNull()
+  })
+
+  it('says the day of the one missing when only one is', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [BACKFILL]: () =>
+        refusal(1, { first_gone: '2025-03-03', last_gone: '2025-03-03' }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+
+    const question = await within(section).findByRole('group', {
+      name: MISSING,
+    })
+    expect(paragraphs(question)[1]).toBe(
+      'The import asked about 30 Nov 2024 – 30 Nov 2026. The one missing is on 3 Mar 2025.',
+    )
+    expect(within(question).getAllByRole('link')).toHaveLength(1)
+    expect(
+      within(question).getByRole('link', { name: '3 Mar 2025' }),
+    ).toHaveAttribute('href', '/calendar?day=2025-03-03')
+    expect(
+      within(question).getByRole('button', {
+        name: 'Accept that 1 activity is gone',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('imports again, accepting as many as it showed, when they are accepted', async () => {
+    const user = userEvent.setup()
+    let finish = () => {}
+    const { section, calls } = await open({
+      [BACKFILL]: () => refusal(),
+      [CONFIRMED(12)]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => resolve(accepted())
+        }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    const question = await within(section).findByRole('group', {
+      name: MISSING,
+    })
+    await user.click(
+      within(question).getByRole('button', {
+        name: 'Accept that 12 activities are gone',
+      }),
+    )
+
+    expect(
+      await within(section).findByText(
+        'Asking Intervals.icu for the last 24 months.',
+      ),
+    ).toHaveRole('status')
+    expect(within(section).queryByRole('group', { name: MISSING })).toBeNull()
+    expect(
+      within(section).getByRole('heading', { level: 3, name: 'History' }),
+    ).toHaveFocus()
+
+    finish()
+
+    expect(await within(section).findByText('Imported.')).toHaveRole('status')
+    expect(within(section).getByText(ACCEPTED)).toHaveRole('status')
+    expect(importsSent(calls)).toEqual([
+      '/api/v1/sync/backfill?months=24',
+      '/api/v1/sync/backfill?months=24&confirm_deletions=12',
+    ])
+    expect(within(section).getByRole('button', { name: IMPORT })).toBeEnabled()
+  })
+
+  it('sends nothing, and says that nothing changed, when they are left', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({ [BACKFILL]: () => refusal() })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    const question = await within(section).findByRole('group', {
+      name: MISSING,
+    })
+    await user.click(
+      within(question).getByRole('button', { name: 'Leave them' }),
+    )
+
+    expect(within(section).queryByRole('group', { name: MISSING })).toBeNull()
+    expect(within(section).getByText('Nothing was changed.')).toHaveRole(
+      'status',
+    )
+    const button = within(section).getByRole('button', { name: IMPORT })
+    expect(button).toBeEnabled()
+    await waitFor(() => expect(button).toHaveFocus())
+    expect(importsSent(calls)).toEqual(['/api/v1/sync/backfill?months=24'])
+  })
+
+  it('asks again, with the new counts, when more are missing by then', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [BACKFILL]: () => refusal(),
+      [CONFIRMED(12)]: () => refusal(13),
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Accept that 12 activities are gone',
+      }),
+    )
+
+    const again = await within(section).findByRole('group', { name: MISSING })
+    expect(
+      within(again).getByRole('button', {
+        name: 'Accept that 13 activities are gone',
+      }),
+    ).toBeInTheDocument()
+    expect(paragraphs(again)[0]).toBe(
+      '13 of the 269 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+    )
+    await waitFor(() => expect(again).toHaveFocus())
+    expect(importsSent(calls)).toEqual([
+      '/api/v1/sync/backfill?months=24',
+      '/api/v1/sync/backfill?months=24&confirm_deletions=12',
+    ])
+  })
+
+  it('waits for a sleeping server, then sends the accepted import again', async () => {
+    const user = userEvent.setup()
+    timing.pollMs = 5
+    let up = false
+    const { section, calls } = await open({
+      [BACKFILL]: () => refusal(),
+      [CONFIRMED(12)]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return accepted()
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Accept that 12 activities are gone',
+      }),
+    )
+
+    expect(await within(section).findByText('Imported.')).toBeInTheDocument()
+    // Safe twice: the repeat accepts no more than 12, and finds none missing.
+    expect(
+      sent(calls, '/api/v1/sync/backfill?months=24&confirm_deletions=12'),
+    ).toBe(2)
+    expect(sent(calls, '/api/v1/sync/backfill?months=24')).toBe(1)
   })
 })
