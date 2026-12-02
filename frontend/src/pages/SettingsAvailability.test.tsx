@@ -77,6 +77,15 @@ const windowsOf = (section: HTMLElement, day: string) =>
     .getAllByRole('listitem')
     .map((item) => item.textContent)
 
+/** The week's status region: the days that differ, below it, have their own. */
+const weekStatus = (section: HTMLElement) => {
+  const found = within(section)
+    .getAllByRole('status')
+    .filter((one) => one.closest('[role="group"]') === null)
+  expect(found).toHaveLength(1)
+  return found[0]!
+}
+
 const writes = (calls: RecordedCall[]) =>
   calls
     .filter((call) => call.method !== 'GET')
@@ -534,9 +543,8 @@ describe('changing the week', () => {
     expect(writes(calls)).toEqual([])
     await user.click(form.getByRole('button', { name: 'Save' }))
 
-    expect(await within(section).findByRole('status')).toHaveTextContent(
-      /^Saved\.$/,
-    )
+    await within(section).findByText('Saved.')
+    expect(weekStatus(section)).toHaveTextContent(/^Saved\.$/)
     expect(within(section).queryByRole('form')).toBeNull()
     expect(windowsOf(section, 'Wednesday')).toEqual([
       '17:00 to 18:00, run and swim',
@@ -667,7 +675,7 @@ describe('changing the week', () => {
     expect(form.getByLabelText('End of window 1, Tuesday')).toHaveValue('11:00')
     expect(form.getByRole('radio', { name: '1' })).toBeChecked()
     expect(form.getByLabelText('Weekly hours, at most')).toHaveValue('8.5')
-    expect(within(section).getByRole('status')).toHaveTextContent('')
+    expect(weekStatus(section)).toHaveTextContent('')
     expect(within(section).queryByText('Saved.')).toBeNull()
   })
 
@@ -687,7 +695,7 @@ describe('changing the week', () => {
     expect(form.getByLabelText('Start of window 1, Monday')).toHaveValue(
       '06:00',
     )
-    expect(within(section).getByRole('status')).toHaveTextContent('')
+    expect(weekStatus(section)).toHaveTextContent('')
   })
 
   it('sends nothing on Cancel, and puts back what is stored', async () => {
@@ -766,9 +774,8 @@ describe('where the focus goes when the form of the week closes', () => {
       ).getByRole('button', { name: 'Save' }),
     )
 
-    expect(await within(section).findByRole('status')).toHaveTextContent(
-      /^Saved\.$/,
-    )
+    await within(section).findByText('Saved.')
+    expect(weekStatus(section)).toHaveTextContent(/^Saved\.$/)
     await waitFor(() =>
       expect(
         within(section).getByRole('button', { name: 'Change the week' }),

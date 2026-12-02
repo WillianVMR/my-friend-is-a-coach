@@ -11,6 +11,7 @@ import { Problem } from '../../components/Problem'
 import { countOf, formatHours, formatHoursAsSent } from '../../format'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
+import { SingleDays } from './SingleDays'
 import styles from './settings.module.css'
 import { sentWeek, storedWeek, type WeekDraft } from './weekDraft'
 import { WEEKDAY_NAMES } from './weekdays'
@@ -160,6 +161,7 @@ function Standing({
       <p role="status" className={styles.confirmed}>
         {done ? 'Saved.' : null}
       </p>
+      <SingleDays />
     </>
   )
 }

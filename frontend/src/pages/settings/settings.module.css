@@ -683,3 +683,99 @@
     flex-wrap: nowrap;
   }
 }
+
+/* --- the days that differ ------------------------------------------------- */
+
+/* A heading the focus is put on when the buttons below it are gone. */
+.focusable:focus {
+  outline: none;
+}
+
+.focusable:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+/*
+ * The days, one under another: on a phone the date, its windows under it and
+ * its buttons under those; on a wide screen the date beside its windows, and
+ * the buttons under the windows.
+ */
+.days {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.125rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.day:first-child,
+.dayChanging:first-child {
+  border-top: 0;
+}
+
+.dayChanging {
+  padding: 0.25rem 0 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Each button tall enough for a thumb; they wrap when they do not fit side by side. */
+.dayButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.dayButtons .quiet {
+  min-height: 2.75rem;
+}
+
+.day > .failure {
+  margin: 0;
+}
+
+.addDay {
+  margin-top: 0.75rem;
+}
+
+/* The form of a day takes the focus when it opens to change one; the button that opened it is gone. */
+.dayForm:focus {
+  outline: none;
+}
+
+.dayInput {
+  max-width: 12rem;
+  min-height: 2.75rem;
+}
+
+.dayName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.dayRows {
+  min-width: 0;
+}
+
+/* The status region of the days holds nothing until a write goes through. */
+.addDay + .confirmed:empty,
+.dayForm + .confirmed:empty {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .day {
+    grid-template-columns: 12.5rem 1fr;
+  }
+
+  .dayButtons,
+  .day > .failure {
+    grid-column: 2;
+  }
+}
