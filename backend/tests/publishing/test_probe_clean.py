@@ -127,6 +127,27 @@ def test_with_send_it_deletes_exactly_the_probes(harness: Harness, leftovers: li
     assert OWN_WORKOUT not in outcome.output
 
 
+def test_one_leftover_is_counted_in_the_singular(harness: Harness) -> None:
+    with harness.writer() as writer:
+        writer.upsert_events(
+            [
+                EventToSend(
+                    start_date_local=datetime(2027, 2, 4, 6, 0),
+                    type="Ride",
+                    name=f"{MARKER} (safe to delete)",
+                    description="made up",
+                    external_id=derived(DAY, 1, "first-external-id"),
+                )
+            ],
+            match="external_id",
+        )
+
+    outcome = harness.run("--clean", "--day", DAY.isoformat())
+
+    assert outcome.lines[1] == f"The day {DAY} holds 1 event; 1 of them is the probe's."
+    assert outcome.code == 3
+
+
 def test_a_day_with_nothing_of_the_probes_is_said_to_be_so(
     make_harness: Callable[..., Harness],
 ) -> None:

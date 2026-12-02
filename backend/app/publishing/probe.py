@@ -555,6 +555,11 @@ def show_requests(say: _Out, day: date, attempt: int) -> None:
         " same two ways all the same."
     )
     say(
+        "  An event that an answer named and that no read of the day showed is deleted by id"
+        " in the same two ways all the same, and the run then ends saying that this cannot"
+        " be confirmed from the day."
+    )
+    say(
         "An event is the probe's when its id came from an answer of the run, when its"
         " external_id or uid is one the probe makes for that day, or when it is a WORKOUT"
         f' whose name begins with "{MARKER}". Nothing else is changed or deleted.'
@@ -620,6 +625,21 @@ class _OnTheDay:
         # sent since. Their sum is the most that can be left.
         self.seen_at_last_read = 0
         self.creations_since = 0
+        # The ids any read of the day showed: an id an answer named that is not among
+        # them is an event that cannot be confirmed from the day.
+        self.shown: set[int] = set()
+        # What the cleanup's deletes by id said, for the sentence on such events.
+        self.bulk_said = ""
+        self.one_by_one_said = ""
+
+    def recognisably_probes(self, event: Event) -> bool:
+        """The probe's by what the event itself carries, not by an id an answer named."""
+        return is_probes(event, day_ids=self.day_ids)
+
+    @property
+    def never_shown(self) -> list[int]:
+        """The ids answers named (all the probe's) that no read of the day has shown."""
+        return sorted(self.answered - self.shown)
 
     def probes(self, events: Iterable[Event]) -> list[Event]:
         return [
@@ -631,6 +651,7 @@ class _OnTheDay:
     def saw(self, events: list[Event]) -> None:
         self.seen_at_last_read = len(self.probes(events))
         self.creations_since = 0
+        self.shown.update(event.id for event in events)
 
     def read_five(self) -> list[Event]:
         """The day, with only the fields that tell the probe's events: no text is fetched."""
@@ -677,19 +698,34 @@ class _OnTheDay:
                 " whose id came from an answer of the run: "
             )
         else:
-            targets = [event.id for event in self.probes(found)]
+            shown = [event.id for event in self.probes(found)]
+            # An event an answer named that no read showed is deleted by id all the same:
+            # it exists, the server said so, wherever it is.
+            unseen = self.never_shown
+            targets = sorted({*shown, *unseen})
             if not targets:
                 self.say("Cleanup: the day holds no event of the probe's, so nothing is deleted.")
                 return found
-            head = f"Cleanup: the day holds {_of_the_probes(len(targets))}; deleting them by id, "
+            head = f"Cleanup: the day holds {_of_the_probes(len(shown))}"
+            if unseen:
+                head += (
+                    f", and {_count(len(unseen))} that an answer named"
+                    f" {'was' if len(unseen) == 1 else 'were'} never shown in a read of the day"
+                )
+            head += "; deleting them by id, "
         try:
             deleted = self.ask(lambda: self.client.delete_events_by_id(targets))
             self.say(f"{head}the server says {deleted} deleted.")
+            self.bulk_said = f"the server said {deleted} deleted of the {len(targets)} asked"
         except Exception as error:
             self.say(f"{head}which failed: {_sentence(error)}.")
+            self.bulk_said = f"the delete by id failed: {_sentence(error)}"
 
         found = self.read_again()
-        remaining = targets if found is None else [event.id for event in self.probes(found)]
+        if found is None:
+            remaining = targets
+        else:
+            remaining = sorted({*(event.id for event in self.probes(found)), *self.never_shown})
         if not remaining:
             return found
         refused = 0
@@ -701,6 +737,7 @@ class _OnTheDay:
                 refused += 1
         accepted = len(remaining) - refused
         self.say(f"Cleanup: deleting them one by one: {accepted} of {len(remaining)} accepted.")
+        self.one_by_one_said = f"one by one, {accepted} of {len(remaining)} accepted"
         return self.read_again()
 
     def read_again(self) -> list[Event] | None:
@@ -712,8 +749,15 @@ class _OnTheDay:
         return found
 
     def verdict(self, found: list[Event] | None, *, completed: bool, empty: str) -> int:
-        """The last line: what is on the day now, and the exit status that goes with it."""
+        """The last line: what is on the day now, and the exit status that goes with it.
+
+        An event an answer named that no read of the day ever showed cannot be
+        confirmed gone from the day: it has a sentence of its own, before the others,
+        and the day is then never said to be as before.
+        """
+        unseen = len(self.never_shown)
         if found is None:
+            self.unconfirmed(unseen)
             most = self.seen_at_last_read + self.creations_since
             self.say(
                 f"Could not read the day {self.day}, so it is not known whether anything is"
@@ -727,20 +771,40 @@ class _OnTheDay:
             f"the {_count(others)} on it that {'is' if others == 1 else 'are'} not the"
             f" probe's {'was' if others == 1 else 'were'} not touched"
         )
-        if left:
+        if left or unseen:
             if others:
                 self.say(f"On {self.day}, {untouched}.")
-            self.say(
-                f"Could not delete {len(left)} of its events on {self.day}. They are named"
-                f' "{MARKER} ...": delete them on the Intervals.icu calendar, or, after a new'
-                f" go-ahead, run: {COMMAND} --clean --send --day {self.day}"
-            )
+            self.unconfirmed(unseen)
+            if left:
+                self.say(
+                    f"Could not delete {len(left)} of its events on {self.day}. They are named"
+                    f' "{MARKER} ...": delete them on the Intervals.icu calendar, or, after a'
+                    f" new go-ahead, run: {COMMAND} --clean --send --day {self.day}"
+                )
             return 3
         if others:
             self.say(f"Nothing of the probe's is left on {self.day}; {untouched}.")
         else:
             self.say(empty)
         return 0 if completed else 1
+
+    def unconfirmed(self, count: int) -> None:
+        """The sentence on events an answer named that no read of the day showed."""
+        if not count:
+            return
+        one = count == 1
+        it, was, is_ = ("It", "was", "is") if one else ("They", "were", "are")
+        said = "; ".join(part for part in (self.bulk_said, self.one_by_one_said) if part)
+        deleted = (
+            f"{it} {was} deleted by id: {said}. That cannot be confirmed from the day."
+            if said
+            else f"{it} {was} not deleted."
+        )
+        self.say(
+            f"{_count(count)} that an answer named never showed in a read of the day"
+            f" {self.day}. {deleted} {it} {is_} named"
+            f' "{MARKER} ...": look at the Intervals.icu calendar around {self.day}.'
+        )
 
 
 # --- a run -----------------------------------------------------------------------------------
@@ -943,6 +1007,10 @@ class _Run(_OnTheDay):
             self.after_delete(step, self.write(lambda: self.client.delete_events_by_id(event_ids)))
 
     def after_upsert(self, step: Step, answered: Event) -> None:
+        # An id from an answer is kept, and may later be deleted, only when the event
+        # itself shows it is the probe's: a wrong answer must not lead to a delete.
+        if not self.recognisably_probes(answered):
+            raise _StepFailed("the answer named an event that is not the probe's")
         self.answered.add(answered.id)
         if step.number <= 5:
             self.first_ids.add(answered.id)
@@ -1136,7 +1204,10 @@ class _Clean(_OnTheDay):
             )
             return 3
         mine = len(self.probes(found))
-        self.say(f"The day {self.day} holds {_count(len(found))}; {mine} of them are the probe's.")
+        self.say(
+            f"The day {self.day} holds {_count(len(found))}; {mine} of them"
+            f" {'is' if mine == 1 else 'are'} the probe's."
+        )
         if not mine:
             self.say(f"Nothing of the probe's is on {self.day}.")
             return 0

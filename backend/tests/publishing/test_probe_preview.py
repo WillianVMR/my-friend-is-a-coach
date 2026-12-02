@@ -115,6 +115,9 @@ def preview_lines(day: date, attempt: int = 1) -> list[str]:
         "  A read of the cleanup that fails is tried up to three times. When the day cannot"
         " be read, the events whose ids came from answers of the run are deleted in the"
         " same two ways all the same.",
+        "  An event that an answer named and that no read of the day showed is deleted by id"
+        " in the same two ways all the same, and the run then ends saying that this cannot"
+        " be confirmed from the day.",
         "An event is the probe's when its id came from an answer of the run, when its"
         " external_id or uid is one the probe makes for that day, or when it is a WORKOUT"
         ' whose name begins with "TEST my-friend-is-a-coach probe".'
