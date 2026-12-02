@@ -3233,6 +3233,18 @@ Moved here from stage 1 on 2026-12-01:
   deletes its leftovers on any day. The preview ran once on 2026-12-02, and its
   three reads answered; no run that writes has been made, so what the command is to
   settle stays **Verify** (14.2, R2).
+- Goal, availability and preferences on the Settings screen (3.2 to 3.4, 4.4, 16),
+  on 2026-12-02. One cycling event is in force at a time, or else the base, which
+  is worked out when read and never stored; whether an event is past is worked out
+  when read too. An event is changed in place, set aside and taken back, and
+  nothing deletes it. The weekly template is saved whole with its limits, the
+  sessions a day and a most of weekly hours, and single days are set from today to
+  365 days ahead and given back to the week. The preferences are the long ride's
+  day, the rest day and where easy rides go. Every refusal of the rules is a fixed
+  sentence, in an order the tests hold. Nothing reads these inputs yet. Decided with them, for
+  the steps that will: one session in a window, the lowest of three limits on the
+  sessions of a day, the rest day a wish (3.3, 3.4), and a plan that keeps a copy
+  of the inputs it was made from (6), since an event is changed in place.
 
 **Done when:**
 
@@ -3246,9 +3258,10 @@ planned, on 2026-12-01:
 
 - **Settings** shows the thresholds in force and since when, changes one only on
   confirmation, and shows a proposal with the evidence behind it. It imports the
-  history and asks before it accepts deletions. It holds the goal, the windows and
-  the methodology, says what is still missing before a week can be generated, and
-  lists the destination checklist.
+  history and asks before it accepts deletions. It holds the goal, the windows, the
+  preferences and the methodology, says what is still missing before a week can be
+  generated (from step 11 of the order below), and lists the destination
+  checklist.
 - **Statistics:** the data check says how many rides were set aside for flagged
   power and how many of the rides it compares have a load worked out with another
   FTP than Intervals.icu's, and still meets 8.8.
@@ -3273,11 +3286,14 @@ planned, on 2026-12-01:
 6. The write calls of the Intervals.icu client, and the command that tries them
    (14.2). The application itself writes nothing yet.
 7. Goal, availability and preferences on Settings.
-8. The methodology: schema, loader, primitives and the Polarized file.
+8. The methodology: schema, loader, primitives and the Polarized file, and its
+   section on Settings (3.4).
 9. The validator, and the outline of a plan.
 10. The week: sessions, scheduling and targets, with the property-based tests and
     the reference week.
-11. The plan stored, and the Planning screen with Generate.
+11. The plan stored, and the Planning screen with Generate. The plan keeps a copy
+    of the inputs it was made from (6). Settings lists what is still missing before
+    a week can be generated (4.5).
 12. The Calendar with planned next to completed, and the page of a planned session
     (4.1).
 13. The publisher: publishing from the screen, the destination checklist and the
@@ -3362,6 +3378,10 @@ of it: it is stage 2.
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 | R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
+| R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Open. Ruled on in the plan of step 9 of stage 2, which builds the outline (3.2, 17) |
+| R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Open. Needed before stage 3 plans more than the bike; ruled on with the profile's routes (R28) |
+| R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Open. Ruled on when a step needs the profile, at the latest with the sports practiced (R27) |
+| R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Open. Ruled on in the plan of step 10 of stage 2, which fills the week (10.2) |
 
 ---
 
