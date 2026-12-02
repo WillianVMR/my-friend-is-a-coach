@@ -47,6 +47,21 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
 const status = (changes: Partial<SyncStatus>) =>
   json({ ...syncStatusExample, ...changes })
 
+/** A sync refused because most of what it asked about is missing. */
+const REFUSED: Partial<SyncStatus> = {
+  last_error:
+    '11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+  last_failed_at: '2026-11-29T06:10:00Z',
+  refused: {
+    gone: 11,
+    stored: 12,
+    oldest: '2026-10-18',
+    newest: '2026-11-22',
+    first_gone: '2026-11-10',
+    last_gone: '2026-11-20',
+  },
+}
+
 const defaultTiming = { ...timing }
 
 afterEach(() => {
@@ -265,6 +280,34 @@ describe('the Intervals.icu connection', () => {
         'The last attempt failed on 29 Nov 2026, 06:10: GET /athlete/0/activities: 503',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says that the last sync was refused, what it found, and where to go', async () => {
+    const { section } = await open({ [STATUS]: status(REFUSED) })
+
+    const first = within(section).getByRole('link', { name: '10 Nov 2026' })
+    expect(first).toHaveAttribute('href', '/calendar?day=2026-11-10')
+    expect(
+      within(section).getByRole('link', { name: '20 Nov 2026' }),
+    ).toHaveAttribute('href', '/calendar?day=2026-11-20')
+    expect(first.closest('p')?.textContent).toBe(
+      'The last sync was refused on 29 Nov 2026, 06:10: 11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed. ' +
+        'It asked about 18 Oct – 22 Nov 2026. The first one missing is on 10 Nov 2026, the last on 20 Nov 2026. ' +
+        'While they are missing, every sync is refused and brings nothing in. Start Import history below: it asks before it accepts that they are gone.',
+    )
+    // The same sentence is not said twice.
+    expect(within(section).queryByText(/The last attempt failed/)).toBeNull()
+  })
+
+  it('leaves out when the sync was refused, when that is not known', async () => {
+    const { section } = await open({
+      [STATUS]: status({ ...REFUSED, last_failed_at: null }),
+    })
+
+    const first = within(section).getByRole('link', { name: '10 Nov 2026' })
+    expect(first.closest('p')?.textContent).toMatch(
+      /^The last sync was refused: 11 of the 12 activities stored/,
+    )
   })
 
   it('says nothing of an old failure once a sync has succeeded', async () => {
@@ -754,6 +797,36 @@ describe('when a sync cannot run', () => {
         'Nothing was changed. If they really are gone, import the history and confirm ' +
         'the deletions.',
     )
+  })
+
+  it("says a refusal over deletions in the server's words, and asks nothing", async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [STATUS]: status(REFUSED),
+      [RUN]: () =>
+        Response.json(
+          {
+            detail:
+              '11 of the 12 activities stored for this period are missing from Intervals.icu. ' +
+              'Nothing was changed. If they really are gone, import the history and confirm ' +
+              'the deletions',
+            code: 'deletions',
+            deletions: REFUSED.refused,
+          },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Sync now' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      /^11 of the 12 activities stored for this period are missing from Intervals\.icu\. Nothing was changed\. If they really are gone, import the history and confirm the deletions\.$/,
+    )
+    // Nobody confirms a sync: only an import asks.
+    expect(within(section).queryByRole('group', { name: /missing/ })).toBeNull()
+    expect(
+      within(section).queryByRole('button', { name: /^Accept that/ }),
+    ).toBeNull()
   })
 
   it('says that Intervals.icu could not be reached', async () => {

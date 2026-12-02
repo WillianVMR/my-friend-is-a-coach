@@ -4,8 +4,9 @@ import type { SyncStatus } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDateTime, formatDay } from '../../format'
+import { countOf, formatDateTime, formatDay, formatDays } from '../../format'
 import { ImportHistory } from './ImportHistory'
+import { MissingDays } from './MissingDays'
 import styles from './settings.module.css'
 import { SyncNow } from './SyncNow'
 import { waits } from './waits'
@@ -93,6 +94,22 @@ function Connection({ status }: { status: SyncStatus }) {
           </p>
         )}
 
+      {status.refused !== null && (
+        // Said instead of the warning of a failed attempt, which would repeat
+        // the same sentence.
+        <p className={styles.warning}>
+          The last sync was refused
+          {status.last_failed_at
+            ? ` on ${formatDateTime(status.last_failed_at)}`
+            : ''}
+          : {status.last_error} It asked about{' '}
+          {formatDays(status.refused.oldest, status.refused.newest)}.{' '}
+          <MissingDays deletions={status.refused} /> While they are missing,
+          every sync is refused and brings nothing in. Start Import history
+          below: it asks before it accepts that they are gone.
+        </p>
+      )}
+
       {stubs && (
         <p className={styles.warning}>
           Intervals.icu holds activities that came through Strava, which cannot
@@ -102,7 +119,7 @@ function Connection({ status }: { status: SyncStatus }) {
         </p>
       )}
 
-      {status.last_error !== null && (
+      {status.last_error !== null && status.refused === null && (
         <p className={styles.warning}>
           The last attempt failed
           {status.last_failed_at

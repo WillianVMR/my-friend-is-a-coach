@@ -803,4 +803,73 @@ describe('an import that finds stored activities missing', () => {
     ).toBe(2)
     expect(sent(calls, '/api/v1/sync/backfill?months=24')).toBe(1)
   })
+
+  it('lifts a refused sync once the import that accepted the deletions has answered', async () => {
+    const user = userEvent.setup()
+    let lifted = false
+    let finish = () => {}
+    const refused: Deletions = {
+      gone: 11,
+      stored: 12,
+      oldest: '2026-10-18',
+      newest: '2026-11-22',
+      first_gone: '2026-11-10',
+      last_gone: '2026-11-20',
+    }
+    const { section, calls } = await open({
+      [STATUS]: () =>
+        Response.json({
+          ...syncStatusExample,
+          last_error: lifted
+            ? null
+            : '11 of the 12 activities stored for this period are missing from Intervals.icu. Nothing was changed.',
+          refused: lifted ? null : refused,
+        }),
+      [BACKFILL]: () => refusal(11),
+      [CONFIRMED(11)]: () =>
+        new Promise<Response>((resolve) => {
+          finish = () => {
+            lifted = true
+            resolve(
+              found({
+                activities_created: 0,
+                activities_unchanged: 258,
+                activities_deleted: 11,
+                wellness_created: 0,
+                streams_pending: 0,
+              }),
+            )
+          }
+        }),
+    })
+    const warning = () =>
+      within(section).queryByText(/^The last sync was refused/)
+    expect(warning()).toBeInTheDocument()
+
+    await user.click(within(section).getByRole('button', { name: IMPORT }))
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Accept that 11 activities are gone',
+      }),
+    )
+    await within(section).findByText(
+      'Asking Intervals.icu for the last 24 months.',
+    )
+    // Not lifted before the import has answered.
+    expect(warning()).toBeInTheDocument()
+
+    finish()
+
+    expect(await within(section).findByText('Imported.')).toBeInTheDocument()
+    await waitFor(() => expect(warning()).toBeNull())
+    expect(
+      within(section).getByText(
+        'The history is in: 0 new activities, 0 changed, 258 unchanged, 11 no longer there, and 0 new wellness days.',
+      ),
+    ).toBeInTheDocument()
+    expect(importsSent(calls)).toEqual([
+      '/api/v1/sync/backfill?months=24',
+      '/api/v1/sync/backfill?months=24&confirm_deletions=11',
+    ])
+  })
 })
