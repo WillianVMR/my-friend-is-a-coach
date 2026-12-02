@@ -736,9 +736,9 @@ thresholds.
 - **On this page.** Under the title, links lead to the sections of the page, in
   their order: Intervals.icu, Thresholds, Goal, Availability, Preferences, and
   Methodology since step 8 (below). An address that names a section, such as
-  `/settings#goal`, brings it into view with its heading focused. That is done once nothing the page asked for is still on
-  its way, since the sections fill in as their answers come and the place would
-  move.
+  `/settings#goal`, brings it into view with its heading focused. That is done
+  once nothing the page asked for is still on its way, since the sections fill in
+  as their answers come and the place would move.
 - **Each section by itself.** Each loads and fails by itself, and the days that
   differ load and fail apart from the week above them. Before anything has come in
   there is no athlete to hold them, and each says to import the history first.
@@ -3240,12 +3240,12 @@ its blocks as the base file writes them: its summary's fields, the hash of its
 file (9.1), its sources, its distribution (the three zones' target, min and max,
 and the short week's `under` and `tolerance` in seconds), its key sessions a week
 and per sport, its templates, key first and then fill, each with its name,
-description, kind, sport, environment and category, its long session's share, the sentence of its load progression, its rules
-in the file's order, each with the invariant it bounds and its sentence, and each
-phase the file has, in the order base, build, peak, taper, with its shares, key
-sessions a week and the sentence of its load progression. It needs no athlete and
-reads no database. An id that is not installed answers 404 "That methodology is
-not installed".
+description, kind, sport, environment and category, its long session's share, the
+sentence of its load progression, its rules in the file's order, each with the
+invariant it bounds and its sentence, and each phase the file has, in the order
+base, build, peak, taper, with its shares, key sessions a week and the sentence of
+its load progression. It needs no athlete and reads no database. An id that is not
+installed answers 404 "That methodology is not installed".
 
 **`PUT /methodologies/chosen`** takes `{"id": ...}` and answers with the
 methodologies as they then stand, as `GET /methodologies` does. It is refused, in
