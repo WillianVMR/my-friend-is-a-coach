@@ -122,6 +122,19 @@ imported two days ago.
 
 Each scene keeps its own state until the stand-in restarts.
 
+The goal, the availability and the preferences on **Settings** have scenes of their
+own, chosen with `inputs=`, which combines with the other two, as in
+`/settings?inputs=first&rides=below`. Without one, an event is in force.
+
+| Scene         | What it shows                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| (none), `set` | An event in force, one past and one set aside; a week with limits; three days that differ; preferences set |
+| `first`       | An athlete and nothing set: the base, an empty week, no day that differs, the defaults                     |
+| `earlier`     | No event in force, one past and one set aside that can be taken back; one day that differs                 |
+| `none`        | No athlete yet: each of the three sections says to import the history first                                |
+
+Each scene keeps what is saved on the screen until the stand-in restarts.
+
 ## Intervals.icu
 
 The application reads training data through the Intervals.icu API. Generate a
@@ -314,6 +327,25 @@ application changes neither.
 connection string belongs only in the host's settings. As a safeguard, the
 application refuses a database on another machine unless `ALLOW_REMOTE_DATABASE=true`
 is set, which only the production image does.
+
+### Goal, availability and preferences
+
+The **Settings** screen also holds what plans will be made from. Nothing reads it
+yet: plans come later in stage 2.
+
+- **Goal.** One cycling event at a time, with its day, a distance, a duration or
+  both, and a priority, A, B or C. Without one, the plan follows a base. An event
+  can be changed, or set aside, and taken back while its day is still to come and
+  no other is in force. Nothing is deleted.
+- **Availability.** Windows of time on each day of the week, on your own clock,
+  each for any sport or for the sports you tick; at most one or two sessions a day
+  and, if you want, a most of hours in a week. Under the week, a single day from
+  today to 365 days ahead can have other windows, or none.
+- **Preferences.** The day of the long ride, a rest day, which the plan keeps when
+  the week allows, and whether easy rides go on the trainer or outdoors.
+
+The server checks what you type and says what cannot be, and the form keeps it.
+Write decimals with a point, like 120.5.
 
 ### Writing to Intervals.icu
 
