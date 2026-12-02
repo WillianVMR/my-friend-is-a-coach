@@ -7,12 +7,19 @@ they cannot train. The limits are how many sessions fit in a day and, if the
 athlete says so, how many hours in a week; without that the windows are the
 limit.
 
+An override sets the windows of one day of the calendar in place of the
+template's for its weekday; an empty list is a day the athlete cannot train.
+Its day is from today to `OVERRIDE_DAYS_AHEAD` days on. One whose day has
+passed stays stored, is no longer listed, and can no longer be changed or
+removed; nothing but the athlete removes one.
+
 The rule for one day's windows is `day_fault`. The overrides of single days
 use it too, so it answers the fault as the tail of a sentence, which each
-caller puts into a sentence of its own: the template names the day in front.
+caller puts into a sentence of its own: the template names the day in front,
+an override says it on its own.
 
 The rules are pure functions. The functions at the end read and write rows;
-the write holds the athlete's row first, like every write of the athlete's
+each write holds the athlete's row first, like every write of the athlete's
 inputs.
 """
 
@@ -21,8 +28,8 @@ import math
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import time
-from typing import Literal
+from datetime import date, time, timedelta
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,7 +41,7 @@ from app.athlete.inputs import (
     planning_setting,
     set_planning,
 )
-from app.db.models import Athlete, AvailabilityWindow
+from app.db.models import Athlete, AvailabilityOverride, AvailabilityWindow
 
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 Sport = Literal["bike", "run", "swim"]
@@ -69,6 +76,13 @@ OVERLAP = "two windows overlap"
 
 # The fixed sentence for the weekly limit, checked after every day.
 WEEKLY_HOURS_OUT_OF_BOUNDS = "The weekly hours have to be between 1 and 40, in half hours"
+
+# An override's day is from today to this many days on, both included.
+OVERRIDE_DAYS_AHEAD = 365
+
+# The fixed sentences for an override's day, checked before its windows.
+OVERRIDE_DAY_HAS_PASSED = "A day that has passed cannot be changed"
+OVERRIDE_TOO_FAR_AHEAD = "A day can be set at most 365 days ahead"
 
 
 @dataclass(frozen=True)
@@ -121,6 +135,11 @@ def on_day(day: Weekday, tail: str) -> str:
     return f"On {DAY_NAMES[day]}, {tail}"
 
 
+def on_its_own(tail: str) -> str:
+    """A tail of `day_fault` as an override's sentence: "Two windows overlap"."""
+    return tail[:1].upper() + tail[1:]
+
+
 def check_week(week: Mapping[Weekday, Sequence[Window]]) -> None:
     """Refused for the first fault of the week, the days from Monday on.
 
@@ -152,6 +171,37 @@ def weekly_minutes(hours: float | None) -> int | None:
 def weekly_hours(minutes: int | None) -> float | None:
     """The stored weekly limit in hours, as answered; None for none."""
     return minutes / 60 if minutes is not None else None
+
+
+def override_last_day(today: date) -> date:
+    """The latest day an override may be set for."""
+    return today + timedelta(days=OVERRIDE_DAYS_AHEAD)
+
+
+def check_override_day(day: date, *, today: date) -> None:
+    """Refused when the day has passed: it is on record, and stays as it was.
+
+    What giving a day back to the template asks of the day. A day after the
+    last day has no override to give back, so it is no fault here.
+    """
+    if day < today:
+        raise Refused(OVERRIDE_DAY_HAS_PASSED)
+
+
+def check_override(day: date, windows: Sequence[Window], *, today: date) -> None:
+    """Refused for the first fault of an override: its day, then its windows.
+
+    In this order: a day before today; a day after `override_last_day`; then
+    the first fault of `day_fault`, said on its own. Today and the last day
+    are both allowed. No windows is a day the athlete cannot train, which is
+    no fault.
+    """
+    check_override_day(day, today=today)
+    if day > override_last_day(today):
+        raise Refused(OVERRIDE_TOO_FAR_AHEAD)
+    tail = day_fault(windows)
+    if tail is not None:
+        raise Refused(on_its_own(tail))
 
 
 def ordered_sports(sports: Iterable[str] | None) -> list[str] | None:
@@ -194,6 +244,34 @@ def by_start(windows: Iterable[Window]) -> list[Window]:
 
 def _tuple(sports: list[str] | None) -> tuple[str, ...] | None:
     return tuple(sports) if sports is not None else None
+
+
+def to_stored(windows: Iterable[Window]) -> list[dict[str, Any]]:
+    """An override's windows as kept in its JSON column: by start, sports bike, run, swim.
+
+    So the same windows sent in another order, or with their sports in
+    another order, are kept the same.
+    """
+    return [
+        {
+            "start": clock_text(one.start),
+            "end": clock_text(one.end),
+            "sports": list(one.sports) if one.sports is not None else None,
+        }
+        for one in by_start(windows)
+    ]
+
+
+def from_stored(stored: Iterable[Mapping[str, Any]]) -> list[Window]:
+    """An override's windows as kept, read back the way windows sent are: by start."""
+    return by_start(
+        Window(
+            start=clock_time(one["start"]),
+            end=clock_time(one["end"]),
+            sports=_tuple(one["sports"]),
+        )
+        for one in stored
+    )
 
 
 # --- stored ---------------------------------------------------------------------------------
@@ -307,3 +385,81 @@ def save_week(
 
     limits = {"max_sessions_per_day": max_sessions_per_day, "weekly_minutes_max": minutes}
     return set_planning(session, athlete.id, limits) or changed
+
+
+@dataclass(frozen=True)
+class Override:
+    """One day of the calendar whose windows are the athlete's own, not the template's."""
+
+    day: date
+    windows: list[Window]
+
+
+def overrides_from(session: Session, athlete_id: uuid.UUID, today: date) -> list[Override]:
+    """The athlete's overrides from `today` on, oldest first, however far ahead.
+
+    The ones whose day has passed stay stored and are left out.
+    """
+    rows = session.scalars(
+        select(AvailabilityOverride)
+        .where(
+            AvailabilityOverride.athlete_id == athlete_id,
+            AvailabilityOverride.local_date >= today,
+        )
+        .order_by(AvailabilityOverride.local_date)
+    )
+    return [Override(day=row.local_date, windows=from_stored(row.windows)) for row in rows]
+
+
+def _override(session: Session, athlete_id: uuid.UUID, day: date) -> AvailabilityOverride | None:
+    return session.scalars(
+        select(AvailabilityOverride).where(
+            AvailabilityOverride.athlete_id == athlete_id,
+            AvailabilityOverride.local_date == day,
+        )
+    ).first()
+
+
+def set_override(
+    session: Session, athlete: Athlete, day: date, windows: Sequence[Window], *, today: date
+) -> bool:
+    """Set the windows of one day, replacing what it had. False when nothing changed.
+
+    Raises Refused for the first fault (`check_override`), having written
+    nothing. A day that had an override has its row changed in place. The
+    same windows twice, in whatever order and with their sports in whatever
+    order, write nothing and leave `updated_at` where it was. `today` is today
+    on the athlete's calendar.
+
+    The caller owns the transaction.
+    """
+    lock_athlete(session, athlete)
+    check_override(day, windows, today=today)
+    wanted = to_stored(windows)
+    row = _override(session, athlete.id, day)
+    if row is None:
+        session.add(AvailabilityOverride(athlete_id=athlete.id, local_date=day, windows=wanted))
+        return True
+    if row.windows == wanted:
+        return False
+    row.windows = wanted
+    return True
+
+
+def clear_override(session: Session, athlete: Athlete, day: date, *, today: date) -> bool:
+    """Give one day back to the weekly template. False when it had no override.
+
+    Raises Refused when the day has passed, having written nothing. Removes
+    the athlete's row for that day and no other; a day without one, however
+    far ahead, changes nothing. Nothing else in the application removes an
+    override. `today` is today on the athlete's calendar.
+
+    The caller owns the transaction.
+    """
+    lock_athlete(session, athlete)
+    check_override_day(day, today=today)
+    row = _override(session, athlete.id, day)
+    if row is None:
+        return False
+    session.delete(row)
+    return True
