@@ -7,6 +7,7 @@ import {
   calendarExample,
   curveCheckExample,
   dataCheckExample,
+  goalsExample,
   loadExample,
   powerCurveExample,
   syncStatusExample,
@@ -35,6 +36,7 @@ const SETTINGS = {
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),
+  'GET /api/v1/goals': () => Response.json(goalsExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */
