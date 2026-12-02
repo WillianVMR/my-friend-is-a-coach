@@ -29,9 +29,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-power-curve.json": stats.PowerCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
-    # The sync routes the frontend calls. The history import is not one of them yet.
+    # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     "sync-run.json": sync.SyncRun,
+    "sync-backfill.json": sync.Backfill,
     "sync-streams.json": sync.StreamsBatch,
     # The 409 of the history import and of a sync that would mark much as deleted.
     "sync-refused.json": sync.DeletionsRefused,
@@ -67,7 +68,7 @@ def test_every_example_has_a_model() -> None:
     assert sorted(path.name for path in _examples().glob("*.json")) == sorted(MODELS)
 
 
-@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete])
+@pytest.mark.parametrize("screen", [stats, calendar, activities, athlete, sync])
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:

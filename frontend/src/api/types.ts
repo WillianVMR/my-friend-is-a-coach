@@ -225,6 +225,13 @@ export interface SyncRun extends SyncCounts {
   duplicates: number
 }
 
+export interface Backfill extends SyncCounts {
+  /** Activities still waiting for their streams: `POST /sync/streams` fetches them. */
+  streams_pending: number
+  /** Activities set aside because another copy of the same workout counts. */
+  duplicates: number
+}
+
 export interface StreamsBatch extends StreamCounts {
   /** Null when another batch was computing at the same moment. */
   model: ModelCounts | null
