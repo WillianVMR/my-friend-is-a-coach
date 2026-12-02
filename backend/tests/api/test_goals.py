@@ -362,6 +362,21 @@ def test_the_bounds_themselves_are_allowed(api: TestClient, athlete: Athlete) ->
     assert (after["in_force"]["distance_km"], after["in_force"]["duration"]) == (1000.0, "48:00")
 
 
+def test_a_duration_with_spaces_around_it_is_kept_trimmed(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    after = post(api, distance_km=None, duration=" 5:30 ")
+
+    assert after["in_force"]["duration"] == "5:30"
+    with Session(engine) as session:
+        # 5 * 3600 + 30 * 60 = 19,800 seconds.
+        assert session.scalars(select(Goal.duration_s)).one() == 19_800
+    assert refusal(api.post(GOALS, json=event(duration="   "))) == (
+        422,
+        "A duration is written as hours and minutes, like 5:30",
+    )
+
+
 def test_an_event_can_be_today(api: TestClient, athlete: Athlete) -> None:
     after = post(api, date=TODAY, distance_km=1, duration="0:10")
 

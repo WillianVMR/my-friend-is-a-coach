@@ -199,8 +199,9 @@ def check(
 
     The faults are looked for in a fixed order, and the first found is the one
     said. The distance is held to its bounds as sent, before it is rounded to
-    metres, so 0.9996 km is refused rather than stored as 1,000 m. `today` is
-    today on the athlete's calendar.
+    metres, so 0.9996 km is refused rather than stored as 1,000 m. The name and
+    the duration are read without the spaces around them. `today` is today on
+    the athlete's calendar.
     """
     trimmed = name.strip()
     if not trimmed:
@@ -217,7 +218,8 @@ def check(
         raise Refused(DISTANCE_OUT_OF_BOUNDS)
     duration_s = None
     if duration is not None:
-        duration_s = seconds(duration)
+        # Trimmed like the name: spaces around it are no fault of the writing.
+        duration_s = seconds(duration.strip())
         if duration_s is None:
             raise Refused(DURATION_NOT_WRITTEN)
         if not DURATION_S_MIN <= duration_s <= DURATION_S_MAX:

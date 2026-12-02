@@ -224,11 +224,20 @@ def test_the_distance_is_from_1_to_1000_km_as_sent() -> None:
 
 
 def test_a_duration_is_written_as_hours_and_minutes() -> None:
-    for wrong in ("5:60", "abc", "", "5", "5:3", "530", "5:30:00", "123:00", " 5:30", "-1:30"):
+    for wrong in ("5:60", "abc", "", "5", "5:3", "530", "5:30:00", "123:00", "-1:30", "5 :30"):
         assert refusal(duration=wrong) == DURATION_NOT_WRITTEN, wrong
     # Only the digits 0 to 9: another script's digits are no hours.
     assert refusal(duration=chr(0x0665) + ":30") == DURATION_NOT_WRITTEN
     assert check(**sent(duration="05:30"), today=TODAY).duration_s == 19_800
+
+
+def test_a_duration_is_trimmed_like_the_name() -> None:
+    # 5 * 3600 + 30 * 60 = 19,800 seconds.
+    for spaced in (" 5:30", "5:30 ", " 5:30 ", "\t5:30\n"):
+        assert check(**sent(duration=spaced), today=TODAY).duration_s == 19_800, spaced
+    # Spaces only are still not hours and minutes.
+    for blank in (" ", "   "):
+        assert refusal(duration=blank) == DURATION_NOT_WRITTEN
 
 
 def test_the_duration_is_from_0_10_to_48_00() -> None:
