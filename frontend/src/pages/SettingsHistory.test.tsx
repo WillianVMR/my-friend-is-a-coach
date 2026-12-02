@@ -401,7 +401,7 @@ describe('Import history', () => {
     await user.click(within(section).getByRole('button', { name: IMPORT }))
 
     expect(await within(section).findByRole('alert')).toHaveTextContent(
-      'The history is in. What was left could not be finished: Intervals.icu could not be reached. Sync now carries on.',
+      /^Imported, but what was left could not be finished: Intervals\.icu could not be reached\. Sync now carries on\.$/,
     )
     expect(within(section).getByText(IN)).toBeInTheDocument()
     expect(within(section).queryByText(LEAVE)).toBeNull()

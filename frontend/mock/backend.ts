@@ -1,8 +1,8 @@
 import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
-  Backfill,
   ActivityDetail,
+  Backfill,
   Calendar,
   CalendarActivity,
   CalendarWeek,

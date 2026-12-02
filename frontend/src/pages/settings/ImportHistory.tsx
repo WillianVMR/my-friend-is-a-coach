@@ -116,7 +116,7 @@ export function ImportHistory({
         {state.phase === 'failed' && (
           <p role="alert" className={styles.failure}>
             {state.error instanceof LeftUnfinished
-              ? `The history is in. What was left could not be finished: ${explain(state.error.reason)} Sync now carries on.`
+              ? `Imported, but what was left could not be finished: ${explain(state.error.reason)} Sync now carries on.`
               : explain(state.error)}
           </p>
         )}
