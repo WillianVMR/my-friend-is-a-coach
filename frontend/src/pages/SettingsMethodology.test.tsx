@@ -353,6 +353,42 @@ describe('choosing the methodology', () => {
     expect(writes(calls)).toEqual([])
   })
 
+  it('says it is saved right after the button that opens the form, before what the methodology holds, the line in the page throughout', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [CHOOSE]: json(methodologiesExample),
+      [DETAIL]: json(methodologyExample),
+    })
+    const name = 'Change the methodology'
+    const status = within(section).getByRole('status')
+    const follows = (first: Node, second: Node) =>
+      Boolean(
+        first.compareDocumentPosition(second) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    expect(follows(within(section).getByRole('button', { name }), status)).toBe(
+      true,
+    )
+    expect(follows(status, disclosure(section).details)).toBe(true)
+
+    await user.click(disclosure(section).summary)
+    await within(disclosure(section).details).findByRole('table', {
+      name: 'Shares of the week',
+    })
+    await user.click(within(section).getByRole('button', { name }))
+    expect(within(section).getByRole('status')).toBe(status)
+    await user.click(
+      within(
+        within(section).getByRole('form', { name: 'Choose the methodology' }),
+      ).getByRole('button', { name: 'Save' }),
+    )
+
+    expect(await within(section).findByText('Saved.')).toBe(status)
+    const button = within(section).getByRole('button', { name })
+    expect(button.nextElementSibling).toBe(status)
+    expect(follows(status, disclosure(section).details)).toBe(true)
+  })
+
   it('sends the id picked, then shows the answer without asking again and says it is saved', async () => {
     const { section, calls, user, form } = await startChoosing({
       [CHOOSE]: json(methodologies({ chosen: 'made_up_threshold' })),

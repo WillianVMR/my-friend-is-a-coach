@@ -175,7 +175,6 @@ function Standing({
               ? 'Change the methodology'
               : 'Choose a methodology'}
           </button>
-          {chosen !== null && <Holds key={chosen.id} chosen={chosen} />}
         </>
       ) : (
         <ChoiceForm
@@ -190,9 +189,13 @@ function Standing({
           onCancel={cancel}
         />
       )}
+      {/* Right after the button, and always in the page, so that it announces. */}
       <p role="status" className={styles.confirmed}>
         {done ? 'Saved.' : null}
       </p>
+      {draft === null && chosen !== null && (
+        <Holds key={chosen.id} chosen={chosen} />
+      )}
     </>
   )
 }
