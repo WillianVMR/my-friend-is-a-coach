@@ -697,9 +697,9 @@
 }
 
 /*
- * The days, one under another: on a phone the date, its windows under it and
- * its buttons under those; on a wide screen the date beside its windows, and
- * the buttons under the windows.
+ * The days, one under another, at every width: the date on a line of its own,
+ * its windows under it, its buttons under those, and a refusal under the
+ * buttons. A date in words is too long to stand beside its windows.
  */
 .days {
   margin: 0 0 0.5rem;
@@ -767,17 +767,6 @@
 .addDay + .confirmed:empty,
 .dayForm + .confirmed:empty {
   margin: 0;
-}
-
-@media (min-width: 48rem) {
-  .day {
-    grid-template-columns: 12.5rem 1fr;
-  }
-
-  .dayButtons,
-  .day > .failure {
-    grid-column: 2;
-  }
 }
 
 /* --- the preferences ------------------------------------------------------ */
