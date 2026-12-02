@@ -91,11 +91,25 @@ both sides on every push.
 - The sync (`app/ingestion/sync.py`) must stay idempotent: the same data twice writes
   nothing. "Changed" means a stored field differs, not the raw record.
 - A sync asks from 14 days before the last sync that succeeded, so a late one loses
-  nothing (spec 7.2). Over more than 14 days it is held to the backfill's guard on
-  deletions, and a refused sync is remembered as the last failed attempt. Do not
-  give the sync a way to confirm deletions: that is the history import's.
+  nothing (spec 7.2). Over more than 14 days it is held to its own guard on
+  deletions (more than 10 and more than a quarter of what is stored for its
+  window), and a refused sync is remembered as the last failed attempt, in words
+  (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
+  deletions: that is the history import's.
 - The history backfill (`run_backfill`) is the sync's reconciliation over a longer
-  window. Old activities never get an upsert of their own.
+  window. Old activities never get an upsert of their own. It marks as deleted only
+  as many as it was told to accept (`accept_deletions`; `confirm_deletions` on the
+  route, `--accept-deletions` on the command), and from the screen that count is
+  the one the athlete saw and accepted: only the question's accept button sends
+  `confirm_deletions`. Do not give the import a way to accept without a count.
+- An empty record (a Strava stub) still names its activity: a stored one it names
+  is left exactly as it is, deleted or not, and is not missing.
+- A refusal over deletions answers with a code and its counts: `RefusedOverDeletions`
+  and its handler, registered in `main.py`. The other 409s of the sync routes stay
+  a sentence. The job answers with a status and no body because it catches the
+  exception before the handler does.
+- `POST /sync/backfill` rebuilds the loads and then the daily series before it
+  answers, and computes no numbers: those stay with `POST /sync/streams`.
 - Streams (`app/ingestion/streams.py`) are fetched one activity per transaction, in
   batches bounded in number and time: the host may cut a long request, and nothing
   runs in the background. There is no cursor; `activity.streams_fetched_at` being
@@ -265,15 +279,22 @@ both sides on every push.
   has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
-  send twice, like a sync or a choice about copies; nothing else may be sent again
-  by itself.
+  send twice, like a sync, a choice about copies or a history import, with or
+  without a count; nothing else may be sent again by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
   failing server says. A route that refuses with a 422 of its own gives it a
   fixed sentence; the framework's own 422 is a list and is not shown.
+- A screen recognizes a refusal over deletions by `ApiError.deletions` (the code),
+  never by the sentence; `explain.ts` still only repeats sentences. Every count and
+  day in the question and in the refused sync's warning is the server's.
 - Sync now (`src/api/sync.ts`) reads what is still waiting from `GET /sync/status`,
-  not from the answer of the sync, and stops when a batch moves nothing.
+  not from the answer of the sync, and stops when a batch moves nothing. Import
+  history shares that loop (`fetchWhatWaits`) and what is asked again afterwards
+  (`askAgainAfterSync`). Only one of the two runs at a time, and starting one
+  clears what the other last said. The History block stands under Sync now and
+  never moves: only its lines change.
 - What the rides show (`src/pages/settings/WhatRidesShow.tsx`) chooses its
   sentences by the server's verdict and by what is there, never by the numbers.
   "Use this" only fills the FTP's form with the source `estimated`; typing over the
@@ -295,7 +316,10 @@ both sides on every push.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in
   `frontend/mock` is invented. Look at phone width too: the tests have no layout,
-  and every screen so far had a fault only looking at it showed.
+  and every screen so far had a fault only looking at it showed. Settings has
+  scenes of the history, `/settings?history=...`, next to those of the rides, and
+  the two combine in one address (the list is above `HISTORIES` in
+  `frontend/mock/backend.ts`).
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
   requests, and the stylesheet uses the same width. A test is on a wide screen
