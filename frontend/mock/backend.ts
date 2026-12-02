@@ -4,6 +4,8 @@ import type {
   ActivityDetail,
   Availability,
   AvailabilityDay,
+  AvailabilityOverride,
+  AvailabilityOverrides,
   AvailabilitySent,
   Backfill,
   Calendar,
@@ -27,6 +29,8 @@ import type {
   LoadSeries,
   PowerCurve,
   PowerCurveCheck,
+  Preferences,
+  PreferencesSent,
   RideCheck,
   SeriesName,
   Sport,
@@ -1514,7 +1518,8 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
 
 /**
  * Scenes of the athlete's inputs, so that each state of the Goal section, and
- * of the Availability section below, can be looked at without a restart. Open
+ * of the Availability and Preferences sections below, can be looked at
+ * without a restart. Open
  * Settings with one in the address, `/settings?inputs=earlier`; it is read
  * like `rides=` and `history=` and goes with any of their scenes.
  *
@@ -1528,6 +1533,9 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  * Each scene keeps its events while this server runs, so setting, changing,
  * setting aside and taking back can be played through. The rules are roughly
  * the server's, with its sentences, so that a refusal can be looked at.
+ *
+ * The week, the single days that differ from it and the preferences go by the
+ * same scenes; what each scene holds of them is said where they are made.
  */
 const INPUTS = ['set', 'first', 'earlier', 'none'] as const
 type Inputs = (typeof INPUTS)[number]
@@ -2084,6 +2092,235 @@ function saveWeek(
   return { status: 200, body: availability(inputs, history) }
 }
 
+// --- single days -------------------------------------------------------------------------------
+
+/**
+ * The single days that differ from the week, under the same scenes, from the
+ * same today as the goals:
+ *
+ *   (none), set   three invented days from today on: one not available, one
+ *                 with two windows, one with a window for the bike only
+ *   earlier       one day, with one window
+ *   first         no day
+ *   none          no athlete yet: no today, no last day, no day, and both
+ *                 writes refused
+ *
+ * Each scene keeps its days while this server runs. The rules are roughly the
+ * server's, with its sentences in its order, so that each refusal can be
+ * looked at: a day that has passed, a day more than 365 days ahead, then the
+ * window faults of the week, said on their own.
+ */
+
+const OVERRIDE_DAYS_AHEAD = 365
+
+function freshOverrides(inputs: Inputs): AvailabilityOverride[] {
+  switch (inputs) {
+    case 'set':
+      return [
+        { date: dayBefore(-3), windows: [] },
+        {
+          date: dayBefore(-10),
+          windows: [
+            { start: '06:30', end: '07:30', sports: ['run'] },
+            { start: '17:00', end: '19:00', sports: null },
+          ],
+        },
+        {
+          date: dayBefore(-24),
+          windows: [{ start: '08:00', end: '12:30', sports: ['bike'] }],
+        },
+      ]
+    case 'earlier':
+      return [
+        {
+          date: dayBefore(-6),
+          windows: [{ start: '12:00', end: '13:00', sports: ['swim'] }],
+        },
+      ]
+    default:
+      return []
+  }
+}
+
+const storedOverrides = new Map<Inputs, AvailabilityOverride[]>()
+
+function overridesOf(inputs: Inputs): AvailabilityOverride[] {
+  let found = storedOverrides.get(inputs)
+  if (!found) {
+    found = freshOverrides(inputs)
+    storedOverrides.set(inputs, found)
+  }
+  return found
+}
+
+function overrides(inputs: Inputs, history: History): AvailabilityOverrides {
+  if (!hasAthlete(inputs, history)) {
+    return { today: null, last_day: null, overrides: [] }
+  }
+  const today = dayBefore(0)
+  return {
+    today,
+    last_day: dayBefore(-OVERRIDE_DAYS_AHEAD),
+    // From today on, oldest first; the days before stay kept and are not listed.
+    overrides: overridesOf(inputs)
+      .filter((one) => one.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  }
+}
+
+const AN_OVERRIDE = /^(PUT|DELETE) \/api\/v1\/availability\/overrides\/([^/]+)$/
+
+/** Whether a body is a day's windows at all, as the framework would read it; it says no sentence otherwise. */
+function isDayWindows(
+  said: unknown,
+): said is { windows: AvailabilityDay['windows'] } {
+  const sent = said as { windows?: unknown } | null
+  if (sent === null || typeof sent !== 'object') return false
+  return isWeek({
+    week: WEEKDAYS.map((day) => ({
+      day,
+      windows: day === 'mon' ? sent.windows : [],
+    })),
+    max_sessions_per_day: 2,
+    weekly_hours_max: null,
+  })
+}
+
+/** "a window has to end after it starts" said on its own: "A window has to end after it starts". */
+const onItsOwn = (tail: string) =>
+  tail.slice(0, 1).toUpperCase() + tail.slice(1)
+
+function changeOverride(
+  method: string,
+  date: string,
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  const notADay = { status: 422, body: { detail: [{ msg: 'Not a day' }] } }
+  if (!A_DAY.test(date) || Number.isNaN(Date.parse(date))) return notADay
+  if (method === 'PUT' && !isDayWindows(body)) {
+    return { status: 422, body: { detail: [{ msg: 'Not a list of windows' }] } }
+  }
+  const refuse = (detail: string) => ({ status: 422, body: { detail } })
+  if (date < dayBefore(0)) {
+    return refuse('A day that has passed cannot be changed')
+  }
+  const stored = overridesOf(inputs)
+  const kept = stored.filter((one) => one.date !== date)
+  if (method === 'DELETE') {
+    // A day with nothing of its own changes nothing, and still answers.
+    stored.splice(0, stored.length, ...kept)
+    return { status: 200, body: overrides(inputs, history) }
+  }
+  if (date > dayBefore(-OVERRIDE_DAYS_AHEAD)) {
+    return refuse('A day can be set at most 365 days ahead')
+  }
+  const { windows } = body as { windows: AvailabilityDay['windows'] }
+  const fault = dayFault(windows)
+  if (fault !== null) return refuse(onItsOwn(fault))
+  stored.splice(0, stored.length, ...kept, {
+    date,
+    windows: [...windows]
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map((one) => ({
+        start: one.start,
+        end: one.end,
+        sports:
+          one.sports === null
+            ? null
+            : WINDOW_SPORTS.filter((sport) => one.sports?.includes(sport)),
+      })),
+  })
+  return { status: 200, body: overrides(inputs, history) }
+}
+
+// --- preferences -------------------------------------------------------------------------------
+
+/**
+ * The athlete's preferences, under the same scenes:
+ *
+ *   (none), set   the long ride on Saturday, rest on Monday, easy rides on
+ *                 the trainer
+ *   earlier       the long ride on Sunday, rest on Friday, easy rides outdoors
+ *   first         the defaults: no day for either, easy rides on the trainer
+ *   none          no athlete yet: the defaults, and the write refused
+ *
+ * Each scene keeps its preferences while this server runs, and refuses the
+ * same day for both in the server's sentence.
+ */
+
+const DEFAULT_PREFERENCES: PreferencesSent = {
+  long_ride_day: null,
+  rest_day: null,
+  easy_rides: 'trainer',
+}
+
+function freshPreferences(inputs: Inputs): PreferencesSent {
+  switch (inputs) {
+    case 'set':
+      return { long_ride_day: 'sat', rest_day: 'mon', easy_rides: 'trainer' }
+    case 'earlier':
+      return { long_ride_day: 'sun', rest_day: 'fri', easy_rides: 'outdoor' }
+    default:
+      return { ...DEFAULT_PREFERENCES }
+  }
+}
+
+const storedPreferences = new Map<Inputs, PreferencesSent>()
+
+function preferencesOf(inputs: Inputs): PreferencesSent {
+  let found = storedPreferences.get(inputs)
+  if (!found) {
+    found = freshPreferences(inputs)
+    storedPreferences.set(inputs, found)
+  }
+  return found
+}
+
+function preferences(inputs: Inputs, history: History): Preferences {
+  if (!hasAthlete(inputs, history)) {
+    return { athlete: false, ...DEFAULT_PREFERENCES }
+  }
+  return { athlete: true, ...preferencesOf(inputs) }
+}
+
+const isDayOrNone = (day: unknown) =>
+  day === null || WEEKDAYS.includes(day as Weekday)
+
+function savePreferences(
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  const sent = body as Partial<PreferencesSent> | null
+  if (
+    sent === null ||
+    typeof sent !== 'object' ||
+    !isDayOrNone(sent.long_ride_day) ||
+    !isDayOrNone(sent.rest_day) ||
+    (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor')
+  ) {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
+  }
+  const said = sent as PreferencesSent
+  if (said.long_ride_day !== null && said.long_ride_day === said.rest_day) {
+    return {
+      status: 422,
+      body: { detail: 'The long ride and the rest day cannot be the same day' },
+    }
+  }
+  storedPreferences.set(inputs, {
+    long_ride_day: said.long_ride_day,
+    rest_day: said.rest_day,
+    easy_rides: said.easy_rides,
+  })
+  return { status: 200, body: preferences(inputs, history) }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -2116,6 +2353,16 @@ function answer(
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
   const changed = A_GOAL.exec(route)
   if (changed) return changeGoal(changed[1] ?? '', sent, inputs, history)
+  const singleDay = AN_OVERRIDE.exec(route)
+  if (singleDay) {
+    return changeOverride(
+      singleDay[1] ?? '',
+      decodeURIComponent(singleDay[2] ?? ''),
+      sent,
+      inputs,
+      history,
+    )
+  }
   switch (route) {
     case 'GET /api/v1/auth/me':
       return { status: 200, body: { authenticated: true } }
@@ -2168,6 +2415,12 @@ function answer(
       return { status: 200, body: availability(inputs, history) }
     case 'PUT /api/v1/availability':
       return saveWeek(sent, inputs, history)
+    case 'GET /api/v1/availability/overrides':
+      return { status: 200, body: overrides(inputs, history) }
+    case 'GET /api/v1/preferences':
+      return { status: 200, body: preferences(inputs, history) }
+    case 'PUT /api/v1/preferences':
+      return savePreferences(sent, inputs, history)
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -2211,7 +2464,8 @@ export function mockBackend(): Plugin {
           reply(undefined)
           return
         }
-        // A write may say something: a choice about copies does, an event, and a week.
+        // A write may say something: a choice about copies does, an event, a
+        // week, a single day and the preferences.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {
