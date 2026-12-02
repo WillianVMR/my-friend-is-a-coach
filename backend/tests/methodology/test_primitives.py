@@ -1,0 +1,372 @@
+"""The primitives a methodology file names (spec 9.4), each on its own.
+
+Every expected number is worked out by hand from the definition, in a comment
+beside it. Every parameter is made up.
+"""
+
+import typing
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from app.methodology.primitives import (
+    CONSTRAINTS,
+    LOAD_PROGRESSIONS,
+    REGISTRY,
+    TEMPLATE_PROGRESSIONS,
+    Constraint,
+    KeyBikePowerSessionsOnTrainer,
+    Ladder,
+    LoadProgression,
+    MaxFitnessRampPerWeek,
+    MaxHardDaysInRow,
+    MaxSessionsPerDay,
+    MinHoursBetweenKeySessions,
+    Primitive,
+    RecoveryWeekEvery,
+    StepCycle,
+    Taper,
+    TemplateProgression,
+)
+
+# The IDs of spec 11.1, written out here so the test does not take them from
+# the code it tests.
+INVARIANTS = {
+    "W-DIST",
+    "W-KEYS",
+    "W-SPACING",
+    "W-HARDROW",
+    "W-RAMP",
+    "W-HOURS",
+    "W-CROSS",
+    "S-WINDOW",
+    "S-DAYMAX",
+    "S-ENV",
+    "S-TARGET",
+    "B-RECOVERY",
+    "B-TAPER",
+    "P-PHASES",
+}
+
+
+def step_cycle(**params: Any) -> StepCycle:
+    values = {"build_weeks": 3, "recovery_weeks": 1, "increase": 0.06, "recovery_factor": 0.65}
+    return StepCycle.model_validate({"strategy": "step_cycle", "params": {**values, **params}})
+
+
+def taper(**params: Any) -> Taper:
+    values = {"weeks": 2, "volume_factors": [0.75, 0.55], "keep_intensity": True}
+    return Taper.model_validate({"strategy": "taper", "params": {**values, **params}})
+
+
+def refused_at(model: type[BaseModel], data: object) -> list[tuple[Any, ...]]:
+    with pytest.raises(ValidationError) as refused:
+        model.model_validate(data)
+    return [tuple(error["loc"]) for error in refused.value.errors()]
+
+
+# --- step_cycle -------------------------------------------------------------------------
+
+
+def test_step_cycle_builds_then_eases_across_cycles() -> None:
+    # Three build weeks, 6% each above the one before, across recoveries; each
+    # recovery week is 65% of the last build week before it (decision 8).
+    #   week 0: build 1                          = 1.0
+    #   week 1: build 2: 1.06                    = 1.06
+    #   week 2: build 3: 1.06^2                  = 1.1236
+    #   week 3: recovery: 0.65 x 1.1236          = 0.73034
+    #   week 4: build 4: 1.06^3                  = 1.191016
+    #   week 5: build 5: 1.06^4                  = 1.26247696
+    #   week 6: build 6: 1.06^5                  = 1.3382255776
+    #   week 7: recovery: 0.65 x 1.3382255776    = 0.86984662544
+    expected = [1.0, 1.06, 1.1236, 0.73034, 1.191016, 1.26247696, 1.3382255776, 0.86984662544]
+
+    assert [step_cycle().factor(week) for week in range(8)] == pytest.approx(expected)
+
+
+def test_step_cycle_with_two_recovery_weeks_eases_both_from_the_last_build_week() -> None:
+    # Two build weeks at 10%, two recovery weeks at 50% of the last build week:
+    #   week 0: 1.0;  week 1: 1.1;  weeks 2 and 3: 0.5 x 1.1 = 0.55
+    #   week 4: 1.1^2 = 1.21;  week 5: 1.1^3 = 1.331;  weeks 6 and 7: 0.5 x 1.331 = 0.6655
+    cycle = step_cycle(build_weeks=2, recovery_weeks=2, increase=0.1, recovery_factor=0.5)
+
+    assert [cycle.factor(week) for week in range(8)] == pytest.approx(
+        [1.0, 1.1, 0.55, 0.55, 1.21, 1.331, 0.6655, 0.6655]
+    )
+
+
+def test_step_cycle_with_one_build_week_climbs_each_cycle() -> None:
+    # One build week at 20%, one recovery at 40%:
+    #   week 0: 1.0; week 1: 0.4; week 2: 1.2; week 3: 0.48; week 4: 1.44
+    cycle = step_cycle(build_weeks=1, increase=0.2, recovery_factor=0.4)
+
+    assert [cycle.factor(week) for week in range(5)] == pytest.approx([1.0, 0.4, 1.2, 0.48, 1.44])
+
+
+def test_step_cycle_has_no_week_before_the_first() -> None:
+    with pytest.raises(ValueError, match="week"):
+        step_cycle().factor(-1)
+
+
+def test_step_cycle_describes_itself() -> None:
+    assert step_cycle().describe() == (
+        "Three weeks of building, each 6% above the one before, "
+        "then one lighter week at 65% of the last."
+    )
+    assert step_cycle(build_weeks=1, recovery_weeks=2, increase=0.065).describe() == (
+        "One week of building, each 6.5% above the one before, "
+        "then two lighter weeks at 65% of the last."
+    )
+    assert step_cycle(build_weeks=12).describe().startswith("12 weeks of building")
+
+
+@pytest.mark.parametrize(
+    ("params", "where"),
+    [
+        ({"build_weeks": 0}, ("params", "build_weeks")),
+        ({"recovery_weeks": 0}, ("params", "recovery_weeks")),
+        ({"build_weeks": 2.5}, ("params", "build_weeks")),
+        ({"increase": 0}, ("params", "increase")),
+        ({"increase": 1}, ("params", "increase")),
+        ({"recovery_factor": 0}, ("params", "recovery_factor")),
+        ({"recovery_factor": 1}, ("params", "recovery_factor")),
+        ({"recovery_factor": "0.6"}, ("params", "recovery_factor")),
+        ({"length": 4}, ("params", "length")),
+    ],
+)
+def test_step_cycle_refuses_parameters_out_of_bounds(
+    params: dict[str, Any], where: tuple[Any, ...]
+) -> None:
+    values = {"build_weeks": 3, "recovery_weeks": 1, "increase": 0.06, "recovery_factor": 0.65}
+
+    assert refused_at(StepCycle, {"strategy": "step_cycle", "params": {**values, **params}}) == [
+        where
+    ]
+
+
+# --- taper ------------------------------------------------------------------------------
+
+
+def test_taper_gives_each_weeks_share_of_the_week_before_it() -> None:
+    # The factors as written: week 0 at 0.75, week 1 at 0.55 of the last week
+    # before the taper.
+    assert [taper().factor(week) for week in range(2)] == [0.75, 0.55]
+
+
+@pytest.mark.parametrize("week", [-1, 2])
+def test_taper_has_no_week_outside_it(week: int) -> None:
+    with pytest.raises(ValueError, match="week"):
+        taper().factor(week)
+
+
+def test_taper_describes_itself() -> None:
+    assert taper().describe() == (
+        "Two weeks of tapering, at 75% then 55% of the load of the week before it, "
+        "keeping the intensity."
+    )
+    assert taper(weeks=1, volume_factors=[0.6], keep_intensity=False).describe() == (
+        "One week of tapering, at 60% of the load of the week before it, "
+        "without keeping the intensity."
+    )
+    assert taper(weeks=3, volume_factors=[0.8, 0.65, 0.5]).describe() == (
+        "Three weeks of tapering, at 80%, 65% then 50% of the load of the week before it, "
+        "keeping the intensity."
+    )
+
+
+@pytest.mark.parametrize(
+    ("params", "where"),
+    [
+        ({"weeks": 0, "volume_factors": []}, ("params", "weeks")),
+        ({"volume_factors": [0.75]}, ("params", "volume_factors")),
+        ({"volume_factors": [0.55, 0.75]}, ("params", "volume_factors")),
+        ({"volume_factors": [0.75, 0.75]}, ("params", "volume_factors")),
+        ({"volume_factors": [1.0, 0.55]}, ("params", "volume_factors", 0)),
+        ({"volume_factors": [0.75, 0]}, ("params", "volume_factors", 1)),
+        ({"keep_intensity": "yes"}, ("params", "keep_intensity")),
+    ],
+)
+def test_taper_refuses_parameters_out_of_bounds(
+    params: dict[str, Any], where: tuple[Any, ...]
+) -> None:
+    values = {"weeks": 2, "volume_factors": [0.75, 0.55], "keep_intensity": True}
+
+    assert refused_at(Taper, {"strategy": "taper", "params": {**values, **params}}) == [where]
+
+
+# --- ladder -----------------------------------------------------------------------------
+
+
+def test_ladder_describes_itself() -> None:
+    ladder = Ladder.model_validate(
+        {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": True}}
+    )
+    loose = Ladder.model_validate(
+        {"strategy": "ladder", "params": {"advance_after": 1, "hold_on_miss": False}}
+    )
+
+    assert ladder.describe() == (
+        "Moves to the next level after two completed sessions at a level, "
+        "and a missed session holds the level where it is."
+    )
+    assert loose.describe() == (
+        "Moves to the next level after one completed session at a level, "
+        "and a missed session does not hold the level."
+    )
+
+
+@pytest.mark.parametrize(
+    ("params", "where"),
+    [
+        ({"advance_after": 0, "hold_on_miss": True}, ("params", "advance_after")),
+        ({"advance_after": 2, "hold_on_miss": 1}, ("params", "hold_on_miss")),
+        ({"advance_after": 2}, ("params", "hold_on_miss")),
+    ],
+)
+def test_ladder_refuses_parameters_out_of_bounds(
+    params: dict[str, Any], where: tuple[Any, ...]
+) -> None:
+    assert refused_at(Ladder, {"strategy": "ladder", "params": params}) == [where]
+
+
+# --- constraints ------------------------------------------------------------------------
+
+DESCRIBED: list[tuple[dict[str, Any], str]] = [
+    ({"rule": "max_hard_days_in_row", "value": 1}, "At most one hard day in a row."),
+    ({"rule": "max_hard_days_in_row", "value": 2}, "At most two hard days in a row."),
+    (
+        {"rule": "min_hours_between_key_sessions", "value": 48},
+        "At least 48 hours between two key sessions.",
+    ),
+    (
+        {"rule": "max_fitness_ramp_per_week", "value": 5},
+        "Fitness rises by at most 5 a week.",
+    ),
+    (
+        {"rule": "max_fitness_ramp_per_week", "value": 4.5},
+        "Fitness rises by at most 4.5 a week.",
+    ),
+    ({"rule": "max_sessions_per_day", "value": 1}, "At most one session on a day."),
+    ({"rule": "max_sessions_per_day", "value": 2}, "At most two sessions on a day."),
+    (
+        {"rule": "key_bike_power_sessions_on_trainer"},
+        "Key bike sessions with power targets are ridden on the trainer.",
+    ),
+    ({"rule": "recovery_week_every", "value": 4}, "A recovery week at least every four weeks."),
+]
+
+
+@pytest.mark.parametrize(("data", "sentence"), DESCRIBED)
+def test_a_constraint_describes_itself(data: dict[str, Any], sentence: str) -> None:
+    constraint = TypeAdapter(Constraint).validate_python(data)
+
+    assert constraint.describe() == sentence
+
+
+def test_each_constraint_names_the_invariant_it_bounds() -> None:
+    assert MaxHardDaysInRow.invariant == "W-HARDROW"
+    assert MinHoursBetweenKeySessions.invariant == "W-SPACING"
+    assert MaxFitnessRampPerWeek.invariant == "W-RAMP"
+    assert MaxSessionsPerDay.invariant == "S-DAYMAX"
+    assert KeyBikePowerSessionsOnTrainer.invariant == "S-ENV"
+    assert RecoveryWeekEvery.invariant == "B-RECOVERY"
+
+
+@pytest.mark.parametrize(
+    ("data", "where"),
+    [
+        ({"rule": "max_hard_days_in_row", "value": 0}, ("value",)),
+        ({"rule": "max_hard_days_in_row"}, ("value",)),
+        ({"rule": "min_hours_between_key_sessions", "value": 0}, ("value",)),
+        ({"rule": "min_hours_between_key_sessions", "value": 36.5}, ("value",)),
+        ({"rule": "max_fitness_ramp_per_week", "value": 0}, ("value",)),
+        ({"rule": "max_fitness_ramp_per_week", "value": True}, ("value",)),
+        ({"rule": "max_sessions_per_day", "value": 3}, ("value",)),
+        ({"rule": "max_sessions_per_day", "value": 0}, ("value",)),
+        ({"rule": "key_bike_power_sessions_on_trainer", "value": 1}, ("value",)),
+        ({"rule": "recovery_week_every", "value": 1}, ("value",)),
+    ],
+)
+def test_a_constraint_refuses_a_value_out_of_bounds(
+    data: dict[str, Any], where: tuple[Any, ...]
+) -> None:
+    model = CONSTRAINTS[data["rule"]]
+
+    assert refused_at(model, data) == [where]
+
+
+# --- the registry -----------------------------------------------------------------------
+
+
+def members(union: object) -> set[type]:
+    """The models of a discriminated union, of one member or more."""
+    inner = typing.get_args(union)[0]
+    if isinstance(inner, type):
+        # One member: Python flattens the two Annotated into one.
+        return {inner}
+    return {typing.get_args(choice)[0] for choice in typing.get_args(inner)}
+
+
+def test_the_registry_lists_every_kind() -> None:
+    assert REGISTRY == {
+        "load_progression": LOAD_PROGRESSIONS,
+        "template_progression": TEMPLATE_PROGRESSIONS,
+        "constraint": CONSTRAINTS,
+    }
+    assert set(LOAD_PROGRESSIONS) == {"step_cycle", "taper"}
+    assert set(TEMPLATE_PROGRESSIONS) == {"ladder"}
+    assert set(CONSTRAINTS) == {
+        "max_hard_days_in_row",
+        "min_hours_between_key_sessions",
+        "max_fitness_ramp_per_week",
+        "max_sessions_per_day",
+        "key_bike_power_sessions_on_trainer",
+        "recovery_week_every",
+    }
+
+
+@pytest.mark.parametrize(
+    ("kind", "union", "field"),
+    [
+        ("load_progression", LoadProgression, "strategy"),
+        ("template_progression", TemplateProgression, "strategy"),
+        ("constraint", Constraint, "rule"),
+    ],
+)
+def test_the_registry_the_models_and_the_unions_agree(kind: str, union: object, field: str) -> None:
+    registered = REGISTRY[kind]
+
+    assert members(union) == set(registered.values())
+    for name, model in registered.items():
+        annotation: object = model.model_fields[field].annotation
+        assert annotation == typing.Literal[name]
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "model"),
+    [(kind, name, model) for kind, names in REGISTRY.items() for name, model in names.items()],
+)
+def test_every_primitive_has_a_docstring_a_sentence_and_an_invariant_where_it_bounds_one(
+    kind: str, name: str, model: type[Primitive]
+) -> None:
+    assert issubclass(model, Primitive)
+    assert (model.__dict__.get("__doc__") or "").strip()
+    assert model.describe is not Primitive.describe
+    assert model.model_config.get("extra") == "forbid"
+    assert model.model_config.get("frozen") is True
+    if kind == "constraint":
+        assert model.__dict__.get("invariant") in INVARIANTS
+    else:
+        assert "invariant" not in model.__dict__
+
+
+def test_an_unknown_name_is_refused_by_each_union() -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(LoadProgression).validate_python({"strategy": "linear", "params": {}})
+    with pytest.raises(ValidationError):
+        TypeAdapter(TemplateProgression).validate_python(
+            {"strategy": "extend_duration", "params": {}}
+        )
+    with pytest.raises(ValidationError):
+        TypeAdapter(Constraint).validate_python({"rule": "long_run_not_after_long_ride"})
