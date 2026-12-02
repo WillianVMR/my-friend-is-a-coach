@@ -130,9 +130,16 @@ def document() -> dict[str, Any]:
     }
 
 
+class _NoAliases(yaml.SafeDumper):
+    # A methodology file holds no anchor or alias, so an object a test uses
+    # twice is written out twice.
+    def ignore_aliases(self, data: object) -> bool:
+        return True
+
+
 def write(directory: Path, data: object, name: str = FILE_NAME) -> Path:
     path = directory / name
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    path.write_text(yaml.dump(data, Dumper=_NoAliases, sort_keys=False), encoding="utf-8")
     return path
 
 

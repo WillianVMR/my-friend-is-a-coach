@@ -81,3 +81,33 @@ def test_an_error_lists_every_problem_one_per_line_each_with_its_file() -> None:
 
     assert str(error) == "made_up.yaml: name: is required\nmade_up.yaml: something at the top"
     assert error.lines == ("made_up.yaml: name: is required", "made_up.yaml: something at the top")
+
+
+NO_REFERENCES = "anchors, aliases and the merge key << are not allowed in a methodology file"
+
+
+@pytest.mark.parametrize(
+    ("data", "line"),
+    [
+        pytest.param(b"id: made_up\nname: &n Made-up\n", 2, id="an anchor alone"),
+        pytest.param(b"name: &n Made-up\nsummary: *n\n", 1, id="an alias of a scalar"),
+        pytest.param(
+            b"zones:\n  low: &z {target: 0.8}\n  high: *z\n", 2, id="an alias of a mapping"
+        ),
+        pytest.param(
+            b"id: made_up\nshort_week:\n  <<: {under: 3h}\n  tolerance: 20m\n",
+            3,
+            id="a merge that only supplies a key",
+        ),
+        pytest.param(
+            b"short_week:\n  <<: {under: 9h, tolerance: 1m}\n  under: 3h\n  tolerance: 20m\n",
+            2,
+            id="a merge followed by the same key written plainly",
+        ),
+    ],
+)
+def test_anchors_aliases_and_merges_are_refused_with_their_line(data: bytes, line: int) -> None:
+    with pytest.raises(MethodologyError) as refused:
+        read_yaml(data, "made_up.yaml")
+
+    assert str(refused.value) == f"made_up.yaml: line {line}: {NO_REFERENCES}"

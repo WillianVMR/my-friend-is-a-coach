@@ -7,6 +7,9 @@ that will store which file produced it, and the same bytes are parsed.
 Loading is strict. The YAML is read as plain data only: mappings, lists, text,
 numbers and booleans. A tag of any kind is refused, and so is a key written
 twice in one mapping, which YAML would otherwise settle by keeping the last.
+Anchors, aliases and the merge key `<<` are refused too: each line of a file
+says all it means, so a reviewer reads the file line by line (R9), and a merge
+would let a key be set twice with no refusal.
 What the data must then hold is `app.methodology.schema`'s. Every problem of
 every file is gathered before the files are refused, so one start-up shows them
 all.
@@ -19,7 +22,7 @@ from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
-from yaml.events import Event
+from yaml.events import AliasEvent, Event
 from yaml.nodes import MappingNode, Node
 
 from app.methodology.errors import MethodologyError, Problem
@@ -27,6 +30,7 @@ from app.methodology.schema import Methodology, cross_checks, problems_of
 
 NOT_A_MAPPING = "the file is not a mapping of fields"
 NO_TAGS = "a tag is not allowed in a methodology file"
+NO_REFERENCES = "anchors, aliases and the merge key << are not allowed in a methodology file"
 NOT_YAML = "the file is not YAML in UTF-8"
 NOT_THE_FILE_NAME = "is not the file's name without .yaml"
 NOT_YML = "the extension of a methodology file is .yaml"
@@ -38,7 +42,7 @@ NONE_INSTALLED = "no methodology is installed"
 INSTALLED_DIR = Path(__file__).parent / "files"
 README = "README.md"
 
-# The key `<<` merges another mapping in; it is not a field of its own.
+# The tag YAML gives a plain `<<` key, which merges another mapping in.
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 
 
@@ -50,15 +54,17 @@ class _Refused(Exception):
 
 
 class _StrictLoader(yaml.SafeLoader):
-    """`yaml.safe_load`, refusing tags and a key written twice."""
+    """`yaml.safe_load`, refusing tags, anchors, aliases, merges and a key written twice."""
 
     def compose_node(self, parent: Node | None, index: int) -> Node | None:
         # The stubs leave the parser's peek_event untyped; it returns the next event.
         event: Event = self.peek_event()  # type: ignore[no-untyped-call]
+        line = event.start_mark.line + 1 if event.start_mark is not None else 0
+        if isinstance(event, AliasEvent) or getattr(event, "anchor", None) is not None:
+            raise _Refused(line, NO_REFERENCES)
         # No tag, or `!`, the tag YAML gives a quoted scalar: anything else was
         # written in the file.
         if getattr(event, "tag", None) not in (None, "!"):
-            line = event.start_mark.line + 1 if event.start_mark is not None else 0
             raise _Refused(line, NO_TAGS)
         return super().compose_node(parent, index)
 
@@ -66,7 +72,7 @@ class _StrictLoader(yaml.SafeLoader):
         seen: set[Hashable] = set()
         for key_node, _ in node.value:
             if key_node.tag == _MERGE_TAG:
-                continue
+                raise _Refused(key_node.start_mark.line + 1, NO_REFERENCES)
             key = self.construct_object(key_node, deep=deep)
             if not isinstance(key, Hashable):
                 continue  # the constructor refuses it below, with its line
