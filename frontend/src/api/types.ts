@@ -736,6 +736,30 @@ export interface AvailabilitySent {
   weekly_hours_max: number | null
 }
 
+/** One day of the calendar with windows of its own, in place of the template's. */
+export interface AvailabilityOverride {
+  /** As YYYY-MM-DD, on the athlete's calendar. */
+  date: string
+  /** Ordered by start. Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
+/** The single days set from today on (GET /availability/overrides). */
+export interface AvailabilityOverrides {
+  /** Today on the athlete's calendar: the first day that may be set. Null before there is an athlete. */
+  today: string | null
+  /** The latest day that may be set. Null before there is an athlete. */
+  last_day: string | null
+  /** From today on, oldest first. */
+  overrides: AvailabilityOverride[]
+}
+
+/** The windows of one day (PUT /availability/overrides/{date}). The server checks them. */
+export interface AvailabilityOverrideSent {
+  /** Empty: the athlete cannot train that day. */
+  windows: AvailabilityWindow[]
+}
+
 /** Where easy rides go. */
 export type EasyRides = 'trainer' | 'outdoor'
 

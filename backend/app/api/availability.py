@@ -1,12 +1,15 @@
-"""When the athlete can train: the weekly template and the limits on the week (spec 3, 16).
+"""When the athlete can train: the weekly template, the limits, the single days (spec 3, 16).
 
-Save replaces the whole week, so the week is sent whole. The rules, and the
+Save replaces the whole week, so the week is sent whole. A single day of the
+calendar may have windows of its own in place of the template's: an override,
+set, replaced and given back to the template one day at a time. The rules, and the
 order the refusals come in, are `app.athlete.availability`'s; here they become
 answers. What the screen cannot send at all (a week without each of its seven
 days once, a time not written "HH:MM", a sport unknown or named twice, more
 than two sessions a day) is the framework's own 422.
 """
 
+import datetime as dt
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal, Self, cast
 
@@ -18,6 +21,7 @@ from app.api.athlete import NO_ATHLETE
 from app.api.goals import Range
 from app.athlete import availability as rules
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -91,6 +95,31 @@ class AvailabilitySent(BaseModel):
         return self
 
 
+class Override(BaseModel):
+    """One day of the calendar with windows of its own, in place of the template's."""
+
+    date: dt.date
+    # Ordered by start. Empty: the athlete cannot train that day.
+    windows: list[Window]
+
+
+class Overrides(BaseModel):
+    # Today on the athlete's calendar: the first day that may be set. Null
+    # before there is an athlete.
+    today: dt.date | None
+    # The latest day that may be set. Null before there is an athlete.
+    last_day: dt.date | None
+    # From today on, oldest first. The ones whose day has passed stay stored
+    # and are not listed.
+    overrides: list[Override]
+
+
+class OverrideSent(BaseModel):
+    """The windows of one day. An empty list: the athlete cannot train that day."""
+
+    windows: list[Window]
+
+
 BOUNDS = AvailabilityBounds(
     weekly_hours_max=Range(min=rules.WEEKLY_HOURS_MIN, max=rules.WEEKLY_HOURS_MAX),
     window_minutes_min=rules.WINDOW_MINUTES_MIN,
@@ -133,6 +162,82 @@ def save_availability(said: AvailabilitySent, request: Request) -> Availability:
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
         return _availability(session, athlete)
+
+
+_OVERRIDE_REFUSALS: dict[int | str, dict[str, object]] = {
+    409: {"description": "There is no athlete yet"},
+    422: {"description": "The day cannot be changed, or the windows cannot be a day's"},
+}
+
+
+@router.get("/availability/overrides")
+def get_overrides(request: Request, session: Session = Depends(get_session)) -> Overrides:  # noqa: B008
+    """The single days set from today on. Writes nothing."""
+    return _overrides(session, the_athlete(session), request.app.state.clock())
+
+
+@router.put("/availability/overrides/{date}", responses=_OVERRIDE_REFUSALS)
+def set_override(date: dt.date, said: OverrideSent, request: Request) -> Overrides:
+    """Set the windows of one day, replacing what it had. Answers with the days as they then stand.
+
+    The same windows twice write nothing.
+    """
+    now = request.app.state.clock()
+    with Session(request.app.state.engine) as session:
+        with session.begin():
+            athlete = the_athlete(session)
+            if athlete is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            try:
+                rules.set_override(
+                    session,
+                    athlete,
+                    date,
+                    [_window(one) for one in said.windows],
+                    today=today_of(athlete, now),
+                )
+            except Refused as refused:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
+                ) from None
+        return _overrides(session, athlete, now)
+
+
+@router.delete("/availability/overrides/{date}", responses=_OVERRIDE_REFUSALS)
+def clear_override(date: dt.date, request: Request) -> Overrides:
+    """Give one day back to the weekly template. Answers with the days as they then stand.
+
+    A day without an override changes nothing, so this is safe to send twice.
+    """
+    now = request.app.state.clock()
+    with Session(request.app.state.engine) as session:
+        with session.begin():
+            athlete = the_athlete(session)
+            if athlete is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            try:
+                rules.clear_override(session, athlete, date, today=today_of(athlete, now))
+            except Refused as refused:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
+                ) from None
+        return _overrides(session, athlete, now)
+
+
+def _overrides(session: Session, athlete: Athlete | None, now: dt.datetime) -> Overrides:
+    if athlete is None:
+        return Overrides(today=None, last_day=None, overrides=[])
+    today = today_of(athlete, now)
+    return Overrides(
+        today=today,
+        last_day=rules.override_last_day(today),
+        overrides=[
+            # Read back through the model windows are sent with, so a stored
+            # list answers in no other shape.
+            Override(date=one.day, windows=_answered(one.windows))
+            for one in rules.overrides_from(session, athlete.id, today)
+        ],
+    )
 
 
 def _window(one: Window) -> rules.Window:

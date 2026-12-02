@@ -45,6 +45,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
     "goals.json": goals.Goals,
     "availability.json": availability.Availability,
+    "availability-overrides.json": availability.Overrides,
     "preferences.json": preferences.Preferences,
 }
 
@@ -193,3 +194,23 @@ def test_the_availability_example_adds_up_its_windows() -> None:
 
     assert example["windows_seconds"] == rules.windows_seconds(windows) == 31_500
     assert [day["day"] for day in example["week"]] == list(rules.WEEKDAYS)
+
+
+def test_the_overrides_example_holds_to_the_rules() -> None:
+    """The made-up overrides are ones the rules let through, listed as the route lists them.
+
+    2026-12-01 + 365 days is 2027-12-01: the days between hold no 29 February.
+    """
+    example = json.loads((_examples() / "availability-overrides.json").read_text())
+    today = date.fromisoformat(example["today"])
+    days = [date.fromisoformat(one["date"]) for one in example["overrides"]]
+
+    assert example["last_day"] == rules.override_last_day(today).isoformat() == "2027-12-01"
+    assert days == sorted(days)
+    for one, day in zip(example["overrides"], days, strict=True):
+        windows = rules.from_stored(one["windows"])
+        rules.check_override(day, windows, today=today)
+        assert rules.to_stored(windows) == one["windows"]
+    # A day not available, and a day with two windows.
+    assert [] in [one["windows"] for one in example["overrides"]]
+    assert 2 in [len(one["windows"]) for one in example["overrides"]]

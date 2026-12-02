@@ -1,6 +1,7 @@
 import type {
   ActivityDetail,
   Availability,
+  AvailabilityOverrides,
   Backfill,
   Calendar,
   DataCheck,
@@ -23,6 +24,7 @@ import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
+import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
 import goals from './examples/goals.json'
@@ -79,6 +81,8 @@ const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
 const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
 const checkedGoals: AsJson<Goals> = goals
 const checkedAvailability: AsJson<Availability> = availability
+const checkedAvailabilityOverrides: AsJson<AvailabilityOverrides> =
+  availabilityOverrides
 const checkedPreferences: AsJson<Preferences> = preferences
 
 export const loadExample = checkedLoad as LoadSeries
@@ -101,4 +105,6 @@ export const thresholdProposalsExample =
   checkedThresholdProposals as ThresholdProposals
 export const goalsExample = checkedGoals as Goals
 export const availabilityExample = checkedAvailability as Availability
+export const availabilityOverridesExample =
+  checkedAvailabilityOverrides as AvailabilityOverrides
 export const preferencesExample = checkedPreferences as Preferences
