@@ -102,9 +102,12 @@ class BuiltWeek:
     """A week built: its sessions in order of day and start, and what they come to.
 
     `load` is the sum of its sessions' planned loads. `limited_by` says what
-    stopped the easy riding from being five minutes longer (spec 10.2 item 5).
-    `above_target` says that the fewest key sessions the week could hold were
-    alone above the week's target, so that the week has no easy riding.
+    stopped the easy riding from being longer, judged on the next amount the
+    slots can lay out (spec 10.2 item 5). `above_target` says that the week's
+    load is over its target: the lightest week of the chosen count of key
+    sessions that passes the checks is above it, whether that is the key
+    sessions alone or the key sessions with the least easy riding that makes
+    them pass.
     """
 
     week: PlannedWeek
@@ -139,8 +142,12 @@ class CountWeek:
     `placed` the same sessions where they go, or None when they cannot all be
     placed; `built` the week of the count, or None when there is none.
     `broken` names, when the sessions were placed and no week passed, the
-    invariants the attempt at the most easy riding broke, each once, in the
-    order of the table of spec 11.1; it is empty otherwise.
+    invariants the attempt at the top broke when the slots lay the top out,
+    and otherwise those of the key sessions alone, each once, in the order of
+    the table of spec 11.1; it is empty otherwise. It is never empty for
+    sessions placed with no week: had the checks found nothing in that
+    attempt, the search with the target not looked at would have passed it
+    (`_count_week`).
     """
 
     count: int
@@ -272,7 +279,13 @@ def _each_once(found: Iterable[Violation]) -> tuple[InvariantId, ...]:
 
 @dataclass(frozen=True)
 class _Easy:
-    """The easy riding of one count of key sessions, as placed (spec 10.2 item 5)."""
+    """The easy riding of one count of key sessions, as placed (spec 10.2 item 5).
+
+    Amounts are searched from the top down within the target; when none
+    passes, from the top up with the target not looked at, so that the key
+    sessions get the least easy riding that makes them pass the checks, even
+    above the target (`_count_week`).
+    """
 
     inputs: WeekInputs
     phase_name: PhaseName
@@ -354,18 +367,24 @@ class _Easy:
             bounds.append(_up((self.target - self.key_load) / per_second))
         return max(_down(min(bounds)), 0)
 
-    def passes(self, seconds: int) -> tuple[PlannedSession, ...] | None:
+    def passes(
+        self, seconds: int, *, within_target: bool = True
+    ) -> tuple[PlannedSession, ...] | None:
         """The week's sessions with `seconds` of easy riding when that attempt passes, or
         None.
 
         It passes when the slots lay it out (no easy riding needs none), its load
-        is at most the target (no easy riding is tried even above it), and the
-        checks find nothing.
+        is at most the target when `within_target` (no easy riding is tried even
+        above it), and the checks find nothing.
         """
         sessions = self.sessions(seconds)
         if sessions is None:
             return None
-        if seconds > 0 and self.over_target(math.fsum(one.load for one in sessions)):
+        if (
+            within_target
+            and seconds > 0
+            and self.over_target(math.fsum(one.load for one in sessions))
+        ):
             return None
         if self.found(sessions):
             return None
@@ -399,11 +418,13 @@ class _Easy:
         for one in self.found(sessions):
             return _LIMITED_BY.get(one.invariant, "windows")
         # Cannot happen. The amount judged lays out and is above `seconds`. If it
-        # is at most the top, the search from the top down tried it before
-        # `seconds` and it failed: its load was over the target or the checks
-        # found something, and one of those is named above. If it is above the
-        # top and at most what the slots hold, the weekly hours or the target set
-        # the top, and five minutes past the top break that bound (`top`).
+        # is at most the top, `seconds` was found from the top down, which tried
+        # that amount first and saw it fail: its load was over the target or the
+        # checks found something, and one of those is named above. If it is
+        # above the top (always so when `seconds` was found from the top up, at
+        # the top or above it) and at most what the slots hold, the top is below
+        # what the slots hold, so the weekly hours or the target set it, and any
+        # amount past the top breaks that bound (`top`).
         return "windows"
 
 
@@ -458,8 +479,15 @@ def _count_week(
         long_share=long.max_share_of_week if long is not None else None,
     )
     top = easy.top()
-    for seconds in range(top, -1, -STEP):
-        sessions = easy.passes(seconds)
+    # From the top down within the target; then, when nothing passes, from the
+    # top up to what the slots hold with the target not looked at: the least
+    # easy riding that makes the key sessions pass the checks.
+    tries = [
+        *((seconds, True) for seconds in range(top, -1, -STEP)),
+        *((seconds, False) for seconds in range(top, easy.room + 1, STEP)),
+    ]
+    for seconds, within_target in tries:
+        sessions = easy.passes(seconds, within_target=within_target)
         if sessions is None:
             continue
         load = math.fsum(one.load for one in sessions)
@@ -509,11 +537,15 @@ def weeks_by_count(
        week of the key sessions and the rides `allocate` and `fill_sessions`
        make of it. Amounts are tried from the top (`_Easy.top`) down by
        `STEP`, and the first that passes (`_Easy.passes`) is the count's week.
+       When none passes, down to none, amounts are tried from the top up by
+       `STEP` to what the slots hold, the target not looked at, and the first
+       that passes is the count's week: the lightest week of the count that
+       passes the checks, marked above its target when its load is over it.
     6. What stopped it (`_Easy.limited_by`).
 
-    When no amount passes, down to none, the count has no week, and `broken`
-    names what the checks found in the attempt at the top, or with no easy
-    riding when the slots cannot lay the top out.
+    When that finds nothing too, the count has no week, and `broken` names
+    what the checks found in the attempt at the top, or with no easy riding
+    when the slots cannot lay the top out; it is never empty (`CountWeek`).
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
@@ -619,7 +651,13 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
       `no_window_for_a_key_session`;
     - they could not be placed otherwise: `key_sessions_cannot_be_placed`;
     - they were placed and no amount of easy riding passed: `no_week_passes`,
-      with the invariants the attempt at the most easy riding broke.
+      with the invariants its attempt at the top broke, or its key sessions
+      alone when the slots cannot lay the top out.
+
+    The chosen week is above its target when the lightest week of its count
+    that passes the checks is: the fewest key sessions are planned even above
+    the target, with the least easy riding they need to pass, and the answer
+    says so (`BuiltWeek.above_target`).
 
     A week of no planned days is built with no session (spec 10.2): only no
     key session and no easy riding are left, and the checks find nothing in

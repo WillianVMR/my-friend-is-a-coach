@@ -423,8 +423,14 @@ def test_with_the_ramp_not_judged_the_easy_riding_goes_to_what_the_windows_hold(
 
 def test_key_sessions_alone_above_the_target_are_tried_and_marked() -> None:
     # Target 50. Two key sessions alone load 159.070, over it: only no easy
-    # riding is tried, the top being 0. That is a short week of 135 min whose
-    # shares miss (above): no week. One alone, 82.276, is also over it: a
+    # riding is tried from the top down, the top being 0. That is a short week
+    # of 135 min whose shares miss (above). From the top up, the target not
+    # looked at, 5 to 55 cannot be laid out (a ride lasts at least 60) and 60,
+    # one ride on Saturday 08:00 (the largest slot), makes a short week of 195
+    # min: high 44 at most 15% x 195 + 15 = 44.25, low 151 at least 85% x 195
+    # - 15 = 150.75. It passes: load 159.070 + 42.9025 = 201.973, above its
+    # target; 65 lays out and loads more, over 50: the target. One alone,
+    # 82.276, is also over it: a
     # short week of 70 min, high 20 at most 15% x 70 + 15 = 25.5 and low 50 at
     # least 85% x 70 - 15 = 44.5. It passes, above its target. The next
     # amount above none that the slots lay out is 60 min, one ride on
@@ -433,7 +439,17 @@ def test_key_sessions_alone_above_the_target_are_tried_and_marked() -> None:
     # target.
     found = by_count(inputs(), target=50.0)
 
-    assert found[2].built is None
+    two = week_of(found[2])
+    assert described(two.week) == [
+        (MONDAY, time(18, 0), SHORT, 1, 70, "key"),
+        (WEDNESDAY, time(18, 0), LONG, 0, 65, "key"),
+        (SATURDAY, time(8, 0), OUTDOORS, None, 60, "fill"),
+    ]
+    assert two.load == pytest.approx(
+        key_load(SHORT, 1) + key_load(LONG, 0) + easy_load(60), abs=1e-9
+    )
+    assert two.above_target is True
+    assert two.limited_by == "target"
     one = week_of(found[1])
     assert described(one.week) == [(MONDAY, time(18, 0), SHORT, 1, 70, "key")]
     assert one.above_target is True
@@ -497,3 +513,74 @@ def test_past_a_gap_the_next_amount_laid_out_over_the_weekly_hours_is_the_hours(
     one = week_of(found[1])
     assert described(one.week)[1] == (TUESDAY, time(6, 0), OUTDOORS, None, 60, "fill")
     assert one.limited_by == "hours"
+
+
+# Short intervals at level 4: a 20 min warm-up, 6 x (5 min high + 2.5 min
+# easy), a 15 min cool-down: 80 min, 30 high and 50 low. Monday 18:00 to 20:00
+# holds them; Wednesday 06:00 to 08:00 holds the long ones too, but 36 h after
+# Monday 18:00, under 48: two cannot be placed. Wednesday's window is a slot
+# of the outdoor ride, 60 to 120 min.
+# Alone the session is a short week of 80 min (under 4 h): low 50 is under
+# 85% x 80 - 15 = 53 and high 30 over 15% x 80 + 15 = 27: W-DIST. With E min
+# of easy riding, low 50 + E at least 85% x (80 + E) - 15 and high 30 at most
+# 15% x (80 + E) + 15 both need E at least 20; no ride lasts under 60. With 60,
+# 140 min: low 110 at least 104, high 30 at most 36: it passes.
+MEND_WINDOWS: dict[date, list[Window]] = {
+    MONDAY: [window(time(18, 0), time(20, 0))],
+    WEDNESDAY: [window(time(6, 0), time(8, 0))],
+}
+
+
+def test_the_least_easy_riding_that_mends_the_key_sessions_is_planned_above_the_target() -> None:
+    # Target 110, a little above the key session's load, 104.923: it leaves
+    # 5.077, 5.077 / 42.9025 x 60 = 7.1 min, the top 10. 10 and 5 cannot be laid
+    # out and none alone breaks W-DIST: nothing passes from the top down. From the top
+    # up, the target not looked at, 10 to 55 cannot be laid out and 60 passes:
+    # load 104.923 + 42.903 = 147.825, over 110, marked. The next amount laid
+    # out, 65 (one ride, two rides of the bike being too few for the long
+    # ride's share), loads 151.401, over 110: the target.
+    found = by_count(inputs(windows=MEND_WINDOWS, levels={SHORT: 4}), target=110.0)
+
+    assert found[2].placed is None
+    one = week_of(found[1])
+    assert described(one.week) == [
+        (MONDAY, time(18, 0), SHORT, 4, 80, "key"),
+        (WEDNESDAY, time(6, 0), OUTDOORS, None, 60, "fill"),
+    ]
+    assert one.load == pytest.approx(key_load(SHORT, 4) + easy_load(60), abs=1e-9)
+    assert one.above_target is True
+    assert one.limited_by == "target"
+
+
+def test_the_same_week_within_a_larger_target_is_not_marked() -> None:
+    # Target 150: it leaves 45.077, 63.0 min, the top 65, whose load 151.401 is
+    # over 150; 60 loads 147.825, within 150, and passes. Not marked; 65 is the
+    # next amount laid out: the target.
+    found = by_count(inputs(windows=MEND_WINDOWS, levels={SHORT: 4}), target=150.0)
+
+    one = week_of(found[1])
+    assert described(one.week)[1] == (WEDNESDAY, time(6, 0), OUTDOORS, None, 60, "fill")
+    assert one.above_target is False
+    assert one.limited_by == "target"
+
+
+def test_a_count_with_no_week_even_above_its_target_names_what_its_top_attempt_broke() -> None:
+    # The mend windows with at most 100 min a week and target 110. The top is
+    # the least of what the target leaves, 5 min (above), and the hours' 20:
+    # 5, which the slots cannot lay out; nor none passes, W-DIST (above). From
+    # the top up to what the slots hold, 120 min: 5 to 55 cannot be laid out,
+    # and 60 to 120 make 140 to 200 min, over 100: W-HOURS. Nothing passes.
+    # The top cannot be laid out, so broken is what the key session alone
+    # breaks, worked out above: W-DIST, not empty.
+    found = by_count(
+        inputs(
+            windows=MEND_WINDOWS,
+            levels={SHORT: 4},
+            limits=Limits(max_sessions_per_day=2, weekly_minutes_max=100),
+        ),
+        target=110.0,
+    )
+
+    assert found[1].placed is not None
+    assert found[1].built is None
+    assert found[1].broken == ("W-DIST",)
