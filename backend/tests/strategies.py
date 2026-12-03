@@ -3,7 +3,10 @@
 Every number drawn is made up. A methodology is the made-up file of
 `tests.methodology.documents`, changed by drawn values that keep it valid, and
 every number of a file is drawn from a grid, as a person writes one:
-hundredths for shares and factors, whole numbers for counts.
+hundredths for shares and factors, whole numbers for counts, hours and minutes.
+
+Hypothesis draws the ends of a range and the first of several choices more
+often than the rest, so where one choice should be common it comes first.
 
 Loads are drawn as 0 or from 1, never between: a week's load is a sum of
 session loads, so a load a plan holds is 0 or at least 1, the scale at which
@@ -14,7 +17,7 @@ import copy
 import functools
 import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any, get_args
@@ -22,9 +25,10 @@ from typing import Any, get_args
 from hypothesis import strategies as st
 
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
-from app.athlete.availability import Limits, Window
+from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
+from app.athlete.preferences import EasyRides, Preferences
 from app.athlete.week import Week, week_of
-from app.methodology.loader import LoadedMethodology, load_file
+from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import PHASE_NAMES, Category, Environment, PhaseName, Sport
 from app.planner.model import (
     Anchor,
@@ -36,8 +40,10 @@ from app.planner.model import (
     Snapshot,
     StepKind,
 )
-from app.planner.outline import OutlineInputs
+from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
+from app.planner.sessions import can_resolve, key_session
 from app.planner.targets import resolve
+from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
 
@@ -55,6 +61,9 @@ LOADS: st.SearchStrategy[float] = st.one_of(st.just(0.0), hundredths(100, 200_00
 
 
 # --- a made-up methodology --------------------------------------------------------------
+
+# (min, target, max) of low, moderate and high, in hundredths of the week's time.
+Shares = tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]
 
 
 @dataclass(frozen=True)
@@ -93,6 +102,48 @@ class MadeUp:
     build_cycle: tuple[float, float] | None
     # Each phase's constraints of its own, for the phases that have them.
     rules: tuple[tuple[PhaseName, PhaseRules], ...]
+    # What the week builder reads and the file of `documents` holds fixed.
+    # The shares of time of low, moderate and high, each (min, target, max) in
+    # hundredths, for the file and for its base phase, which writes its own.
+    zones: Shares
+    base_zones: Shares
+    # A short week: under so many hours, the shares may miss by so many minutes.
+    short_week: tuple[int, int]
+    # Key sessions a week (min, max), for the file and its base phase, and
+    # the most of the bike.
+    keys: tuple[int, int]
+    base_keys: tuple[int, int]
+    bike_max: int
+    # The file's rules between key sessions and of a day; None leaves one out.
+    spacing: int | None
+    hard_row: int | None
+    day_max: int | None
+    # The long ride's share of the week, or None for no long ride.
+    long_share: float | None
+    # The least and most of the easy ride indoors and outdoors, in minutes.
+    trainer_minutes: tuple[int, int]
+    outdoor_minutes: tuple[int, int]
+
+
+# The rules `made_up_document` writes from drawn values, each left out or set.
+_DRAWN_RULES = (
+    "max_fitness_ramp_per_week",
+    "recovery_week_every",
+    "min_hours_between_key_sessions",
+    "max_hard_days_in_row",
+    "max_sessions_per_day",
+)
+
+
+def _zones(shares: Shares) -> dict[str, Any]:
+    return {
+        name: {"min": low / 100, "target": target / 100, "max": high / 100}
+        for name, (low, target, high) in zip(("low", "moderate", "high"), shares, strict=True)
+    }
+
+
+def _per_week(keys: tuple[int, int]) -> dict[str, int]:
+    return {"min": keys[0], "max": keys[1]}
 
 
 def _constraints(base: list[dict[str, Any]], rules: PhaseRules) -> list[dict[str, Any]]:
@@ -118,17 +169,37 @@ def made_up_document(made: MadeUp) -> dict[str, Any]:
         "increase": made.increase,
         "recovery_factor": made.recovery_factor,
     }
-    constraints = [
-        one
-        for one in data["constraints"]
-        if one["rule"] not in ("max_fitness_ramp_per_week", "recovery_week_every")
-    ]
-    if made.ramp is not None:
-        constraints.append({"rule": "max_fitness_ramp_per_week", "value": made.ramp})
-    if made.recovery_week_every is not None:
-        constraints.append({"rule": "recovery_week_every", "value": made.recovery_week_every})
+    constraints = [one for one in data["constraints"] if one["rule"] not in _DRAWN_RULES]
+    for rule, value in zip(
+        _DRAWN_RULES,
+        (made.ramp, made.recovery_week_every, made.spacing, made.hard_row, made.day_max),
+        strict=True,
+    ):
+        if value is not None:
+            constraints.append({"rule": rule, "value": value})
     data["constraints"] = constraints
+    data["intensity_distribution"]["zones"] = _zones(made.zones)
+    under, tolerance = made.short_week
+    data["intensity_distribution"]["short_week"] = {
+        "under": f"{under}h",
+        "tolerance": f"{tolerance}m",
+    }
+    data["key_sessions"]["per_week"] = _per_week(made.keys)
+    data["key_sessions"]["per_sport_max"] = {"bike": made.bike_max}
+    trainer, outdoor = data["fill_sessions"]["templates"]
+    for template, (least, most) in (
+        (trainer, made.trainer_minutes),
+        (outdoor, made.outdoor_minutes),
+    ):
+        template["duration"] = {"min": f"{least}m", "max": f"{most}m"}
+    data["fill_sessions"]["long_session"] = (
+        {} if made.long_share is None else {"bike": {"max_share_of_week": made.long_share}}
+    )
     phases: dict[str, Any] = data["phases"]
+    phases["base"] = {
+        "intensity_distribution": {"zones": _zones(made.base_zones)},
+        "key_sessions": {"per_week": _per_week(made.base_keys)},
+    }
     if made.build is not None:
         phases["build"] = {"weeks": made.build}
         if made.build_cycle is not None:
@@ -183,6 +254,38 @@ def _falling(count: int) -> st.SearchStrategy[tuple[float, ...]]:
 
 
 @st.composite
+def _shares(draw: st.DrawFn) -> Shares:
+    """Targets of low, moderate and high that make a whole, in hundredths, each between a
+    min and a max up to 30 hundredths away, within 0 and 1. Low aims at 60 to 100
+    hundredths, as a file for endurance riding does: below that, an easy ride would
+    seldom keep a week within its shares."""
+    low = draw(st.integers(60, 100))
+    moderate = draw(st.integers(0, 100 - low))
+    drawn = []
+    for target in (low, moderate, 100 - low - moderate):
+        below, above = draw(st.integers(0, 30)), draw(st.integers(0, 30))
+        drawn.append((max(target - below, 0), target, min(target + above, 100)))
+    return (drawn[0], drawn[1], drawn[2])
+
+
+def _key_counts(most: int) -> st.SearchStrategy[tuple[int, int]]:
+    """Key sessions a week, (min, max), the max at most `most` as per_sport_max requires.
+    The min is the max half of the time: a week held to several key sessions is the one
+    whose windows may fail to hold them."""
+    return st.integers(0, most).flatmap(
+        lambda high: st.tuples(st.just(high) | st.integers(0, high), st.just(high))
+    )
+
+
+def _minutes() -> st.SearchStrategy[tuple[int, int]]:
+    """An easy ride's least and most, whole minutes, the least at most the most; not all on
+    five minutes, so that the builder's rounding to its steps is drawn."""
+    return st.integers(15, 120).flatmap(
+        lambda least: st.tuples(st.just(least), st.integers(least, 300))
+    )
+
+
+@st.composite
 def made_up(draw: st.DrawFn) -> MadeUp:
     """A made-up methodology's values, every one a file would accept."""
     build_weeks = draw(st.integers(1, 4))
@@ -215,7 +318,9 @@ def made_up(draw: st.DrawFn) -> MadeUp:
         recovery_weeks=recovery_weeks,
         increase=draw(hundredths(1, 20)),
         recovery_factor=draw(hundredths(40, 95)),
-        ramp=draw(st.none() | ramps),
+        # A ramp first, since Hypothesis draws the first choice more often and a
+        # week held by its ramp needs one.
+        ramp=draw(ramps | st.none()),
         recovery_week_every=draw(st.none() | every),
         build=build,
         peak=peak,
@@ -226,6 +331,21 @@ def made_up(draw: st.DrawFn) -> MadeUp:
             else None
         ),
         rules=tuple(rules),
+        # Drawn after the values above, which the outline reads.
+        zones=draw(_shares()),
+        base_zones=draw(_shares()),
+        short_week=(draw(st.integers(1, 4)), draw(st.integers(1, 20))),
+        # Two or three key sessions of the bike at most most often, as the files
+        # have; one, or none, which leaves a week no key session, less often.
+        keys=draw(_key_counts(bike_max := draw(st.integers(0, 3) | st.integers(2, 3)))),
+        base_keys=draw(_key_counts(bike_max)),
+        bike_max=bike_max,
+        spacing=draw(st.none() | st.integers(12, 96)),
+        hard_row=draw(st.none() | st.integers(1, 3)),
+        day_max=draw(st.none() | st.integers(1, 2)),
+        long_share=draw(st.none() | hundredths(15, 100)),
+        trainer_minutes=draw(_minutes()),
+        outdoor_minutes=draw(_minutes()),
     )
 
 
@@ -444,3 +564,262 @@ def checked_weeks(draw: st.DrawFn, *, exact: bool = False, both: bool = False) -
 def later_sessions(week: Week) -> st.SearchStrategy[PlannedSession]:
     """A session dated on or after the week's Monday, which a context's `before` ignores."""
     return sessions([*week.days, week.last_day + timedelta(days=1)])
+
+
+# --- the week builder's inputs ----------------------------------------------------------
+
+
+@dataclass(frozen=True, repr=False)
+class Shown(LoadedMethodology):
+    """A loaded methodology shown by what it was made from, so that a failing example
+    reads short: the whole file's repr runs to pages."""
+
+    shown: str = ""
+
+    def __repr__(self) -> str:
+        return self.shown
+
+
+def _shown(loaded: LoadedMethodology, shown: str) -> Shown:
+    return Shown(
+        methodology=loaded.methodology,
+        sha256=loaded.sha256,
+        file_name=loaded.file_name,
+        phases=loaded.phases,
+        shown=shown,
+    )
+
+
+@functools.cache
+def shown_made_up(made: MadeUp) -> Shown:
+    return _shown(load_made_up(made), repr(made))
+
+
+@functools.cache
+def shown_polarized() -> Shown:
+    """The shipped Polarized file (spec 9.3), loaded once."""
+    return _shown(load_file(INSTALLED_DIR / "polarized_80_20.yaml"), "polarized_80_20")
+
+
+def week_methodologies() -> st.SearchStrategy[Shown]:
+    """A made-up methodology three times in four, the shipped Polarized file otherwise: the
+    made-up files vary what the builder reads, and the shipped one is what it will plan
+    with."""
+    # Hypothesis draws 0 more often than the other values, so 0 is the common case.
+    return st.integers(0, 3).flatmap(
+        lambda one: st.just(shown_polarized()) if one == 3 else made_up().map(shown_made_up)
+    )
+
+
+def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:
+    """A window from quarter hour `start` to quarter hour `end` of the day."""
+    return Window(
+        start=time(start // 4, start % 4 * 15), end=time(end // 4, end % 4 * 15), sports=sports
+    )
+
+
+# A long window allows any sport half of the time, as most do, and otherwise
+# names some: the bike among others, or not the bike, which a key session or an
+# easy ride cannot take.
+_LONG_SPORTS: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.sampled_from(
+    (("bike",), ("bike", "run"), ("run",), ("swim",))
+)
+
+
+@st.composite
+def long_windows(draw: st.DrawFn) -> list[Window]:
+    """One or two windows of one to six hours, on quarter hours, the first starting by
+    16:00: long enough for a key session or a long ride, which the many short windows of
+    `day_windows` seldom are."""
+    start = draw(st.integers(0, 64))
+    end = start + draw(st.integers(4, 24))
+    windows = [_window(start, end, draw(_LONG_SPORTS))]
+    if draw(st.booleans()):
+        second = end + draw(st.integers(0, 8))
+        second_end = min(second + draw(st.integers(4, 24)), 95)
+        if second_end - second >= 1:
+            windows.append(_window(second, second_end, draw(_LONG_SPORTS)))
+    return windows
+
+
+@st.composite
+def short_windows(draw: st.DrawFn) -> list[Window]:
+    """One to four windows of 15 or 30 minutes, each starting on a different hour: too
+    short for any key session of the files and for most easy rides."""
+    hours = draw(st.lists(st.integers(0, 22), min_size=1, max_size=4, unique=True).map(sorted))
+    return [_window(hour * 4, hour * 4 + draw(st.integers(1, 2)), None) for hour in hours]
+
+
+def windows_of_a_day() -> st.SearchStrategy[list[Window]]:
+    """A day's windows as an athlete may set them: none, the many of `day_windows`, one or
+    two long ones (twice as often as each other kind, so that key sessions and long rides
+    fit often), or a few short ones. Long comes first, since Hypothesis draws the first
+    choice more often than the others."""
+    return st.sampled_from(("long", "drawn", "long", "short", "none")).flatmap(
+        lambda kind: {
+            "none": st.just([]),
+            "drawn": day_windows(),
+            "long": long_windows(),
+            "short": short_windows(),
+        }[kind]
+    )
+
+
+def weekly_templates() -> st.SearchStrategy[dict[Weekday, tuple[Window, ...]]]:
+    """An athlete's weekly template: each weekday's windows (`windows_of_a_day`)."""
+    return st.fixed_dictionaries({day: windows_of_a_day().map(tuple) for day in WEEKDAYS})
+
+
+@st.composite
+def limits(draw: st.DrawFn) -> Limits:
+    """One to three sessions a day; no most of weekly hours, or one from 1 h to 40 h in
+    half hours (`app.athlete.availability`). A most first, since Hypothesis draws the
+    first choice more often and a week held by its hours needs one."""
+    return Limits(
+        max_sessions_per_day=draw(st.integers(1, 3)),
+        weekly_minutes_max=draw(st.integers(2, 80).map(lambda half: half * 30) | st.none()),
+    )
+
+
+@st.composite
+def preferences(draw: st.DrawFn, *, easy_rides: EasyRides | None = None) -> Preferences:
+    """Each wish there or not, the long ride's day never the rest day (as `check` of
+    `app.athlete.preferences` refuses), and either environment unless `easy_rides`."""
+    long_ride_day = draw(st.none() | st.sampled_from(WEEKDAYS))
+    rest_day = draw(st.none() | st.sampled_from(WEEKDAYS).filter(lambda day: day != long_ride_day))
+    environment: EasyRides = (
+        draw(st.sampled_from(("trainer", "outdoor"))) if easy_rides is None else easy_rides
+    )
+    return Preferences(long_ride_day=long_ride_day, rest_day=rest_day, easy_rides=environment)
+
+
+def levels(methodology: LoadedMethodology) -> st.SearchStrategy[dict[str, int]]:
+    """For each key template id of the file and its phases, no level or one from 0 to 6:
+    past a template's last, which the builder takes as its last."""
+    ids = sorted(
+        {
+            one.id
+            for blocks in (methodology.methodology, *methodology.phases.values())
+            for one in blocks.key_sessions.templates
+        }
+    )
+    return st.fixed_dictionaries({}, optional={one: st.integers(0, 6) for one in ids})
+
+
+# A target: a usual one, one far above anything a week can carry, a small one
+# under most key sessions, or none; in that order, since Hypothesis draws the
+# first choice more often than the others.
+TARGETS: st.SearchStrategy[float] = st.one_of(
+    hundredths(5_000, 80_000), st.just(100_000.0), hundredths(100, 5_000), st.just(0.0)
+)
+
+
+@st.composite
+def before(
+    draw: st.DrawFn,
+    methodology: LoadedMethodology,
+    phase: PhaseName,
+    monday: date,
+    snapshot: Snapshot,
+) -> tuple[PlannedSession, ...]:
+    """The week before: none half of the time, or one to three key sessions of the phase's
+    templates of the bike that the snapshot resolves, made by `key_session` on different
+    days of the week before, at a quarter hour, so that the templates going on and the
+    spacing across the Monday are drawn."""
+    templates = [
+        one
+        for one in methodology.phase(phase).key_sessions.templates
+        if one.sport == "bike" and can_resolve(one, snapshot)
+    ]
+    if not templates or draw(st.booleans()):
+        return ()
+    # Days of the week before as offsets from its Monday, the last days twice as
+    # often as the first (6, 6, 5, 5, 4, 4, 3, 3, ...): a key session near the Monday
+    # is what the spacing across it judges.
+    days = draw(
+        st.lists(st.integers(0, 13).map(lambda n: 6 - n // 2), min_size=1, max_size=3, unique=True)
+    )
+    made: list[PlannedSession] = []
+    for offset in days:
+        template = draw(st.sampled_from(templates))
+        level = None if template.levels is None else draw(st.integers(0, len(template.levels) - 1))
+        made.append(
+            key_session(
+                template,
+                level,
+                day=monday - timedelta(days=7 - offset),
+                start=time(draw(st.integers(0, 23)), draw(st.sampled_from((0, 15, 30, 45)))),
+                snapshot=snapshot,
+            )
+        )
+    return tuple(made)
+
+
+@st.composite
+def week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week is built from (`app.planner.week.WeekInputs`), every value one its
+    constructor accepts, drawn wide enough that every kind of answer comes out: weeks with
+    and without easy rides, weeks above their target, and each refusal.
+
+    - The methodology: `week_methodologies`.
+    - The week: a Monday of `mondays`, any phase, all seven days planned half of the
+      time (as in all but an event's week) and 0 to 6 otherwise, a target of `TARGETS`
+      (0 with no planned day, as `OutlineWeek` requires), any kind and set_by.
+    - The windows: half of the time one weekly template, each day given its weekday's,
+      as the ceiling is built; otherwise some days, each on its own, and the others
+      left out of the mapping, which is a day of no windows: a week of few days is
+      the one whose key sessions may find no place.
+    - The limits (`limits`), the preferences (`preferences`), the snapshot: thresholds
+      of `snapshots`, both there half of the time, since a missing one refuses the
+      week before anything else is tried, and otherwise without an LTHR (a quarter of
+      the time: it refuses only some weeks), without an FTP or without either, so that
+      `no_ftp` and `no_lthr` come out.
+    - The levels (`levels`), a fitness from 0 to 150, and the week before (`before`).
+    """
+    methodology = draw(week_methodologies())
+    week = week_of(draw(mondays()))
+    phase: PhaseName = draw(st.sampled_from(PHASE_NAMES))
+    # Fewer than seven counted down from 6, so that a week of no planned day is
+    # drawn, but not as often as Hypothesis draws the low end of a range.
+    planned_days = draw(st.just(7) | st.integers(0, 6).map(lambda fewer: 6 - fewer))
+    kinds: tuple[WeekKind, ...] = get_args(WeekKind)
+    set_bys: tuple[SetBy, ...] = get_args(SetBy)
+    outline = OutlineWeek(
+        week=week,
+        phase=phase,
+        kind=draw(st.sampled_from(kinds)),
+        planned_days=planned_days,
+        target_load=0.0 if planned_days == 0 else draw(TARGETS),
+        set_by=draw(st.sampled_from(set_bys)),
+    )
+    windows: dict[date, tuple[Window, ...]]
+    if draw(st.booleans()):
+        template = draw(weekly_templates())
+        windows = {day: template[WEEKDAYS[day.weekday()]] for day in week.days}
+    else:
+        # As many days as 7 less a number Hypothesis draws small most often: most
+        # weeks have most days.
+        kept = 7 - draw(st.integers(0, 7))
+        days = sorted(draw(st.permutations(week.days))[:kept])
+        windows = {day: tuple(draw(windows_of_a_day())) for day in days}
+    # Both thresholds three times in four; otherwise each there or not.
+    snapshot = draw(snapshots(both=True))
+    # Both thresholds most often; a missing one refuses the week before anything else
+    # is tried. Without an LTHR first among the others, since it refuses only some
+    # weeks and Hypothesis draws the first choice more often.
+    missing = draw(st.sampled_from(("none", "lthr", "none", "ftp", "none", "lthr", "none", "both")))
+    if missing in ("ftp", "both"):
+        snapshot = replace(snapshot, ftp=None)
+    if missing in ("lthr", "both"):
+        snapshot = replace(snapshot, lthr=None)
+    return WeekInputs(
+        methodology=methodology,
+        week=outline,
+        windows=windows,
+        limits=draw(limits()),
+        preferences=draw(preferences()),
+        snapshot=snapshot,
+        levels=draw(levels(methodology)),
+        fitness_before=draw(hundredths(0, 15_000)),
+        before=draw(before(methodology, phase, week.first_day, snapshot)),
+    )
