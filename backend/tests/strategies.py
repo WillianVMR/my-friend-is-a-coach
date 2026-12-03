@@ -579,6 +579,11 @@ class Shown(LoadedMethodology):
     def __repr__(self) -> str:
         return self.shown
 
+    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:
+        # Hypothesis prints a failing example with its own printer, which shows a
+        # dataclass field by field unless the class says how.
+        printer.text(self.shown)
+
 
 def _shown(loaded: LoadedMethodology, shown: str) -> Shown:
     return Shown(
