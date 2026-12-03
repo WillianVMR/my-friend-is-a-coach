@@ -780,3 +780,130 @@ export interface PreferencesSent {
   rest_day: Weekday | null
   easy_rides: EasyRides
 }
+
+/** The one sport a methodology names in stage 2. */
+export type MethodologySport = 'bike'
+
+/** A methodology installed, in a few words. */
+export interface MethodologySummary {
+  id: string
+  name: string
+  version: number
+  summary: string
+  sports: MethodologySport[]
+}
+
+/** The methodologies installed and the athlete's choice (GET /methodologies). */
+export interface Methodologies {
+  /** Whether there is an athlete to choose yet. */
+  athlete: boolean
+  /** The id of an installed methodology, or null when none is chosen. */
+  chosen: string | null
+  /** The id chosen before when it is no longer installed; `chosen` is then null. */
+  gone: string | null
+  /** By name, then by id. */
+  installed: MethodologySummary[]
+}
+
+/** The choice as sent (PUT /methodologies/chosen). The server checks it. */
+export interface MethodologyChoice {
+  id: string
+}
+
+/** A published work that backs some of a methodology's numbers. */
+export interface MethodologySource {
+  title: string
+  author: string
+  year: number | null
+  url: string | null
+  /** Which numbers of the file it backs. */
+  supports: string
+}
+
+/** The shares of the week's time in one zone, as fractions of 0 to 1. */
+export interface ZoneShares {
+  target: number
+  min: number
+  max: number
+}
+
+export interface MethodologyDistribution {
+  basis: 'time_in_zone'
+  low: ZoneShares
+  moderate: ZoneShares
+  high: ZoneShares
+  /** Under this much planned time a week, the shares may miss by the tolerance. */
+  short_week_under_seconds: number
+  short_week_tolerance_seconds: number
+}
+
+export interface SportMax {
+  sport: MethodologySport
+  max: number
+}
+
+export interface MethodologyKeySessions {
+  per_week_min: number
+  per_week_max: number
+  per_sport_max: SportMax[]
+}
+
+export interface MethodologyTemplate {
+  id: string
+  name: string
+  description: string
+  /** A key session, or an easy one that fills the week. */
+  kind: 'key' | 'fill'
+  sport: MethodologySport
+  environment: 'trainer' | 'outdoor'
+  category: 'low' | 'moderate' | 'high'
+}
+
+export interface LongSessionShare {
+  sport: MethodologySport
+  /** The most of the week's time the long session may take, 0 to 1. */
+  max_share_of_week: number
+}
+
+export interface MethodologyRule {
+  rule: string
+  /** The check of spec 11.1 it bounds. */
+  invariant: string
+  sentence: string
+}
+
+export type PhaseName = 'base' | 'build' | 'peak' | 'taper'
+
+export interface MethodologyPhase {
+  name: PhaseName
+  low: ZoneShares
+  moderate: ZoneShares
+  high: ZoneShares
+  per_week_min: number
+  per_week_max: number
+  /** The sentence of the phase's load progression. */
+  progression: string
+}
+
+/** What an installed methodology holds (GET /methodologies/{id}). */
+export interface MethodologyDetail {
+  id: string
+  name: string
+  version: number
+  summary: string
+  sports: MethodologySport[]
+  /** SHA-256, in hex, of the file's bytes. */
+  sha256: string
+  sources: MethodologySource[]
+  distribution: MethodologyDistribution
+  key_sessions: MethodologyKeySessions
+  /** Key templates first, then fill templates, each in the file's order. */
+  templates: MethodologyTemplate[]
+  long_session: LongSessionShare[]
+  /** The sentence of the load progression. */
+  progression: string
+  /** In the file's order. */
+  rules: MethodologyRule[]
+  /** Only the phases the file has, in the order base, build, peak, taper. */
+  phases: MethodologyPhase[]
+}

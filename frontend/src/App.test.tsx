@@ -11,6 +11,7 @@ import {
   dataCheckExample,
   goalsExample,
   loadExample,
+  methodologiesExample,
   powerCurveExample,
   preferencesExample,
   syncStatusExample,
@@ -44,6 +45,7 @@ const SETTINGS = {
   'GET /api/v1/availability/overrides': () =>
     Response.json(availabilityOverridesExample),
   'GET /api/v1/preferences': () => Response.json(preferencesExample),
+  'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */

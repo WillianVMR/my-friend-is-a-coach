@@ -4,6 +4,7 @@ import { useArrival } from './settings/arrival'
 import { AvailabilitySection } from './settings/AvailabilitySection'
 import { GoalSection } from './settings/GoalSection'
 import { IntervalsSection } from './settings/IntervalsSection'
+import { MethodologySection } from './settings/MethodologySection'
 import { PreferencesSection } from './settings/PreferencesSection'
 import { SECTIONS } from './settings/sections'
 import styles from './settings/settings.module.css'
@@ -12,7 +13,7 @@ import { ThresholdsSection } from './settings/ThresholdsSection'
 /**
  * What the application is set up with (spec 4.4). So far that is the
  * connection to Intervals.icu, the athlete's thresholds, their goal, when
- * they can train and their preferences for the plan; the methodology follows.
+ * they can train, their preferences for the plan and its methodology.
  */
 export function SettingsPage() {
   const nameId = useId()
@@ -37,6 +38,7 @@ export function SettingsPage() {
       <GoalSection />
       <AvailabilitySection />
       <PreferencesSection />
+      <MethodologySection />
     </>
   )
 }

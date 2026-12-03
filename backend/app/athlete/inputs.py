@@ -1,13 +1,13 @@
 """What the athlete's own inputs share: whose they are, and one write at a time (spec 3).
 
-The goal, the weekly template with its limits, and the preferences are each
-written by a route of their own. Each finds the athlete the same way and holds
-the athlete's row while it writes, so two writes cannot each judge the rules on
-what the other is about to change.
+The goal, the weekly template with its limits, the preferences and the
+methodology chosen are each written by a route of their own. Each finds the
+athlete the same way and holds the athlete's row while it writes, so two
+writes cannot each judge the rules on what the other is about to change.
 
-The limits and the preferences share one `planning_setting` row. It is made on
-the first save that says something other than the defaults, and each save
-writes only its own columns.
+The limits, the preferences and the methodology chosen share one
+`planning_setting` row. It is made on the first save that says something
+other than the defaults, and each save writes only its own columns.
 """
 
 import uuid
@@ -26,6 +26,7 @@ PLANNING_DEFAULTS: dict[str, Any] = {
     "long_ride_day": None,
     "rest_day": None,
     "easy_rides": "trainer",
+    "methodology_id": None,
 }
 
 

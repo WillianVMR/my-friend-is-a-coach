@@ -10,6 +10,7 @@ import {
   availabilityOverridesExample,
   calendarExample,
   goalsExample,
+  methodologiesExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -643,6 +644,7 @@ describe('saying which recording counts', () => {
       'GET /api/v1/availability': json(availabilityExample),
       'GET /api/v1/availability/overrides': json(availabilityOverridesExample),
       'GET /api/v1/preferences': json(preferencesExample),
+      'GET /api/v1/methodologies': json(methodologiesExample),
       'GET /api/v1/calendar?from=2026-11-01&to=2026-11-30':
         json(calendarExample),
       [RIDE]: ride(COPY),

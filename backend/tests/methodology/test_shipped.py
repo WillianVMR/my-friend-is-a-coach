@@ -1,0 +1,82 @@
+"""The methodology files that ship with the application (spec 9.3).
+
+The files are data: these tests check what the code promises of them, not
+each of their numbers.
+"""
+
+import pytest
+
+from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
+from app.methodology.primitives import KeyBikePowerSessionsOnTrainer, Taper
+from app.methodology.schema import FtpTarget, LthrTarget, Repeat, Step
+
+
+@pytest.fixture(scope="module")
+def polarized() -> LoadedMethodology:
+    return load_file(INSTALLED_DIR / "polarized_80_20.yaml")
+
+
+def plain_steps(steps: tuple[Step | Repeat, ...]) -> list[Step]:
+    found: list[Step] = []
+    for step in steps:
+        found.extend(step.steps if isinstance(step, Repeat) else (step,))
+    return found
+
+
+def test_the_polarized_file_loads_bike_only(polarized: LoadedMethodology) -> None:
+    methodology = polarized.methodology
+
+    assert methodology.id == "polarized_80_20"
+    assert methodology.sports == ("bike",)
+    assert methodology.sources
+
+
+def test_its_key_sessions_are_ridden_on_the_trainer_by_power(
+    polarized: LoadedMethodology,
+) -> None:
+    methodology = polarized.methodology
+    templates = methodology.key_sessions.templates
+
+    assert methodology.constraint(KeyBikePowerSessionsOnTrainer) is not None
+    assert len(templates) == 2
+    for template in templates:
+        assert template.environment == "trainer"
+        assert template.levels is not None
+        assert template.progression is not None
+        assert all(isinstance(step.target, FtpTarget) for step in plain_steps(template.steps))
+
+
+def test_its_outdoor_ride_is_by_heart_rate_with_the_power_it_stands_for(
+    polarized: LoadedMethodology,
+) -> None:
+    outdoor = [
+        template
+        for template in polarized.methodology.fill_sessions.templates
+        if template.environment == "outdoor"
+    ]
+
+    assert len(outdoor) == 1
+    assert isinstance(outdoor[0].target, LthrTarget)
+    assert outdoor[0].target.power_equivalent
+
+
+def test_its_taper_cuts_the_volume_and_keeps_the_intensity(
+    polarized: LoadedMethodology,
+) -> None:
+    weekly_load = polarized.phase("taper").progression.weekly_load
+
+    assert isinstance(weekly_load, Taper)
+    assert weekly_load.params.volume_factors == (0.65, 0.45)
+    assert weekly_load.params.keep_intensity is True
+
+
+def test_its_base_phase_holds_its_own_shares(polarized: LoadedMethodology) -> None:
+    file_zones = polarized.methodology.intensity_distribution.zones
+    base_zones = polarized.phase("base").intensity_distribution.zones
+
+    assert (base_zones.low.target, base_zones.low.max) == (0.95, 0.98)
+    assert (base_zones.high.target, base_zones.high.min) == (0.05, 0.02)
+    # What the phase does not name, the file gives.
+    assert base_zones.moderate == file_zones.moderate
+    assert base_zones.low.min == file_zones.low.min
+    assert base_zones.high.max == file_zones.high.max

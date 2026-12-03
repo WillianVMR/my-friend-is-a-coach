@@ -27,6 +27,10 @@ import type {
   LastBackfill,
   LoadDay,
   LoadSeries,
+  Methodologies,
+  MethodologyChoice,
+  MethodologyDetail,
+  MethodologySummary,
   PowerCurve,
   PowerCurveCheck,
   Preferences,
@@ -2321,6 +2325,416 @@ function savePreferences(
   return { status: 200, body: preferences(inputs, history) }
 }
 
+// --- methodologies -----------------------------------------------------------------------------
+
+/**
+ * Scenes of the athlete's methodology, so that each state of the Methodology
+ * section can be looked at without a restart. Open Settings with one in the
+ * address, `/settings?methodology=chosen#methodology`; it is read like
+ * `inputs=` and goes with any of the other scenes. Under a scene with no
+ * athlete (`inputs=none`, or `history=first` before an import) there is none
+ * chosen and a choice is refused in the server's sentence.
+ *
+ *   (none), none  nothing chosen yet
+ *   chosen        the made-up polarized methodology chosen
+ *   gone          a methodology chosen before that is no longer installed
+ *
+ * Three methodologies are installed, each invented with its numbers, its
+ * sentences and its sources. Each scene keeps its choice while this server
+ * runs; an id that is not installed is refused as on the server.
+ */
+const METHODOLOGY_SCENES = ['none', 'chosen', 'gone'] as const
+type MethodologyScene = (typeof METHODOLOGY_SCENES)[number]
+
+function methodologySceneOf(referer: string | undefined): MethodologyScene {
+  if (referer === undefined) return 'none'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('methodology')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return METHODOLOGY_SCENES.find((scene) => scene === asked) ?? 'none'
+}
+
+const NOT_INSTALLED = {
+  status: 404,
+  body: { detail: 'That methodology is not installed' },
+}
+
+const zone = (target: number, min: number, max: number) => ({
+  target,
+  min,
+  max,
+})
+
+/** The methodologies this stand-in has installed, by name. Every word and number is invented. */
+const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
+  {
+    id: 'made_up_hills',
+    name: 'Made-up hills',
+    version: 1,
+    summary:
+      'An invented methodology built on long climbs at a steady effort, with one hard day a week.',
+    sports: ['bike'],
+    sha256: 'a1'.repeat(32),
+    sources: [
+      {
+        title: 'An invented guide to climbing',
+        author: 'C. Nobody',
+        year: 2012,
+        url: 'https://example.org/invented-climbing',
+        supports: 'intensity_distribution.zones',
+      },
+    ],
+    distribution: {
+      basis: 'time_in_zone',
+      low: zone(0.7, 0.6, 0.8),
+      moderate: zone(0.2, 0.1, 0.3),
+      high: zone(0.1, 0.05, 0.15),
+      short_week_under_seconds: 12_600,
+      short_week_tolerance_seconds: 900,
+    },
+    key_sessions: {
+      per_week_min: 1,
+      per_week_max: 1,
+      per_sport_max: [{ sport: 'bike', max: 1 }],
+    },
+    templates: [
+      {
+        id: 'bike_made_up_climbs',
+        name: 'Made-up climbs',
+        description:
+          'Invented long efforts uphill, a little longer at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'moderate',
+      },
+      {
+        id: 'bike_made_up_spin',
+        name: 'Made-up easy spin',
+        description: 'An invented easy ride on the trainer, by power.',
+        kind: 'fill',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'low',
+      },
+    ],
+    long_session: [{ sport: 'bike', max_share_of_week: 0.4 }],
+    progression:
+      'Two weeks of building, each 4% above the build week before it, then one lighter week at 75% of the last build week.',
+    rules: [
+      {
+        rule: 'max_hard_days_in_row',
+        invariant: 'W-HARDROW',
+        sentence: 'At most one hard day in a row.',
+      },
+    ],
+    phases: [],
+  },
+  {
+    id: 'made_up_polarized',
+    name: 'Made-up polarized',
+    version: 3,
+    summary:
+      'An invented methodology: most of the week easy, a little of it hard, and almost nothing in between.',
+    sports: ['bike'],
+    sha256: 'b2'.repeat(32),
+    sources: [
+      {
+        title: 'An invented study of easy and hard riding',
+        author: 'D. Nobody and E. Nobody',
+        year: 2009,
+        url: 'https://example.org/invented-study',
+        supports: 'intensity_distribution.zones',
+      },
+      {
+        title: 'An invented coaching handbook',
+        author: 'F. Nobody',
+        year: 2017,
+        url: null,
+        supports: 'key_sessions, progression.weekly_load',
+      },
+      {
+        title: 'An invented note on short weeks',
+        author: 'G. Nobody',
+        year: null,
+        url: null,
+        supports: 'intensity_distribution.short_week',
+      },
+    ],
+    distribution: {
+      basis: 'time_in_zone',
+      low: zone(0.8, 0.75, 0.9),
+      moderate: zone(0.05, 0, 0.1),
+      high: zone(0.15, 0.1, 0.2),
+      short_week_under_seconds: 14_400,
+      short_week_tolerance_seconds: 1_200,
+    },
+    key_sessions: {
+      per_week_min: 1,
+      per_week_max: 2,
+      per_sport_max: [{ sport: 'bike', max: 2 }],
+    },
+    templates: [
+      {
+        id: 'bike_made_up_short_intervals',
+        name: 'Made-up short intervals',
+        description:
+          'Invented short repeats well above FTP on the trainer, more of them at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'high',
+      },
+      {
+        id: 'bike_made_up_long_intervals',
+        name: 'Made-up long intervals',
+        description:
+          'Invented long repeats just above FTP on the trainer, each a little longer at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'high',
+      },
+      {
+        id: 'bike_made_up_easy_trainer',
+        name: 'Made-up easy ride indoors',
+        description: 'An invented easy ride on the trainer, by power.',
+        kind: 'fill',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'low',
+      },
+      {
+        id: 'bike_made_up_easy_outdoor',
+        name: 'Made-up easy ride outdoors',
+        description: 'An invented easy ride outside, by heart rate.',
+        kind: 'fill',
+        sport: 'bike',
+        environment: 'outdoor',
+        category: 'low',
+      },
+    ],
+    long_session: [{ sport: 'bike', max_share_of_week: 0.35 }],
+    progression:
+      'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+    rules: [
+      {
+        rule: 'max_hard_days_in_row',
+        invariant: 'W-HARDROW',
+        sentence: 'At most one hard day in a row.',
+      },
+      {
+        rule: 'min_hours_between_key_sessions',
+        invariant: 'W-SPACING',
+        sentence: 'At least 48 hours between two key sessions.',
+      },
+      {
+        rule: 'key_bike_power_sessions_on_trainer',
+        invariant: 'S-ENV',
+        sentence: 'Key bike sessions by power are done on the trainer.',
+      },
+      {
+        rule: 'recovery_week_every',
+        invariant: 'B-RECOVERY',
+        sentence: 'A recovery week at least every four weeks.',
+      },
+    ],
+    phases: [
+      {
+        name: 'base',
+        low: zone(0.85, 0.8, 0.95),
+        moderate: zone(0.05, 0, 0.1),
+        high: zone(0.1, 0.05, 0.15),
+        per_week_min: 1,
+        per_week_max: 1,
+        progression:
+          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+      },
+      {
+        name: 'build',
+        low: zone(0.8, 0.75, 0.9),
+        moderate: zone(0.05, 0, 0.1),
+        high: zone(0.15, 0.1, 0.2),
+        per_week_min: 2,
+        per_week_max: 2,
+        progression:
+          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+      },
+      {
+        name: 'taper',
+        low: zone(0.8, 0.75, 0.9),
+        moderate: zone(0.05, 0, 0.1),
+        high: zone(0.15, 0.1, 0.2),
+        per_week_min: 1,
+        per_week_max: 2,
+        progression:
+          'Two weeks of tapering, at 70% then 50% of the load of the last week before the taper, keeping the intensity.',
+      },
+    ],
+  },
+  {
+    id: 'made_up_sweet_spot',
+    name: 'Made-up sweet spot',
+    version: 2,
+    summary:
+      'Another invented methodology, with more riding just under threshold.',
+    sports: ['bike'],
+    sha256: 'c3'.repeat(32),
+    sources: [
+      {
+        title: 'An invented article on riding under threshold',
+        author: 'H. Nobody',
+        year: 2015,
+        url: 'https://example.org/invented-article',
+        supports: 'intensity_distribution.zones, key_sessions',
+      },
+    ],
+    distribution: {
+      basis: 'time_in_zone',
+      low: zone(0.65, 0.55, 0.75),
+      moderate: zone(0.3, 0.2, 0.4),
+      high: zone(0.05, 0, 0.1),
+      short_week_under_seconds: 10_800,
+      short_week_tolerance_seconds: 600,
+    },
+    key_sessions: {
+      per_week_min: 2,
+      per_week_max: 3,
+      per_sport_max: [{ sport: 'bike', max: 3 }],
+    },
+    templates: [
+      {
+        id: 'bike_made_up_sweet_spot',
+        name: 'Made-up sweet spot blocks',
+        description:
+          'Invented long blocks just under threshold, one more block at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'moderate',
+      },
+      {
+        id: 'bike_made_up_endurance',
+        name: 'Made-up endurance ride',
+        description: 'An invented steady ride outside, by heart rate.',
+        kind: 'fill',
+        sport: 'bike',
+        environment: 'outdoor',
+        category: 'low',
+      },
+    ],
+    long_session: [{ sport: 'bike', max_share_of_week: 0.3 }],
+    progression:
+      'Three weeks of building, each 6% above the build week before it, then one lighter week at 60% of the last build week.',
+    rules: [
+      {
+        rule: 'min_hours_between_key_sessions',
+        invariant: 'W-SPACING',
+        sentence: 'At least 24 hours between two key sessions.',
+      },
+      {
+        rule: 'max_sessions_per_day',
+        invariant: 'S-DAYMAX',
+        sentence: 'At most one session a day.',
+      },
+    ],
+    phases: [
+      {
+        name: 'peak',
+        low: zone(0.7, 0.6, 0.8),
+        moderate: zone(0.2, 0.1, 0.3),
+        high: zone(0.1, 0.05, 0.15),
+        per_week_min: 2,
+        per_week_max: 2,
+        progression:
+          'Three weeks of building, each 3% above the build week before it, then one lighter week at 60% of the last build week.',
+      },
+    ],
+  },
+]
+
+const summaryOf = (one: MethodologyDetail): MethodologySummary => ({
+  id: one.id,
+  name: one.name,
+  version: one.version,
+  summary: one.summary,
+  sports: one.sports,
+})
+
+const installedMethodology = (id: string) =>
+  INSTALLED_METHODOLOGIES.find((one) => one.id === id)
+
+function freshChoice(scene: MethodologyScene): string | null {
+  switch (scene) {
+    case 'chosen':
+      return 'made_up_polarized'
+    case 'gone':
+      // Our own file's id, from a file no longer installed.
+      return 'made_up_retired'
+    default:
+      return null
+  }
+}
+
+/** The id each scene has stored, installed or not, while this server runs. */
+const storedChoices = new Map<MethodologyScene, string | null>()
+
+function choiceOf(scene: MethodologyScene): string | null {
+  if (!storedChoices.has(scene)) storedChoices.set(scene, freshChoice(scene))
+  return storedChoices.get(scene) ?? null
+}
+
+function methodologies(
+  scene: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): Methodologies {
+  const installed = INSTALLED_METHODOLOGIES.map(summaryOf)
+  if (!hasAthlete(inputs, history)) {
+    return { athlete: false, chosen: null, gone: null, installed }
+  }
+  const stored = choiceOf(scene)
+  const isInstalled =
+    stored !== null && installedMethodology(stored) !== undefined
+  return {
+    athlete: true,
+    chosen: isInstalled ? stored : null,
+    gone: stored !== null && !isInstalled ? stored : null,
+    installed,
+  }
+}
+
+function methodologyDetail(id: string): { status: number; body: unknown } {
+  const found = installedMethodology(id)
+  return found ? { status: 200, body: found } : NOT_INSTALLED
+}
+
+function chooseMethodology(
+  body: unknown,
+  scene: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  const sent = body as Partial<MethodologyChoice> | null
+  if (
+    sent === null ||
+    typeof sent !== 'object' ||
+    typeof sent.id !== 'string'
+  ) {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not a choice' }] } }
+  }
+  if (installedMethodology(sent.id) === undefined) return NOT_INSTALLED
+  storedChoices.set(scene, sent.id)
+  return { status: 200, body: methodologies(scene, inputs, history) }
+}
+
+const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -2340,6 +2754,7 @@ function answer(
   scene: Scene,
   history: History,
   inputs: Inputs,
+  methodology: MethodologyScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -2353,6 +2768,10 @@ function answer(
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
   const changed = A_GOAL.exec(route)
   if (changed) return changeGoal(changed[1] ?? '', sent, inputs, history)
+  const aMethodology = A_METHODOLOGY.exec(route)
+  if (aMethodology) {
+    return methodologyDetail(decodeURIComponent(aMethodology[1] ?? ''))
+  }
   const singleDay = AN_OVERRIDE.exec(route)
   if (singleDay) {
     return changeOverride(
@@ -2421,6 +2840,13 @@ function answer(
       return { status: 200, body: preferences(inputs, history) }
     case 'PUT /api/v1/preferences':
       return savePreferences(sent, inputs, history)
+    case 'GET /api/v1/methodologies':
+      return {
+        status: 200,
+        body: methodologies(methodology, inputs, history),
+      }
+    case 'PUT /api/v1/methodologies/chosen':
+      return chooseMethodology(sent, methodology, inputs, history)
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -2434,12 +2860,21 @@ export function mockBackend(): Plugin {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
         // The page that asked, for the scenes of what the rides show, of the
-        // history and of the athlete's inputs.
+        // history, of the athlete's inputs and of the methodology.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
         const inputs = inputsOf(request.headers.referer)
+        const methodology = methodologySceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
-          const found = answer(method, url, sent, scene, history, inputs)
+          const found = answer(
+            method,
+            url,
+            sent,
+            scene,
+            history,
+            inputs,
+            methodology,
+          )
           if (found === undefined) {
             next()
             return
@@ -2465,7 +2900,7 @@ export function mockBackend(): Plugin {
           return
         }
         // A write may say something: a choice about copies does, an event, a
-        // week, a single day and the preferences.
+        // week, a single day, the preferences and the methodology chosen.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {

@@ -8,6 +8,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   goalsExample,
+  methodologiesExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -25,6 +26,7 @@ const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
 const GOALS = 'GET /api/v1/goals'
 const AVAILABILITY = 'GET /api/v1/availability'
 const OVERRIDES = 'GET /api/v1/availability/overrides'
+const METHODOLOGIES = 'GET /api/v1/methodologies'
 const PREFERENCES = 'GET /api/v1/preferences'
 const SAVE = 'PUT /api/v1/preferences'
 const HEALTH = 'GET /health'
@@ -50,6 +52,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [AVAILABILITY]: json(availabilityExample),
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
+    [METHODOLOGIES]: json(methodologiesExample),
     ...routes,
   })
 }
@@ -95,7 +98,7 @@ describe('the preferences', () => {
     ).toBeInTheDocument()
   })
 
-  it('come after the availability, last on the page', async () => {
+  it('come after the availability, before the methodology', async () => {
     await open()
 
     const names = screen
@@ -108,6 +111,7 @@ describe('the preferences', () => {
       'Goal',
       'Availability',
       'Preferences',
+      'Methodology',
     ])
   })
 
@@ -226,16 +230,17 @@ describe('the preferences', () => {
 })
 
 describe('the way to the preferences', () => {
-  it('is linked under the title, last', async () => {
+  it('is linked under the title, after the availability', async () => {
     backend({})
     renderApp('/settings')
 
     const links = within(
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
-    const last = links[links.length - 1]!
-    expect(last).toHaveTextContent('Preferences')
-    expect(last).toHaveAttribute('href', '#preferences')
+    const link = links[links.length - 2]!
+    expect(links[links.length - 3]).toHaveTextContent('Availability')
+    expect(link).toHaveTextContent('Preferences')
+    expect(link).toHaveAttribute('href', '#preferences')
     expect(document.getElementById('preferences')).toBe(
       screen.getByRole('region', { name: 'Preferences' }),
     )
