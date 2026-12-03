@@ -2893,19 +2893,22 @@ inputs give an equal answer.
   time, down to no easy riding: the first that the slots can lay out, whose load is
   at most the target, and in which the checks of 11.1 find nothing, is the count's
   week. With no easy riding, the key sessions alone, the target is not looked at, so
-  the least key sessions are planned even above the target, and the week says so
-  (decided by the athlete on 2026-12-03). The target limits the easy riding here,
+  the least key sessions can be planned even above the target, and the week says
+  so (decided by the athlete on 2026-12-03). The target limits the easy riding here,
   and the key sessions above the least through the choice between the counts
   (below), which keeps a week within its target before any week above it.
 - **Above the target.** When nothing passes on the way down, the key sessions
   alone included, the amounts are tried from the top up, five minutes at a time,
   to what the slots hold, the target not looked at, and the first that passes is
   planned, marked above its target when its load is over it (a ruling that extends
-  the athlete's decision). So the mark covers key sessions alone above the target
-  and also key sessions that need easy riding to pass the checks, where that
-  riding puts the load over the target. The tests hold an example: short intervals
-  at level 4, the fifth, alone break `W-DIST` in a short week, and need an easy
-  ride to pass.
+  the athlete's decision). With every easy ride of one template that is the least
+  easy riding that passes. With two easy-ride templates of different load a second
+  in one week, an amount below the top can be over the target: it is skipped on
+  the way down and not tried again, so less easy riding that passes can exist.
+  So the mark covers key sessions alone above the target and also key sessions
+  that need easy riding to pass the checks, where that riding puts the load over
+  the target. The tests hold an example: short intervals at level 4, the fifth,
+  alone break `W-DIST` in a short week, and need an easy ride to pass.
 - **What stopped it** (`limited_by`, decided by the athlete on 2026-12-03: the
   target, the weekly hours, the windows, the distribution or the ramp). It is judged
   on the next amount above the one planned that the slots can lay out, five
@@ -2921,7 +2924,8 @@ inputs give an equal answer.
   one whose shares of time in the three zones are nearest the phase's targets, the
   sum of the three differences, a tie within 1e-9 going to more key sessions
   (decided by the athlete on 2026-12-03). When every week is above its target, the
-  lowest load, a tie to fewer key sessions (a ruling).
+  lowest load, a tie within 1e-9 to fewer key sessions (a ruling): usually, but
+  not by rule, the fewest key sessions.
 - **The refusals.** When no count has a week, the least count tried says why (a
   ruling), in one of five fixed sentences with no number and nothing of the
   athlete's (`SENTENCES` in `app/planner/week.py`; decided by the athlete on
