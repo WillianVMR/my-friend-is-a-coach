@@ -456,6 +456,10 @@ def items(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Item:
     return PlannedRepeat(count=draw(st.integers(1, 5)), steps=tuple(inner))
 
 
+# The ids of the made-up file's fill templates (`tests.methodology.documents`).
+FILL_IDS: tuple[str, ...] = tuple(one["id"] for one in document()["fill_sessions"]["templates"])
+
+
 @st.composite
 def sessions(
     draw: st.DrawFn,
@@ -482,12 +486,15 @@ def sessions(
         start=start,
         sport=draw(st.sampled_from(SPORTS)),
         environment=draw(st.sampled_from(ENVIRONMENTS)),
-        template_id=draw(st.sampled_from(("made_up_a", "made_up_b", "made_up_c"))),
+        # Some of the time a fill template of the made-up file, whose sessions S-LENGTH
+        # holds to the template's least and most.
+        template_id=draw(st.sampled_from(("made_up_a", "made_up_b", "made_up_c", *FILL_IDS))),
         level=draw(st.none() | st.integers(0, 3)),
-        # Drawn where it was, so the examples are those drawn before reasons existed.
         key=(keyed := draw(st.booleans()) if key is None else key),
-        # Not drawn, for the same reason: the validator does not read it.
-        reason="key" if keyed else "fill",
+        # A session that is not a key session is fill or the week's long ride. Drawing
+        # the reason and the fill templates changed the examples every property of the
+        # checks draws; none depends on particular examples.
+        reason="key" if keyed else draw(st.sampled_from(("fill", "long"))),
         category=draw(st.sampled_from(CATEGORIES)),
         steps=tuple(draw(st.lists(items(snapshot, exact=exact), min_size=1, max_size=4))),
         load=draw(LOADS),
