@@ -270,8 +270,8 @@ def _shares(draw: st.DrawFn) -> Shares:
 
 def _key_counts(most: int) -> st.SearchStrategy[tuple[int, int]]:
     """Key sessions a week, (min, max), the max at most `most` as per_sport_max requires.
-    The min is the max half of the time: a week held to several key sessions is the one
-    whose windows may fail to hold them."""
+    The min is the max (the first of two choices) or any from 0 to the max: a week held
+    to several key sessions is the one whose windows may fail to hold them."""
     return st.integers(0, most).flatmap(
         lambda high: st.tuples(st.just(high) | st.integers(0, high), st.just(high))
     )
@@ -335,8 +335,9 @@ def made_up(draw: st.DrawFn) -> MadeUp:
         zones=draw(_shares()),
         base_zones=draw(_shares()),
         short_week=(draw(st.integers(1, 4)), draw(st.integers(1, 20))),
-        # Two or three key sessions of the bike at most most often, as the files
-        # have; one, or none, which leaves a week no key session, less often.
+        # At most two or three key sessions of the bike, as the files have, from
+        # either choice; one, or none, which leaves a week no key session, from the
+        # first only.
         keys=draw(_key_counts(bike_max := draw(st.integers(0, 3) | st.integers(2, 3)))),
         base_keys=draw(_key_counts(bike_max)),
         bike_max=bike_max,
@@ -614,10 +615,10 @@ def shown_polarized() -> Shown:
 
 
 def week_methodologies() -> st.SearchStrategy[Shown]:
-    """A made-up methodology three times in four, the shipped Polarized file otherwise: the
-    made-up files vary what the builder reads, and the shipped one is what it will plan
-    with."""
-    # Hypothesis draws 0 more often than the other values, so 0 is the common case.
+    """A made-up methodology for three of the four values 0 to 3, the shipped Polarized
+    file for the fourth: the made-up files vary what the builder reads, and the shipped
+    one is what it will plan with."""
+    # A failing example shrinks towards 0, a made-up file.
     return st.integers(0, 3).flatmap(
         lambda one: st.just(shown_polarized()) if one == 3 else made_up().map(shown_made_up)
     )
@@ -630,9 +631,9 @@ def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:
     )
 
 
-# A long window allows any sport half of the time, as most do, and otherwise
-# names some: the bike among others, or not the bike, which a key session or an
-# easy ride cannot take.
+# A long window allows any sport (the first choice, as most windows do) or names
+# some: the bike among others, or not the bike, which a key session or an easy
+# ride cannot take.
 _LONG_SPORTS: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.sampled_from(
     (("bike",), ("bike", "run"), ("run",), ("swim",))
 )
@@ -641,8 +642,9 @@ _LONG_SPORTS: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.sampled
 @st.composite
 def long_windows(draw: st.DrawFn) -> list[Window]:
     """One or two windows of one to six hours, on quarter hours, the first starting by
-    16:00: long enough for a key session or a long ride, which the many short windows of
-    `day_windows` seldom are."""
+    16:00 and the second cut short at 23:45 (down to 15 minutes, or left out when no
+    room is left): long enough for a key session or a long ride, which the many short
+    windows of `day_windows` seldom are."""
     start = draw(st.integers(0, 64))
     end = start + draw(st.integers(4, 24))
     windows = [_window(start, end, draw(_LONG_SPORTS))]
@@ -657,15 +659,16 @@ def long_windows(draw: st.DrawFn) -> list[Window]:
 @st.composite
 def short_windows(draw: st.DrawFn) -> list[Window]:
     """One to four windows of 15 or 30 minutes, each starting on a different hour: too
-    short for any key session of the files and for most easy rides."""
+    short for any key session of the files and for an easy ride whose least is longer
+    than 30 minutes."""
     hours = draw(st.lists(st.integers(0, 22), min_size=1, max_size=4, unique=True).map(sorted))
     return [_window(hour * 4, hour * 4 + draw(st.integers(1, 2)), None) for hour in hours]
 
 
 def windows_of_a_day() -> st.SearchStrategy[list[Window]]:
     """A day's windows as an athlete may set them: none, the many of `day_windows`, one or
-    two long ones (twice as often as each other kind, so that key sessions and long rides
-    fit often), or a few short ones. Long comes first, since Hypothesis draws the first
+    two long ones (two of the five choices, so that key sessions and long rides fit
+    often), or a few short ones. Long comes first, since Hypothesis draws the first
     choice more often than the others."""
     return st.sampled_from(("long", "drawn", "long", "short", "none")).flatmap(
         lambda kind: {
@@ -719,8 +722,8 @@ def levels(methodology: LoadedMethodology) -> st.SearchStrategy[dict[str, int]]:
 
 
 # A target: a usual one, one far above anything a week can carry, a small one
-# under most key sessions, or none; in that order, since Hypothesis draws the
-# first choice more often than the others.
+# from 1 to 50, or none; in that order, since Hypothesis draws the first choice
+# more often than the others.
 TARGETS: st.SearchStrategy[float] = st.one_of(
     hundredths(5_000, 80_000), st.just(100_000.0), hundredths(100, 5_000), st.just(0.0)
 )
@@ -734,7 +737,7 @@ def before(
     monday: date,
     snapshot: Snapshot,
 ) -> tuple[PlannedSession, ...]:
-    """The week before: none half of the time, or one to three key sessions of the phase's
+    """The week before: none, by a drawn boolean, or one to three key sessions of the phase's
     templates of the bike that the snapshot resolves, made by `key_session` on different
     days of the week before, at a quarter hour, so that the templates going on and the
     spacing across the Monday are drawn."""
@@ -745,9 +748,10 @@ def before(
     ]
     if not templates or draw(st.booleans()):
         return ()
-    # Days of the week before as offsets from its Monday, the last days twice as
-    # often as the first (6, 6, 5, 5, 4, 4, 3, 3, ...): a key session near the Monday
-    # is what the spacing across it judges.
+    # Days of the week before as offsets from its Monday, each from two of the
+    # fourteen values 0 to 13 (6, 6, 5, 5, 4, 4, 3, 3, ...), the last day first: the
+    # low end Hypothesis draws more often, and a failing example shrinks to, is the
+    # Sunday, whose key session the spacing across the Monday judges.
     days = draw(
         st.lists(st.integers(0, 13).map(lambda n: 6 - n // 2), min_size=1, max_size=3, unique=True)
     )
@@ -774,25 +778,26 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
     and without easy rides, weeks above their target, and each refusal.
 
     - The methodology: `week_methodologies`.
-    - The week: a Monday of `mondays`, any phase, all seven days planned half of the
-      time (as in all but an event's week) and 0 to 6 otherwise, a target of `TARGETS`
+    - The week: a Monday of `mondays`, any phase, all seven days planned (the first of
+      two choices, as in all but an event's week) or 0 to 6, a target of `TARGETS`
       (0 with no planned day, as `OutlineWeek` requires), any kind and set_by.
-    - The windows: half of the time one weekly template, each day given its weekday's,
-      as the ceiling is built; otherwise some days, each on its own, and the others
+    - The windows: by a drawn boolean, one weekly template, each day given its
+      weekday's, as the ceiling is built; or some days, each on its own, and the others
       left out of the mapping, which is a day of no windows: a week of few days is
       the one whose key sessions may find no place.
-    - The limits (`limits`), the preferences (`preferences`), the snapshot: thresholds
-      of `snapshots`, both there half of the time, since a missing one refuses the
-      week before anything else is tried, and otherwise without an LTHR (a quarter of
-      the time: it refuses only some weeks), without an FTP or without either, so that
-      `no_ftp` and `no_lthr` come out.
+    - The limits (`limits`), the preferences (`preferences`), the snapshot: both
+      thresholds of `snapshots`, kept in 4 of 8 choices, since a missing one refuses
+      the week before anything else is tried; the LTHR taken away in 2 of them (it
+      refuses only some weeks), the FTP in 1 and both in 1, so that `no_ftp` and
+      `no_lthr` come out.
     - The levels (`levels`), a fitness from 0 to 150, and the week before (`before`).
     """
     methodology = draw(week_methodologies())
     week = week_of(draw(mondays()))
     phase: PhaseName = draw(st.sampled_from(PHASE_NAMES))
-    # Fewer than seven counted down from 6, so that a week of no planned day is
-    # drawn, but not as often as Hypothesis draws the low end of a range.
+    # Fewer than seven as 6 less a number from 0 to 6: a failing example shrinks
+    # towards 6 planned days. Hypothesis draws both ends of a range more often than
+    # the values between, so a week of no planned day is still drawn.
     planned_days = draw(st.just(7) | st.integers(0, 6).map(lambda fewer: 6 - fewer))
     kinds: tuple[WeekKind, ...] = get_args(WeekKind)
     set_bys: tuple[SetBy, ...] = get_args(SetBy)
@@ -809,16 +814,16 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         template = draw(weekly_templates())
         windows = {day: template[WEEKDAYS[day.weekday()]] for day in week.days}
     else:
-        # As many days as 7 less a number Hypothesis draws small most often: most
-        # weeks have most days.
+        # As many days as 7 less a number from 0 to 7, in an order drawn: a failing
+        # example shrinks towards all seven days.
         kept = 7 - draw(st.integers(0, 7))
         days = sorted(draw(st.permutations(week.days))[:kept])
         windows = {day: tuple(draw(windows_of_a_day())) for day in days}
-    # Both thresholds three times in four; otherwise each there or not.
+    # Both thresholds drawn here; the lines below take one or both away.
     snapshot = draw(snapshots(both=True))
-    # Both thresholds most often; a missing one refuses the week before anything else
-    # is tried. Without an LTHR first among the others, since it refuses only some
-    # weeks and Hypothesis draws the first choice more often.
+    # Of the 8 choices, 4 keep both, 2 take the LTHR away, 1 the FTP and 1 both: a
+    # missing threshold refuses the week before anything else is tried. Without an
+    # LTHR is the first choice after "none", since it refuses only some weeks.
     missing = draw(st.sampled_from(("none", "lthr", "none", "ftp", "none", "lthr", "none", "both")))
     if missing in ("ftp", "both"):
         snapshot = replace(snapshot, ftp=None)

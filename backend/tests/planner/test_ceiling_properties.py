@@ -68,9 +68,10 @@ class Athlete:
 
 @st.composite
 def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
-    """An athlete: a methodology (`week_methodologies`), a weekly template, limits,
-    preferences, a snapshot and levels, as `week_inputs` draws them; the snapshot holds
-    both thresholds half of the time (`snapshots`).
+    """An athlete: a methodology (`week_methodologies`), a weekly template
+    (`weekly_templates`), limits, preferences and levels, drawn by the strategies
+    `week_inputs` uses, and a snapshot of one of two choices: both thresholds, or each
+    there or not (`snapshots`).
 
     With `one_easy_ride`, an athlete who rides easy on the trainer and has an FTP and no
     LTHR: the files' easy rides outdoors are by heart rate, so only the one indoors, by
