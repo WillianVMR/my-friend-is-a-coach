@@ -369,10 +369,10 @@ yet: plans come later in stage 2.
   progression, the rules, the phases with the length of a build or a peak, and the
   published sources behind the numbers. One ships so far, Polarized 80/20, for the
   bike only. Its numbers are proposed from those sources, and the athlete reviewed
-  and accepted them on 2026-12-02, but for the length of its build, 7 weeks, added
-  on 2026-12-03 and a default until the athlete reviews it (spec 9.3, R9). A
-  methodology chosen and since removed counts as none chosen, and the screen says
-  so.
+  and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
+  2026-12-03, and the athlete reviewed and accepted it, and that the file has no
+  peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
+  as none chosen, and the screen says so.
 
 The server checks what you type and says what cannot be, and the form keeps it.
 Write decimals with a point, like 120.5.

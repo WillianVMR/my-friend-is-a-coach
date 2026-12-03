@@ -2379,11 +2379,12 @@ bike only, and holds:
   intensity. There is no `peak` phase, so a plan has no peak weeks;
 - the six constraints of 9.4.
 
-**The athlete reviewed every number and accepted it on 2026-12-02 (R9),** but one
-added since. Each is proposed from the published sources the file lists, and a
-number that no published source gives says so in a comment beside it. The file says
-at its top that the athlete accepted them. A number added or changed later is a
-default until the athlete reviews it.
+**The athlete reviewed every number and accepted it (R9):** those of version 1 on
+2026-12-02, and the one added since, the length of the build, on 2026-12-03. Each
+is proposed from the published sources the file lists, and a number that no
+published source gives says so in a comment beside it. The file says at its top
+that the athlete accepted them. A number added or changed later is a default until
+the athlete reviews it.
 
 **The length of the build** (step 9 of stage 2, 2026-12-03). The file is version 2:
 `build: {weeks: 7}` is its one new number, and it has no peak phase. Both come from
@@ -2396,10 +2397,11 @@ plan has a base, is a recovery week. The sources read describe a "peak" that doe
 the work of the file's taper, so a peak phase would only make the taper longer. The
 file lists the studies behind the number under `phases.build.weeks` (Neal 2013,
 Seiler 2013, Stöggl and Sperlich 2014, two by Rønnestad in 2014, Lindsay 1996,
-Hickson 1981). Its header says the number was added on 2026-12-03 and is a default
-until the athlete reviews it, and the comment beside the number says what it is
-derived from and that no source gives a best length. The 7 weeks and the absence of
-a peak are defaults the athlete has not reviewed yet (R9).
+Hickson 1981). Its header says the number was added on 2026-12-03 and that the
+athlete reviewed and accepted it, and that the file has no peak, the same day, and
+the comment beside the number says what it is derived from and that no source gives
+a best length. The athlete accepted the 7 weeks and the absence of a peak at the
+review of step 9, on 2026-12-03 (R9); the sources still name no best length.
 
 **How the shares count.** By intensity, as 8.1 does: the time of a step goes to the
 zone of its target, so warm-ups, recoveries and cool-downs are low time, and only
@@ -3886,7 +3888,8 @@ Moved here from stage 1 on 2026-12-01:
   target load, cut by the ramp and a ceiling (10.2). The taper's length is the
   file's (R26). A build or a peak phase now says its length in the file, which
   Settings and the detail of a methodology show; the Polarized file, version 2, has
-  a build of 7 weeks and no peak, defaults the athlete has not reviewed (9.3, R9).
+  a build of 7 weeks and no peak, which the athlete reviewed and accepted at the
+  review of the step, the same day (9.3, R9).
   Hypothesis came with it, and properties of the outline and of the week's checks
   run derandomized (5.2, 11.2). Nothing in the application calls the outline or the
   checks yet. Left to step 10: sessions and their planned loads, the ladder of
@@ -4010,7 +4013,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). Open, each a default the athlete has not reviewed: the zone boundaries of 8.1; and the Polarized file's build of 7 weeks with no peak, from a check of the sources on 2026-12-03, which awaits the athlete's ruling at the review of step 9 (9.3) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |

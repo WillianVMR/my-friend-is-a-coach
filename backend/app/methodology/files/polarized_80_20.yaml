@@ -2,8 +2,8 @@
 # it that no published source gives it. The athlete reviewed them and accepted
 # them on 2026-12-02 (R9), with the counting of the zone shares that follows.
 # One number came later: the length of the build, phases.build.weeks, was added
-# on 2026-12-03 from the sources below, and is a default until the athlete
-# reviews it (R9).
+# on 2026-12-03 from the sources below. The athlete reviewed it and accepted it
+# the same day, and that the file has no peak phase (R9).
 # The zone shares count time by intensity (spec 8.1): only steps above 100% of
 # FTP count as high, so warm-ups, recoveries and cool-downs are low time.
 schema_version: 1
