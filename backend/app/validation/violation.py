@@ -302,13 +302,14 @@ CASES: tuple[Case, ...] = (
         "This step's heart rate target is above the highest a target can be.",
     ),
     # B-RECOVERY: measured is the length of the run of build weeks, bound the
+    # most build weeks in a row the rule leaves room for, N - 1, N the
     # recovery_week_every of the phase of the week at fault, in weeks.
     Case(
         "B-RECOVERY",
         "too_many_build_weeks",
         "weeks",
-        "Too many build weeks in a row: this week reaches the methodology's limit "
-        "without a recovery week.",
+        "Too many build weeks in a row: this week is one more than the methodology "
+        "allows without a recovery week.",
     ),
     # B-TAPER: measured is the taper week's target load, bound the target load
     # of the week before it.

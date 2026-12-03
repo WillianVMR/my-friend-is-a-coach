@@ -71,7 +71,9 @@ def _recovery(outline: Outline, methodology: LoadedMethodology) -> Iterator[Viol
     at its first week where the run, counted from its first week, reaches the
     N of that week's phase. A recovery week and a taper week end a run; a week
     whose phase does not name the rule counts in the run and is never at fault.
-    measured is the whole run's length in weeks, bound that N.
+    measured is the whole run's length in weeks, bound the most build weeks in
+    a row the rule leaves room for, N - 1, so that measured is above bound as
+    in every other case of too many.
     """
     for run in _runs_of_build_weeks(outline):
         for length, week in enumerate(run, start=1):
@@ -82,7 +84,7 @@ def _recovery(outline: Outline, methodology: LoadedMethodology) -> Iterator[Viol
                     "too_many_build_weeks",
                     Where(week.week.first_day),
                     measured=len(run),
-                    bound=rule.value,
+                    bound=rule.value - 1,
                 )
                 break
 

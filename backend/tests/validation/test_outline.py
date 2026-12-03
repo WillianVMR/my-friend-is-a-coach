@@ -158,7 +158,9 @@ def test_build_weeks_broken_by_recovery_pass(tmp_path: Path) -> None:
 
 def test_three_build_weeks_in_a_row_fail_at_the_third(tmp_path: Path) -> None:
     # A recovery week at least every 3 weeks: the third build week in a row is
-    # at fault. A run of 4 is reported once, there; measured is the run's length.
+    # at fault. A run of 4 is reported once, there; measured is the run's length,
+    # 4, and bound the most build weeks in a row the rule leaves room for,
+    # 3 - 1 = 2.
     made = outline(
         (phase("base", monday(0), sunday(4)),),
         *base_weeks(
@@ -167,11 +169,17 @@ def test_three_build_weeks_in_a_row_fail_at_the_third(tmp_path: Path) -> None:
     )
 
     assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-RECOVERY") == [
-        ("too_many_build_weeks", Where(monday(2)), 4, 3)
+        ("too_many_build_weeks", Where(monday(2)), 4, 2)
     ]
+    assert case_of("B-RECOVERY", "too_many_build_weeks").sentence == (
+        "Too many build weeks in a row: this week is one more than the methodology "
+        "allows without a recovery week."
+    )
 
 
 def test_two_runs_are_each_reported_once(tmp_path: Path) -> None:
+    # Two runs of 3 build weeks, each at fault at its third week: measured 3,
+    # bound 3 - 1 = 2.
     made = outline(
         (phase("base", monday(0), sunday(6)),),
         *base_weeks(
@@ -186,8 +194,8 @@ def test_two_runs_are_each_reported_once(tmp_path: Path) -> None:
     )
 
     assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-RECOVERY") == [
-        ("too_many_build_weeks", Where(monday(2)), 3, 3),
-        ("too_many_build_weeks", Where(monday(6)), 3, 3),
+        ("too_many_build_weeks", Where(monday(2)), 3, 2),
+        ("too_many_build_weeks", Where(monday(6)), 3, 2),
     ]
 
 
@@ -203,7 +211,8 @@ def test_a_taper_week_ends_a_run_of_build_weeks(tmp_path: Path) -> None:
 def test_the_value_is_that_of_the_phase_of_the_week_at_fault(tmp_path: Path) -> None:
     # The build phase allows a recovery week every 4: two base build weeks then
     # two build-phase build weeks make a run of 4; at the third week the run is
-    # 3, under the build phase's 4, and at the fourth it reaches 4.
+    # 3, under the build phase's 4, and at the fourth it reaches 4. measured is
+    # the run's 4 and bound the build phase's room, 4 - 1 = 3.
     def change(data: dict[str, Any]) -> None:
         no_ramp(data)
         constraints = [one for one in data["constraints"] if one["rule"] != "recovery_week_every"]
@@ -221,7 +230,7 @@ def test_the_value_is_that_of_the_phase_of_the_week_at_fault(tmp_path: Path) -> 
     )
 
     assert only(validate_outline(made, loaded(tmp_path, change), 40.0), "B-RECOVERY") == [
-        ("too_many_build_weeks", Where(monday(3)), 4, 4)
+        ("too_many_build_weeks", Where(monday(3)), 4, 3)
     ]
 
 
