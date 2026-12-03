@@ -1,0 +1,124 @@
+"""The invariants of spec 11.1, the ways each can fail, and what a violation holds.
+
+Every number is made up.
+"""
+
+import re
+from datetime import date, time
+
+import pytest
+
+from app.methodology.primitives import CONSTRAINTS
+from app.validation.violation import (
+    CASES,
+    INVARIANTS,
+    Violation,
+    Where,
+    case_of,
+    in_order,
+    violation,
+)
+
+MONDAY = date(2026, 11, 23)
+
+# The table of spec 11.1, in its order, with the scope of each.
+SPEC_TABLE = [
+    ("W-DIST", "week"),
+    ("W-KEYS", "week"),
+    ("W-SPACING", "week"),
+    ("W-HARDROW", "week"),
+    ("W-RAMP", "week"),
+    ("W-HOURS", "week"),
+    ("W-CROSS", "week"),
+    ("S-WINDOW", "session"),
+    ("S-DAYMAX", "day"),
+    ("S-ENV", "session"),
+    ("S-TARGET", "step"),
+    ("B-RECOVERY", "block"),
+    ("B-TAPER", "block"),
+    ("P-PHASES", "plan"),
+]
+
+
+def test_the_table_holds_exactly_the_invariants_of_spec_11_1_in_their_order() -> None:
+    assert [(one.id, one.scope) for one in INVARIANTS] == SPEC_TABLE
+
+
+def test_every_constraint_primitive_bounds_an_invariant_of_the_table() -> None:
+    ids = {one.id for one in INVARIANTS}
+    for primitive in CONSTRAINTS.values():
+        assert primitive.invariant in ids  # type: ignore[attr-defined]
+
+
+def test_every_case_belongs_to_an_invariant_of_the_table_and_is_named_once() -> None:
+    ids = {one.id for one in INVARIANTS}
+    keys = [(one.invariant, one.name) for one in CASES]
+    assert len(keys) == len(set(keys))
+    assert all(one.invariant in ids for one in CASES)
+
+
+def test_every_week_invariant_has_at_least_one_case() -> None:
+    week_ids = {one.id for one in INVARIANTS if one.scope in ("week", "session", "day", "step")}
+    assert week_ids <= {one.invariant for one in CASES}
+
+
+def test_no_sentence_holds_a_number() -> None:
+    for one in CASES:
+        assert not re.search(r"\d", one.sentence), one
+        assert one.sentence.endswith(".")
+        assert one.sentence[0].isupper()
+
+
+def test_a_violation_takes_its_sentence_from_the_table() -> None:
+    found = violation("W-HOURS", "above_max", Where(MONDAY), measured=10.5, bound=10.0)
+
+    assert found.sentence == case_of("W-HOURS", "above_max").sentence
+    assert (found.measured, found.bound) == (10.5, 10.0)
+    assert case_of("W-HOURS", "above_max").unit == "hours"
+
+
+def test_a_violation_refuses_a_case_the_table_does_not_hold() -> None:
+    with pytest.raises(ValueError, match="case"):
+        violation("W-HOURS", "below_min", Where(MONDAY))
+    with pytest.raises(ValueError, match="case"):
+        case_of("W-NOPE", "above_max")
+
+
+def test_a_violation_refuses_a_sentence_that_is_not_its_cases() -> None:
+    with pytest.raises(ValueError, match="sentence"):
+        Violation(
+            invariant="W-HOURS",
+            where=Where(MONDAY),
+            case="above_max",
+            measured=None,
+            bound=None,
+            sentence="Something else.",
+        )
+
+
+def test_in_order_follows_the_table_then_where_then_the_case() -> None:
+    later_session = violation(
+        "S-WINDOW", "outside_window", Where(MONDAY, date(2026, 11, 24), time(18, 0))
+    )
+    earlier_session = violation(
+        "S-WINDOW", "overlap", Where(MONDAY, date(2026, 11, 24), time(6, 0))
+    )
+    on_monday = violation("S-WINDOW", "window_shared", Where(MONDAY, MONDAY, time(20, 0)))
+    step_two = violation("S-TARGET", "threshold_missing", Where(MONDAY, MONDAY, time(6, 0), (1, 0)))
+    step_one = violation("S-TARGET", "threshold_missing", Where(MONDAY, MONDAY, time(6, 0), (0,)))
+    hours = violation("W-HOURS", "above_max", Where(MONDAY), measured=11.0, bound=10.0)
+    low = violation("W-DIST", "low_below_min", Where(MONDAY), measured=0.5, bound=0.6)
+    high = violation("W-DIST", "high_above_max", Where(MONDAY), measured=0.3, bound=0.2)
+
+    given = [step_two, later_session, hours, high, on_monday, step_one, earlier_session, low]
+
+    assert in_order(given) == [
+        low,
+        high,
+        hours,
+        on_monday,
+        earlier_session,
+        later_session,
+        step_one,
+        step_two,
+    ]

@@ -1,0 +1,392 @@
+"""What the validator reports: the invariants of spec 11.1 and the ways each can fail.
+
+A violation names its invariant, where it is, the way the check failed (its
+case), and the number measured against the bound it broke, each in the unit
+the table of cases gives. Its sentence is fixed for the invariant and the
+case and holds no number and nothing of the athlete's: a screen formats the
+numbers beside it.
+
+Whether a violation is a fault of the engine (hard) or a warning on a manual
+edit (spec 11.1, D15) is the caller's: the validator reports both alike.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, time
+from typing import Literal, get_args
+
+from app.methodology.schema import Sport
+
+InvariantId = Literal[
+    "W-DIST",
+    "W-KEYS",
+    "W-SPACING",
+    "W-HARDROW",
+    "W-RAMP",
+    "W-HOURS",
+    "W-CROSS",
+    "S-WINDOW",
+    "S-DAYMAX",
+    "S-ENV",
+    "S-TARGET",
+    "B-RECOVERY",
+    "B-TAPER",
+    "P-PHASES",
+]
+Scope = Literal["week", "session", "day", "step", "block", "plan"]
+# What `measured` and `bound` count, by case. None: the case has no number.
+Unit = Literal["share", "sessions", "hours", "days", "fitness", "watts", "beats per minute"]
+
+
+@dataclass(frozen=True)
+class Invariant:
+    """A named check of spec 11.1, and what it is about."""
+
+    id: InvariantId
+    scope: Scope
+    check: str
+
+
+# The table of spec 11.1, in its order: the order violations are reported in.
+INVARIANTS: tuple[Invariant, ...] = (
+    Invariant(
+        "W-DIST",
+        "week",
+        "Share of planned time in each zone is within the methodology's min and max",
+    ),
+    Invariant("W-KEYS", "week", "Number of key sessions within bounds, overall and per sport"),
+    Invariant("W-SPACING", "week", "Hours between key sessions at least the minimum"),
+    Invariant("W-HARDROW", "week", "Consecutive hard days at most the maximum"),
+    Invariant("W-RAMP", "week", "Projected weekly fitness gain at most the maximum"),
+    Invariant("W-HOURS", "week", "Planned time within the weekly hours limit"),
+    Invariant("W-CROSS", "week", "Cross-sport rules hold"),
+    Invariant(
+        "S-WINDOW",
+        "session",
+        "Inside an availability window that allows its sport; no overlap",
+    ),
+    Invariant("S-DAYMAX", "day", "Sessions per day at most the maximum"),
+    Invariant(
+        "S-ENV",
+        "session",
+        "Key bike power sessions on the trainer; outdoor rides use HR targets",
+    ),
+    Invariant(
+        "S-TARGET",
+        "step",
+        "Target derived from the stored threshold snapshot and inside sane bounds",
+    ),
+    Invariant("B-RECOVERY", "block", "A recovery week at least every N weeks"),
+    Invariant("B-TAPER", "block", "Load decreases through the taper"),
+    Invariant("P-PHASES", "plan", "Phases are contiguous and end on the goal date"),
+)
+
+_RANK: dict[str, int] = {one.id: index for index, one in enumerate(INVARIANTS)}
+
+
+@dataclass(frozen=True)
+class Case:
+    """One way an invariant can fail: its name, the unit of its numbers, its sentence."""
+
+    invariant: InvariantId
+    name: str
+    unit: Unit | None
+    sentence: str
+
+
+def _per_sport() -> tuple[Case, ...]:
+    # One case per sport, so that the sport is in the case and not in a number.
+    return tuple(
+        Case(
+            "W-KEYS",
+            f"{sport}_above_max",
+            "sessions",
+            f"The week has more {sport} key sessions than the methodology allows for that sport.",
+        )
+        for sport in get_args(Sport)
+    )
+
+
+def _distribution() -> tuple[Case, ...]:
+    words = {"low": "low", "moderate": "moderate", "high": "high"}
+    cases: list[Case] = []
+    for zone, word in words.items():
+        cases.append(
+            Case(
+                "W-DIST",
+                f"{zone}_below_min",
+                "share",
+                f"The week's share of {word} intensity time is below the methodology's minimum.",
+            )
+        )
+        cases.append(
+            Case(
+                "W-DIST",
+                f"{zone}_above_max",
+                "share",
+                f"The week's share of {word} intensity time is above the methodology's maximum.",
+            )
+        )
+    return tuple(cases)
+
+
+# Every case, by invariant in the order of the table: the order of the cases of
+# one invariant at one place is the order here.
+CASES: tuple[Case, ...] = (
+    # W-DIST: measured is the zone's share of the week's planned time, bound
+    # the methodology's min or max share for the week's phase.
+    *_distribution(),
+    # W-KEYS: measured is the number of key sessions, bound the min or max.
+    Case(
+        "W-KEYS",
+        "below_min",
+        "sessions",
+        "The week has fewer key sessions than the methodology asks for.",
+    ),
+    Case(
+        "W-KEYS",
+        "above_max",
+        "sessions",
+        "The week has more key sessions than the methodology allows.",
+    ),
+    *_per_sport(),
+    # W-SPACING: measured is the hours from the start of the key session before
+    # to this one's start, bound the least the methodology allows.
+    Case(
+        "W-SPACING",
+        "too_close",
+        "hours",
+        "This key session starts too soon after the key session before it.",
+    ),
+    # W-HARDROW: measured is the length of the run of hard days, bound the most.
+    Case(
+        "W-HARDROW",
+        "too_many_in_row",
+        "days",
+        "Too many hard days in a row: this day is one more than the methodology allows.",
+    ),
+    # W-RAMP: measured is the projected gain of fitness over the week, bound the most.
+    Case(
+        "W-RAMP",
+        "above_max",
+        "fitness",
+        "The week's planned load raises fitness by more than the methodology allows.",
+    ),
+    # W-HOURS: measured is the week's planned time, bound the athlete's weekly most.
+    Case(
+        "W-HOURS",
+        "above_max",
+        "hours",
+        "The week's planned time is more than the athlete's weekly hours.",
+    ),
+    # W-CROSS: measured is the number of days without a key session, bound the least.
+    Case(
+        "W-CROSS",
+        "no_day_without_key",
+        "days",
+        "Every day of the week has a key session, and a week needs a day without one.",
+    ),
+    # S-WINDOW: no number.
+    Case(
+        "S-WINDOW",
+        "no_window_that_day",
+        None,
+        "The athlete has no window on this session's day.",
+    ),
+    Case(
+        "S-WINDOW",
+        "outside_window",
+        None,
+        "This session does not lie inside one of the day's windows.",
+    ),
+    Case(
+        "S-WINDOW",
+        "sport_not_allowed",
+        None,
+        "This session lies inside a window that does not allow its sport.",
+    ),
+    Case(
+        "S-WINDOW",
+        "window_shared",
+        None,
+        "This session is in a window that already holds another session.",
+    ),
+    Case(
+        "S-WINDOW",
+        "overlap",
+        None,
+        "This session overlaps a session before it.",
+    ),
+    # S-DAYMAX: measured is the day's sessions, bound the lowest of the three limits.
+    Case(
+        "S-DAYMAX",
+        "above_max",
+        "sessions",
+        "The day has more sessions than the lowest of its limits allows.",
+    ),
+    # S-ENV: no number.
+    Case(
+        "S-ENV",
+        "key_not_on_trainer",
+        None,
+        "A key bike session above low intensity is ridden on the trainer.",
+    ),
+    Case(
+        "S-ENV",
+        "key_not_by_power",
+        None,
+        "A key bike session above low intensity has power targets only.",
+    ),
+    Case(
+        "S-ENV",
+        "outdoor_not_by_heart_rate",
+        None,
+        "An outdoor ride has heart rate targets only.",
+    ),
+    # S-TARGET: measured is the step's resolved number, bound what its
+    # snapshot gives or the sane bound it broke.
+    Case(
+        "S-TARGET",
+        "threshold_missing",
+        None,
+        "The session's snapshot holds no threshold for this step's anchor.",
+    ),
+    Case(
+        "S-TARGET",
+        "low_watts_not_derived",
+        "watts",
+        "The low end of this step's target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "high_watts_not_derived",
+        "watts",
+        "The high end of this step's target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "low_beats_not_derived",
+        "beats per minute",
+        "The low end of this step's target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "high_beats_not_derived",
+        "beats per minute",
+        "The high end of this step's target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "watts_below_min",
+        "watts",
+        "This step's power target is below the lowest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "watts_above_max",
+        "watts",
+        "This step's power target is above the highest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "beats_below_min",
+        "beats per minute",
+        "This step's heart rate target is below the lowest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "beats_above_max",
+        "beats per minute",
+        "This step's heart rate target is above the highest a target can be.",
+    ),
+)
+
+_CASES: dict[tuple[str, str], tuple[int, Case]] = {
+    (one.invariant, one.name): (index, one) for index, one in enumerate(CASES)
+}
+
+
+def case_of(invariant: str, name: str) -> Case:
+    """The case of an invariant by its name; ValueError for one the table does not hold."""
+    found = _CASES.get((invariant, name))
+    if found is None:
+        raise ValueError("the table holds no such case for this invariant")
+    return found[1]
+
+
+# A step's place in its session: the item, and inside a repeat the inner item.
+StepPlace = tuple[int] | tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Where:
+    """Where a violation is: a week, a day of it, a session by its start, a step by its place."""
+
+    week_first_day: date
+    day: date | None = None
+    start: time | None = None
+    step: StepPlace | None = None
+
+    def key(self) -> tuple[object, ...]:
+        """For ordering: the week, then what has no day before what has, and so on down."""
+        return (
+            self.week_first_day,
+            self.day is not None,
+            self.day or self.week_first_day,
+            self.start is not None,
+            self.start or time.min,
+            self.step is not None,
+            self.step or (),
+        )
+
+
+@dataclass(frozen=True)
+class Violation:
+    """One invariant broken at one place, one way."""
+
+    invariant: InvariantId
+    where: Where
+    case: str
+    measured: float | None
+    bound: float | None
+    sentence: str
+
+    def __post_init__(self) -> None:
+        if self.sentence != case_of(self.invariant, self.case).sentence:
+            raise ValueError("a violation's sentence is its case's")
+
+
+def violation(
+    invariant: InvariantId,
+    case: str,
+    where: Where,
+    *,
+    measured: float | None = None,
+    bound: float | None = None,
+) -> Violation:
+    """A violation with its case's sentence."""
+    return Violation(
+        invariant=invariant,
+        where=where,
+        case=case,
+        measured=measured,
+        bound=bound,
+        sentence=case_of(invariant, case).sentence,
+    )
+
+
+def _key(one: Violation) -> tuple[object, ...]:
+    return (
+        _RANK[one.invariant],
+        one.where.key(),
+        _CASES[(one.invariant, one.case)][0],
+        one.measured is not None,
+        one.measured or 0.0,
+        one.bound is not None,
+        one.bound or 0.0,
+    )
+
+
+def in_order(violations: Iterable[Violation]) -> list[Violation]:
+    """Violations in the order of the table of 11.1, then by where, then by case."""
+    return sorted(violations, key=_key)
