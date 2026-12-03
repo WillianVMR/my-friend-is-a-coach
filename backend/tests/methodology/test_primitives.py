@@ -109,6 +109,93 @@ def test_step_cycle_has_no_week_before_the_first() -> None:
         step_cycle().factor(-1)
 
 
+def test_step_cycle_says_which_weeks_of_a_run_are_recovery_weeks() -> None:
+    # Three build weeks then one recovery week: places 0, 1, 2 build, 3 recovery,
+    # and again from week 4: so weeks 3 and 7 are recovery weeks.
+    assert [step_cycle().is_recovery_week(week) for week in range(9)] == [
+        False,
+        False,
+        False,
+        True,
+        False,
+        False,
+        False,
+        True,
+        False,
+    ]
+    # Two build weeks then two recovery weeks: a cycle of four, places 2 and 3 recovery.
+    cycle = step_cycle(build_weeks=2, recovery_weeks=2)
+    assert [cycle.is_recovery_week(week) for week in range(8)] == [
+        False,
+        False,
+        True,
+        True,
+        False,
+        False,
+        True,
+        True,
+    ]
+
+
+def test_step_cycle_has_no_recovery_week_before_the_first_week() -> None:
+    with pytest.raises(ValueError, match="week"):
+        step_cycle().is_recovery_week(-1)
+
+
+def test_step_cycle_raises_a_build_week_by_its_increase() -> None:
+    # 6% above: 100 x 1.06 = 106; 0 stays 0.
+    cycle = step_cycle()
+
+    assert cycle.next_build_load(100.0) == pytest.approx(106.0)
+    assert cycle.next_build_load(0.0) == 0.0
+    # 10% above: 250 x 1.1 = 275.
+    assert step_cycle(increase=0.1).next_build_load(250.0) == pytest.approx(275.0)
+
+
+def test_step_cycle_eases_a_recovery_week_from_the_build_week_before_it() -> None:
+    # 65% of the build week: 200 x 0.65 = 130; 0 stays 0.
+    cycle = step_cycle()
+
+    assert cycle.recovery_load(200.0) == pytest.approx(130.0)
+    assert cycle.recovery_load(0.0) == 0.0
+    # 50%: 90 x 0.5 = 45.
+    assert step_cycle(recovery_factor=0.5).recovery_load(90.0) == pytest.approx(45.0)
+
+
+@pytest.mark.parametrize(
+    "cycle",
+    [
+        step_cycle(),
+        step_cycle(build_weeks=2, recovery_weeks=2, increase=0.1, recovery_factor=0.5),
+        step_cycle(build_weeks=1, increase=0.2, recovery_factor=0.4),
+    ],
+)
+def test_step_cycle_steps_from_week_to_week_as_its_factors_do(cycle: StepCycle) -> None:
+    # Walking a run with the three steps gives the factors of factor() itself:
+    # a build week is the last build week raised, a recovery week the last
+    # build week eased, and the run starts with a build week at 1.0.
+    last_build = 1.0
+    walked = [1.0]
+    for week in range(1, 12):
+        if cycle.is_recovery_week(week):
+            walked.append(cycle.recovery_load(last_build))
+        else:
+            last_build = cycle.next_build_load(last_build)
+            walked.append(last_build)
+
+    assert walked == pytest.approx([cycle.factor(week) for week in range(12)])
+
+
+@pytest.mark.parametrize("load", [-1.0, float("nan"), float("inf")])
+def test_step_cycle_refuses_a_load_that_is_not_a_load(load: float) -> None:
+    cycle = step_cycle()
+
+    with pytest.raises(ValueError, match="load"):
+        cycle.next_build_load(load)
+    with pytest.raises(ValueError, match="load"):
+        cycle.recovery_load(load)
+
+
 def test_step_cycle_describes_itself() -> None:
     assert step_cycle().describe() == (
         "Three weeks of building, each 6% above the build week before it, "

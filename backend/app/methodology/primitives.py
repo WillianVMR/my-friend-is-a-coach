@@ -20,6 +20,7 @@ of the plan is shown: counts of weeks, days and sessions up to ten in words,
 other numbers as the file holds them, and shares as percentages.
 """
 
+import math
 from collections.abc import Mapping
 from itertools import pairwise
 from typing import Annotated, Any, ClassVar, Literal
@@ -84,6 +85,12 @@ class _Params(BaseModel):
 # --- load progressions ------------------------------------------------------------------
 
 
+def _a_load(load: float) -> float:
+    if not math.isfinite(load) or load < 0:
+        raise ValueError("a load is a finite number of at least 0")
+    return load
+
+
 class StepCycleParams(_Params):
     build_weeks: Count
     recovery_weeks: Count
@@ -113,6 +120,32 @@ class StepCycle(Primitive):
         if place < build:
             return float(growth ** (cycle * build + place))
         return float(self.params.recovery_factor * growth ** (cycle * build + build - 1))
+
+    def is_recovery_week(self, week: int) -> bool:
+        """Whether week `week` of a run (0 is the first, as in `factor`) is a recovery week.
+
+        A run starts with its build weeks, so a week is a recovery week when its
+        place in the cycle comes after them.
+        """
+        if week < 0:
+            raise ValueError("a run has no week before its first, week 0")
+        build, recovery = self.params.build_weeks, self.params.recovery_weeks
+        return week % (build + recovery) >= build
+
+    def next_build_load(self, load: float) -> float:
+        """The load of the build week that follows a build week of load `load`.
+
+        It is `increase` above it, whatever recovery weeks come between them.
+        """
+        return _a_load(load) * (1 + self.params.increase)
+
+    def recovery_load(self, load: float) -> float:
+        """The load of a recovery week after a build week of load `load`.
+
+        It is `recovery_factor` times that build week, however many recovery
+        weeks there are.
+        """
+        return _a_load(load) * self.params.recovery_factor
 
     def describe(self) -> str:
         params = self.params
