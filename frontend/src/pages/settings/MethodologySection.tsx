@@ -17,7 +17,7 @@ import type {
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { formatDuration, formatShare } from '../../format'
+import { countOf, formatDuration, formatShare } from '../../format'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -419,6 +419,9 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
                 moderate={phase.moderate}
                 high={phase.high}
               />
+              {phase.weeks !== null && (
+                <p>Length: {countOf(phase.weeks, 'week', 'weeks')}.</p>
+              )}
               <p>
                 Key sessions: {perWeek(phase.per_week_min, phase.per_week_max)}.
               </p>

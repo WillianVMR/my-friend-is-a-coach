@@ -12,8 +12,9 @@ the deployed data; stage 2 (the first methodology, bike only) is under way. The
 Calendar shows completed activities, Statistics shows fitness, fatigue and form, the
 power curve and a data check against Intervals.icu, and Settings holds the sync, the
 history import, the thresholds, the goal, the availability, the preferences and the
-methodology, the last built in step 8 of stage 2; Planning only says that weeks will
-be planned there once there is a plan.
+methodology, the last built in step 8 of stage 2. Step 9 built the outline of a plan
+and the checks every plan must pass, which nothing on the screens uses yet; Planning
+only says that weeks will be planned there once there is a plan.
 
 ## Run it locally
 
@@ -365,11 +366,13 @@ yet: plans come later in stage 2.
   the week allows, and whether easy rides go on the trainer or outdoors.
 - **Methodology.** One of the methodologies installed, chosen by name. Under the one
   chosen, what it holds opens on request: the shares of the week, the sessions, the
-  progression, the rules, the phases and the published sources behind the numbers.
-  One ships so far, Polarized 80/20, for the bike only. Its numbers are proposed
-  from those sources, and the athlete reviewed and accepted them on 2026-12-02
-  (spec 9.3, R9). A methodology chosen and since removed counts as none chosen,
-  and the screen says so.
+  progression, the rules, the phases with the length of a build or a peak, and the
+  published sources behind the numbers. One ships so far, Polarized 80/20, for the
+  bike only. Its numbers are proposed from those sources, and the athlete reviewed
+  and accepted them on 2026-12-02. The length of its build, 7 weeks, was added on
+  2026-12-03, and the athlete reviewed and accepted it, and that the file has no
+  peak, the same day (spec 9.3, R9). A methodology chosen and since removed counts
+  as none chosen, and the screen says so.
 
 The server checks what you type and says what cannot be, and the form keeps it.
 Write decimals with a point, like 120.5.

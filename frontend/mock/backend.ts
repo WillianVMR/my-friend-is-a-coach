@@ -2552,6 +2552,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 1,
         progression:
           'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+        weeks: null,
       },
       {
         name: 'build',
@@ -2562,6 +2563,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+        weeks: 6,
       },
       {
         name: 'taper',
@@ -2572,6 +2574,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Two weeks of tapering, at 70% then 50% of the load of the last week before the taper, keeping the intensity.',
+        weeks: null,
       },
     ],
   },
@@ -2651,6 +2654,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Three weeks of building, each 3% above the build week before it, then one lighter week at 60% of the last build week.',
+        weeks: 1,
       },
     ],
   },

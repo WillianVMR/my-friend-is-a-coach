@@ -8,12 +8,13 @@ every phase.
 """
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from pydantic import ValidationError
 
-from app.methodology.errors import Problem
+from app.methodology.errors import Problem, dotted
+from app.methodology.primitives import StepCycle
 from app.methodology.schema import (
     PHASE_NAMES,
     Methodology,
@@ -47,6 +48,30 @@ def merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any
     return merged
 
 
+def _keep_the_cycle(field: str, value: int) -> str:
+    # Why a phase cannot change a length of the file's cycle; `value` is the file's.
+    return (
+        f"base, build and peak keep the file's {field}, {value}, "
+        "so that one cycle runs through them"
+    )
+
+
+def _keeps_the_cycle(phase: Methodology, file: Methodology) -> Iterator[Problem]:
+    # Base, build and peak run through one cycle of build and recovery weeks,
+    # so they keep its lengths; how much a week climbs or eases may differ. A
+    # load progression that is not a step cycle is refused by `cross_checks`.
+    ours, theirs = phase.progression.weekly_load, file.progression.weekly_load
+    if not isinstance(ours, StepCycle) or not isinstance(theirs, StepCycle):
+        return
+    for field in ("build_weeks", "recovery_weeks"):
+        value: int = getattr(theirs.params, field)
+        if getattr(ours.params, field) != value:
+            yield Problem(
+                dotted(("progression", "weekly_load", "params", field)),
+                _keep_the_cycle(field, value),
+            )
+
+
 def _in_phase(name: PhaseName, problem: Problem) -> Problem:
     prefix = f"phases.{name}(merged)"
     return Problem(f"{prefix}.{problem.where}" if problem.where else prefix, problem.reason)
@@ -60,6 +85,11 @@ def merged_phases(
     `document` is the file as read and `methodology` the base it validated
     into. The phases come in their order, base, build, peak, taper, whatever
     the file's; each problem's path starts `phases.<name>(merged).`.
+
+    Each merged phase is held to the model and to `cross_checks`; base, build
+    and peak also keep the file's `build_weeks` and `recovery_weeks`, so that
+    one cycle runs through them (their `increase` and `recovery_factor` may
+    differ).
     """
     base = {key: value for key, value in document.items() if key != "phases"}
     merged: dict[PhaseName, Methodology] = {}
@@ -68,13 +98,16 @@ def merged_phases(
         override = methodology.phases.get(name)
         if override is None:
             continue
-        data = merge(base, override.model_dump(exclude_unset=True))
+        # A phase's weeks say how long it lasts: not a block, never merged.
+        data = merge(base, override.model_dump(exclude_unset=True, exclude={"weeks"}))
         try:
             phase = Methodology.model_validate(data)
         except ValidationError as invalid:
             problems.extend(_in_phase(name, problem) for problem in problems_of(invalid))
             continue
-        found = cross_checks(phase)
+        found = cross_checks(phase, name)
+        if name != "taper":
+            found.extend(_keeps_the_cycle(phase, methodology))
         problems.extend(_in_phase(name, problem) for problem in found)
         if not found:
             merged[name] = phase

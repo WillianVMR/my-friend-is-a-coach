@@ -270,6 +270,49 @@ both sides on every push.
   no longer installed counts as none chosen and is answered as `gone`. A share
   goes out as a fraction and a duration as seconds, and a primitive speaks through
   its own sentence.
+- A phase's length (spec 9.2): a build or a peak says `weeks` in the file, the base
+  takes what remains and the taper lasts its progression's `weeks`. How long a
+  phase lasts in a plan is `LoadedMethodology.weeks`, which the outline asks; do
+  not work it out again. `weeks` is not a block and is never merged. One cycle of
+  build and recovery weeks runs through base, build and peak: their load
+  progression is a `step_cycle` with the file's `build_weeks` and
+  `recovery_weeks`, and a `taper` belongs to the taper phase alone. The outline
+  counts on both, so do not loosen either cross-check.
+- The plan in memory (`app/planner/model.py`, spec 10) is frozen dataclasses with
+  no behaviour beyond sums. Their constructors refuse what no plan can hold, with
+  a `ValueError` and a test for each refusal, so the validator never meets it: a
+  fault a plan can have is an invariant, not a refusal. A session's end is seconds
+  from its day's midnight and is never wrapped.
+- The zone of a step is decided in `app/planner/zones.py` alone, by the middle of
+  its range against its own anchor's boundaries of spec 8.1, and a target is
+  resolved in `app/planner/targets.py` alone (`resolve`, a half going up). The week
+  builder and `S-TARGET` call the same function; do not round a target anywhere
+  else. The boundaries are defaults the athlete has not reviewed (R9).
+- The validators (`app/validation/`, spec 11.1) return every violation and never
+  raise on what the constructors accepted; whether one is hard or a warning is the
+  caller's. Every case is a row of `CASES` in `violation.py`, with its unit and a
+  fixed sentence that holds no number and nothing of the athlete's: a new way to
+  fail is a new case there, never a number or a value in a sentence. `in_order`
+  sorts by the table of 11.1, then by where, then by case; keep every check going
+  through it. A float is compared with its bound allowing `ON_THE_BOUND` (1e-9).
+  Each week reads the bounds of its own phase, merged, and a rule that phase does
+  not name is not checked.
+- The outline (`app/planner/outline.py`, spec 10.2) is pure: no table, no clock, the
+  same inputs give an equal outline. It reads the methodology through its
+  primitives (`StepCycle`, `Taper`) and `LoadedMethodology.weeks`, and projects
+  fitness with `app.athlete.fitness.averaged`, the step the daily series uses; it
+  does none of their arithmetic again. A rule of the cycle or the taper belongs in
+  the primitive, a rule of weeks and phases here. How a week's load is spread for
+  the ramp (`spread`) is shared with `W-RAMP` of the outline: change it in one
+  place. Its own checks (`validate_outline`) must find nothing in any outline it
+  makes, which a property holds.
+- Property tests use Hypothesis under one profile, registered and loaded in
+  `tests/conftest.py`: derandomized, no example database, no deadline. Do not add a
+  profile or a per-test seed. Strategies live in `tests/strategies.py`, with every
+  number of a file drawn from a grid a person would write. Draw loads as 0 or at
+  least 1, never between, or the 1e-9 allowances fail on noise. A property never
+  takes `tmp_path`: one fixture is shared by every example, so a strategy writes
+  its files to a temporary directory of its own.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on

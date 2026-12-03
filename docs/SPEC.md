@@ -255,10 +255,14 @@ discipline, cycling, and the `base`.
      not a number.
   6. "A duration is written as hours and minutes, like 5:30".
   7. "The duration has to be between 0:10 and 48:00".
-- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
-- **Open: how long the taper is.** 10.2 counts it back by the event's duration,
-  and the methodology file of 9.3 gives a taper of its own. Which one rules is
-  decided in the plan of step 9 (R26).
+- **What reads it.** Nothing yet. The outline of a plan, built in step 9, takes
+  an A event's day as an input (10.2); what reads the event in force for it comes
+  with steps 10 and 11 (17).
+- **How long the taper is** (decided by the athlete on 2026-12-03, step 9 of
+  stage 2, R26): the methodology file's taper rules, two weeks in the Polarized
+  file (9.3). The event's duration is not read. When the plan has fewer weeks
+  than the taper, the event's own week counted, the taper takes them all and
+  keeps its last weeks (10.2).
 
 ### 3.3 Availability
 
@@ -347,7 +351,9 @@ limits and the single days.
     methodology's (`max_sessions_per_day`, 9.3) and the default of 10.4, the
     lowest holds.
   - The rest day is a wish, not an invariant (3.4).
-- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
+- **What reads it.** Nothing yet. The checks of a week, built in step 9, take each
+  day's windows and the limits as inputs (`S-WINDOW`, `S-DAYMAX`, `W-HOURS`,
+  11.1); what reads the stored ones for them comes with steps 10 and 11 (17).
 
 ### 3.4 Methodology and preferences
 
@@ -371,7 +377,7 @@ and the methodology chosen (below).
   than the defaults; until then the defaults hold. Each is saved by a route of its
   own, which writes its own columns and leaves the other's as they are. The same
   preferences twice write nothing.
-- **What reads them.** Nothing yet: the planner of steps 9 and 10 will (17).
+- **What reads them.** Nothing yet: the week builder of step 10 will (17).
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -383,7 +389,9 @@ and the methodology chosen (below).
   stored id can name a file that has since been removed. It then counts as none
   chosen, and the answer says which id it was (16), as does the screen. The row
   keeps it: installed again, it is the one chosen.
-- **What reads it.** Nothing yet: the planner of steps 9 and 10 will (17).
+- **What reads it.** Nothing yet. The outline and the checks built in step 9 take
+  a loaded methodology as an input (10.2, 11.1); what reads the choice for them
+  comes with steps 10 and 11 (17).
 
 ---
 
@@ -819,6 +827,10 @@ fails by itself, and says that nothing reads the methodology yet.
   and the rules, in the server's sentences; each phase the file has, with its
   shares, its key sessions and its progression; and the sources, with what each
   backs. Every number is the server's, only formatted (D1, D2).
+- **A phase's length** (step 9 of stage 2, 2026-12-03). A build or a peak phase
+  says how long it lasts, as "Length: 7 weeks." ("1 week" for one). The base and
+  the taper say none: the base takes the weeks that remain, and the taper's length
+  is in its progression's sentence (9.2).
 - Before anything has come in there is no athlete to choose, and the section says
   to import the history first.
 
@@ -925,6 +937,13 @@ PyYAML reads the methodology files, and types-PyYAML gives mypy its types. Both 
 added in step 8 of stage 2, approved for that step. The files are read through a
 loader of our own built on PyYAML's `SafeLoader`, which constructs plain data only
 (9.2).
+
+Hypothesis came in step 9 of stage 2, as a development dependency only, approved
+for that step. It runs the property-based tests of 11.2. One profile, registered
+and loaded in `backend/tests/conftest.py`, holds for every run: derandomized, so
+the same examples are drawn on every run and CI cannot fail by chance; no database
+of examples, so nothing is kept between runs; no deadline; and 100 examples a
+property.
 
 **Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
 takes only the arithmetic of a chart from three small modules: d3-scale (axes and
@@ -1642,8 +1661,24 @@ the zone of its target, so the warm-up, the recoveries and the cool-down of an
 interval session are low time, and only its work above the second boundary is high.
 The shares of the Polarized file (9.3) are set for this counting, which is why its
 high share aims at 7% and not at the 20% of its name, a share of sessions. The
-validator of step 9 applies it to `W-DIST` (11.1). Open until then: how a step whose
-target range straddles a boundary counts. None of the Polarized file's steps does.
+validator applies it to `W-DIST` (11.1).
+
+**The zone of a step** (decided by the athlete on 2026-12-03, step 9 of stage 2;
+`app/planner/zones.py`). A target is a range, and a range may straddle a boundary.
+A step's zone is that of the middle of its range, (low + high) / 2, against the
+boundaries of its own anchor, so all of a step's time goes to one zone:
+
+- `ftp`: low when the middle is at most 0.75; moderate when it is above that and
+  at most 1.00; high above 1.00.
+- `lthr`: low when the middle is under 0.90; moderate from 0.90 to under 1.00;
+  high from 1.00. The step's fraction of LTHR is read, not the power it stands for
+  (8.5).
+- A middle within 1e-9 of a boundary counts as on it, so a middle that is on the
+  boundary on paper is on it in floating point too. So `ftp` [0.74, 0.76] is low,
+  and [0.95, 1.05] is moderate against `ftp` and high against `lthr`.
+
+These boundaries are the defaults of the table above, still not reviewed by the
+athlete (R9). None of the Polarized file's steps straddles one.
 
 ### 8.2 Bike
 
@@ -1822,8 +1857,9 @@ scores 100.
     fraction range of FTP, on the template's `lthr` target. Every `lthr` target
     must have one, and an `ftp` target cannot (9.2). In the Polarized file the
     outdoor endurance ride holds one, accepted by the athlete on 2026-12-02
-    (9.3). Nothing works a planned load out from it yet: the planner of steps 9
-    and 10 will.
+    (9.3). Nothing works a planned load out from it yet: the week builder of
+    step 10 will. The checks of step 9 only read a session's planned load
+    (`W-RAMP`, 11.1).
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
@@ -1904,7 +1940,10 @@ ramp_t    = fitness_t − fitness_{t−7}
 
 Days with no activity have load 0, and every series starts from zero on the day of
 the first activity. There is one series per sport that has an activity and one for all
-of them together. Planned sessions feed the same formulas to project the future.
+of them together. Planned sessions feed the same formulas to project the future: since
+step 9 of stage 2 one day's step is a function of its own (`averaged` in
+`app/athlete/fitness.py`), which the daily series and the planner's projections of
+fitness (10.2, `W-RAMP` in 11.1) both use.
 
 Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-11-30):
 
@@ -2131,7 +2170,9 @@ no formulas and no code.
   message that points at the field.
 - A plan stores the hash of the methodology file that produced it.
 - Every bound in the file is automatically an invariant for the validator
-  (section 11). Nothing is declared twice.
+  (section 11). Nothing is declared twice. Two are not checked yet, as decided on
+  2026-12-03: the long session's share of the week and a fill template's duration
+  bounds, which step 10 brings back (11.1).
 
 Methodologies planned: Polarized 80/20 (first), Pyramidal, Long distance, Norwegian.
 
@@ -2241,8 +2282,9 @@ that nothing reads.
   - A step is a warm-up, work, recovery or cool-down with a duration and a target,
     or a `repeat` with a `count` from 1 and its steps; a repeat holds no repeat. A
     duration or a count may instead name a level, `{level: <name>}`.
-  - A target range keeps 0 < low ≤ high. No upper bound is set here: whether a
-    target is inside sane bounds (`S-TARGET`) is the validator's (step 9).
+  - A target range keeps 0 < low ≤ high. No upper bound is set here: the bounds
+    are on a target once resolved, in watts or beats per minute, and are the
+    validator's (`S-TARGET`, 11.1).
   - `long_session.<sport>.max_share_of_week` is above 0 and at most 1.
   - `constraints` is a list, which may be empty, of rules each named at most once.
 - **Cross-checks**, which need the whole file, each refused at the field at fault:
@@ -2261,10 +2303,36 @@ that nothing reads.
     template above `low` is on the `trainer` and all its targets are `ftp`.
   - When the file names `recovery_week_every` and its load progression is a
     `step_cycle`, the cycle has fewer build weeks than the rule's value.
+  - Added in step 9 of stage 2 (2026-12-03), for the outline (10.2): the file's own
+    load progression, and the merged one of its base, build and peak phases, is a
+    `step_cycle`. A `taper` belongs to the taper phase only, and anywhere else is
+    refused at `progression.weekly_load.strategy` (behind `phases.<name>(merged).`
+    in a phase) with "outside the taper phase the load progression is a
+    step_cycle: a taper belongs to the taper phase only". The taper phase may load
+    by either.
+  - Also from step 9: base, build and peak, merged, keep the file's `build_weeks`
+    and `recovery_weeks`, so that one cycle runs through them; their `increase`
+    and `recovery_factor` may differ. A phase that changes one is refused at that
+    parameter with "base, build and peak keep the file's build_weeks, 3, so that
+    one cycle runs through them", which names the file's value.
 - **Phases.** `phases` may hold `base`, `build`, `peak` and `taper` (10.2), each
   optional; another name is refused. A phase may override `intensity_distribution`,
   `key_sessions`, `fill_sessions`, `progression` and `constraints`, and nothing
-  else.
+  else but its `weeks`.
+  - **A phase's length** (step 9 of stage 2). The athlete decided on 2026-12-03 that
+    the lengths live in the file: a build and a peak say theirs, the base takes the
+    rest, and the taper lasts as long as its progression (R26). The rest of this
+    item is how it is built. A `build` or a `peak` phase says `weeks`, a whole
+    number from 1, and is refused without it at `phases.<name>.weeks` with "is
+    required in a build or peak phase". A `base` or a `taper` phase that writes
+    `weeks` is refused there too, with "the base has no length of its own: it takes
+    the weeks that remain" or "the taper has no length of its own: it lasts as long
+    as its load progression". `weeks` is not a block: it is never merged, and the
+    merged view of a phase holds none. The loaded file says how long each phase
+    lasts (`LoadedMethodology.weeks`): a build or a peak its `weeks`, or 0 where the
+    file has no such phase; the taper the `weeks` of its merged load progression
+    when that is a `taper`, and 0 when it is a `step_cycle`, so the plan then has no
+    taper; the base no number, since it takes whatever weeks remain.
   - One function lays a phase over the base file, `merge` in
     `app/methodology/phases.py`: mappings are merged key by key, at every depth;
     anything else, a number, a text or a list, is replaced whole. A mapping that
@@ -2279,9 +2347,12 @@ that nothing reads.
     phase. Its problems are named `phases.<name>(merged).`, as in
     `phases.base(merged).intensity_distribution.zones: the targets sum to 1.05, not 1`.
   - The loaded file holds the merged view of each phase it has, in the order base,
-    build, peak, taper. A phase that writes nothing, such as `build: {}`, is the
-    base blocks, and so is a phase the file does not have: a file with no `phases`
-    has the base in every phase.
+    build, peak, taper. A phase that writes no block, such as `build: {weeks: 7}`
+    or `taper: {}`, is the base blocks, and so is a phase the file does not have: a
+    file with no `phases` has the base in every phase. A build, peak or taper
+    phase the file does not have lasts no weeks (above), so a plan has none of it;
+    the base takes the weeks that remain whether the file has a `base` phase or
+    not.
 
 ### 9.3 The Polarized 80/20 file
 
@@ -2302,16 +2373,35 @@ bike only, and holds:
   rate with its `power_equivalent` (8.5), and a long ride of at most 40% of the
   week;
 - a `step_cycle` of three build weeks and one recovery week;
-- three phases: `base`, with less high time; `build: {}`, which is the base; and
-  `taper`, with a higher high share and a `taper` of two weeks that keeps the
-  intensity. There is no `peak`, which is therefore the base;
+- three phases: `base`, with less high time; `build`, of 7 weeks, whose blocks are
+  the base's; and `taper`, with a higher high share and a `taper` of two weeks, at
+  65% and then 45% of the load of the last week before it, that keeps the
+  intensity. There is no `peak` phase, so a plan has no peak weeks;
 - the six constraints of 9.4.
 
-**The athlete reviewed every number and accepted it on 2026-12-02 (R9).** Each is
-proposed from the published sources the file lists, and a number that no published
-source gives says so in a comment beside it. The file says at its top that the
-athlete accepted them. A number added or changed later is a default until the
-athlete reviews it.
+**The athlete reviewed every number and accepted it (R9):** those of version 1 on
+2026-12-02, and the one added since, the length of the build, on 2026-12-03. Each
+is proposed from the published sources the file lists, and a number that no
+published source gives says so in a comment beside it. The file says at its top
+that the athlete accepted them. A number added or changed later is a default until
+the athlete reviews it.
+
+**The length of the build** (step 9 of stage 2, 2026-12-03). The file is version 2:
+`build: {weeks: 7}` is its one new number, and it has no peak phase. Both come from
+a check of the sources made that day for this step. The studies whose polarized or
+interval training brought gains lasted 4 to 12 weeks, and none compared lengths or
+names a best one. Seven weeks are two loading blocks of three weeks with a recovery
+week between them. Counted back from the taper (10.2), a build of all its seven
+weeks then opens on a build week, and the week before it, the base's last where the
+plan has a base, is a recovery week. The sources read describe a "peak" that does
+the work of the file's taper, so a peak phase would only make the taper longer. The
+file lists the studies behind the number under `phases.build.weeks` (Neal 2013,
+Seiler 2013, Stöggl and Sperlich 2014, two by Rønnestad in 2014, Lindsay 1996,
+Hickson 1981). Its header says the number was added on 2026-12-03 and that the
+athlete reviewed and accepted it, and that the file has no peak, the same day, and
+the comment beside the number says what it is derived from and that no source gives
+a best length. The athlete accepted the 7 weeks and the absence of a peak at the
+review of step 9, on 2026-12-03 (R9); the sources still name no best length.
 
 **How the shares count.** By intensity, as 8.1 does: the time of a step goes to the
 zone of its target, so warm-ups, recoveries and cool-downs are low time, and only
@@ -2323,8 +2413,8 @@ way of counting. By intensity, a week of 8 hours or more at the lower levels cou
 not reach 8% even with two key sessions; counting whole sessions, one interval
 session alone is more than 20% of any week under about 5 hours. Hence 3% to 15%,
 aiming at 7%. The athlete accepted this counting with the numbers. The counting
-itself is applied by the validator of step 9, and one point of it is still open
-(8.1).
+itself is applied by the validator built in step 9, which zones a step by the middle
+of its range (8.1, 11.1).
 
 ### 9.4 Primitive catalog
 
@@ -2364,24 +2454,37 @@ every constraint names the invariant of 11.1 it bounds.
   recovery weeks between them; each recovery week is `recovery_factor` times the
   last build week before it. With 3, 1, 0.06 and 0.65 the weeks run 1.0, 1.06,
   1.1236, 0.73034, 1.191016, and so on.
+  - Added in step 9 of stage 2, for the outline (10.2), each tested against the
+    factors above: whether week n of a run, counted from 0, is a recovery week
+    (`is_recovery_week`: its place in the cycle, n modulo build plus recovery
+    weeks, comes after the build weeks); the load of the build week after a build
+    week of a given load (`next_build_load`: `increase` above it, whatever
+    recovery weeks lie between); and the load of a recovery week after a build week
+    of a given load (`recovery_load`: `recovery_factor` times it). The last two
+    refuse a load below 0 or not finite.
 - **`taper`**: `weeks` from 1, one `volume_factors` entry a week, each strictly
   between 0 and 1 and each below the one before (`B-TAPER`), and `keep_intensity`.
   Week n of the taper, counted from 0, carries `volume_factors[n]` of the load of
-  the last week before the taper, not of the taper's week before it. Which week
-  that is when the taper follows a `step_cycle`, and whether the taper's length
-  comes from the file or from the event's duration, are the planner's to settle in
-  step 9 (R26).
+  the last week before the taper, not of the taper's week before it. A plan's taper
+  lasts these `weeks` (decided by the athlete on 2026-12-03, R26; 9.2), and the
+  event's duration is not read. In the outline (10.2) the week before the taper is
+  the last build week of a cycle, and its target as cut is the load the first
+  factor applies to. Each later taper week is the taper week before it, as cut,
+  times the ratio of their factors, so that a cut is passed on and the taper still
+  falls week by week; uncut, that is the factor's share of the last build week.
 - **`ladder`**: `advance_after` from 1 and `hold_on_miss`. Only its sentence is
   built: climbing needs completed sessions matched with planned ones (13.1), and
   comes with step 10.
-- **The six constraints**, each naming the invariant of 11.1 it bounds; checking
-  one against a week is the validator's (step 9):
-  - `max_hard_days_in_row`, a whole number from 1, `W-HARDROW`. What makes a day
-    hard is the validator's.
-  - `min_hours_between_key_sessions`, a whole number from 1, `W-SPACING`. How the
-    hours are counted is the validator's.
+- **The six constraints**, each naming the invariant of 11.1 it bounds. Since step
+  9 of stage 2 each is applied by the validator to a week, or to the outline, as
+  11.1 says. Each week reads the rules of its own phase, merged (9.2), and a rule
+  that phase does not name does not apply to it:
+  - `max_hard_days_in_row`, a whole number from 1, `W-HARDROW`. A day is hard when
+    a session on it has time above low.
+  - `min_hours_between_key_sessions`, a whole number from 1, `W-SPACING`. The
+    hours run from the start of one key session to the start of the next.
   - `max_fitness_ramp_per_week`, a number above 0: fitness, the CTL of 8.6, a week.
-    `W-RAMP`.
+    `W-RAMP`. The outline also cuts a week's target to what it allows (10.2).
   - `max_sessions_per_day`, 1 or 2: a methodology may only tighten the default of
     10.4, and the lowest of the three limits holds (3.3). `S-DAYMAX`.
   - `key_bike_power_sessions_on_trainer`, no value, `S-ENV`, which loading checks
@@ -2434,22 +2537,58 @@ for every session.
 The planner is a pure function of its inputs: the same inputs give the same plan. Ties
 are broken by a fixed ordering, never by chance.
 
+**Built so far** (step 9 of stage 2, 2026-12-03): the outline, `build_outline` in
+`app/planner/outline.py`, the plan of a week in memory (`app/planner/model.py`), and
+the checks of an outline and of a week (11.1). Nothing in the application calls them
+yet: no route, no table and no screen. Steps 10 and 11 do (17).
+
+The outline is a pure function of the inputs its caller gives it (`OutlineInputs`),
+and reads no table:
+
+- `methodology`, a loaded file (9.2), read through its primitives (`step_cycle`,
+  `taper`), the rules of each phase and the length of each phase;
+- `first_week`, a week from a Monday to the Sunday after it (`app.athlete.week`);
+- `event_day`, the day of an A event, or none. B and C events do not shape the
+  outline (decided by the athlete on 2026-12-03): step 10 handles them;
+- `reference_load`, a number from 0 that stands for the load of the last build week
+  before the outline, which its first weeks build on;
+- `fitness`, a number from 0: fitness (8.6) on the day before the first week;
+- `ceiling`, a number from 0, or none: the most load a week can carry, which step
+  10 works out;
+- `first_position`, a place in the cycle from 0 to below the cycle's length: the
+  first week's, without an event. With an event it must be 0, its default, since
+  the places are then counted back (10.2).
+
+An event before the first week, or an input outside its range, is refused with a
+`ValueError`. Where the reference load and the fitness are read from is step 11's
+(R31).
+
+The outline holds its phases, each from its first day to its last; its weeks, each
+with its phase, its kind (build, recovery or taper), its planned days, the load it
+aims at and what set that target (`set_by`: progression, ramp or ceiling); and the
+event's day. How each is worked out is in 10.2.
+
 ### 10.2 Pipeline
 
 1. **Resolve goals into phases.**
-   - *A event:* count back from the date: taper (length by event duration), peak,
-     build, base. Whatever time remains beyond that is base. Whether the taper's
-     length comes from the event's duration or from the methodology file (9.3) is
-     open until the plan of step 9 of stage 2 (R26).
-   - *B event:* a short taper of 3 to 5 days inside the running phase.
-   - *C event:* replaces that day's key session; no taper.
+   - *A event:* count back from the date: taper, peak, build, base. Whatever time
+     remains beyond that is base. The taper's length is the methodology file's, not
+     the event's duration (decided by the athlete on 2026-12-03, R26). Built in step
+     9 of stage 2 (below).
+   - *B event:* a short taper of 3 to 5 days inside the running phase. Not in the
+     outline: step 10.
+   - *C event:* replaces that day's key session; no taper. Step 10.
    - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
      sessions, ending in a test session.
-   - *Base goal:* repeating cycles with no end date.
+   - *Base goal:* repeating cycles with no end date. Built in step 9 as a rolling 8
+     weeks of base (below).
    - *Several goals:* A events shape the timeline; marker goals become the emphasis of
      base and build phases; conflicts are reported.
-2. **Set the weekly load target** from last week's *completed* load, the progression
-   strategy for the phase, and the ramp limit.
+2. **Set the weekly load target** from the load of the last build week, the
+   progression strategy for the phase, and the ramp limit. Built in step 9 as the
+   outline's targets (below), from a reference load the caller gives; where it is
+   read from, last week's completed load as this item first said or another, is
+   step 11's (R31).
 3. **Split by sport.** For triathlon, start from the event's typical time split and
    shift it by per-sport weights the athlete can adjust (a strong swimmer may lower the
    swim share). For a single sport, 100%.
@@ -2461,7 +2600,85 @@ are broken by a fixed ordering, never by chance.
 6. **Schedule into windows** (10.3).
 7. **Resolve targets:** turn every anchor-relative target into watts, pace or HR using
    the thresholds valid that day, and store the threshold snapshot on the session.
+   The function that does it is built in step 9 (`resolve` in
+   `app/planner/targets.py`), so that the week builder and `S-TARGET` (11.1)
+   cannot disagree: each end of a target is the threshold times its fraction, to
+   the nearest whole watt or beat per minute, a half going up (decided by the
+   athlete on 2026-12-03). A product of floats can miss the half it is on paper
+   (300 × 0.205 is 61.49999999999999), so a product whose part after the point is
+   at least 0.5 − 1e-6 goes up. A snapshot without the anchor's threshold resolves
+   to nothing.
 8. **Validate** (section 11). A plan that fails a hard invariant is not saved.
+
+Items 3 to 6, and the rest of 7, are step 10's. So are the sessions and their planned
+loads, the ladder of levels, the ceiling of the outline and a least of weekly hours
+(R29).
+
+**The outline as built** (step 9 of stage 2). The athlete decided on 2026-12-03 how
+the weeks, the phases, the place of a week in the cycle, the loads and the cuts are
+worked out. Where those picks were silent the planner of the step ruled: a point
+marked "a ruling" below is the planner's, not the athlete's. The code is
+`app/planner/outline.py`.
+
+- **Weeks** run Monday to Sunday (`app.athlete.week`). With an event the outline runs
+  from the first week to the event's week, both included, so an event in the first
+  week makes an outline of one week. Without one it runs 8 weeks
+  (`WEEKS_WITHOUT_EVENT`).
+- **Planned days.** A week plans its seven days, but the event's week plans only the
+  days before the event: none for an event on a Monday, six for one on a Sunday. The
+  event's day is not planned.
+- **Phases are counted back from the event.** The taper takes its length (9.2), or
+  every week when the outline is shorter, and then keeps its last weeks and their
+  factors. Then the peak and then the build each take what is left, up to their
+  length, and the base takes the rest. A phase of no weeks is left out. Phases change
+  on Mondays: each runs from its first Monday to its last Sunday, except the last,
+  which ends on the event day. Without an event the outline is one base phase, which
+  ends on the last week's Sunday.
+- **Build or recovery.** A week of the base, the build or the peak is a build week or
+  a recovery week by its place in the cycle of the file's `step_cycle`, whose lengths
+  the three phases share (9.2). With an event, the weeks before the taper are
+  numbered back from it, 1 being the week just before the taper, or the event's own
+  week when the outline has no taper week. Week n has the place (build weeks − n)
+  modulo (build weeks + recovery weeks), so the week before the taper is always the
+  last build week of a cycle. Without an event the first week has the place
+  `first_position`, and the places run forward. A place from the build weeks on is a
+  recovery week. With the Polarized file, counted back from the taper: build, build,
+  build, recovery, and so on.
+- **Loads.** Walking forward, the outline keeps the target of the last build week, as
+  cut and as a full week's load; before the first build week the reference load
+  stands for it.
+  - A build week is that load raised by its own phase's `increase`
+    (`next_build_load`); a recovery week is that load times its own phase's
+    `recovery_factor` (`recovery_load`).
+  - The first taper week is its factor times that load. Each later taper week is the
+    taper week before it, as cut and as a full week's load, times the ratio of their
+    factors (a ruling): uncut, that is its factor times the last build week.
+  - The event's week counts in proportion to its planned days: its progression's
+    value is planned days / 7 of a full week's, whatever its kind (the share was
+    decided; that it applies to every kind and to the ceiling is a ruling).
+- **Cuts.** A week's target is the lowest of three values: the progression's, above;
+  the most load its own phase's `max_fitness_ramp_per_week` allows, when the phase
+  names one; and the ceiling times planned days / 7, when there is a ceiling. For the
+  ramp the week's load is spread evenly over its planned days and is zero on the
+  others (a ruling, the same in `W-RAMP` on an outline, 11.1), and fitness is stepped
+  day by day by the formula of 8.6 from where the weeks before left it, to the week's
+  Sunday. The gain is linear in the load, so the most is found exactly. `set_by` names
+  the value that set the target. Values within 1e-9 of the lowest tie, and the first
+  in the order progression, ramp, ceiling sets the week (a ruling). Later weeks build
+  on the target as cut, taper weeks included.
+- **A week with no planned days**, the event's week when the event is on a Monday,
+  aims at 0, set by the progression (a ruling). So an event early in its week leaves
+  the taper's last week almost nothing: with the Polarized taper of two weeks, whole,
+  and an event on a Monday or a Tuesday, the taper is in effect one week and at most
+  a day (R30).
+- **Fitness** after each week is projected from that week's target, spread as for the
+  ramp, so each week starts from where the one before left it.
+- The same inputs give an equal outline, and its own checks (11.1) find nothing in
+  an outline it makes from loads of 0 or at least 1 (`B-TAPER` in 11.1, 11.2).
+- **Not in the outline yet:** B and C events, the ceiling, which the caller gives and
+  step 10 works out, and storing it (`plan_phase`, 6), which is step 11's. Where the
+  reference load and the fitness are read from, and whether fitness is the bike's
+  series or that of all sports, are step 11's too (R31).
 
 ### 10.3 Scheduling
 
@@ -2542,15 +2759,177 @@ methodology.
 - **Where the methodology defines it** (built in step 8 of stage 2): in
   `intensity_distribution.short_week`, two durations, `under` and `tolerance`
   (9.2). The Polarized file says under 4 hours and 15 minutes, accepted by the
-  athlete on 2026-12-02 (9.3). What "missing by the tolerance" means exactly, for
-  a zone's min and max, and whether a week of exactly `under` is short, are the
-  validator's (step 9).
+  athlete on 2026-12-02 (9.3). A week is short when its planned time is strictly
+  under `under`, so a week of exactly `under` is not; what the tolerance allows is
+  under `W-DIST` below (both decided by the athlete on 2026-12-03).
 - **How `W-DIST` counts a week's time**: by intensity, step by step, as 8.1 says,
-  and not by whole sessions. The Polarized file's shares are set for that. The
-  validator of step 9 applies it, and settles how a step whose range straddles a
-  zone boundary counts (8.1).
+  and not by whole sessions. The Polarized file's shares are set for that. A step's
+  time goes to the zone of the middle of its range (8.1).
 - **Which bounds hold in a week**: those of the phase the week is in, merged onto
   the base file (9.2).
+
+**The validator as built** (step 9 of stage 2, 2026-12-03). The code is
+`app/validation/`: the table of invariants and of their cases in `violation.py`, the
+checks of a week in `week.py`, those of an outline in `outline.py`. The athlete
+decided on 2026-12-03 what a violation holds, that every violation is listed, that
+its severity is the caller's, how a step is zoned and a target resolved (8.1, 10.2),
+when a week is short and what its tolerance allows, and how `W-SPACING`,
+`W-HARDROW`, `W-RAMP`, `W-CROSS` and `S-TARGET` measure, the limits of `S-TARGET`
+included. Where those picks were silent the planner of the step ruled: a point
+marked "a ruling" below is the planner's, not the athlete's.
+
+- **What a violation holds.** Its invariant's id; where it is; its case, a short
+  fixed name for the way the check failed, so that one invariant can fail in several
+  named ways; the number measured and the bound it broke, each in the unit the table
+  of cases gives for that case, or neither for a case without a number; and a
+  sentence fixed for the invariant and the case, in plain English, that holds no
+  number and nothing of the athlete's. A screen formats the numbers beside it.
+- **Where** is the week, by its Monday, and as far as the case needs: a day; a
+  session, by its day and its start; and a step, by its place in its session, the
+  item and, inside a repeat, the item within it. So a step of a repeat is reported
+  once, not once a round.
+- **Every violation, in a fixed order.** `validate_week` and `validate_outline` list
+  every violation, not the first alone, and never raise on what the plan's
+  constructors accepted. Violations come in the order of the table above, then by
+  where (the week; then what has no day before what has one, and by day; then by
+  start; then by step), then in the order of the cases in the table.
+- **Hard or a warning** is the caller's: the validator reports both alike (D15).
+- **The allowance.** A comparison of a number worked out in floats with its bound
+  allows 1e-9, so that a value on a bound on paper is on it (a ruling). Counts, and
+  the seconds of `W-HOURS`, are compared exactly.
+- **What a week is checked against** (`WeekContext`): the methodology; each day's
+  windows as they hold that day, the weekly template's or a single day's, a day
+  missing from it having none; the athlete's limits (3.3); fitness on the day before
+  the week; and the planned sessions of the week before, which `W-SPACING` and
+  `W-HARDROW` look back on and never report on their own. A session given as the
+  week before's but dated on or after the week's Monday is ignored (a ruling).
+- **What an outline is checked against**: the methodology and fitness on the day
+  before its first week. Each week is held to the rules of its own phase.
+
+Each invariant, with what it measures, its bound and unit, where it is placed and its
+cases. A check whose rule the week's phase does not name is skipped.
+
+- **`W-DIST`**, on a week. Each step's seconds go to the zone of its target (8.1),
+  repeats unrolled, over all the week's sessions. A week with no planned time has
+  nothing to check. Otherwise each zone's seconds lie within min × total and max ×
+  total, the shares of the week's phase. In a short week (above) a zone may miss
+  either by the tolerance: its seconds lie within min × total − tolerance and max ×
+  total + tolerance. Measured is the zone's share of the week's time, and the bound
+  the min or max share as the file gives it, in a short week too. Unit: share.
+  Placed at the week. Cases: `low_below_min`, `low_above_max`,
+  `moderate_below_min`, `moderate_above_max`, `high_below_min`, `high_above_max`.
+  A violation of a short week does not say that the week was short (a ruling).
+- **`W-KEYS`**, on a week. The week's key sessions within `per_week`'s min and max,
+  and per sport at most `per_sport_max`; a sport that `per_sport_max` does not name
+  may have none (a ruling). Measured is the count, and the bound the min, the max or
+  the sport's most. Unit: sessions. Placed at the week. Cases: `below_min`,
+  `above_max`, and one per sport, `bike_above_max` in stage 2.
+- **`W-SPACING`**, with `min_hours_between_key_sessions`. The key sessions of the
+  week before and of the week, in time order; between each pair of neighbours the
+  hours from the start of the earlier to the start of the later, on the athlete's
+  clock with no time zone, are at least the rule's value. A pair wholly in the week
+  before is not reported. Measured is those hours, and the bound the value. Unit:
+  hours. Placed at the later session. Case: `too_close`.
+- **`W-HARDROW`**, with `max_hard_days_in_row`. A day is hard when a session on it,
+  key or not, has any time in moderate or high. Runs of hard calendar days are
+  counted across the week before and the week. A run longer than the value is reported
+  once, at its first day in the week that lies beyond the value. Measured is the
+  run's length, as far as the sessions of the two weeks show it, and the bound the
+  value. Unit: days. Placed at that day. Case: `too_many_in_row`.
+- **`W-RAMP`**, with `max_fitness_ramp_per_week`. On a week: from the fitness of
+  the day before, the week's seven days are stepped by the formula of 8.6, each
+  day's load the sum of its sessions' planned `load`; the gain, fitness after Sunday
+  less fitness before, is at most the value. On an outline: the same, each week's
+  target spread evenly over its planned days and zero on the others (10.2), fitness
+  carried from week to week from the fitness given for the day before the first.
+  Measured is the gain, and the bound the value. Unit: fitness. Placed at the week.
+  Case: `above_max`.
+- **`W-HOURS`**, with the athlete's most of weekly hours (3.3), and nothing to check
+  without one. The week's planned time is at most it. Measured is the planned time
+  and the bound the most, both in hours. Placed at the week. Case: `above_max`.
+- **`W-CROSS`**, on every week, whatever the methodology names. In stage 2 it is: at
+  least one of the week's seven days has no key session. The rules about runs of
+  10.4 come with the run, in stage 3. Measured is the days without a key session,
+  and the bound 1. Unit: days. Placed at the week. Case: `no_day_without_key`.
+- **`S-WINDOW`**, on each session. A session is inside a window when the window
+  starts at or before the session's start and ends at or after the session's end.
+  So a session that ends as its window ends is inside, one across two windows that
+  touch is in neither, and one that passes midnight is in none. A window that names
+  no sports allows any. Five cases (a ruling), with no number, each placed at the
+  session; the week before is not looked at:
+  - `no_window_that_day`: the session's day has no window;
+  - `outside_window`: the day has windows, and none holds the session;
+  - `sport_not_allowed`: windows hold it, and none allows its sport;
+  - `window_shared`: a session counts in the first window, by start, that holds it
+    and allows its sport, and each session after the first in a window is reported;
+  - `overlap`: a session that starts before the end of a session before it in time
+    order, in windows or out of them, is reported. One that starts as the other
+    ends does not overlap.
+
+  A session gets at most one of the first three cases.
+- **`S-DAYMAX`**, on each day. The day's sessions are at most the lowest of the
+  athlete's limit, the phase's `max_sessions_per_day` when it names one, and the two
+  of 10.4. Measured is the count, and the bound that lowest. Unit: sessions. Placed
+  at the day. Case: `above_max`.
+- **`S-ENV`**, on each bike session, in two halves (a ruling). With
+  `key_bike_power_sessions_on_trainer`, a key session whose category is not low is
+  on the trainer (`key_not_on_trainer`), and every step of it is by FTP
+  (`key_not_by_power`). Always, every step of an outdoor session is by LTHR
+  (`outdoor_not_by_heart_rate`; 10.5, D3). It does not check that an outdoor ride is
+  low: `W-DIST` counts its time. No number. Placed at the session.
+- **`S-TARGET`**, on each step. The session's snapshot holds the threshold of the
+  step's anchor (`threshold_missing`, no number). Where it does, each resolved end is
+  what `resolve` gives (10.2, item 7): `low_watts_not_derived`,
+  `high_watts_not_derived`, `low_beats_not_derived` and `high_beats_not_derived`,
+  measured the step's end and bound what the snapshot gives. The low end is at least
+  the least a target can be and the high end at most the most (`watts_below_min`,
+  `watts_above_max`, `beats_below_min`, `beats_above_max`), measured that end and
+  bound the limit; the limits are 1 to 2,000 W and 30 to 250 beats per minute, both
+  ends included. Each end of a target is reported apart, and the limits are checked
+  even where the snapshot lacks the threshold (a ruling). Unit: watts or beats per
+  minute. Placed at the step. 2,000 W and 30 are the numbers of the stream checks
+  (7.4) for a power and a heart rate no rider produces; 1 W and 250 are new in this
+  step and come from no published source. The athlete approved the four limits on
+  2026-12-03, with the plan of step 9.
+- **`B-RECOVERY`**, on an outline, with `recovery_week_every`, N, in the phase of
+  the week at fault. No N build weeks in a row. A recovery week or a taper week ends
+  a run: a taper week is not a build week (a ruling). A run is reported once, at its
+  first week where the run, counted from its own first week, reaches the N of that
+  week's phase; a week whose phase does not name the rule counts in the run and is
+  never at fault. Only the outline's weeks are counted. Measured is the whole run's
+  length, and the bound N − 1, the most build weeks in a row the rule leaves room
+  for, so that measured is above the bound (a ruling). Unit: weeks. Placed at the
+  week. Case: `too_many_build_weeks`.
+- **`B-TAPER`**, on an outline. Each taper week's target is below the target of the
+  week before it, the last week before the taper included, by more than 1e-9; two
+  zeros in a row pass (a ruling). A taper week first in the outline has nothing to
+  be held to. Measured is the taper week's target, and the bound the week before's.
+  Unit: load. Placed at the taper week. Case: `not_below_week_before`. A load above
+  0 and below about 1e-9 would fail it even in an outline of the builder's own.
+  None is that small: a load is a sum of session loads, 0 or at least 1, which is
+  also how the properties draw loads (11.2).
+- **`P-PHASES`**, on an outline. Seven cases, with no number:
+  - `no_phase`: the outline has no phase, placed at its first week;
+  - `first_not_at_start`: the first phase does not start on the first week's
+    Monday;
+  - `not_contiguous`: a phase does not start on the day after the one before ends,
+    a gap or an overlap;
+  - `not_on_monday`: a phase after the first does not start on a Monday, since
+    phases change on Mondays (a ruling);
+  - `out_of_order`: a phase does not come after the one before in the order base,
+    build, peak, taper, the same name twice included;
+  - `last_not_at_end`: the last phase does not end on the event day, or, without an
+    event, on the last week's Sunday, placed at its last day;
+  - `week_not_in_its_phase`: a week's phase is not that of the first phase, in the
+    outline's order, whose days hold its Monday, or no phase holds it, placed at the
+    week.
+
+  The other cases are placed at the phase's first day, in that day's week.
+
+**Not invariants yet** (decided by the athlete on 2026-12-03): the long session's
+share of the week (`long_session.<sport>.max_share_of_week`) and a fill template's
+duration bounds. Step 10 brings them back. Nor is the preferred rest day, which is a
+wish (3.4).
 
 ### 11.2 Property-based tests
 
@@ -2566,6 +2945,47 @@ assert:
 
 An infeasible case must end in a clear infeasibility report, never in an exception or
 an invalid plan.
+
+**Built so far** (step 9 of stage 2, 2026-12-03): properties of the outline and of
+the checks of a week, in `backend/tests/planner/test_outline_properties.py` and
+`backend/tests/validation/test_week_properties.py`, beside tests of made-up weeks
+worked out by hand for every invariant. Every run is derandomized, under the one
+profile of 5.2. What is drawn is in `backend/tests/strategies.py`, and every number
+of it is made up:
+
+- methodologies: the made-up file of the methodology tests, changed by drawn values
+  that keep it valid, each from a grid a person would write a file in (hundredths
+  for shares and factors, whole numbers for counts): its cycle, its rules, a build,
+  a peak and a taper or none of each, and rules of a phase's own;
+- outline inputs: a first week within five years either way of a fixed Monday; no
+  event, or one from that Monday to 40 weeks and 6 days on; a reference load and a
+  ceiling, or no ceiling; a fitness from 0 to 150;
+- weeks: up to ten sessions, and one week in ten also a key session on every day;
+  each day's windows as an athlete may set them; the limits; and up to four sessions
+  of the week before. A load is drawn as 0 or from 1, never between: a load a plan
+  holds is a sum of session loads.
+
+The outline's properties hold for every input drawn: its own checks find nothing in
+it; the same inputs give an equal outline; its weeks run from the first week to the
+event's, or for 8 weeks; its phases are counted back from the event in the order
+base, build, peak, taper, and a phase is cut short or left out only when every phase
+before it is left out; the week before the taper is a build week; every target is
+from 0, at most the ceiling's share of a week when there is a ceiling, and 0 in a
+week with no planned days; and `set_by` names what the target sits on.
+
+The week's checks: every violation is a case of the table with its sentence, no
+sentence holds a digit, and a violation has its two numbers exactly when its case
+has a unit; every violation is placed in the week; the answer is in order and the
+same whatever the order of the sessions, the windows and the week before; a session
+of the week before dated on or after the week's Monday changes nothing; a week of no
+sessions breaks no `S-` invariant and no `W-` invariant but `W-KEYS`, since a phase
+may ask for a key session; and steps resolved as `resolve` gives,
+against snapshots that hold both thresholds, have no `S-TARGET` fault.
+
+Later: the properties listed above need the week of step 10 (every invariant holds,
+no session outside a window, the same plan from the same inputs, and the
+infeasibility report), the publisher of step 13 (publishing twice), and the commands
+of stage 3 (undo).
 
 ### 11.3 Reference weeks
 
@@ -3246,9 +3666,11 @@ and per sport, its templates, key first and then fill, each with its name,
 description, kind, sport, environment and category, its long session's share, the
 sentence of its load progression, its rules in the file's order, each with the
 invariant it bounds and its sentence, and each phase the file has, in the order
-base, build, peak, taper, with its shares, key sessions a week and the sentence of
-its load progression. It needs no athlete and reads no database. An id that is not
-installed answers 404 "That methodology is not installed".
+base, build, peak, taper, with its shares, key sessions a week, the sentence of
+its load progression and, since step 9, its `weeks`: a whole number for a build or a
+peak, and null for the base and the taper, which have no length of their own (9.2).
+It needs no athlete and reads no database. An id that is not installed answers 404
+"That methodology is not installed".
 
 **`PUT /methodologies/chosen`** takes `{"id": ...}` and answers with the
 methodologies as they then stand, as `GET /methodologies` does. It is refused, in
@@ -3454,6 +3876,27 @@ Moved here from stage 1 on 2026-12-01:
   and are read once as the application starts; a file that fails stops the start
   (9.1). The athlete chooses one on Settings, which also shows what it holds (3.4,
   4.4, 16). Nothing reads the choice yet. PyYAML came with it (5.2).
+- The validator and the outline of a plan (10, 11), on 2026-12-03, from seventeen
+  picks the athlete approved that day and rulings of the step's planner where they
+  were silent. The plan of a week is held in memory, its constructors refusing what
+  no plan can hold. A step is zoned by the middle of its range (8.1), and one
+  function resolves a target to whole watts or beats (10.2). The checks of a week
+  and of an outline list every violation of the fourteen invariants, each with its
+  case, its numbers and a fixed sentence with no number, in a fixed order (11.1).
+  The outline runs to an A event's week, its taper, peak and build counted back
+  from it, or 8 weeks of base without one, and gives each week its kind and its
+  target load, cut by the ramp and a ceiling (10.2). The taper's length is the
+  file's (R26). A build or a peak phase now says its length in the file, which
+  Settings and the detail of a methodology show; the Polarized file, version 2, has
+  a build of 7 weeks and no peak, which the athlete reviewed and accepted at the
+  review of the step, the same day (9.3, R9).
+  Hypothesis came with it, and properties of the outline and of the week's checks
+  run derandomized (5.2, 11.2). Nothing in the application calls the outline or the
+  checks yet. Left to step 10: sessions and their planned loads, the ladder of
+  levels, the ceiling, B and C events, a least of weekly hours (R29), and the
+  long session's share and the fill templates' durations as invariants. Left to
+  step 11: where the reference load and the fitness are read from, and whether
+  fitness is the bike's series or that of all sports (R31).
 
 **Done when:**
 
@@ -3570,7 +4013,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Open: the zone boundaries of 8.1, which the athlete has not reviewed, and how a step that straddles a boundary counts, which is the validator's to settle in step 9 (8.1, 11.1) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -3587,10 +4030,12 @@ of it: it is stage 2.
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 | R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
-| R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Open. Ruled on in the plan of step 9 of stage 2, which builds the outline (3.2, 17) |
+| R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Closed on 2026-12-03, decided by the athlete in the plan of step 9 of stage 2: the methodology file's taper rules, two weeks in the Polarized file, and the event's duration is not read. When the plan has fewer weeks than the taper, the taper keeps its last weeks (3.2, 9.4, 10.2) |
 | R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Open. Needed before stage 3 plans more than the bike; ruled on with the profile's routes (R28) |
 | R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Open. Ruled on when a step needs the profile, at the latest with the sports practiced (R27) |
-| R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Open. Ruled on in the plan of step 10 of stage 2, which fills the week (10.2) |
+| R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Open. Ruled on in the plan of step 10 of stage 2, which fills the week (10.2). Step 9's outline and checks read no least either |
+| R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's |
+| R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Open. Ruled on in the plan of step 11 of stage 2, which stores the plan (17) |
 
 ---
 

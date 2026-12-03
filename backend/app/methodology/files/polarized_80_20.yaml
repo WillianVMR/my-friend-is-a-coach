@@ -1,12 +1,15 @@
 # Every number in this file is proposed from the sources below, or says beside
 # it that no published source gives it. The athlete reviewed them and accepted
 # them on 2026-12-02 (R9), with the counting of the zone shares that follows.
+# One number came later: the length of the build, phases.build.weeks, was added
+# on 2026-12-03 from the sources below. The athlete reviewed it and accepted it
+# the same day, and that the file has no peak phase (R9).
 # The zone shares count time by intensity (spec 8.1): only steps above 100% of
 # FTP count as high, so warm-ups, recoveries and cool-downs are low time.
 schema_version: 1
 id: polarized_80_20
 name: Polarized 80/20
-version: 1
+version: 2
 summary: >
   Most training time at low intensity, a small share at high intensity,
   and as little as possible in between. Bike only.
@@ -32,7 +35,7 @@ sources:
     author: Neal CM, Hunter AM, Brennan L, O'Sullivan A, Hamilton DL, De Vito G, Galloway SDR
     year: 2013
     url: https://doi.org/10.1152/japplphysiol.00652.2012
-    supports: intensity_distribution.zones.moderate
+    supports: intensity_distribution.zones.moderate; phases.build.weeks
   - title: "Quantifying training intensity distribution in elite endurance athletes: is there evidence for an \"optimal\" distribution?"
     author: Seiler S, Kjerland GØ
     year: 2006
@@ -47,12 +50,12 @@ sources:
     author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
     year: 2013
     url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
-    supports: key_sessions.per_week; the long intervals' work and levels
+    supports: key_sessions.per_week; the long intervals' work and levels; phases.build.weeks
   - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
     author: Stöggl T, Sperlich B
     year: 2014
     url: https://doi.org/10.3389/fphys.2014.00033
-    supports: key_sessions.per_week; the key sessions' warm-up, recovery and cool-down; the short intervals' first level
+    supports: key_sessions.per_week; the key sessions' warm-up, recovery and cool-down; the short intervals' first level; phases.build.weeks
   - title: Aerobic high-intensity intervals improve VO2max more than moderate training
     author: Helgerud J et al.
     year: 2007
@@ -73,6 +76,27 @@ sources:
     year: 2005
     url: https://doi.org/10.1249/01.mss.0000177560.18014.d8
     supports: the long intervals' recovery
+  # Read as abstracts, on 2026-12-03, for the length of the build.
+  - title: Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists
+    author: Rønnestad, Hansen, Ellefsen
+    year: 2014
+    url: https://doi.org/10.1111/j.1600-0838.2012.01485.x
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Effects of 12 weeks of block periodization on performance and performance indices in well-trained cyclists
+    author: Rønnestad et al.
+    year: 2014
+    url: https://doi.org/10.1111/sms.12016
+    supports: phases.build.weeks (12 weeks, the upper end)
+  - title: Improved athletic performance in highly trained cyclists after interval training
+    author: Lindsay et al.
+    year: 1996
+    url: https://doi.org/10.1097/00005768-199611000-00013
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Time course of the adaptive responses of aerobic power and heart rate to training
+    author: Hickson, Hagberg, Ehsani, Holloszy
+    year: 1981
+    url: https://doi.org/10.1249/00005768-198101000-00012
+    supports: phases.build.weeks (in untrained subjects, a constant stimulus stops raising VO2max after 3 weeks, so the load must keep rising)
   - title: Power training levels
     author: Coggan A
     url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
@@ -213,7 +237,10 @@ phases:
       zones:
         low: {target: 0.95, max: 0.98}
         high: {target: 0.05, min: 0.02}
-  build: {}
+  # Derived from the studies listed for phases.build.weeks, whose gains came
+  # in 4 to 12 weeks: two 3-week loading blocks with a recovery week between.
+  # No source gives a best length (R9).
+  build: {weeks: 7}
   taper:
     intensity_distribution:
       zones:

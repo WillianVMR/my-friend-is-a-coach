@@ -7,12 +7,23 @@ from alembic import command
 from alembic.config import Config
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
+from hypothesis import settings as hypothesis_settings
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from app.main import create_app
 from app.settings import Settings
+
+# The one Hypothesis profile, loaded for every run. Derandomized, so that the
+# same examples are drawn on every run and CI cannot fail by chance; no
+# database of examples, so nothing is kept between runs; no deadline, since a
+# shared machine may be slow. The number of examples keeps the property tests
+# to well under a minute.
+hypothesis_settings.register_profile(
+    "coach", derandomize=True, database=None, deadline=None, max_examples=100
+)
+hypothesis_settings.load_profile("coach")
 
 TEST_SESSION_SECRET = "test-session-secret-0123456789-abcdefghijklmnop"
 

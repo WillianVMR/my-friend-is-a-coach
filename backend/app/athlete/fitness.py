@@ -59,6 +59,17 @@ class Day:
     form: float
 
 
+def averaged(previous: float, load: float, days: int) -> float:
+    """One day's step of a running average of daily load over `days` days (spec 8.6).
+
+    The day's own load is part of that day's value, and the step is
+    1 - e^(-1/days) of the gap (matched to Intervals.icu, below). The planner
+    steps a week's planned loads with it too, so that a projected fitness is
+    the same formula as a measured one.
+    """
+    return previous + (load - previous) * (1 - math.exp(-1 / days))
+
+
 def daily_series(activities: Iterable[ActivityLoad], *, last_day: date) -> list[Day]:
     """One row per day and per series, from the first activity's day to `last_day`.
 
@@ -84,8 +95,6 @@ def daily_series(activities: Iterable[ActivityLoad], *, last_day: date) -> list[
         return []
 
     first_day = min(loads[ALL_SPORTS])
-    fitness_step = 1 - math.exp(-1 / FITNESS_DAYS)
-    fatigue_step = 1 - math.exp(-1 / FATIGUE_DAYS)
     series: list[Day] = []
     # The combined series first, then the sports by name: the same order every time.
     for sport in sorted(loads, key=lambda name: (name != ALL_SPORTS, name)):
@@ -94,8 +103,8 @@ def daily_series(activities: Iterable[ActivityLoad], *, last_day: date) -> list[
             day = first_day + timedelta(days=offset)
             load = loads[sport].get(day, 0.0)
             fitness_load = fitness_loads[sport].get(day, 0.0)
-            fitness += (fitness_load - fitness) * fitness_step
-            fatigue += (load - fatigue) * fatigue_step
+            fitness = averaged(fitness, fitness_load, FITNESS_DAYS)
+            fatigue = averaged(fatigue, load, FATIGUE_DAYS)
             series.append(
                 Day(
                     day=day,

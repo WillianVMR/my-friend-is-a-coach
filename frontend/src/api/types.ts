@@ -883,6 +883,11 @@ export interface MethodologyPhase {
   per_week_max: number
   /** The sentence of the phase's load progression. */
   progression: string
+  /**
+   * How many weeks a build or a peak lasts; null for a phase with no length of
+   * its own: the base takes what remains, and the taper lasts its progression.
+   */
+  weeks: number | null
 }
 
 /** What an installed methodology holds (GET /methodologies/{id}). */

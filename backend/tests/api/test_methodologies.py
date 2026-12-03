@@ -447,6 +447,8 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "per_week_min": 1,
                 "per_week_max": 1,
                 "progression": cycle,
+                # The base takes the weeks that remain: none of its own.
+                "weeks": None,
             }
         ],
     }
@@ -463,7 +465,8 @@ def test_the_phases_come_in_their_order_whatever_the_files(api: TestClient, tmp_
                 }
             }
         },
-        "build": {"key_sessions": {"per_week": {"min": 2, "max": 2}}},
+        "build": {"weeks": 3, "key_sessions": {"per_week": {"min": 2, "max": 2}}},
+        "peak": {"weeks": 1},
     }
     directory = tmp_path / "phased"
     directory.mkdir()
@@ -472,16 +475,21 @@ def test_the_phases_come_in_their_order_whatever_the_files(api: TestClient, tmp_
 
     phases = api.get(f"{LIST}/made_up").json()["phases"]
 
-    assert [(one["name"], one["per_week_min"], one["progression"]) for one in phases] == [
-        (
-            "build",
-            2,
-            "Two weeks of building, each 5% above the build week before it, "
-            "then one lighter week at 70% of the last build week.",
-        ),
+    cycle = (
+        "Two weeks of building, each 5% above the build week before it, "
+        "then one lighter week at 70% of the last build week."
+    )
+    # Build and peak last the weeks they say; the taper has none of its own,
+    # though its progression lasts two.
+    assert [
+        (one["name"], one["per_week_min"], one["weeks"], one["progression"]) for one in phases
+    ] == [
+        ("build", 2, 3, cycle),
+        ("peak", 1, 1, cycle),
         (
             "taper",
             1,
+            None,
             "Two weeks of tapering, at 60% then 40% of the load of the last week "
             "before the taper, keeping the intensity.",
         ),
@@ -529,7 +537,11 @@ def test_the_shipped_methodology_has_a_detail_of_the_same_shape(
         "phases",
     }
     assert detail["sports"] == ["bike"]
-    assert [phase["name"] for phase in detail["phases"]] == ["base", "build", "taper"]
+    assert [(phase["name"], phase["weeks"]) for phase in detail["phases"]] == [
+        ("base", None),
+        ("build", 7),
+        ("taper", None),
+    ]
     assert {template["kind"] for template in detail["templates"]} == {"key", "fill"}
     assert "recovery_week_every" in [rule["rule"] for rule in detail["rules"]]
     assert all(rule["sentence"].endswith(".") for rule in detail["rules"])

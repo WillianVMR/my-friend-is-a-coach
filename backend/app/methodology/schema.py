@@ -421,8 +421,14 @@ class PhaseOverride(_Model):
     Each block is kept as written: only once it is merged onto the base file
     (`app.methodology.phases`) is the whole checked, by the same model and
     the same cross-checks as the file itself.
+
+    `weeks` is how long the phase lasts. It is not a block: it is never merged,
+    and the merged view of a phase holds none. A build or a peak phase says it,
+    and a base or a taper phase cannot (`cross_checks`): the base takes the
+    weeks that remain, and the taper lasts as long as its load progression.
     """
 
+    weeks: Count | None = None
     intensity_distribution: dict[str, Any] | None = None
     key_sessions: dict[str, Any] | None = None
     fill_sessions: dict[str, Any] | None = None
@@ -642,6 +648,40 @@ def _check_recovery(methodology: Methodology) -> Iterator[Problem]:
         )
 
 
+WEEKS_REQUIRED = "is required in a build or peak phase"
+BASE_HAS_NO_WEEKS = "the base has no length of its own: it takes the weeks that remain"
+TAPER_HAS_NO_WEEKS = "the taper has no length of its own: it lasts as long as its load progression"
+
+
+STEP_CYCLE_OUTSIDE_TAPER = (
+    "outside the taper phase the load progression is a step_cycle: "
+    "a taper belongs to the taper phase only"
+)
+
+
+def _check_step_cycle(methodology: Methodology, phase: PhaseName | None) -> Iterator[Problem]:
+    # The cycle of build and recovery weeks runs through the file, base, build
+    # and peak; a taper is the taper phase's alone.
+    if phase != "taper" and not isinstance(methodology.progression.weekly_load, StepCycle):
+        yield Problem(dotted(("progression", "weekly_load", "strategy")), STEP_CYCLE_OUTSIDE_TAPER)
+
+
+def _check_phase_weeks(methodology: Methodology) -> Iterator[Problem]:
+    # A build or a peak lasts the weeks it says; the base takes what remains,
+    # and the taper's length is its progression's. The merged view of a phase
+    # has no phases, so this finds nothing there.
+    for name in PHASE_NAMES:
+        override = methodology.phases.get(name)
+        if override is None:
+            continue
+        where = dotted(("phases", name, "weeks"))
+        if name in ("build", "peak"):
+            if override.weeks is None:
+                yield Problem(where, WEEKS_REQUIRED)
+        elif "weeks" in override.model_fields_set:
+            yield Problem(where, BASE_HAS_NO_WEEKS if name == "base" else TAPER_HAS_NO_WEEKS)
+
+
 def _check_rules(methodology: Methodology) -> Iterator[Problem]:
     rules: set[str] = set()
     for index, constraint in enumerate(methodology.constraints):
@@ -652,8 +692,27 @@ def _check_rules(methodology: Methodology) -> Iterator[Problem]:
         rules.add(constraint.rule)
 
 
-def cross_checks(methodology: Methodology) -> list[Problem]:
-    """What a file must keep across its blocks, each problem at the field at fault."""
+def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> list[Problem]:
+    """What a file must keep across its blocks, each problem at the field at fault.
+
+    `phase` names the phase whose merged view `methodology` is, or None for
+    the file itself.
+
+    - Every sport named is a sport of the file, and no two templates share an id.
+    - A key template's levels, progression and the steps that use them agree.
+    - An outdoor bike template is low and by heart rate (spec 10.5, D3); with
+      `key_bike_power_sessions_on_trainer`, a bike key template above low is
+      on the trainer and by power.
+    - With `recovery_week_every` and a `step_cycle`, the cycle has fewer build
+      weeks than the rule's value; and each rule is named at most once.
+    - A build or a peak phase says how many weeks it lasts; a base or a taper
+      phase does not.
+    - The load progression is a `step_cycle`, but in the taper phase: a
+      `taper` belongs to the taper phase only.
+
+    That base, build and peak keep the file's cycle compares a phase with the
+    file, and is checked with the phases (`app.methodology.phases`).
+    """
     problems: list[Problem] = []
     sports = set(methodology.sports)
     key_sessions = methodology.key_sessions
@@ -697,4 +756,6 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
 
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
+    problems.extend(_check_phase_weeks(methodology))
+    problems.extend(_check_step_cycle(methodology, phase))
     return problems

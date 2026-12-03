@@ -80,3 +80,29 @@ def test_its_base_phase_holds_its_own_shares(polarized: LoadedMethodology) -> No
     assert base_zones.moderate == file_zones.moderate
     assert base_zones.low.min == file_zones.low.min
     assert base_zones.high.max == file_zones.high.max
+
+
+def test_its_build_lasts_seven_weeks_and_it_has_no_peak(polarized: LoadedMethodology) -> None:
+    # Added on 2026-12-03 (version 2): build 7 weeks; base what remains; no
+    # peak; the taper its two volume factors.
+    assert polarized.methodology.version == 2
+    assert "peak" not in polarized.phases
+    assert [polarized.weeks(name) for name in ("base", "build", "peak", "taper")] == [
+        None,
+        7,
+        0,
+        2,
+    ]
+    # Build writes nothing but its length: its blocks are the file's.
+    assert polarized.phase("build") == polarized.methodology.model_copy(update={"phases": {}})
+
+
+def test_its_sources_back_the_length_of_the_build(polarized: LoadedMethodology) -> None:
+    backing = [
+        source.title
+        for source in polarized.methodology.sources
+        if "phases.build.weeks" in source.supports
+    ]
+
+    assert len(backing) == 7
+    assert len(set(backing)) == len(backing)

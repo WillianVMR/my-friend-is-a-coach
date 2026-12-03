@@ -303,9 +303,14 @@ def test_many_build_weeks_are_allowed_without_a_recovery_rule(tmp_path: Path) ->
     load_file(write(tmp_path, data))
 
 
-def test_the_recovery_rule_asks_nothing_of_a_taper(tmp_path: Path) -> None:
-    # A file whose load progression is a taper has no build weeks to count.
+def test_the_files_own_load_progression_is_a_step_cycle(tmp_path: Path) -> None:
+    # A taper belongs to the taper phase only; the recovery rule, which the
+    # file names, adds nothing about a taper.
     data = document()
     data["progression"]["weekly_load"] = a_taper([0.7, 0.5, 0.3])
 
-    load_file(write(tmp_path, data))
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: progression.weekly_load.strategy: "
+        "outside the taper phase the load progression is a step_cycle: "
+        "a taper belongs to the taper phase only"
+    ]

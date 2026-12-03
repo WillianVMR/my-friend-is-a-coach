@@ -90,7 +90,18 @@
       "high": { "target": 0.05, "min": 0.02, "max": 0.2 },
       "per_week_min": 1,
       "per_week_max": 1,
-      "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week."
+      "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
+      "weeks": null
+    },
+    {
+      "name": "build",
+      "low": { "target": 0.85, "min": 0.75, "max": 0.95 },
+      "moderate": { "target": 0.05, "min": 0.0, "max": 0.1 },
+      "high": { "target": 0.1, "min": 0.05, "max": 0.2 },
+      "per_week_min": 1,
+      "per_week_max": 2,
+      "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
+      "weeks": 6
     },
     {
       "name": "taper",
@@ -99,7 +110,8 @@
       "high": { "target": 0.1, "min": 0.05, "max": 0.2 },
       "per_week_min": 1,
       "per_week_max": 2,
-      "progression": "Two weeks of tapering, at 60% then 40% of the load of the last week before the taper, keeping the intensity."
+      "progression": "Two weeks of tapering, at 60% then 40% of the load of the last week before the taper, keeping the intensity.",
+      "weeks": null
     }
   ]
 }

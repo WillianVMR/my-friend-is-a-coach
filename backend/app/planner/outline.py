@@ -1,0 +1,358 @@
+"""The outline of a plan: its phases and, week by week, the load each week aims at (spec 10.1).
+
+`build_outline` is pure and deterministic: the same inputs give an equal
+outline. It reads the methodology through its primitives (`StepCycle`,
+`Taper`) and its lengths (`LoadedMethodology.weeks`), and projects fitness with
+the formula of spec 8.6 (`app.athlete.fitness.averaged`); it does no
+arithmetic of theirs again. Where the reference load and the fitness come from
+is the caller's (step 11).
+
+What the spec left open was settled on 2026-12-03 (step 9 of stage 2), and
+spec 10.2 says each point, and which the athlete decided.
+
+- Weeks (spec 10.2) run Monday to Sunday (`app.athlete.week`): from the first
+  week to the event's week, or `WEEKS_WITHOUT_EVENT` without an event.
+- Phases (spec 9.2, 10.2) are counted back from the event: the taper takes at
+  most its weeks, keeping its last ones when it is cut short; then the peak,
+  then the build, each what is left up to its length; the base takes the rest.
+  A phase of no weeks is left out. Without an event the outline is one base.
+- A week before the taper is a build or a recovery week by its place in the
+  cycle (spec 10.2): with an event, week n counted back from the taper (1 is
+  the week just before it) has the place (build_weeks - n) mod the cycle's
+  length, so the week before the taper is the last build week of a cycle;
+  without one, the first week has the place `first_position` and the places
+  run forward.
+- Loads (spec 10.2) walk forward from the reference load, which stands in for
+  the last build week before the outline. A build week is the last build week
+  raised by its phase's cycle, a recovery week that week eased by it. The first
+  taper week is its factor times the last build week; each later one the taper
+  week before it times the ratio of their factors. The event's week aims at its
+  planned days' share of a full week.
+- Cuts (spec 10.2) take the lowest of the progression, the most the phase's
+  ramp allows, and the ceiling. What later weeks build on is the value as cut.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from itertools import groupby, pairwise
+from typing import Literal, get_args
+
+from app.athlete.fitness import FITNESS_DAYS, averaged
+from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
+from app.methodology.loader import LoadedMethodology
+from app.methodology.primitives import MaxFitnessRampPerWeek, StepCycle, Taper
+from app.methodology.schema import PHASE_NAMES, Methodology, PhaseName
+
+# How many weeks an outline without an event runs (spec 10.2).
+WEEKS_WITHOUT_EVENT = 8
+
+# Two values within this of each other are tied, and the one first in the
+# order progression, ramp, ceiling sets the week (spec 10.2). It is the
+# validator's allowance on a bound (`app.validation.week.ON_THE_BOUND`), so a
+# tie taken by the progression never puts a week over its ramp.
+TIED = 1e-9
+
+WeekKind = Literal["build", "recovery", "taper"]
+SetBy = Literal["progression", "ramp", "ceiling"]
+
+# The phases a step cycle runs through: every one but the taper (spec 9.4).
+_CYCLED: tuple[PhaseName, ...] = ("base", "build", "peak")
+
+
+def _number(value: object) -> bool:
+    # True and False are numbers to Python, and never a load or a fitness.
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _from_zero(value: float, what: str) -> None:
+    if not (_number(value) and math.isfinite(value) and value >= 0):
+        raise ValueError(f"{what} is a finite number from zero")
+
+
+def _a_whole_week(week: Week) -> bool:
+    return week == week_of(week.first_day)
+
+
+def planned_days(week: Week, event_day: date | None) -> int:
+    """The days of a week that are planned: those before the event in its week, else all seven.
+
+    An event on Monday leaves its week none; on Sunday, six.
+    """
+    if event_day is not None and week.first_day <= event_day <= week.last_day:
+        return (event_day - week.first_day).days
+    return DAYS_IN_A_WEEK
+
+
+def spread(target: float, days: int) -> tuple[float, ...]:
+    """A week's daily loads: the target evenly over its first `days` days, zero on the rest.
+
+    How a week's load is spread for the ramp, in the builder and the validator
+    alike (spec 10.2, 11.1). A week of no planned days has no load on any day.
+    """
+    share = target / days if days else 0.0
+    return tuple(share if day < days else 0.0 for day in range(DAYS_IN_A_WEEK))
+
+
+def fitness_after(fitness: float, loads: Sequence[float]) -> float:
+    """Fitness after the days of `loads`, from `fitness` on the day before (spec 8.6)."""
+    for load in loads:
+        fitness = averaged(fitness, load, FITNESS_DAYS)
+    return fitness
+
+
+def most_under_ramp(fitness: float, ramp: float, days: int) -> float:
+    """The most load a week can carry with a gain of fitness of at most `ramp`, found exactly.
+
+    The gain after the week's Sunday is linear in its load L: drift + slope x L,
+    where drift is the gain of a week of no load from `fitness` and slope the
+    gain of a load of 1 from a fitness of 0, both stepped by `fitness_after`
+    over the week spread by `spread`. So the most is (ramp - drift) / slope.
+    `days` is at least one.
+    """
+    drift = fitness_after(fitness, spread(0.0, days)) - fitness
+    slope = fitness_after(0.0, spread(1.0, days))
+    return (ramp - drift) / slope
+
+
+def step_cycle(phase: Methodology) -> StepCycle:
+    """The step cycle a phase loads by; ValueError when it loads by anything else."""
+    weekly_load = phase.progression.weekly_load
+    if not isinstance(weekly_load, StepCycle):
+        raise ValueError("the base, build and peak load by a step cycle")
+    return weekly_load
+
+
+@dataclass(frozen=True)
+class OutlineInputs:
+    """What an outline is built from.
+
+    `event_day` is the day of an A event, None for the base and for B and C
+    events (spec 10.1). `reference_load` is the completed load of the last
+    build week before the outline, `fitness` the fitness on the day before the
+    first week, and `ceiling`, when given, the most load a week can carry (step
+    10 works it out). `first_position` is the first week's place in the cycle
+    without an event, and 0 with one (spec 10.1).
+    """
+
+    methodology: LoadedMethodology
+    first_week: Week
+    event_day: date | None
+    reference_load: float
+    fitness: float
+    ceiling: float | None = None
+    first_position: int = 0
+
+    def __post_init__(self) -> None:
+        if not _a_whole_week(self.first_week):
+            raise ValueError("the first week runs from a Monday to the Sunday after it")
+        if self.event_day is not None and self.event_day < self.first_week.first_day:
+            raise ValueError("the event is not before the first week")
+        _from_zero(self.reference_load, "the reference load")
+        _from_zero(self.fitness, "the fitness")
+        if self.ceiling is not None:
+            _from_zero(self.ceiling, "the ceiling")
+        cycle = step_cycle(self.methodology.methodology)
+        for name in _CYCLED:
+            step_cycle(self.methodology.phase(name))
+        length = cycle.params.build_weeks + cycle.params.recovery_weeks
+        if not _whole(self.first_position) or not 0 <= self.first_position < length:
+            raise ValueError(
+                "the first_position is a place in the cycle, from 0 to below its length"
+            )
+        if self.event_day is not None and self.first_position != 0:
+            raise ValueError(
+                "with an event the places come from counting back: first_position is 0"
+            )
+
+
+@dataclass(frozen=True)
+class PlanPhase:
+    """A phase of the outline, from its first day to its last, both included."""
+
+    name: PhaseName
+    first_day: date
+    last_day: date
+
+    def __post_init__(self) -> None:
+        if self.name not in PHASE_NAMES:
+            raise ValueError("a phase is base, build, peak or taper")
+        if self.last_day < self.first_day:
+            raise ValueError("a phase ends on or after the day it starts")
+
+
+@dataclass(frozen=True)
+class OutlineWeek:
+    """One week of the outline: its phase, its kind, its planned days and the load it aims at.
+
+    `set_by` names which of the progression, the ramp and the ceiling gave the
+    target (spec 10.2).
+    """
+
+    week: Week
+    phase: PhaseName
+    kind: WeekKind
+    planned_days: int
+    target_load: float
+    set_by: SetBy
+
+    def __post_init__(self) -> None:
+        if not _a_whole_week(self.week):
+            raise ValueError("an outline week runs from a Monday to the Sunday after it")
+        if self.phase not in PHASE_NAMES:
+            raise ValueError("a week's phase is base, build, peak or taper")
+        if self.kind not in get_args(WeekKind):
+            raise ValueError("a week's kind is build, recovery or taper")
+        if not _whole(self.planned_days) or not 0 <= self.planned_days <= DAYS_IN_A_WEEK:
+            raise ValueError("a week's planned days are a whole number from 0 to 7")
+        _from_zero(self.target_load, "a week's target")
+        if self.planned_days == 0 and self.target_load != 0:
+            raise ValueError("a week with no planned days aims at no load")
+        if self.set_by not in get_args(SetBy):
+            raise ValueError("a week's target is set by progression, ramp or ceiling")
+
+
+@dataclass(frozen=True)
+class Outline:
+    """The phases and the weeks of a plan, up to the event or for `WEEKS_WITHOUT_EVENT`.
+
+    The weeks follow one another; with an event, it is in the last week, and
+    every week plans the days before it (`planned_days`). The phases are
+    whatever they are: whether they hold together is the validator's
+    (P-PHASES), so that it can find a fault in an outline the builder did not
+    make.
+    """
+
+    phases: tuple[PlanPhase, ...]
+    weeks: tuple[OutlineWeek, ...]
+    event_day: date | None
+
+    def __post_init__(self) -> None:
+        if not self.weeks:
+            raise ValueError("an outline has at least one week")
+        for earlier, later in pairwise(self.weeks):
+            if later.week.first_day != earlier.week.first_day + timedelta(days=DAYS_IN_A_WEEK):
+                raise ValueError("an outline's weeks follow one another")
+        last = self.weeks[-1].week
+        if self.event_day is not None and not last.first_day <= self.event_day <= last.last_day:
+            raise ValueError("the event is in the outline's last week")
+        for one in self.weeks:
+            if one.planned_days != planned_days(one.week, self.event_day):
+                raise ValueError(
+                    "a week's planned days are the days before the event in its week, else seven"
+                )
+
+
+def _phase_of_each_week(methodology: LoadedMethodology, count: int, event: bool) -> list[PhaseName]:
+    """Each week's phase, counted back from the event (spec 10.2)."""
+    if not event:
+        return ["base"] * count
+    left = count
+    lengths: dict[PhaseName, int] = {}
+    for name in ("taper", "peak", "build"):
+        lengths[name] = min(methodology.weeks(name) or 0, left)
+        left -= lengths[name]
+    lengths["base"] = left
+    return [name for name in PHASE_NAMES for _ in range(lengths[name])]
+
+
+def _phases(names: list[PhaseName], weeks: list[Week], last_day: date) -> tuple[PlanPhase, ...]:
+    """The phases of the weeks: each from its first Monday to its last Sunday, the last to
+    `last_day`. Phases change on Mondays."""
+    phases: list[PlanPhase] = []
+    index = 0
+    for name, group in groupby(names):
+        length = len(list(group))
+        phases.append(PlanPhase(name, weeks[index].first_day, weeks[index + length - 1].last_day))
+        index += length
+    phases[-1] = PlanPhase(phases[-1].name, phases[-1].first_day, last_day)
+    return tuple(phases)
+
+
+def _lowest(candidates: list[tuple[SetBy, float]]) -> tuple[SetBy, float]:
+    """The lowest value, and whose it is; within `TIED` of it, the first in order."""
+    lowest = min(value for _, value in candidates)
+    return next((name, value) for name, value in candidates if value <= lowest + TIED)
+
+
+def build_outline(inputs: OutlineInputs) -> Outline:
+    """The outline the inputs give: its phases and each week's kind and target load."""
+    loaded = inputs.methodology
+    event = inputs.event_day
+    first = inputs.first_week.first_day
+    count = (
+        WEEKS_WITHOUT_EVENT
+        if event is None
+        else (week_of(event).first_day - first).days // DAYS_IN_A_WEEK + 1
+    )
+    weeks = [week_of(first + timedelta(weeks=index)) for index in range(count)]
+    names = _phase_of_each_week(loaded, count, event is not None)
+    phases = _phases(names, weeks, event if event is not None else weeks[-1].last_day)
+
+    file_cycle = step_cycle(loaded.methodology).params
+    length = file_cycle.build_weeks + file_cycle.recovery_weeks
+    taper_weeks = names.count("taper")
+    before_taper = count - taper_weeks
+    weekly_load = loaded.phase("taper").progression.weekly_load
+    # A taper phase that loads by a step cycle lasts no weeks (`LoadedMethodology.weeks`).
+    taper = weekly_load if isinstance(weekly_load, Taper) else None
+    # The taper's first week in the outline: its last weeks are kept when cut short.
+    first_factor = (loaded.weeks("taper") or 0) - taper_weeks
+
+    fitness = inputs.fitness
+    # The last build week as cut, in full-week terms; the reference load stands in.
+    last_build = inputs.reference_load
+    # The taper week before, as cut and in full-week terms, with its factor.
+    taper_before: tuple[float, float] | None = None
+    built: list[OutlineWeek] = []
+    for index, (week, name) in enumerate(zip(weeks, names, strict=True)):
+        days = planned_days(week, event)
+        share = days / DAYS_IN_A_WEEK
+        kind: WeekKind
+        factor = 1.0
+        if name == "taper" and taper is not None:
+            kind = "taper"
+            factor = taper.factor(first_factor + index - before_taper)
+            if taper_before is None:
+                full = factor * last_build
+            else:
+                full = taper_before[0] * factor / taper_before[1]
+        else:
+            cycle = step_cycle(loaded.phase(name))
+            if event is not None:
+                place = (file_cycle.build_weeks - (before_taper - index)) % length
+            else:
+                place = (inputs.first_position + index) % length
+            if cycle.is_recovery_week(place):
+                kind = "recovery"
+                full = cycle.recovery_load(last_build)
+            else:
+                kind = "build"
+                full = cycle.next_build_load(last_build)
+
+        set_by: SetBy
+        if days == 0:
+            # A week with no planned days aims at nothing (spec 10.2).
+            set_by, target = "progression", 0.0
+        else:
+            candidates: list[tuple[SetBy, float]] = [("progression", full * share)]
+            ramp = loaded.phase(name).constraint(MaxFitnessRampPerWeek)
+            if ramp is not None:
+                candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days)))
+            if inputs.ceiling is not None:
+                candidates.append(("ceiling", inputs.ceiling * share))
+            set_by, target = _lowest(candidates)
+            if kind == "build":
+                last_build = target / share
+            elif kind == "taper":
+                taper_before = (target / share, factor)
+
+        built.append(OutlineWeek(week, name, kind, days, target, set_by))
+        fitness = fitness_after(fitness, spread(target, days))
+
+    return Outline(phases=phases, weeks=tuple(built), event_day=event)

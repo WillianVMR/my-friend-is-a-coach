@@ -30,6 +30,7 @@ from yaml.nodes import MappingNode, Node
 
 from app.methodology.errors import MethodologyError, Problem
 from app.methodology.phases import merged_phases
+from app.methodology.primitives import Taper
 from app.methodology.schema import Methodology, PhaseName, cross_checks, problems_of
 
 NOT_A_MAPPING = "the file is not a mapping of fields"
@@ -125,6 +126,24 @@ class LoadedMethodology:
     def phase(self, name: PhaseName) -> Methodology:
         """The blocks that hold in a phase: its merged view, or the base where it has none."""
         return self.phases.get(name, self.methodology)
+
+    def weeks(self, name: PhaseName) -> int | None:
+        """How many weeks a phase lasts, before the weeks are counted back from an event.
+
+        A build or a peak lasts the weeks the file gives it, or 0 where the file
+        has no such phase. The taper lasts the weeks of its merged load
+        progression when that is a `taper`, and 0 otherwise. The base lasts
+        whatever remains, which only a plan knows: None.
+        """
+        if name == "base":
+            return None
+        if name == "taper":
+            weekly_load = self.phase("taper").progression.weekly_load
+            return weekly_load.params.weeks if isinstance(weekly_load, Taper) else 0
+        override = self.methodology.phases.get(name)
+        if override is None or override.weeks is None:
+            return 0
+        return override.weeks
 
 
 def load_file(path: Path) -> LoadedMethodology:

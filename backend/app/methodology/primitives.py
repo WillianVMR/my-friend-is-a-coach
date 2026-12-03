@@ -9,8 +9,8 @@ the Polarized file names:
 - a template progression, a key template's `progression`, by `strategy`:
   `ladder`, whose behaviour comes with step 10, as it needs completed sessions;
 - a constraint, an item of `constraints`, by `rule`: six of them, each naming
-  the invariant of spec 11.1 it bounds. Checking one against a week is the
-  validator's (step 9).
+  the invariant of spec 11.1 it bounds. The validator checks each against a
+  week or an outline (`app.validation`).
 
 `linear`, `hold`, `extend_duration` and the rules about runs come with the
 files that name them.
@@ -20,6 +20,7 @@ of the plan is shown: counts of weeks, days and sessions up to ten in words,
 other numbers as the file holds them, and shares as percentages.
 """
 
+import math
 from collections.abc import Mapping
 from itertools import pairwise
 from typing import Annotated, Any, ClassVar, Literal
@@ -84,6 +85,12 @@ class _Params(BaseModel):
 # --- load progressions ------------------------------------------------------------------
 
 
+def _a_load(load: float) -> float:
+    if not math.isfinite(load) or load < 0:
+        raise ValueError("a load is a finite number of at least 0")
+    return load
+
+
 class StepCycleParams(_Params):
     build_weeks: Count
     recovery_weeks: Count
@@ -113,6 +120,32 @@ class StepCycle(Primitive):
         if place < build:
             return float(growth ** (cycle * build + place))
         return float(self.params.recovery_factor * growth ** (cycle * build + build - 1))
+
+    def is_recovery_week(self, week: int) -> bool:
+        """Whether week `week` of a run (0 is the first, as in `factor`) is a recovery week.
+
+        A run starts with its build weeks, so a week is a recovery week when its
+        place in the cycle comes after them.
+        """
+        if week < 0:
+            raise ValueError("a run has no week before its first, week 0")
+        build, recovery = self.params.build_weeks, self.params.recovery_weeks
+        return week % (build + recovery) >= build
+
+    def next_build_load(self, load: float) -> float:
+        """The load of the build week that follows a build week of load `load`.
+
+        It is `increase` above it, whatever recovery weeks come between them.
+        """
+        return _a_load(load) * (1 + self.params.increase)
+
+    def recovery_load(self, load: float) -> float:
+        """The load of a recovery week after a build week of load `load`.
+
+        It is `recovery_factor` times that build week, however many recovery
+        weeks there are.
+        """
+        return _a_load(load) * self.params.recovery_factor
 
     def describe(self) -> str:
         params = self.params
@@ -151,9 +184,9 @@ class Taper(Primitive):
     """Less volume, week by week, before an event, with or without the intensity.
 
     Week n of the taper carries `volume_factors[n]` of the load of the last
-    week before the taper; the factors fall every week (B-TAPER). Whether the
-    taper's length comes from the event's duration or from this file is open
-    until step 9 (R26): the file gives one here, and the planner decides then.
+    week before the taper; the factors fall every week (B-TAPER). A plan's
+    taper lasts these weeks, and the event's duration is not read (spec 9.4,
+    R26).
     """
 
     strategy: Literal["taper"]
@@ -218,7 +251,7 @@ class Ladder(Primitive):
 class MaxHardDaysInRow(Primitive):
     """No more than `value` hard days one after the other (W-HARDROW).
 
-    What makes a day hard is the validator's (step 9).
+    A day is hard when a session on it has time above low (spec 11.1).
     """
 
     invariant: ClassVar[str] = "W-HARDROW"
@@ -232,7 +265,7 @@ class MaxHardDaysInRow(Primitive):
 class MinHoursBetweenKeySessions(Primitive):
     """At least `value` hours between two key sessions (W-SPACING).
 
-    How the hours are counted is the validator's (step 9).
+    The hours run from one key session's start to the next's (spec 11.1).
     """
 
     invariant: ClassVar[str] = "W-SPACING"
