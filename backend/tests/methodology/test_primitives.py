@@ -252,9 +252,9 @@ def test_taper_describes_itself() -> None:
         "Two weeks of tapering, at 75% then 55% of the load of the last week "
         "before the taper, keeping the intensity."
     )
-    assert taper(weeks=1, volume_factors=[0.6], keep_intensity=False).describe() == (
+    assert taper(weeks=1, volume_factors=[0.6]).describe() == (
         "One week of tapering, at 60% of the load of the last week before the taper, "
-        "without keeping the intensity."
+        "keeping the intensity."
     )
     assert taper(weeks=3, volume_factors=[0.8, 0.65, 0.5]).describe() == (
         "Three weeks of tapering, at 80%, 65% then 50% of the load of the last week "
@@ -272,6 +272,7 @@ def test_taper_describes_itself() -> None:
         ({"volume_factors": [1.0, 0.55]}, ("params", "volume_factors", 0)),
         ({"volume_factors": [0.75, 0]}, ("params", "volume_factors", 1)),
         ({"keep_intensity": "yes"}, ("params", "keep_intensity")),
+        ({"keep_intensity": False}, ("params", "keep_intensity")),
     ],
 )
 def test_taper_refuses_parameters_out_of_bounds(
@@ -280,6 +281,19 @@ def test_taper_refuses_parameters_out_of_bounds(
     values = {"weeks": 2, "volume_factors": [0.75, 0.55], "keep_intensity": True}
 
     assert refused_at(Taper, {"strategy": "taper", "params": {**values, **params}}) == [where]
+
+
+def test_taper_refuses_to_drop_the_intensity() -> None:
+    # Nothing builds a taper without its key sessions (spec 9.2): a file cannot say so.
+    with pytest.raises(ValidationError) as refused:
+        taper(keep_intensity=False)
+
+    assert [(error["loc"], error["msg"]) for error in refused.value.errors()] == [
+        (
+            ("params", "keep_intensity"),
+            "a taper that drops the intensity is not built: keep_intensity is true",
+        )
+    ]
 
 
 # --- ladder -----------------------------------------------------------------------------

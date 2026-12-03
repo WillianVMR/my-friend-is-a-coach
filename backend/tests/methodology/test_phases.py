@@ -351,6 +351,16 @@ def test_a_merged_phase_is_held_to_a_rule_named_once(tmp_path: Path) -> None:
     ]
 
 
+def test_a_taper_that_drops_the_intensity_is_refused_at_its_field(tmp_path: Path) -> None:
+    taper = a_taper([0.6, 0.4])
+    taper["params"]["keep_intensity"] = False
+
+    assert merged_refusal(tmp_path, "taper", {"progression": {"weekly_load": taper}}) == [
+        f"{FILE_NAME}: phases.taper(merged).progression.weekly_load.params.keep_intensity: "
+        "a taper that drops the intensity is not built: keep_intensity is true"
+    ]
+
+
 def test_every_phases_problems_are_listed_in_the_order_of_the_phases(tmp_path: Path) -> None:
     data = document()
     data["phases"] = {

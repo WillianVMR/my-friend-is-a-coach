@@ -180,9 +180,22 @@ class TaperParams(_Params):
             )
         return factors
 
+    @field_validator("keep_intensity")
+    @classmethod
+    def _keeps_the_intensity(cls, keep: bool) -> bool:
+        # A taper's key sessions are planned like any week's, which is what
+        # keeping the intensity says; nothing would read false, and a file does
+        # not say what nothing reads (spec 9.2).
+        if not keep:
+            raise PydanticCustomError(
+                "keep_intensity",
+                "a taper that drops the intensity is not built: keep_intensity is true",
+            )
+        return keep
+
 
 class Taper(Primitive):
-    """Less volume, week by week, before an event, with or without the intensity.
+    """Less volume, week by week, before an event, keeping the intensity.
 
     Week n of the taper carries `volume_factors[n]` of the load of the last
     week before the taper; the factors fall every week (B-TAPER). A plan's
@@ -206,10 +219,10 @@ class Taper(Primitive):
     def describe(self) -> str:
         params = self.params
         shares = _listed([_percent(factor) for factor in params.volume_factors])
-        keeping = "keeping" if params.keep_intensity else "without keeping"
+        # keep_intensity is always true: a file that says false is refused.
         return _first(
             f"{_counted(params.weeks, 'week', 'weeks')} of tapering, at {shares} "
-            f"of the load of the last week before the taper, {keeping} the intensity."
+            f"of the load of the last week before the taper, keeping the intensity."
         )
 
 
