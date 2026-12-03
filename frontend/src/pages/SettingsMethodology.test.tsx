@@ -1,7 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Methodologies, MethodologyDetail } from '../api/types'
+import type {
+  Methodologies,
+  MethodologyDetail,
+  MethodologyPhase,
+} from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
@@ -647,7 +651,7 @@ describe('what the chosen methodology holds', () => {
     const phases = inside.getByRole('group', { name: 'Phases' })
     const base = within(phases).getByRole('group', { name: 'Base' })
     const taper = within(phases).getByRole('group', { name: 'Taper' })
-    expect(within(phases).queryByRole('group', { name: 'Build' })).toBeNull()
+    expect(within(phases).getByRole('group', { name: 'Build' })).toBeVisible()
     expect(within(phases).queryByRole('group', { name: 'Peak' })).toBeNull()
 
     expect(cells(within(base).getByRole('table'))).toEqual([
@@ -670,6 +674,40 @@ describe('what the chosen methodology holds', () => {
         'Two weeks of tapering, at 60% then 40% of the load of the last week before the taper, keeping the intensity.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says how many weeks a phase with a length of its own lasts, and nothing of one without', async () => {
+    const { inside } = await openDisclosure()
+
+    const phases = inside.getByRole('group', { name: 'Phases' })
+    const build = within(phases).getByRole('group', { name: 'Build' })
+    expect(within(build).getByText('Length: 6 weeks.')).toBeInTheDocument()
+    for (const name of ['Base', 'Taper']) {
+      expect(
+        within(within(phases).getByRole('group', { name })).queryByText(
+          /^Length/,
+        ),
+      ).toBeNull()
+    }
+  })
+
+  it('says a phase of one week in the singular', async () => {
+    const [base, build] = methodologyExample.phases as [
+      MethodologyPhase,
+      MethodologyPhase,
+    ]
+    const { inside } = await openDisclosure({
+      [DETAIL]: json(
+        detail({
+          phases: [base, { ...build, name: 'peak', weeks: 1 }],
+        }),
+      ),
+    })
+
+    const peak = within(
+      inside.getByRole('group', { name: 'Phases' }),
+    ).getByRole('group', { name: 'Peak' })
+    expect(within(peak).getByText('Length: 1 week.')).toBeInTheDocument()
   })
 
   it('leaves out the phases when the file has none', async () => {

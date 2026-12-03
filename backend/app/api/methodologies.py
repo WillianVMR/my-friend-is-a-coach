@@ -125,6 +125,9 @@ class MethodologyPhase(BaseModel):
     per_week_max: int
     # The sentence of the phase's load progression.
     progression: str
+    # How many weeks a build or a peak lasts; null for a phase with no length
+    # of its own: the base takes what remains, the taper lasts its progression.
+    weeks: int | None
 
 
 class MethodologyDetail(BaseModel):
@@ -294,11 +297,14 @@ def _detail(loaded: LoadedMethodology) -> MethodologyDetail:
             )
             for constraint in methodology.constraints
         ],
-        phases=[_phase(name, phase) for name, phase in loaded.phases.items()],
+        phases=[
+            _phase(name, phase, methodology.phases[name].weeks)
+            for name, phase in loaded.phases.items()
+        ],
     )
 
 
-def _phase(name: PhaseName, phase: Methodology) -> MethodologyPhase:
+def _phase(name: PhaseName, phase: Methodology, weeks: int | None) -> MethodologyPhase:
     zones = phase.intensity_distribution.zones
     per_week = phase.key_sessions.per_week
     return MethodologyPhase(
@@ -309,4 +315,5 @@ def _phase(name: PhaseName, phase: Methodology) -> MethodologyPhase:
         per_week_min=per_week.min,
         per_week_max=per_week.max,
         progression=phase.progression.weekly_load.describe(),
+        weeks=weeks,
     )
