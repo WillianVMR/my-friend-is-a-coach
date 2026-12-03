@@ -99,13 +99,14 @@ def test_the_week_before_the_taper_is_a_build_week(inputs: OutlineInputs) -> Non
 
 
 @given(outline_inputs())
-def test_every_target_is_from_zero_and_under_the_ceiling(inputs: OutlineInputs) -> None:
+def test_every_target_is_from_zero_and_under_its_phases_ceiling(inputs: OutlineInputs) -> None:
     built = build_outline(inputs)
 
     for one in built.weeks:
         assert one.target_load >= 0
-        if inputs.ceiling is not None:
-            assert one.target_load <= inputs.ceiling * one.planned_days / 7 + ON_THE_CEILING
+        ceiling = inputs.ceilings.get(one.phase)
+        if ceiling is not None:
+            assert one.target_load <= ceiling * one.planned_days / 7 + ON_THE_CEILING
         if one.planned_days == 0:
             assert one.target_load == 0
 
@@ -122,6 +123,7 @@ def test_set_by_names_what_the_target_sits_on(inputs: OutlineInputs) -> None:
             assert ramp is not None
             assert abs((after - fitness) - ramp.value) <= ON_THE_RAMP
         if one.set_by == "ceiling":
-            assert inputs.ceiling is not None
-            assert abs(one.target_load - inputs.ceiling * one.planned_days / 7) <= ON_THE_CEILING
+            ceiling = inputs.ceilings.get(one.phase)
+            assert ceiling is not None
+            assert abs(one.target_load - ceiling * one.planned_days / 7) <= ON_THE_CEILING
         fitness = after

@@ -258,7 +258,8 @@ def outline_inputs(draw: st.DrawFn) -> OutlineInputs:
         event_day=event,
         reference_load=draw(LOADS),
         fitness=draw(hundredths(0, 15_000)),
-        ceiling=draw(st.none() | LOADS),
+        # Each phase with a ceiling or without, on its own.
+        ceilings={name: draw(LOADS) for name in PHASE_NAMES if draw(st.booleans())},
         first_position=0 if event is not None else draw(st.integers(0, length - 1)),
     )
 

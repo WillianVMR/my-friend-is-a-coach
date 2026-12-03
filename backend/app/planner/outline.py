@@ -29,12 +29,13 @@ spec 10.2 says each point, and which the athlete decided.
   week before it times the ratio of their factors. The event's week aims at its
   planned days' share of a full week.
 - Cuts (spec 10.2) take the lowest of the progression, the most the phase's
-  ramp allows, and the ceiling. What later weeks build on is the value as cut.
+  ramp allows, and the phase's ceiling when it has one. What later weeks build
+  on is the value as cut.
 """
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import groupby, pairwise
 from typing import Literal, get_args
@@ -135,9 +136,10 @@ class OutlineInputs:
     `event_day` is the day of an A event, None for the base and for B and C
     events (spec 10.1). `reference_load` is the completed load of the last
     build week before the outline, `fitness` the fitness on the day before the
-    first week, and `ceiling`, when given, the most load a week can carry (step
-    10 works it out). `first_position` is the first week's place in the cycle
-    without an event, and 0 with one (spec 10.1).
+    first week, and `ceilings`, by phase, the most load a week of that phase can
+    carry (`app.planner.ceiling` works them out); a phase it does not name has
+    no ceiling. `first_position` is the first week's place in the cycle without
+    an event, and 0 with one (spec 10.1).
     """
 
     methodology: LoadedMethodology
@@ -145,7 +147,7 @@ class OutlineInputs:
     event_day: date | None
     reference_load: float
     fitness: float
-    ceiling: float | None = None
+    ceilings: Mapping[PhaseName, float] = field(default_factory=dict)
     first_position: int = 0
 
     def __post_init__(self) -> None:
@@ -155,8 +157,10 @@ class OutlineInputs:
             raise ValueError("the event is not before the first week")
         _from_zero(self.reference_load, "the reference load")
         _from_zero(self.fitness, "the fitness")
-        if self.ceiling is not None:
-            _from_zero(self.ceiling, "the ceiling")
+        for name, ceiling in self.ceilings.items():
+            if name not in PHASE_NAMES:
+                raise ValueError("a ceiling is for a phase: base, build, peak or taper")
+            _from_zero(ceiling, "a phase's ceiling")
         cycle = step_cycle(self.methodology.methodology)
         for name in _CYCLED:
             step_cycle(self.methodology.phase(name))
@@ -344,8 +348,9 @@ def build_outline(inputs: OutlineInputs) -> Outline:
             ramp = loaded.phase(name).constraint(MaxFitnessRampPerWeek)
             if ramp is not None:
                 candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days)))
-            if inputs.ceiling is not None:
-                candidates.append(("ceiling", inputs.ceiling * share))
+            ceiling = inputs.ceilings.get(name)
+            if ceiling is not None:
+                candidates.append(("ceiling", ceiling * share))
             set_by, target = _lowest(candidates)
             if kind == "build":
                 last_build = target / share
