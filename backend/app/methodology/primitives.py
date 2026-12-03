@@ -235,7 +235,7 @@ class LadderParams(_Params):
 
 
 class Ladder(Primitive):
-    """Climb a template's levels: the next one after `advance_after` completed sessions.
+    """Climb a template's levels: the next one after `advance_after` sessions that count.
 
     With `hold_on_miss`, a missed session keeps the template at its level:
     only completed sessions count. Without it, every planned session at the
@@ -271,15 +271,16 @@ class Ladder(Primitive):
 
     def describe(self) -> str:
         params = self.params
-        missed = (
-            "a missed session holds the level where it is"
-            if params.hold_on_miss
-            else "a missed session does not hold the level"
-        )
+        if params.hold_on_miss:
+            return (
+                f"Moves to the next level after "
+                f"{_counted(params.advance_after, 'completed session', 'completed sessions')} "
+                f"at a level, and a missed session holds the level where it is."
+            )
         return (
             f"Moves to the next level after "
-            f"{_counted(params.advance_after, 'completed session', 'completed sessions')} "
-            f"at a level, and {missed}."
+            f"{_counted(params.advance_after, 'planned session', 'planned sessions')} "
+            f"at a level, completed or missed."
         )
 
 

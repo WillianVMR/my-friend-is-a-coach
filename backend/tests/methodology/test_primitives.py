@@ -311,9 +311,14 @@ def test_ladder_describes_itself() -> None:
         "Moves to the next level after two completed sessions at a level, "
         "and a missed session holds the level where it is."
     )
+    # Without hold_on_miss every planned session counts, completed or missed.
     assert loose.describe() == (
-        "Moves to the next level after one completed session at a level, "
-        "and a missed session does not hold the level."
+        "Moves to the next level after one planned session at a level, completed or missed."
+    )
+    assert Ladder.model_validate(
+        {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": False}}
+    ).describe() == (
+        "Moves to the next level after two planned sessions at a level, completed or missed."
     )
 
 
