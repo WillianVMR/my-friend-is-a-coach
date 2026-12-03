@@ -1,4 +1,4 @@
-"""The checks of one planned week: the W-* invariants of spec 11.1.
+"""The checks of one planned week: the W-* and S-* invariants of spec 11.1.
 
 `validate_week` runs every check and returns every violation, in the order of
 the table of 11.1, then by where (`app.validation.violation`). It never raises
@@ -25,25 +25,43 @@ from app.athlete.availability import Limits, Window
 from app.athlete.fitness import FITNESS_DAYS, averaged
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import (
+    KeyBikePowerSessionsOnTrainer,
     MaxFitnessRampPerWeek,
     MaxHardDaysInRow,
+    MaxSessionsPerDay,
     MinHoursBetweenKeySessions,
 )
 from app.methodology.schema import Methodology, Sport
 from app.planner.model import (
     SECONDS_IN_A_DAY,
+    PlannedRepeat,
     PlannedSession,
+    PlannedStep,
     PlannedWeek,
+    flat_steps,
 )
+from app.planner.targets import resolve
 from app.planner.zones import ZONES, time_in_zones
-from app.validation.violation import Violation, Where, in_order, violation
+from app.validation.violation import StepPlace, Violation, Where, in_order, violation
 
 # How far a float may be past a bound and still be on it.
 ON_THE_BOUND = 1e-9
 
+# The default most sessions on a day, spec 10.4: a methodology or the athlete
+# may only lower it (spec 3.3).
+DEFAULT_SESSIONS_PER_DAY_MAX = 2
+
 # W-CROSS in stage 2: at least this many days of the week without a key session
 # (spec 10.4). The rules about runs come with runs, in stage 3.
 DAYS_WITHOUT_KEY_MIN = 1
+
+# The sane bounds of a resolved target (S-TARGET), both ends included. 2,000 W
+# and 30 bpm are the numbers the stream checks of spec 7.4 use for a power and
+# a heart rate no rider produces; 1 W and 250 bpm close the ranges.
+WATTS_MIN = 1
+WATTS_MAX = 2_000
+BEATS_MIN = 30
+BEATS_MAX = 250
 
 SECONDS_IN_AN_HOUR = 3_600
 
@@ -284,8 +302,154 @@ def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
         )
 
 
+# --- sessions, days and steps -----------------------------------------------------------
+
+
+def _window_key(window: Window) -> tuple[int, int]:
+    return (
+        window.start.hour * 3_600 + window.start.minute * 60 + window.start.second,
+        window.end.hour * 3_600 + window.end.minute * 60 + window.end.second,
+    )
+
+
+def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Iterator[Violation]:
+    """S-WINDOW: each session inside one window of its day that allows its sport; one
+    session a window; no two sessions overlapping.
+
+    Inside: the window's start at or before the session's start, and the
+    session's end at or before the window's end, so a session that ends when
+    its window ends is inside, one across two windows that touch is in
+    neither, and one that passes midnight is in none. A window with `sports`
+    None allows any sport. In each window the sessions after the first by
+    start are reported. Two sessions that overlap in time are reported at the
+    later, in windows or out of them; one that ends when the next starts does
+    not overlap it.
+    """
+    sessions = sorted(week.sessions, key=_session_key)
+    held: dict[tuple[date, tuple[int, int]], list[PlannedSession]] = defaultdict(list)
+    for session in sessions:
+        day_windows = sorted(windows.get(session.day, ()), key=_window_key)
+        if not day_windows:
+            yield violation("S-WINDOW", "no_window_that_day", _at(week, session))
+            continue
+        around = [
+            one
+            for one in day_windows
+            if _window_key(one)[0] <= session.start_seconds
+            and session.end_seconds <= _window_key(one)[1]
+        ]
+        if not around:
+            yield violation("S-WINDOW", "outside_window", _at(week, session))
+            continue
+        allowing = [one for one in around if one.sports is None or session.sport in one.sports]
+        if not allowing:
+            yield violation("S-WINDOW", "sport_not_allowed", _at(week, session))
+            continue
+        held[(session.day, _window_key(allowing[0]))].append(session)
+    for in_window in held.values():
+        for session in in_window[1:]:
+            yield violation("S-WINDOW", "window_shared", _at(week, session))
+    latest_end: int | None = None
+    for session in sessions:
+        if latest_end is not None and _start(session) < latest_end:
+            yield violation("S-WINDOW", "overlap", _at(week, session))
+        latest_end = _end(session) if latest_end is None else max(latest_end, _end(session))
+
+
+def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
+    """S-DAYMAX: sessions on a day at most the lowest of the athlete's limit, the phase's
+    `max_sessions_per_day` when it names one, and the default of spec 10.4, two.
+    """
+    rule = phase.constraint(MaxSessionsPerDay)
+    limits_of_a_day = [limits.max_sessions_per_day, DEFAULT_SESSIONS_PER_DAY_MAX]
+    if rule is not None:
+        limits_of_a_day.append(rule.value)
+    most = min(limits_of_a_day)
+    per_day: dict[date, int] = defaultdict(int)
+    for session in week.sessions:
+        per_day[session.day] += 1
+    for day in week.week.days:
+        if per_day[day] > most:
+            yield violation(
+                "S-DAYMAX",
+                "above_max",
+                Where(week.week.first_day, day),
+                measured=per_day[day],
+                bound=most,
+            )
+
+
+def _environment(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """S-ENV: key bike sessions above low on the trainer by power; outdoor rides by heart rate.
+
+    With `key_bike_power_sessions_on_trainer` named: a key bike session whose
+    category is not low is on the trainer, and every step of it is against
+    FTP. Always (spec 10.5, D3): every step of an outdoor bike session is
+    against LTHR.
+    """
+    on_trainer = phase.constraint(KeyBikePowerSessionsOnTrainer) is not None
+    for session in sorted(week.sessions, key=_session_key):
+        steps = flat_steps(session.steps)
+        if session.sport != "bike":
+            continue
+        if on_trainer and session.key and session.category != "low":
+            if session.environment != "trainer":
+                yield violation("S-ENV", "key_not_on_trainer", _at(week, session))
+            if any(one.anchor != "ftp" for one in steps):
+                yield violation("S-ENV", "key_not_by_power", _at(week, session))
+        if session.environment == "outdoor" and any(one.anchor != "lthr" for one in steps):
+            yield violation("S-ENV", "outdoor_not_by_heart_rate", _at(week, session))
+
+
+def _placed_steps(session: PlannedSession) -> Iterator[tuple[StepPlace, PlannedStep]]:
+    """Each step once with its place: a repeat's steps by the repeat's place and their own."""
+    for index, item in enumerate(session.steps):
+        if isinstance(item, PlannedRepeat):
+            for inner, one in enumerate(item.steps):
+                yield (index, inner), one
+        else:
+            yield (index,), item
+
+
+def _targets(week: PlannedWeek) -> Iterator[Violation]:
+    """S-TARGET: each step's target derived from its session's snapshot and inside sane bounds.
+
+    Pick 13: the snapshot holds the step's anchor's threshold; each resolved
+    end equals what `app.planner.targets.resolve` gives; and the resolved
+    numbers lie within `WATTS_MIN..WATTS_MAX` for FTP and
+    `BEATS_MIN..BEATS_MAX` for LTHR, checked whether or not the snapshot
+    holds the threshold. A step inside a repeat is checked once, by its place.
+    """
+    for session in sorted(week.sessions, key=_session_key):
+        for place, one in _placed_steps(session):
+            where = Where(week.week.first_day, session.day, session.start, place)
+            unit = "watts" if one.anchor == "ftp" else "beats"
+            derived = resolve(one.anchor, one.fraction, session.snapshot)
+            low, high = one.resolved
+            if derived is None:
+                yield violation("S-TARGET", "threshold_missing", where)
+            else:
+                if low != derived[0]:
+                    yield violation(
+                        "S-TARGET", f"low_{unit}_not_derived", where, measured=low, bound=derived[0]
+                    )
+                if high != derived[1]:
+                    yield violation(
+                        "S-TARGET",
+                        f"high_{unit}_not_derived",
+                        where,
+                        measured=high,
+                        bound=derived[1],
+                    )
+            least, most = (WATTS_MIN, WATTS_MAX) if one.anchor == "ftp" else (BEATS_MIN, BEATS_MAX)
+            if low < least:
+                yield violation("S-TARGET", f"{unit}_below_min", where, measured=low, bound=least)
+            if high > most:
+                yield violation("S-TARGET", f"{unit}_above_max", where, measured=high, bound=most)
+
+
 def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
-    """Every W-* violation of the week, in the order of the table of 11.1, then by where."""
+    """Every W-* and S-* violation of the week, in the order of the table of 11.1, then by where."""
     phase = context.methodology.phase(week.phase)
     found = [
         *_distribution(week, phase),
@@ -295,5 +459,9 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week),
+        *_windows(week, context.windows),
+        *_day_max(week, phase, context.limits),
+        *_environment(week, phase),
+        *_targets(week),
     ]
     return in_order(found)
