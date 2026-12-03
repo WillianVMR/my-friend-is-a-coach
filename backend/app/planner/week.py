@@ -9,6 +9,10 @@ make: the key sessions (`app.planner.sessions`), where they go
 It answers a week whose every session passes the checks of spec 11.1, or a
 refusal that says why there is none, in a fixed sentence with no number and
 nothing of the athlete's. The same inputs give an equal answer.
+
+The work is `weeks_by_count`, which answers the week of every count of key
+sessions for a target or none, with W-RAMP judged or not; `build_week` asks it
+with the week's own target and chooses between the counts.
 """
 
 import math
@@ -17,7 +21,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from typing import Literal
 
-from app.athlete.availability import Limits, Window
+from app.athlete.availability import Limits, Window, length_seconds
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
@@ -27,6 +31,7 @@ from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.schedule import place_keys
 from app.planner.sessions import can_resolve, fill_session, key_session
+from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
 from app.validation.week import ON_THE_BOUND, WeekContext, validate_week
 
@@ -174,6 +179,10 @@ def _thresholds(phase: Methodology, inputs: WeekInputs) -> Refusal | None:
 
 # The sport of stage 2's key sessions and easy rides.
 BIKE: Sport = "bike"
+
+# Two distances from the phase's shares, or two loads, this close are tied, as
+# a value this close past a bound is on it (`ON_THE_BOUND`).
+TIED = 1e-9
 
 # Where a key session is made before it is placed: `place_keys` reads only what
 # the session is, never its day and start.
@@ -530,9 +539,87 @@ def weeks_by_count(
     )
 
 
+def _distance(week: PlannedWeek, phase: Methodology) -> float:
+    """How far the week's shares of time in the three zones are from the phase's targets:
+    the sum over low, moderate and high of |share - target| (spec 9.2, 11.1). A week of no
+    planned time is as far as can be."""
+    in_zones = [time_in_zones(one.steps) for one in week.sessions]
+    total = sum(one.total for one in in_zones)
+    if total == 0:
+        return math.inf
+    targets = phase.intensity_distribution.zones
+    return math.fsum(
+        abs(sum(one.seconds(zone) for one in in_zones) / total - getattr(targets, zone).target)
+        for zone in ZONES
+    )
+
+
+def _chosen(weeks: Sequence[BuiltWeek], phase: Methodology) -> BuiltWeek:
+    """The week chosen among the counts' weeks, given from the most key sessions down.
+
+    Weeks within the target come before any week above it. Among them, the
+    nearest the phase's shares (`_distance`), a tie within `TIED` going to more
+    key sessions. When every week is above the target, the lowest load, a tie
+    going to fewer key sessions.
+    """
+    within = [one for one in weeks if not one.above_target]
+    if within:
+        best, nearest = within[0], _distance(within[0].week, phase)
+        for one in within[1:]:
+            distance = _distance(one.week, phase)
+            if distance < nearest - TIED:
+                best, nearest = one, distance
+        return best
+    fewer_first = list(reversed(weeks))
+    best = fewer_first[0]
+    for one in fewer_first[1:]:
+        if one.load < best.load - TIED:
+            best = one
+    return best
+
+
+def _no_week(least: CountWeek, windows: Mapping[date, Sequence[Window]]) -> Refusal:
+    """Why no count has a week, from the least count tried (spec 10.3)."""
+    if least.placed is None:
+        shortest = min(one.seconds for one in least.keys)
+        long_enough = any(
+            length_seconds(one) >= shortest
+            for of_day in windows.values()
+            for one in of_day
+            if one.sports is None or BIKE in one.sports
+        )
+        return _refusal(
+            "key_sessions_cannot_be_placed" if long_enough else "no_window_for_a_key_session"
+        )
+    return _refusal("no_week_passes", least.broken)
+
+
 def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
-    """Not built yet."""
+    """The week of the outline made into planned sessions, or why it cannot be.
+
+    Pure, and it never raises on inputs its constructors accepted. The week of
+    every count of key sessions is worked out by `weeks_by_count`, with the
+    week's target and W-RAMP judged, going on from the week before. Of the
+    counts that have a week, one is chosen (`_chosen`); its sessions are in
+    order of day and start. When none has a week, the least count tried says
+    why (`_no_week`):
+
+    - its key sessions could not be placed, and no window of a planned day
+      that allows the bike is as long as the shortest of them:
+      `no_window_for_a_key_session`;
+    - they could not be placed otherwise: `key_sessions_cannot_be_placed`;
+    - they were placed and no amount of easy riding passed: `no_week_passes`,
+      with the invariants the attempt at the most easy riding broke.
+
+    A week of no planned days is built with no session (spec 10.2): only no
+    key session and no easy riding are left, and the checks find nothing in
+    an empty week.
+    """
     answer = weeks_by_count(inputs, target=inputs.week.target_load, judge_ramp=True, first=None)
     if isinstance(answer, Refusal):
         return answer
-    raise NotImplementedError
+    weeks = [one.built for one in answer if one.built is not None]
+    if weeks:
+        return _chosen(weeks, inputs.methodology.phase(inputs.week.phase))
+    days = inputs.week.week.days[: inputs.week.planned_days]
+    return _no_week(answer[-1], {day: inputs.windows.get(day, ()) for day in days})
