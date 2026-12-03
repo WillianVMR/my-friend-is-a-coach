@@ -413,15 +413,21 @@ def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Ite
         latest_end = _end(session) if latest_end is None else max(latest_end, _end(session))
 
 
-def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
-    """S-DAYMAX: sessions on a day at most the lowest of the athlete's limit, the phase's
-    `max_sessions_per_day` when it names one, and the default of spec 10.4, two.
+def sessions_per_day_max(phase: Methodology, limits: Limits) -> int:
+    """The most sessions a day may hold: the lowest of the athlete's limit, the phase's
+    `max_sessions_per_day` when it names one, and the default of spec 10.4, two
+    (spec 3.3). S-DAYMAX holds a day to it, and the week builder plans by it.
     """
     rule = phase.constraint(MaxSessionsPerDay)
     limits_of_a_day = [limits.max_sessions_per_day, DEFAULT_SESSIONS_PER_DAY_MAX]
     if rule is not None:
         limits_of_a_day.append(rule.value)
-    most = min(limits_of_a_day)
+    return min(limits_of_a_day)
+
+
+def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
+    """S-DAYMAX: sessions on a day at most `sessions_per_day_max`."""
+    most = sessions_per_day_max(phase, limits)
     per_day: dict[date, int] = defaultdict(int)
     for session in week.sessions:
         per_day[session.day] += 1
