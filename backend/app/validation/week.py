@@ -74,7 +74,9 @@ class WeekContext:
     or an override's; a day missing from it has none. `fitness_before` is the
     fitness of the day before the week (spec 8.6). `before` holds the planned
     sessions of the week before, which the checks that run across a Monday
-    (W-SPACING, W-HARDROW) look back on and never report on their own.
+    (W-SPACING, W-HARDROW) look back on and never report on their own. A
+    session of `before` dated on or after the week's Monday is not of the week
+    before and is ignored (ruling 8 of step 9).
     """
 
     methodology: LoadedMethodology
@@ -451,11 +453,13 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
 def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     """Every W-* and S-* violation of the week, in the order of the table of 11.1, then by where."""
     phase = context.methodology.phase(week.phase)
+    # Only the week before is looked back on (ruling 8 of step 9).
+    before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
         *_key_sessions(week, phase),
-        *_spacing(week, phase, context.before),
-        *_hard_days(week, phase, context.before),
+        *_spacing(week, phase, before),
+        *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week),

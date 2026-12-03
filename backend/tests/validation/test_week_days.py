@@ -84,6 +84,16 @@ def test_a_pair_wholly_in_the_week_before_is_not_reported(tmp_path: Path) -> Non
     assert check(week, context(spaced(tmp_path), before=before), "W-SPACING") == []
 
 
+def test_a_session_of_the_week_before_dated_in_the_week_is_not_read(tmp_path: Path) -> None:
+    # Ruling 8: `before` holds the week before; a session in it dated Monday 23
+    # or later is ignored. Read, a key session on Monday 23 at 08:00 would be
+    # 10:00 - 08:00 = 2 h before the week's Monday session, under 48.
+    before = [key_ride(MONDAY, time(8, 0))]
+    week = planned(key_ride(MONDAY, time(10, 0)), key_ride(THURSDAY, time(18, 0)))
+
+    assert check(week, context(spaced(tmp_path), before=before), "W-SPACING") == []
+
+
 def test_only_neighbours_are_measured(tmp_path: Path) -> None:
     # Monday 06:00, Tuesday 06:00, Wednesday 06:00 at 36 h: Monday to Tuesday is
     # 24 h and Tuesday to Wednesday 24 h, each reported at the later session.
@@ -175,6 +185,16 @@ def test_a_run_already_too_long_before_the_week_is_reported_at_its_first_day_in_
 def test_a_run_wholly_in_the_week_before_is_not_reported(tmp_path: Path) -> None:
     before = [hard(BEFORE[3]), hard(BEFORE[4]), hard(BEFORE[5])]
     week = planned(easy(MONDAY), hard(TUESDAY))
+
+    assert check(week, context(methodology(tmp_path), before=before), "W-HARDROW") == []
+
+
+def test_a_hard_session_of_the_week_before_dated_in_the_week_is_not_read(tmp_path: Path) -> None:
+    # Ruling 8: hard sessions in `before` dated Tuesday 24 and Wednesday 25 are
+    # ignored. Read, Monday to Wednesday would be a run of 3 over 2, reported
+    # at Wednesday.
+    before = [hard(TUESDAY), hard(WEDNESDAY)]
+    week = planned(hard(MONDAY), easy(THURSDAY))
 
     assert check(week, context(methodology(tmp_path), before=before), "W-HARDROW") == []
 
