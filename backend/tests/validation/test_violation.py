@@ -62,6 +62,10 @@ def test_every_week_invariant_has_at_least_one_case() -> None:
     assert week_ids <= {one.invariant for one in CASES}
 
 
+def test_every_invariant_has_at_least_one_case() -> None:
+    assert {one.id for one in INVARIANTS} <= {one.invariant for one in CASES}
+
+
 def test_no_sentence_holds_a_number() -> None:
     for one in CASES:
         assert not re.search(r"\d", one.sentence), one

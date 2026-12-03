@@ -20,6 +20,7 @@ from app.planner.outline import (
     PlanPhase,
     build_outline,
 )
+from app.validation.outline import validate_outline
 from tests.planner.outlines import (
     FIRST,
     C,
@@ -75,6 +76,7 @@ def test_without_an_event_eight_weeks_of_base_climb_and_ease_by_the_cycle(
             134.0095640625,  # 127.62815625 x 1.05
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 @pytest.mark.parametrize(
@@ -93,6 +95,7 @@ def test_without_an_event_the_first_week_takes_the_place_given(
 
     words = {"B": "build", "R": "recovery"}
     assert [one.kind for one in built.weeks] == [words[letter] for letter in kinds]
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_a_first_week_of_recovery_eases_from_the_reference_load(tmp_path: Path) -> None:
@@ -152,6 +155,7 @@ def test_an_event_far_enough_has_all_four_phases_counted_back(tmp_path: Path) ->
             57.4326703125,  # 100.507173046875 x 0.5 / 0.75 = 67.00478203125, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_an_event_in_the_first_week_keeps_only_the_tapers_last_week(tmp_path: Path) -> None:
@@ -165,6 +169,7 @@ def test_an_event_in_the_first_week_keeps_only_the_tapers_last_week(tmp_path: Pa
     assert [(one.kind, one.planned_days) for one in built.weeks] == [("taper", 3)]
     # 0.5 x 100 x 3 / 7 = 150 / 7.
     assert targets(built) == pytest.approx([150 / 7])
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_a_taper_cut_short_keeps_its_last_factors(tmp_path: Path) -> None:
@@ -184,6 +189,7 @@ def test_a_taper_cut_short_keeps_its_last_factors(tmp_path: Path) -> None:
             180 / 7,  # 60 x 0.3 / 0.6 = 30, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_an_event_so_near_that_the_base_and_the_build_are_left_out(tmp_path: Path) -> None:
@@ -208,6 +214,7 @@ def test_an_event_so_near_that_the_base_and_the_build_are_left_out(tmp_path: Pat
             45.0,  # 78.75 x 0.5 / 0.75 = 52.5, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_an_event_so_near_that_the_build_is_cut_and_the_base_left_out(tmp_path: Path) -> None:
@@ -231,6 +238,7 @@ def test_an_event_so_near_that_the_build_is_cut_and_the_base_left_out(tmp_path: 
             47.25,  # 82.6875 x 0.5 / 0.75 = 55.125, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_an_event_on_a_monday_leaves_its_week_no_planned_days(tmp_path: Path) -> None:
@@ -244,6 +252,7 @@ def test_an_event_on_a_monday_leaves_its_week_no_planned_days(tmp_path: Path) ->
     ]
     # 0.75 x 100; and a week with no planned days aims at nothing (ruling 2).
     assert targets(built) == pytest.approx([75.0, 0.0])
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_a_file_without_a_taper_ends_with_a_build_week_in_the_events_week(
@@ -275,6 +284,7 @@ def test_a_file_without_a_taper_ends_with_a_build_week_in_the_events_week(
             104.18625,  # 115.7625 x 1.05 = 121.550625, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_the_week_before_the_taper_is_the_last_build_week_of_a_cycle(tmp_path: Path) -> None:
@@ -310,6 +320,8 @@ def test_a_reference_load_of_zero_aims_every_week_at_zero(tmp_path: Path) -> Non
 
     assert targets(built) == [0.0] * 10
     assert {one.set_by for one in built.weeks} == {"progression"}
+    # Two zeros in a row pass the taper's check.
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_a_phase_with_its_own_increase_and_recovery_factor(tmp_path: Path) -> None:
@@ -352,6 +364,7 @@ def test_a_phase_with_its_own_increase_and_recovery_factor(tmp_path: Path) -> No
             114.345,  # 121.275 x 1.1 = 133.4025, x 6 / 7
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 # --- cuts -------------------------------------------------------------------------------
@@ -372,6 +385,7 @@ def test_the_ramp_cuts_a_week_and_the_next_builds_on_the_cut_value(tmp_path: Pat
     # recovery week at 0.7 of week 1.
     assert [one.set_by for one in built.weeks[:3]] == ["ramp", "progression", "progression"]
     assert targets(built)[:3] == pytest.approx([cut, 1.05 * cut, 0.7 * 1.05 * cut])
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_the_ceiling_cuts_and_later_weeks_build_on_the_cut_value(tmp_path: Path) -> None:
@@ -392,6 +406,7 @@ def test_the_ceiling_cuts_and_later_weeks_build_on_the_cut_value(tmp_path: Path)
             100.0,  # 100 x 1.05 = 105, cut to 100
         ]
     )
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_the_ceiling_in_the_events_week_is_in_proportion_to_its_days(tmp_path: Path) -> None:
@@ -417,6 +432,7 @@ def test_the_ramp_in_the_events_week_spreads_the_load_over_its_days(tmp_path: Pa
     assert expected == pytest.approx(most_under(4, 40, 3))
     assert [one.set_by for one in built.weeks] == ["ramp"]
     assert targets(built) == pytest.approx([expected])
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 def test_a_tie_of_progression_and_ceiling_is_the_progressions(tmp_path: Path) -> None:
@@ -477,6 +493,7 @@ def test_a_cut_taper_week_is_what_the_next_taper_week_falls_from(tmp_path: Path)
     # x 6 / 7 for its six days.
     assert [one.set_by for one in built.weeks] == ["ramp", "progression", "progression"]
     assert targets(built) == pytest.approx([cut, 2 * cut / 3, cut / 3 * 6 / 7])
+    assert validate_outline(built, methodology, 40.0) == []
 
 
 # --- the shipped file -------------------------------------------------------------------
@@ -517,6 +534,7 @@ def test_the_shipped_file_gives_a_build_of_seven_and_a_taper_of_two() -> None:
         "taper",
         "taper",
     ]
+    assert validate_outline(built, polarized, 45.0) == []
 
 
 # --- the same inputs, the same outline --------------------------------------------------

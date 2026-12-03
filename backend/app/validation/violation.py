@@ -35,7 +35,9 @@ InvariantId = Literal[
 ]
 Scope = Literal["week", "session", "day", "step", "block", "plan"]
 # What `measured` and `bound` count, by case. None: the case has no number.
-Unit = Literal["share", "sessions", "hours", "days", "fitness", "watts", "beats per minute"]
+Unit = Literal[
+    "share", "sessions", "hours", "days", "weeks", "fitness", "load", "watts", "beats per minute"
+]
 
 
 @dataclass(frozen=True)
@@ -298,6 +300,56 @@ CASES: tuple[Case, ...] = (
         "beats_above_max",
         "beats per minute",
         "This step's heart rate target is above the highest a target can be.",
+    ),
+    # B-RECOVERY: measured is the length of the run of build weeks, bound the
+    # recovery_week_every of the phase of the week at fault, in weeks.
+    Case(
+        "B-RECOVERY",
+        "too_many_build_weeks",
+        "weeks",
+        "Too many build weeks in a row: this week reaches the methodology's limit "
+        "without a recovery week.",
+    ),
+    # B-TAPER: measured is the taper week's target load, bound the target load
+    # of the week before it.
+    Case(
+        "B-TAPER",
+        "not_below_week_before",
+        "load",
+        "This taper week's target load is not below the target load of the week before it.",
+    ),
+    # P-PHASES: no number.
+    Case("P-PHASES", "no_phase", None, "The plan has no phase."),
+    Case(
+        "P-PHASES",
+        "first_not_at_start",
+        None,
+        "The first phase does not start on the plan's first Monday.",
+    ),
+    Case(
+        "P-PHASES",
+        "not_contiguous",
+        None,
+        "This phase does not start on the day after the phase before it ends.",
+    ),
+    Case(
+        "P-PHASES",
+        "out_of_order",
+        None,
+        "This phase does not come after the phase before it in the order base, build, peak, taper.",
+    ),
+    Case(
+        "P-PHASES",
+        "last_not_at_end",
+        None,
+        "The last phase does not end where the plan ends: on the event day, or on the "
+        "last Sunday without an event.",
+    ),
+    Case(
+        "P-PHASES",
+        "week_not_in_its_phase",
+        None,
+        "This week's phase is not the phase its Monday lies in.",
     ),
 )
 

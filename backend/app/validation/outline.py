@@ -1,0 +1,165 @@
+"""The checks of an outline: W-RAMP on its targets, B-RECOVERY, B-TAPER and P-PHASES (spec 11.1).
+
+`validate_outline` runs every check and returns every violation, in the order
+of the table of 11.1, then by where (`app.validation.violation`). It never
+raises on an outline whose parts were built: it finds faults in an outline the
+builder did not make too, so it trusts nothing but what the constructors
+refuse.
+
+Every bound is read from the merged view of the week's own phase (spec 9.2,
+11.1, ruling 7 of step 9); a rule that phase does not name is not checked.
+"""
+
+from collections.abc import Iterator
+from datetime import date, timedelta
+from itertools import pairwise
+
+from app.athlete.week import week_of
+from app.methodology.loader import LoadedMethodology
+from app.methodology.primitives import MaxFitnessRampPerWeek, RecoveryWeekEvery
+from app.methodology.schema import PHASE_NAMES
+from app.planner.outline import Outline, OutlineWeek, PlanPhase, fitness_after, spread
+from app.validation.violation import Violation, Where, in_order, violation
+from app.validation.week import ON_THE_BOUND
+
+_RANK = {name: index for index, name in enumerate(PHASE_NAMES)}
+
+
+def _on(day: date) -> Where:
+    # A day of a phase: in its own week.
+    return Where(week_of(day).first_day, day)
+
+
+def _ramp(outline: Outline, methodology: LoadedMethodology, fitness: float) -> Iterator[Violation]:
+    """W-RAMP: each week's projected gain of fitness at most its phase's
+    `max_fitness_ramp_per_week`.
+
+    Ruling 3: the week's target spread evenly over its planned days and zero
+    on the rest (`app.planner.outline.spread`), fitness stepped day by day from
+    where the weeks before left it, starting from `fitness` on the day before
+    the first week; the gain is measured after the week's Sunday. measured is
+    the gain and bound the most, as in the week's own check.
+    """
+    for week in outline.weeks:
+        after = fitness_after(fitness, spread(week.target_load, week.planned_days))
+        rule = methodology.phase(week.phase).constraint(MaxFitnessRampPerWeek)
+        gain = after - fitness
+        if rule is not None and gain > rule.value + ON_THE_BOUND:
+            yield violation(
+                "W-RAMP", "above_max", Where(week.week.first_day), measured=gain, bound=rule.value
+            )
+        fitness = after
+
+
+def _runs_of_build_weeks(outline: Outline) -> Iterator[list[OutlineWeek]]:
+    # A recovery week or a taper week ends a run.
+    run: list[OutlineWeek] = []
+    for week in outline.weeks:
+        if week.kind == "build":
+            run.append(week)
+        elif run:
+            yield run
+            run = []
+    if run:
+        yield run
+
+
+def _recovery(outline: Outline, methodology: LoadedMethodology) -> Iterator[Violation]:
+    """B-RECOVERY: no N build weeks in a row, N the `recovery_week_every` of the week at fault.
+
+    As W-HARDROW reports a run of days: a run of build weeks is reported once,
+    at its first week where the run, counted from its first week, reaches the
+    N of that week's phase. A recovery week and a taper week end a run; a week
+    whose phase does not name the rule counts in the run and is never at fault.
+    measured is the whole run's length in weeks, bound that N.
+    """
+    for run in _runs_of_build_weeks(outline):
+        for length, week in enumerate(run, start=1):
+            rule = methodology.phase(week.phase).constraint(RecoveryWeekEvery)
+            if rule is not None and length >= rule.value:
+                yield violation(
+                    "B-RECOVERY",
+                    "too_many_build_weeks",
+                    Where(week.week.first_day),
+                    measured=len(run),
+                    bound=rule.value,
+                )
+                break
+
+
+def _taper(outline: Outline) -> Iterator[Violation]:
+    """B-TAPER: each taper week's target below the week before it, by more than the float
+    allowance; two zeros in a row pass.
+
+    The week before is whatever week comes before it in the outline, the last
+    week before the taper included; a taper week first in the outline has none.
+    measured is the taper week's target and bound the week before's, as loads.
+    """
+    for before, week in pairwise(outline.weeks):
+        if week.kind != "taper":
+            continue
+        if before.target_load == 0 and week.target_load == 0:
+            continue
+        if week.target_load >= before.target_load - ON_THE_BOUND:
+            yield violation(
+                "B-TAPER",
+                "not_below_week_before",
+                Where(week.week.first_day),
+                measured=week.target_load,
+                bound=before.target_load,
+            )
+
+
+def _holding(phases: tuple[PlanPhase, ...], day: date) -> PlanPhase | None:
+    # The first phase, in the outline's order, whose days hold the day.
+    return next((one for one in phases if one.first_day <= day <= one.last_day), None)
+
+
+def _phases(outline: Outline) -> Iterator[Violation]:
+    """P-PHASES: the phases hold together and end where the plan ends.
+
+    One case for each way: no phase at all; a first phase that does not start
+    on the first week's Monday; a phase that does not start the day after the
+    one before ends (a gap or an overlap), at the later; a phase that does not
+    come after the one before in the order base, build, peak, taper (a name
+    twice included), at the later; a last phase that does not end on the event
+    day, or without an event on the last week's Sunday; and a week whose phase
+    is not that of the first phase holding its Monday, or whose Monday no phase
+    holds. A phase is placed by its first day, or by its last for the end;
+    no case has a number.
+    """
+    first_monday = outline.weeks[0].week.first_day
+    end = outline.event_day if outline.event_day is not None else outline.weeks[-1].week.last_day
+    phases = outline.phases
+    if not phases:
+        yield violation("P-PHASES", "no_phase", Where(first_monday))
+    else:
+        if phases[0].first_day != first_monday:
+            yield violation("P-PHASES", "first_not_at_start", _on(phases[0].first_day))
+        for before, phase in pairwise(phases):
+            if phase.first_day != before.last_day + timedelta(days=1):
+                yield violation("P-PHASES", "not_contiguous", _on(phase.first_day))
+            if _RANK[phase.name] <= _RANK[before.name]:
+                yield violation("P-PHASES", "out_of_order", _on(phase.first_day))
+        if phases[-1].last_day != end:
+            yield violation("P-PHASES", "last_not_at_end", _on(phases[-1].last_day))
+    for week in outline.weeks:
+        holding = _holding(phases, week.week.first_day)
+        if holding is None or holding.name != week.phase:
+            yield violation("P-PHASES", "week_not_in_its_phase", Where(week.week.first_day))
+
+
+def validate_outline(
+    outline: Outline, methodology: LoadedMethodology, fitness: float
+) -> list[Violation]:
+    """Every violation of the outline, in the order of the table of 11.1, then by where.
+
+    `fitness` is the fitness on the day before the outline's first week.
+    """
+    found = [
+        *_ramp(outline, methodology, fitness),
+        *_recovery(outline, methodology),
+        *_taper(outline),
+        *_phases(outline),
+    ]
+    return in_order(found)
