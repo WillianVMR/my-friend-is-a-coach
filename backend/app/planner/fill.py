@@ -5,7 +5,8 @@ the fill template it would be made of and the least and most it may last, in
 the order they are filled: the long ride's first, then one on each day that has
 none yet, then the rest. `allocate` lays an amount of easy riding out over the
 first of them, as few rides as hold it, the long ride as long as it may be and
-the rest even. How much easy riding a week gets is the caller's.
+the rest even. `fill_sessions` makes the rides. How much easy riding a week
+gets is the caller's.
 
 Every length is in whole seconds and a multiple of `STEP`: easy rides are
 planned in steps of five minutes.
@@ -20,7 +21,7 @@ from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
 from app.athlete.preferences import Preferences
 from app.methodology.schema import FillTemplate, Methodology
 from app.planner.model import PlannedSession, Snapshot
-from app.planner.sessions import can_resolve
+from app.planner.sessions import can_resolve, fill_session
 from app.validation.week import ON_THE_BOUND, long_session_sessions_min, sessions_per_day_max
 
 # Easy rides are planned in steps of five minutes, in seconds.
@@ -239,3 +240,28 @@ def allocate(
         if found is not None:
             return found
     return None
+
+
+def fill_sessions(
+    slots: Sequence[Slot], lengths: Sequence[int], snapshot: Snapshot
+) -> tuple[PlannedSession, ...]:
+    """One easy session a length, in the slots' order: on the slot's day, starting when its
+    window starts (spec 10.3), of the slot's template (`fill_session`).
+
+    The first is the week's long ride when there are at least two; a week's
+    only easy ride is not called its long ride. More lengths than slots is a
+    ValueError.
+    """
+    if len(lengths) > len(slots):
+        raise ValueError("there is one slot for each length, and there are more lengths")
+    return tuple(
+        fill_session(
+            slot.template,
+            length,
+            day=slot.day,
+            start=slot.window.start,
+            snapshot=snapshot,
+            long=at == 0 and len(lengths) >= 2,
+        )
+        for at, (slot, length) in enumerate(zip(slots, lengths, strict=False))
+    )

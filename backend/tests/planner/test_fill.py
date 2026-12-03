@@ -20,8 +20,8 @@ from hypothesis import strategies as st
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Methodology
-from app.planner.fill import STEP, Slot, allocate, fill_slots
+from app.methodology.schema import FillTemplate, Methodology
+from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots
 from app.planner.model import PlannedSession, Snapshot
 from tests.planner.plans import SNAPSHOT
 from tests.validation.weeks import (
@@ -775,3 +775,76 @@ def test_allocate_never_breaks_w_long_and_is_never_held_under_it(
         longer = [first + STEP, *others]
         longer[room[0]] -= STEP
         assert long_violations(loaded, keys, longer) != []
+
+
+# --- the sessions ----------------------------------------------------------------------------
+
+TOLERANCE = 1e-9  # as in test_load: the load carries the float error of a rolling sum
+
+
+def template_of(phase: Methodology, template_id: str) -> FillTemplate:
+    (found,) = [one for one in phase.fill_sessions.templates if one.id == template_id]
+    return found
+
+
+def two_slots(phase: Methodology) -> list[Slot]:
+    """Tuesday 07:00 to 10:00 outdoors, Thursday 18:30 to 20:00 on the trainer."""
+    return [
+        Slot(
+            day=TUESDAY,
+            window=window(time(7, 0), time(10, 0)),
+            template=template_of(phase, OUTDOOR),
+            least=60 * MINUTE,
+            most=180 * MINUTE,
+        ),
+        Slot(
+            day=THURSDAY,
+            window=window(time(18, 30), time(20, 0)),
+            template=template_of(phase, TRAINER),
+            least=45 * MINUTE,
+            most=90 * MINUTE,
+        ),
+    ]
+
+
+def test_each_session_takes_its_slots_day_start_template_and_length(
+    phase: Methodology,
+) -> None:
+    long, easy = fill_sessions(two_slots(phase), [2 * HOUR, HOUR], SNAPSHOT)
+
+    assert (long.day, long.start, long.template_id, long.seconds) == (
+        TUESDAY,
+        time(7, 0),
+        OUTDOOR,
+        2 * HOUR,
+    )
+    assert (long.environment, long.key, long.reason) == ("outdoor", False, "long")
+    # 2 h at the middle of the power equivalent [0.55, 0.7], 0.625:
+    # 2 x 0.625^2 x 100 = 2 x 0.390625 x 100 = 78.125.
+    assert long.load == pytest.approx(78.125, rel=TOLERANCE)
+
+    assert (easy.day, easy.start, easy.template_id, easy.seconds) == (
+        THURSDAY,
+        time(18, 30),
+        TRAINER,
+        HOUR,
+    )
+    assert (easy.environment, easy.key, easy.reason) == ("trainer", False, "fill")
+    # 1 h at the middle of [0.5, 0.7], 0.6: 1 x 0.36 x 100 = 36.0.
+    assert easy.load == pytest.approx(36.0, rel=TOLERANCE)
+    assert long.snapshot == easy.snapshot == SNAPSHOT
+
+
+def test_a_weeks_only_easy_ride_is_not_its_long_ride(phase: Methodology) -> None:
+    (only_one,) = fill_sessions(two_slots(phase), [2 * HOUR], SNAPSHOT)
+
+    assert (only_one.day, only_one.seconds, only_one.reason) == (TUESDAY, 2 * HOUR, "fill")
+
+
+def test_no_length_no_session(phase: Methodology) -> None:
+    assert fill_sessions(two_slots(phase), [], SNAPSHOT) == ()
+
+
+def test_more_lengths_than_slots_are_refused(phase: Methodology) -> None:
+    with pytest.raises(ValueError, match="slot"):
+        fill_sessions(two_slots(phase), [HOUR, HOUR, HOUR], SNAPSHOT)
