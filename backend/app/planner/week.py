@@ -12,19 +12,23 @@ nothing of the athlete's. The same inputs give an equal answer.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from typing import Literal
 
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
+from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import FillTemplate, KeyTemplate, Methodology
+from app.methodology.schema import FillTemplate, KeyTemplate, Methodology, PhaseName, Sport
+from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
-from app.planner.sessions import can_resolve
-from app.validation.violation import InvariantId
+from app.planner.schedule import place_keys
+from app.planner.sessions import can_resolve, fill_session, key_session
+from app.validation.violation import InvariantId, Violation
+from app.validation.week import ON_THE_BOUND, WeekContext, validate_week
 
 # What stopped the easy riding from being five minutes longer.
 LimitedBy = Literal["target", "hours", "windows", "distribution", "ramp"]
@@ -144,11 +148,12 @@ class CountWeek:
 def _thresholds(phase: Methodology, inputs: WeekInputs) -> Refusal | None:
     """The refusal for a threshold the week cannot be planned without, or None.
 
-    No FTP refuses every week: every key session of the bike is by power, and
-    a key template by heart rate needs an FTP too for its load. Without an
-    LTHR, a key template of the phase by heart rate, or a fill template of the
-    phase in the environment the athlete prefers by heart rate, refuses the
-    week; a fill template of the other environment is simply not used.
+    No FTP refuses every week, before anything else: key sessions of the bike
+    are by power (spec 10.5). Without an LTHR, a key template of the phase by
+    heart rate, or a fill template of the phase in the environment the athlete
+    prefers by heart rate, refuses the week; a fill template of the other
+    environment that cannot be resolved is simply not used (`fill_slots`
+    passes it over).
     """
     snapshot = inputs.snapshot
     if snapshot.ftp is None:
@@ -167,15 +172,362 @@ def _thresholds(phase: Methodology, inputs: WeekInputs) -> Refusal | None:
     return None
 
 
+# The sport of stage 2's key sessions and easy rides.
+BIKE: Sport = "bike"
+
+# Where a key session is made before it is placed: `place_keys` reads only what
+# the session is, never its day and start.
+_MADE_AT = time(0, 0)
+
+# What a finding of the checks says stopped the easy riding (spec 11.1): any
+# invariant not named here is about where the sessions go, which the windows
+# decide.
+_LIMITED_BY: dict[InvariantId, LimitedBy] = {
+    "W-HOURS": "hours",
+    "W-DIST": "distribution",
+    "W-RAMP": "ramp",
+}
+
+
+def _seconds(moment: time) -> int:
+    return moment.hour * 3_600 + moment.minute * 60 + moment.second
+
+
+def _in_order(sessions: Iterable[PlannedSession]) -> tuple[PlannedSession, ...]:
+    """Sessions in order of day and start."""
+    return tuple(sorted(sessions, key=lambda one: (one.day, _seconds(one.start))))
+
+
+def _up(seconds: float) -> int:
+    return math.ceil(seconds / STEP) * STEP
+
+
+def _down(seconds: int) -> int:
+    return seconds // STEP * STEP
+
+
+def _counts(phase: Methodology, planned_days: int) -> list[int]:
+    """The counts of key sessions tried, from the most down to the least.
+
+    The most is the lower of `per_week.max` and the bike's `per_sport_max`, 0
+    when that does not name the bike; the least is `per_week.min`, or 0 in a
+    week of fewer than seven planned days, which W-KEYS does not hold to its
+    least (spec 11.1). When the most is under the least, only the most.
+    """
+    bounds = phase.key_sessions
+    most = min(bounds.per_week.max, bounds.per_sport_max.get(BIKE, 0))
+    least = bounds.per_week.min if planned_days == DAYS_IN_A_WEEK else 0
+    if most < least:
+        return [most]
+    return list(range(most, least - 1, -1))
+
+
+def _first_after(templates: Sequence[KeyTemplate], before: Sequence[PlannedSession]) -> int:
+    """The index of the template after that of the week before's last key session.
+
+    The last is the latest by day and start of the key sessions of `before`
+    whose template is one of `templates`; the template after the last wraps
+    round to the first. With none, the first template.
+    """
+    ids = [one.id for one in templates]
+    last = max(
+        (one for one in before if one.key and one.template_id in ids),
+        key=lambda one: (one.day, _seconds(one.start)),
+        default=None,
+    )
+    if last is None:
+        return 0
+    return (ids.index(last.template_id) + 1) % len(ids)
+
+
+def _level(template: KeyTemplate, levels: Mapping[str, int]) -> int | None:
+    """The template's level: `levels`'s, its first when not named, its last when past it."""
+    if template.levels is None:
+        return None
+    return min(levels.get(template.id, 0), len(template.levels) - 1)
+
+
+def _found(week: PlannedWeek, context: WeekContext, judge_ramp: bool) -> list[Violation]:
+    """What the checks find in a week, W-RAMP left out when it is not judged."""
+    return [one for one in validate_week(week, context) if judge_ramp or one.invariant != "W-RAMP"]
+
+
+def _each_once(found: Iterable[Violation]) -> tuple[InvariantId, ...]:
+    """The invariants of violations already in the table's order, each once."""
+    named: list[InvariantId] = []
+    for one in found:
+        if one.invariant not in named:
+            named.append(one.invariant)
+    return tuple(named)
+
+
+@dataclass(frozen=True)
+class _Easy:
+    """The easy riding of one count of key sessions, as placed (spec 10.2 item 5)."""
+
+    inputs: WeekInputs
+    phase_name: PhaseName
+    context: WeekContext
+    keys: tuple[PlannedSession, ...]
+    slots: tuple[Slot, ...]
+    target: float | None
+    judge_ramp: bool
+    long_share: float | None
+
+    @property
+    def key_seconds(self) -> int:
+        return sum(one.seconds for one in self.keys)
+
+    @property
+    def key_load(self) -> float:
+        return math.fsum(one.load for one in self.keys)
+
+    @property
+    def room(self) -> int:
+        """What the slots hold: their mosts, added up."""
+        return sum(one.most for one in self.slots)
+
+    @property
+    def hours_most(self) -> int | None:
+        """The athlete's most of weekly hours, in seconds, or None."""
+        minutes = self.inputs.limits.weekly_minutes_max
+        return None if minutes is None else minutes * 60
+
+    def sessions(self, seconds: int) -> tuple[PlannedSession, ...] | None:
+        """The week's sessions with `seconds` of easy riding, or None when the slots cannot
+        lay it out."""
+        if seconds == 0:
+            return self.keys
+        lengths = allocate(
+            self.slots,
+            seconds,
+            other_sessions=len(self.keys),
+            other_seconds=self.key_seconds,
+            long_share=self.long_share,
+        )
+        if lengths is None:
+            return None
+        return (*self.keys, *fill_sessions(self.slots, lengths, self.inputs.snapshot))
+
+    def week(self, sessions: Iterable[PlannedSession]) -> PlannedWeek:
+        return PlannedWeek(self.inputs.week.week, self.phase_name, _in_order(sessions))
+
+    def over_target(self, load: float) -> bool:
+        return self.target is not None and load > self.target + ON_THE_BOUND
+
+    def found(self, sessions: Iterable[PlannedSession]) -> list[Violation]:
+        return _found(self.week(sessions), self.context, self.judge_ramp)
+
+    def top(self) -> int:
+        """The most easy riding searched: the lowest of what the slots hold, the weekly hours
+        less the key sessions' time, and what the target leaves of load over the lowest load
+        a second of the slots' templates, rounded up to a step; then rounded down to a step,
+        and never under 0.
+
+        Every easy ride holds one steady step, so its load grows in proportion to
+        its length, and no amount above the target's part can be within the
+        target: that part is rounded up so as never to fall under what the target
+        allows.
+        """
+        bounds = [self.room]
+        hours = self.hours_most
+        if hours is not None:
+            bounds.append(hours - self.key_seconds)
+        if self.target is not None and self.slots:
+            monday = self.inputs.week.week.first_day
+            per_second = min(
+                fill_session(
+                    one.template, 3_600, day=monday, start=_MADE_AT, snapshot=self.inputs.snapshot
+                ).load
+                / 3_600
+                for one in self.slots
+            )
+            bounds.append(_up((self.target - self.key_load) / per_second))
+        return max(_down(min(bounds)), 0)
+
+    def passes(self, seconds: int) -> tuple[PlannedSession, ...] | None:
+        """The week's sessions with `seconds` of easy riding when that attempt passes, or
+        None.
+
+        It passes when the slots lay it out (no easy riding needs none), its load
+        is at most the target (no easy riding is tried even above it), and the
+        checks find nothing.
+        """
+        sessions = self.sessions(seconds)
+        if sessions is None:
+            return None
+        if seconds > 0 and self.over_target(math.fsum(one.load for one in sessions)):
+            return None
+        if self.found(sessions):
+            return None
+        return sessions
+
+    def limited_by(self, seconds: int) -> LimitedBy:
+        """Why five minutes more than `seconds` do not pass: the first that holds of
+        `windows` (more than the slots hold, or not laid out), `hours`, `target`, and then
+        what the checks find first in that week, in the table's order.
+
+        When five minutes more would pass, which happens only when `seconds` was
+        the top, one of the first three set the top and is named (`top`).
+        """
+        more = seconds + STEP
+        if more > self.room:
+            return "windows"
+        sessions = self.sessions(more)
+        if sessions is None:
+            return "windows"
+        hours = self.hours_most
+        if hours is not None and self.key_seconds + more > hours:
+            return "hours"
+        if self.over_target(math.fsum(one.load for one in sessions)):
+            return "target"
+        for one in self.found(sessions):
+            return _LIMITED_BY.get(one.invariant, "windows")
+        # Cannot happen: the top is the lowest of the three bounds above, and
+        # five minutes past it break the one that set it.
+        return "windows"
+
+
+def _count_week(
+    count: int,
+    *,
+    inputs: WeekInputs,
+    phase: Methodology,
+    context: WeekContext,
+    days: Sequence[date],
+    templates: Sequence[KeyTemplate],
+    first: int,
+    target: float | None,
+    judge_ramp: bool,
+) -> CountWeek:
+    """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3)."""
+    phase_name = inputs.week.phase
+    monday = inputs.week.week.first_day
+    chosen = [templates[(first + at) % len(templates)] for at in range(count)]
+    keys = tuple(
+        key_session(
+            one, _level(one, inputs.levels), day=monday, start=_MADE_AT, snapshot=inputs.snapshot
+        )
+        for one in chosen
+    )
+    placed = place_keys(
+        keys,
+        week=inputs.week.week,
+        phase=phase_name,
+        context=context,
+        preferences=inputs.preferences,
+    )
+    if placed is None:
+        return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
+    long = phase.fill_sessions.long_session.get(BIKE)
+    easy = _Easy(
+        inputs=inputs,
+        phase_name=phase_name,
+        context=context,
+        keys=placed,
+        slots=fill_slots(
+            phase=phase,
+            days=days,
+            windows=context.windows,
+            keys=placed,
+            limits=inputs.limits,
+            preferences=inputs.preferences,
+            snapshot=inputs.snapshot,
+        ),
+        target=target,
+        judge_ramp=judge_ramp,
+        long_share=long.max_share_of_week if long is not None else None,
+    )
+    top = easy.top()
+    for seconds in range(top, -1, -STEP):
+        sessions = easy.passes(seconds)
+        if sessions is None:
+            continue
+        load = math.fsum(one.load for one in sessions)
+        built = BuiltWeek(
+            week=easy.week(sessions),
+            load=load,
+            limited_by=easy.limited_by(seconds),
+            above_target=easy.over_target(load),
+        )
+        return CountWeek(count=count, keys=keys, placed=placed, built=built, broken=())
+    fullest = easy.sessions(top)
+    if fullest is None:
+        fullest = placed
+    return CountWeek(
+        count=count,
+        keys=keys,
+        placed=placed,
+        built=None,
+        broken=_each_once(easy.found(fullest)),
+    )
+
+
 def weeks_by_count(
     inputs: WeekInputs, *, target: float | None, judge_ramp: bool, first: int | None
 ) -> Refusal | tuple[CountWeek, ...]:
-    """Not built yet."""
+    """The week of every count of key sessions the week's phase allows, from the most down;
+    or a refusal for a threshold the week cannot be planned without.
+
+    `target` is the most load the week may carry, or None for no target.
+    `judge_ramp` says whether W-RAMP is among the checks a week must pass.
+    `first` is the index, among the phase's key templates of the bike in the
+    file's order, of the template the week's key sessions start from, or None
+    to go on from the week before. `build_week` asks with the week's target,
+    W-RAMP judged and None; another caller may ask for the heaviest week
+    whatever the target and the fitness.
+
+    0. Only the week's first `planned_days` days are planned, and only their
+       windows are read; every bound comes from the merged view of its phase.
+    1. Thresholds (`_thresholds`).
+    2. The counts (`_counts`).
+    3. For a count k: the phase's key templates of the bike, in the file's
+       order, k of them from `first` on, wrapping round (`_first_after`), each
+       at its level (`_level`), made by `key_session`.
+    4. They are placed by `place_keys`; a count whose sessions cannot all be
+       placed has no week.
+    5. Easy riding (`_Easy`): an amount of it, a multiple of `STEP`, gives the
+       week of the key sessions and the rides `allocate` and `fill_sessions`
+       make of it. Amounts are tried from the top (`_Easy.top`) down by
+       `STEP`, and the first that passes (`_Easy.passes`) is the count's week.
+    6. What stopped it (`_Easy.limited_by`).
+
+    When no amount passes, down to none, the count has no week, and `broken`
+    names what the checks found in the attempt at the top, or with no easy
+    riding when the slots cannot lay the top out.
+    """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
     if refused is not None:
         return refused
-    raise NotImplementedError
+    days = inputs.week.week.days[: inputs.week.planned_days]
+    context = WeekContext(
+        methodology=inputs.methodology,
+        windows={day: tuple(inputs.windows.get(day, ())) for day in days},
+        limits=inputs.limits,
+        fitness_before=inputs.fitness_before,
+        before=inputs.before,
+        planned_days=inputs.week.planned_days,
+    )
+    templates = [one for one in phase.key_sessions.templates if one.sport == BIKE]
+    if first is None:
+        first = _first_after(templates, inputs.before)
+    elif isinstance(first, bool) or not 0 <= first < len(templates):
+        raise ValueError("the first template is the index of one of the phase's key templates")
+    return tuple(
+        _count_week(
+            count,
+            inputs=inputs,
+            phase=phase,
+            context=context,
+            days=days,
+            templates=templates,
+            first=first,
+            target=target,
+            judge_ramp=judge_ramp,
+        )
+        for count in _counts(phase, inputs.week.planned_days)
+    )
 
 
 def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
