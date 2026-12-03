@@ -115,12 +115,15 @@ def fill_slots(
     the largest most first and the earliest start among equals.
 
     The order: first the long ride's slot, the largest of the long ride's day
-    when that day is planned and has one, otherwise the largest of all; then
-    the largest of each day that has neither a key session nor the long ride's
-    slot; then every slot left. Each part takes the largest most first, then
-    the earliest day, then the earliest start (spec 10.3: the long session on
-    the longest window, honouring the preferred day, and the rest spread
-    across the week).
+    when that day is planned and has one (the earliest start among equals),
+    otherwise the largest of all, and among equals a slot on a day without a
+    key session before one on a day with a key session; then the largest of
+    each day that has neither a key session nor the long ride's slot; then
+    every slot left. Each part takes the largest most first, then the earliest
+    day, then the earliest start (spec 10.3: the long session on the longest
+    window, honouring the preferred day, and the rest spread across the week).
+    Only a tie looks at the key sessions for the long ride: a larger window on
+    a key session's day still wins over a smaller one on a free day.
     """
     templates = _templates(phase, preferences, snapshot)
     most_a_day = sessions_per_day_max(phase, limits)
@@ -144,11 +147,18 @@ def fill_slots(
 
     if not candidates:
         return ()
+    key_days = {one.day for one in keys}
     long_days = [day for day in days if WEEKDAYS[day.weekday()] == preferences.long_ride_day]
     on_long_day = [one for one in candidates if one.day in long_days]
-    long = min(on_long_day or candidates, key=_largest)
+    if on_long_day:
+        long = min(on_long_day, key=_largest)
+    else:
+        # Among equals, a day without a key session first.
+        long = min(
+            candidates,
+            key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]),
+        )
 
-    key_days = {one.day for one in keys}
     firsts: dict[date, Slot] = {}
     for slot in sorted(candidates, key=_largest):
         if slot.day not in key_days and slot.day != long.day:

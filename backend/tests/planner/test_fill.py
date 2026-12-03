@@ -421,16 +421,57 @@ def test_each_days_first_by_largest_then_earliest_day_and_key_days_after(
         keys=[key_ride(MONDAY, time(6, 0))],
     )
 
-    # The long ride is the largest of all, earliest day among equals: Monday's 90.
-    # Then the days with neither a key session nor the long ride's slot: Monday
-    # has both, so Wednesday 90, Thursday 75 and Friday 75 (equals, the earlier
-    # day first), Tuesday 50. Nothing is left for the third part.
+    # The long ride is the largest of all: Monday's 90 and Wednesday's 90 tie, and
+    # among equals a day without a key session goes first, so Wednesday's. Then the
+    # days with neither a key session nor the long ride's slot: Thursday 75 and
+    # Friday 75 (equals, the earlier day first), Tuesday 50. Then what is left:
+    # Monday 18:00's 90, after them though larger, on the key session's day.
     assert described(found) == [
-        (MONDAY, time(18, 0), TRAINER, 45, 90),
         (WEDNESDAY, time(6, 0), TRAINER, 45, 90),
         (THURSDAY, time(6, 0), TRAINER, 45, 75),
         (FRIDAY, time(6, 0), TRAINER, 45, 75),
         (TUESDAY, time(6, 0), TRAINER, 45, 50),
+        (MONDAY, time(18, 0), TRAINER, 45, 90),
+    ]
+
+
+def test_among_equal_largest_the_long_ride_goes_to_a_day_without_a_key_session(
+    phase: Methodology,
+) -> None:
+    keys = [key_ride(MONDAY, time(6, 0))]
+
+    equal = slots_of(
+        phase,
+        {
+            # The key session at 06:00, and a free 1 h: most 60.
+            MONDAY: [window(time(6, 0), time(7, 0)), window(time(18, 0), time(19, 0))],
+            # 1 h: most 60, on a day without a key session.
+            TUESDAY: [window(time(6, 0), time(7, 0))],
+        },
+        keys=keys,
+    )
+    # 60 and 60 tie: Tuesday, without a key session, before Monday, the earlier day.
+    # Then no day has neither a key session nor the long ride's slot, and Monday's
+    # 60 is what is left.
+    assert described(equal) == [
+        (TUESDAY, time(6, 0), TRAINER, 45, 60),
+        (MONDAY, time(18, 0), TRAINER, 45, 60),
+    ]
+
+    longer = slots_of(
+        phase,
+        {
+            # The free window five minutes longer, 1 h 5 min: most 65.
+            MONDAY: [window(time(6, 0), time(7, 0)), window(time(18, 0), time(19, 5))],
+            TUESDAY: [window(time(6, 0), time(7, 0))],
+        },
+        keys=keys,
+    )
+    # 65 is the largest, and only a tie looks at key sessions: Monday's. Then
+    # Tuesday, a day with neither a key session nor the long ride's slot.
+    assert described(longer) == [
+        (MONDAY, time(18, 0), TRAINER, 45, 65),
+        (TUESDAY, time(6, 0), TRAINER, 45, 60),
     ]
 
 
