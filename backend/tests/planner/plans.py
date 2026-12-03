@@ -13,6 +13,7 @@ from app.planner.model import (
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
+    Reason,
     Snapshot,
     StepKind,
 )
@@ -70,11 +71,15 @@ def session(
     day: date = DAY,
     start: time = time(18, 0),
     key: bool = False,
+    reason: Reason | None = None,
     level: int | None = None,
     load: float = 40.0,
     snapshot: Snapshot = SNAPSHOT,
 ) -> PlannedSession:
-    """An easy ride on the trainer, of one ten-minute step unless steps are given."""
+    """An easy ride on the trainer, of one ten-minute step unless steps are given.
+
+    A key session is there as one (`key`), any other as fill unless `reason` says.
+    """
     return PlannedSession(
         day=day,
         start=start,
@@ -83,6 +88,7 @@ def session(
         template_id="easy_ride",
         level=level,
         key=key,
+        reason=reason if reason is not None else ("key" if key else "fill"),
         category="low",
         steps=steps or (step(),),
         load=load,

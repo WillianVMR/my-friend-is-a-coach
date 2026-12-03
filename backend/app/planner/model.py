@@ -29,6 +29,17 @@ Resolved = tuple[int, int]
 
 SECONDS_IN_A_DAY = 86_400
 
+# Why a session is in its week (spec 10.1: a rationale for every session): one of
+# the week's key sessions, its long ride, or easy riding that fills the rest.
+Reason = Literal["key", "long", "fill"]
+# One fixed sentence a reason, in plain English, with no number and nothing of the
+# athlete's, as the sentences of a violation (`app.validation.violation`).
+REASONS: dict[Reason, str] = {
+    "key": "One of the week's key sessions.",
+    "long": "The week's long ride.",
+    "fill": "Easy riding that brings the week to its load.",
+}
+
 
 def _positive(value: float | None, name: str) -> None:
     if value is None:
@@ -136,7 +147,9 @@ class PlannedSession:
     """One session of a plan, on a day and at a start on the athlete's clock.
 
     `level` is the index of the template's level, or None for a template
-    without levels; `category` is the template's. `load` is the planned load,
+    without levels; `category` is the template's. `reason` says why the
+    session is in its week (spec 10.1): `key` for a key session, and only for
+    one; `long` or `fill` for any other. `load` is the planned load,
     which the week builder works out (step 10) and the validator only reads.
     `snapshot` holds the thresholds the targets were resolved against (spec
     10.2 step 7).
@@ -149,6 +162,7 @@ class PlannedSession:
     template_id: str
     level: int | None
     key: bool
+    reason: Reason
     category: Category
     steps: tuple[Item, ...]
     load: float
@@ -167,6 +181,10 @@ class PlannedSession:
             raise ValueError("a session's level is an index from 0, or none")
         if not isinstance(self.key, bool):
             raise ValueError("a session's key is true or false")
+        if self.reason not in get_args(Reason):
+            raise ValueError("a session's reason is key, long or fill")
+        if (self.reason == "key") != self.key:
+            raise ValueError("a key session's reason is key, and no other session's is")
         if self.category not in get_args(Category):
             raise ValueError("a session's category is low, moderate or high")
         if not self.steps:

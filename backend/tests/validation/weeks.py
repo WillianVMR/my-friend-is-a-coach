@@ -16,7 +16,7 @@ from app.athlete.availability import Limits, Window
 from app.athlete.week import week_of
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import Category, Environment, PhaseName
-from app.planner.model import Item, PlannedSession, PlannedStep, PlannedWeek, Snapshot
+from app.planner.model import Item, PlannedSession, PlannedStep, PlannedWeek, Reason, Snapshot
 from app.validation.violation import Violation
 from app.validation.week import WeekContext, validate_week
 from tests.methodology.documents import document, write
@@ -65,12 +65,16 @@ def ride(
     day: date = WEDNESDAY,
     start: time = time(6, 0),
     key: bool = False,
+    reason: Reason | None = None,
     category: Category = "low",
     environment: Environment = "trainer",
     load: float = 40.0,
     snapshot: Snapshot = SNAPSHOT,
 ) -> PlannedSession:
-    """A bike session of one low hour on the trainer unless told otherwise."""
+    """A bike session of one low hour on the trainer unless told otherwise.
+
+    A key session is there as one (`key`), any other as fill unless `reason` says.
+    """
     return PlannedSession(
         day=day,
         start=start,
@@ -79,6 +83,7 @@ def ride(
         template_id="made_up_ride",
         level=None,
         key=key,
+        reason=reason if reason is not None else ("key" if key else "fill"),
         category=category,
         steps=steps or (low(),),
         load=load,

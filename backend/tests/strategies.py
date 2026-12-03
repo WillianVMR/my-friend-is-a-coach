@@ -363,7 +363,10 @@ def sessions(
         environment=draw(st.sampled_from(ENVIRONMENTS)),
         template_id=draw(st.sampled_from(("made_up_a", "made_up_b", "made_up_c"))),
         level=draw(st.none() | st.integers(0, 3)),
-        key=draw(st.booleans()) if key is None else key,
+        # Drawn where it was, so the examples are those drawn before reasons existed.
+        key=(keyed := draw(st.booleans()) if key is None else key),
+        # Not drawn, for the same reason: the validator does not read it.
+        reason="key" if keyed else "fill",
         category=draw(st.sampled_from(CATEGORIES)),
         steps=tuple(draw(st.lists(items(snapshot, exact=exact), min_size=1, max_size=4))),
         load=draw(LOADS),

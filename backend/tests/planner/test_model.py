@@ -5,16 +5,18 @@ Every number is made up.
 
 from dataclasses import replace
 from datetime import UTC, date, time, timedelta
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from app.athlete.week import Week, week_of
 from app.planner.model import (
+    REASONS,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
     PlannedWeek,
+    Reason,
     Snapshot,
     flat_steps,
 )
@@ -258,6 +260,50 @@ def test_a_session_refuses_a_category_it_does_not_know() -> None:
 def test_a_session_refuses_a_key_that_is_not_true_or_false() -> None:
     with pytest.raises(ValueError, match="key"):
         replace(session(), key=1)  # type: ignore[arg-type]
+
+
+# --- a session's reason -----------------------------------------------------------------------
+
+
+def test_a_key_session_is_there_as_a_key_session() -> None:
+    assert session(key=True).reason == "key"
+
+
+def test_a_session_that_is_not_key_is_fill_unless_told_otherwise() -> None:
+    assert session().reason == "fill"
+    assert session(reason="long").reason == "long"
+
+
+def test_a_session_refuses_a_reason_it_does_not_know() -> None:
+    with pytest.raises(ValueError, match="reason"):
+        replace(session(), reason="tempo")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("reason", ["long", "fill"])
+def test_a_key_session_refuses_to_be_long_or_fill(reason: Reason) -> None:
+    with pytest.raises(ValueError, match="reason"):
+        replace(session(key=True), reason=reason)
+
+
+def test_a_session_that_is_not_key_refuses_the_reason_key() -> None:
+    with pytest.raises(ValueError, match="reason"):
+        replace(session(), reason="key")
+
+
+def test_every_reason_has_a_sentence_without_a_number() -> None:
+    assert set(REASONS) == set(get_args(Reason))
+    for sentence in REASONS.values():
+        assert sentence.strip()
+        assert sentence.endswith(".")
+        assert not any(character.isdigit() for character in sentence)
+
+
+def test_the_sentences_of_the_reasons() -> None:
+    assert REASONS == {
+        "key": "One of the week's key sessions.",
+        "long": "The week's long ride.",
+        "fill": "Easy riding that brings the week to its load.",
+    }
 
 
 # --- a week -----------------------------------------------------------------------------------
