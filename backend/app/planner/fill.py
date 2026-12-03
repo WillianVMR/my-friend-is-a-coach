@@ -3,7 +3,9 @@
 Pure functions. `fill_slots` finds the windows an easy ride may take, each with
 the fill template it would be made of and the least and most it may last, in
 the order they are filled: the long ride's first, then one on each day that has
-none yet, then the rest. How much easy riding a week gets is the caller's.
+none yet, then the rest. `allocate` lays an amount of easy riding out over the
+first of them, as few rides as hold it, the long ride as long as it may be and
+the rest even. How much easy riding a week gets is the caller's.
 
 Every length is in whole seconds and a multiple of `STEP`: easy rides are
 planned in steps of five minutes.
@@ -19,7 +21,7 @@ from app.athlete.preferences import Preferences
 from app.methodology.schema import FillTemplate, Methodology
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.sessions import can_resolve
-from app.validation.week import sessions_per_day_max
+from app.validation.week import ON_THE_BOUND, long_session_sessions_min, sessions_per_day_max
 
 # Easy rides are planned in steps of five minutes, in seconds.
 STEP = 300
@@ -154,3 +156,86 @@ def fill_slots(
     # Two slots of a day are two windows, which never overlap: no two slots are equal.
     rest = sorted((one for one in candidates if one != long and one not in second), key=_largest)
     return (long, *second, *rest)
+
+
+def _longest_allowed(share: float, total: int) -> int:
+    """The longest ride, a multiple of `STEP`, that W-LONG allows in a week of `total`
+    seconds of the sport: share x total, rounded down to a step.
+
+    W-LONG refuses a ride of more than share x total with its allowance of
+    `ON_THE_BOUND` (spec 11.1), and this asks the same question of each step, so
+    a product on a step on paper that falls a hair under it in floating point
+    (0.7 x 21,000 is 14,699.999999999998) is the step, as W-LONG takes it.
+    """
+    longest = _down(int(share * total))
+    while not longest + STEP > share * total + ON_THE_BOUND:
+        longest += STEP
+    while longest > share * total + ON_THE_BOUND:
+        longest -= STEP
+    return longest
+
+
+def _lay_out(slots: Sequence[Slot], seconds: int, cap: int | None) -> tuple[int, ...] | None:
+    """The lengths of all of `slots` for `seconds`, each at most `cap` when there is one; None
+    when they cannot hold it."""
+    mosts = [one.most if cap is None else min(one.most, cap) for one in slots]
+    leasts = [one.least for one in slots]
+    if any(most < least for most, least in zip(mosts, leasts, strict=True)):
+        return None
+    first = min(mosts[0], seconds - sum(leasts[1:]))
+    if first < leasts[0]:
+        return None
+    rest = leasts[1:]
+    left = seconds - first - sum(rest)
+    while left > 0:
+        under = [at for at in range(len(rest)) if rest[at] < mosts[at + 1]]
+        if not under:
+            return None
+        # The shortest ride still under its most, the earlier among equals.
+        shortest = min(under, key=lambda at: (rest[at], at))
+        rest[shortest] += STEP
+        left -= STEP
+    return (first, *rest)
+
+
+def allocate(
+    slots: Sequence[Slot],
+    seconds: int,
+    *,
+    other_sessions: int,
+    other_seconds: int,
+    long_share: float | None,
+) -> tuple[int, ...] | None:
+    """The lengths of the first n slots, in order, for the fewest n that hold `seconds`;
+    None when no n does. The lengths sum to `seconds`.
+
+    `seconds` is a positive multiple of `STEP`, or ValueError. `other_sessions`
+    and `other_seconds` are the week's other sessions of the bike, its key
+    sessions, and their time; `long_share` is the phase's long session share
+    for the bike, or None.
+
+    For each n from 1: when the week's `other_sessions + n` sessions are enough
+    for W-LONG to check the share (`long_session_sessions_min`), no ride may be
+    longer than the share of the week's `other_seconds + seconds`, rounded down
+    to a step (`_longest_allowed`), so each slot's most is the lower of its own
+    and that; a slot whose most falls under its least fails this n. The first
+    slot, the long ride, takes as much as it may: the lower of its most and
+    `seconds` less the other slots' leasts, and fails this n under its own
+    least. The others start at their leasts, and what is left is handed out a
+    step at a time, each to the shortest ride still under its most, the earlier
+    among equals; what cannot be handed out fails this n.
+    """
+    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
+        raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
+    if seconds % STEP:
+        raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
+    total = other_seconds + seconds
+    for n in range(1, len(slots) + 1):
+        checked = long_share is not None and other_sessions + n >= long_session_sessions_min(
+            long_share
+        )
+        cap = _longest_allowed(long_share, total) if checked and long_share is not None else None
+        found = _lay_out(slots[:n], seconds, cap)
+        if found is not None:
+            return found
+    return None

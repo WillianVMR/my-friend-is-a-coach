@@ -8,29 +8,38 @@ length is worked out by hand beside it, in minutes; a length of m minutes is
 m x 60 seconds.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, time
 from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Methodology
-from app.planner.fill import Slot, fill_slots
+from app.planner.fill import STEP, Slot, allocate, fill_slots
 from app.planner.model import PlannedSession, Snapshot
 from tests.planner.plans import SNAPSHOT
 from tests.validation.weeks import (
     DAYS,
     FRIDAY,
+    HOUR,
     MONDAY,
     THURSDAY,
     TUESDAY,
     WEDNESDAY,
+    check,
+    context,
+    high,
     key_ride,
+    low,
     methodology,
+    planned,
+    ride,
 )
 
 MINUTE = 60
@@ -494,3 +503,275 @@ def test_what_is_left_ties_go_to_the_earliest_day(phase: Methodology) -> None:
         (MONDAY, time(18, 0), TRAINER, 45, 60),
         (TUESDAY, time(12, 0), TRAINER, 45, 60),
     ]
+
+
+# --- laying out an amount of easy riding -----------------------------------------------------
+
+# A template for the slots `allocate` is given: it reads only their least and most,
+# which each test sets on its own.
+ANY_TEMPLATE_ID = TRAINER
+
+
+def slot(phase: Methodology, least: int, most: int, at: int = 0) -> Slot:
+    """A slot of `least` to `most` minutes, on the week's day `at`, at 06:00."""
+    (template,) = [one for one in phase.fill_sessions.templates if one.id == ANY_TEMPLATE_ID]
+    return Slot(
+        day=DAYS[at],
+        window=window(time(6, 0), time(23, 0)),
+        template=template,
+        least=least * MINUTE,
+        most=most * MINUTE,
+    )
+
+
+def lay_out(
+    slots: Sequence[Slot],
+    minutes: int,
+    *,
+    other_sessions: int = 0,
+    other_minutes: int = 0,
+    long_share: float | None = None,
+) -> tuple[int, ...] | None:
+    """`allocate` in minutes: the amount and the other sessions' time in, the lengths out."""
+    found = allocate(
+        slots,
+        minutes * MINUTE,
+        other_sessions=other_sessions,
+        other_seconds=other_minutes * MINUTE,
+        long_share=long_share,
+    )
+    if found is None:
+        return None
+    assert all(length % STEP == 0 for length in found)
+    assert sum(found) == minutes * MINUTE
+    return tuple(length // MINUTE for length in found)
+
+
+def test_one_slot_holds_an_amount_within_its_least_and_most(phase: Methodology) -> None:
+    two = [slot(phase, 45, 90), slot(phase, 45, 90, at=1)]
+
+    # 60 is within 45 and 90: one ride.
+    assert lay_out(two, 60) == (60,)
+    # Both ends included.
+    assert lay_out(two, 45) == (45,)
+    assert lay_out(two, 90) == (90,)
+
+
+def test_an_amount_under_the_first_slots_least_is_none(phase: Methodology) -> None:
+    two = [slot(phase, 45, 90), slot(phase, 45, 90, at=1)]
+
+    # One ride: 30 is under 45. Two: the first may take at most 30 - 45, under its least.
+    assert lay_out(two, 30) is None
+
+
+def test_an_amount_over_every_slot_together_is_none(phase: Methodology) -> None:
+    two = [slot(phase, 45, 90), slot(phase, 45, 90, at=1)]
+
+    # One ride: 185 is over 90. Two: the first takes the lower of 90 and 185 - 45,
+    # 90; the second would take 95, over its 90.
+    assert lay_out(two, 185) is None
+    # 180, both full, is held.
+    assert lay_out(two, 180) == (90, 90)
+
+
+def test_two_slots_the_long_ride_full_and_the_rest_in_the_second(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # One ride: 240 is over 180. Two: the first the lower of 180 and 240 - 45 = 195,
+    # 180; the second its 45 and the 15 left, 60.
+    assert lay_out(two, 240) == (180, 60)
+
+
+def test_the_long_ride_is_shortened_so_that_the_second_gets_its_least(
+    phase: Methodology,
+) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # One ride: 200 is over 180. Two: the first the lower of 180 and 200 - 45 = 155,
+    # 155; the second its least, 45.
+    assert lay_out(two, 200) == (155, 45)
+
+
+def test_three_slots_the_rest_split_evenly(phase: Methodology) -> None:
+    three = [slot(phase, 60, 120), slot(phase, 45, 90, at=1), slot(phase, 45, 90, at=2)]
+
+    # One ride: 240 is over 120. Two: the first the lower of 120 and 240 - 45, 120;
+    # the second would take 120, over its 90. Three: the first the lower of 120 and
+    # 240 - 45 - 45 = 150, 120; the others 45 each and the 30 left in six steps of 5,
+    # one each in turn: 60 and 60.
+    assert lay_out(three, 240) == (120, 60, 60)
+
+
+def test_a_remainder_of_one_step_goes_to_the_earlier_slot(phase: Methodology) -> None:
+    three = [slot(phase, 60, 120), slot(phase, 45, 90, at=1), slot(phase, 45, 90, at=2)]
+
+    # As above with 245: three rides, the first 120, the others 45 each and 35 left
+    # in seven steps: four to the second and three to the third, 65 and 60.
+    assert lay_out(three, 245) == (120, 65, 60)
+
+
+def test_a_slot_at_its_most_while_the_others_take_more(phase: Methodology) -> None:
+    three = [slot(phase, 60, 120), slot(phase, 45, 50, at=1), slot(phase, 45, 90, at=2)]
+
+    # Two rides: the first the lower of 120 and 250 - 45, 120; the second would take
+    # 130, over its 50. Three: the first the lower of 120 and 250 - 90 = 160, 120;
+    # the others 45 each and 40 left in eight steps: the first to the second, the
+    # earlier of two at 45, which is then at its most of 50; the seven others to the
+    # third, 45 + 35 = 80.
+    assert lay_out(three, 250) == (120, 50, 80)
+
+
+def test_the_share_caps_every_ride_and_asks_for_more_rides(phase: Methodology) -> None:
+    # A window that could hold all three hours, and a second.
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # Two key sessions of 60 min each and 180 of easy riding: 300 min in the week.
+    # One ride: 3 sessions, and a share of 0.4 is checked from ceil(1 / 0.4) = 3, so
+    # no ride may last more than 0.4 x 300 = 120; the window's 180 falls to 120,
+    # under 180. Two rides: 4 sessions, the same cap; the first the lower of 120
+    # and 180 - 45 = 135, 120; the second 45 and 15, 60.
+    assert lay_out(two, 180, other_sessions=2, other_minutes=120, long_share=0.4) == (120, 60)
+
+
+def test_the_share_cap_rounds_down_to_a_step(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # Two key sessions of 125 min together and 180 of easy riding: 305 min. The cap
+    # is 0.4 x 305 = 122, down to 120. Two rides: the first the lower of 120 and 135,
+    # 120; the second 60.
+    assert lay_out(two, 180, other_sessions=2, other_minutes=125, long_share=0.4) == (120, 60)
+
+
+def test_a_share_a_hair_under_a_step_in_floating_point_holds_where_w_long_does(
+    phase: Methodology,
+) -> None:
+    two = [slot(phase, 60, 300), slot(phase, 45, 90, at=1)]
+
+    # One key session of 20 min and 330 of easy riding: 350 min, 21,000 seconds. A
+    # share of 0.7 is checked from ceil(1 / 0.7) = 2 sessions. 0.7 x 21,000 is
+    # 14,700 seconds, 245 min, on paper, and 14,699.999999999998 in floating point,
+    # which W-LONG takes as 14,700 (within its allowance of 1e-9), so the cap is 245.
+    # One ride: 330 is over 245. Two: the first the lower of 245 and 330 - 45 = 285,
+    # 245; the second 85.
+    assert lay_out(two, 330, other_sessions=1, other_minutes=20, long_share=0.7) == (245, 85)
+
+
+def test_one_key_session_and_one_ride_leave_the_share_unchecked(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # One ride makes 2 sessions, under the 3 from which 0.4 is checked: no cap, and
+    # the one ride takes all 180.
+    assert lay_out(two, 180, other_sessions=1, other_minutes=60, long_share=0.4) == (180,)
+
+
+def test_too_few_sessions_for_the_share_leave_no_cap(phase: Methodology) -> None:
+    two = [slot(phase, 60, 120), slot(phase, 45, 120, at=1)]
+
+    # No key session. One ride: 240 is over 120. Two rides: 2 sessions, under 3, no
+    # cap (0.4 x 240 = 96 would have held both under 120); the first the lower of
+    # 120 and 240 - 45, 120; the second 120.
+    assert lay_out(two, 240, long_share=0.4) == (120, 120)
+
+
+def test_no_share_no_cap(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # As in the test of the share, but without one: one ride of 180.
+    assert lay_out(two, 180, other_sessions=2, other_minutes=120) == (180,)
+
+
+def test_no_slot_holds_nothing(phase: Methodology) -> None:
+    assert lay_out([], 60) is None
+
+
+@pytest.mark.parametrize("seconds", [0, -STEP, STEP + 1, 450, True])
+def test_an_amount_that_is_not_a_positive_multiple_of_five_minutes_is_refused(
+    phase: Methodology, seconds: Any
+) -> None:
+    with pytest.raises(ValueError, match="multiple"):
+        allocate([slot(phase, 45, 90)], seconds, other_sessions=0, other_seconds=0, long_share=None)
+
+
+# --- what allocate lays out, judged by W-LONG ------------------------------------------------
+
+# Shares a made-up file is loaded with, each checked from ceil(1 / share) sessions:
+# 4, 4, 3, 2 and 2.
+SHARES = (0.25, 0.3, 0.4, 0.5, 0.7)
+
+
+@pytest.fixture(scope="module")
+def with_share(tmp_path_factory: pytest.TempPathFactory) -> dict[float, LoadedMethodology]:
+    """The made-up file loaded once with each of `SHARES` as the bike's long session share."""
+
+    def sharing(share: float) -> Callable[[dict[str, Any]], None]:
+        def change(data: dict[str, Any]) -> None:
+            data["fill_sessions"]["long_session"] = {"bike": {"max_share_of_week": share}}
+
+        return change
+
+    return {
+        share: methodology(tmp_path_factory.mktemp("share"), sharing(share)) for share in SHARES
+    }
+
+
+@st.composite
+def requests(draw: st.DrawFn) -> tuple[float, list[int], list[tuple[int, int]], int]:
+    """A share, the key sessions' seconds, the slots' (least, most) in minutes, and an amount
+    in seconds."""
+    share = draw(st.sampled_from(SHARES))
+    keys = draw(st.lists(st.integers(20 * MINUTE, 3 * HOUR), max_size=3))
+    bounds = draw(
+        st.lists(
+            st.tuples(st.integers(9, 18), st.integers(0, 50)).map(
+                # Least 45 to 90 min, most from it to 250 min more, in steps of 5.
+                lambda pair: (pair[0] * 5, (pair[0] + pair[1]) * 5)
+            ),
+            min_size=1,
+            max_size=5,
+        )
+    )
+    seconds = draw(st.integers(1, 100)) * STEP
+    return share, keys, bounds, seconds
+
+
+def long_violations(
+    loaded: LoadedMethodology, keys: Sequence[int], lengths: Sequence[int]
+) -> list[tuple[Any, ...]]:
+    """W-LONG's violations of a week of the key sessions and easy rides of these seconds."""
+    sessions = [
+        ride(high(seconds), day=WEDNESDAY, start=time(at, 0), key=True, category="high")
+        for at, seconds in enumerate(keys)
+    ] + [ride(low(seconds), day=THURSDAY, start=time(at, 0)) for at, seconds in enumerate(lengths)]
+    week = planned(*sessions)
+    return check(week, context(loaded), "W-LONG")
+
+
+@settings(max_examples=200, deadline=None)
+@given(requests())
+def test_allocate_never_breaks_w_long_and_is_never_held_under_it(
+    with_share: dict[float, LoadedMethodology],
+    phase: Methodology,
+    request: tuple[float, list[int], list[tuple[int, int]], int],
+) -> None:
+    share, keys, bounds, seconds = request
+    slots = [slot(phase, least, most, at=at) for at, (least, most) in enumerate(bounds)]
+    found = allocate(
+        slots, seconds, other_sessions=len(keys), other_seconds=sum(keys), long_share=share
+    )
+    if found is None:
+        return
+    assert sum(found) == seconds
+    for length, one in zip(found, slots, strict=False):
+        assert one.least <= length <= one.most
+        assert length % STEP == 0
+    loaded = with_share[share]
+    assert long_violations(loaded, keys, found) == []
+    # The long ride is as long as it may be: when it is under its slot's most and
+    # the others hold more than their leasts, one step more for it and one less for
+    # another ride is a week W-LONG refuses.
+    first, *others = found
+    room = [at for at, length in enumerate(others, 1) if length > slots[at].least]
+    if first < slots[0].most and room:
+        longer = [first + STEP, *others]
+        longer[room[0]] -= STEP
+        assert long_violations(loaded, keys, longer) != []
