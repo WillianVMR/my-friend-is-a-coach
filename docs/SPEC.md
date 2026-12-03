@@ -2403,8 +2403,9 @@ that nothing reads.
 - **What the week builder reads** (step 10 of stage 2, 10.2), each from the merged
   view of the week's phase:
   - `key_sessions.per_week` and `per_sport_max`: the counts of key sessions tried,
-    from the lower of `per_week.max` and the bike's `per_sport_max` down to
-    `per_week.min`. A week that plans fewer than seven days, the event's, is not
+    from the lower of `per_week.max` and the bike's `per_sport_max`, 0 when
+    `per_sport_max` does not name the bike, down to `per_week.min` (10.2, the
+    counts). A week that plans fewer than seven days, the event's, is not
     held to `per_week.min` and tries down to none (decided by the athlete on
     2026-12-03; `W-KEYS`, 11.1). The templates are taken in the file's order.
   - `intensity_distribution`: its min and max bound every week through `W-DIST`,
@@ -2748,9 +2749,9 @@ the athlete on 2026-12-03). A key session's reason is `key`, and no other's is.
 Items 4 to 6 are built for the bike in step 10 of stage 2, and with them the rest of
 7 and the week's side of 8; so are the sessions and their planned loads (8.5), the
 ladder as a function (9.4) and the ceiling of each phase. Item 3 is stage 3's, as
-are B and C events. A least of weekly hours is
-not built (decided by the athlete on 2026-12-03, R29). Storing the outline and the
-week, and reading their inputs from the tables, are step 11's.
+are B and C events. A least of weekly hours is not built (decided by the athlete on
+2026-12-03, R29). Storing the outline and the week, and reading their inputs from
+the tables, are step 11's.
 
 **The outline as built** (step 9 of stage 2). The athlete decided on 2026-12-03 how
 the weeks, the phases, the place of a week in the cycle, the loads and the cuts are
@@ -2836,12 +2837,17 @@ inputs give an equal answer.
   (decided by the athlete on 2026-12-03), that is, when a fill template of the
   athlete's environment is by heart rate; and also when a key template of the
   week's phase is by heart rate (a ruling). Without an LTHR, a fill template of the
-  other environment by heart rate is simply not used. Both refusals come first,
-  even in a week of no planned days (a ruling).
+  other environment by heart rate is simply not used (a ruling). Both refusals come
+  first, even in a week of no planned days (a ruling).
 - **The counts.** The week is built for every count of key sessions the phase
   allows, from the most down to the least: the most is the lower of `per_week.max`
-  and the bike's `per_sport_max`, the least `per_week.min`, or none in a week that
-  plans fewer than seven days (9.2, 11.1). Which count is kept is below.
+  and the bike's `per_sport_max`, 0 when `per_sport_max` does not name the bike;
+  the least is `per_week.min`, or none in a week that plans fewer than seven days
+  (9.2, 11.1). When the most is under the least, only the most is tried (a ruling).
+  No file the loader accepts reaches that in stage 2: `per_sport_max` can name only
+  the bike, and `per_week.max` is at most what it adds up to (9.2), so the most is
+  `per_week.max`, never under `per_week.min`, and a file whose `per_sport_max` does
+  not name the bike has 0 for both. Which count is kept is below.
 - **The templates and their levels.** A count of k takes k of the phase's key
   templates of the bike in the file's order, going on from the template after the
   one of the week before's last key session, by day and start, and wrapping round
@@ -2897,9 +2903,9 @@ inputs give an equal answer.
   planned, marked above its target when its load is over it (a ruling that extends
   the athlete's decision). So the mark covers key sessions alone above the target
   and also key sessions that need easy riding to pass the checks, where that
-  riding puts the load over the target. The tests hold
-  an example: short intervals at level 4, the fifth, alone break `W-DIST` in a
-  short week, and need an easy ride to pass.
+  riding puts the load over the target. The tests hold an example: short intervals
+  at level 4, the fifth, alone break `W-DIST` in a short week, and need an easy
+  ride to pass.
 - **What stopped it** (`limited_by`, decided by the athlete on 2026-12-03: the
   target, the weekly hours, the windows, the distribution or the ramp). It is judged
   on the next amount above the one planned that the slots can lay out, five
@@ -2946,13 +2952,13 @@ inputs give an equal answer.
   is the load of the heaviest week the week builder itself makes for the athlete
   from the weekly template, with no target and the ramp not judged (decided by the
   athlete on 2026-12-03). It is worked out for each of base, build, peak and taper,
-  on a whole week of seven planned days with each weekday's windows of the
-  template, no week before and a fitness of 0, over every start among the phase's
-  key templates and every count (a ruling); a fixed Monday is used, and any Monday
-  gives the same answer. A phase for which nothing builds, or a week refused for a
-  threshold, has a ceiling of 0, which cuts every target of that phase to 0 in an
-  outline given it.
-  A week `build_week` makes from the same template, with seven planned days and no
+  also for a phase the file does not have (a ruling), on a whole week of seven
+  planned days with each weekday's windows of the template, no week before and a
+  fitness of 0, over every start among the phase's key templates and every count
+  (a ruling); a fixed Monday is used, and any Monday gives the same answer. A phase
+  for which the builder makes no week, or whose week is refused for a threshold,
+  has a ceiling of 0 (a ruling), which cuts every target of that phase to 0 in an
+  outline given it (R39). A week `build_week` makes from the same template, with seven planned days and no
   week before, is never heavier than its phase's ceiling when every easy ride is
   of one template. With two easy-ride templates of different load an hour in one
   week, such as one indoors and one outdoors, more easy riding is not always more
@@ -3192,12 +3198,11 @@ cases. A check whose rule the week's phase does not name is skipped.
   their total time. It is checked only when the week has enough sessions of the
   sport for the share to be kept at all, 1 / share rounded up, so three at 40%:
   with fewer, no week could keep every session within the share, however even.
-  Every
-  session above it is reported, each at itself, in time order (a ruling). Measured
-  is the session's share of the sport's time in the week, and the bound the share.
-  Unit: share. Placed at the session. Case: `above_max`, with the sentence "This
-  session is a larger share of the week's planned time than the methodology allows
-  a long session."
+  Every session above it is reported, each at itself, in time order (a ruling).
+  Measured is the session's share of the sport's time in the week, and the bound
+  the share. Unit: share. Placed at the session. Case: `above_max`, with the
+  sentence "This session is a larger share of the week's planned time than the
+  methodology allows a long session."
 - **`S-WINDOW`**, on each session. A session is inside a window when the window
   starts at or before the session's start and ends at or after the session's end.
   So a session that ends as its window ends is inside, one across two windows that
@@ -3317,7 +3322,8 @@ of it is made up:
   event, or one from that Monday to 40 weeks and 6 days on; a reference load and,
   for each phase, a ceiling or none (one ceiling or none before step 10); a fitness
   from 0 to 150;
-- weeks: up to ten sessions, and one week in ten also a key session on every day;
+- weeks: up to ten sessions, and for one of ten choices also a key session on every
+  day;
   each day's windows as an athlete may set them; the limits; and up to four sessions
   of the week before. A load is drawn as 0 or from 1, never between: a load a plan
   holds is a sum of session loads.
@@ -3351,11 +3357,12 @@ the ceiling, in `backend/tests/planner/test_week_properties.py` and
 properties they hold. What `week_inputs` in `backend/tests/strategies.py` draws, all
 of it made up:
 
-- the methodology: in three of four draws a made-up file, which now also varies the
+- the methodology: of four choices, three a made-up file, which now also varies the
   zone shares of the file and of its base, the short week, the key sessions a week
   and the bike's most, the rules between key sessions and of a day, the long ride's
-  share or none, and the least and most of the two easy rides; in the fourth the
-  shipped Polarized file;
+  share or none, and the least and most of the two easy rides; and one the shipped
+  Polarized file. Hypothesis does not draw choices equally often, so these are
+  choices, not shares of the draws;
 - the week: a Monday, any phase, all seven days planned or 0 to 6, a target (a usual
   one, one far above what a week can carry, a small one, or 0, which a week of no
   planned days always has), any kind and `set_by`;
@@ -3364,8 +3371,8 @@ of it made up:
   them, one or two long ones, or a few short ones;
 - the limits (1 to 3 sessions a day, and no most of weekly hours or one from 1 to 40
   hours in half hours), the preferences (each wish or none, either environment),
-  a snapshot with both thresholds in four of eight draws, without the LTHR in two,
-  without the FTP in one and without both in one; the levels, none or 0 to 6 for
+  a snapshot of which, of eight choices, four keep both thresholds, two take the
+  LTHR away, one the FTP and one both; the levels, none or 0 to 6 for
   each key template, past a template's last included; a fitness from 0 to 150; and
   the week before, none or one to three key sessions of the phase's templates.
 
@@ -4542,6 +4549,7 @@ of it: it is stage 2.
 | R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Open. What the application does with such a week is step 11's |
 | R37 | The long ride's share is not checked in a week of fewer sessions than the share needs, three at 40% (`W-LONG`, 11.1), and easy riding goes into as few rides as hold it (10.2) | A light week can come out as one key session and one long easy ride. In the reference plan (11.3) the base's recovery week, from 18 January 2027, holds one key session and one easy ride of 245 minutes, in 310 minutes in all | Open. This is what the code does; the athlete has not yet said whether it should |
 | R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Open. A later commit records what the athlete said |
+| R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Open. What the application shows in that case is step 11's |
 
 ---
 
