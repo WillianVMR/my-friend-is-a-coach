@@ -372,17 +372,23 @@ class _Easy:
         return sessions
 
     def limited_by(self, seconds: int) -> LimitedBy:
-        """Why five minutes more than `seconds` do not pass: the first that holds of
-        `windows` (more than the slots hold, or not laid out), `hours`, `target`, and then
-        what the checks find first in that week, in the table's order.
+        """What stopped the easy riding at `seconds`, judged on the next amount above it,
+        going up by `STEP` to what the slots hold, that the slots lay out.
 
-        When five minutes more would pass, which happens only when `seconds` was
-        the top, one of the first three set the top and is named (`top`).
+        With none: `windows`. Otherwise the first that holds of that amount:
+        `hours` (over the athlete's most of weekly hours), `target` (its load over
+        the target), and then what the checks find first in it, in the table's
+        order (`_LIMITED_BY`, `windows` for any other invariant). An amount the
+        slots cannot lay out, below a ride's least or between one ride at its most
+        and two at their leasts, says nothing of what stopped the week.
         """
         more = seconds + STEP
-        if more > self.room:
-            return "windows"
-        sessions = self.sessions(more)
+        sessions = None
+        while more <= self.room:
+            sessions = self.sessions(more)
+            if sessions is not None:
+                break
+            more += STEP
         if sessions is None:
             return "windows"
         hours = self.hours_most
@@ -392,8 +398,12 @@ class _Easy:
             return "target"
         for one in self.found(sessions):
             return _LIMITED_BY.get(one.invariant, "windows")
-        # Cannot happen: the top is the lowest of the three bounds above, and
-        # five minutes past it break the one that set it.
+        # Cannot happen. The amount judged lays out and is above `seconds`. If it
+        # is at most the top, the search from the top down tried it before
+        # `seconds` and it failed: its load was over the target or the checks
+        # found something, and one of those is named above. If it is above the
+        # top and at most what the slots hold, the weekly hours or the target set
+        # the top, and five minutes past the top break that bound (`top`).
         return "windows"
 
 

@@ -426,8 +426,11 @@ def test_key_sessions_alone_above_the_target_are_tried_and_marked() -> None:
     # riding is tried, the top being 0. That is a short week of 135 min whose
     # shares miss (above): no week. One alone, 82.276, is also over it: a
     # short week of 70 min, high 20 at most 15% x 70 + 15 = 25.5 and low 50 at
-    # least 85% x 70 - 15 = 44.5. It passes, above its target. Five minutes
-    # of easy riding are under every slot's least of 60: the windows.
+    # least 85% x 70 - 15 = 44.5. It passes, above its target. The next
+    # amount above none that the slots lay out is 60 min, one ride on
+    # Saturday at its least (two rides of the bike, too few for the long
+    # ride's share): its load, 82.276 + 42.9025 = 125.179, is over 50: the
+    # target.
     found = by_count(inputs(), target=50.0)
 
     assert found[2].built is None
@@ -435,7 +438,7 @@ def test_key_sessions_alone_above_the_target_are_tried_and_marked() -> None:
     assert described(one.week) == [(MONDAY, time(18, 0), SHORT, 1, 70, "key")]
     assert one.above_target is True
     assert one.load == pytest.approx(key_load(SHORT, 1), abs=1e-9)
-    assert one.limited_by == "windows"
+    assert one.limited_by == "target"
 
 
 def test_key_sessions_that_cannot_be_placed_have_no_week() -> None:
@@ -448,3 +451,49 @@ def test_key_sessions_that_cannot_be_placed_have_no_week() -> None:
     assert found[2].built is None
     assert found[2].broken == ()
     assert placed(found[1]) == [(MONDAY, time(18, 0), SHORT, 1)]
+
+
+# A gap: short intervals on Monday 18:00 (the only window that holds a key
+# session, so two cannot be placed) and two windows of an hour, Tuesday and
+# Thursday 06:00 to 07:00. Each is a slot of the outdoor ride of exactly 60
+# min, least and most; the long ride's day, Saturday, has none, so the long
+# ride's slot is the earliest of the equal ones, Tuesday's. 60 min is one ride
+# at its most; 65 to 115 cannot be laid out (one ride holds at most 60, two at
+# least 120); 120 can, two rides of 60 (the week is 190 min, a ride at most
+# 40% of it, 76 -> 75, which holds 60).
+GAP_WINDOWS: dict[date, list[Window]] = {
+    MONDAY: [window(time(18, 0), time(20, 0))],
+    TUESDAY: [window(time(6, 0), time(7, 0))],
+    THURSDAY: [window(time(6, 0), time(7, 0))],
+}
+
+
+def test_past_a_gap_the_next_amount_laid_out_over_the_target_is_the_target() -> None:
+    # Target 140: it leaves 140 - 82.276 = 57.724, 57.724 / 42.9025 x 60 =
+    # 80.7 min, the top 85. 85 to 65 cannot be laid out; 60 loads 82.276 +
+    # 42.9025 = 125.179, within 140; a short week of 130 min, high 20 at most
+    # 15% x 130 + 15 = 34.5, low 110 at least 85% x 130 - 15 = 95.5: it passes.
+    # The next amount the slots lay out, 120, loads 82.276 + 85.805 = 168.081,
+    # over 140: the target.
+    found = by_count(inputs(windows=GAP_WINDOWS), target=140.0)
+
+    one = week_of(found[1])
+    assert described(one.week) == [
+        (MONDAY, time(18, 0), SHORT, 1, 70, "key"),
+        (TUESDAY, time(6, 0), OUTDOORS, None, 60, "fill"),
+    ]
+    assert one.limited_by == "target"
+
+
+def test_past_a_gap_the_next_amount_laid_out_over_the_weekly_hours_is_the_hours() -> None:
+    # Target 1,000, far off; at most 3 h. The top is 180 - 70 = 110 min. 110
+    # to 65 cannot be laid out; 60 passes (above). The next amount the slots
+    # lay out, 120, makes 190 min, over 180: the hours.
+    found = by_count(
+        inputs(windows=GAP_WINDOWS, limits=Limits(max_sessions_per_day=2, weekly_minutes_max=180)),
+        target=1_000.0,
+    )
+
+    one = week_of(found[1])
+    assert described(one.week)[1] == (TUESDAY, time(6, 0), OUTDOORS, None, 60, "fill")
+    assert one.limited_by == "hours"

@@ -236,6 +236,10 @@ def test_a_week_within_its_target_comes_before_a_nearer_one_above_it(tmp_path: P
     # top 15, and no easy ride lasts under 45: no easy riding, within the
     # target. Shares low 0.7, high 0.3: distance 0 + 0.2 + 0.2 = 0.4.
     # Two are nearer but above the target: one.
+    # What stopped it: the next amount above none that the slots lay out is
+    # 45 min, one ride indoors at its least (two rides of the bike, too few
+    # for the long ride's share). Its load, 31.760 + 0.75 x 36 = 58.760, is
+    # over 40: the target.
     loaded = methodology(tmp_path, wide)
     given = inputs(loaded, target=40.0, preferences=INDOORS_WISHES, levels={})
 
@@ -243,7 +247,7 @@ def test_a_week_within_its_target_comes_before_a_nearer_one_above_it(tmp_path: P
 
     assert described(week.week) == [(MONDAY, time(18, 0), INTERVALS, 0, 30, "key")]
     assert week.above_target is False
-    assert week.limited_by == "windows"
+    assert week.limited_by == "target"
 
 
 def test_when_every_week_is_above_its_target_the_lowest_load_is_chosen(tmp_path: Path) -> None:
