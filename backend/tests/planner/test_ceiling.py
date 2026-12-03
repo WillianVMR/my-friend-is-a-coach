@@ -1,0 +1,426 @@
+"""The most load a week of each phase can carry: `app.planner.ceiling`.
+
+The made-up file of `tests.methodology.documents`, and a made-up athlete who
+rides easy on the trainer and has no LTHR: an FTP of 250 W and nothing else, so
+the file's outdoor ride, by heart rate, is never used and one easy-ride
+template is in play. The long ride on Saturday, Friday to rest. Every window is
+invented. Levels name nothing, so the intervals stand at their first level.
+
+What the made-up file gives, read from the file (spec 9.3); the loads come from
+the functions that make the sessions (`key_session`, `fill_session`), which
+have tests of their own:
+
+- intervals at level 0: a 10 min warm-up, 3 x (3 min work + 2 min easy), a 5
+  min cool-down: 30 min, 21 low and 9 high. Load 31.760...
+- intervals at level 1: 4 x (3 min 30 s work + 2 min easy): 37 min, 23 low and
+  14 high. Load 43.127...
+- tempo: a 10 min warm-up, 20 min moderate, a 5 min cool-down: 35 min, 15 low
+  and 20 moderate. Load 33.997... It is heavier than the intervals at level 0,
+  and second in the file.
+- the easy ride indoors: 45 min to 1 h 30 min, a steady 0.6 of FTP, all low: an
+  hour's load is 0.6^2 x 100 = 36.
+- every phase: low 60% to 80%, moderate 10% to 30%, high 5% to 20%; a week
+  under 3 h is short and its zones may miss by 20 min; the base one key
+  session, the others one or two; a long ride of at most 40% of the week once
+  the week has three rides of the bike or more (1 / 0.4 = 2.5, up to 3); 36 h
+  between key sessions; two sessions a day; a ramp of at most 4.
+
+What the week builder does is its own (`app.planner.week`) and the comments
+only follow it: the key sessions placed hardest first, at the earliest window
+that keeps the rules, the first pass leaving Friday and Saturday free; the easy
+riding searched from what the slots hold down by five minutes to the first
+amount the checks pass; the long ride's slot first (Saturday's when it has
+one, else the largest), then the largest slot of each other day without a key
+session; the long ride as long as its most, the others' leasts and the long
+ride's share allow, the rest handed out five minutes at a time to the shortest.
+What the ceiling decides is worked out by hand: which starts and counts are
+tried and which gives the most.
+
+The distribution, worked out once for every test below, with K the key
+sessions' minutes and E the easy riding's, the week T = K + E:
+- a week of 3 h or more must have moderate at least 10% and high at least 5%,
+  so a week with no moderate (intervals alone) or no high (tempo alone) must be
+  short, under 180 min;
+- in a short week low may be at most 80% of T + 20 min. With the intervals at
+  level 0 alone, 21 + E <= 0.8 (30 + E) + 20, so E <= 115; with tempo alone,
+  15 + E <= 0.8 (35 + E) + 20, so E <= 165; with both (65 min, 36 low, 20
+  moderate, 9 high), 36 + E <= 0.8 (65 + E) + 20, so E <= 180;
+- with both, a week of 180 min or more would need low 36 + E <= 0.8 (65 + E),
+  E <= 80, which is under 115: so it too must be short.
+"""
+
+from dataclasses import replace
+from datetime import date, time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.athlete.availability import Limits, Weekday, Window
+from app.athlete.preferences import Preferences
+from app.methodology.loader import LoadedMethodology
+from app.methodology.schema import PHASE_NAMES, PhaseName
+from app.planner.ceiling import (
+    CEILING_MONDAY,
+    ceiling_inputs,
+    ceilings,
+    ceilings_on,
+    heaviest,
+)
+from app.planner.model import Snapshot
+from app.planner.outline import OutlineWeek
+from app.planner.sessions import fill_session, key_session
+from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
+from tests.validation.weeks import DAYS, MONDAY, WEEK, methodology, set_rule
+
+# The builder's week runs from Monday 23 to Sunday 29 November 2026
+# (`tests.validation.weeks`).
+
+INTERVALS = "bike_made_up_intervals"
+TEMPO = "bike_made_up_tempo"
+TRAINER = "bike_made_up_easy_trainer"
+
+NO_LTHR = Snapshot(ftp=250.0, lthr=None)
+ON_THE_TRAINER = Preferences(long_ride_day="sat", rest_day="fri", easy_rides="trainer")
+NO_LIMIT = Limits(max_sessions_per_day=2, weekly_minutes_max=None)
+
+Template = dict[Weekday, list[Window]]
+
+
+def window(start: time, end: time) -> Window:
+    return Window(start=start, end=end, sports=None)
+
+
+# Small windows, each for any sport:
+#   Monday     18:00 to 19:00    60 min
+#   Wednesday  18:00 to 19:00    60 min
+#   Saturday   08:00 to 09:30    90 min
+#   Sunday     08:00 to 09:30    90 min
+SMALL: Template = {
+    "mon": [window(time(18, 0), time(19, 0))],
+    "wed": [window(time(18, 0), time(19, 0))],
+    "sat": [window(time(8, 0), time(9, 30))],
+    "sun": [window(time(8, 0), time(9, 30))],
+}
+
+# Two windows of 90 min, Monday and Wednesday 18:00 to 19:30.
+TWO: Template = {
+    "mon": [window(time(18, 0), time(19, 30))],
+    "wed": [window(time(18, 0), time(19, 30))],
+}
+
+
+def ceilings_of(
+    loaded: LoadedMethodology,
+    template: Template,
+    *,
+    limits: Limits = NO_LIMIT,
+    snapshot: Snapshot = NO_LTHR,
+    levels: dict[str, int] | None = None,
+) -> dict[PhaseName, float]:
+    return ceilings(
+        methodology=loaded,
+        template=template,
+        limits=limits,
+        preferences=ON_THE_TRAINER,
+        snapshot=snapshot,
+        levels=levels if levels is not None else {},
+    )
+
+
+def key_load(loaded: LoadedMethodology, template_id: str, level: int | None) -> float:
+    """The planned load of a key session of the file, from `key_session`."""
+    template = next(
+        one for one in loaded.phase("build").key_sessions.templates if one.id == template_id
+    )
+    return key_session(template, level, day=MONDAY, start=time(0), snapshot=NO_LTHR).load
+
+
+def easy_load(loaded: LoadedMethodology, minutes: int) -> float:
+    """The planned load of an easy ride indoors of the file, from `fill_session`."""
+    template = next(
+        one for one in loaded.phase("build").fill_sessions.templates if one.id == TRAINER
+    )
+    return fill_session(template, minutes * 60, day=MONDAY, start=time(0), snapshot=NO_LTHR).load
+
+
+# --- by hand ------------------------------------------------------------------------------
+
+
+def test_the_ceilings_of_the_small_windows(tmp_path: Path) -> None:
+    # The build, the peak and the taper of the made-up file are alike: one or
+    # two key sessions. Starts: 0, the intervals, and 1, tempo. Counts: 2, 1.
+    #
+    # Two key sessions, from either start: tempo and the intervals. Tempo, the
+    # heavier, goes first to Monday 18:00; the intervals to Wednesday 18:00,
+    # 48 h later. The slots: Saturday 90, Sunday 90 (Monday's and
+    # Wednesday's windows hold the key sessions). E is at most 110 (T = 175,
+    # short): from 115 on T is 180 or more, which fails (above). 110 is laid
+    # out as two rides: four rides of the bike, so none above 40% of 175 = 70;
+    # Saturday 110 - 45 = 65, Sunday 45. One ride alone holds at most 70.
+    #   Monday     18:00  tempo                     35 min  33.997
+    #   Wednesday  18:00  intervals, level 0        30 min  31.760
+    #   Saturday   08:00  easy ride, the long ride  65 min  39.0
+    #   Sunday     08:00  easy ride                 45 min  27.0
+    #   load 33.997 + 31.760 + 39 + 27 = 131.757
+    # One key session, on Monday 18:00; the slots Saturday 90, Sunday 90 and
+    # Wednesday 60.
+    #   The intervals: E at most 115 (above), and under 150 for a short week.
+    #   115 cannot be laid out: one ride holds at most 90; two, three rides of
+    #   the bike, at most 40% of 145 = 58 -> 55 each, 110; three rides need
+    #   45 + 45 beside the long ride's 25, under its least. 110 is Saturday 55
+    #   and Sunday 55 (40% of 140 = 56). Load 31.760 + 66 = 97.760.
+    #   Tempo: E at most 165 (above), and under 145 for a short week: 140,
+    #   Saturday 70 and Sunday 70 (40% of 175 = 70). Load 33.997 + 84 = 117.997.
+    # So the build's, the peak's and the taper's ceiling is 131.757, two key
+    # sessions; the base allows one: tempo's 117.997.
+    loaded = methodology(tmp_path)
+
+    found = ceilings_of(loaded, SMALL)
+
+    two_keys = (
+        key_load(loaded, TEMPO, None)
+        + key_load(loaded, INTERVALS, 0)
+        + easy_load(loaded, 65)
+        + easy_load(loaded, 45)
+    )
+    tempo_alone = key_load(loaded, TEMPO, None) + easy_load(loaded, 70) + easy_load(loaded, 70)
+    assert found == pytest.approx(
+        {"base": tempo_alone, "build": two_keys, "peak": two_keys, "taper": two_keys}, abs=1e-9
+    )
+    assert two_keys == pytest.approx(131.757, abs=1e-3)
+    assert tempo_alone == pytest.approx(117.997, abs=1e-3)
+
+
+def test_the_largest_is_taken_over_the_starts(tmp_path: Path) -> None:
+    # The base: one key session a week, so each start gives one week. The two
+    # windows: the key session on Monday 18:00, Wednesday a slot of 90, one
+    # ride of 90 (two rides of the bike: no share to keep).
+    #   Start 0, the intervals at level 0: T = 120, short, low 21 + 90 = 111
+    #   at most 0.8 x 120 + 20 = 116. Load 31.760 + 54 = 85.760.
+    #   Start 1, tempo: T = 125, low 15 + 90 = 105 at most 120. Load 33.997 +
+    #   54 = 87.997.
+    # The second template is the heavier, and its week is the ceiling.
+    loaded = methodology(tmp_path)
+
+    found = ceilings_of(loaded, TWO)
+
+    assert found["base"] == pytest.approx(
+        key_load(loaded, TEMPO, None) + easy_load(loaded, 90), abs=1e-9
+    )
+    assert found["base"] == pytest.approx(87.997, abs=1e-3)
+
+
+def test_with_the_first_template_the_heavier_its_week_is_the_ceiling(tmp_path: Path) -> None:
+    # The intervals at level 1, 43.127, are heavier than tempo: start 0. T =
+    # 37 + 90 = 127, low 23 + 90 = 113 at most 0.8 x 127 + 20 = 121.6, high 14
+    # at most 0.2 x 127 + 20. Load 43.127 + 54 = 97.127.
+    loaded = methodology(tmp_path)
+
+    found = ceilings_of(loaded, TWO, levels={INTERVALS: 1})
+
+    assert found["base"] == pytest.approx(
+        key_load(loaded, INTERVALS, 1) + easy_load(loaded, 90), abs=1e-9
+    )
+
+
+def test_the_largest_is_taken_over_the_counts(tmp_path: Path) -> None:
+    # The build, the two windows. Two key sessions take both windows: tempo on
+    # Monday, the intervals on Wednesday, no slot left. 65 min, short: low 36
+    # at most 0.8 x 65 + 20, moderate 20 at most 0.3 x 65 + 20, high 9 at least
+    # 0.05 x 65 - 20. Load 33.997 + 31.760 = 65.757.
+    # One key session leaves Wednesday for a ride of 90: 85.760 or 87.997
+    # (above). The week of fewer key sessions carries more.
+    loaded = methodology(tmp_path)
+
+    found = ceilings_of(loaded, TWO)
+
+    assert found["build"] == pytest.approx(
+        key_load(loaded, TEMPO, None) + easy_load(loaded, 90), abs=1e-9
+    )
+    assert found["build"] > key_load(loaded, TEMPO, None) + key_load(loaded, INTERVALS, 0)
+
+
+def test_the_ramp_does_not_bind(tmp_path: Path) -> None:
+    # A ramp of at most 0.1. At a fitness of 0 a week's gain is at least a
+    # day's load times a (1 - a)^6 = 0.0204 (spec 8.6, a = 1 - e^(-1/42)), and
+    # every week holds a key session of 31.760 or more: a gain of 0.648 or
+    # more. So no week with a target passes, but the ceilings are those of the
+    # file's own ramp (the first test).
+    loaded = methodology(tmp_path, lambda data: set_rule(data, "max_fitness_ramp_per_week", 0.1))
+    usual = methodology(tmp_path)
+
+    found = ceilings_of(loaded, SMALL)
+
+    assert found == pytest.approx(ceilings_of(usual, SMALL), abs=1e-9)
+    assert found["build"] == pytest.approx(131.757, abs=1e-3)
+    refused = build_week(
+        WeekInputs(
+            methodology=loaded,
+            week=OutlineWeek(WEEK, "build", "build", 7, 1_000.0, "progression"),
+            windows=dated(SMALL),
+            limits=NO_LIMIT,
+            preferences=ON_THE_TRAINER,
+            snapshot=NO_LTHR,
+            levels={},
+            fitness_before=0.0,
+        )
+    )
+    assert isinstance(refused, Refusal)
+    assert refused.case == "no_week_passes"
+    assert "W-RAMP" in refused.broken
+
+
+def test_the_weekly_hours_bind(tmp_path: Path) -> None:
+    # At most 2 h, 120 min. Two key sessions, 65 min, leave 55: the top. 55 and
+    # 50 cannot be laid out (one ride at most 40% of 120 or 115, 45; two need
+    # the long ride's least beside 45); 45 is one ride over 40% of 110 = 44;
+    # under 45 no ride. No easy riding: 65.757 (above).
+    # One key session: the intervals leave 90, one ride on Saturday (two rides
+    # of the bike, no share), T = 120: low 111 at most 116. Load 31.760 + 54
+    # = 85.760. Tempo leaves 85: Saturday 85, T = 120, low 100. Load 33.997 +
+    # 51 = 84.997. The ceiling: 85.760, the intervals' week.
+    loaded = methodology(tmp_path)
+
+    found = ceilings_of(
+        loaded, SMALL, limits=Limits(max_sessions_per_day=2, weekly_minutes_max=120)
+    )
+
+    assert found["build"] == pytest.approx(
+        key_load(loaded, INTERVALS, 0) + easy_load(loaded, 90), abs=1e-9
+    )
+    assert found["build"] == pytest.approx(85.760, abs=1e-3)
+
+
+def test_a_phase_with_other_bounds_has_its_own_ceiling(tmp_path: Path) -> None:
+    # The first test: the base allows one key session, 117.997; the build two,
+    # 131.757.
+    found = ceilings_of(methodology(tmp_path), SMALL)
+
+    assert found["base"] == pytest.approx(117.997, abs=1e-3)
+    assert found["build"] == pytest.approx(131.757, abs=1e-3)
+
+
+# --- nothing builds ---------------------------------------------------------------------
+
+
+def test_no_window_gives_no_load_in_any_phase(tmp_path: Path) -> None:
+    found = ceilings_of(methodology(tmp_path), {})
+
+    assert found == dict.fromkeys(PHASE_NAMES, 0.0)
+
+
+def test_no_ftp_gives_no_load_in_any_phase(tmp_path: Path) -> None:
+    found = ceilings_of(methodology(tmp_path), SMALL, snapshot=Snapshot(ftp=None, lthr=None))
+
+    assert found == dict.fromkeys(PHASE_NAMES, 0.0)
+
+
+# --- the answer ---------------------------------------------------------------------------
+
+
+def test_every_phase_in_order(tmp_path: Path) -> None:
+    found = ceilings_of(methodology(tmp_path), SMALL)
+
+    assert list(found) == list(PHASE_NAMES)
+
+
+def test_the_monday_does_not_change_the_answer(tmp_path: Path) -> None:
+    loaded = methodology(tmp_path)
+    given: dict[str, Any] = {
+        "methodology": loaded,
+        "template": SMALL,
+        "limits": NO_LIMIT,
+        "preferences": ON_THE_TRAINER,
+        "snapshot": NO_LTHR,
+        "levels": {},
+    }
+
+    one = ceilings_on(date(2027, 3, 1), **given)
+    other = ceilings_on(date(2031, 10, 6), **given)
+
+    assert date(2027, 3, 1).weekday() == date(2031, 10, 6).weekday() == 0
+    assert one == other
+    assert one["build"] == pytest.approx(131.757, abs=1e-3)
+    assert ceilings(**given) == one
+    assert CEILING_MONDAY.weekday() == 0
+
+
+def test_a_day_that_is_not_a_monday_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Monday"):
+        ceilings_on(
+            date(2027, 3, 2),
+            methodology=methodology(tmp_path),
+            template=SMALL,
+            limits=NO_LIMIT,
+            preferences=ON_THE_TRAINER,
+            snapshot=NO_LTHR,
+            levels={},
+        )
+
+
+def test_the_same_inputs_give_an_equal_answer(tmp_path: Path) -> None:
+    loaded = methodology(tmp_path)
+
+    assert ceilings_of(loaded, SMALL) == ceilings_of(loaded, SMALL)
+
+
+def test_the_target_the_week_carries_is_not_read(tmp_path: Path) -> None:
+    # The ceiling's week carries a target of 0.0, kind and set_by of no
+    # meaning: the target is given as None. Another target, kind and set_by
+    # give the same heaviest week.
+    given = ceiling_inputs(
+        "build",
+        monday=CEILING_MONDAY,
+        methodology=methodology(tmp_path),
+        template=SMALL,
+        limits=NO_LIMIT,
+        preferences=ON_THE_TRAINER,
+        snapshot=NO_LTHR,
+        levels={},
+    )
+    other = replace(
+        given, week=replace(given.week, target_load=40.0, kind="recovery", set_by="ramp")
+    )
+
+    assert given.week.target_load == 0.0
+    assert heaviest(other) == heaviest(given)
+    assert heaviest(given) == pytest.approx(131.757, abs=1e-3)
+
+
+# --- against the builder ------------------------------------------------------------------
+
+
+def dated(template: Template) -> dict[date, list[Window]]:
+    """The template's windows on the days of the week of 23 November 2026."""
+    names: list[Weekday] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    return {day: template.get(name, []) for day, name in zip(DAYS, names, strict=True)}
+
+
+@pytest.mark.parametrize("target", [1_000.0, 100.0, 10.0])
+@pytest.mark.parametrize("fitness", [0.0, 20.0, 40.0])
+def test_a_week_the_builder_makes_is_never_heavier_than_its_ceiling(
+    tmp_path: Path, target: float, fitness: float
+) -> None:
+    # The build's ceiling with the small windows is 131.757 (the first test).
+    # A target of 1,000 is far above it; 100 is under it; 10 is under every
+    # key session, so a week is marked above its target.
+    loaded = methodology(tmp_path)
+    ceiling = ceilings_of(loaded, SMALL)["build"]
+
+    answer = build_week(
+        WeekInputs(
+            methodology=loaded,
+            week=OutlineWeek(WEEK, "build", "build", 7, target, "progression"),
+            windows=dated(SMALL),
+            limits=NO_LIMIT,
+            preferences=ON_THE_TRAINER,
+            snapshot=NO_LTHR,
+            levels={},
+            fitness_before=fitness,
+        )
+    )
+
+    assert isinstance(answer, BuiltWeek), answer
+    assert answer.load <= ceiling + 1e-9
+    assert answer.above_target is (target == 10.0)
