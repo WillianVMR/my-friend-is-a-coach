@@ -224,18 +224,91 @@ def test_a_phase_that_writes_a_step_cycle_in_part_is_refused_for_what_it_leaves_
 
 
 def test_a_merged_phase_is_held_to_the_recovery_rule(tmp_path: Path) -> None:
-    override = {
-        "weeks": 3,
-        "progression": {
-            "weekly_load": {"strategy": "step_cycle", "params": {**STEP_CYCLE, "build_weeks": 3}}
-        },
-    }
+    # The phase's rule asks for a recovery week every 2 weeks; the cycle it
+    # keeps from the file has 2 build weeks.
+    override = {"weeks": 3, "constraints": [{"rule": "recovery_week_every", "value": 2}]}
 
     assert merged_refusal(tmp_path, "build", override) == [
         f"{FILE_NAME}: phases.build(merged).progression.weekly_load.params.build_weeks: "
-        "a recovery week at least every 3 weeks leaves room for at most 2 build weeks "
+        "a recovery week at least every 2 weeks leaves room for at most 1 build week "
         "(recovery_week_every)"
     ]
+
+
+# --- one cycle through base, build and peak ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "override"),
+    [("base", {}), ("build", {"weeks": 3}), ("peak", {"weeks": 1})],
+)
+def test_a_taper_belongs_to_the_taper_phase_only(
+    tmp_path: Path, name: str, override: dict[str, Any]
+) -> None:
+    data = with_phase(name, {**override, "progression": {"weekly_load": a_taper([0.6, 0.4])}})
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.{name}(merged).progression.weekly_load.strategy: "
+        "outside the taper phase the load progression is a step_cycle: "
+        "a taper belongs to the taper phase only"
+    ]
+
+
+def a_cycle(**params: Any) -> dict[str, Any]:
+    return {
+        "progression": {
+            "weekly_load": {"strategy": "step_cycle", "params": {**STEP_CYCLE, **params}}
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "override"),
+    [("base", {}), ("build", {"weeks": 3}), ("peak", {"weeks": 1})],
+)
+def test_base_build_and_peak_keep_the_files_build_weeks(
+    tmp_path: Path, name: str, override: dict[str, Any]
+) -> None:
+    # The file's cycle has 2 build weeks; 1 is fewer, so the recovery rule holds.
+    data = with_phase(name, {**override, **a_cycle(build_weeks=1)})
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.{name}(merged).progression.weekly_load.params.build_weeks: "
+        "base, build and peak keep the file's build_weeks, 2, so that one cycle runs through them"
+    ]
+
+
+def test_base_build_and_peak_keep_the_files_recovery_weeks(tmp_path: Path) -> None:
+    data = with_phase("build", {"weeks": 3, **a_cycle(recovery_weeks=2)})
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.build(merged).progression.weekly_load.params.recovery_weeks: "
+        "base, build and peak keep the file's recovery_weeks, 1, "
+        "so that one cycle runs through them"
+    ]
+
+
+def test_base_build_and_peak_may_climb_and_ease_by_their_own_amounts(tmp_path: Path) -> None:
+    data = document()
+    data["phases"]["base"].update(a_cycle(increase=0.03, recovery_factor=0.8))
+    data["phases"]["build"] = {"weeks": 3, **a_cycle(increase=0.08, recovery_factor=0.6)}
+    loaded = load_file(write(tmp_path, data))
+
+    base, build = (loaded.phase(name).progression.weekly_load for name in ("base", "build"))
+    assert isinstance(base, StepCycle)
+    assert isinstance(build, StepCycle)
+    assert (base.params.increase, base.params.recovery_factor) == (0.03, 0.8)
+    assert (build.params.increase, build.params.recovery_factor) == (0.08, 0.6)
+
+
+def test_a_taper_phase_may_hold_a_cycle_of_its_own(tmp_path: Path) -> None:
+    # The cycle runs through base, build and peak; the taper is not one of them.
+    loaded = load_file(write(tmp_path, with_phase("taper", a_cycle(build_weeks=1))))
+
+    weekly_load = loaded.phase("taper").progression.weekly_load
+    assert isinstance(weekly_load, StepCycle)
+    assert weekly_load.params.build_weeks == 1
+    assert loaded.weeks("taper") == 0
 
 
 def test_a_merged_phase_is_held_to_the_rule_of_power_sessions_on_the_trainer(

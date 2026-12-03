@@ -653,6 +653,19 @@ BASE_HAS_NO_WEEKS = "the base has no length of its own: it takes the weeks that 
 TAPER_HAS_NO_WEEKS = "the taper has no length of its own: it lasts as long as its load progression"
 
 
+STEP_CYCLE_OUTSIDE_TAPER = (
+    "outside the taper phase the load progression is a step_cycle: "
+    "a taper belongs to the taper phase only"
+)
+
+
+def _check_step_cycle(methodology: Methodology, phase: PhaseName | None) -> Iterator[Problem]:
+    # The cycle of build and recovery weeks runs through the file, base, build
+    # and peak; a taper is the taper phase's alone.
+    if phase != "taper" and not isinstance(methodology.progression.weekly_load, StepCycle):
+        yield Problem(dotted(("progression", "weekly_load", "strategy")), STEP_CYCLE_OUTSIDE_TAPER)
+
+
 def _check_phase_weeks(methodology: Methodology) -> Iterator[Problem]:
     # A build or a peak lasts the weeks it says; the base takes what remains,
     # and the taper's length is its progression's. The merged view of a phase
@@ -679,8 +692,11 @@ def _check_rules(methodology: Methodology) -> Iterator[Problem]:
         rules.add(constraint.rule)
 
 
-def cross_checks(methodology: Methodology) -> list[Problem]:
+def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> list[Problem]:
     """What a file must keep across its blocks, each problem at the field at fault.
+
+    `phase` names the phase whose merged view `methodology` is, or None for
+    the file itself.
 
     - Every sport named is a sport of the file, and no two templates share an id.
     - A key template's levels, progression and the steps that use them agree.
@@ -691,6 +707,11 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
       weeks than the rule's value; and each rule is named at most once.
     - A build or a peak phase says how many weeks it lasts; a base or a taper
       phase does not.
+    - The load progression is a `step_cycle`, but in the taper phase: a
+      `taper` belongs to the taper phase only.
+
+    That base, build and peak keep the file's cycle compares a phase with the
+    file, and is checked with the phases (`app.methodology.phases`).
     """
     problems: list[Problem] = []
     sports = set(methodology.sports)
@@ -736,4 +757,5 @@ def cross_checks(methodology: Methodology) -> list[Problem]:
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
     problems.extend(_check_phase_weeks(methodology))
+    problems.extend(_check_step_cycle(methodology, phase))
     return problems
