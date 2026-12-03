@@ -2962,13 +2962,13 @@ inputs give an equal answer.
   (a ruling); a fixed Monday is used, and any Monday gives the same answer. A phase
   for which the builder makes no week, or whose week is refused for a threshold,
   has a ceiling of 0 (a ruling), which cuts every target of that phase to 0 in an
-  outline given it (R39). A week `build_week` makes from the same template, with seven planned days and no
-  week before, is never heavier than its phase's ceiling when every easy ride is
-  of one template. With two easy-ride templates of different load an hour in one
-  week, such as one indoors and one outdoors, more easy riding is not always more
-  load, and a week built for a target can pass the ceiling by a little (a ruling,
-  R35). The outline never sets a target above the ceiling's share, and a week
-  above its target says so.
+  outline given it (R39). A week `build_week` makes from the same template, with
+  seven planned days and no week before, is never heavier than its phase's ceiling
+  when every easy ride is of one template. With two easy-ride templates of
+  different load an hour in one week, such as one indoors and one outdoors, more
+  easy riding is not always more load, and a week built for a target can pass the
+  ceiling by a little (a ruling, R35). The outline never sets a target above the
+  ceiling's share, and a week above its target says so.
 - **Nothing calls it yet.** No route, table, migration or screen uses the week
   builder or the ceiling: step 11 does (17). The reference weeks are in 11.3.
 
