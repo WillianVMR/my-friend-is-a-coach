@@ -66,6 +66,17 @@ BEATS_MAX = 250
 SECONDS_IN_AN_HOUR = 3_600
 
 
+def long_session_sessions_min(share: float) -> int:
+    """The fewest sessions of a sport for which W-LONG checks a long session's share.
+
+    With n sessions the longest is at least the week's time over n, so no week
+    of fewer than 1 / share sessions could keep every session within the share,
+    however even (spec 11.1). The allowance keeps a share whose inverse is
+    whole on paper, such as 0.25, at that whole number in floating point too.
+    """
+    return math.ceil(1 / share - ON_THE_BOUND)
+
+
 @dataclass(frozen=True)
 class WeekContext:
     """What a week is checked against, besides the week itself.
@@ -304,6 +315,35 @@ def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
         )
 
 
+def _long_session(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """W-LONG: no session that is not a key session above its sport's `max_share_of_week`.
+
+    For each sport the phase names in `fill_sessions.long_session`, over the
+    week's sessions of that sport: each one that is not a key session lasts at
+    most share x their total seconds. Checked only when the week has at least
+    `long_session_sessions_min(share)` sessions of the sport, since with fewer
+    no week could meet it. Each session above it is reported, in time order;
+    measured is its share of the sport's time, the bound the share.
+    """
+    for sport, long in phase.fill_sessions.long_session.items():
+        of_sport = sorted(
+            (session for session in week.sessions if session.sport == sport), key=_session_key
+        )
+        share = long.max_share_of_week
+        if len(of_sport) < long_session_sessions_min(share):
+            continue
+        total = sum(session.seconds for session in of_sport)
+        for session in of_sport:
+            if not session.key and session.seconds > share * total + ON_THE_BOUND:
+                yield violation(
+                    "W-LONG",
+                    "above_max",
+                    _at(week, session),
+                    measured=session.seconds / total,
+                    bound=share,
+                )
+
+
 # --- sessions, days and steps -----------------------------------------------------------
 
 
@@ -463,6 +503,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week),
+        *_long_session(week, phase),
         *_windows(week, context.windows),
         *_day_max(week, phase, context.limits),
         *_environment(week, phase),

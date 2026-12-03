@@ -30,6 +30,7 @@ SPEC_TABLE = [
     ("W-RAMP", "week"),
     ("W-HOURS", "week"),
     ("W-CROSS", "week"),
+    ("W-LONG", "week"),
     ("S-WINDOW", "session"),
     ("S-DAYMAX", "day"),
     ("S-ENV", "session"),
@@ -42,6 +43,17 @@ SPEC_TABLE = [
 
 def test_the_table_holds_exactly_the_invariants_of_spec_11_1_in_their_order() -> None:
     assert [(one.id, one.scope) for one in INVARIANTS] == SPEC_TABLE
+
+
+def test_the_long_session_fails_one_way_by_its_share() -> None:
+    long = case_of("W-LONG", "above_max")
+
+    assert [one.name for one in CASES if one.invariant == "W-LONG"] == ["above_max"]
+    assert long.unit == "share"
+    assert long.sentence == (
+        "This session is a larger share of the week's planned time than the methodology "
+        "allows a long session."
+    )
 
 
 def test_every_constraint_primitive_bounds_an_invariant_of_the_table() -> None:

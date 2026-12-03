@@ -40,6 +40,7 @@ INVARIANTS = {
     "W-RAMP",
     "W-HOURS",
     "W-CROSS",
+    "W-LONG",
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",

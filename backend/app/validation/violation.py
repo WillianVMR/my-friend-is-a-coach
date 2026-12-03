@@ -25,6 +25,7 @@ InvariantId = Literal[
     "W-RAMP",
     "W-HOURS",
     "W-CROSS",
+    "W-LONG",
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",
@@ -62,6 +63,12 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant("W-RAMP", "week", "Projected weekly fitness gain at most the maximum"),
     Invariant("W-HOURS", "week", "Planned time within the weekly hours limit"),
     Invariant("W-CROSS", "week", "Cross-sport rules hold"),
+    Invariant(
+        "W-LONG",
+        "week",
+        "No session that is not a key session is more than the methodology's share of the "
+        "week's planned time",
+    ),
     Invariant(
         "S-WINDOW",
         "session",
@@ -187,6 +194,15 @@ CASES: tuple[Case, ...] = (
         "no_day_without_key",
         "days",
         "Every day of the week has a key session, and a week needs a day without one.",
+    ),
+    # W-LONG: measured is the session's share of the week's planned time in its
+    # sport, bound the methodology's max_share_of_week for that sport.
+    Case(
+        "W-LONG",
+        "above_max",
+        "share",
+        "This session is a larger share of the week's planned time than the methodology "
+        "allows a long session.",
     ),
     # S-WINDOW: no number.
     Case(
