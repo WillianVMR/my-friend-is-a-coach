@@ -303,6 +303,75 @@ def test_ladder_describes_itself() -> None:
     )
 
 
+def ladder(advance_after: int, hold_on_miss: bool) -> Ladder:
+    return Ladder.model_validate(
+        {
+            "strategy": "ladder",
+            "params": {"advance_after": advance_after, "hold_on_miss": hold_on_miss},
+        }
+    )
+
+
+@pytest.mark.parametrize("hold_on_miss", [True, False])
+def test_ladder_climbs_after_as_many_completed_sessions_as_it_says(hold_on_miss: bool) -> None:
+    # Two completed sessions at level 1 of 5, advance_after 2: 2 reaches 2, so level 2.
+    assert ladder(2, hold_on_miss).level_after(1, [True, True], 5) == 2
+
+
+@pytest.mark.parametrize("hold_on_miss", [True, False])
+def test_ladder_holds_before_enough_sessions(hold_on_miss: bool) -> None:
+    # One completed session, advance_after 2: 1 is short of 2, so level 1 stays.
+    assert ladder(2, hold_on_miss).level_after(1, [True], 5) == 1
+
+
+def test_ladder_holds_on_a_miss_when_it_says_so() -> None:
+    # With hold_on_miss only the completed session counts: 1, short of 2. Level 1 stays.
+    assert ladder(2, hold_on_miss=True).level_after(1, [True, False], 5) == 1
+
+
+def test_ladder_counts_a_miss_when_it_does_not_hold_on_one() -> None:
+    # Without hold_on_miss both planned sessions count: 2 reaches 2. Level 2.
+    assert ladder(2, hold_on_miss=False).level_after(1, [True, False], 5) == 2
+
+
+def test_ladder_with_only_misses_holds_or_climbs_as_it_says() -> None:
+    # [False, False]: with hold_on_miss 0 count, level 1 stays; without, 2 count, level 2.
+    assert ladder(2, hold_on_miss=True).level_after(1, [False, False], 5) == 1
+    assert ladder(2, hold_on_miss=False).level_after(1, [False, False], 5) == 2
+
+
+def test_ladder_climbs_one_level_at_most_however_many_sessions() -> None:
+    # Seven completed sessions, advance_after 2, from level 0: level 1, not 3.
+    assert ladder(2, hold_on_miss=True).level_after(0, [True] * 7, 5) == 1
+
+
+def test_ladder_stays_at_the_top_level() -> None:
+    # Level 4 of 5 (indices 0 to 4) is the top: two completed sessions keep it at 4.
+    assert ladder(2, hold_on_miss=True).level_after(4, [True, True], 5) == 4
+
+
+def test_ladder_with_one_level_stays_at_it() -> None:
+    # One level, index 0, is the top as well as the bottom.
+    assert ladder(1, hold_on_miss=True).level_after(0, [True], 1) == 0
+
+
+def test_ladder_with_no_session_since_the_level_holds() -> None:
+    assert ladder(1, hold_on_miss=False).level_after(2, [], 5) == 2
+
+
+@pytest.mark.parametrize("levels", [0, -1])
+def test_ladder_refuses_a_template_of_no_level(levels: int) -> None:
+    with pytest.raises(ValueError, match="level"):
+        ladder(2, hold_on_miss=True).level_after(0, [True], levels)
+
+
+@pytest.mark.parametrize("level", [-1, 5])
+def test_ladder_refuses_a_level_the_template_does_not_have(level: int) -> None:
+    # Five levels: indices 0 to 4.
+    with pytest.raises(ValueError, match="level"):
+        ladder(2, hold_on_miss=True).level_after(level, [True], 5)
+
+
 @pytest.mark.parametrize(
     ("params", "where"),
     [

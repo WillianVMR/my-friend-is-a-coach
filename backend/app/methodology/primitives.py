@@ -7,7 +7,8 @@ the Polarized file names:
 - a load progression, `progression.weekly_load`, by `strategy`: `step_cycle`
   and `taper`, each with the factor of a week's load;
 - a template progression, a key template's `progression`, by `strategy`:
-  `ladder`, whose behaviour comes with step 10, as it needs completed sessions;
+  `ladder`, with the level a template stands at after the sessions planned at
+  its level;
 - a constraint, an item of `constraints`, by `rule`: six of them, each naming
   the invariant of spec 11.1 it bounds. The validator checks each against a
   week or an outline (`app.validation`).
@@ -21,7 +22,7 @@ other numbers as the file holds them, and shares as percentages.
 """
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from itertools import pairwise
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -223,13 +224,37 @@ class LadderParams(_Params):
 class Ladder(Primitive):
     """Climb a template's levels: the next one after `advance_after` completed sessions.
 
-    With `hold_on_miss`, a missed session keeps the template at its level.
-    Only the description is built: the behaviour needs completed sessions
-    matched to planned ones (stage 4) and comes with step 10.
+    With `hold_on_miss`, a missed session keeps the template at its level:
+    only completed sessions count. Without it, every planned session at the
+    level counts, missed or not. `level_after` says where a template stands
+    after the sessions planned at its level; which sessions were completed is
+    the caller's to say (spec 9.4, 13.1).
     """
 
     strategy: Literal["ladder"]
     params: LadderParams
+
+    def level_after(self, level: int, outcomes: Sequence[bool], levels: int) -> int:
+        """The template's level after the sessions planned at `level` since it was reached.
+
+        `level` is the index of the level now, `levels` how many levels the
+        template has, and `outcomes` one entry for each session planned at this
+        level, oldest first: True for one completed, False for one missed. When
+        the sessions that count reach `advance_after`, the answer is the next
+        level, and otherwise `level`. It never climbs more than one level, and
+        the top level stays the top. Raises ValueError for fewer than one level,
+        or a level outside 0 to `levels` - 1.
+        """
+        if levels < 1:
+            raise ValueError("a template climbs through at least one level")
+        if not 0 <= level < levels:
+            raise ValueError(
+                f"the template has no level {level}: its levels run from 0 to {levels - 1}"
+            )
+        counted = sum(outcomes) if self.params.hold_on_miss else len(outcomes)
+        if counted >= self.params.advance_after:
+            return min(level + 1, levels - 1)
+        return level
 
     def describe(self) -> str:
         params = self.params
