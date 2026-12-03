@@ -5,10 +5,11 @@ Every number is made up.
 
 from datetime import date, time
 from pathlib import Path
+from typing import Any
 
 from app.athlete.availability import Limits, Window
 from app.planner.model import PlannedSession, Snapshot
-from app.validation.week import validate_week
+from app.validation.week import sessions_per_day_max, validate_week
 from tests.planner.plans import lthr_step, repeat, step
 from tests.validation.weeks import (
     DAYS,
@@ -233,6 +234,48 @@ def test_the_default_of_two_holds_when_it_is_the_lowest(tmp_path: Path) -> None:
         three, context(loaded, windows=two_windows_a_day(), limits=limits), "S-DAYMAX"
     ) == [("above_max", TUESDAY, None, 3, 2)]
     assert check(two, context(loaded, windows=two_windows_a_day(), limits=limits), "S-DAYMAX") == []
+
+
+def test_the_days_most_is_the_athletes_limit_when_it_is_the_lowest(tmp_path: Path) -> None:
+    # The athlete's 1, the file's 2, the default 2: 1.
+    phase = methodology(tmp_path).phase("build")
+
+    assert sessions_per_day_max(phase, Limits(max_sessions_per_day=1, weekly_minutes_max=None)) == 1
+
+
+def test_the_days_most_is_the_phases_limit_when_it_is_the_lowest(tmp_path: Path) -> None:
+    # The athlete's 2, the file's 1, the default 2: 1.
+    loaded = methodology(tmp_path, lambda data: set_rule(data, "max_sessions_per_day", 1))
+    limits = Limits(max_sessions_per_day=2, weekly_minutes_max=None)
+
+    assert sessions_per_day_max(loaded.phase("build"), limits) == 1
+
+
+def test_the_days_most_is_the_default_when_it_is_the_lowest(tmp_path: Path) -> None:
+    # The athlete's 3 (more than the screens allow), the file names none, the
+    # default 2: 2.
+    loaded = methodology(tmp_path, lambda data: set_rule(data, "max_sessions_per_day"))
+    limits = Limits(max_sessions_per_day=3, weekly_minutes_max=None)
+
+    assert sessions_per_day_max(loaded.phase("build"), limits) == 2
+
+
+def test_the_days_most_is_read_from_the_phase_it_is_given(tmp_path: Path) -> None:
+    # The build phase names 1 of its own; the base keeps the file's 2. The athlete's 2.
+    def build_allows_one(data: dict[str, Any]) -> None:
+        data["phases"]["build"] = {
+            "weeks": 2,
+            "constraints": [
+                *[one for one in data["constraints"] if one["rule"] != "max_sessions_per_day"],
+                {"rule": "max_sessions_per_day", "value": 1},
+            ],
+        }
+
+    loaded = methodology(tmp_path, build_allows_one)
+    limits = Limits(max_sessions_per_day=2, weekly_minutes_max=None)
+
+    assert sessions_per_day_max(loaded.phase("build"), limits) == 1
+    assert sessions_per_day_max(loaded.phase("base"), limits) == 2
 
 
 # --- S-ENV ------------------------------------------------------------------------------

@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from app.methodology.loader import INSTALLED_DIR, load_file
+from app.methodology.schema import PHASE_NAMES
 from app.planner.outline import (
     WEEKS_WITHOUT_EVENT,
     OutlineInputs,
@@ -389,8 +390,9 @@ def test_the_ramp_cuts_a_week_and_the_next_builds_on_the_cut_value(tmp_path: Pat
 
 
 def test_the_ceiling_cuts_and_later_weeks_build_on_the_cut_value(tmp_path: Path) -> None:
+    # Without an event every week is of the base: the base's ceiling.
     methodology = loaded(tmp_path, no_ramp)
-    built = build_outline(inputs(methodology, ceiling=100.0))
+    built = build_outline(inputs(methodology, ceilings={"base": 100.0}))
 
     assert [one.set_by for one in built.weeks[:4]] == [
         "ceiling",
@@ -411,9 +413,10 @@ def test_the_ceiling_cuts_and_later_weeks_build_on_the_cut_value(tmp_path: Path)
 
 def test_the_ceiling_in_the_events_week_is_in_proportion_to_its_days(tmp_path: Path) -> None:
     # One week to an event on Sunday, no taper: a build week of six days. The
-    # progression is 105 x 6 / 7 = 90 and the ceiling 70 x 6 / 7 = 60.
+    # progression is 105 x 6 / 7 = 90 and the ceiling 70 x 6 / 7 = 60. The
+    # file has no build, peak or taper weeks: the week is of the base.
     methodology = loaded(tmp_path, no_ramp)
-    built = build_outline(inputs(methodology, event_day=sunday(0), ceiling=70.0))
+    built = build_outline(inputs(methodology, event_day=sunday(0), ceilings={"base": 70.0}))
 
     assert [(one.kind, one.set_by) for one in built.weeks] == [("build", "ceiling")]
     assert targets(built) == pytest.approx([60.0])
@@ -436,7 +439,7 @@ def test_the_ramp_in_the_events_week_spreads_the_load_over_its_days(tmp_path: Pa
 
 
 def test_a_tie_of_progression_and_ceiling_is_the_progressions(tmp_path: Path) -> None:
-    built = build_outline(inputs(loaded(tmp_path, no_ramp), ceiling=105.0))
+    built = build_outline(inputs(loaded(tmp_path, no_ramp), ceilings={"base": 105.0}))
 
     # 100 x 1.05 = 105, the ceiling.
     assert (built.weeks[0].set_by, built.weeks[0].target_load) == ("progression", 105.0)
@@ -445,7 +448,7 @@ def test_a_tie_of_progression_and_ceiling_is_the_progressions(tmp_path: Path) ->
 def test_a_tie_of_ramp_and_ceiling_is_the_ramps(tmp_path: Path) -> None:
     # The most under the ramp is 280 + 28 / c, as above, and so is the ceiling.
     cut = 280 + 28 / C
-    built = build_outline(inputs(loaded(tmp_path), reference_load=500.0, ceiling=cut))
+    built = build_outline(inputs(loaded(tmp_path), reference_load=500.0, ceilings={"base": cut}))
 
     assert built.weeks[0].set_by == "ramp"
     assert built.weeks[0].target_load == pytest.approx(cut)
@@ -463,9 +466,53 @@ def test_a_tie_of_progression_and_ramp_is_the_progressions(tmp_path: Path) -> No
 
 def test_a_tie_of_all_three_is_the_progressions(tmp_path: Path) -> None:
     cut = 280 + 28 / C
-    built = build_outline(inputs(loaded(tmp_path), reference_load=cut / 1.05, ceiling=cut))
+    built = build_outline(
+        inputs(loaded(tmp_path), reference_load=cut / 1.05, ceilings={"base": cut})
+    )
 
     assert built.weeks[0].set_by == "progression"
+
+
+def test_a_phases_ceiling_cuts_its_own_weeks_and_leaves_another_phases_alone(
+    tmp_path: Path,
+) -> None:
+    # A build of two weeks, no peak, no taper, no ramp; four weeks to an event
+    # on the Sunday of week 3: the build takes weeks 2 and 3, the base weeks 0
+    # and 1. With no taper, week n counted back from the event's week (n = 1)
+    # has place (2 - n) mod 3: weeks 0 to 3 are n = 4, 3, 2, 1, places 1, 2,
+    # 0, 1: build, recovery, build, build. A ceiling of 100 for the build only.
+    #   Week 0, base, build: 100 x 1.05 = 105, above 100 but the base has no
+    #   ceiling: 105, the progression.
+    #   Week 1, base, recovery: 0.7 x 105 = 73.5.
+    #   Week 2, build, build: 105 x 1.05 = 110.25, cut to 100: the ceiling.
+    #   Week 3, build, build, six days: 100 x 1.05 x 6 / 7 = 90 against the
+    #   ceiling 100 x 6 / 7 = 85.714...: the ceiling.
+    def change(data: dict[str, Any]) -> None:
+        phased(data, build=2, peak=None, taper=None)
+        no_ramp(data)
+
+    methodology = loaded(tmp_path, change)
+    built = build_outline(inputs(methodology, event_day=sunday(3), ceilings={"build": 100.0}))
+
+    assert [(one.phase, one.kind, one.set_by) for one in built.weeks] == [
+        ("base", "build", "progression"),
+        ("base", "recovery", "progression"),
+        ("build", "build", "ceiling"),
+        ("build", "build", "ceiling"),
+    ]
+    assert targets(built) == pytest.approx([105.0, 73.5, 100.0, 100.0 * 6 / 7])
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_phase_missing_from_the_ceilings_has_none(tmp_path: Path) -> None:
+    # Without an event every week is of the base, and a ceiling of 1 for the
+    # build cuts nothing: the outline is the one with no ceiling at all.
+    methodology = loaded(tmp_path, no_ramp)
+
+    built = build_outline(inputs(methodology, ceilings={"build": 1.0}))
+
+    assert built == build_outline(inputs(methodology))
+    assert {one.set_by for one in built.weeks} == {"progression"}
 
 
 def test_a_cut_taper_week_is_what_the_next_taper_week_falls_from(tmp_path: Path) -> None:
@@ -542,7 +589,12 @@ def test_the_shipped_file_gives_a_build_of_seven_and_a_taper_of_two() -> None:
 
 def test_the_same_inputs_give_an_equal_outline(tmp_path: Path) -> None:
     methodology = loaded(tmp_path, phased)
-    given = inputs(methodology, event_day=sunday(9), reference_load=300.0, ceiling=320.0)
+    given = inputs(
+        methodology,
+        event_day=sunday(9),
+        reference_load=300.0,
+        ceilings=dict.fromkeys(PHASE_NAMES, 320.0),
+    )
 
     assert build_outline(given) == build_outline(given)
 

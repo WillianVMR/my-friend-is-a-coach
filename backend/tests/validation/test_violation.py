@@ -5,6 +5,7 @@ Every number is made up.
 
 import re
 from datetime import date, time
+from typing import get_args
 
 import pytest
 
@@ -12,6 +13,7 @@ from app.methodology.primitives import CONSTRAINTS
 from app.validation.violation import (
     CASES,
     INVARIANTS,
+    Unit,
     Violation,
     Where,
     case_of,
@@ -30,9 +32,11 @@ SPEC_TABLE = [
     ("W-RAMP", "week"),
     ("W-HOURS", "week"),
     ("W-CROSS", "week"),
+    ("W-LONG", "week"),
     ("S-WINDOW", "session"),
     ("S-DAYMAX", "day"),
     ("S-ENV", "session"),
+    ("S-LENGTH", "session"),
     ("S-TARGET", "step"),
     ("B-RECOVERY", "block"),
     ("B-TAPER", "block"),
@@ -42,6 +46,48 @@ SPEC_TABLE = [
 
 def test_the_table_holds_exactly_the_invariants_of_spec_11_1_in_their_order() -> None:
     assert [(one.id, one.scope) for one in INVARIANTS] == SPEC_TABLE
+
+
+def test_the_long_session_fails_one_way_by_its_share() -> None:
+    long = case_of("W-LONG", "above_max")
+
+    assert [one.name for one in CASES if one.invariant == "W-LONG"] == ["above_max"]
+    assert long.unit == "share"
+    assert long.sentence == (
+        "This session is a larger share of the week's planned time than the methodology "
+        "allows a long session."
+    )
+
+
+def test_the_table_holds_sixteen_invariants() -> None:
+    # Fourteen of step 9, and W-LONG and S-LENGTH, which bring back two bounds
+    # of the methodology file.
+    assert len(INVARIANTS) == 16
+
+
+def test_a_session_of_a_fill_template_fails_two_ways_in_minutes() -> None:
+    short = case_of("S-LENGTH", "below_min")
+    long = case_of("S-LENGTH", "above_max")
+
+    assert [one.name for one in CASES if one.invariant == "S-LENGTH"] == ["below_min", "above_max"]
+    assert (short.unit, long.unit) == ("minutes", "minutes")
+    assert short.sentence == "This session is shorter than its template allows."
+    assert long.sentence == "This session is longer than its template allows."
+
+
+def test_the_units_are_those_the_cases_count_in() -> None:
+    assert get_args(Unit) == (
+        "share",
+        "sessions",
+        "hours",
+        "minutes",
+        "days",
+        "weeks",
+        "fitness",
+        "load",
+        "watts",
+        "beats per minute",
+    )
 
 
 def test_every_constraint_primitive_bounds_an_invariant_of_the_table() -> None:

@@ -40,9 +40,11 @@ INVARIANTS = {
     "W-RAMP",
     "W-HOURS",
     "W-CROSS",
+    "W-LONG",
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",
+    "S-LENGTH",
     "S-TARGET",
     "B-RECOVERY",
     "B-TAPER",
@@ -252,9 +254,9 @@ def test_taper_describes_itself() -> None:
         "Two weeks of tapering, at 75% then 55% of the load of the last week "
         "before the taper, keeping the intensity."
     )
-    assert taper(weeks=1, volume_factors=[0.6], keep_intensity=False).describe() == (
+    assert taper(weeks=1, volume_factors=[0.6]).describe() == (
         "One week of tapering, at 60% of the load of the last week before the taper, "
-        "without keeping the intensity."
+        "keeping the intensity."
     )
     assert taper(weeks=3, volume_factors=[0.8, 0.65, 0.5]).describe() == (
         "Three weeks of tapering, at 80%, 65% then 50% of the load of the last week "
@@ -272,6 +274,7 @@ def test_taper_describes_itself() -> None:
         ({"volume_factors": [1.0, 0.55]}, ("params", "volume_factors", 0)),
         ({"volume_factors": [0.75, 0]}, ("params", "volume_factors", 1)),
         ({"keep_intensity": "yes"}, ("params", "keep_intensity")),
+        ({"keep_intensity": False}, ("params", "keep_intensity")),
     ],
 )
 def test_taper_refuses_parameters_out_of_bounds(
@@ -280,6 +283,19 @@ def test_taper_refuses_parameters_out_of_bounds(
     values = {"weeks": 2, "volume_factors": [0.75, 0.55], "keep_intensity": True}
 
     assert refused_at(Taper, {"strategy": "taper", "params": {**values, **params}}) == [where]
+
+
+def test_taper_refuses_to_drop_the_intensity() -> None:
+    # Nothing builds a taper without its key sessions (spec 9.2): a file cannot say so.
+    with pytest.raises(ValidationError) as refused:
+        taper(keep_intensity=False)
+
+    assert [(error["loc"], error["msg"]) for error in refused.value.errors()] == [
+        (
+            ("params", "keep_intensity"),
+            "a taper that drops the intensity is not built: keep_intensity is true",
+        )
+    ]
 
 
 # --- ladder -----------------------------------------------------------------------------
@@ -297,10 +313,84 @@ def test_ladder_describes_itself() -> None:
         "Moves to the next level after two completed sessions at a level, "
         "and a missed session holds the level where it is."
     )
+    # Without hold_on_miss every planned session counts, completed or missed.
     assert loose.describe() == (
-        "Moves to the next level after one completed session at a level, "
-        "and a missed session does not hold the level."
+        "Moves to the next level after one planned session at a level, completed or missed."
     )
+    assert Ladder.model_validate(
+        {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": False}}
+    ).describe() == (
+        "Moves to the next level after two planned sessions at a level, completed or missed."
+    )
+
+
+def ladder(advance_after: int, hold_on_miss: bool) -> Ladder:
+    return Ladder.model_validate(
+        {
+            "strategy": "ladder",
+            "params": {"advance_after": advance_after, "hold_on_miss": hold_on_miss},
+        }
+    )
+
+
+@pytest.mark.parametrize("hold_on_miss", [True, False])
+def test_ladder_climbs_after_as_many_completed_sessions_as_it_says(hold_on_miss: bool) -> None:
+    # Two completed sessions at level 1 of 5, advance_after 2: 2 reaches 2, so level 2.
+    assert ladder(2, hold_on_miss).level_after(1, [True, True], 5) == 2
+
+
+@pytest.mark.parametrize("hold_on_miss", [True, False])
+def test_ladder_holds_before_enough_sessions(hold_on_miss: bool) -> None:
+    # One completed session, advance_after 2: 1 is short of 2, so level 1 stays.
+    assert ladder(2, hold_on_miss).level_after(1, [True], 5) == 1
+
+
+def test_ladder_holds_on_a_miss_when_it_says_so() -> None:
+    # With hold_on_miss only the completed session counts: 1, short of 2. Level 1 stays.
+    assert ladder(2, hold_on_miss=True).level_after(1, [True, False], 5) == 1
+
+
+def test_ladder_counts_a_miss_when_it_does_not_hold_on_one() -> None:
+    # Without hold_on_miss both planned sessions count: 2 reaches 2. Level 2.
+    assert ladder(2, hold_on_miss=False).level_after(1, [True, False], 5) == 2
+
+
+def test_ladder_with_only_misses_holds_or_climbs_as_it_says() -> None:
+    # [False, False]: with hold_on_miss 0 count, level 1 stays; without, 2 count, level 2.
+    assert ladder(2, hold_on_miss=True).level_after(1, [False, False], 5) == 1
+    assert ladder(2, hold_on_miss=False).level_after(1, [False, False], 5) == 2
+
+
+def test_ladder_climbs_one_level_at_most_however_many_sessions() -> None:
+    # Seven completed sessions, advance_after 2, from level 0: level 1, not 3.
+    assert ladder(2, hold_on_miss=True).level_after(0, [True] * 7, 5) == 1
+
+
+def test_ladder_stays_at_the_top_level() -> None:
+    # Level 4 of 5 (indices 0 to 4) is the top: two completed sessions keep it at 4.
+    assert ladder(2, hold_on_miss=True).level_after(4, [True, True], 5) == 4
+
+
+def test_ladder_with_one_level_stays_at_it() -> None:
+    # One level, index 0, is the top as well as the bottom.
+    assert ladder(1, hold_on_miss=True).level_after(0, [True], 1) == 0
+
+
+def test_ladder_with_no_session_since_the_level_holds() -> None:
+    assert ladder(1, hold_on_miss=False).level_after(2, [], 5) == 2
+
+
+@pytest.mark.parametrize("levels", [0, -1])
+def test_ladder_refuses_a_template_of_no_level(levels: int) -> None:
+    with pytest.raises(ValueError, match="level"):
+        ladder(2, hold_on_miss=True).level_after(0, [True], levels)
+
+
+@pytest.mark.parametrize("level", [-1, 5])
+def test_ladder_refuses_a_level_the_template_does_not_have(level: int) -> None:
+    # Five levels: indices 0 to 4.
+    with pytest.raises(ValueError, match="level"):
+        ladder(2, hold_on_miss=True).level_after(level, [True], 5)
 
 
 @pytest.mark.parametrize(

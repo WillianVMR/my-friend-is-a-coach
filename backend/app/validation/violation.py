@@ -25,9 +25,11 @@ InvariantId = Literal[
     "W-RAMP",
     "W-HOURS",
     "W-CROSS",
+    "W-LONG",
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",
+    "S-LENGTH",
     "S-TARGET",
     "B-RECOVERY",
     "B-TAPER",
@@ -36,7 +38,16 @@ InvariantId = Literal[
 Scope = Literal["week", "session", "day", "step", "block", "plan"]
 # What `measured` and `bound` count, by case. None: the case has no number.
 Unit = Literal[
-    "share", "sessions", "hours", "days", "weeks", "fitness", "load", "watts", "beats per minute"
+    "share",
+    "sessions",
+    "hours",
+    "minutes",
+    "days",
+    "weeks",
+    "fitness",
+    "load",
+    "watts",
+    "beats per minute",
 ]
 
 
@@ -63,6 +74,12 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant("W-HOURS", "week", "Planned time within the weekly hours limit"),
     Invariant("W-CROSS", "week", "Cross-sport rules hold"),
     Invariant(
+        "W-LONG",
+        "week",
+        "No session that is not a key session is more than the methodology's share of the "
+        "week's planned time",
+    ),
+    Invariant(
         "S-WINDOW",
         "session",
         "Inside an availability window that allows its sport; no overlap",
@@ -72,6 +89,11 @@ INVARIANTS: tuple[Invariant, ...] = (
         "S-ENV",
         "session",
         "Key bike power sessions on the trainer; outdoor rides use HR targets",
+    ),
+    Invariant(
+        "S-LENGTH",
+        "session",
+        "A session of a fill template lasts within the template's least and most",
     ),
     Invariant(
         "S-TARGET",
@@ -188,6 +210,15 @@ CASES: tuple[Case, ...] = (
         "days",
         "Every day of the week has a key session, and a week needs a day without one.",
     ),
+    # W-LONG: measured is the session's share of the week's planned time in its
+    # sport, bound the methodology's max_share_of_week for that sport.
+    Case(
+        "W-LONG",
+        "above_max",
+        "share",
+        "This session is a larger share of the week's planned time than the methodology "
+        "allows a long session.",
+    ),
     # S-WINDOW: no number.
     Case(
         "S-WINDOW",
@@ -244,6 +275,20 @@ CASES: tuple[Case, ...] = (
         "outdoor_not_by_heart_rate",
         None,
         "An outdoor ride has heart rate targets only.",
+    ),
+    # S-LENGTH: measured is the session's length, bound its fill template's
+    # least or most, both in minutes.
+    Case(
+        "S-LENGTH",
+        "below_min",
+        "minutes",
+        "This session is shorter than its template allows.",
+    ),
+    Case(
+        "S-LENGTH",
+        "above_max",
+        "minutes",
+        "This session is longer than its template allows.",
     ),
     # S-TARGET: measured is the step's resolved number, bound what its
     # snapshot gives or the sane bound it broke.

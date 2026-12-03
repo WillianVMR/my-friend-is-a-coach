@@ -25,7 +25,7 @@ c = 1 - e^(-1/6) = 0.15351827510938593..., and the gain is c (L / 7 - f).
 """
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -130,7 +130,7 @@ def inputs(
     event_day: date | None = None,
     reference_load: float = 100.0,
     fitness: float = 40.0,
-    ceiling: float | None = None,
+    ceilings: Mapping[PhaseName, float] | None = None,
     first_position: int = 0,
 ) -> OutlineInputs:
     return OutlineInputs(
@@ -139,7 +139,7 @@ def inputs(
         event_day=event_day,
         reference_load=reference_load,
         fitness=fitness,
-        ceiling=ceiling,
+        ceilings=ceilings if ceilings is not None else {},
         first_position=first_position,
     )
 

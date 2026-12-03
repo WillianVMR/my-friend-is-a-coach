@@ -64,6 +64,19 @@ BEATS_MIN = 30
 BEATS_MAX = 250
 
 SECONDS_IN_AN_HOUR = 3_600
+DAYS_IN_A_WEEK = 7
+SECONDS_IN_A_MINUTE = 60
+
+
+def long_session_sessions_min(share: float) -> int:
+    """The fewest sessions of a sport for which W-LONG checks a long session's share.
+
+    With n sessions the longest is at least the week's time over n, so no week
+    of fewer than 1 / share sessions could keep every session within the share,
+    however even (spec 11.1). The allowance keeps a share whose inverse is
+    whole on paper, such as 0.25, at that whole number in floating point too.
+    """
+    return math.ceil(1 / share - ON_THE_BOUND)
 
 
 @dataclass(frozen=True)
@@ -76,7 +89,10 @@ class WeekContext:
     sessions of the week before, which the checks that run across a Monday
     (W-SPACING, W-HARDROW) look back on and never report on their own. A
     session of `before` dated on or after the week's Monday is not of the week
-    before and is ignored (spec 11.1).
+    before and is ignored (spec 11.1). `planned_days` is how many of the week's
+    days, from its Monday, the plan plans: seven, except in the week of an
+    event, which plans only the days before it (spec 10.2). A week of fewer is
+    not held to the least of key sessions (W-KEYS), and no other check reads it.
     """
 
     methodology: LoadedMethodology
@@ -84,10 +100,17 @@ class WeekContext:
     limits: Limits
     fitness_before: float
     before: Sequence[PlannedSession] = ()
+    planned_days: int = 7
 
     def __post_init__(self) -> None:
         if isinstance(self.fitness_before, bool) or not math.isfinite(self.fitness_before):
             raise ValueError("the fitness before the week is a finite number")
+        if (
+            not isinstance(self.planned_days, int)
+            or isinstance(self.planned_days, bool)
+            or not 0 <= self.planned_days <= DAYS_IN_A_WEEK
+        ):
+            raise ValueError("the planned days are a whole number from 0 to 7")
 
 
 def _absolute_seconds(day: date, seconds: int) -> int:
@@ -163,17 +186,20 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
             )
 
 
-def _key_sessions(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> Iterator[Violation]:
     """W-KEYS: the week's key sessions within `per_week.min..max`, and per sport at most
     `per_sport_max`.
 
     A sport `per_sport_max` does not name may have no key session: the file's
-    own check that `per_week.max` is reachable counts it as zero.
+    own check that `per_week.max` is reachable counts it as zero. A week that
+    plans fewer than seven days, the week of an event, is not held to the
+    least: an event on a Monday makes a week of no session, and that is no
+    fault. The most holds in every week.
     """
     keys = [session for session in week.sessions if session.key]
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if len(keys) < bounds.per_week.min:
+    if planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
         yield violation("W-KEYS", "below_min", where, measured=len(keys), bound=bounds.per_week.min)
     if len(keys) > bounds.per_week.max:
         yield violation("W-KEYS", "above_max", where, measured=len(keys), bound=bounds.per_week.max)
@@ -304,6 +330,35 @@ def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
         )
 
 
+def _long_session(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """W-LONG: no session that is not a key session above its sport's `max_share_of_week`.
+
+    For each sport the phase names in `fill_sessions.long_session`, over the
+    week's sessions of that sport: each one that is not a key session lasts at
+    most share x their total seconds. Checked only when the week has at least
+    `long_session_sessions_min(share)` sessions of the sport, since with fewer
+    no week could meet it. Each session above it is reported, in time order;
+    measured is its share of the sport's time, the bound the share.
+    """
+    for sport, long in phase.fill_sessions.long_session.items():
+        of_sport = sorted(
+            (session for session in week.sessions if session.sport == sport), key=_session_key
+        )
+        share = long.max_share_of_week
+        if len(of_sport) < long_session_sessions_min(share):
+            continue
+        total = sum(session.seconds for session in of_sport)
+        for session in of_sport:
+            if not session.key and session.seconds > share * total + ON_THE_BOUND:
+                yield violation(
+                    "W-LONG",
+                    "above_max",
+                    _at(week, session),
+                    measured=session.seconds / total,
+                    bound=share,
+                )
+
+
 # --- sessions, days and steps -----------------------------------------------------------
 
 
@@ -358,15 +413,21 @@ def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Ite
         latest_end = _end(session) if latest_end is None else max(latest_end, _end(session))
 
 
-def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
-    """S-DAYMAX: sessions on a day at most the lowest of the athlete's limit, the phase's
-    `max_sessions_per_day` when it names one, and the default of spec 10.4, two.
+def sessions_per_day_max(phase: Methodology, limits: Limits) -> int:
+    """The most sessions a day may hold: the lowest of the athlete's limit, the phase's
+    `max_sessions_per_day` when it names one, and the default of spec 10.4, two
+    (spec 3.3). S-DAYMAX holds a day to it, and the week builder plans by it.
     """
     rule = phase.constraint(MaxSessionsPerDay)
     limits_of_a_day = [limits.max_sessions_per_day, DEFAULT_SESSIONS_PER_DAY_MAX]
     if rule is not None:
         limits_of_a_day.append(rule.value)
-    most = min(limits_of_a_day)
+    return min(limits_of_a_day)
+
+
+def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
+    """S-DAYMAX: sessions on a day at most `sessions_per_day_max`."""
+    most = sessions_per_day_max(phase, limits)
     per_day: dict[date, int] = defaultdict(int)
     for session in week.sessions:
         per_day[session.day] += 1
@@ -401,6 +462,40 @@ def _environment(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
                 yield violation("S-ENV", "key_not_by_power", _at(week, session))
         if session.environment == "outdoor" and any(one.anchor != "lthr" for one in steps):
             yield violation("S-ENV", "outdoor_not_by_heart_rate", _at(week, session))
+
+
+def _length(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """S-LENGTH: a session of one of the phase's fill templates lasts within its `duration`.
+
+    A session whose `template_id` is the id of a fill template of the week's
+    phase lasts at least the template's `duration.min` and at most its
+    `duration.max`, whole seconds compared exactly, both ends included (spec
+    9.2, 11.1). Any other session, a key session or one made by hand, is not
+    checked. Measured is the session's length, the bound the least or most,
+    both in minutes.
+    """
+    templates = {template.id: template for template in phase.fill_sessions.templates}
+    for session in sorted(week.sessions, key=_session_key):
+        template = templates.get(session.template_id)
+        if template is None:
+            continue
+        least, most = template.duration.min, template.duration.max
+        if session.seconds < least:
+            yield violation(
+                "S-LENGTH",
+                "below_min",
+                _at(week, session),
+                measured=session.seconds / SECONDS_IN_A_MINUTE,
+                bound=least / SECONDS_IN_A_MINUTE,
+            )
+        if session.seconds > most:
+            yield violation(
+                "S-LENGTH",
+                "above_max",
+                _at(week, session),
+                measured=session.seconds / SECONDS_IN_A_MINUTE,
+                bound=most / SECONDS_IN_A_MINUTE,
+            )
 
 
 def _placed_steps(session: PlannedSession) -> Iterator[tuple[StepPlace, PlannedStep]]:
@@ -457,15 +552,17 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
-        *_key_sessions(week, phase),
+        *_key_sessions(week, phase, context.planned_days),
         *_spacing(week, phase, before),
         *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week),
+        *_long_session(week, phase),
         *_windows(week, context.windows),
         *_day_max(week, phase, context.limits),
         *_environment(week, phase),
+        *_length(week, phase),
         *_targets(week),
     ]
     return in_order(found)

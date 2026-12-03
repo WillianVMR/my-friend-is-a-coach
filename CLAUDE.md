@@ -47,6 +47,8 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
+uv run python -m tests.planner.reference --show   # the reference weeks, for a person to read
+uv run python -m tests.planner.reference --write  # writes their fixture anew (spec 11.3)
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
@@ -305,7 +307,30 @@ both sides on every push.
   the primitive, a rule of weeks and phases here. How a week's load is spread for
   the ramp (`spread`) is shared with `W-RAMP` of the outline: change it in one
   place. Its own checks (`validate_outline`) must find nothing in any outline it
-  makes, which a property holds.
+  makes, which a property holds. It takes a ceiling by phase (`ceilings`), which
+  `app/planner/ceiling.py` works out with the week builder itself.
+- The week builder (`app/planner/week.py`, spec 10.2, 10.3) is pure, like the
+  outline, and puts together parts that each own their rules: a session from a
+  template (`sessions.py`), its planned load (`load.py`), where the key sessions go
+  (`schedule.py`), where the easy rides go and how long each is (`fill.py`). The
+  validator judges every placement and every amount of easy riding; the builder
+  writes none of its rules again. What the two share is read from
+  `app/validation/week.py` (`sessions_per_day_max`, `long_session_sessions_min`,
+  `ON_THE_BOUND`), and `allocate` makes `W-LONG`'s own comparison, share x total
+  with that allowance (`_longest_allowed`): change one and you change the other.
+- The numbers of a planned week come from `planned_load` and the templates of the
+  methodology file, never from the frontend or a model (D1, D2). The load reads
+  fractions, never resolved watts, so it does not follow the FTP's value.
+- The week builder answers a week that passes every check or a `Refusal`, and never
+  raises on inputs its constructors accepted, which a property holds. A refusal is
+  a case of `SENTENCES` with its fixed sentence, which holds no number and nothing
+  of the athlete's: a new way to fail is a new case there.
+- The reference weeks (`tests/planner/reference.py`, spec 11.3) are a fixture,
+  `tests/planner/reference_weeks.json`, that a test compares with the plan built
+  anew. Change it only on purpose, made anew with
+  `uv run python -m tests.planner.reference --write` from `backend/`, and give the
+  reason in the commit message. A change to what the builder answers for the
+  reference cyclist means the athlete reviews the weeks again (`--show`).
 - Property tests use Hypothesis under one profile, registered and loaded in
   `tests/conftest.py`: derandomized, no example database, no deadline. Do not add a
   profile or a per-test seed. Strategies live in `tests/strategies.py`, with every

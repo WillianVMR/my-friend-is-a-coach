@@ -39,8 +39,13 @@ from tests.planner.outlines import (
         ({"fitness": -0.5}, "fitness"),
         ({"fitness": math.nan}, "fitness"),
         ({"fitness": False}, "fitness"),
-        ({"ceiling": -1.0}, "ceiling"),
-        ({"ceiling": math.inf}, "ceiling"),
+        ({"ceilings": {"base": -1.0}}, "ceiling"),
+        ({"ceilings": {"build": math.inf}}, "ceiling"),
+        ({"ceilings": {"peak": math.nan}}, "ceiling"),
+        ({"ceilings": {"taper": True}}, "ceiling"),
+        ({"ceilings": {"base": 100.0, "taper": "a lot"}}, "ceiling"),
+        ({"ceilings": {"rest": 100.0}}, "ceiling is for a phase"),
+        ({"ceilings": {"base": 100.0, "Base": 100.0}}, "ceiling is for a phase"),
         ({"first_position": -1}, "first_position"),
         ({"first_position": 3}, "first_position"),  # the cycle has places 0, 1 and 2
         ({"first_position": True}, "first_position"),
@@ -64,6 +69,15 @@ def test_inputs_out_of_range_are_refused(
 
     with pytest.raises(ValueError, match=message):
         OutlineInputs(**given)
+
+
+def test_ceilings_of_every_phase_from_zero_and_none_are_accepted(tmp_path: Path) -> None:
+    methodology = loaded(tmp_path)
+
+    assert inputs(methodology).ceilings == {}
+    assert inputs(
+        methodology, ceilings={"base": 0.0, "build": 1, "peak": 2.5, "taper": 300.0}
+    ).ceilings == {"base": 0.0, "build": 1, "peak": 2.5, "taper": 300.0}
 
 
 def test_a_first_week_that_does_not_run_monday_to_sunday_is_refused(tmp_path: Path) -> None:
