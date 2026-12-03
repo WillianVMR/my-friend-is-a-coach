@@ -104,10 +104,10 @@ class BuiltWeek:
     `load` is the sum of its sessions' planned loads. `limited_by` says what
     stopped the easy riding from being longer, judged on the next amount the
     slots can lay out (spec 10.2 item 5). `above_target` says that the week's
-    load is over its target: the lightest week of the chosen count of key
-    sessions that passes the checks is above it, whether that is the key
-    sessions alone or the key sessions with the least easy riding that makes
-    them pass.
+    load is over its target: no amount of easy riding within the target passed
+    the checks for the chosen count of key sessions, and the week planned is the
+    key sessions alone, or with the first amount from the top up that passes,
+    the target not looked at (`_count_week`).
     """
 
     week: PlannedWeek
@@ -281,10 +281,15 @@ def _each_once(found: Iterable[Violation]) -> tuple[InvariantId, ...]:
 class _Easy:
     """The easy riding of one count of key sessions, as placed (spec 10.2 item 5).
 
-    Amounts are searched from the top down within the target; when none
-    passes, from the top up with the target not looked at, so that the key
-    sessions get the least easy riding that makes them pass the checks, even
-    above the target (`_count_week`).
+    Amounts are searched from the top down within the target, no easy riding
+    being tried even above it; when none passes, from the top up with the
+    target not looked at, and the first that passes is planned, even above the
+    target (`_count_week`). With every easy ride of one template the load grows
+    with the amount, so no amount below the top is over the target and that
+    first one is the least easy riding that passes. With two easy-ride
+    templates of different load a second in one week, an amount below the top
+    can be over the target: it is skipped on the way down and not tried again,
+    so less easy riding that passes can exist.
     """
 
     inputs: WeekInputs
@@ -480,8 +485,9 @@ def _count_week(
     )
     top = easy.top()
     # From the top down within the target; then, when nothing passes, from the
-    # top up to what the slots hold with the target not looked at: the least
-    # easy riding that makes the key sessions pass the checks.
+    # top up to what the slots hold with the target not looked at: the first
+    # amount that makes the key sessions pass the checks, the least that does
+    # when every easy ride is of one template (`_Easy`).
     tries = [
         *((seconds, True) for seconds in range(top, -1, -STEP)),
         *((seconds, False) for seconds in range(top, easy.room + 1, STEP)),
@@ -539,8 +545,10 @@ def weeks_by_count(
        `STEP`, and the first that passes (`_Easy.passes`) is the count's week.
        When none passes, down to none, amounts are tried from the top up by
        `STEP` to what the slots hold, the target not looked at, and the first
-       that passes is the count's week: the lightest week of the count that
-       passes the checks, marked above its target when its load is over it.
+       that passes is the count's week, marked above its target when its load
+       is over it. With every easy ride of one template that is the lightest
+       week of the count that passes the checks; with two templates of
+       different load a second, a lighter one can exist (`_Easy`).
     6. What stopped it (`_Easy.limited_by`).
 
     When that finds nothing too, the count has no week, and `broken` names
@@ -654,10 +662,11 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
       with the invariants its attempt at the top broke, or its key sessions
       alone when the slots cannot lay the top out.
 
-    The chosen week is above its target when the lightest week of its count
-    that passes the checks is: the fewest key sessions are planned even above
-    the target, with the least easy riding they need to pass, and the answer
-    says so (`BuiltWeek.above_target`).
+    A week within its target comes before any week above it. When every
+    count's week is above its target, the one of the lowest load is chosen, a
+    tie within `TIED` going to fewer key sessions: usually, but not by rule,
+    the fewest key sessions. The answer says that the week is above its target
+    (`BuiltWeek.above_target`).
 
     A week of no planned days is built with no session (spec 10.2): only no
     key session and no easy riding are left, and the checks find nothing in
