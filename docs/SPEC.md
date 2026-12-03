@@ -2396,9 +2396,10 @@ plan has a base, is a recovery week. The sources read describe a "peak" that doe
 the work of the file's taper, so a peak phase would only make the taper longer. The file
 lists the studies behind the number under `phases.build.weeks` (Neal 2013, Seiler
 2013, Stöggl and Sperlich 2014, two by Rønnestad in 2014, Lindsay 1996, Hickson
-1981), and its header and the comment beside the number say it was added on
-2026-12-03. The 7 weeks and the absence of a peak are defaults the athlete has not
-reviewed yet (R9).
+1981). Its header says the number was added on 2026-12-03 and is a default until
+the athlete reviews it, and the comment beside the number says what it is derived
+from and that no source gives a best length. The 7 weeks and the absence of a peak
+are defaults the athlete has not reviewed yet (R9).
 
 **How the shares count.** By intensity, as 8.1 does: the time of a step goes to the
 zone of its target, so warm-ups, recoveries and cool-downs are low time, and only
