@@ -250,7 +250,7 @@ def test_an_event_on_a_monday_leaves_its_week_no_planned_days(tmp_path: Path) ->
         ("taper", 7, "progression"),
         ("taper", 0, "progression"),
     ]
-    # 0.75 x 100; and a week with no planned days aims at nothing (ruling 2).
+    # 0.75 x 100; and a week with no planned days aims at nothing (spec 10.2).
     assert targets(built) == pytest.approx([75.0, 0.0])
     assert validate_outline(built, methodology, 40.0) == []
 

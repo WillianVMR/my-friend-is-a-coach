@@ -7,30 +7,29 @@ the formula of spec 8.6 (`app.athlete.fitness.averaged`); it does no
 arithmetic of theirs again. Where the reference load and the fitness come from
 is the caller's (step 11).
 
-The picks that settled what the spec left open were approved by the athlete
-on 2026-12-03 (step 9 of stage 2), with the rulings added after its first
-pieces; each part below names the one it follows.
+What the spec left open was settled on 2026-12-03 (step 9 of stage 2), and
+spec 10.2 says each point, and which the athlete decided.
 
-- Weeks (pick 3) run Monday to Sunday (`app.athlete.week`): from the first
+- Weeks (spec 10.2) run Monday to Sunday (`app.athlete.week`): from the first
   week to the event's week, or `WEEKS_WITHOUT_EVENT` without an event.
-- Phases (picks 1, 2) are counted back from the event: the taper takes at most
-  its weeks, keeping its last ones when it is cut short; then the peak, then
-  the build, each what is left up to its length; the base takes the rest. A
-  phase of no weeks is left out. Without an event the outline is one base.
+- Phases (spec 9.2, 10.2) are counted back from the event: the taper takes at
+  most its weeks, keeping its last ones when it is cut short; then the peak,
+  then the build, each what is left up to its length; the base takes the rest.
+  A phase of no weeks is left out. Without an event the outline is one base.
 - A week before the taper is a build or a recovery week by its place in the
-  cycle (pick 4): with an event, week n counted back from the taper (1 is the
-  week just before it) has the place (build_weeks - n) mod the cycle's length,
-  so the week before the taper is the last build week of a cycle; without one,
-  the first week has the place `first_position` and the places run forward.
-- Loads (pick 5, rulings 1, 2, 4, 6) walk forward from the reference load,
-  which stands in for the last build week before the outline. A build week is
-  the last build week raised by its phase's cycle, a recovery week that week
-  eased by it. The first taper week is its factor times the last build week;
-  each later one the taper week before it times the ratio of their factors.
-  The event's week aims at its planned days' share of a full week.
-- Cuts (pick 6, rulings 3, 7) take the lowest of the progression, the most the
-  phase's ramp allows, and the ceiling. What later weeks build on is the value
-  as cut.
+  cycle (spec 10.2): with an event, week n counted back from the taper (1 is
+  the week just before it) has the place (build_weeks - n) mod the cycle's
+  length, so the week before the taper is the last build week of a cycle;
+  without one, the first week has the place `first_position` and the places
+  run forward.
+- Loads (spec 10.2) walk forward from the reference load, which stands in for
+  the last build week before the outline. A build week is the last build week
+  raised by its phase's cycle, a recovery week that week eased by it. The first
+  taper week is its factor times the last build week; each later one the taper
+  week before it times the ratio of their factors. The event's week aims at its
+  planned days' share of a full week.
+- Cuts (spec 10.2) take the lowest of the progression, the most the phase's
+  ramp allows, and the ceiling. What later weeks build on is the value as cut.
 """
 
 import math
@@ -46,11 +45,11 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import MaxFitnessRampPerWeek, StepCycle, Taper
 from app.methodology.schema import PHASE_NAMES, Methodology, PhaseName
 
-# How many weeks an outline without an event runs (pick 3).
+# How many weeks an outline without an event runs (spec 10.2).
 WEEKS_WITHOUT_EVENT = 8
 
 # Two values within this of each other are tied, and the one first in the
-# order progression, ramp, ceiling sets the week (pick 6). It is the
+# order progression, ramp, ceiling sets the week (spec 10.2). It is the
 # validator's allowance on a bound (`app.validation.week.ON_THE_BOUND`), so a
 # tie taken by the progression never puts a week over its ramp.
 TIED = 1e-9
@@ -93,8 +92,8 @@ def planned_days(week: Week, event_day: date | None) -> int:
 def spread(target: float, days: int) -> tuple[float, ...]:
     """A week's daily loads: the target evenly over its first `days` days, zero on the rest.
 
-    Ruling 3: how a week's load is spread for the ramp, in the builder and the
-    validator alike. A week of no planned days has no load on any day.
+    How a week's load is spread for the ramp, in the builder and the validator
+    alike (spec 10.2, 11.1). A week of no planned days has no load on any day.
     """
     share = target / days if days else 0.0
     return tuple(share if day < days else 0.0 for day in range(DAYS_IN_A_WEEK))
@@ -134,11 +133,11 @@ class OutlineInputs:
     """What an outline is built from.
 
     `event_day` is the day of an A event, None for the base and for B and C
-    events (pick 7). `reference_load` is the completed load of the last build
-    week before the outline, `fitness` the fitness on the day before the first
-    week, and `ceiling`, when given, the most load a week can carry (step 10
-    works it out). `first_position` is the first week's place in the cycle
-    without an event (ruling 5).
+    events (spec 10.1). `reference_load` is the completed load of the last
+    build week before the outline, `fitness` the fitness on the day before the
+    first week, and `ceiling`, when given, the most load a week can carry (step
+    10 works it out). `first_position` is the first week's place in the cycle
+    without an event, and 0 with one (spec 10.1).
     """
 
     methodology: LoadedMethodology
@@ -192,7 +191,7 @@ class OutlineWeek:
     """One week of the outline: its phase, its kind, its planned days and the load it aims at.
 
     `set_by` names which of the progression, the ramp and the ceiling gave the
-    target (pick 6).
+    target (spec 10.2).
     """
 
     week: Week
@@ -250,7 +249,7 @@ class Outline:
 
 
 def _phase_of_each_week(methodology: LoadedMethodology, count: int, event: bool) -> list[PhaseName]:
-    """Each week's phase, counted back from the event (picks 1, 2)."""
+    """Each week's phase, counted back from the event (spec 10.2)."""
     if not event:
         return ["base"] * count
     left = count
@@ -338,7 +337,7 @@ def build_outline(inputs: OutlineInputs) -> Outline:
 
         set_by: SetBy
         if days == 0:
-            # Ruling 2: a week with no planned days aims at nothing.
+            # A week with no planned days aims at nothing (spec 10.2).
             set_by, target = "progression", 0.0
         else:
             candidates: list[tuple[SetBy, float]] = [("progression", full * share)]

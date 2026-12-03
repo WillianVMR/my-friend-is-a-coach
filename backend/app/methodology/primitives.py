@@ -9,8 +9,8 @@ the Polarized file names:
 - a template progression, a key template's `progression`, by `strategy`:
   `ladder`, whose behaviour comes with step 10, as it needs completed sessions;
 - a constraint, an item of `constraints`, by `rule`: six of them, each naming
-  the invariant of spec 11.1 it bounds. Checking one against a week is the
-  validator's (step 9).
+  the invariant of spec 11.1 it bounds. The validator checks each against a
+  week or an outline (`app.validation`).
 
 `linear`, `hold`, `extend_duration` and the rules about runs come with the
 files that name them.
@@ -184,9 +184,9 @@ class Taper(Primitive):
     """Less volume, week by week, before an event, with or without the intensity.
 
     Week n of the taper carries `volume_factors[n]` of the load of the last
-    week before the taper; the factors fall every week (B-TAPER). Whether the
-    taper's length comes from the event's duration or from this file is open
-    until step 9 (R26): the file gives one here, and the planner decides then.
+    week before the taper; the factors fall every week (B-TAPER). A plan's
+    taper lasts these weeks, and the event's duration is not read (spec 9.4,
+    R26).
     """
 
     strategy: Literal["taper"]
@@ -251,7 +251,7 @@ class Ladder(Primitive):
 class MaxHardDaysInRow(Primitive):
     """No more than `value` hard days one after the other (W-HARDROW).
 
-    What makes a day hard is the validator's (step 9).
+    A day is hard when a session on it has time above low (spec 11.1).
     """
 
     invariant: ClassVar[str] = "W-HARDROW"
@@ -265,7 +265,7 @@ class MaxHardDaysInRow(Primitive):
 class MinHoursBetweenKeySessions(Primitive):
     """At least `value` hours between two key sessions (W-SPACING).
 
-    How the hours are counted is the validator's (step 9).
+    The hours run from one key session's start to the next's (spec 11.1).
     """
 
     invariant: ClassVar[str] = "W-SPACING"

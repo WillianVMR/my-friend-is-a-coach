@@ -10,7 +10,7 @@ every 3 weeks.
 How a week moves fitness (spec 8.6), worked out once here for every test:
 with a = 1 - e^(-1/42), one day's step is f <- f + (x - f) a, so after the
 seven days of a week whose load L is spread evenly over its first d days
-(ruling 3 of step 9),
+(spec 10.2),
 
     f7 = (1 - a)^7 f + sum over k < d of a (1 - a)^(6 - k) L / d
        = e^(-1/6) f + (e^(-(7 - d)/42) - e^(-1/6)) L / d,

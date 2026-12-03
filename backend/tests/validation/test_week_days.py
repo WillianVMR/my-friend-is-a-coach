@@ -85,7 +85,7 @@ def test_a_pair_wholly_in_the_week_before_is_not_reported(tmp_path: Path) -> Non
 
 
 def test_a_session_of_the_week_before_dated_in_the_week_is_not_read(tmp_path: Path) -> None:
-    # Ruling 8: `before` holds the week before; a session in it dated Monday 23
+    # Spec 11.1: `before` holds the week before; a session in it dated Monday 23
     # or later is ignored. Read, a key session on Monday 23 at 08:00 would be
     # 10:00 - 08:00 = 2 h before the week's Monday session, under 48.
     before = [key_ride(MONDAY, time(8, 0))]
@@ -190,7 +190,7 @@ def test_a_run_wholly_in_the_week_before_is_not_reported(tmp_path: Path) -> None
 
 
 def test_a_hard_session_of_the_week_before_dated_in_the_week_is_not_read(tmp_path: Path) -> None:
-    # Ruling 8: hard sessions in `before` dated Tuesday 24 and Wednesday 25 are
+    # Spec 11.1: hard sessions in `before` dated Tuesday 24 and Wednesday 25 are
     # ignored. Read, Monday to Wednesday would be a run of 3 over 2, reported
     # at Wednesday.
     before = [hard(TUESDAY), hard(WEDNESDAY)]

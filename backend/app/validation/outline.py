@@ -7,7 +7,7 @@ builder did not make too, so it trusts nothing but what the constructors
 refuse.
 
 Every bound is read from the merged view of the week's own phase (spec 9.2,
-11.1, ruling 7 of step 9); a rule that phase does not name is not checked.
+11.1); a rule that phase does not name is not checked.
 """
 
 from collections.abc import Iterator
@@ -34,11 +34,11 @@ def _ramp(outline: Outline, methodology: LoadedMethodology, fitness: float) -> I
     """W-RAMP: each week's projected gain of fitness at most its phase's
     `max_fitness_ramp_per_week`.
 
-    Ruling 3: the week's target spread evenly over its planned days and zero
-    on the rest (`app.planner.outline.spread`), fitness stepped day by day from
-    where the weeks before left it, starting from `fitness` on the day before
-    the first week; the gain is measured after the week's Sunday. measured is
-    the gain and bound the most, as in the week's own check.
+    Spec 10.2 and 11.1: the week's target spread evenly over its planned days
+    and zero on the rest (`app.planner.outline.spread`), fitness stepped day by
+    day from where the weeks before left it, starting from `fitness` on the day
+    before the first week; the gain is measured after the week's Sunday.
+    measured is the gain and bound the most, as in the week's own check.
     """
     for week in outline.weeks:
         after = fitness_after(fitness, spread(week.target_load, week.planned_days))

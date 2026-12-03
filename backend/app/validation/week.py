@@ -9,8 +9,8 @@ Every bound is read from the merged view of the week's phase (spec 9.2,
 allows `ON_THE_BOUND`, so that a value on a bound on paper is on it in
 floating point too.
 
-The picks that settled what the spec left open were approved by the athlete
-on 2026-12-03 (step 9 of stage 2); each check names the one it follows.
+What the spec left open was settled on 2026-12-03 (step 9 of stage 2), and
+spec 11.1 says each check, and which points the athlete decided.
 """
 
 import math
@@ -76,7 +76,7 @@ class WeekContext:
     sessions of the week before, which the checks that run across a Monday
     (W-SPACING, W-HARDROW) look back on and never report on their own. A
     session of `before` dated on or after the week's Monday is not of the week
-    before and is ignored (ruling 8 of step 9).
+    before and is ignored (spec 11.1).
     """
 
     methodology: LoadedMethodology
@@ -124,9 +124,9 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
     """W-DIST: each zone's share of the week's planned time within its min and max.
 
     Time counts by intensity, step by step, each step in the zone of the
-    middle of its target range (pick 8, `app.planner.zones`). A week with no
-    planned time has nothing to check. A week strictly under
-    `short_week.under` is short (pick 9: a week of exactly `under` is not),
+    middle of its target range (spec 8.1, `app.planner.zones`). A week with
+    no planned time has nothing to check. A week strictly under
+    `short_week.under` is short (spec 11.1: a week of exactly `under` is not),
     and a zone may then miss its min or max by `short_week.tolerance` of
     time: its seconds within min x total - tolerance and max x total +
     tolerance. One violation per zone and side; measured is the share, the
@@ -190,7 +190,7 @@ def _spacing(
 ) -> Iterator[Violation]:
     """W-SPACING: at least `min_hours_between_key_sessions` between neighbouring key sessions.
 
-    Pick 10: the key sessions of the week before and of the week, in time
+    Spec 11.1: the key sessions of the week before and of the week, in time
     order; between each pair of neighbours, start to start on the athlete's
     clock, plain clock arithmetic with no time zone. The violation is at the
     later session; a pair wholly in the week before is not reported.
@@ -214,7 +214,7 @@ def _hard_days(
 ) -> Iterator[Violation]:
     """W-HARDROW: at most `max_hard_days_in_row` hard calendar days in a row.
 
-    Pick 11: a day is hard when a session on it has any second in moderate or
+    Spec 11.1: a day is hard when a session on it has any second in moderate or
     high, key or not. Runs of hard days run across the week before and the
     week. A run longer than the most is reported once, at its first day in the
     week beyond the most; measured is the run's length, as far as the two
@@ -247,7 +247,7 @@ def _hard_days(
 def _ramp(week: PlannedWeek, phase: Methodology, fitness_before: float) -> Iterator[Violation]:
     """W-RAMP: the week's projected gain of fitness at most `max_fitness_ramp_per_week`.
 
-    Pick 12: from the fitness of the day before, step through the week's seven
+    Spec 11.1: from the fitness of the day before, step through the week's seven
     days with spec 8.6's formula, each day's load the sum of its sessions'
     planned `load`; the gain is the fitness after Sunday minus the fitness
     before.
@@ -289,7 +289,7 @@ def _hours(week: PlannedWeek, limits: Limits) -> Iterator[Violation]:
 def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
     """W-CROSS: in stage 2, at least one of the week's seven days has no key session.
 
-    Pick 14: the rules about runs of spec 10.4 come with runs, in stage 3.
+    Spec 11.1: the rules about runs of spec 10.4 come with runs, in stage 3.
     Checked always, whatever the methodology names.
     """
     with_key = {session.day for session in week.sessions if session.key}
@@ -416,7 +416,7 @@ def _placed_steps(session: PlannedSession) -> Iterator[tuple[StepPlace, PlannedS
 def _targets(week: PlannedWeek) -> Iterator[Violation]:
     """S-TARGET: each step's target derived from its session's snapshot and inside sane bounds.
 
-    Pick 13: the snapshot holds the step's anchor's threshold; each resolved
+    Spec 11.1: the snapshot holds the step's anchor's threshold; each resolved
     end equals what `app.planner.targets.resolve` gives; and the resolved
     numbers lie within `WATTS_MIN..WATTS_MAX` for FTP and
     `BEATS_MIN..BEATS_MAX` for LTHR, checked whether or not the snapshot
@@ -453,7 +453,7 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
 def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     """Every W-* and S-* violation of the week, in the order of the table of 11.1, then by where."""
     phase = context.methodology.phase(week.phase)
-    # Only the week before is looked back on (ruling 8 of step 9).
+    # Only the week before is looked back on (spec 11.1).
     before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
