@@ -29,6 +29,7 @@ InvariantId = Literal[
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",
+    "S-LENGTH",
     "S-TARGET",
     "B-RECOVERY",
     "B-TAPER",
@@ -37,7 +38,16 @@ InvariantId = Literal[
 Scope = Literal["week", "session", "day", "step", "block", "plan"]
 # What `measured` and `bound` count, by case. None: the case has no number.
 Unit = Literal[
-    "share", "sessions", "hours", "days", "weeks", "fitness", "load", "watts", "beats per minute"
+    "share",
+    "sessions",
+    "hours",
+    "minutes",
+    "days",
+    "weeks",
+    "fitness",
+    "load",
+    "watts",
+    "beats per minute",
 ]
 
 
@@ -79,6 +89,11 @@ INVARIANTS: tuple[Invariant, ...] = (
         "S-ENV",
         "session",
         "Key bike power sessions on the trainer; outdoor rides use HR targets",
+    ),
+    Invariant(
+        "S-LENGTH",
+        "session",
+        "A session of a fill template lasts within the template's least and most",
     ),
     Invariant(
         "S-TARGET",
@@ -260,6 +275,20 @@ CASES: tuple[Case, ...] = (
         "outdoor_not_by_heart_rate",
         None,
         "An outdoor ride has heart rate targets only.",
+    ),
+    # S-LENGTH: measured is the session's length, bound its fill template's
+    # least or most, both in minutes.
+    Case(
+        "S-LENGTH",
+        "below_min",
+        "minutes",
+        "This session is shorter than its template allows.",
+    ),
+    Case(
+        "S-LENGTH",
+        "above_max",
+        "minutes",
+        "This session is longer than its template allows.",
     ),
     # S-TARGET: measured is the step's resolved number, bound what its
     # snapshot gives or the sane bound it broke.

@@ -64,6 +64,7 @@ BEATS_MIN = 30
 BEATS_MAX = 250
 
 SECONDS_IN_AN_HOUR = 3_600
+SECONDS_IN_A_MINUTE = 60
 
 
 def long_session_sessions_min(share: float) -> int:
@@ -443,6 +444,40 @@ def _environment(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
             yield violation("S-ENV", "outdoor_not_by_heart_rate", _at(week, session))
 
 
+def _length(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """S-LENGTH: a session of one of the phase's fill templates lasts within its `duration`.
+
+    A session whose `template_id` is the id of a fill template of the week's
+    phase lasts at least the template's `duration.min` and at most its
+    `duration.max`, whole seconds compared exactly, both ends included (spec
+    9.2, 11.1). Any other session, a key session or one made by hand, is not
+    checked. Measured is the session's length, the bound the least or most,
+    both in minutes.
+    """
+    templates = {template.id: template for template in phase.fill_sessions.templates}
+    for session in sorted(week.sessions, key=_session_key):
+        template = templates.get(session.template_id)
+        if template is None:
+            continue
+        least, most = template.duration.min, template.duration.max
+        if session.seconds < least:
+            yield violation(
+                "S-LENGTH",
+                "below_min",
+                _at(week, session),
+                measured=session.seconds / SECONDS_IN_A_MINUTE,
+                bound=least / SECONDS_IN_A_MINUTE,
+            )
+        if session.seconds > most:
+            yield violation(
+                "S-LENGTH",
+                "above_max",
+                _at(week, session),
+                measured=session.seconds / SECONDS_IN_A_MINUTE,
+                bound=most / SECONDS_IN_A_MINUTE,
+            )
+
+
 def _placed_steps(session: PlannedSession) -> Iterator[tuple[StepPlace, PlannedStep]]:
     """Each step once with its place: a repeat's steps by the repeat's place and their own."""
     for index, item in enumerate(session.steps):
@@ -507,6 +542,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_windows(week, context.windows),
         *_day_max(week, phase, context.limits),
         *_environment(week, phase),
+        *_length(week, phase),
         *_targets(week),
     ]
     return in_order(found)

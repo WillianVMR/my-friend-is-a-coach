@@ -44,6 +44,7 @@ INVARIANTS = {
     "S-WINDOW",
     "S-DAYMAX",
     "S-ENV",
+    "S-LENGTH",
     "S-TARGET",
     "B-RECOVERY",
     "B-TAPER",
