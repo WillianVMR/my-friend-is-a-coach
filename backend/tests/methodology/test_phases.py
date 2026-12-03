@@ -13,6 +13,7 @@ from app.methodology.primitives import MaxSessionsPerDay, StepCycle, Taper
 from tests.methodology.documents import FILE_NAME, document, ftp, lthr, refusal, write
 from tests.methodology.test_schema import a_taper, key
 
+WEEKS_REQUIRED = "is required in a build or peak phase"
 STEP_CYCLE = {"build_weeks": 2, "recovery_weeks": 1, "increase": 0.05, "recovery_factor": 0.7}
 
 
@@ -67,7 +68,17 @@ def test_a_file_with_no_phases_has_the_base_in_every_phase(tmp_path: Path) -> No
 
 
 def test_an_empty_phase_is_the_base_blocks(tmp_path: Path) -> None:
-    loaded = load_file(write(tmp_path, with_phase("build", {})))
+    loaded = load_file(write(tmp_path, with_phase("taper", {})))
+    base = loaded.methodology
+
+    assert list(loaded.phases) == ["base", "taper"]
+    assert loaded.phase("taper") == base.model_copy(update={"phases": {}})
+
+
+def test_a_phase_that_writes_only_its_weeks_is_the_base_blocks(tmp_path: Path) -> None:
+    # Its weeks are not a block: they are never merged, and the merged view of
+    # the phase is a methodology with no weeks in it.
+    loaded = load_file(write(tmp_path, with_phase("build", {"weeks": 3})))
     base = loaded.methodology
 
     assert list(loaded.phases) == ["base", "build"]
@@ -76,7 +87,7 @@ def test_an_empty_phase_is_the_base_blocks(tmp_path: Path) -> None:
 
 def test_the_phases_are_held_in_their_order_whatever_the_files_order(tmp_path: Path) -> None:
     data = document()
-    data["phases"] = {"taper": {}, "build": {}, "base": {}}
+    data["phases"] = {"taper": {}, "build": {"weeks": 2}, "base": {}}
 
     assert list(load_file(write(tmp_path, data)).phases) == ["base", "build", "taper"]
 
@@ -116,12 +127,13 @@ def test_a_phase_that_writes_a_step_cycle_writes_all_of_it(tmp_path: Path) -> No
             with_phase(
                 "build",
                 {
+                    "weeks": 3,
                     "progression": {
                         "weekly_load": {
                             "strategy": "step_cycle",
                             "params": {**STEP_CYCLE, "increase": 0.08},
                         }
-                    }
+                    },
                 },
             ),
         )
@@ -135,7 +147,7 @@ def test_a_phase_that_writes_a_step_cycle_writes_all_of_it(tmp_path: Path) -> No
 def test_a_phases_templates_replace_the_base_list(tmp_path: Path) -> None:
     tempo = key(document(), 1)
     loaded = load_file(
-        write(tmp_path, with_phase("peak", {"key_sessions": {"templates": [tempo]}}))
+        write(tmp_path, with_phase("peak", {"weeks": 1, "key_sessions": {"templates": [tempo]}}))
     )
 
     assert [template.id for template in loaded.phase("peak").key_sessions.templates] == [
@@ -146,7 +158,7 @@ def test_a_phases_templates_replace_the_base_list(tmp_path: Path) -> None:
 
 def test_a_phases_constraints_replace_the_base_list(tmp_path: Path) -> None:
     rules = [{"rule": "max_sessions_per_day", "value": 1}]
-    loaded = load_file(write(tmp_path, with_phase("peak", {"constraints": rules})))
+    loaded = load_file(write(tmp_path, with_phase("peak", {"weeks": 1, "constraints": rules})))
 
     assert loaded.phase("peak").constraints == (
         MaxSessionsPerDay(rule="max_sessions_per_day", value=1),
@@ -164,7 +176,7 @@ def test_a_phase_with_another_name_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_phase_that_overrides_a_block_it_cannot_is_refused(tmp_path: Path) -> None:
-    assert merged_refusal(tmp_path, "build", {"summary": "Another summary."}) == [
+    assert merged_refusal(tmp_path, "build", {"weeks": 3, "summary": "Another summary."}) == [
         f"{FILE_NAME}: phases.build.summary: is not a field here"
     ]
 
@@ -194,12 +206,13 @@ def test_a_phase_that_writes_a_step_cycle_in_part_is_refused_for_what_it_leaves_
     tmp_path: Path,
 ) -> None:
     override = {
+        "weeks": 3,
         "progression": {
             "weekly_load": {
                 "strategy": "step_cycle",
                 "params": {"build_weeks": 2, "increase": 0.08},
             }
-        }
+        },
     }
 
     assert merged_refusal(tmp_path, "build", override) == [
@@ -212,9 +225,10 @@ def test_a_phase_that_writes_a_step_cycle_in_part_is_refused_for_what_it_leaves_
 
 def test_a_merged_phase_is_held_to_the_recovery_rule(tmp_path: Path) -> None:
     override = {
+        "weeks": 3,
         "progression": {
             "weekly_load": {"strategy": "step_cycle", "params": {**STEP_CYCLE, "build_weeks": 3}}
-        }
+        },
     }
 
     assert merged_refusal(tmp_path, "build", override) == [
@@ -230,7 +244,9 @@ def test_a_merged_phase_is_held_to_the_rule_of_power_sessions_on_the_trainer(
     tempo = key(document(), 1)
     tempo["steps"][1]["target"] = lthr(0.8, 0.9, 0.75, 0.85)
 
-    assert merged_refusal(tmp_path, "peak", {"key_sessions": {"templates": [tempo]}}) == [
+    override = {"weeks": 1, "key_sessions": {"templates": [tempo]}}
+
+    assert merged_refusal(tmp_path, "peak", override) == [
         f"{FILE_NAME}: phases.peak(merged).key_sessions.templates[0].steps[1].target: "
         "a key bike session above low intensity has power targets, against ftp "
         "(key_bike_power_sessions_on_trainer)"
@@ -243,6 +259,7 @@ def test_a_merged_phase_may_drop_a_rule_the_base_names(tmp_path: Path) -> None:
     tempo = key(document(), 1)
     tempo["steps"][1]["target"] = lthr(0.8, 0.9, 0.75, 0.85)
     override = {
+        "weeks": 1,
         "key_sessions": {"templates": [tempo]},
         "constraints": [{"rule": "max_sessions_per_day", "value": 1}],
     }
@@ -265,7 +282,10 @@ def test_every_phases_problems_are_listed_in_the_order_of_the_phases(tmp_path: P
     data = document()
     data["phases"] = {
         "taper": {"progression": {"weekly_load": a_taper([0.5, 0.6])}},
-        "build": {"fill_sessions": {"long_session": {"bike": {"max_share_of_week": 0}}}},
+        "build": {
+            "weeks": 3,
+            "fill_sessions": {"long_session": {"bike": {"max_share_of_week": 0}}},
+        },
         "base": {"key_sessions": {"per_week": {"min": 2, "max": 1}}},
     }
 
@@ -282,9 +302,80 @@ def test_the_phases_are_checked_only_once_the_base_holds(tmp_path: Path) -> None
     # A fault of the base would be the same fault in every merged phase.
     data = document()
     key(data, 1)["steps"][1]["target"] = ftp(0.9, 0.8)
-    data["phases"]["build"] = {"key_sessions": {"per_week": {"min": 2, "max": 1}}}
+    data["phases"]["build"] = {"weeks": 3, "key_sessions": {"per_week": {"min": 2, "max": 1}}}
 
     assert refusal(tmp_path, data) == [
         f"{FILE_NAME}: key_sessions.templates[1].steps[1].target.range: "
         "the low end is above the high end"
     ]
+
+
+# --- how long a phase lasts -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["build", "peak"])
+def test_a_build_or_peak_phase_says_how_many_weeks_it_lasts(tmp_path: Path, name: str) -> None:
+    assert merged_refusal(tmp_path, name, {}) == [
+        f"{FILE_NAME}: phases.{name}.weeks: {WEEKS_REQUIRED}"
+    ]
+
+
+def test_the_base_takes_the_weeks_that_remain(tmp_path: Path) -> None:
+    data = document()
+    data["phases"]["base"]["weeks"] = 4
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.base.weeks: "
+        "the base has no length of its own: it takes the weeks that remain"
+    ]
+
+
+def test_the_tapers_length_is_its_progressions(tmp_path: Path) -> None:
+    assert merged_refusal(tmp_path, "taper", {"weeks": 2}) == [
+        f"{FILE_NAME}: phases.taper.weeks: "
+        "the taper has no length of its own: it lasts as long as its load progression"
+    ]
+
+
+@pytest.mark.parametrize("weeks", [0, -1, 1.5, "7", True, None])
+def test_a_phases_weeks_are_a_whole_number_from_1(tmp_path: Path, weeks: object) -> None:
+    [line] = merged_refusal(tmp_path, "build", {"weeks": weeks})
+
+    assert line.startswith(f"{FILE_NAME}: phases.build.weeks: ")
+
+
+def test_every_phase_is_told_its_length_at_once(tmp_path: Path) -> None:
+    data = document()
+    data["phases"] = {"taper": {"weeks": 1}, "peak": {}, "build": {}, "base": {"weeks": 1}}
+
+    assert [line.split(": ")[1] for line in refusal(tmp_path, data)] == [
+        "phases.base.weeks",
+        "phases.build.weeks",
+        "phases.peak.weeks",
+        "phases.taper.weeks",
+    ]
+
+
+def test_the_loaded_file_says_how_long_each_phase_lasts(tmp_path: Path) -> None:
+    data = document()
+    data["phases"]["build"] = {"weeks": 4}
+    data["phases"]["peak"] = {"weeks": 1}
+    data["phases"]["taper"] = {"progression": {"weekly_load": a_taper([0.6, 0.4, 0.2])}}
+    loaded = load_file(write(tmp_path, data))
+
+    # The base takes what remains; the taper lasts its three volume factors.
+    assert [loaded.weeks(name) for name in ("base", "build", "peak", "taper")] == [None, 4, 1, 3]
+
+
+def test_a_phase_the_file_does_not_have_lasts_no_week(tmp_path: Path) -> None:
+    data = document()
+    data.pop("phases")
+    loaded = load_file(write(tmp_path, data))
+
+    assert [loaded.weeks(name) for name in ("base", "build", "peak", "taper")] == [None, 0, 0, 0]
+
+
+def test_a_taper_phase_that_keeps_the_step_cycle_lasts_no_week(tmp_path: Path) -> None:
+    loaded = load_file(write(tmp_path, with_phase("taper", {})))
+
+    assert loaded.weeks("taper") == 0

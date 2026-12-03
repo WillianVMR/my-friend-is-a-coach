@@ -68,7 +68,8 @@ def merged_phases(
         override = methodology.phases.get(name)
         if override is None:
             continue
-        data = merge(base, override.model_dump(exclude_unset=True))
+        # A phase's weeks say how long it lasts: not a block, never merged.
+        data = merge(base, override.model_dump(exclude_unset=True, exclude={"weeks"}))
         try:
             phase = Methodology.model_validate(data)
         except ValidationError as invalid:

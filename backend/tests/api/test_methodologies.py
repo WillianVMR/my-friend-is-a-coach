@@ -463,7 +463,7 @@ def test_the_phases_come_in_their_order_whatever_the_files(api: TestClient, tmp_
                 }
             }
         },
-        "build": {"key_sessions": {"per_week": {"min": 2, "max": 2}}},
+        "build": {"weeks": 3, "key_sessions": {"per_week": {"min": 2, "max": 2}}},
     }
     directory = tmp_path / "phased"
     directory.mkdir()

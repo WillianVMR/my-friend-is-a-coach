@@ -162,7 +162,10 @@ def test_a_week_one_second_under_the_bound_is_short(tmp_path: Path) -> None:
 
 def test_the_bounds_are_the_weeks_phases_and_not_the_bases(tmp_path: Path) -> None:
     def lower_low_in_build(data: dict[str, Any]) -> None:
-        data["phases"]["build"] = {"intensity_distribution": {"zones": {"low": {"min": 0.4}}}}
+        data["phases"]["build"] = {
+            "weeks": 4,
+            "intensity_distribution": {"zones": {"low": {"min": 0.4}}},
+        }
 
     loaded = methodology(tmp_path, lower_low_in_build)
     # 5 h of 10 h low: 0.5, at least the build's 0.4 and under the file's 0.6.
