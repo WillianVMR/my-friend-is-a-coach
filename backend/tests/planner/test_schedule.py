@@ -19,10 +19,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.athlete.availability import Limits, Window
+from app.athlete.availability import WEEKDAYS, Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import KeyTemplate
+from app.planner import schedule
 from app.planner.model import PlannedSession, PlannedWeek
 from app.planner.schedule import place_keys
 from app.planner.sessions import key_session
@@ -352,16 +353,114 @@ def test_the_answer_is_in_time_order_and_the_same_every_time(tmp_path: Path) -> 
     assert place(keys, ctx) == answer
 
 
+# --- the athlete's wishes ---------------------------------------------------------------
+
+
+def wishes(rest_day: Any = None, long_ride_day: Any = None) -> Preferences:
+    return Preferences(long_ride_day=long_ride_day, rest_day=rest_day, easy_rides="trainer")
+
+
+def test_the_rest_day_and_the_long_rides_day_are_left_free_when_the_week_allows(
+    tmp_path: Path,
+) -> None:
+    # Rest on Monday, the long ride on Tuesday; a window from 05:00 every day.
+    # The first pass leaves both out: the first goes to Wednesday 05:00;
+    # Thursday 05:00 is 24 h after it, under 36; Friday 05:00 is 48 h.
+    ctx = context(methodology(tmp_path))
+
+    answer = place([key(), key()], ctx, wishes(rest_day="mon", long_ride_day="tue"))
+
+    assert at(answer) == [(WEDNESDAY, time(5, 0)), (FRIDAY, time(5, 0))]
+
+
+def test_the_long_rides_day_is_used_when_nothing_else_holds_the_sessions(tmp_path: Path) -> None:
+    # Rest on Sunday, the long ride on Monday; windows on Monday, Wednesday and
+    # Sunday only. The first pass has Wednesday alone, which holds one of the
+    # two. The second leaves out only Sunday: Monday 05:00 and Wednesday 05:00,
+    # 48 h apart. Sunday, the rest day, stays free.
+    windows = {MONDAY: [ALL_DAY], WEDNESDAY: [ALL_DAY], SUNDAY: [ALL_DAY]}
+    ctx = context(methodology(tmp_path), windows=windows)
+
+    answer = place([key(), key()], ctx, wishes(rest_day="sun", long_ride_day="mon"))
+
+    assert at(answer) == [(MONDAY, time(5, 0)), (WEDNESDAY, time(5, 0))]
+
+
+def test_the_rest_day_is_used_only_when_nothing_else_does(tmp_path: Path) -> None:
+    # Rest on Monday, no long-ride day. With windows on Monday, Wednesday and
+    # Friday, the first pass holds both, Wednesday and Friday 05:00 (48 h).
+    # With windows on Monday and Wednesday only, the passes without Monday
+    # have Wednesday alone; every day gives Monday and Wednesday 05:00.
+    loaded = methodology(tmp_path)
+    rest_on_monday = wishes(rest_day="mon")
+    three = {MONDAY: [ALL_DAY], WEDNESDAY: [ALL_DAY], FRIDAY: [ALL_DAY]}
+    two = {MONDAY: [ALL_DAY], WEDNESDAY: [ALL_DAY]}
+
+    answer = place([key(), key()], context(loaded, windows=three), rest_on_monday)
+    assert at(answer) == [(WEDNESDAY, time(5, 0)), (FRIDAY, time(5, 0))]
+    answer = place([key(), key()], context(loaded, windows=two), rest_on_monday)
+    assert at(answer) == [(MONDAY, time(5, 0)), (WEDNESDAY, time(5, 0))]
+
+
+def test_none_when_even_every_day_does_not_hold_the_sessions(tmp_path: Path) -> None:
+    # Windows on Monday and Tuesday only, both wished free: on every day, Monday
+    # 05:00 and Tuesday 05:00 are 24 h apart, under 36.
+    windows = {MONDAY: [ALL_DAY], TUESDAY: [ALL_DAY]}
+    ctx = context(methodology(tmp_path), windows=windows)
+
+    assert place([key(), key()], ctx, wishes(rest_day="mon", long_ride_day="tue")) is None
+
+
+@pytest.fixture
+def judged(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[date, time, float], ...]]:
+    """Every week the search hands the judge, as its sessions' days, starts and loads."""
+    weeks: list[tuple[tuple[date, time, float], ...]] = []
+
+    def spy(week: PlannedWeek, ctx: WeekContext) -> Any:
+        weeks.append(tuple(sorted((one.day, one.start, one.load) for one in week.sessions)))
+        return validate_week(week, ctx)
+
+    monkeypatch.setattr(schedule, "validate_week", spy)
+    return weeks
+
+
+def test_a_pass_that_allows_the_same_days_as_the_one_before_is_skipped(
+    tmp_path: Path, judged: list[Any]
+) -> None:
+    # No wishes, so the three passes allow the same days and only the first
+    # runs. Loads 80 and 40 at Monday 06:00 and Tuesday 06:00 (24 h, under
+    # 36) cannot both stand: the judge sees 80 on Monday; 80 on Monday with 40
+    # on Tuesday; 80 on Tuesday; 80 on Tuesday with 40 on Monday. Each once.
+    windows = {MONDAY: [window(time(6, 0), time(7, 0))], TUESDAY: [window(time(6, 0), time(7, 0))]}
+    ctx = context(methodology(tmp_path), windows=windows)
+
+    assert place([key(load=80.0), key(load=40.0)], ctx) is None
+    monday, tuesday = (MONDAY, time(6, 0)), (TUESDAY, time(6, 0))
+    assert judged == [
+        ((*monday, 80.0),),
+        ((*monday, 80.0), (*tuesday, 40.0)),
+        ((*tuesday, 80.0),),
+        ((*monday, 40.0), (*tuesday, 80.0)),
+    ]
+
+
 # --- against the definition, on small made-up weeks --------------------------------------
 
 SPACINGS = (None, 24, 36)
 HARD_ROWS = (None, 1, 2)
 
 
+class Files(dict[tuple[Any, Any], LoadedMethodology]):
+    """The loaded files by their rules, shown short when an example fails."""
+
+    def __repr__(self) -> str:
+        return "Files(...)"
+
+
 @pytest.fixture(scope="module")
-def files(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[Any, Any], LoadedMethodology]:
+def files(tmp_path_factory: pytest.TempPathFactory) -> Files:
     """The made-up file with each spacing and hard-day rule, none for no rule."""
-    loaded = {}
+    loaded = Files()
     for spacing in SPACINGS:
         for hard_row in HARD_ROWS:
             data = document()
@@ -392,6 +491,8 @@ class Request:
     limit: int
     planned_days: int
     sunday_before: bool
+    rest_day: Any
+    long_ride_day: Any
 
     def sessions(self) -> list[PlannedSession]:
         return [key(load=load, seconds=hours * HOUR) for load, hours in self.keys]
@@ -426,12 +527,22 @@ requests = st.builds(
     # Most weeks plan all seven days, as every week but an event's.
     planned_days=st.sampled_from((7, 7, 7, 6, 4, 2, 0)),
     sunday_before=st.booleans(),
+    rest_day=st.none() | st.sampled_from(WEEKDAYS),
+    long_ride_day=st.none() | st.sampled_from(WEEKDAYS),
 )
 
 
 def days_of_passes(ctx: WeekContext, preferences: Preferences) -> list[list[date]]:
-    """The days each pass of the search may use."""
-    return [DAYS[: ctx.planned_days]]
+    """The days each pass may use: without the rest day and the long ride's day, without
+    the rest day, then every planned day. A pass like the one before is kept here,
+    so that the search skipping it is shown to change nothing."""
+    planned = DAYS[: ctx.planned_days]
+
+    def without(*left_out: str | None) -> list[date]:
+        return [day for day in planned if WEEKDAYS[day.weekday()] not in left_out]
+
+    rest, long = preferences.rest_day, preferences.long_ride_day
+    return [without(rest, long), without(rest), planned]
 
 
 def by_brute_force(
@@ -468,10 +579,9 @@ def fits(session: PlannedSession, held: Window) -> bool:
 
 
 @given(drawn=requests)
-def test_the_answer_is_the_first_placement_in_the_fixed_order(
-    files: dict[tuple[Any, Any], LoadedMethodology], drawn: Request
-) -> None:
+def test_the_answer_is_the_first_placement_in_the_fixed_order(files: Files, drawn: Request) -> None:
     ctx = drawn.context(files)
     keys = drawn.sessions()
+    preferences = wishes(drawn.rest_day, drawn.long_ride_day)
 
-    assert place(keys, ctx) == by_brute_force(keys, ctx, NO_WISHES)
+    assert place(keys, ctx, preferences) == by_brute_force(keys, ctx, preferences)

@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, time
 
-from app.athlete.availability import Window
+from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
 from app.methodology.schema import PhaseName
@@ -60,6 +60,27 @@ def _places(days: Sequence[date], context: WeekContext) -> list[_Place]:
         for day in days
         for one in sorted(context.windows.get(day, ()), key=lambda w: (w.start, w.end))
     ]
+
+
+def _passes(week: Week, context: WeekContext, preferences: Preferences) -> list[list[date]]:
+    """The days each pass of the search may use, in the order the passes run.
+
+    The rest day and the long ride's day are wishes (spec 3.4): first both are
+    left free, then only the rest day, then every planned day is used. A
+    preference of None leaves no day out, and a pass that would allow the same
+    days as the one before it is skipped, since it could only fail again.
+    """
+    planned = week.days[: context.planned_days]
+
+    def without(*left_out: Weekday | None) -> list[date]:
+        return [day for day in planned if WEEKDAYS[day.weekday()] not in left_out]
+
+    rest, long = preferences.rest_day, preferences.long_ride_day
+    passes: list[list[date]] = []
+    for days in (without(rest, long), without(rest), planned):
+        if not passes or days != passes[-1]:
+            passes.append(days)
+    return passes
 
 
 class _Search:
@@ -128,10 +149,13 @@ def place_keys(
     each to the earliest place that stands, days from Monday and a day's
     windows by start; when a session finds no place, the one before it tries
     its next. The first complete placement is the answer.
+
+    The rest day and the long ride's day are wishes (spec 3.4), kept by passes
+    (`_passes`): the first pass that places every session is the answer.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
-    days = week.days[: context.planned_days]
-    search = _Search(ordered, _places(days, context), week=week, phase=phase, context=context)
-    if not search.run():
-        return None
-    return tuple(sorted(search.placed, key=lambda one: (one.day, _seconds(one.start))))
+    for days in _passes(week, context, preferences):
+        search = _Search(ordered, _places(days, context), week=week, phase=phase, context=context)
+        if search.run():
+            return tuple(sorted(search.placed, key=lambda one: (one.day, _seconds(one.start))))
+    return None
