@@ -19,24 +19,32 @@ Every fact below is worked out from the cyclist and the file, not read from
 what the plan built.
 """
 
+import json
 from datetime import date, time, timedelta
 from functools import cache
+from typing import Any
 
 from app.athlete.availability import WEEKDAYS
 from app.planner.model import PlannedSession
 from app.planner.week import BuiltWeek
-from app.validation.week import ON_THE_BOUND
+from app.validation.week import ON_THE_BOUND, validate_week
 from tests.planner.plans import lthr_step, repeat, step
 from tests.planner.reference import (
     EVENT_DAY,
+    FIXTURE,
     LIMITS,
     TEMPLATE,
     Planned,
+    context_of,
     described_item,
+    fixture,
     reference_weeks,
 )
 
 MINUTE = 60
+
+# How far apart a float of the stored file and one built anew may be.
+CLOSE = 1e-9
 
 
 @cache
@@ -139,3 +147,59 @@ def test_a_step_by_power_and_a_repeat_are_described_in_minutes_and_watts() -> No
 
 def test_a_step_by_heart_rate_is_described_in_beats_per_minute() -> None:
     assert described_item(lthr_step(90 * MINUTE, resolved=(110, 133))) == "90 min at 110 to 133 bpm"
+
+
+# --- the stored file ---------------------------------------------------------------------
+
+
+def differences(stored: Any, fresh: Any, where: str = "") -> list[str]:
+    """Where two plain structures differ: keys in the same order, strings, booleans, None
+    and whole numbers equal, floats within `CLOSE`."""
+    if isinstance(stored, dict):
+        if not isinstance(fresh, dict):
+            return [f"{where}: a dict against {type(fresh).__name__}"]
+        if list(stored) != list(fresh):
+            return [f"{where}: keys {list(stored)} against {list(fresh)}"]
+        return [
+            found
+            for key in stored
+            for found in differences(stored[key], fresh[key], f"{where}.{key}")
+        ]
+    if isinstance(stored, list):
+        if not isinstance(fresh, list) or len(stored) != len(fresh):
+            return [f"{where}: a list of {len(stored)} against {fresh!r}"]
+        return [
+            found
+            for index, (one, other) in enumerate(zip(stored, fresh, strict=True))
+            for found in differences(one, other, f"{where}[{index}]")
+        ]
+    if isinstance(stored, float) and type(fresh) is float:
+        return [] if abs(stored - fresh) <= CLOSE else [f"{where}: {stored!r} against {fresh!r}"]
+    if type(stored) is not type(fresh) or stored != fresh:
+        return [f"{where}: {stored!r} against {fresh!r}"]
+    return []
+
+
+def test_the_plan_built_anew_equals_the_stored_file() -> None:
+    # The file is written by `python -m tests.planner.reference --write`; a
+    # difference fails until it is written anew on purpose, with the reason
+    # in the commit message (spec 11.3).
+    stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert differences(stored, fixture()) == []
+
+
+def test_the_comparison_finds_a_changed_number_a_missing_key_and_an_extra_one() -> None:
+    # Made-up structures.
+    stored = {"a": 1.0, "b": [1, "x"]}
+    assert differences(stored, {"a": 1.0 + 1e-10, "b": [1, "x"]}) == []
+    assert differences(stored, {"a": 1.1, "b": [1, "x"]}) == [".a: 1.0 against 1.1"]
+    assert differences(stored, {"a": 1.0, "b": [2, "x"]}) == [".b[0]: 1 against 2"]
+    assert differences(stored, {"a": 1.0}) != []
+    assert differences(stored, {"a": 1.0, "b": [1, "x"], "c": 0}) != []
+    assert differences({"a": 1}, {"a": 1.0}) != []
+    assert differences({"a": True}, {"a": 1}) != []
+
+
+def test_each_reference_week_built_anew_passes_the_checks_in_the_context_it_was_built_in() -> None:
+    for planned in weeks():
+        assert validate_week(built_of(planned).week, context_of(planned.inputs)) == []
