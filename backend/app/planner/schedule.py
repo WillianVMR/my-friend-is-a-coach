@@ -14,6 +14,19 @@ days only lengthens, a window shared or a day over its limit stays so, and a
 week with no day free of key sessions stays without one. So a placement that
 breaks one never becomes whole by placing more, and stopping a branch at the
 first break loses no answer.
+
+Two shortcuts keep a request that cannot be met from trying every arrangement.
+Neither changes the answer, only the time it takes:
+
+- Sessions alike in everything but day and start are interchangeable, so the
+  later of two such goes only to a place after the earlier's. The answer is the
+  first complete placement in the fixed order, and in it the alike sessions
+  already stand in that order: swapping two of them gives the same week, which
+  the judge finds the same, at a place earlier in the order.
+- Before a pass searches, a count: with `min_hours_between_key_sessions` of H
+  hours, n key sessions need n - 1 gaps of H hours from the earliest start of a
+  window that could hold one of them to the latest. When those starts are
+  closer, no placement keeps the spacing, and the pass has no answer.
 """
 
 from collections.abc import Sequence
@@ -23,8 +36,9 @@ from datetime import date, time
 from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
+from app.methodology.primitives import MinHoursBetweenKeySessions
 from app.methodology.schema import PhaseName
-from app.planner.model import PlannedSession, PlannedWeek
+from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, PlannedWeek
 from app.validation.week import WeekContext, validate_week
 
 # The invariants about where sessions go (spec 11.1), the judge of a placement.
@@ -83,6 +97,38 @@ def _passes(week: Week, context: WeekContext, preferences: Preferences) -> list[
     return passes
 
 
+def _alike(one: PlannedSession, other: PlannedSession) -> bool:
+    """Whether two sessions are the same in everything but day and start."""
+    return replace(one, day=other.day, start=other.start) == other
+
+
+def _earlier_alike(ordered: Sequence[PlannedSession]) -> list[int | None]:
+    """For each session, the nearest one before it in the order that is alike, if any."""
+    found: list[int | None] = []
+    for index, session in enumerate(ordered):
+        before = [at for at in range(index) if _alike(ordered[at], session)]
+        found.append(before[-1] if before else None)
+    return found
+
+
+def _too_close_to_space(
+    ordered: Sequence[PlannedSession], places: Sequence[_Place], hours: int | None
+) -> bool:
+    """Whether the windows that could hold a session start too close together for the
+    sessions to keep `hours` between each two (see the module's docstring)."""
+    if hours is None or len(ordered) < 2:
+        return False
+    starts = [
+        place.day.toordinal() * SECONDS_IN_A_DAY + _seconds(place.window.start)
+        for place in places
+        if any(place.holds(session) for session in ordered)
+    ]
+    if not starts:
+        # The search finds no place without asking the judge anything.
+        return False
+    return max(starts) - min(starts) < (len(ordered) - 1) * hours * 3_600
+
+
 class _Search:
     """The depth-first search of one pass over a fixed list of places."""
 
@@ -102,6 +148,7 @@ class _Search:
         self.context = context
         self.placed: list[PlannedSession] = []
         self.used: list[int] = []
+        self.earlier_alike = _earlier_alike(ordered)
 
     def stands(self) -> bool:
         """Whether the sessions placed so far break none of the judged invariants."""
@@ -113,7 +160,11 @@ class _Search:
         if index == len(self.ordered):
             return True
         session = self.ordered[index]
-        for at, place in enumerate(self.places):
+        alike = self.earlier_alike[index]
+        # A session alike an earlier one goes only after it (the module's docstring).
+        first = 0 if alike is None else self.used[alike] + 1
+        for at in range(first, len(self.places)):
+            place = self.places[at]
             # A window holds one session (spec 3.3).
             if at in self.used or not place.holds(session):
                 continue
@@ -154,8 +205,13 @@ def place_keys(
     (`_passes`): the first pass that places every session is the answer.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
+    spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
+    hours = spacing.value if spacing is not None else None
     for days in _passes(week, context, preferences):
-        search = _Search(ordered, _places(days, context), week=week, phase=phase, context=context)
+        places = _places(days, context)
+        if _too_close_to_space(ordered, places, hours):
+            continue
+        search = _Search(ordered, places, week=week, phase=phase, context=context)
         if search.run():
             return tuple(sorted(search.placed, key=lambda one: (one.day, _seconds(one.start))))
     return None

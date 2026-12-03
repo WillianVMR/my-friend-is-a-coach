@@ -428,11 +428,16 @@ def test_a_pass_that_allows_the_same_days_as_the_one_before_is_skipped(
     tmp_path: Path, judged: list[Any]
 ) -> None:
     # No wishes, so the three passes allow the same days and only the first
-    # runs. Loads 80 and 40 at Monday 06:00 and Tuesday 06:00 (24 h, under
-    # 36) cannot both stand: the judge sees 80 on Monday; 80 on Monday with 40
-    # on Tuesday; 80 on Tuesday; 80 on Tuesday with 40 on Monday. Each once.
+    # runs. No spacing rule and at most 1 hard day in a row: loads 80 and 40 on
+    # Monday 06:00 and Tuesday 06:00 cannot both stand. The judge sees 80 on
+    # Monday; 80 on Monday with 40 on Tuesday; 80 on Tuesday; 80 on Tuesday
+    # with 40 on Monday. Each once.
+    def change(data: dict[str, Any]) -> None:
+        set_rule(data, "min_hours_between_key_sessions")
+        set_rule(data, "max_hard_days_in_row", 1)
+
     windows = {MONDAY: [window(time(6, 0), time(7, 0))], TUESDAY: [window(time(6, 0), time(7, 0))]}
-    ctx = context(methodology(tmp_path), windows=windows)
+    ctx = context(methodology(tmp_path, change), windows=windows)
 
     assert place([key(load=80.0), key(load=40.0)], ctx) is None
     monday, tuesday = (MONDAY, time(6, 0)), (TUESDAY, time(6, 0))
@@ -442,6 +447,82 @@ def test_a_pass_that_allows_the_same_days_as_the_one_before_is_skipped(
         ((*tuesday, 80.0),),
         ((*monday, 40.0), (*tuesday, 80.0)),
     ]
+
+
+# --- an impossible request is answered quickly -------------------------------------------
+
+
+def test_sessions_alike_but_for_day_and_start_are_never_tried_in_both_orders(
+    tmp_path: Path, judged: list[Any]
+) -> None:
+    # No spacing rule, a limit of 1 a day, windows Monday 06:00 and 18:00 and
+    # Tuesday 06:00: three sessions alike need three days and have two, so
+    # None. Tried in both orders, the first at Tuesday 06:00 and the second at
+    # Monday 06:00 would be the week of the first at Monday 06:00 and the
+    # second at Tuesday 06:00 again; the judge sees no week twice.
+    windows = {
+        MONDAY: [window(time(6, 0), time(7, 0)), window(time(18, 0), time(19, 0))],
+        TUESDAY: [window(time(6, 0), time(7, 0))],
+    }
+    limits = Limits(max_sessions_per_day=1, weekly_minutes_max=None)
+    ctx = context(no_spacing(tmp_path), windows=windows, limits=limits)
+
+    assert place([key(), key(), key()], ctx) is None
+    assert judged
+    assert len(judged) == len(set(judged))
+
+
+def test_six_sessions_48_hours_apart_in_a_week_of_many_windows_give_none_unsearched(
+    tmp_path: Path, judged: list[Any]
+) -> None:
+    # Four windows on each of the seven days, 06:00, 10:00, 14:00 and 18:00.
+    # Six key sessions need five gaps of 48 h, 240 h, between the earliest
+    # start and the latest; Monday 06:00 to Sunday 18:00 is 6 x 24 + 12 =
+    # 156 h. The count settles it before the judge is asked anything.
+    four = [window(time(hour, 0), time(hour + 1, 0)) for hour in (6, 10, 14, 18)]
+    ctx = context(
+        methodology(tmp_path, lambda data: set_rule(data, "min_hours_between_key_sessions", 48)),
+        windows=dict.fromkeys(DAYS, four),
+    )
+
+    assert place([key()] * 6, ctx) is None
+    assert judged == []
+
+
+def test_the_count_measures_start_to_start_of_windows_that_hold_a_session(
+    tmp_path: Path, judged: list[Any]
+) -> None:
+    # 36 h between key sessions. Monday 05:00 to 05:30 holds no hour-long
+    # session and is not counted. From Monday 06:00, a window on Tuesday at
+    # 17:59 starts 35 h 59 m later, short of 36 h: settled, unsearched. One at
+    # Tuesday 18:00 starts 36 h later, on the bound: searched, and placed.
+    def windows(tuesday: time) -> dict[date, list[Window]]:
+        return {
+            MONDAY: [window(time(5, 0), time(5, 30)), window(time(6, 0), time(7, 0))],
+            TUESDAY: [window(tuesday, time(20, 0))],
+        }
+
+    loaded = methodology(tmp_path)
+
+    assert place([key(), key()], context(loaded, windows=windows(time(17, 59)))) is None
+    assert judged == []
+    answer = place([key(), key()], context(loaded, windows=windows(time(18, 0))))
+    assert at(answer) == [(MONDAY, time(6, 0)), (TUESDAY, time(18, 0))]
+
+
+def test_a_pass_the_count_settles_leaves_the_next_pass_to_search(tmp_path: Path) -> None:
+    # Rest on Tuesday. Without Tuesday, the only window is Monday 06:00: one
+    # start, no room for a gap of 36 h, so the first pass has no answer. With
+    # every day: Monday 06:00 and Tuesday 18:00, 36 h apart.
+    windows = {
+        MONDAY: [window(time(6, 0), time(7, 0))],
+        TUESDAY: [window(time(18, 0), time(19, 0))],
+    }
+    ctx = context(methodology(tmp_path), windows=windows)
+
+    answer = place([key(), key()], ctx, wishes(rest_day="tue"))
+
+    assert at(answer) == [(MONDAY, time(6, 0)), (TUESDAY, time(18, 0))]
 
 
 # --- against the definition, on small made-up weeks --------------------------------------
