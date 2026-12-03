@@ -17,11 +17,6 @@ from tests.strategies import CheckedWeek, checked_weeks, later_sessions
 
 _SENTENCES = {(one.invariant, one.name): one.sentence for one in CASES}
 
-# The W-* checks a week of no sessions cannot break, since each needs something
-# planned. W-KEYS can: a phase may ask for a key session. No S-* check has a
-# session to look at either.
-_NOTHING_TO_BREAK = {"W-DIST", "W-SPACING", "W-HARDROW", "W-RAMP", "W-HOURS", "W-CROSS"}
-
 
 @given(checked_weeks())
 def test_every_violation_is_a_case_of_the_table_with_its_sentence(checked: CheckedWeek) -> None:
@@ -77,12 +72,31 @@ def test_a_session_of_before_on_or_after_the_monday_changes_nothing(
 
 
 @given(checked_weeks())
-def test_a_week_of_no_sessions_breaks_nothing_planned(checked: CheckedWeek) -> None:
+def test_a_week_of_no_sessions_breaks_nothing_but_the_least_of_key_sessions(
+    checked: CheckedWeek,
+) -> None:
+    # Every other check needs something planned. The least of key sessions
+    # holds only in a week that plans all seven days, and a phase may ask for
+    # none.
     empty = replace(checked.week, sessions=())
+    least = checked.context.methodology.phase(checked.week.phase).key_sessions.per_week.min
+    held = checked.context.planned_days == 7 and least > 0
 
-    for one in validate_week(empty, checked.context):
-        assert one.invariant not in _NOTHING_TO_BREAK
-        assert not one.invariant.startswith("S-")
+    found = validate_week(empty, checked.context)
+
+    assert [(one.invariant, one.case) for one in found] == (
+        [("W-KEYS", "below_min")] if held else []
+    )
+
+
+@given(checked_weeks(), st.integers(0, 6))
+def test_a_week_of_fewer_than_seven_planned_days_is_not_held_to_the_least_of_key_sessions(
+    checked: CheckedWeek, days: int
+) -> None:
+    context = replace(checked.context, planned_days=days)
+
+    for one in validate_week(checked.week, context):
+        assert (one.invariant, one.case) != ("W-KEYS", "below_min")
 
 
 @given(checked_weeks(exact=True, both=True))

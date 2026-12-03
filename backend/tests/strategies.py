@@ -405,7 +405,8 @@ class CheckedWeek:
 
 @st.composite
 def checked_weeks(draw: st.DrawFn, *, exact: bool = False, both: bool = False) -> CheckedWeek:
-    """A planned week of up to ten sessions and a context for it.
+    """A planned week of up to ten sessions and a context for it, which plans
+    all seven days or fewer.
 
     `exact` draws every step resolved as `resolve` gives it; `both`, every
     snapshot with both thresholds.
@@ -432,6 +433,9 @@ def checked_weeks(draw: st.DrawFn, *, exact: bool = False, both: bool = False) -
         ),
         fitness_before=draw(hundredths(0, 15_000)),
         before=tuple(draw(st.lists(sessions(before_days), min_size=0, max_size=4))),
+        # Most often all seven; fewer in the week of an event (spec 10.2). Drawn
+        # last, so that every value drawn before it is drawn as it was.
+        planned_days=draw(st.just(7) | st.integers(0, 6)),
     )
     return CheckedWeek(planned, context)
 

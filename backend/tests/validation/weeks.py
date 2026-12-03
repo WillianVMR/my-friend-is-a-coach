@@ -126,6 +126,7 @@ def context(
     limits: Limits | None = None,
     fitness_before: float = 40.0,
     before: Sequence[PlannedSession] = (),
+    planned_days: int = 7,
 ) -> WeekContext:
     """The week with a window from 05:00 to 23:00 every day unless told otherwise."""
     return WeekContext(
@@ -136,6 +137,7 @@ def context(
         else Limits(max_sessions_per_day=2, weekly_minutes_max=None),
         fitness_before=fitness_before,
         before=before,
+        planned_days=planned_days,
     )
 
 

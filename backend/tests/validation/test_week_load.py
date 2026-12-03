@@ -230,6 +230,38 @@ def test_the_key_sessions_are_counted_against_the_weeks_phase(tmp_path: Path) ->
     ]
 
 
+@pytest.mark.parametrize(
+    ("days", "found"), [(7, [("below_min", None, None, 0, 1)]), (6, []), (1, []), (0, [])]
+)
+def test_a_week_of_fewer_than_seven_planned_days_is_not_held_to_the_least(
+    tmp_path: Path, days: int, found: list[tuple[Any, ...]]
+) -> None:
+    # No key session, and the least is 1: a fault in a week of seven planned
+    # days, and none in the week of an event, which plans only the days before it.
+    week = planned(ride(day=TUESDAY))
+
+    assert check(week, context(methodology(tmp_path), planned_days=days), "W-KEYS") == found
+
+
+@pytest.mark.parametrize("days", [7, 6, 1, 0])
+def test_more_key_sessions_than_the_most_fail_whatever_the_planned_days(
+    tmp_path: Path, days: int
+) -> None:
+    # Three key bike sessions: more than 2 in all, and more than 2 on the bike.
+    week = planned(key_ride(MONDAY), key_ride(WEDNESDAY), key_ride(FRIDAY))
+
+    assert check(week, context(methodology(tmp_path), planned_days=days), "W-KEYS") == [
+        ("above_max", None, None, 3, 2),
+        ("bike_above_max", None, None, 3, 2),
+    ]
+
+
+@pytest.mark.parametrize("days", [-1, 8, 6.5, True, "7", None])
+def test_the_planned_days_are_a_whole_number_from_zero_to_seven(tmp_path: Path, days: Any) -> None:
+    with pytest.raises(ValueError, match="planned days"):
+        context(methodology(tmp_path), planned_days=days)
+
+
 # --- W-HOURS ----------------------------------------------------------------------------
 
 

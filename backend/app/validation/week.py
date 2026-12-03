@@ -64,6 +64,7 @@ BEATS_MIN = 30
 BEATS_MAX = 250
 
 SECONDS_IN_AN_HOUR = 3_600
+DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
 
 
@@ -88,7 +89,10 @@ class WeekContext:
     sessions of the week before, which the checks that run across a Monday
     (W-SPACING, W-HARDROW) look back on and never report on their own. A
     session of `before` dated on or after the week's Monday is not of the week
-    before and is ignored (spec 11.1).
+    before and is ignored (spec 11.1). `planned_days` is how many of the week's
+    days, from its Monday, the plan plans: seven, except in the week of an
+    event, which plans only the days before it (spec 10.2). A week of fewer is
+    not held to the least of key sessions (W-KEYS), and no other check reads it.
     """
 
     methodology: LoadedMethodology
@@ -96,10 +100,17 @@ class WeekContext:
     limits: Limits
     fitness_before: float
     before: Sequence[PlannedSession] = ()
+    planned_days: int = 7
 
     def __post_init__(self) -> None:
         if isinstance(self.fitness_before, bool) or not math.isfinite(self.fitness_before):
             raise ValueError("the fitness before the week is a finite number")
+        if (
+            not isinstance(self.planned_days, int)
+            or isinstance(self.planned_days, bool)
+            or not 0 <= self.planned_days <= DAYS_IN_A_WEEK
+        ):
+            raise ValueError("the planned days are a whole number from 0 to 7")
 
 
 def _absolute_seconds(day: date, seconds: int) -> int:
@@ -175,17 +186,20 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
             )
 
 
-def _key_sessions(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> Iterator[Violation]:
     """W-KEYS: the week's key sessions within `per_week.min..max`, and per sport at most
     `per_sport_max`.
 
     A sport `per_sport_max` does not name may have no key session: the file's
-    own check that `per_week.max` is reachable counts it as zero.
+    own check that `per_week.max` is reachable counts it as zero. A week that
+    plans fewer than seven days, the week of an event, is not held to the
+    least: an event on a Monday makes a week of no session, and that is no
+    fault. The most holds in every week.
     """
     keys = [session for session in week.sessions if session.key]
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if len(keys) < bounds.per_week.min:
+    if planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
         yield violation("W-KEYS", "below_min", where, measured=len(keys), bound=bounds.per_week.min)
     if len(keys) > bounds.per_week.max:
         yield violation("W-KEYS", "above_max", where, measured=len(keys), bound=bounds.per_week.max)
@@ -532,7 +546,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
-        *_key_sessions(week, phase),
+        *_key_sessions(week, phase, context.planned_days),
         *_spacing(week, phase, before),
         *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
