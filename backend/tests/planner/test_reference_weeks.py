@@ -5,7 +5,7 @@ from Monday 4 January 2027 to the event's week, which starts on Monday 22 March
 (4 January + 11 x 7 days) and holds the event on its Sunday, 28 March.
 
 Counted back from the event (spec 10.2): the taper takes its 2 weeks (15 and
-22 March), the build its 7 (1 February to 8 March), the base the 3 left
+22 March), the build its 7 (25 January to 8 March), the base the 3 left
 (4 to 18 January). The weeks before the taper are numbered back from it, 1
 being 8 March, and week n has the place (3 - n) mod 4, a place of 3 being a
 recovery week: 8, 1 March and 22 February are build weeks (places 2, 1, 0),
