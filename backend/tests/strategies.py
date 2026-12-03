@@ -659,8 +659,12 @@ def long_windows(draw: st.DrawFn) -> list[Window]:
 @st.composite
 def short_windows(draw: st.DrawFn) -> list[Window]:
     """One to four windows of 15 or 30 minutes, each starting on a different hour: too
-    short for any key session of the files and for an easy ride whose least is longer
-    than 30 minutes."""
+    short for an easy ride whose least is longer than 30 minutes, and for every key
+    session of the files but the made-up intervals at their first level, which last
+    10 + 3 x (3 + 2) + 5 = 30 minutes (`tests.methodology.documents`) and so just fit a
+    window of 30 minutes. The made-up tempo lasts 35 minutes and the shortest key
+    session of the Polarized file, its short intervals at their first level,
+    20 + 4 x (4 + 3) + 15 = 63 minutes."""
     hours = draw(st.lists(st.integers(0, 22), min_size=1, max_size=4, unique=True).map(sorted))
     return [_window(hour * 4, hour * 4 + draw(st.integers(1, 2)), None) for hour in hours]
 
