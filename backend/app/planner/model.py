@@ -31,7 +31,10 @@ SECONDS_IN_A_DAY = 86_400
 
 
 def _positive(value: float | None, name: str) -> None:
-    if value is not None and not (math.isfinite(value) and value > 0):
+    if value is None:
+        return
+    # True is a number to Python, and never a threshold.
+    if isinstance(value, bool) or not (math.isfinite(value) and value > 0):
         raise ValueError(f"a snapshot's {name} is a number above zero, or none")
 
 

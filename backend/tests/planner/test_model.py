@@ -34,13 +34,13 @@ def test_a_snapshot_may_hold_either_threshold_or_neither() -> None:
     assert Snapshot(ftp=None, lthr=None) == Snapshot(ftp=None, lthr=None)
 
 
-@pytest.mark.parametrize("value", [0.0, -250.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("value", [0.0, -250.0, float("nan"), float("inf"), True])
 def test_a_snapshot_refuses_an_ftp_that_is_not_a_positive_number(value: float) -> None:
     with pytest.raises(ValueError, match="ftp"):
         Snapshot(ftp=value, lthr=160.0)
 
 
-@pytest.mark.parametrize("value", [0.0, -160.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("value", [0.0, -160.0, float("nan"), float("inf"), True])
 def test_a_snapshot_refuses_an_lthr_that_is_not_a_positive_number(value: float) -> None:
     with pytest.raises(ValueError, match="lthr"):
         Snapshot(ftp=250.0, lthr=value)
