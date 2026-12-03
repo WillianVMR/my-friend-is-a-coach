@@ -13,8 +13,10 @@ Calendar shows completed activities, Statistics shows fitness, fatigue and form,
 power curve and a data check against Intervals.icu, and Settings holds the sync, the
 history import, the thresholds, the goal, the availability, the preferences and the
 methodology, the last built in step 8 of stage 2. Step 9 built the outline of a plan
-and the checks every plan must pass, which nothing on the screens uses yet; Planning
-only says that weeks will be planned there once there is a plan.
+and the checks every plan must pass, and step 10 the week: key sessions and easy
+rides placed in your windows, with their targets and planned loads. Nothing on the
+screens uses them yet; Planning only says that weeks will be planned there once
+there is a plan.
 
 ## Run it locally
 
