@@ -2923,7 +2923,9 @@ inputs give an equal answer.
   its target comes before any week above it (a ruling). Among those within it, the
   one whose shares of time in the three zones are nearest the phase's targets, the
   sum of the three differences, a tie within 1e-9 going to more key sessions
-  (decided by the athlete on 2026-12-03). When every week is above its target, the
+  (decided by the athlete on 2026-12-03). How near a week's load is to its target
+  is not looked at among them, so the week chosen can be further under its target
+  than another count's week (R40). When every week is above its target, the
   lowest load, a tie within 1e-9 to fewer key sessions (a ruling): usually, but
   not by rule, the fewest key sessions.
 - **The refusals.** When no count has a week, the least count tried says why (a
@@ -3469,9 +3471,11 @@ of the aim above, a few athletes for each methodology. The code is
   --write` writes the fixture anew, and `--show` prints the three weeks for a
   person to read, every session with its steps in watts or beats per minute, and
   then the whole plan of 12 weeks, a line a week.
-- **The athlete's review is open.** The three weeks are to be reviewed by the
-  athlete at the review of step 10 (R38). Until then they hold what the code
-  builds, not what the athlete accepted.
+- **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
+  at the review of step 10, and accepted them as they stand (R38). Three things
+  pointed out then were left open, with no fix decided: R32, R37 and R40. A change
+  to what the builder answers for this cyclist means the athlete reviews the weeks
+  again.
 
 ### 11.4 Conformance in the product
 
@@ -4399,10 +4403,10 @@ Moved here from stage 1 on 2026-12-01:
   invariants came back, `W-LONG` and `S-LENGTH`, and `W-KEYS` holds no least in a
   week of fewer than seven planned days (11.1). Properties of the builder and the
   ceiling run with the others (11.2), and one made-up cyclist's plan on the
-  Polarized file gives three reference weeks, kept as a fixture, whose review by
-  the athlete is still open (11.3, R38). B and C events moved to stage 3 (3.2), and
-  no least of weekly hours is built (R29). Nothing in the application calls the
-  builder yet: step 11 does.
+  Polarized file gives three reference weeks, kept as a fixture, which the athlete
+  reviewed and accepted as they stand on 2026-12-03 (11.3, R38). B and C events
+  moved to stage 3 (3.2), and no least of weekly hours is built (R29). Nothing in
+  the application calls the builder yet: step 11 does.
 
 **Done when:**
 
@@ -4410,8 +4414,8 @@ Moved here from stage 1 on 2026-12-01:
 - Property-based tests and one reviewed reference week pass in CI. Where it stands
   after step 10: the properties of the week builder and the test of three
   reference weeks of a made-up cyclist (11.3) are built and run in CI with the
-  other tests; the athlete's review of those weeks is open (R38), so the line is
-  not met yet.
+  other tests, and the athlete reviewed those weeks on 2026-12-03 and accepted
+  them as they stand (R38).
 - The test matrix rows for bike in 14.5 pass, including edit and delete.
 - Publishing twice creates no duplicate event.
 
@@ -4546,14 +4550,15 @@ of it: it is stage 2.
 | R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Closed on 2026-12-03, decided by the athlete in the plan of step 10 of stage 2: a least of weekly hours is not built. The week builder, the outline and the checks read no least (10.2) |
 | R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32) |
 | R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Open. Ruled on in the plan of step 11 of stage 2, which stores the plan (17) |
-| R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does; the athlete has not yet said whether it should |
+| R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
 | R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Open. Decided in the plan of step 11 of stage 2 |
 | R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Open until stage 3 |
 | R35 | The ceiling of a phase is exact only with one easy-ride template in play (10.2) | With two easy-ride templates of different load an hour in one week, more easy riding is not always more load, so a week built for a target can pass its phase's ceiling by a little | Open. The outline never sets a target above the ceiling's share, and a week above its target says so. The property of 11.2 holds the ceiling only with one template |
 | R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Open. What the application does with such a week is step 11's |
-| R37 | The long ride's share is not checked in a week of fewer sessions than the share needs, three at 40% (`W-LONG`, 11.1), and easy riding goes into as few rides as hold it (10.2) | A light week can come out as one key session and one long easy ride. In the reference plan (11.3) the base's recovery week, from 18 January 2027, holds one key session and one easy ride of 245 minutes, in 310 minutes in all | Open. This is what the code does; the athlete has not yet said whether it should |
-| R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Open. A later commit records what the athlete said |
+| R37 | The long ride's share is not checked in a week of fewer sessions than the share needs, three at 40% (`W-LONG`, 11.1), and easy riding goes into as few rides as hold it (10.2) | A light week can come out as one key session and one long easy ride. In the reference plan (11.3) the base's recovery week, from 18 January 2027, holds one key session and one easy ride of 245 minutes, in 310 minutes in all | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
+| R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Closed on 2026-12-03: the athlete reviewed the three weeks at the review of step 10 of stage 2 and accepted them as they stand. Three things pointed out then were left open, with no fix decided: R32, R37 and R40 (11.3) |
 | R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Open. What the application shows in that case is step 11's |
+| R40 | The count of key sessions is chosen by how near the week's shares of time in the three zones are to the methodology file's targets (decided by the athlete on 2026-12-03, 10.2), not by how near its load is to the target | A week can come out well under its target though a week of another count, within the target and nearer to it, was built too. In the reference plan (11.3) the build week from 22 February 2027 has one key session and a load of 468.7 against a target of 496.5, held by the 10 hours a week; the builder also made a week of two key sessions for it, within the target and nearer to it, and kept the week of one because its shares are nearer | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
 
 ---
 
