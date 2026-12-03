@@ -8,7 +8,7 @@ made up, and every expected value is worked out by hand in the comment beside it
 
 import pytest
 
-from app.planner.load import planned_load
+from app.planner.load import load_of_shape, planned_load
 from tests.planner.plans import lthr_step, repeat, step
 
 HOUR = 3_600
@@ -90,3 +90,20 @@ def test_halves_that_alternate_every_fifteen_seconds_average_to_their_middle() -
     rounds = repeat(4, step(15, fraction=(0.45, 0.55)), step(15, fraction=(0.85, 0.95)))
 
     assert planned_load([rounds]) == pytest.approx(49 / 30, rel=TOLERANCE)
+
+
+def test_the_same_steps_asked_twice_give_the_very_same_number() -> None:
+    steps = [step(5 * HOUR, fraction=(0.56, 0.75))]
+
+    assert planned_load(steps) == planned_load(steps)
+
+
+def test_steps_that_differ_only_in_resolved_numbers_share_one_remembered_shape() -> None:
+    # The shape is (seconds, middle) a step: (3600, 0.655) for both, whatever they resolve to.
+    load_of_shape.cache_clear()
+
+    planned_load([step(HOUR, fraction=(0.56, 0.75), resolved=(140, 188))])
+    planned_load([step(HOUR, fraction=(0.56, 0.75), resolved=(168, 225))])
+
+    info = load_of_shape.cache_info()
+    assert (info.misses, info.hits, info.currsize) == (1, 1, 1)
