@@ -96,7 +96,7 @@ sources:
     author: Hickson, Hagberg, Ehsani, Holloszy
     year: 1981
     url: https://doi.org/10.1249/00005768-198101000-00012
-    supports: phases.build.weeks (a constant stimulus stops raising VO2max after 3 weeks, so the load must keep rising)
+    supports: phases.build.weeks (in untrained subjects, a constant stimulus stops raising VO2max after 3 weeks, so the load must keep rising)
   - title: Power training levels
     author: Coggan A
     url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
