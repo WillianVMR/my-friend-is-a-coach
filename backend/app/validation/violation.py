@@ -334,6 +334,12 @@ CASES: tuple[Case, ...] = (
     ),
     Case(
         "P-PHASES",
+        "not_on_monday",
+        None,
+        "This phase does not start on a Monday, and phases change on Mondays.",
+    ),
+    Case(
+        "P-PHASES",
         "out_of_order",
         None,
         "This phase does not come after the phase before it in the order base, build, peak, taper.",

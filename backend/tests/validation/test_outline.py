@@ -61,6 +61,7 @@ def test_the_new_cases_have_their_units() -> None:
         "no_phase",
         "first_not_at_start",
         "not_contiguous",
+        "not_on_monday",
         "out_of_order",
         "last_not_at_end",
         "week_not_in_its_phase",
@@ -352,13 +353,48 @@ def test_a_gap_between_phases_fails_at_the_later(tmp_path: Path) -> None:
 
 
 def test_phases_that_overlap_fail_at_the_later(tmp_path: Path) -> None:
-    # The build starts on the base's last day, a Sunday.
+    # The build starts on the base's last day, a Sunday. A Sunday is not a
+    # Monday, and phases change on Mondays, so the same day also fails that way.
     made = outline(
         (phase("base", monday(0), sunday(1)), phase("build", sunday(1), sunday(3))),
         *two_phases_weeks(),
     )
 
-    assert phases_found(made, loaded(tmp_path, no_ramp)) == [("not_contiguous", on(sunday(1)))]
+    assert phases_found(made, loaded(tmp_path, no_ramp)) == [
+        ("not_contiguous", on(sunday(1))),
+        ("not_on_monday", on(sunday(1))),
+    ]
+
+
+def test_a_phase_after_the_first_that_starts_on_another_day_than_monday_fails(
+    tmp_path: Path,
+) -> None:
+    # The base ends on the Tuesday of week 2 and the build starts the next day,
+    # a Wednesday: contiguous, and week 2's Monday still lies in the base, as
+    # its week says. Only the day the build starts is at fault.
+    tuesday = monday(2) + timedelta(days=1)
+    wednesday = monday(2) + timedelta(days=2)
+    made = outline(
+        (phase("base", monday(0), tuesday), phase("build", wednesday, sunday(3))),
+        outline_week(0, "base"),
+        outline_week(1, "base"),
+        outline_week(2, "base"),
+        outline_week(3, "build"),
+    )
+
+    assert phases_found(made, loaded(tmp_path, no_ramp)) == [("not_on_monday", on(wednesday))]
+    assert case_of("P-PHASES", "not_on_monday").sentence == (
+        "This phase does not start on a Monday, and phases change on Mondays."
+    )
+
+
+def test_a_phase_after_the_first_that_starts_on_a_monday_passes(tmp_path: Path) -> None:
+    made = outline(
+        (phase("base", monday(0), sunday(1)), phase("build", monday(2), sunday(3))),
+        *two_phases_weeks(),
+    )
+
+    assert [case for case, _ in phases_found(made, loaded(tmp_path, no_ramp))] == []
 
 
 def test_phases_out_of_order_fail_at_the_later(tmp_path: Path) -> None:

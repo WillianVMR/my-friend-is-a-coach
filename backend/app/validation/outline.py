@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 from itertools import pairwise
 
-from app.athlete.week import week_of
+from app.athlete.week import FIRST_WEEKDAY, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import MaxFitnessRampPerWeek, RecoveryWeekEvery
 from app.methodology.schema import PHASE_NAMES
@@ -120,13 +120,15 @@ def _phases(outline: Outline) -> Iterator[Violation]:
 
     One case for each way: no phase at all; a first phase that does not start
     on the first week's Monday; a phase that does not start the day after the
-    one before ends (a gap or an overlap), at the later; a phase that does not
-    come after the one before in the order base, build, peak, taper (a name
-    twice included), at the later; a last phase that does not end on the event
-    day, or without an event on the last week's Sunday; and a week whose phase
-    is not that of the first phase holding its Monday, or whose Monday no phase
-    holds. A phase is placed by its first day, or by its last for the end;
-    no case has a number.
+    one before ends (a gap or an overlap), at the later; a phase after the
+    first that does not start on a Monday, since phases change on Mondays
+    (the first is held to the first week's Monday already), at its first day;
+    a phase that does not come after the one before in the order base, build,
+    peak, taper (a name twice included), at the later; a last phase that does
+    not end on the event day, or without an event on the last week's Sunday;
+    and a week whose phase is not that of the first phase holding its Monday,
+    or whose Monday no phase holds. A phase is placed by its first day, or by
+    its last for the end; no case has a number.
     """
     first_monday = outline.weeks[0].week.first_day
     end = outline.event_day if outline.event_day is not None else outline.weeks[-1].week.last_day
@@ -139,6 +141,8 @@ def _phases(outline: Outline) -> Iterator[Violation]:
         for before, phase in pairwise(phases):
             if phase.first_day != before.last_day + timedelta(days=1):
                 yield violation("P-PHASES", "not_contiguous", _on(phase.first_day))
+            if phase.first_day.weekday() != FIRST_WEEKDAY:
+                yield violation("P-PHASES", "not_on_monday", _on(phase.first_day))
             if _RANK[phase.name] <= _RANK[before.name]:
                 yield violation("P-PHASES", "out_of_order", _on(phase.first_day))
         if phases[-1].last_day != end:
