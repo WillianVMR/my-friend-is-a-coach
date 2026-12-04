@@ -476,7 +476,8 @@ and here.
 - **Replacing a week:** the events of a published week that is generated again
   are removed from Intervals.icu at the next Publish, whatever their days, and
   those of its new sessions that are in the next 14 days are sent. Generate itself
-  sends nothing, and its question says so.
+  sends nothing; its question says that if the week was published, its events are
+  removed from Intervals.icu at the next Publish.
 - **Changes made in Intervals.icu** are not looked at: an event you change or
   delete there stays as it is.
 
