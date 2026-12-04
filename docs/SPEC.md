@@ -535,10 +535,11 @@ ruling of step 12" is the planner's.
   apart from an activity's card: dashed and unfilled where an activity's is filled.
   Its title leads to the session's page; it gives the planned length and load, and
   "Key session" for a key one. In the week list, where there is room, it also says
-  when the session starts, on the athlete's clock. A day's planned cards come
-  before its activities. A day with planned sessions and no activity still says
-  "No activity" in the week list: what was done is said as before (a ruling of
-  step 12).
+  when the session starts, on the athlete's clock; the month's cell has no room
+  for it, as for an activity's start (a ruling of step 12). A day's planned cards
+  come before its activities. A day with planned sessions and no activity still
+  says "No activity" in the week list: what was done is said as before (a ruling
+  of step 12).
 - **The week's planned figures**, in a generated week only: how many sessions,
   their time and their load, sums of its sessions worked out when read. They stand
   beside the done side's activities, time and load, as two named sides, Planned
@@ -638,8 +639,9 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   screen and to the week on a phone; while the session is on its way, or when it
   could not be read, it leads to `/calendar` alone (a ruling of step 12). A second
   link, "Open Planning", leads to Planning.
-- A session that is not there, an id no session has or a session of a week
-  generated again since, says the server's sentence, "There is no such planned
+- A session that is not there, a session of a week generated again since (decided
+  by the athlete on 2026-12-04, step 12 of stage 2) or an id no session has (a
+  ruling of step 12), says the server's sentence, "There is no such planned
   session.", and offers Try again, as the page of an activity does (a ruling of
   step 12).
 - After a Generate the screen asks again for the Calendar, every period of it,
@@ -4252,11 +4254,14 @@ holds the text of every template of the shipped Polarized file, the key template
 at their first level and the fill templates at a made-up length, and fails for a
 template added to the file until its text is written there
 (`backend/tests/publishing/test_text.py`). The page of a planned session shows the
-text under "To be sent" (4.1). Decided by the athlete on 2026-12-04 (step 12 of
-stage 2): whole percentages, a heart-rate step ending in `LTHR`, a repeat written
-`5x`, and a session with two target kinds refused; `Warm-up` and `Cool-down`
-follow the example above. Every point below that is none of these is a ruling of
-step 12.
+text under "To be sent" (4.1). That the renderer is built now, as a pure function
+with a test for every template, and shown under "To be sent" was decided by the
+athlete on 2026-12-04 (step 12 of stage 2). Whole percentages, a repeat written
+`5x` and the headings `Warm-up` and `Cool-down` follow the example above; a
+heart-rate step as its percentage of LTHR ending in `LTHR` follows the table; and
+a session of two target kinds refused follows "one target kind per workout". That
+is how step 12's plan read them, and the athlete approved that plan on 2026-12-04.
+Every other point below is a ruling of step 12.
 
 - No title line: the text is the steps alone, since the event's name carries the
   title. No newline at the end.
@@ -4275,8 +4280,8 @@ step 12.
   power it stands for.
 - A session whose steps have both target kinds, FTP and LTHR, is refused with a
   fixed sentence; the route of a planned session then answers no text, and its
-  page says why (4.1, 16). The loader does not refuse every template that mixes
-  the two yet (R46).
+  page says why in a sentence of its own (a ruling of step 12; 4.1, 16). The
+  loader does not refuse every template that mixes the two yet (R46).
 - **Verify**: whether Intervals.icu reads this text as meant, every form of
   duration included. Step 13 tries it, with the publisher (17).
 
@@ -4769,11 +4774,12 @@ percentages of the anchor, rounded as the workout text rounds them (14.3);
 `text`, the workout text of 14.3, null for a session whose steps have both target
 kinds, which the text refuses (a ruling of step 12); and `published`, false until
 step 13 publishes, which no column holds yet (decided by the athlete on
-2026-12-04, step 12 of stage 2). It answers 404 "There is no such planned session"
-before the first sync, for an id no session of the athlete has, and for a session
-that is not in the newest plan of its week, one of a week generated again since
-(decided by the athlete on 2026-12-04, step 12 of stage 2; the sentence is a ruling
-of step 12). An id that is no UUID is refused by the framework with its own 422.
+2026-12-04, step 12 of stage 2). A session that is not in the newest plan of its
+week, one of a week generated again since, answers 404 "There is no such planned
+session" (decided by the athlete on 2026-12-04, step 12 of stage 2). The same 404
+with the same sentence answers an id no session of the athlete has, and any id
+before the first sync (a ruling of step 12). An id that is no UUID is refused by
+the framework with its own 422.
 It reads stored columns: the watts and beats are the stored ones, and the
 percentages and the text are worked out when read from the stored steps. It
 writes nothing, needs the session like the plan's other routes, and carries
@@ -5087,29 +5093,31 @@ Moved here from stage 1 on 2026-12-01:
   step's kind in words, its length and its target in watts or beats per minute
   with the percentage of FTP or LTHR beside it; then, under "To be sent", "Not
   published" (`published` is false, with no column until step 13) and the workout
-  text of 14.3, built now as a pure function with a test for every template:
-  whole percentages, a heart-rate step ending in `LTHR`, a repeat written `5x`,
-  and a session with two target kinds refused. Its way back names its day, and a
+  text of 14.3, built now as a pure function with a test for every template. Its
+  form follows 14.3's example, its table and "one target kind per workout", as the
+  step's approved plan read them (14.3). Its way back names its day, and a
   link leads to Planning, whose sessions now lead to the page. A session of a
   replaced week answers "There is no such planned session". Left out by the
   athlete: the markers of 4.1 and a link from a card to Planning. No migration,
   and no table changed.
   - **Rulings of step 12** (the planner's, not the athlete's; each is said where
-    it belongs): the form of the workout text, with no title line, a heading only
-    above a warm-up, a cool-down or a repeat, one blank line between blocks and
-    none at the end, durations with their parts of 0 left out, a half going up,
-    both ends written once when they round alike, and a step against LTHR writing
-    its fraction of LTHR (14.3); the page's percentages taken from the text's
-    `percents`, so the two never disagree (14.3, 16); the shares of a planned week
+    it belongs): the form of the workout text, with no title line, no heading
+    above a work or recovery step standing alone, one blank line between blocks
+    and none at the end, durations with their parts of 0 left out, a half going
+    up, and both ends written once when they round alike (14.3); the page's
+    percentages taken from the text's `percents`, so the two never disagree
+    (14.3, 16); the shares of a planned week
     in `app/planner/shares.py`, alone or against a distribution, none with no
     planned time, a zone's verdict `within`, `below_min` or `above_max`, and
     `W-DIST` and the Calendar both asking it (11.1); the Calendar's `intensity`
     with its `verdict`, and the two cases of `no_target` with their sentences
-    (16); "No activity" on a day with only planned sessions (4.1); the 404 of
-    `GET /plan/sessions/{id}` with its sentence, and `text` null for a session of
-    two target kinds (16); the page's nested lists, "Not published" between the
-    heading and the text, its words, its way back while the session is not read,
-    and what a session not found says (4.1); and the Calendar and every planned
+    (16); a planned card's start shown in the week list only, as an activity's
+    is, and "No activity" on a day with only planned sessions (4.1); the same 404
+    and sentence for an id no session has and before the first sync, and `text`
+    null for a session of two target kinds, with the page's own sentence (16,
+    4.1); the page's nested lists, "Not published" between the heading and the
+    text, its words, its way back while the session is not read, and its Try again
+    for a session not found (4.1); and the Calendar and every planned
     session asked for again after a Generate, a finding of the step's check
     (4.1). `PlanSession` moved to a module of its own, `app/api/planned.py`, for
     the code's sake (CLAUDE.md).
