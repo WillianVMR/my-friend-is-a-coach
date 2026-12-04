@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { expect, it } from 'vitest'
 import { stubBackend } from '../test/backend'
 import {
+  calendarExample,
   planExample,
   planSessionExample,
   planWeeksExample,
@@ -11,6 +12,7 @@ import {
 import { explain } from './explain'
 import {
   generatePlan,
+  plannedSessionKey,
   planKey,
   planWeeksKey,
   showGenerated,
@@ -206,4 +208,22 @@ it('after a generate shows its answer and asks again for the weeks generated', a
       .find({ queryKey: planWeeksKey('2026-12-01', '2026-12-31') })?.state
       .isInvalidated,
   ).toBe(true)
+})
+
+it('after a generate has the Calendar and every planned session asked for again', async () => {
+  const { client } = withClient()
+  const month = ['calendar', '2026-12-01', '2026-12-31'] as const
+  const day = ['calendar', '2026-12-08', '2026-12-08'] as const
+  const session = plannedSessionKey(planSessionExample.id)
+  client.setQueryData(month, calendarExample)
+  client.setQueryData(day, calendarExample)
+  client.setQueryData(session, planSessionExample)
+
+  showGenerated(client, planExample)
+
+  // The Calendar carries the generated weeks' sessions, and a session of a
+  // replaced week is no longer there.
+  expect(client.getQueryState(month)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(day)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(session)?.isInvalidated).toBe(true)
 })

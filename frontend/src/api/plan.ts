@@ -117,10 +117,17 @@ export function askPlanAgain(client: QueryClient): void {
 }
 
 /**
- * After a generate: show its answer as the plan, and have the weeks generated
- * asked for again, which the plan stored has changed.
+ * After a generate: show its answer as the plan, and have asked for again what
+ * the plan stored has changed:
+ * - the weeks generated, which Planning shows;
+ * - the Calendar, every period of it, which carries each generated week's
+ *   planned sessions and figures (step 12);
+ * - every planned session, because a session of a week generated again is no
+ *   longer there, and its page should say so rather than show it.
  */
 export function showGenerated(client: QueryClient, now: Plan): void {
   client.setQueryData<Plan>(planKey, now)
   void client.invalidateQueries({ queryKey: ['plan', 'weeks'] })
+  void client.invalidateQueries({ queryKey: ['calendar'] })
+  void client.invalidateQueries({ queryKey: ['plan', 'session'] })
 }
