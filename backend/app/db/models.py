@@ -258,7 +258,9 @@ class PlanningSetting(Base):
     )
 
 
-# A day that is a Monday: weeks start on Mondays (spec 3.1, `app.athlete.week`).
+# A day that is a Monday: weeks start on Mondays (spec 4.1 and 5.5). The
+# constraint repeats `FIRST_WEEKDAY` of `app.athlete.week`, where a week's start
+# is decided, and changes with it.
 def _a_monday(column: str) -> str:
     return f"extract(isodow from {column}) = 1"
 
