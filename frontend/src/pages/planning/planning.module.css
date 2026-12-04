@@ -119,6 +119,11 @@
   background: var(--paper);
 }
 
+/* Sessions that cannot be sent, in the Publish block: room below before the next line. */
+.cannot {
+  margin-bottom: 0.75rem;
+}
+
 .heading:focus {
   outline: none;
 }

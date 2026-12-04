@@ -142,7 +142,9 @@ function Status({
         </p>
       )}
       {status.cannot_sentence !== null && (
-        <p className={styles.warning}>{status.cannot_sentence}</p>
+        <p className={`${styles.warning} ${styles.cannot}`}>
+          {status.cannot_sentence}
+        </p>
       )}
       {status.last_published_at !== null && (
         <p className={styles.says}>
