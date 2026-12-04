@@ -11,6 +11,8 @@ import type {
   LoadSeries,
   Methodologies,
   MethodologyDetail,
+  Plan,
+  PlanWeeks,
   PowerCurve,
   PowerCurveCheck,
   Preferences,
@@ -32,6 +34,8 @@ import calendar from './examples/calendar.json'
 import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
+import planWeeks from './examples/plan-weeks.json'
+import plan from './examples/plan.json'
 import preferences from './examples/preferences.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
@@ -90,6 +94,8 @@ const checkedAvailabilityOverrides: AsJson<AvailabilityOverrides> =
 const checkedPreferences: AsJson<Preferences> = preferences
 const checkedMethodologies: AsJson<Methodologies> = methodologies
 const checkedMethodology: AsJson<MethodologyDetail> = methodology
+const checkedPlan: AsJson<Plan> = plan
+const checkedPlanWeeks: AsJson<PlanWeeks> = planWeeks
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -116,3 +122,5 @@ export const availabilityOverridesExample =
 export const preferencesExample = checkedPreferences as Preferences
 export const methodologiesExample = checkedMethodologies as Methodologies
 export const methodologyExample = checkedMethodology as MethodologyDetail
+export const planExample = checkedPlan as Plan
+export const planWeeksExample = checkedPlanWeeks as PlanWeeks

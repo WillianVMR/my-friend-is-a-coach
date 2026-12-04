@@ -59,6 +59,21 @@ SENTENCES: dict[RefusalCase, str] = {
     "no_week_passes": "No week that the windows can hold passes the methodology's rules.",
 }
 
+# One fixed sentence for each thing that stops the easy riding (spec 10.2, "What
+# stopped it"), with no number and nothing of the athlete's. `windows` is also
+# what an empty week says, and what a rule about where sessions go says. The
+# values were decided by the athlete on 2026-12-03; the sentences are a ruling
+# of the planner of step 11 of stage 2.
+LIMITED_BY: dict[LimitedBy, str] = {
+    "target": "The easy riding stops at the week's target load.",
+    "hours": "The easy riding stops at the weekly hours.",
+    "windows": "The easy riding stops at what the windows hold.",
+    "distribution": (
+        "The easy riding stops where the methodology's shares of time in each zone allow no more."
+    ),
+    "ramp": "The easy riding stops at the most fitness may rise in a week.",
+}
+
 
 @dataclass(frozen=True)
 class WeekInputs:

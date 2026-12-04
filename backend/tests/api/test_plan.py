@@ -1,0 +1,896 @@
+"""The plan: what Generate would make, generating it, and the weeks generated (spec 4.2, 10, 16).
+
+Every row here is made up: the athlete, the thresholds, the windows, the
+events, the loads. The athlete is the reference cyclist of
+`tests.planner.reference` (spec 11.3) unless a test says otherwise, on the
+Polarized file, in the time zone of São Paulo, three hours behind UTC all
+year. The expected numbers are what `what_generate_reads` and `make_plan`
+give for the same inputs, read before the route is asked.
+"""
+
+import math
+import uuid
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from app.api.athlete import NO_ATHLETE
+from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
+from app.athlete.preferences import Preferences
+from app.db.base import Base
+from app.db.models import (
+    Athlete,
+    AvailabilityOverride,
+    AvailabilityWindow,
+    DailyLoad,
+    Goal,
+    Plan,
+    PlanningSetting,
+    PlanPhase,
+    PlanWeek,
+    SyncState,
+    Threshold,
+)
+from app.db.models import PlannedSession as PlannedSessionRow
+from app.main import create_app
+from app.methodology.loader import Installed, LoadedMethodology
+from app.planner.model import REASONS
+from app.planner.plan import MadePlan, make_plan, title_of
+from app.planner.store import ALREADY_PLANNED, generated_weeks, what_generate_reads
+from app.planner.week import SENTENCES
+from tests.conftest import TEST_PASSWORD, make_settings
+from tests.planner import reference
+from tests.validation.weeks import methodology as made_up_methodology
+
+pytestmark = pytest.mark.db
+
+PLAN = "/api/v1/plan"
+GENERATE = "/api/v1/plan/generate"
+WEEKS = "/api/v1/plan/weeks"
+
+SAO_PAULO = "America/Sao_Paulo"
+POLARIZED = "polarized_80_20"
+
+# Wednesday 13 January 2027, 12:00 in São Paulo: Generate makes the week of
+# Monday the 18th, to Sunday the 24th.
+NOW = datetime(2027, 1, 13, 15, 0, tzinfo=UTC)
+TODAY = date(2027, 1, 13)
+MONDAY = date(2027, 1, 18)
+SUNDAY = date(2027, 1, 24)
+NEXT_MONDAY = date(2027, 1, 25)
+THRESHOLDS_FROM = date(2026, 12, 1)
+EVENT_NAME = "A made-up race"
+EVENT_DAY = reference.EVENT_DAY  # Sunday 28 March 2027
+
+# A made-up SHA-256 that is not the Polarized file's.
+ANOTHER_HASH = "fedcba9876543210" * 4
+
+# The fixed sentences of what limited a week, as the athlete reads them.
+LIMITED_BY = {
+    "target": "The easy riding stops at the week's target load.",
+    "hours": "The easy riding stops at the weekly hours.",
+    "windows": "The easy riding stops at what the windows hold.",
+    "distribution": (
+        "The easy riding stops where the methodology's shares of time in each zone allow no more."
+    ),
+    "ramp": "The easy riding stops at the most fitness may rise in a week.",
+}
+
+
+# --- the application ----------------------------------------------------------------------
+
+
+class Clock:
+    """A clock a test can move."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock(NOW)
+
+
+@pytest.fixture
+def anonymous(migrated_database: str, clock: Clock) -> Iterator[TestClient]:
+    """The application on a real database, with nobody logged in, and the Polarized file."""
+    app = create_app(make_settings(database_url=migrated_database))
+    app.state.clock = clock
+    app.state.methodologies = Installed([reference.polarized()])
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def api(anonymous: TestClient) -> TestClient:
+    assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+    return anonymous
+
+
+def installed_of(api: TestClient) -> Installed:
+    found: Installed = api.app.state.methodologies  # type: ignore[attr-defined]
+    return found
+
+
+# --- rows ---------------------------------------------------------------------------------
+
+
+def an_athlete(session: Session) -> Athlete:
+    athlete = Athlete(name="Test Athlete", timezone=SAO_PAULO)
+    session.add(athlete)
+    session.flush()
+    return athlete
+
+
+def a_threshold(
+    session: Session, athlete_id: uuid.UUID, kind: str, value: float, valid_from: date
+) -> None:
+    session.add(
+        Threshold(
+            athlete_id=athlete_id,
+            sport="bike",
+            kind=kind,
+            value=value,
+            source="manual",
+            valid_from=valid_from,
+            confirmed_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+        )
+    )
+    session.flush()
+
+
+def the_template(
+    session: Session,
+    athlete: Athlete,
+    template: dict[Weekday, tuple[Window, ...]] = reference.TEMPLATE,
+) -> None:
+    for weekday, windows in template.items():
+        for one in windows:
+            session.add(
+                AvailabilityWindow(
+                    athlete_id=athlete.id,
+                    weekday=weekday,
+                    start_time=one.start,
+                    end_time=one.end,
+                    sports=None if one.sports is None else list(one.sports),
+                )
+            )
+    session.flush()
+
+
+def the_settings(
+    session: Session,
+    athlete: Athlete,
+    *,
+    methodology_id: str = POLARIZED,
+    preferences: Preferences = reference.PREFERENCES,
+) -> None:
+    session.add(
+        PlanningSetting(
+            athlete_id=athlete.id,
+            max_sessions_per_day=reference.LIMITS.max_sessions_per_day,
+            weekly_minutes_max=reference.LIMITS.weekly_minutes_max,
+            long_ride_day=preferences.long_ride_day,
+            rest_day=preferences.rest_day,
+            easy_rides=preferences.easy_rides,
+            methodology_id=methodology_id,
+        )
+    )
+    session.flush()
+
+
+def synced(session: Session, athlete_id: uuid.UUID, at: datetime) -> None:
+    state = session.get(SyncState, athlete_id)
+    if state is None:
+        session.add(SyncState(athlete_id=athlete_id, last_succeeded_at=at))
+    else:
+        state.last_succeeded_at = at
+    session.flush()
+
+
+def an_event(session: Session, athlete: Athlete, day: date) -> None:
+    session.add(
+        Goal(
+            athlete_id=athlete.id,
+            type="event",
+            name=EVENT_NAME,
+            discipline="cycling",
+            sports=["bike"],
+            event_date=day,
+            distance_m=100_000,
+            priority="A",
+            status="active",
+        )
+    )
+    session.flush()
+
+
+def a_day(session: Session, athlete: Athlete, day: date, load: float, fitness: float) -> None:
+    session.add(
+        DailyLoad(
+            athlete_id=athlete.id,
+            local_date=day,
+            sport="bike",
+            load=load,
+            fitness_load=load,
+            fitness=fitness,
+            fatigue=0.0,
+            form=fitness,
+        )
+    )
+    session.flush()
+
+
+def a_ready_athlete(session: Session) -> Athlete:
+    """The reference cyclist with everything Generate needs and no event."""
+    athlete = an_athlete(session)
+    a_threshold(session, athlete.id, "ftp", 250.0, THRESHOLDS_FROM)
+    a_threshold(session, athlete.id, "lthr", 160.0, THRESHOLDS_FROM)
+    the_template(session, athlete)
+    the_settings(session, athlete)
+    synced(session, athlete.id, datetime(2027, 1, 13, 10, 0, tzinfo=UTC))
+    return athlete
+
+
+@pytest.fixture
+def ready(engine: Engine) -> uuid.UUID:
+    with Session(engine) as session, session.begin():
+        return a_ready_athlete(session).id
+
+
+@pytest.fixture
+def with_an_event(engine: Engine) -> uuid.UUID:
+    """The reference cyclist with the A event of 28 March and a bike series to today."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, EVENT_DAY)
+        a_day(session, athlete, date(2027, 1, 9), 230.0, 44.0)
+        a_day(session, athlete, TODAY, 60.0, 45.0)
+        return athlete.id
+
+
+def made_now(
+    engine: Engine, athlete_id: uuid.UUID, installed: Installed, now: datetime
+) -> MadePlan:
+    """The plan `make_plan` makes of what Generate reads now, written nowhere."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        inputs = what_generate_reads(session, athlete, installed, now).inputs
+    assert inputs is not None
+    made = make_plan(inputs)
+    assert isinstance(made, MadePlan), made
+    return made
+
+
+def counts(engine: Engine) -> dict[str, int]:
+    with Session(engine) as session:
+        return {
+            model.__tablename__: session.scalar(select(func.count()).select_from(model)) or 0
+            for model in (Plan, PlanPhase, PlanWeek, PlannedSessionRow)
+        }
+
+
+NOTHING = {"plan": 0, "plan_phase": 0, "plan_week": 0, "planned_session": 0}
+
+
+def every_table(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
+    with Session(engine) as session:
+        return {
+            table.name: sorted((tuple(row) for row in session.execute(select(table))), key=repr)
+            for table in Base.metadata.sorted_tables
+        }
+
+
+def generate(api: TestClient, *, replace: bool | None = None) -> dict[str, Any]:
+    response = api.post(GENERATE, json={} if replace is None else {"replace": replace})
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
+def refusal(api: TestClient, *, replace: bool = False) -> str:
+    response = api.post(GENERATE, json={"replace": replace})
+    assert response.status_code == 409, response.text
+    detail: str = response.json()["detail"]
+    return detail
+
+
+def the_plan(api: TestClient) -> dict[str, Any]:
+    response = api.get(PLAN)
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
+def weeks_of(api: TestClient, start: str, end: str) -> list[dict[str, Any]]:
+    response = api.get(WEEKS, params={"from": start, "to": end})
+    assert response.status_code == 200, response.text
+    weeks: list[dict[str, Any]] = response.json()["weeks"]
+    return weeks
+
+
+def set_on_the_plan(engine: Engine, plan_id: str, **columns: str) -> None:
+    """Set columns of a stored plan by hand, as if it had been made with another file."""
+    with Session(engine) as session, session.begin():
+        plan = session.get_one(Plan, uuid.UUID(plan_id))
+        for name, value in columns.items():
+            setattr(plan, name, value)
+
+
+def the_plan_id(engine: Engine, monday: date) -> str:
+    with Session(engine) as session:
+        (one,) = session.scalars(
+            select(Plan.id).where(Plan.week_start == monday).order_by(Plan.made_at.desc()).limit(1)
+        )
+        return str(one)
+
+
+# --- the session and the cache ------------------------------------------------------------
+
+
+def test_every_route_needs_a_login(anonymous: TestClient, ready: uuid.UUID, engine: Engine) -> None:
+    assert anonymous.get(PLAN).status_code == 401
+    assert anonymous.post(GENERATE, json={}).status_code == 401
+    assert (
+        anonymous.get(WEEKS, params={"from": "2027-01-18", "to": "2027-01-18"}).status_code == 401
+    )
+    assert counts(engine) == NOTHING
+
+
+def test_every_answer_is_not_to_be_stored(api: TestClient, engine: Engine) -> None:
+    week = {"from": "2027-01-18", "to": "2027-01-18"}
+    responses = [
+        api.get(PLAN),
+        api.get(WEEKS, params=week),
+        # Without an athlete: the 409.
+        api.post(GENERATE, json={}),
+        # The period ends before it starts: the 422.
+        api.get(WEEKS, params={"from": "2027-01-19", "to": "2027-01-18"}),
+    ]
+    with Session(engine) as session, session.begin():
+        a_ready_athlete(session)
+    responses += [api.post(GENERATE, json={}), api.get(PLAN), api.get(WEEKS, params=week)]
+
+    assert [response.status_code for response in responses] == [200, 200, 409, 422, 200, 200, 200]
+    for response in responses:
+        assert response.headers["cache-control"] == "no-store"
+
+
+# --- GET /plan ----------------------------------------------------------------------------
+
+
+def test_before_there_is_an_athlete_there_is_nothing_to_plan(api: TestClient) -> None:
+    assert the_plan(api) == {
+        "athlete": False,
+        "today": None,
+        "next": None,
+        "missing": [],
+        "plan": None,
+    }
+    assert weeks_of(api, "2027-01-18", "2027-01-18") == []
+
+
+def test_what_is_missing_comes_with_its_sentences_in_order(api: TestClient, engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        an_athlete(session)
+
+    assert the_plan(api) == {
+        "athlete": True,
+        "today": "2027-01-13",
+        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False},
+        "missing": [
+            {
+                "case": "stale_sync",
+                "sentence": "The last sync with Intervals.icu is too old to plan from. Sync first.",
+            },
+            {"case": "no_ftp", "sentence": "A week cannot be planned without an FTP."},
+            {"case": "no_window", "sentence": "No window of the weekly template allows the bike."},
+            {"case": "no_methodology", "sentence": "No methodology is chosen."},
+        ],
+        "plan": None,
+    }
+
+
+def test_a_ready_athlete_with_no_plan_has_the_next_week_and_nothing_missing(
+    api: TestClient, ready: uuid.UUID
+) -> None:
+    assert the_plan(api) == {
+        "athlete": True,
+        "today": "2027-01-13",
+        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False},
+        "missing": [],
+        "plan": None,
+    }
+
+
+def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
+    """The newest plan as GET /plan would say it, from what `make_plan` made: the plan of
+    the week Generate would make now, of the installed file it was made with, and the
+    thresholds unchanged since."""
+    inputs = made.inputs
+    loaded = inputs.methodology
+    event = inputs.event
+    return {
+        "made_on": made_on,
+        "week_start": inputs.week.first_day.isoformat(),
+        "is_next": True,
+        "methodology": {
+            "id": loaded.methodology.id,
+            "name": loaded.methodology.name,
+            "installed": True,
+            "changed": False,
+        },
+        "event": None if event is None else {"name": event.name, "day": event.day.isoformat()},
+        "phases": [
+            {
+                "name": one.name,
+                "first_day": one.first_day.isoformat(),
+                "last_day": one.last_day.isoformat(),
+                "no_week": None,
+            }
+            for one in made.outline.phases
+        ],
+        "weeks": [
+            {
+                "week_start": one.week.first_day.isoformat(),
+                "week_end": one.week.last_day.isoformat(),
+                "phase": one.phase,
+                "kind": one.kind,
+                "planned_days": one.planned_days,
+                "target_load": one.target_load,
+                "set_by": one.set_by,
+                "generated": at == 0,
+            }
+            for at, one in enumerate(made.outline.weeks)
+        ],
+        "made_from": {
+            "ftp": inputs.snapshot.ftp,
+            "lthr": inputs.snapshot.lthr,
+            "reference_load": inputs.reference_load,
+            "fitness": inputs.fitness,
+            "series_last_day": None
+            if inputs.series_last_day is None
+            else inputs.series_last_day.isoformat(),
+            "thresholds_changed": False,
+        },
+    }
+
+
+def test_generate_makes_the_plan_and_answers_it_as_get_plan_does(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    made = made_now(engine, with_an_event, installed_of(api), NOW)
+    # The event shapes an outline of several phases and weeks.
+    assert len(made.outline.phases) > 1
+    assert len(made.outline.weeks) > 1
+
+    answer = generate(api)
+
+    assert answer == {
+        "athlete": True,
+        "today": "2027-01-13",
+        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": True},
+        "missing": [],
+        "plan": expected_plan(made, made_on="2027-01-13"),
+    }
+    assert the_plan(api) == answer
+    assert answer["plan"]["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
+    # The series ends today, the 13th, with a fitness of 45.0.
+    assert answer["plan"]["made_from"]["series_last_day"] == "2027-01-13"
+    assert counts(engine) == {
+        "plan": 1,
+        "plan_phase": len(made.outline.phases),
+        "plan_week": len(made.outline.weeks),
+        "planned_session": len(made.built.week.sessions),
+    }
+
+
+def test_the_same_generate_again_answers_the_same_plan_and_stores_one(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    first = generate(api)
+    stored = every_table(engine)
+    # An hour later, the same day: the same inputs.
+    clock.now = NOW + timedelta(hours=1)
+
+    again = generate(api)
+
+    assert again == first
+    assert every_table(engine) == stored
+    assert counts(engine)["plan"] == 1
+
+
+def test_without_replace_the_default_is_not_to_replace(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    first = generate(api, replace=None)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, ready, "ftp", 260.0, TODAY)
+
+    response = api.post(GENERATE, json={})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": ALREADY_PLANNED.removesuffix(".")}
+    assert the_plan(api)["plan"]["made_from"] == first["plan"]["made_from"] | {
+        "thresholds_changed": True
+    }
+
+
+def test_what_is_missing_refuses_with_its_sentences_and_stores_nothing(
+    api: TestClient, engine: Engine
+) -> None:
+    with Session(engine) as session, session.begin():
+        an_athlete(session)
+
+    # The sentences joined by a space, without the last full stop: the frontend adds it.
+    assert refusal(api) == (
+        "The last sync with Intervals.icu is too old to plan from. Sync first."
+        " A week cannot be planned without an FTP."
+        " No window of the weekly template allows the bike."
+        " No methodology is chosen"
+    )
+    assert counts(engine) == NOTHING
+
+
+def test_without_an_athlete_generate_refuses_and_stores_nothing(
+    api: TestClient, engine: Engine
+) -> None:
+    response = api.post(GENERATE, json={"replace": True})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": NO_ATHLETE}
+    assert counts(engine) == NOTHING
+
+
+def test_a_refused_week_refuses_with_its_sentence_and_stores_nothing(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        # Every day of the week the athlete cannot train: no window for a key session.
+        for offset in range(7):
+            session.add(
+                AvailabilityOverride(
+                    athlete_id=ready,
+                    local_date=MONDAY + timedelta(days=offset),
+                    windows=to_stored([]),
+                )
+            )
+
+    assert refusal(api) == "No window of the week is long enough for a key session"
+    assert counts(engine) == NOTHING
+
+
+@pytest.fixture
+def an_ftp_from_today(api: TestClient, engine: Engine, ready: uuid.UUID) -> dict[str, Any]:
+    """The week of the 18th generated, then a new FTP from today, the 13th, which holds on
+    the plan's Monday: the plan made now would differ."""
+    first = generate(api)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, ready, "ftp", 260.0, TODAY)
+    return first
+
+
+def test_a_week_already_planned_is_refused_without_replace_and_stores_nothing(
+    api: TestClient, engine: Engine, an_ftp_from_today: dict[str, Any]
+) -> None:
+    stored = every_table(engine)
+
+    assert refusal(api) == "That week is already planned. Generating it again replaces it"
+    assert every_table(engine) == stored
+
+
+def test_after_a_new_ftp_for_a_day_not_after_the_plans_monday_the_thresholds_changed(
+    api: TestClient, an_ftp_from_today: dict[str, Any]
+) -> None:
+    plan = the_plan(api)["plan"]
+
+    assert plan["made_from"] == an_ftp_from_today["plan"]["made_from"] | {
+        "thresholds_changed": True
+    }
+    # Nothing changes the week by itself.
+    assert {key: value for key, value in plan.items() if key != "made_from"} == {
+        key: value for key, value in an_ftp_from_today["plan"].items() if key != "made_from"
+    }
+
+
+def test_an_ftp_from_after_the_plans_monday_leaves_its_thresholds_unchanged(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # Written by hand: the application stores no value from a day to come.
+        a_threshold(session, ready, "ftp", 260.0, MONDAY + timedelta(days=1))
+        a_threshold(session, ready, "lthr", 170.0, MONDAY + timedelta(days=1))
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+
+def test_a_new_lthr_alone_changes_the_thresholds_too(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, ready, "lthr", 165.0, TODAY)
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_replace_stores_a_second_plan_and_answers_it(
+    api: TestClient, engine: Engine, ready: uuid.UUID, an_ftp_from_today: dict[str, Any]
+) -> None:
+    made = made_now(engine, ready, installed_of(api), NOW)
+
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert answer["plan"] == expected_plan(made, made_on="2027-01-13")
+    assert answer["plan"]["made_from"]["ftp"] == 260.0
+    assert the_plan(api) == answer
+
+
+def test_a_plan_of_a_changed_file_says_so(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    set_on_the_plan(engine, the_plan_id(engine, MONDAY), methodology_hash=ANOTHER_HASH)
+
+    methodology = the_plan(api)["plan"]["methodology"]
+
+    assert methodology == {
+        "id": POLARIZED,
+        "name": installed_of(api)[POLARIZED].methodology.name,
+        "installed": True,
+        "changed": True,
+    }
+
+
+def test_a_plan_of_a_file_no_longer_installed_has_no_name(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    api.app.state.methodologies = Installed([])  # type: ignore[attr-defined]
+
+    answer = the_plan(api)
+
+    assert answer["plan"]["methodology"] == {
+        "id": POLARIZED,
+        "name": None,
+        "installed": False,
+        "changed": False,
+    }
+    # With no file chosen that is installed, a methodology is missing now.
+    assert [one["case"] for one in answer["missing"]] == ["no_methodology"]
+
+
+def test_once_its_week_has_begun_the_plan_is_not_the_next(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    generate(api)
+    # Tuesday the 19th, 12:00 in São Paulo, after a sync that day.
+    clock.now = datetime(2027, 1, 19, 15, 0, tzinfo=UTC)
+    with Session(engine) as session, session.begin():
+        synced(session, ready, clock.now)
+
+    answer = the_plan(api)
+
+    assert answer["today"] == "2027-01-19"
+    assert answer["next"] == {
+        "week_start": "2027-01-25",
+        "week_end": "2027-01-31",
+        "planned": False,
+    }
+    assert answer["plan"]["week_start"] == "2027-01-18"
+    assert answer["plan"]["is_next"] is False
+    assert answer["plan"]["made_on"] == "2027-01-13"
+
+
+# A made-up athlete on the made-up file of `tests.methodology.documents`, as in
+# `tests.planner.test_store`: windows of 30 minutes, 18:00 to 18:30, every day,
+# an A event on Sunday 20 December 2026, Generate on Wednesday 18 November, so
+# the outline is two weeks of base and two of build, and the build asks for two
+# key sessions, whose tempo fits no window of 30 minutes.
+HALF_HOURS: dict[Weekday, tuple[Window, ...]] = {
+    name: (Window(start=time(18, 0), end=time(18, 30), sports=None),) for name in WEEKDAYS
+}
+MADE_UP_NOW = datetime(2026, 11, 18, 15, 0, tzinfo=UTC)
+
+
+def test_a_phase_with_no_week_says_why(
+    api: TestClient, engine: Engine, clock: Clock, tmp_path: Path
+) -> None:
+    def with_a_build(data: dict[str, Any]) -> None:
+        data["phases"]["build"] = {
+            "weeks": 2,
+            "key_sessions": {"per_week": {"min": 2, "max": 2}, "per_sport_max": {"bike": 2}},
+        }
+
+    loaded: LoadedMethodology = made_up_methodology(tmp_path, with_a_build)
+    api.app.state.methodologies = Installed([loaded])  # type: ignore[attr-defined]
+    clock.now = MADE_UP_NOW
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete.id, "ftp", 250.0, date(2026, 11, 1))
+        the_template(session, athlete, HALF_HOURS)
+        the_settings(
+            session,
+            athlete,
+            methodology_id=loaded.methodology.id,
+            preferences=Preferences(long_ride_day=None, rest_day=None, easy_rides="trainer"),
+        )
+        synced(session, athlete.id, MADE_UP_NOW)
+        an_event(session, athlete, date(2026, 12, 20))
+
+    phases = generate(api)["plan"]["phases"]
+
+    assert [(one["name"], one["no_week"]) for one in phases] == [
+        ("base", None),
+        ("build", SENTENCES["key_sessions_cannot_be_placed"]),
+    ]
+
+
+def test_the_reads_write_nothing(api: TestClient, engine: Engine, with_an_event: uuid.UUID) -> None:
+    generate(api)
+    stored = every_table(engine)
+
+    the_plan(api)
+    weeks_of(api, "2027-01-01", "2027-01-31")
+
+    assert every_table(engine) == stored
+
+
+# --- GET /plan/weeks ----------------------------------------------------------------------
+
+
+def test_a_period_that_ends_before_it_starts_is_refused(api: TestClient, ready: uuid.UUID) -> None:
+    response = api.get(WEEKS, params={"from": "2027-01-19", "to": "2027-01-18"})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The period ends before it starts"}
+
+
+@pytest.mark.parametrize("params", [{}, {"from": "2027-01-18"}, {"to": "2027-01-18"}])
+def test_the_period_has_to_be_named(
+    api: TestClient, ready: uuid.UUID, params: dict[str, str]
+) -> None:
+    assert api.get(WEEKS, params=params).status_code == 422
+
+
+def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, Any]:
+    """The generated week as GET /plan/weeks would say it, from what `make_plan` made and
+    the ids its sessions were stored under."""
+    week = made.outline.weeks[0]
+    built = made.built
+    sessions = built.week.sessions
+    return {
+        "week_start": week.week.first_day.isoformat(),
+        "week_end": week.week.last_day.isoformat(),
+        "made_on": made_on,
+        "phase": week.phase,
+        "kind": week.kind,
+        "planned_days": week.planned_days,
+        "target_load": week.target_load,
+        "load": math.fsum(one.load for one in sessions),
+        "seconds": sum(one.seconds for one in sessions),
+        "limited_by": {"case": built.limited_by, "sentence": LIMITED_BY[built.limited_by]},
+        "above_target": built.above_target,
+        "sessions": [
+            {
+                "id": id,
+                "day": one.day.isoformat(),
+                "start": clock_text(one.start),
+                "seconds": one.seconds,
+                "title": title_of(made.inputs.methodology, one),
+                "sport": one.sport,
+                "environment": one.environment,
+                "key": one.key,
+                "level": one.level,
+                "load": one.load,
+                "reason": {"case": one.reason, "sentence": REASONS[one.reason]},
+            }
+            for id, one in zip(ids, sessions, strict=True)
+        ],
+    }
+
+
+def stored_ids(engine: Engine, athlete_id: uuid.UUID, monday: date) -> list[str]:
+    """The ids of the sessions of the week from `monday`, by day and start, from `store`."""
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, monday, monday)
+        return [str(row.id) for row in week.rows]
+
+
+def test_a_day_is_answered_with_the_week_generated_that_holds_it(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    made = made_now(engine, with_an_event, installed_of(api), NOW)
+    generate(api)
+
+    weeks = weeks_of(api, "2027-01-20", "2027-01-20")
+
+    assert weeks == [
+        expected_week(made, made_on="2027-01-13", ids=stored_ids(engine, with_an_event, MONDAY))
+    ]
+    (week,) = weeks
+    # A key session among them, and the sessions by day, then start.
+    assert {one["reason"]["case"] for one in week["sessions"]} >= {"key"}
+    assert [(one["day"], one["start"]) for one in week["sessions"]] == sorted(
+        (one["day"], one["start"]) for one in week["sessions"]
+    )
+
+
+def test_the_sums_of_a_week_are_its_sessions(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["load"] == math.fsum(one["load"] for one in week["sessions"])
+    assert week["seconds"] == sum(one["seconds"] for one in week["sessions"])
+    assert len(week["sessions"]) > 1
+
+
+def test_a_month_lists_only_the_weeks_generated_oldest_first(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    generate(api)
+    # A week later, on Wednesday the 20th, after a sync that day: the week of the 25th.
+    clock.now = NOW + timedelta(days=7)
+    with Session(engine) as session, session.begin():
+        synced(session, ready, clock.now)
+    generate(api)
+
+    january = weeks_of(api, "2027-01-01", "2027-01-31")
+    # The weeks of December 28 to February 7 touch January; the 4th and the 11th have
+    # no generated week, nor has February.
+    assert [(one["week_start"], one["week_end"], one["made_on"]) for one in january] == [
+        ("2027-01-18", "2027-01-24", "2027-01-13"),
+        ("2027-01-25", "2027-01-31", "2027-01-20"),
+    ]
+    # A period that touches the week of the 25th by its Sunday alone.
+    assert [one["week_start"] for one in weeks_of(api, "2027-01-31", "2027-02-02")] == [
+        "2027-01-25"
+    ]
+
+
+def test_a_period_with_no_week_generated_is_answered_with_none(
+    api: TestClient, ready: uuid.UUID
+) -> None:
+    generate(api)
+
+    assert weeks_of(api, "2027-01-04", "2027-01-17") == []
+    assert weeks_of(api, "2027-01-25", "2027-02-28") == []
+
+
+def test_a_week_generated_twice_is_read_from_the_newer_plan(
+    api: TestClient,
+    engine: Engine,
+    clock: Clock,
+    ready: uuid.UUID,
+    an_ftp_from_today: dict[str, Any],
+) -> None:
+    athlete_id = ready
+    before = stored_ids(engine, athlete_id, MONDAY)
+    # The next day, Thursday the 14th, after a sync that day.
+    clock.now = NOW + timedelta(days=1)
+    with Session(engine) as session, session.begin():
+        synced(session, athlete_id, clock.now)
+    made = made_now(engine, athlete_id, installed_of(api), clock.now)
+    generate(api, replace=True)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-18")
+
+    newer = stored_ids(engine, athlete_id, MONDAY)
+    assert set(newer).isdisjoint(before)
+    assert week == expected_week(made, made_on="2027-01-14", ids=newer)
+    assert counts(engine)["plan"] == 2
