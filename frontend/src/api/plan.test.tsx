@@ -3,7 +3,11 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, it } from 'vitest'
 import { stubBackend } from '../test/backend'
-import { planExample, planWeeksExample } from '../test/examples'
+import {
+  planExample,
+  planSessionExample,
+  planWeeksExample,
+} from '../test/examples'
 import { explain } from './explain'
 import {
   generatePlan,
@@ -11,9 +15,11 @@ import {
   planWeeksKey,
   showGenerated,
   usePlan,
+  usePlannedSession,
   usePlanWeeks,
 } from './plan'
 import { createQueryClient } from './queryClient'
+import { timing } from './wake'
 
 function withClient(client = createQueryClient()) {
   return {
@@ -50,6 +56,83 @@ it('reads the weeks generated in a period, as asked', async () => {
   expect(calls.map((one) => one.path)).toEqual([
     '/api/v1/plan/weeks?from=2026-12-01&to=2026-12-31',
   ])
+})
+
+it('reads one planned session by its id', async () => {
+  const id = planSessionExample.id
+  const calls = stubBackend({
+    [`GET /api/v1/plan/sessions/${id}`]: () =>
+      Response.json(planSessionExample),
+  })
+  const { wrapper } = withClient()
+
+  const session = renderHook(() => usePlannedSession(id), { wrapper })
+
+  await waitFor(() =>
+    expect(session.result.current.data).toEqual(planSessionExample),
+  )
+  expect(calls.map((one) => one.path)).toEqual([`/api/v1/plan/sessions/${id}`])
+})
+
+it('waits for a sleeping server before reading a planned session', async () => {
+  const id = planSessionExample.id
+  const pollMs = timing.pollMs
+  timing.pollMs = 1
+  let asked = 0
+  let checked = 0
+  const calls = stubBackend({
+    // The host answers for the service until it is up: once, then it is.
+    'GET /health': () => {
+      checked += 1
+      return checked === 1
+        ? new Response(null, { status: 503 })
+        : Response.json({ status: 'ok' })
+    },
+    [`GET /api/v1/plan/sessions/${id}`]: () => {
+      asked += 1
+      return asked === 1
+        ? new Response(null, { status: 503 })
+        : Response.json(planSessionExample)
+    },
+  })
+  const { wrapper } = withClient()
+
+  try {
+    const session = renderHook(() => usePlannedSession(id), { wrapper })
+
+    await waitFor(() =>
+      expect(session.result.current.data).toEqual(planSessionExample),
+    )
+    expect(calls.map((one) => one.path)).toEqual([
+      `/api/v1/plan/sessions/${id}`,
+      '/health',
+      '/health',
+      `/api/v1/plan/sessions/${id}`,
+    ])
+  } finally {
+    timing.pollMs = pollMs
+  }
+})
+
+it('repeats the sentence of a planned session that is not there', async () => {
+  stubBackend({
+    'GET /api/v1/plan/sessions/019ab2c0-0000-7000-8000-000000000999': () =>
+      Response.json(
+        { detail: 'There is no such planned session' },
+        { status: 404 },
+      ),
+  })
+  const { wrapper } = withClient()
+
+  const session = renderHook(
+    () => usePlannedSession('019ab2c0-0000-7000-8000-000000000999'),
+    { wrapper },
+  )
+
+  await waitFor(() => expect(session.result.current.isError).toBe(true))
+  expect(explain(session.result.current.error)).toBe(
+    'There is no such planned session.',
+  )
 })
 
 it('sends the Monday of the week meant and whether to replace, and answers with the plan as it then stands', async () => {

@@ -1,13 +1,18 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
-import type { GenerateSent, Plan, PlanWeeks } from './types'
+import type {
+  GenerateSent,
+  Plan,
+  PlannedSessionDetail,
+  PlanWeeks,
+} from './types'
 import { whenAwake } from './wake'
 
 /**
  * The plan: what Generate would make now, what still stands in its way, the
- * newest plan, and the weeks generated (spec 4.2, 10 and 16). Every number,
- * sum and sentence is the server's; nothing is worked out here (decisions D1
- * and D2).
+ * newest plan, the weeks generated and one planned session (spec 4.2, 10 and
+ * 16). Every number, sum, percentage and sentence is the server's; nothing is
+ * worked out here (decisions D1 and D2).
  */
 
 export type {
@@ -18,11 +23,14 @@ export type {
   Plan,
   PlanEvent,
   PlanMethodology,
+  PlannedSessionDetail,
   PlannedWeek,
   PlanPhase,
   PlanSession,
   PlanWeek,
   PlanWeeks,
+  SessionRepeat,
+  SessionStep,
   StoredPlan,
 } from './types'
 
@@ -51,6 +59,26 @@ export function usePlanWeeks(from: string, to: string) {
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<PlanWeeks>(`/api/v1/plan/weeks?from=${from}&to=${to}`),
+        signal,
+      ),
+  })
+}
+
+/** Where a planned session is kept, once read. */
+export const plannedSessionKey = (id: string) =>
+  ['plan', 'session', id] as const
+
+/**
+ * One planned session by its id, with its steps, their targets and its workout
+ * text. A session of a week generated again since is not there, and the
+ * server says so in its own sentence.
+ */
+export function usePlannedSession(id: string) {
+  return useQuery({
+    queryKey: plannedSessionKey(id),
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<PlannedSessionDetail>(`/api/v1/plan/sessions/${id}`),
         signal,
       ),
   })
