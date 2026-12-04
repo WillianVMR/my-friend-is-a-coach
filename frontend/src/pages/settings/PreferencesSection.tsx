@@ -56,8 +56,7 @@ export function PreferencesSection() {
         where the easy rides are done.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the preferences yet: the plan that follows them comes in a
-        later step.
+        The plan generated on Planning reads the preferences.
       </p>
       {asked.isPending ? (
         <Pending />

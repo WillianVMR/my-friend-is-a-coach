@@ -118,7 +118,7 @@ afterEach(() => {
 })
 
 describe('the goal', () => {
-  it('says what it is, and that nothing reads it yet', async () => {
+  it('says what it is, and what reads it', async () => {
     const { section } = await open()
 
     expect(
@@ -128,9 +128,10 @@ describe('the goal', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'Nothing reads the goal yet: the plan that follows it comes in a later step.',
+        'The plan generated on Planning reads the goal.',
       ),
     ).toBeInTheDocument()
+    expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
   })
 
   it('comes after the thresholds', async () => {

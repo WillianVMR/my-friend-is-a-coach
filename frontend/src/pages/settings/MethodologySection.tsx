@@ -59,8 +59,7 @@ export function MethodologySection() {
         One methodology for the plan, chosen from those installed.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the methodology yet: the plan that follows it comes in a
-        later step.
+        The plan generated on Planning reads the methodology.
       </p>
       {asked.isPending ? (
         <Pending />

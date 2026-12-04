@@ -63,8 +63,7 @@ export function GoalSection() {
         event.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the goal yet: the plan that follows it comes in a later
-        step.
+        The plan generated on Planning reads the goal.
       </p>
       {asked.isPending ? (
         <Pending />

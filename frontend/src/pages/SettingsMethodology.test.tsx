@@ -122,7 +122,7 @@ afterEach(() => {
 })
 
 describe('the methodology', () => {
-  it('says what it is, and that nothing reads it yet', async () => {
+  it('says what it is, and what reads it', async () => {
     const { section } = await open()
 
     expect(
@@ -132,9 +132,10 @@ describe('the methodology', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'Nothing reads the methodology yet: the plan that follows it comes in a later step.',
+        'The plan generated on Planning reads the methodology.',
       ),
     ).toBeInTheDocument()
+    expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
   })
 
   it('comes after the preferences, last on the page', async () => {

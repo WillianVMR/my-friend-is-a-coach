@@ -45,8 +45,8 @@ export function AvailabilitySection() {
         on the week.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the windows yet: the plan that fits into them comes in a
-        later step.
+        The plan generated on Planning reads the windows, the days that differ
+        and the limits.
       </p>
       {asked.isPending ? (
         <Pending />
