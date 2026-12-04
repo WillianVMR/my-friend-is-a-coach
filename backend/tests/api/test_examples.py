@@ -125,6 +125,7 @@ def test_every_example_has_a_model() -> None:
         methodologies,
         sync,
         plan,
+        publish,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
