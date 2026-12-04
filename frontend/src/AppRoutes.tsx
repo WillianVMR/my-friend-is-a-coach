@@ -4,6 +4,7 @@ import { AppShell } from './layout/AppShell'
 import { ActivityPage } from './pages/ActivityPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { LoginPage } from './pages/LoginPage'
+import { PlannedSessionPage } from './pages/PlannedSessionPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StatisticsPage } from './pages/StatisticsPage'
@@ -16,6 +17,10 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/calendar/activity/:id" element={<ActivityPage />} />
+          <Route
+            path="/calendar/planned/:id"
+            element={<PlannedSessionPage />}
+          />
           <Route path="/planning" element={<PlanningPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
           <Route path="/settings" element={<SettingsPage />} />

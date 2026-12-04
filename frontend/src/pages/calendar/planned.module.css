@@ -1,0 +1,81 @@
+/* The page of a planned session: what the page of an activity does not have. */
+
+.key {
+  margin: 1rem 0 0;
+  color: var(--lane-deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- the thresholds and the steps ----------------------------------------- */
+
+.thresholds {
+  margin: 0 0 1rem;
+}
+
+.from {
+  margin: 0 0 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.steps {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  padding: 0.375rem 0.625rem;
+  border-left: 3px solid var(--line-strong);
+}
+
+.kind {
+  font-weight: 600;
+}
+
+/* The share of the threshold beside a target: quieter, and never broken in two. */
+.share {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* A repeat: its count above, its steps under it and set in. */
+.repeat {
+  padding: 0.375rem 0 0.375rem 0.625rem;
+  border-left: 3px solid var(--lane);
+}
+
+.repeat .steps {
+  padding-left: 0.75rem;
+}
+
+.count {
+  margin: 0 0 0.375rem;
+  font-weight: 700;
+}
+
+/* --- the text to be sent -------------------------------------------------- */
+
+.status {
+  margin: 0 0 0.75rem;
+  color: var(--ink-soft);
+}
+
+/* Its lines and blank lines kept, a long line wrapped rather than scrolled. */
+.text {
+  max-width: 40rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

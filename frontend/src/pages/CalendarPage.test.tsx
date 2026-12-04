@@ -9,7 +9,11 @@ import type {
 } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
-import { activityExample, calendarExample } from '../test/examples'
+import {
+  activityExample,
+  calendarExample,
+  planSessionExample,
+} from '../test/examples'
 import { emptyWeek } from '../test/payloads'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
@@ -792,6 +796,32 @@ describe('what is planned', () => {
       ).toHaveAttribute('href', SHORT_INTERVALS)
       // The month has no room for the start.
       expect(planned).not.toHaveTextContent('17:00')
+    })
+
+    it("opens a planned session's page when its title is followed", async () => {
+      const user = userEvent.setup()
+      backend({
+        [NOVEMBER]: json(calendarExample),
+        'GET /api/v1/plan/sessions/019ab2c0-0000-7000-8000-000000000101':
+          json(planSessionExample),
+      })
+      renderApp('/calendar?day=2026-11-24')
+
+      await user.click(
+        within(await day('Tuesday 24 November 2026')).getByRole('link', {
+          name: 'Short intervals',
+        }),
+      )
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: 'Short intervals',
+        }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Back to the calendar' }),
+      ).toHaveAttribute('href', '/calendar?day=2026-11-24')
     })
 
     it('says nothing of a key session on one that is not, and keeps a passed day planned', async () => {

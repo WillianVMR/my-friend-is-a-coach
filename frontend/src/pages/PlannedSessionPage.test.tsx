@@ -1,0 +1,332 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { PlannedSessionDetail } from '../api/types'
+import { loggedIn, stubBackend } from '../test/backend'
+import { calendarExample, planSessionExample } from '../test/examples'
+import { figures } from '../test/read'
+import { renderApp } from '../test/render'
+import { onAPhone } from '../test/viewport'
+
+/**
+ * The page of a planned session (spec 4.1, step 12). Every number is the
+ * server's, from the made-up example: a key session on the trainer, Tuesday
+ * 24 November 2026 at 17:00, 3,780 s (63 min, 1 h 3 min), load 72.5, made
+ * with an FTP of 250 W and an LTHR of 160 bpm.
+ */
+
+const ME = 'GET /api/v1/auth/me'
+const HEALTH = 'GET /health'
+const ID = planSessionExample.id
+const SESSION = `GET /api/v1/plan/sessions/${ID}`
+const PAGE = `/calendar/planned/${ID}`
+
+const json = (body: unknown) => () => Response.json(body)
+
+/** A logged-in backend that answers what the page of a planned session asks. */
+function backend(routes: Record<string, () => Response | Promise<Response>>) {
+  return stubBackend({ [ME]: loggedIn, ...routes })
+}
+
+/** The example with some of it changed. */
+const session = (changes: Partial<PlannedSessionDetail>) =>
+  json({ ...planSessionExample, ...changes })
+
+/** An easy ride outdoors by heart rate, made up: one step of 1 h 30 min. */
+const OUTDOORS: Partial<PlannedSessionDetail> = {
+  title: 'Endurance ride outdoors',
+  start: '07:00',
+  seconds: 5400,
+  environment: 'outdoor',
+  key: false,
+  level: null,
+  load: 64.5,
+  reason: {
+    case: 'fill',
+    sentence: 'Easy riding that brings the week to its load.',
+  },
+  steps: [
+    {
+      kind: 'work',
+      seconds: 5400,
+      anchor: 'lthr',
+      // 160 × 0.70 = 112 and 160 × 0.83 = 132.8, which is 133.
+      target: [112, 133],
+      percent: [70, 83],
+    },
+  ],
+  text: '- 1h30m 70-83% LTHR',
+}
+
+async function heading(name = 'Short intervals') {
+  return screen.findByRole('heading', { level: 1, name })
+}
+
+/** Each item of a list of steps, as its line reads; a repeat by its count alone. */
+function lines(list: HTMLElement) {
+  return Array.from(list.children).map((item) => {
+    const repeat = item.querySelector('ol')
+    return repeat === null
+      ? item.textContent
+      : item.textContent?.replace(repeat.textContent ?? '', '')
+  })
+}
+
+describe('the page of a planned session', () => {
+  it('is named after the session, and says when, where, how long, its load, that it is key and why it is there', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(
+      screen.getByText('Planned · Tue 24 Nov 2026, 17:00 · On the trainer'),
+    ).toBeInTheDocument()
+    expect(figures(screen.getByRole('group', { name: 'Numbers' }))).toEqual({
+      Length: '1 h 3 min',
+      'Planned load': '72.5',
+    })
+    expect(screen.getByText('Key session')).toBeInTheDocument()
+    expect(
+      screen.getByText("One of the week's key sessions."),
+    ).toBeInTheDocument()
+  })
+
+  it('names the thresholds its targets came from', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ FTP: '250 W', LTHR: '160 bpm' })
+  })
+
+  it('says None for a threshold it was made without', async () => {
+    backend({
+      [SESSION]: session({ snapshot: { ftp: 250, lthr: null } }),
+    })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ FTP: '250 W', LTHR: 'None' })
+  })
+
+  it('lists the steps in order, each with its kind in words, its length, its watts and its share of FTP, a repeat under its count', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    const steps = await screen.findByRole('list', { name: 'Steps' })
+    expect(lines(steps)).toEqual([
+      // 1,200 s is 20 min.
+      'Warm-up · 20 min · 140–188 W · 56–75% of FTP',
+      '4 ×',
+      // 900 s is 15 min.
+      'Cool-down · 15 min · 113–163 W · 45–65% of FTP',
+    ])
+    const repeated = within(steps).getByRole('list', { name: '4 ×' })
+    expect(lines(repeated)).toEqual([
+      // 240 s is 4 min, 180 s is 3 min.
+      'Work · 4 min · 265–288 W · 106–115% of FTP',
+      'Recovery · 3 min · 113–138 W · 45–55% of FTP',
+    ])
+  })
+
+  it('gives a step by heart rate in beats per minute and its share of LTHR, and says Outdoors and nothing of a key session on an easy ride', async () => {
+    backend({ [SESSION]: session(OUTDOORS) })
+
+    renderApp(PAGE)
+
+    await heading('Endurance ride outdoors')
+    expect(
+      screen.getByText('Planned · Tue 24 Nov 2026, 07:00 · Outdoors'),
+    ).toBeInTheDocument()
+    expect(lines(screen.getByRole('list', { name: 'Steps' }))).toEqual([
+      'Work · 1 h 30 min · 112–133 bpm · 70–83% of LTHR',
+    ])
+    expect(screen.queryByText('Key session')).toBeNull()
+    expect(
+      screen.getByText('Easy riding that brings the week to its load.'),
+    ).toBeInTheDocument()
+  })
+
+  it('writes one number for a target whose two ends are the same', async () => {
+    backend({
+      [SESSION]: session({
+        steps: [
+          {
+            kind: 'work',
+            seconds: 600,
+            anchor: 'ftp',
+            target: [250, 250],
+            percent: [100, 100],
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(lines(await screen.findByRole('list', { name: 'Steps' }))).toEqual([
+      'Work · 10 min · 250 W · 100% of FTP',
+    ])
+  })
+
+  it('shows the workout text to be sent exactly as the server wrote it, and that it is not published', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    expect(sent.querySelector('pre')?.textContent).toBe(
+      'Warm-up\n- 20m 56-75%\n\n4x\n- 4m 106-115%\n- 3m 45-55%\n\nCool-down\n- 15m 45-65%',
+    )
+    expect(within(sent).getByText('Not published')).toBeInTheDocument()
+  })
+
+  it('says why there is no workout text for a session with targets of two kinds', async () => {
+    backend({ [SESSION]: session({ text: null }) })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    expect(
+      within(sent).getByText(
+        'This session has targets of two kinds, so no workout text can be written for it.',
+      ),
+    ).toBeInTheDocument()
+    expect(sent.querySelector('pre')).toBeNull()
+    expect(within(sent).getByText('Not published')).toBeInTheDocument()
+  })
+})
+
+describe('the ways out of the page of a planned session', () => {
+  it('leads back to the calendar at the day of the session', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(
+      screen.getByRole('link', { name: 'Back to the calendar' }),
+    ).toHaveAttribute('href', '/calendar?day=2026-11-24')
+  })
+
+  it('leads to Planning', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.getByRole('link', { name: 'Open Planning' })).toHaveAttribute(
+      'href',
+      '/planning',
+    )
+  })
+
+  it('keeps the Calendar marked in the navigation', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Screens',
+    })
+    expect(
+      within(navigation).getByRole('link', { name: 'Calendar' }),
+    ).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('on a phone, shows the same page and leads back to the week of its day', async () => {
+    const user = userEvent.setup()
+    onAPhone()
+    const calls = backend({
+      [SESSION]: json(planSessionExample),
+      'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24': json({
+        ...calendarExample,
+        weeks: [calendarExample.weeks[0]],
+      }),
+    })
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.getByRole('list', { name: 'Steps' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'To be sent' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Back to the calendar' }))
+
+    // The week the day is in, not its month.
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: '23 – 29 Nov 2026',
+      }),
+    ).toBeInTheDocument()
+    expect(calls.map((call) => call.path)).toContain(
+      '/api/v1/calendar?from=2026-11-24&to=2026-11-24',
+    )
+  })
+})
+
+describe('when the page of a planned session cannot be shown', () => {
+  it('says that there is no such planned session, and still leads back and to Planning', async () => {
+    backend({
+      [SESSION]: () =>
+        Response.json(
+          { detail: 'There is no such planned session' },
+          { status: 404 },
+        ),
+    })
+
+    renderApp(PAGE)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'There is no such planned session.',
+    )
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Planned session' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Back to the calendar' }),
+    ).toHaveAttribute('href', '/calendar')
+    expect(screen.getByRole('link', { name: 'Open Planning' })).toHaveAttribute(
+      'href',
+      '/planning',
+    )
+  })
+
+  it('says so when the server fails, and asks again on request', async () => {
+    const user = userEvent.setup()
+    let failing = true
+    backend({
+      [HEALTH]: json({ status: 'ok' }),
+      [SESSION]: () =>
+        failing
+          ? Response.json({ detail: 'Internal Server Error' }, { status: 500 })
+          : Response.json(planSessionExample),
+    })
+    renderApp(PAGE)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await heading()).toBeInTheDocument()
+  })
+})
