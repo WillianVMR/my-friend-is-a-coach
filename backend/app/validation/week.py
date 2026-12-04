@@ -40,12 +40,14 @@ from app.planner.model import (
     PlannedWeek,
     flat_steps,
 )
+from app.planner.shares import shares_against
 from app.planner.targets import resolve
-from app.planner.zones import ZONES, time_in_zones
-from app.validation.violation import StepPlace, Violation, Where, in_order, violation
+from app.planner.zones import ZONES, TimeInZones, time_in_zones
 
-# How far a float may be past a bound and still be on it.
-ON_THE_BOUND = 1e-9
+# How far a float may be past a bound and still be on it: defined beside what a
+# violation holds, and named here too, where the checks and their callers read it.
+from app.validation.violation import ON_THE_BOUND as ON_THE_BOUND
+from app.validation.violation import StepPlace, Violation, Where, in_order, violation
 
 # The default most sessions on a day, spec 10.4: a methodology or the athlete
 # may only lower it (spec 3.3).
@@ -154,35 +156,30 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
     time: its seconds within min x total - tolerance and max x total +
     tolerance. One violation per zone and side; measured is the share, the
     bound the min or max share.
+
+    Whether a zone is within is asked of `app.planner.shares.shares_against`,
+    which the screens ask too, so that there is one rule (a ruling of step 12).
     """
-    distribution = phase.intensity_distribution
     seconds = dict.fromkeys(ZONES, 0)
     for session in week.sessions:
         in_zones = time_in_zones(session.steps)
         for zone in ZONES:
             seconds[zone] += in_zones.seconds(zone)
-    total = sum(seconds.values())
-    if total == 0:
+    shares = shares_against(
+        TimeInZones(low=seconds["low"], moderate=seconds["moderate"], high=seconds["high"]),
+        phase.intensity_distribution,
+    )
+    if shares is None:
         return
-    tolerance = distribution.short_week.tolerance if total < distribution.short_week.under else 0
     where = Where(week.week.first_day)
-    for zone in ZONES:
-        bounds = getattr(distribution.zones, zone)
-        if seconds[zone] < bounds.min * total - tolerance - ON_THE_BOUND:
+    for one in shares:
+        if one.below_min:
             yield violation(
-                "W-DIST",
-                f"{zone}_below_min",
-                where,
-                measured=seconds[zone] / total,
-                bound=bounds.min,
+                "W-DIST", f"{one.zone}_below_min", where, measured=one.share, bound=one.min
             )
-        if seconds[zone] > bounds.max * total + tolerance + ON_THE_BOUND:
+        if one.above_max:
             yield violation(
-                "W-DIST",
-                f"{zone}_above_max",
-                where,
-                measured=seconds[zone] / total,
-                bound=bounds.max,
+                "W-DIST", f"{one.zone}_above_max", where, measured=one.share, bound=one.max
             )
 
 
