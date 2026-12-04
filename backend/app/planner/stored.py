@@ -8,7 +8,11 @@ number given as a float. What the constructors of the plan refuse
 (`app.planner.model`) is a ValueError too.
 
 `parameters` is the copy of the inputs a plan was made from (`plan.parameters`
-in spec 6); nothing reads it back yet but `same_inputs`.
+in spec 6). It is read back by `same_inputs`, which compares two copies; by
+`app.planner.store`, which reads `first_position` and `event` of the plan of
+the week before to place the week in the cycle; and by `app.api.plan`, which
+reads `today`, `event`, `snapshot`, `reference_load`, `fitness` and
+`series_last_day` to say when and from what a plan was made.
 """
 
 import math
