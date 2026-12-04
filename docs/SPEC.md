@@ -1193,13 +1193,16 @@ Consequences the design must absorb:
   application, the frontend asks `/health` until the service is up and then asks
   once more, and after two minutes it gives up and offers to try again. A write
   that is safe to send twice is waited for and sent once more in the same way: a
-  sync, a batch of streams, a choice about copies, a confirmed threshold, and a
-  history import, with or without a count accepted. Nothing else is sent again by
-  itself. An error status while `/health` answers is reported at once, because the
-  service is up and failing, not asleep. **Verify:** what such a call receives from
-  a sleeping service has not been measured (no answer, an error status, the host's
-  loading page, or a request held until the service is up); two attempts on
-  2026-11-30 found the service awake. The frontend handles all four.
+  sync, a batch of streams, a choice about copies, a confirmed threshold, a
+  history import, with or without a count accepted, an event set or changed, set
+  aside or taken back, the week of windows, a single day set or given back, the
+  preferences, the methodology chosen (16), and Generate, which names its week
+  (10.2, "Sent twice"). Nothing else is sent again by itself: neither the login
+  nor the logout is. An error status while `/health` answers is reported at once,
+  because the service is up and failing, not asleep. **Verify:** what such a call
+  receives from a sleeping service has not been measured (no answer, an error
+  status, the host's loading page, or a request held until the service is up); two
+  attempts on 2026-11-30 found the service awake. The frontend handles all four.
   - A third attempt, on 2026-12-01, found it awake as well, twenty minutes after
     our own last request: the address is public, and something else had asked in
     between. From outside there is no telling whether the service sleeps without
@@ -3255,10 +3258,10 @@ screen in 4.2, the tables in 6.
   send makes a week the request did not name.
 - **A page left open.** It sends the Monday it showed. One that showed the coming
   Monday and is sent on that Monday makes that week when it is not planned yet
-  (or is refused for what is missing or for its week), answers the stored plan when it is planned and nothing changed, and is refused as
-  begun otherwise. One left open since an earlier week names a Monday gone by and
-  is refused as a week Generate does not make now; Planning then asks for the plan
-  again (4.2).
+  (or is refused for what is missing or for its week), answers the stored plan
+  when it is planned and nothing changed, and is refused as begun otherwise. One
+  left open since an earlier week names a Monday gone by and is refused as a week
+  Generate does not make now; Planning then asks for the plan again (4.2).
 - **The same plan twice writes nothing** (decided by the athlete on 2026-12-04,
   step 11 of stage 2). Two copies of the inputs make the same plan when they are
   equal in every field but `today` and the last day of the series, which change
@@ -4561,9 +4564,11 @@ writes nothing.
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
 and whether to replace that week when it is already planned and has not begun,
-false when left out. A body without `week_start` is refused by the framework with
-its own 422, before anything else. It generates the week named as 10.2 says ("The
-plan as built") and answers what `GET /plan` would answer afterwards. That the
+false when left out. A request without a session is refused with 401 "Not logged
+in" whatever its body (`require_session`, on the router of the three routes).
+Then a body without `week_start` is refused by the framework with its own 422,
+before any of the 409 checks below. It generates the week named as 10.2 says
+("The plan as built") and answers what `GET /plan` would answer afterwards. That the
 request names its week, and that the server makes that week or refuses, is a
 ruling of step 11, to review. It answers 409, having stored nothing, with one
 fixed sentence, without its last full stop, which the frontend adds as for the
@@ -4851,18 +4856,20 @@ Moved here from stage 1 on 2026-12-01:
   approved on 2026-12-04 with seventeen picks the athlete decided that day, and
   built the same day. Generate makes a new plan each time from the inputs as they
   stand, read from the tables: the week from the coming Monday, or this week on
-  its Monday while it is not planned, which the request names; its outline to the A event or eight weeks of base, and that week in full,
-  every template at its first level. Fitness and the reference load come from the
-  bike's series, the days it does not reach yet counted as planned (R31). It is
-  refused, storing nothing, in one fixed sentence: for a week it does not make
-  now, for what is missing, which Settings and Planning also list, for a week that
-  cannot be built, or for a planned week that has begun. A week above its target
-  is stored and marked (R36), and a phase in which no week can be built is marked
-  on the outline (R39). The same request twice writes nothing; a week already
-  planned is replaced only when asked, after a confirmation on the screen, and
-  only before it begins, and earlier plans are kept. Found while its documents
-  were written and fixed the same day: a resend on a Monday no longer makes the
-  next week (R44). Four tables came with migration 0014 (6), and three routes (16).
+  its Monday while it is not planned, which the request names; its outline to the
+  A event or eight weeks of base, and that week in full, every template at its
+  first level. Fitness and the reference load come from the bike's series, the
+  days it does not reach yet counted as planned (R31). It is refused, storing
+  nothing, in one fixed sentence: for a week it does not make now, for what is
+  missing, which Settings and Planning also list, for a week that cannot be
+  built, or for a planned week that has begun. A week above its target is stored
+  and marked (R36), and a phase in which no week can be built is marked on the
+  outline (R39). The same plan twice writes nothing, so the same request sent
+  again with the same inputs answers the stored plan; a week already planned is
+  replaced only when asked, after a confirmation on the screen, and only before
+  it begins, and earlier plans are kept. Found while its documents were written
+  and fixed the same day: a resend on a Monday no longer makes the next week
+  (R44). Four tables came with migration 0014 (6), and three routes (16).
   Planning shows the Generate block, the week, the outline as a table and what the
   plan was made from. Settings lists what is still missing before a week can be
   generated, and its sections say that the plan reads them.
@@ -4871,20 +4878,21 @@ Moved here from stage 1 on 2026-12-01:
     makes that week or refuses, with "Generate does not make that week now." for
     a week it does not make now and "That week has begun. It is not generated
     again." for a planned week that has begun, whatever `replace` says (10.2, 16);
-    Generate holds the athlete's row, not the sync lock (10.2); the week's thresholds are those in force on its Monday (10.2); an A
-    event before the week's Monday counts as none, and a B or C event's day in the
-    week gets no windows (3.2, 3.3); the three cases of the fitness on the Sunday
-    before the week (10.2); why a ceiling is 0, and `nothing_fits` for a ceiling
-    of 0 with no refusal (10.2); `today` and the series' last day left out of
-    comparing two copies of the inputs, a plan the same only with the same
-    methodology id and hash, and an unchanged Generate answering the stored plan
-    even with `replace` (10.2); the five sentences of `LIMITED_BY` (10.2);
-    `thresholds_changed` over every day of the generated week (12.1); `changed`
-    false for a file no longer installed (16); a 409 of Generate without its last
-    full stop (16); `GET /plan/weeks` refusing the Calendar's periods with its
-    sentences (16); Planning leaving out what limited a week above its target, and
-    listing a week's seven days itself (4.2); and replacing a week before stage 3
-    as a loose reading of "edits nothing before stage 3" (12.1).
+    Generate holds the athlete's row, not the sync lock (10.2); the week's
+    thresholds are those in force on its Monday (10.2); an A event before the
+    week's Monday counts as none, and a B or C event's day in the week gets no
+    windows (3.2, 3.3); the three cases of the fitness on the Sunday before the
+    week (10.2); why a ceiling is 0, and `nothing_fits` for a ceiling of 0 with no
+    refusal (10.2); `today` and the series' last day left out of comparing two
+    copies of the inputs, a plan the same only with the same methodology id and
+    hash, and an unchanged Generate answering the stored plan even with `replace`
+    (10.2); the five sentences of `LIMITED_BY` (10.2); `thresholds_changed` over
+    every day of the generated week (12.1); `changed` false for a file no longer
+    installed (16); a 409 of Generate without its last full stop (16);
+    `GET /plan/weeks` refusing the Calendar's periods with its sentences (16);
+    Planning leaving out what limited a week above its target, and listing a
+    week's seven days itself (4.2); and replacing a week before stage 3 as a loose
+    reading of "edits nothing before stage 3" (12.1).
   - **Left to step 12:** the generated week on the Calendar next to what was done,
     and the page of a planned session with its steps, which `GET /plan/weeks` does
     not send yet. **Left to step 13:** publishing the week, with its external ids
