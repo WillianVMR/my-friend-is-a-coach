@@ -69,6 +69,17 @@ export function generatePlan(replace: boolean): Promise<Plan> {
 }
 
 /**
+ * After a write that can change what is missing before a week can be
+ * generated: have the plan asked again, which says it. That is a sync or an
+ * import, a threshold confirmed, the week of windows, the preferences (easy
+ * rides outdoors need an LTHR) and the methodology chosen. The weeks generated
+ * are under the same key and are asked again too, which is harmless.
+ */
+export function askPlanAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: planKey })
+}
+
+/**
  * After a generate: show its answer as the plan, and have the weeks generated
  * asked for again, which the plan stored has changed.
  */

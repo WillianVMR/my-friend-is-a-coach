@@ -9,6 +9,7 @@ import {
   availabilityOverridesExample,
   goalsExample,
   methodologiesExample,
+  planExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -89,6 +90,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/plan': json(planExample),
     ...routes,
   })
 }
@@ -139,6 +141,8 @@ describe('the goal', () => {
       .map((region) => region.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id ?? '')?.textContent)
     expect(names).toEqual([
+      // What a week still needs stands above the sections.
+      'Before a week can be generated',
       'Intervals.icu',
       'Thresholds',
       'Goal',

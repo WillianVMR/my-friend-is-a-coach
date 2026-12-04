@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { explain } from '../../api/explain'
+import { askPlanAgain } from '../../api/plan'
 import {
   preferencesKey,
   savePreferences,
@@ -136,6 +137,8 @@ function Standing({
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)
+      // Easy rides outdoors need an LTHR.
+      askPlanAgain(client)
       setDone(true)
       setDraft(null)
       closed()

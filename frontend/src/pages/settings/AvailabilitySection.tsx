@@ -6,6 +6,7 @@ import {
   useAvailability,
   type Availability,
 } from '../../api/availability'
+import { askPlanAgain } from '../../api/plan'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatHours, formatHoursAsSent } from '../../format'
@@ -119,6 +120,8 @@ function Standing({
       const now = await saveAvailability(sentWeek(draft))
       // Show what the server answers: the week as it then stands.
       client.setQueryData<Availability>(availabilityKey, now)
+      // A window that allows the bike may be what a week was still missing.
+      askPlanAgain(client)
       setDone(true)
       setDraft(null)
       closed()

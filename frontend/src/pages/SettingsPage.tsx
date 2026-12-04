@@ -8,12 +8,14 @@ import { MethodologySection } from './settings/MethodologySection'
 import { PreferencesSection } from './settings/PreferencesSection'
 import { SECTIONS } from './settings/sections'
 import styles from './settings/settings.module.css'
+import { StillMissing } from './settings/StillMissing'
 import { ThresholdsSection } from './settings/ThresholdsSection'
 
 /**
  * What the application is set up with (spec 4.4). So far that is the
  * connection to Intervals.icu, the athlete's thresholds, their goal, when
- * they can train, their preferences for the plan and its methodology.
+ * they can train, their preferences for the plan and its methodology; and,
+ * above them, what is still missing before a week can be generated.
  */
 export function SettingsPage() {
   const nameId = useId()
@@ -33,6 +35,7 @@ export function SettingsPage() {
           ))}
         </ul>
       </nav>
+      <StillMissing />
       <IntervalsSection />
       <ThresholdsSection />
       <GoalSection />

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
+import { askPlanAgain } from '../../api/plan'
 import {
   confirmThreshold,
   thresholdProposalsKey,
@@ -168,6 +169,8 @@ function Bike({
         source: draft.source,
       })
       client.setQueryData<Thresholds>(thresholdsKey, now)
+      // An FTP or an LTHR may be what a week was still missing.
+      askPlanAgain(client)
       setConfirmed({ kind: draft.kind, loadsChanged })
       setDraft(null)
       if (draft.kind === 'ftp') {

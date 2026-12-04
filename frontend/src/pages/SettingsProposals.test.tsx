@@ -16,6 +16,7 @@ import {
   availabilityOverridesExample,
   goalsExample,
   methodologiesExample,
+  planExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -129,6 +130,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/plan': json(planExample),
     ...routes,
   })
 }
