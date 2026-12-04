@@ -40,6 +40,9 @@ router = APIRouter(
 # month grid needs.
 MAX_PERIOD_DAYS = 92
 
+# The fixed sentence for a period whose `to` is before its `from`.
+PERIOD_ENDS_BEFORE_IT_STARTS = "The period ends before it starts"
+
 
 class CalendarActivity(BaseModel):
     """One completed activity, as a card shows it."""
@@ -132,9 +135,7 @@ def get_calendar(
     month with every week that shares a day with it.
     """
     if start > end:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "The period ends before it starts"
-        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
