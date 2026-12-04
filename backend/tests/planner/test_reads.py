@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 from app.athlete.availability import Weekday, Window
 from app.athlete.week import Week, week_of
 from app.planner.reads import (
+    asked_week,
     counted_load,
     cycle_weeks,
     fitness_carried,
@@ -64,6 +65,54 @@ def test_on_a_sunday_the_week_starts_the_next_day() -> None:
     sunday = day(6)
 
     assert next_week(sunday, set()).first_day == sunday + timedelta(days=1)
+
+
+# --- asked_week ----------------------------------------------------------------------------
+
+WEDNESDAY = day(2)
+
+
+def test_on_a_wednesday_the_coming_monday_is_that_week_planned_or_not() -> None:
+    # Wednesday 6 January: the coming Monday is 11 January, day(7).
+    assert asked_week(WEDNESDAY, set(), day(7)) == week_of(day(7))
+    assert asked_week(WEDNESDAY, {day(7)}, day(7)) == week_of(day(7))
+    assert asked_week(WEDNESDAY, {day(0), day(7), day(14)}, day(7)) == week_of(day(7))
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        day(0),  # this week's Monday, a week under way
+        day(14),  # the Monday after the coming one
+        day(8),  # Tuesday 12 January, not a Monday
+        day(-7),  # a Monday gone by
+    ],
+)
+def test_on_a_wednesday_any_other_day_is_no_week(asked: date) -> None:
+    assert asked_week(WEDNESDAY, set(), asked) is None
+    assert asked_week(WEDNESDAY, {day(0), day(7)}, asked) is None
+
+
+def test_on_a_monday_not_planned_today_is_this_week_and_never_the_next() -> None:
+    assert asked_week(MONDAY, set(), MONDAY) == week_of(MONDAY)
+    # Next Monday is not what Generate makes while this week is not planned.
+    assert asked_week(MONDAY, set(), day(7)) is None
+    assert asked_week(MONDAY, {day(7)}, day(7)) is None
+
+
+def test_on_a_monday_planned_today_is_still_this_week() -> None:
+    # The same request again, after it planned this week, means the same week.
+    assert asked_week(MONDAY, {MONDAY}, MONDAY) == week_of(MONDAY)
+
+
+def test_on_a_monday_planned_next_monday_is_the_next_week_planned_or_not() -> None:
+    assert asked_week(MONDAY, {MONDAY}, day(7)) == week_of(day(7))
+    assert asked_week(MONDAY, {MONDAY, day(7)}, day(7)) == week_of(day(7))
+
+
+def test_on_a_monday_planned_the_monday_after_next_is_no_week() -> None:
+    assert asked_week(MONDAY, {MONDAY}, day(14)) is None
+    assert asked_week(MONDAY, {MONDAY, day(7), day(14)}, day(14)) is None
 
 
 # --- counted_load --------------------------------------------------------------------------
@@ -344,6 +393,35 @@ def test_next_week_starts_on_a_monday_from_today_to_seven_days_on(
     assert week == week_of(week.first_day)
     assert week.first_day.weekday() == 0
     assert today <= week.first_day <= today + timedelta(days=7)
+
+
+@given(
+    st.dates(date(2020, 1, 1), date(2035, 12, 31)),
+    st.sets(st.integers(-3, 3)),
+    st.integers(-21, 21),
+)
+def test_a_request_means_the_same_week_before_and_after_it_was_carried_out(
+    today: date, weeks_planned: set[int], offset: int
+) -> None:
+    this_monday = week_of(today).first_day
+    planned = {this_monday + timedelta(weeks=n) for n in weeks_planned}
+    made = next_week(today, planned)
+    asked = made.first_day + timedelta(days=offset)
+
+    before = asked_week(today, planned, asked)
+    after = asked_week(today, planned | {made.first_day}, asked)
+
+    if offset == 0:
+        # The week Generate makes now is asked by its Monday, and once it is
+        # planned its Monday still names it.
+        assert before == made
+        assert after == made
+    elif before is not None:
+        # Any other day names a week only on a Monday whose week is planned:
+        # it is that week, asked again.
+        assert asked == today
+        assert today in planned
+        assert before == week_of(today)
 
 
 LOADS = st.dictionaries(

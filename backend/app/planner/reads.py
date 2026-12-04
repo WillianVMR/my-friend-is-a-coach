@@ -56,6 +56,19 @@ def next_week(today: date, planned: Collection[date]) -> Week:
     return week_of(this_week.first_day + timedelta(days=DAYS_IN_A_WEEK))
 
 
+def asked_week(today: date, planned: Collection[date], asked: date) -> Week | None:
+    """The week Generate makes for a request that names the Monday `asked`, or None.
+
+    A ruling of step 11: a request names the week it means, and that week is
+    `next_week` as it stands with `asked` left out of `planned`, when its first
+    day is `asked`; otherwise there is none. So a request means the same week
+    before it was carried out and after: on a Monday whose week it planned,
+    the same request names this week again, not the next one.
+    """
+    week = next_week(today, [monday for monday in planned if monday != asked])
+    return week if week.first_day == asked else None
+
+
 def counted_load(
     day: date,
     *,
