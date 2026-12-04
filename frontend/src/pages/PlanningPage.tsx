@@ -4,6 +4,7 @@ import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import { GenerateBlock } from './planning/GenerateBlock'
 import styles from './planning/planning.module.css'
+import { WeekSection } from './planning/WeekSection'
 import titles from './Screen.module.css'
 
 /**
@@ -34,7 +35,10 @@ export function PlanningPage() {
           <Link to="/settings#intervals">Import it on the Settings screen</Link>
         </p>
       ) : (
-        <GenerateBlock plan={asked.data} next={asked.data.next} />
+        <>
+          <GenerateBlock plan={asked.data} next={asked.data.next} />
+          <WeekSection plan={asked.data.plan} />
+        </>
       )}
     </>
   )

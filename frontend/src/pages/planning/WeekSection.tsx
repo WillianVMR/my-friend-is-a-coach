@@ -1,0 +1,162 @@
+import { useId, type Ref } from 'react'
+import { usePlanWeeks } from '../../api/plan'
+import type { PlannedWeek, PlanSession, StoredPlan } from '../../api/types'
+import { Pending } from '../../components/Pending'
+import { Problem } from '../../components/Problem'
+import {
+  formatDayOfWeek,
+  formatDays,
+  formatDuration,
+  formatHours,
+  formatNumber,
+} from '../../format'
+import { shiftDays } from '../calendar/days'
+import styles from './planning.module.css'
+import { KIND_NAMES, PHASE_NAMES } from './words'
+
+/**
+ * The week the newest plan generated, day by day (spec 4.2), or that none has
+ * been generated yet. `heading` is where the focus goes after a Generate.
+ */
+export function WeekSection({
+  plan,
+  heading,
+}: {
+  plan: StoredPlan | null
+  heading?: Ref<HTMLHeadingElement>
+}) {
+  const headingId = useId()
+
+  return (
+    <section aria-labelledby={headingId} className={styles.section}>
+      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
+        The week
+      </h2>
+      {plan === null ? (
+        <p className={styles.empty}>No week has been generated yet.</p>
+      ) : (
+        <Generated plan={plan} />
+      )}
+    </section>
+  )
+}
+
+/** The plan's week as the server stored it, read by its Monday alone. */
+function Generated({ plan }: { plan: StoredPlan }) {
+  const asked = usePlanWeeks(plan.week_start, plan.week_start)
+  if (asked.isPending) return <Pending />
+  if (asked.isError) {
+    return (
+      <Problem
+        error={asked.error}
+        retrying={asked.isFetching}
+        onRetry={() => void asked.refetch()}
+      />
+    )
+  }
+  const week = asked.data.weeks.find(
+    (one) => one.week_start === plan.week_start,
+  )
+  if (week === undefined) return null
+  return <Week week={week} plan={plan} />
+}
+
+function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
+  const figures = [
+    { name: 'Phase', value: PHASE_NAMES[week.phase] },
+    { name: 'Kind', value: KIND_NAMES[week.kind] },
+    { name: 'Target load', value: formatNumber(week.target_load) },
+    { name: 'Planned load', value: formatNumber(week.load) },
+    { name: 'Time', value: formatHours(week.seconds) },
+  ]
+
+  return (
+    <>
+      <p className={styles.days}>
+        {formatDays(week.week_start, week.week_end)}
+      </p>
+      <div role="group" aria-label="The week in numbers">
+        <dl className={styles.figures}>
+          {figures.map(({ name, value }) => (
+            <div key={name} className={styles.figure}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className={styles.says}>{week.limited_by.sentence}</p>
+      {week.above_target && (
+        <p className={styles.warning}>
+          Above its target: the planned load is more than the target load.
+        </p>
+      )}
+      {plan.made_from.thresholds_changed && (
+        <p className={styles.warning}>
+          This week was made with thresholds that no longer hold. Its targets
+          stay as they were made.
+          {plan.is_next && ' Generate again to plan it with the ones in force.'}
+        </p>
+      )}
+      <Days week={week} />
+    </>
+  )
+}
+
+/**
+ * The days from the week's first to its last, as the server gives them, each
+ * with its sessions. Listing the days between two days is calendar arithmetic;
+ * where the week starts and ends is the server's.
+ */
+function Days({ week }: { week: PlannedWeek }) {
+  const ids = useId()
+  const days: string[] = []
+  for (
+    let day = week.week_start;
+    day <= week.week_end;
+    day = shiftDays(day, 1)
+  ) {
+    days.push(day)
+  }
+
+  return (
+    <ol aria-label="Days of the week" className={styles.weekDays}>
+      {days.map((day) => {
+        const sessions = week.sessions.filter((one) => one.day === day)
+        const dayId = `${ids}-${day}`
+        return (
+          <li key={day} aria-labelledby={dayId} className={styles.day}>
+            <h3 id={dayId} className={styles.dayName}>
+              {formatDayOfWeek(day)}
+            </h3>
+            {sessions.length === 0 ? (
+              <p className={styles.none}>No session</p>
+            ) : (
+              <ul className={styles.sessions}>
+                {sessions.map((one) => (
+                  <Session key={one.id} session={one} />
+                ))}
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** A planned session: when, what, how long, its load, and why it is there. */
+function Session({ session }: { session: PlanSession }) {
+  return (
+    <li className={session.key ? styles.keySession : styles.session}>
+      <p className={styles.sessionTitle}>{session.title}</p>
+      <p className={styles.sessionNumbers}>
+        <span>{session.start}</span>
+        <span>{formatDuration(session.seconds)}</span>
+        <span>Load {formatNumber(session.load)}</span>
+      </p>
+      {session.key && <p className={styles.keyWord}>Key session</p>}
+      <p className={styles.reason}>{session.reason.sentence}</p>
+    </li>
+  )
+}

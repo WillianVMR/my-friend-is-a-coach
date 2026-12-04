@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Plan } from '../api/types'
+import type { Plan, PlannedWeek, PlanWeeks, StoredPlan } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { planExample, planWeeksExample } from '../test/examples'
 import { renderApp } from '../test/render'
@@ -173,5 +173,194 @@ describe('the Generate block', () => {
       ).findByRole('button', { name: 'Generate again' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+/** The section of the week, once its week is read. */
+async function weekRegion() {
+  const region = await screen.findByRole('region', { name: 'The week' })
+  await waitFor(() => expect(within(region).queryByText('Loading…')).toBeNull())
+  return region
+}
+
+/** The names and values of a list of figures, in order. */
+const figures = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('term')
+    .map((term) => [term.textContent, term.nextElementSibling?.textContent])
+
+/** The example's week with some of its fields changed. */
+const weeks = (changes: Partial<PlannedWeek>): PlanWeeks => ({
+  weeks: [{ ...planWeeksExample.weeks[0]!, ...changes }],
+})
+
+/** The example's plan with some of what it was made from changed. */
+const storedPlan = (changes: Partial<StoredPlan>): Plan =>
+  plan({ plan: { ...planExample.plan!, ...changes } })
+
+describe('the week', () => {
+  it('says no week has been generated yet, and nothing below, while there is no plan', async () => {
+    const calls = await open({ [PLAN]: json(READY) })
+
+    const region = screen.getByRole('region', { name: 'The week' })
+    expect(
+      within(region).getByText('No week has been generated yet.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'The outline' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Made from' })).toBeNull()
+    expect(asked(calls, WEEKS_PATH)).toEqual([])
+  })
+
+  it('shows the week the newest plan generated: its days, its phase and kind in words, its loads, its time and what limited it', async () => {
+    const calls = await open()
+
+    const region = await weekRegion()
+    expect(within(region).getByText('7 – 13 Dec 2026')).toBeInTheDocument()
+    expect(
+      figures(
+        within(region).getByRole('group', { name: 'The week in numbers' }),
+      ),
+    ).toEqual([
+      ['Phase', 'Base'],
+      ['Kind', 'Build'],
+      ['Target load', '380.0'],
+      ['Planned load', '274.0'],
+      ['Time', '5 h 0 min'],
+    ])
+    expect(
+      within(region).getByText(
+        'The easy riding stops at what the windows hold.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/above its target/i)).toBeNull()
+    expect(within(region).queryByText(/no longer hold/)).toBeNull()
+    expect(asked(calls, WEEKS_PATH)).toHaveLength(1)
+  })
+
+  it('shows its seven days, Monday first, each with its sessions in order and a word for a day with none', async () => {
+    await open()
+
+    const region = await weekRegion()
+    const days = within(
+      within(region).getByRole('list', { name: 'Days of the week' }),
+    ).getAllByRole('listitem', { name: /./ })
+    expect(
+      days.map(
+        (day) => within(day).getByRole('heading', { level: 3 }).textContent,
+      ),
+    ).toEqual([
+      'Mon 7 Dec',
+      'Tue 8 Dec',
+      'Wed 9 Dec',
+      'Thu 10 Dec',
+      'Fri 11 Dec',
+      'Sat 12 Dec',
+      'Sun 13 Dec',
+    ])
+    const [monday, , wednesday, thursday, , saturday] = days
+    expect(within(monday!).getByText('No session')).toBeInTheDocument()
+
+    const key = within(wednesday!)
+    expect(key.getByText('Long intervals')).toBeInTheDocument()
+    expect(key.getByText('18:00')).toBeInTheDocument()
+    expect(key.getByText('1 h')).toBeInTheDocument()
+    expect(key.getByText('Load 78.5')).toBeInTheDocument()
+    expect(key.getByText('Key session')).toBeInTheDocument()
+    expect(key.getByText("One of the week's key sessions.")).toBeInTheDocument()
+    expect(key.queryByText('No session')).toBeNull()
+
+    const easy = within(thursday!)
+    expect(easy.getByText('Endurance ride outdoors')).toBeInTheDocument()
+    expect(easy.getByText('06:00')).toBeInTheDocument()
+    expect(easy.getByText('Load 45.5')).toBeInTheDocument()
+    expect(easy.queryByText('Key session')).toBeNull()
+    expect(
+      easy.getByText('Easy riding that brings the week to its load.'),
+    ).toBeInTheDocument()
+
+    const long = within(saturday!)
+    expect(long.getByText('3 h')).toBeInTheDocument()
+    expect(long.getByText('Load 150.0')).toBeInTheDocument()
+    expect(long.getByText("The week's long ride.")).toBeInTheDocument()
+
+    // A level is stage 3's: it is not shown yet.
+    expect(within(region).queryByText(/level/i)).toBeNull()
+  })
+
+  it('says a week above its target is above its target, in words', async () => {
+    await open({ [WEEKS]: json(weeks({ above_target: true })) })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'Above its target: the planned load is more than the target load.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says a week made with thresholds that no longer hold keeps its targets, and offers Generate again while it is the next', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            thresholds_changed: true,
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says the same of a week that has begun, without offering Generate again', async () => {
+    await open({
+      [PLAN]: json(
+        plan({
+          next: {
+            week_start: '2026-12-14',
+            week_end: '2026-12-20',
+            planned: false,
+          },
+          plan: {
+            ...planExample.plan!,
+            is_next: false,
+            made_from: {
+              ...planExample.plan!.made_from,
+              thresholds_changed: true,
+            },
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/Generate again/)).toBeNull()
+  })
+
+  it('says so when the week cannot be read, the rest of the page standing', async () => {
+    await open({
+      [WEEKS]: () =>
+        Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    const region = screen.getByRole('region', { name: 'The week' })
+    expect(await within(region).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    ).toBeInTheDocument()
   })
 })

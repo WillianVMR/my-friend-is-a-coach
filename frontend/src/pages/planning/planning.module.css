@@ -52,6 +52,129 @@
   margin-top: 0.5rem;
 }
 
+/* Something the athlete should know of the plan. Said in words; the bar only draws the eye. */
+.warning {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--paper);
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.heading:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+/* --- the week ------------------------------------------------------------- */
+
+.days {
+  margin: 0 0 0.75rem;
+  color: var(--ink-soft);
+}
+
+/* The week's figures: as many to a row as fit, each name over its value. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0.625rem 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.figure dt {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.figure dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.weekDays {
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.day {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.day:first-child {
+  border-top: 0;
+}
+
+.dayName {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.none {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.sessions {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+/* A session as a card of the Calendar: a key one has a wider bar, and says so in words. */
+.session,
+.keySession {
+  padding: 0.5rem 0.625rem;
+  border-left: 3px solid var(--lane);
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+.keySession {
+  border-left-width: 6px;
+}
+
+.session p,
+.keySession p {
+  margin: 0;
+}
+
+.sessionTitle {
+  font-weight: 600;
+}
+
+.sessionNumbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  color: var(--ink-soft);
+}
+
+.keyWord {
+  color: var(--lane-deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.reason {
+  color: var(--ink-soft);
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;
