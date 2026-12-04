@@ -146,6 +146,7 @@ function ReplaceQuestion({
   onKeep: () => void
 }) {
   const questionId = useId()
+  const publishedId = useId()
   const group = useRef<HTMLDivElement>(null)
   useEffect(() => group.current?.focus(), [])
 
@@ -154,12 +155,22 @@ function ReplaceQuestion({
       ref={group}
       role="group"
       aria-labelledby={questionId}
+      aria-describedby={publishedId}
       tabIndex={-1}
       className={styles.question}
     >
       <p id={questionId}>
         Replace {week}? The week planned now stays on record and is no longer
         shown.
+      </p>
+      {/*
+       * Decided by the athlete on 2026-12-04 (step 13 of stage 2): a replaced
+       * week's events are removed at the next Publish, and the question says
+       * so. Always said: the screen does not look up whether it was published.
+       */}
+      <p id={publishedId}>
+        If this week was published, its events are removed from Intervals.icu at
+        the next Publish.
       </p>
       <div className={styles.questionButtons}>
         <button type="button" className="button" onClick={onReplace}>

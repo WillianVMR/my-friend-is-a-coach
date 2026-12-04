@@ -16,6 +16,7 @@ import {
   planWeeksExample,
   powerCurveExample,
   preferencesExample,
+  publishStatusExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -50,11 +51,15 @@ const SETTINGS = {
   'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
 }
 
-/** What the Planning screen reads as soon as it opens: the plan, and its week. */
+/**
+ * What the Planning screen reads as soon as it opens: the plan, its week and
+ * what a publish would do.
+ */
 const PLANNING = {
   'GET /api/v1/plan': () => Response.json(planExample),
   'GET /api/v1/plan/weeks?from=2026-12-07&to=2026-12-07': () =>
     Response.json(planWeeksExample),
+  'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
 }
 
 /** What the Statistics screen reads as soon as it opens. */
