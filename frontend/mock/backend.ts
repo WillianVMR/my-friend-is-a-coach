@@ -2753,13 +2753,17 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  * Scenes of the plan, so that each state of the Planning screen can be looked
  * at without a restart. Open Planning with one in the address,
  * `/planning?plan=marked`; it is read like `inputs=` and goes with the other
- * scenes. Under a scene with no athlete (`inputs=none`, or `history=first`
+ * scenes. Settings reads the plan too, for what is still missing:
+ * `/settings?plan=missing`. Under a scene with no athlete (`inputs=none`, or `history=first`
  * before an import) there is no athlete here either.
  *
  *   (none), planned  a plan whose week is next week: Generate again asks,
  *                    and replacing it answers a plan made today
  *   ready            nothing missing and no plan: Generate makes one
- *   missing          three things missing, and no plan
+ *   missing          things missing, and no plan: a sync too old and no FTP
+ *                    always, and no methodology while the methodology scene
+ *                    has none chosen (`methodology=chosen` has one; choosing
+ *                    one on Settings takes it off)
  *   refused          nothing missing and no plan; Generate is refused with
  *                    the server's sentence of a week no attempt passes
  *   marked           a plan whose week is above its target, with a phase in
@@ -3076,14 +3080,36 @@ function planStateOf(scene: PlanScene): PlanState {
 const planHasAthlete = (scene: PlanScene, inputs: Inputs, history: History) =>
   scene !== 'no-athlete' && hasAthlete(inputs, history)
 
-function planAnswer(scene: PlanScene, inputs: Inputs, history: History): Plan {
+/**
+ * What the `missing` scene says is missing. A sync too old and no FTP are
+ * fixed by the scene, whatever is synced or confirmed here. No methodology
+ * follows the methodology of the address's scene, as it stands while this
+ * server runs: choosing one on Settings takes it off the list.
+ */
+function missingIn(
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): MissingCase[] {
+  const chosen = methodologies(methodology, inputs, history).chosen
+  return chosen === null
+    ? ['stale_sync', 'no_ftp', 'no_methodology']
+    : ['stale_sync', 'no_ftp']
+}
+
+function planAnswer(
+  scene: PlanScene,
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): Plan {
   if (!planHasAthlete(scene, inputs, history)) {
     return { athlete: false, today: null, next: null, missing: [], plan: null }
   }
   const nextMonday = daysAfter(mondayOf(dayBefore(0)), 7)
   const state = planStateOf(scene)
   const missing: MissingCase[] =
-    scene === 'missing' ? ['stale_sync', 'no_ftp', 'no_methodology'] : []
+    scene === 'missing' ? missingIn(methodology, inputs, history) : []
   return {
     athlete: true,
     today: dayBefore(0),
@@ -3107,11 +3133,12 @@ function planAnswer(scene: PlanScene, inputs: Inputs, history: History): Plan {
 function generate(
   sent: unknown,
   scene: PlanScene,
+  methodology: MethodologyScene,
   inputs: Inputs,
   history: History,
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
-  const now = planAnswer(scene, inputs, history)
+  const now = planAnswer(scene, methodology, inputs, history)
   if (now.missing.length > 0) {
     // Every sentence, in order, joined by a space, without the last full stop.
     const said = now.missing.map((one) => one.sentence).join(' ')
@@ -3128,7 +3155,7 @@ function generate(
       ? planOfBase(monday, dayBefore(0))
       : planTowardsEvent(monday, dayBefore(0), false)
   state.weeks.set(monday, plannedWeek(monday, dayBefore(0), false))
-  return { status: 200, body: planAnswer(scene, inputs, history) }
+  return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
 }
 
 /** The weeks generated in the whole weeks that share a day with the period. */
@@ -3268,9 +3295,12 @@ function answer(
     case 'PUT /api/v1/methodologies/chosen':
       return chooseMethodology(sent, methodology, inputs, history)
     case 'GET /api/v1/plan':
-      return { status: 200, body: planAnswer(planScene, inputs, history) }
+      return {
+        status: 200,
+        body: planAnswer(planScene, methodology, inputs, history),
+      }
     case 'POST /api/v1/plan/generate':
-      return generate(sent, planScene, inputs, history)
+      return generate(sent, planScene, methodology, inputs, history)
     case 'GET /api/v1/plan/weeks':
       return planWeeks(
         url.searchParams.get('from') ?? '',
