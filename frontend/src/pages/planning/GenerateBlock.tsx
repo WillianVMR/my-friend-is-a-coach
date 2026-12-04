@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { explain } from '../../api/explain'
-import { generatePlan, showGenerated } from '../../api/plan'
+import { ApiError } from '../../api/http'
+import { askPlanAgain, generatePlan, showGenerated } from '../../api/plan'
 import type { NextWeek, Plan } from '../../api/types'
 import { formatDay } from '../../format'
 import { WHERE } from '../settings/sections'
@@ -18,9 +19,12 @@ type State =
  * Which week Generate makes, and either what still stands in its way, each
  * in the server's sentence, or the button that makes it.
  *
- * A week already planned is replaced only after the question in place is
+ * Generate sends the Monday of `next`, the week the server said it makes. A
+ * week already planned is replaced only after the question in place is
  * answered "Replace it". A refusal is the server's one sentence, through
- * `explain`. `onGenerated` is told once the answer is on the screen.
+ * `explain`; it stays until the next attempt, while the plan is asked again
+ * so that the block names the week Generate makes now. `onGenerated` is told
+ * once the answer is on the screen.
  */
 export function GenerateBlock({
   plan,
@@ -40,12 +44,19 @@ export function GenerateBlock({
   async function generate(replace: boolean) {
     setState({ phase: 'sending' })
     try {
-      const now = await generatePlan(replace)
+      // The Monday the server gave, never a day worked out here.
+      const now = await generatePlan(next.week_start, replace)
       showGenerated(client, now)
       setState({ phase: 'idle' })
       onGenerated()
     } catch (error) {
       setState({ phase: 'failed', error })
+      // A refusal may say the week has moved on: the plan asked again names
+      // the week Generate makes now. Not after any other failure, whose
+      // asking again could only turn the page into its error state.
+      if (error instanceof ApiError && error.status === 409) {
+        askPlanAgain(client)
+      }
     }
   }
 

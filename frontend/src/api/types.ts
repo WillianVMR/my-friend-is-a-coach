@@ -1023,7 +1023,9 @@ export interface Plan {
 
 /** What Generate is sent (POST /plan/generate). */
 export interface GenerateSent {
-  /** Replace the week Generate makes when it is already planned. */
+  /** The Monday of the week meant: `next.week_start` of GET /plan. */
+  week_start: string
+  /** Replace the week when it is already planned and has not begun. */
   replace: boolean
 }
 

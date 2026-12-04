@@ -2832,6 +2832,10 @@ const ALREADY_PLANNED = {
     detail: 'That week is already planned. Generating it again replaces it',
   },
 }
+const NOT_THE_WEEK = {
+  status: 409,
+  body: { detail: 'Generate does not make that week now' },
+}
 
 /** The Monday of the week a day is in, as the server decides it. */
 function mondayOf(day: string): string {
@@ -3139,6 +3143,9 @@ function generate(
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
   const now = planAnswer(scene, methodology, inputs, history)
+  // The request names its week; any but the scene's next week is refused.
+  const asked = (sent as Partial<GenerateSent> | null)?.week_start
+  if (asked !== now.next!.week_start) return NOT_THE_WEEK
   if (now.missing.length > 0) {
     // Every sentence, in order, joined by a space, without the last full stop.
     const said = now.missing.map((one) => one.sentence).join(' ')

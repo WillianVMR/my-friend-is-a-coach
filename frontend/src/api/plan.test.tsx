@@ -52,17 +52,17 @@ it('reads the weeks generated in a period, as asked', async () => {
   ])
 })
 
-it('sends whether to replace, and answers with the plan as it then stands', async () => {
+it('sends the Monday of the week meant and whether to replace, and answers with the plan as it then stands', async () => {
   const calls = stubBackend({
     'POST /api/v1/plan/generate': () => Response.json(planExample),
   })
 
-  expect(await generatePlan(true)).toEqual(planExample)
-  expect(await generatePlan(false)).toEqual(planExample)
+  expect(await generatePlan('2026-12-07', true)).toEqual(planExample)
+  expect(await generatePlan('2026-12-14', false)).toEqual(planExample)
 
   expect(calls.map((one) => one.body)).toEqual([
-    { replace: true },
-    { replace: false },
+    { week_start: '2026-12-07', replace: true },
+    { week_start: '2026-12-14', replace: false },
   ])
 })
 
@@ -78,7 +78,9 @@ it('repeats the sentence of a refused generate', async () => {
       ),
   })
 
-  const refused = await generatePlan(false).catch((error: unknown) => error)
+  const refused = await generatePlan('2026-12-07', false).catch(
+    (error: unknown) => error,
+  )
 
   expect(explain(refused)).toBe(
     'That week is already planned. Generating it again replaces it.',

@@ -544,7 +544,7 @@ const REPLACE_QUESTION =
   'Replace the week of 7 Dec 2026 to 13 Dec 2026? The week planned now stays on record and is no longer shown.'
 
 describe('generating', () => {
-  it('Generate sends no replace, shows the plan and the week the server answers, and puts the focus on the week’s heading', async () => {
+  it('Generate sends the Monday the server gave and no replace, shows the plan and the week the server answers, and puts the focus on the week’s heading', async () => {
     const user = userEvent.setup()
     const calls = await open({
       [PLAN]: json(READY),
@@ -574,11 +574,113 @@ describe('generating', () => {
       {
         method: 'POST',
         path: '/api/v1/plan/generate',
-        body: { replace: false },
+        body: { week_start: '2026-12-07', replace: false },
       },
     ])
     expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
     expect(asked(calls, WEEKS_PATH)).toHaveLength(1)
+  })
+
+  it('sends the Monday of the week it names, whichever the server gave', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(
+        plan({
+          next: {
+            week_start: '2026-12-14',
+            week_end: '2026-12-20',
+            planned: false,
+          },
+          plan: null,
+        }),
+      ),
+      [GENERATE]: json(planExample),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        {
+          method: 'POST',
+          path: '/api/v1/plan/generate',
+          body: { week_start: '2026-12-14', replace: false },
+        },
+      ]),
+    )
+  })
+
+  it('after a refusal asks for the plan again, names the week of the new answer, and keeps the refusal’s sentence on the screen', async () => {
+    const user = userEvent.setup()
+    let read = 0
+    const calls = await open({
+      [PLAN]: () => {
+        read += 1
+        return Response.json(
+          read === 1
+            ? READY
+            : plan({
+                next: {
+                  week_start: '2026-12-14',
+                  week_end: '2026-12-20',
+                  planned: false,
+                },
+                plan: null,
+              }),
+        )
+      },
+      [GENERATE]: () =>
+        Response.json(
+          { detail: 'Generate does not make that week now' },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(
+      await within(generateBlock()).findByText(
+        'Generate makes the week of 14 Dec 2026 to 20 Dec 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(generateBlock()).getByRole('alert')).toHaveTextContent(
+      /^Generate does not make that week now\.$/,
+    )
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(2)
+
+    // The next attempt sends the week now named.
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+    await waitFor(() => expect(writes(calls)).toHaveLength(2))
+    expect(writes(calls)[1]?.body).toEqual({
+      week_start: '2026-12-14',
+      replace: false,
+    })
+  })
+
+  it('does not ask for the plan again after a failure that is not a refusal', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      // Up and failing: the error is not a sleeping server's.
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(await within(generateBlock()).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
   })
 
   it('shows the server’s sentence of a refusal where a screen reader hears it, and offers the button again', async () => {
@@ -702,7 +804,7 @@ describe('generating', () => {
       {
         method: 'POST',
         path: '/api/v1/plan/generate',
-        body: { replace: true },
+        body: { week_start: '2026-12-07', replace: true },
       },
     ])
     // The weeks generated are asked again: the plan stored has changed.

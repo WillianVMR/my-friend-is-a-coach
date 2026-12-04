@@ -57,14 +57,20 @@ export function usePlanWeeks(from: string, to: string) {
 }
 
 /**
- * Generate the week Generate makes now. Answers with the plan as it then
- * stands, as GET /plan would.
+ * Generate the week from `weekStart`, the Monday GET /plan gave as
+ * `next.week_start`. Answers with the plan as it then stands, as GET /plan
+ * would; the server refuses a week it does not make now.
  *
- * The same plan twice writes nothing, so this is safe to send again, and a
- * sleeping server is waited for like for a read (spec 5.4).
+ * The request names its week, so sent again it means the same week, and the
+ * same request again answers the plan it stored and writes nothing. So it is
+ * safe to send again, and a sleeping server is waited for like for a read
+ * (spec 5.4).
  */
-export function generatePlan(replace: boolean): Promise<Plan> {
-  const said: GenerateSent = { replace }
+export function generatePlan(
+  weekStart: string,
+  replace: boolean,
+): Promise<Plan> {
+  const said: GenerateSent = { week_start: weekStart, replace }
   return whenAwake(() => postJson<Plan>('/api/v1/plan/generate', said))
 }
 
