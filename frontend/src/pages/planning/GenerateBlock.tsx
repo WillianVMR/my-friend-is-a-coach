@@ -3,19 +3,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { explain } from '../../api/explain'
 import { generatePlan, showGenerated } from '../../api/plan'
-import type { MissingCase, NextWeek, Plan } from '../../api/types'
+import type { NextWeek, Plan } from '../../api/types'
 import { formatDay } from '../../format'
-import type { SectionId } from '../settings/sections'
+import { WHERE } from '../settings/sections'
 import styles from './planning.module.css'
-
-/** The section of Settings where each thing that is missing is put right. */
-const WHERE: Record<MissingCase, SectionId> = {
-  stale_sync: 'intervals',
-  no_ftp: 'thresholds',
-  no_lthr: 'thresholds',
-  no_window: 'availability',
-  no_methodology: 'methodology',
-}
 
 type State =
   | { phase: 'idle' }

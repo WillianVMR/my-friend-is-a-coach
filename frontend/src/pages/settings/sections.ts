@@ -1,3 +1,5 @@
+import type { MissingCase } from '../../api/types'
+
 /**
  * The sections of the Settings page, in the order they stand, and where each
  * is: the links under the title lead there, and so does an address that
@@ -13,3 +15,12 @@ export const SECTIONS = [
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number]['id']
+
+/** The section of Settings where each thing that is missing is put right. */
+export const WHERE: Record<MissingCase, SectionId> = {
+  stale_sync: 'intervals',
+  no_ftp: 'thresholds',
+  no_lthr: 'thresholds',
+  no_window: 'availability',
+  no_methodology: 'methodology',
+}
