@@ -147,9 +147,10 @@ def week_windows(
 ) -> dict[date, tuple[Window, ...]]:
     """Each of the week's seven days, Monday first, with the windows that hold on it.
 
-    Decided by the athlete on 2026-12-04. A day's windows are `windows_on`'s:
-    its own when it has them, otherwise the weekly template's (spec 3.3). A day
-    in `closed`, the day of a B or C event, has none: whatever builds the week
-    gives it no windows (spec 3.2).
+    A day's windows are `windows_on`'s: its own when it has them, otherwise the
+    weekly template's (spec 3.3). A day in `closed`, the day of a B or C event,
+    has none: whatever builds the week gives it no windows (spec 3.2). Both
+    rules were decided by the athlete on 2026-12-03; that Generate reads the
+    week's windows this way is a ruling of the planner of step 11.
     """
     return {day: () if day in closed else windows_on(day, template, overrides) for day in week.days}
