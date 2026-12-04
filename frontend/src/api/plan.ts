@@ -1,5 +1,6 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
+import { askPublishStatusAgain } from './publish'
 import type {
   GenerateSent,
   Plan,
@@ -123,11 +124,14 @@ export function askPlanAgain(client: QueryClient): void {
  * - the Calendar, every period of it, which carries each generated week's
  *   planned sessions and figures (step 12);
  * - every planned session, because a session of a week generated again is no
- *   longer there, and its page should say so rather than show it.
+ *   longer there, and its page should say so rather than show it;
+ * - what a publish would do, which a week generated or replaced changes: its
+ *   sessions are to send, and a replaced week's events to remove (step 13).
  */
 export function showGenerated(client: QueryClient, now: Plan): void {
   client.setQueryData<Plan>(planKey, now)
   void client.invalidateQueries({ queryKey: ['plan', 'weeks'] })
   void client.invalidateQueries({ queryKey: ['calendar'] })
   void client.invalidateQueries({ queryKey: ['plan', 'session'] })
+  askPublishStatusAgain(client)
 }

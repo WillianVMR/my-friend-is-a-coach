@@ -8,6 +8,7 @@ import {
   planExample,
   planSessionExample,
   planWeeksExample,
+  publishStatusExample,
 } from '../test/examples'
 import { explain } from './explain'
 import {
@@ -20,6 +21,7 @@ import {
   usePlannedSession,
   usePlanWeeks,
 } from './plan'
+import { publishStatusKey } from './publish'
 import { createQueryClient } from './queryClient'
 import { timing } from './wake'
 
@@ -226,4 +228,14 @@ it('after a generate has the Calendar and every planned session asked for again'
   expect(client.getQueryState(month)?.isInvalidated).toBe(true)
   expect(client.getQueryState(day)?.isInvalidated).toBe(true)
   expect(client.getQueryState(session)?.isInvalidated).toBe(true)
+})
+
+it('after a generate has what a publish would do asked for again', () => {
+  const { client } = withClient()
+  client.setQueryData(publishStatusKey, publishStatusExample)
+
+  showGenerated(client, planExample)
+
+  // A week generated or replaced changes what a publish sends or removes.
+  expect(client.getQueryState(publishStatusKey)?.isInvalidated).toBe(true)
 })
