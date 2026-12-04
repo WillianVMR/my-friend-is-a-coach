@@ -25,7 +25,7 @@
           "sport": "bike",
           "environment": "trainer",
           "key": true,
-          "level": 1,
+          "level": 0,
           "load": 78.5,
           "reason": {
             "case": "key",

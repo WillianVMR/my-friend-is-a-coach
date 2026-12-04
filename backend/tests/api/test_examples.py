@@ -297,6 +297,8 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
     for one in sessions:
         assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]
         assert one["key"] is (one["reason"]["case"] == "key")
+        # Until stage 3 every template stands at its first level, index 0 (decided, R33).
+        assert one["level"] in (0, None)
     # A key session, the long ride and a fill, by day, then start.
     assert [one["reason"]["case"] for one in sessions] == ["key", "fill", "long"]
     assert [(one["day"], one["start"]) for one in sessions] == sorted(
