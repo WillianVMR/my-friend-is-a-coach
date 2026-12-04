@@ -1,21 +1,34 @@
 """What the Calendar reads (spec 4.1 and 16).
 
-Reads only. In stage 1 the Calendar holds completed activities and nothing
-planned. A period is answered in whole weeks, each with its days, the
-activities of every day and what the week adds up to. So where a week starts
-is decided here (`app.athlete.week`), and the frontend never adds anything up
-(decisions D1 and D2).
+Reads only. A period is answered in whole weeks, each with its days, the
+planned sessions and the completed activities of every day, and what the week
+adds up to on either side. So where a week starts is decided here
+(`app.athlete.week`), and the frontend never adds anything up (decisions D1
+and D2).
 
-A week's time and load are added up from the activities this same answer
+A week's time and load done are added up from the activities this same answer
 lists, with the load the daily series counts (`app.athlete.load`). Fitness,
 fatigue and form are read from the stored series (spec 8.9).
+
+Since step 12 of stage 2 the Calendar holds what is planned too, decided by
+the athlete on 2026-12-04: only weeks that were generated, each as the newest
+plan that generated it stored it (`app.planner.store.generated_weeks`), and
+nothing for a week of the outline that never was. A generated week's planned
+figures, its sessions, time and load, are worked out when read from the
+sessions this answer lists, and its planned time in each zone is set beside
+the target of its phase in the methodology file the plan was made with
+(`app.planner.shares`, W-DIST's rule). When that file has changed or is gone,
+the shares come alone with the reason. Nothing pairs a session with an
+activity: the completed side counts only activities, as before.
 """
 
+import math
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -23,6 +36,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.planned import PlanSession, plan_session
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
@@ -31,6 +45,12 @@ from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.db.session import get_session
 from app.ingestion.sport import Sport
+from app.methodology.loader import LoadedMethodology
+from app.methodology.schema import PhaseName
+from app.planner import store
+from app.planner.shares import shares_against, shares_alone
+from app.planner.stored import zones_from_json
+from app.planner.zones import ZONES, TimeInZones, Zone
 
 router = APIRouter(
     prefix="/api/v1/calendar", tags=["calendar"], dependencies=[Depends(require_session)]
@@ -46,6 +66,20 @@ PERIOD_ENDS_BEFORE_IT_STARTS = "The period ends before it starts"
 # The fixed sentence for a period of `MAX_PERIOD_DAYS` days or more from its
 # `from` to its `to`.
 PERIOD_TOO_LONG = f"The period is longer than {MAX_PERIOD_DAYS} days"
+
+# Why a generated week's target is not shown: the methodology file it was
+# planned with has another hash now, or is no longer installed. The cases and
+# their sentences are a ruling of step 12.
+NoTargetCase = Literal["changed", "gone"]
+NO_TARGET: dict[NoTargetCase, str] = {
+    "changed": (
+        "The methodology file has changed since this week was planned, so its target is not shown."
+    ),
+    "gone": (
+        "The methodology this week was planned with is no longer installed,"
+        " so its target is not shown."
+    ),
+}
 
 
 class CalendarActivity(BaseModel):
@@ -100,8 +134,51 @@ class WeekSummary(BaseModel):
     as_of: date | None
 
 
+class PlannedZone(BaseModel):
+    """One zone's planned time in a generated week, beside the target of the week's phase."""
+
+    zone: Zone
+    seconds: int
+    # Of the week's planned time.
+    share: float
+    # The phase's target, min and max in the methodology file the plan was made
+    # with, and whether the zone is within by W-DIST's rule (spec 11.1), the
+    # short week's tolerance included. All four null when the target is not shown.
+    target: float | None
+    min: float | None
+    max: float | None
+    within: bool | None
+
+
+class NoTarget(BaseModel):
+    """Why a week's target is not shown, with its fixed sentence."""
+
+    case: NoTargetCase
+    sentence: str
+
+
+class PlannedIntensity(BaseModel):
+    # Low, moderate, high.
+    zones: list[PlannedZone]
+    # Null when the target is shown.
+    no_target: NoTarget | None
+
+
+class WeekPlanned(BaseModel):
+    """What a generated week's planned sessions add up to, worked out when read."""
+
+    sessions: int
+    seconds: int
+    load: float
+    # Null when the week has no planned time.
+    intensity: PlannedIntensity | None
+
+
 class CalendarDay(BaseModel):
     day: date
+    # The day's planned sessions by start, from the generated week of its
+    # Monday as the newest plan that generated it stored it.
+    planned: list[PlanSession]
     # In the order they started, a copy set aside right after the one that counts.
     activities: list[CalendarActivity]
 
@@ -110,6 +187,8 @@ class CalendarWeek(BaseModel):
     first_day: date
     last_day: date
     summary: WeekSummary
+    # Null for a week no plan generated.
+    planned: WeekPlanned | None
     # All seven, the first day of the week first.
     days: list[CalendarDay]
 
@@ -132,11 +211,14 @@ def get_calendar(
     end: Annotated[date, Query(alias="to")],
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Calendar:
-    """The completed activities of a period, by week and day, with what each week adds up to.
+    """What was planned and what was done in a period, by week and day, with what each week
+    adds up to on either side.
 
     `from` and `to` are days on the athlete's calendar, both included. The
     answer is always whole weeks: a single day is answered with its week, a
-    month with every week that shares a day with it.
+    month with every week that shares a day with it. A week's planned side is
+    its generated week as the newest plan that generated it stored it, the
+    rule of GET /plan/weeks; a week no plan generated has none. Writes nothing.
     """
     if start > end:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
@@ -201,12 +283,19 @@ def get_calendar(
             DailyLoad.athlete_id == athlete.id, DailyLoad.sport == ALL_SPORTS
         )
     ).one()
+    generated = {
+        one.week.week_start: one
+        for one in store.generated_weeks(session, athlete.id, first_day, weeks[-1].first_day)
+    }
+    installed: Mapping[str, LoadedMethodology] = request.app.state.methodologies
 
     return Calendar(
         timezone=athlete.timezone,
         today=request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date(),
         series_last_day=series_last_day,
-        weeks=[_week(week, stored, series) for week in weeks],
+        weeks=[
+            _week(week, stored, series, generated.get(week.first_day), installed) for week in weeks
+        ],
     )
 
 
@@ -261,8 +350,16 @@ def _stored(
     )
 
 
-def _week(week: Week, stored: list[_Stored], series: dict[date, Standing]) -> CalendarWeek:
+def _week(
+    week: Week,
+    stored: list[_Stored],
+    series: dict[date, Standing],
+    generated: store.GeneratedWeek | None,
+    installed: Mapping[str, LoadedMethodology],
+) -> CalendarWeek:
     days = {day: [one for one in stored if one.day == day] for day in week.days}
+    # By day, then start, as the store reads them.
+    rows = () if generated is None else generated.rows
     summary = summarize(
         week,
         [
@@ -287,10 +384,85 @@ def _week(week: Week, stored: list[_Stored], series: dict[date, Standing]) -> Ca
             form=standing.form if standing else None,
             as_of=summary.as_of,
         ),
+        planned=None if generated is None else _planned(generated, installed),
         days=[
-            CalendarDay(day=day, activities=_in_order([one.card for one in activities]))
+            CalendarDay(
+                day=day,
+                planned=[plan_session(row) for row in rows if row.local_date == day],
+                activities=_in_order([one.card for one in activities]),
+            )
             for day, activities in days.items()
         ],
+    )
+
+
+def _planned(
+    generated: store.GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+) -> WeekPlanned:
+    """A generated week's sums, and its shares against its phase's target when they can be.
+
+    The target is that of the week's phase in the methodology file the plan was
+    made with, when that file is installed and has the same hash; otherwise the
+    shares alone, with the reason (decision 5 of step 12).
+    """
+    rows = generated.rows
+    # The seconds of the week's sessions in each zone, as each was stored.
+    each = [zones_from_json(row.time_in_zones) for row in rows]
+    summed = {zone: sum(one.seconds(zone) for one in each) for zone in ZONES}
+    seconds = TimeInZones(low=summed["low"], moderate=summed["moderate"], high=summed["high"])
+    plan = generated.plan
+    loaded = installed.get(plan.methodology_id)
+    intensity: PlannedIntensity | None
+    if loaded is not None and loaded.sha256 == plan.methodology_hash:
+        # The table takes only the phases the planner names.
+        phase = cast(PhaseName, generated.week.phase)
+        against = shares_against(seconds, loaded.phase(phase).intensity_distribution)
+        intensity = (
+            None
+            if against is None
+            else PlannedIntensity(
+                zones=[
+                    PlannedZone(
+                        zone=one.zone,
+                        seconds=one.seconds,
+                        share=one.share,
+                        target=one.target,
+                        min=one.min,
+                        max=one.max,
+                        within=one.within,
+                    )
+                    for one in against
+                ],
+                no_target=None,
+            )
+        )
+    else:
+        case: NoTargetCase = "gone" if loaded is None else "changed"
+        alone = shares_alone(seconds)
+        intensity = (
+            None
+            if alone is None
+            else PlannedIntensity(
+                zones=[
+                    PlannedZone(
+                        zone=one.zone,
+                        seconds=one.seconds,
+                        share=one.share,
+                        target=None,
+                        min=None,
+                        max=None,
+                        within=None,
+                    )
+                    for one in alone
+                ],
+                no_target=NoTarget(case=case, sentence=NO_TARGET[case]),
+            )
+        )
+    return WeekPlanned(
+        sessions=len(rows),
+        seconds=sum(row.seconds for row in rows),
+        load=math.fsum(row.planned_load for row in rows),
+        intensity=intensity,
     )
 
 

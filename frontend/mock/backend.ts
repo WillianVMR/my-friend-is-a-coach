@@ -997,9 +997,10 @@ function flagged(serial: number, one: Invented): FlaggedStretch[] {
 
 /** The week that starts on `monday`, added up the way the real server does. */
 function calendarWeek(monday: number): CalendarWeek {
+  // Nothing planned on the Calendar yet: the stand-in's plan scenes come later.
   const days = Array.from({ length: 7 }, (_, offset) => {
     const day = dayAt(monday + offset * DAY_MS)
-    return { day, activities: activitiesOn(day) }
+    return { day, planned: [], activities: activitiesOn(day) }
   })
   const counted = days
     .flatMap((day) => day.activities)
@@ -1026,6 +1027,7 @@ function calendarWeek(monday: number): CalendarWeek {
       form: standing?.form ?? null,
       as_of: standing ? dayAt(asOf) : null,
     },
+    planned: null,
     days,
   }
 }
@@ -1137,6 +1139,14 @@ const A_GOAL = /^PUT \/api\/v1\/goals\/([^/]+)$/
 const NO_SUCH_ACTIVITY = {
   status: 404,
   body: { detail: 'No such activity. It may be gone from Intervals.icu' },
+}
+
+const A_PLANNED_SESSION = /^GET \/api\/v1\/plan\/sessions\/([^/]+)$/
+
+/** Every planned session is not found for now: the stand-in plans none on the Calendar. */
+const NO_SUCH_PLANNED_SESSION = {
+  status: 404,
+  body: { detail: 'There is no such planned session' },
 }
 
 /** Remember what was said about a recording, and answer with it as it is now. */
@@ -3218,6 +3228,7 @@ function answer(
     const found = activity(asked[1] ?? '', scene)
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
+  if (A_PLANNED_SESSION.test(route)) return NO_SUCH_PLANNED_SESSION
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
   const changed = A_GOAL.exec(route)

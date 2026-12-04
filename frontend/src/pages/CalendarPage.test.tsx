@@ -18,8 +18,14 @@ const DECEMBER = 'GET /api/v1/calendar?from=2026-12-01&to=2026-12-31'
 
 const json = (body: unknown) => () => Response.json(body)
 
-/** The one week of the example: Monday 23 to Sunday 29 November 2026. */
+/**
+ * The first week of the example: Monday 23 to Sunday 29 November 2026, the one
+ * with activities. The second, 30 November to 6 December, has none.
+ */
 const WEEK = calendarExample.weeks[0]!
+
+/** The example as the answer to a single day of its first week: that week alone. */
+const ONE_WEEK: Calendar = { ...calendarExample, weeks: [WEEK] }
 
 /** A logged-in backend that answers what the Calendar asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
@@ -85,8 +91,8 @@ describe('the month, on a wide screen', () => {
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
     ).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week'])
-    // The heading and the one week of the example.
-    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    // The heading and the two weeks of the example.
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
   })
 
   it('shows an activity on its day, by what it was, its title and how long it took', async () => {
@@ -449,7 +455,7 @@ describe('one week, on a phone', () => {
 
   it('asks for the day in the address, and names the week it is answered with', async () => {
     onAPhone()
-    const calls = backend({ [ONE_DAY]: json(calendarExample) })
+    const calls = backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -469,8 +475,7 @@ describe('one week, on a phone', () => {
     onAPhone()
     itIs('2026-11-26')
     backend({
-      'GET /api/v1/calendar?from=2026-11-26&to=2026-11-26':
-        json(calendarExample),
+      'GET /api/v1/calendar?from=2026-11-26&to=2026-11-26': json(ONE_WEEK),
     })
 
     renderApp('/calendar')
@@ -485,7 +490,7 @@ describe('one week, on a phone', () => {
 
   it('lists the seven days of the week, and says so on a day with no activity', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -509,7 +514,7 @@ describe('one week, on a phone', () => {
 
   it('writes when an activity started where the athlete lives, and how far it went', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -529,7 +534,7 @@ describe('one week, on a phone', () => {
 
   it("says in words that a load is Intervals.icu's, with no mark to explain", async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -541,7 +546,7 @@ describe('one week, on a phone', () => {
 
   it('puts what the week adds up to above its days', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -565,7 +570,7 @@ describe('one week, on a phone', () => {
 
   it('marks today, in words too', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -577,7 +582,7 @@ describe('one week, on a phone', () => {
 
   it('explains the copy and says how far the series goes', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -593,7 +598,7 @@ describe('one week, on a phone', () => {
 
   it('leads to the week before and to the week after', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -613,7 +618,7 @@ describe('one week, on a phone', () => {
     onAPhone()
     const user = userEvent.setup()
     backend({
-      [ONE_DAY]: json(calendarExample),
+      [ONE_DAY]: json(ONE_WEEK),
       'GET /api/v1/calendar?from=2026-12-01&to=2026-12-01': json({
         ...calendarExample,
         weeks: [emptyWeek('2026-11-30')],

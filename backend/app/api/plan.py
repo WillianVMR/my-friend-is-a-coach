@@ -1,4 +1,5 @@
-"""The plan: what Generate would make now, generating it, and the weeks generated (spec 4.2, 16).
+"""The plan: what Generate would make now, generating it, the weeks generated and one planned
+session (spec 4.2, 16).
 
 What Generate reads, makes and stores is `app.planner.store`'s; here it
 becomes answers. Every number is one the planner stored or one a sum of
@@ -6,7 +7,9 @@ stored numbers gives, so the frontend formats and computes nothing
 (decisions D1 and D2). The reads write nothing.
 
 The athlete decided on 2026-12-04 the points said to be decided here; a point
-marked "a ruling" is the planner's of step 11 of stage 2, not the athlete's.
+marked "a ruling" is the planner's of step 11 of stage 2, not the athlete's,
+unless it says step 12. A planned session as a list shows it is
+`app.api.planned`'s, which the Calendar reads too.
 """
 
 import math
@@ -22,26 +25,33 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
+from app.api.planned import PlanSession, plan_session, session_fields
 from app.athlete import thresholds as stored_thresholds
-from app.athlete.availability import clock_text
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.week import week_of, weeks_touching
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Plan as PlanRow
+from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Environment, PhaseName, Sport
+from app.methodology.schema import PhaseName
 from app.planner import store
-from app.planner.model import REASONS, Reason
+from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import empty_phase_text
 from app.planner.ready import MISSING, MissingCase
 from app.planner.week import LIMITED_BY, LimitedBy
+from app.publishing.text import percents, workout_text
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
+
+# The fixed sentence for a planned session that is not found: no row has the
+# id, there is no athlete yet, or its week was generated again since (a ruling
+# of step 12).
+NO_SUCH_SESSION = "There is no such planned session"
 
 
 class NextWeek(BaseModel):
@@ -160,31 +170,6 @@ class WeekLimitedBy(BaseModel):
     sentence: str
 
 
-class SessionReason(BaseModel):
-    """Why a session is in its week, with its fixed sentence."""
-
-    case: Reason
-    sentence: str
-
-
-class PlanSession(BaseModel):
-    """One planned session of a generated week. Its steps are not sent yet."""
-
-    id: uuid.UUID
-    day: date
-    # "HH:MM" on the athlete's own clock.
-    start: str
-    seconds: int
-    title: str
-    sport: Sport
-    environment: Environment
-    key: bool
-    # The index of its template's level from 0; null for a template without levels.
-    level: int | None
-    load: float
-    reason: SessionReason
-
-
 class PlannedWeek(BaseModel):
     """A generated week, as the newest plan that generated it stored it."""
 
@@ -208,6 +193,50 @@ class PlannedWeek(BaseModel):
 class PlanWeeks(BaseModel):
     # Oldest first; a week nobody generated is not listed.
     weeks: list[PlannedWeek]
+
+
+class SessionStep(BaseModel):
+    """A stretch of a planned session at one target."""
+
+    kind: StepKind
+    seconds: int
+    anchor: Anchor
+    # Whole watts against FTP, whole beats per minute against LTHR, low end
+    # first: the numbers stored when the session was planned.
+    target: tuple[int, int]
+    # The same ends as whole percentages of the anchor, rounded as the workout
+    # text rounds them (`app.publishing.text.percents`).
+    percent: tuple[int, int]
+
+
+class SessionRepeat(BaseModel):
+    """Steps done `count` times over."""
+
+    count: int
+    steps: list[SessionStep]
+
+
+class SessionSnapshot(BaseModel):
+    """The thresholds a session's targets were worked out from; null for one there was none of."""
+
+    ftp: float | None
+    lthr: float | None
+
+
+class PlannedSessionDetail(PlanSession):
+    """One planned session, as its own page shows it."""
+
+    # The Monday of its week.
+    week_start: date
+    snapshot: SessionSnapshot
+    # In the order they are ridden, a repeat once with its count.
+    steps: list[SessionStep | SessionRepeat]
+    # Intervals.icu's plain-text workout (spec 14.3), null for a session whose
+    # steps have both target kinds, which the text refuses.
+    text: str | None
+    # Whether the session is published to Intervals.icu. False until step 13,
+    # which publishes and makes it true or false.
+    published: bool
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -299,6 +328,52 @@ def get_plan_weeks(
                 session, athlete.id, weeks[0].first_day, weeks[-1].first_day
             )
         ]
+    )
+
+
+@router.get("/plan/sessions/{session_id}", responses={404: {"description": NO_SUCH_SESSION}})
+def get_planned_session(
+    session_id: uuid.UUID,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> PlannedSessionDetail:
+    """One planned session with its steps, their targets and its workout text. Writes nothing.
+
+    Reads the stored columns alone. A session is found only in the newest plan
+    of its week: one of a week generated again since is not, like an id no row
+    has (decision 9 of step 12). `published` is false: step 13 publishes, and
+    makes it true or false.
+    """
+    athlete = the_athlete(session)
+    if athlete is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+    found = session.execute(
+        select(PlannedSessionRow, PlanRow)
+        .join(PlanWeekRow, PlanWeekRow.id == PlannedSessionRow.plan_week_id)
+        .join(PlanRow, PlanRow.id == PlanWeekRow.plan_id)
+        .where(PlannedSessionRow.id == session_id, PlanRow.athlete_id == athlete.id)
+    ).first()
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+    row, plan = found
+    newest = store.newest_plan_of_week(session, athlete.id, plan.week_start)
+    if newest is None or newest.id != plan.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+    (value,) = store.session_values([row])
+    try:
+        text: str | None = workout_text(value)
+    except ValueError:
+        # A ruling of step 12: nothing in the loader refuses a template whose
+        # steps have both target kinds yet, so a stored session could have one.
+        text = None
+    return PlannedSessionDetail.model_validate(
+        {
+            **session_fields(row),
+            "week_start": plan.week_start,
+            "snapshot": SessionSnapshot(ftp=value.snapshot.ftp, lthr=value.snapshot.lthr),
+            "steps": [_session_item(item) for item in value.steps],
+            "text": text,
+            "published": False,
+        }
     )
 
 
@@ -440,26 +515,28 @@ def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by)),
         above_target=bool(week.above_target),
-        sessions=[
-            PlanSession(
-                id=row.id,
-                day=row.local_date,
-                start=clock_text(row.start_time),
-                seconds=row.seconds,
-                title=row.title,
-                sport=cast(Sport, row.sport),
-                environment=cast(Environment, row.environment),
-                key=row.is_key,
-                level=row.level,
-                load=row.planned_load,
-                reason=SessionReason(
-                    case=cast(Reason, row.reason), sentence=REASONS[cast(Reason, row.reason)]
-                ),
-            )
-            for row in rows
-        ],
+        sessions=[plan_session(row) for row in rows],
     )
 
 
 def _limited_by(case: LimitedBy) -> WeekLimitedBy:
     return WeekLimitedBy(case=case, sentence=LIMITED_BY[case])
+
+
+# --- GET /plan/sessions/{id} --------------------------------------------------------------
+
+
+def _session_step(step: PlannedStep) -> SessionStep:
+    return SessionStep(
+        kind=step.kind,
+        seconds=step.seconds,
+        anchor=step.anchor,
+        target=step.resolved,
+        percent=percents(step),
+    )
+
+
+def _session_item(item: Item) -> SessionStep | SessionRepeat:
+    if isinstance(item, PlannedRepeat):
+        return SessionRepeat(count=item.count, steps=[_session_step(one) for one in item.steps])
+    return _session_step(item)

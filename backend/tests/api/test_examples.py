@@ -14,8 +14,10 @@ import os
 from datetime import date
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from app.api import (
@@ -35,9 +37,22 @@ from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
 from app.ingestion.sync import TooManyDeletions
-from app.planner.model import REASONS
+from app.methodology.loader import INSTALLED_DIR, load_file
+from app.planner.model import (
+    REASONS,
+    Item,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    Snapshot,
+    flat_steps,
+)
 from app.planner.plan import NOTHING_FITS, empty_phase_text
+from app.planner.shares import shares_against
+from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY
+from app.planner.zones import TimeInZones
+from app.publishing.text import percents, workout_text
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -67,6 +82,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "methodology.json": methodologies.MethodologyDetail,
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
+    "plan-session.json": plan.PlannedSessionDetail,
 }
 
 
@@ -114,6 +130,18 @@ def test_every_route_the_screens_read_has_an_example(
     answered = {route.response_model for route in screen.router.routes}
 
     assert answered <= set(MODELS.values())
+
+
+def test_the_page_of_a_planned_session_has_an_example() -> None:
+    """Named on its own: the route of step 12's page of a planned session."""
+    (route,) = [
+        one
+        for one in plan.router.routes
+        if isinstance(one, APIRoute) and one.path == "/api/v1/plan/sessions/{session_id}"
+    ]
+
+    assert route.response_model is plan.PlannedSessionDetail
+    assert MODELS["plan-session.json"] is plan.PlannedSessionDetail
 
 
 def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:
@@ -305,3 +333,112 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
         (one["day"], one["start"]) for one in sessions
     )
     assert all(week["week_start"] <= one["day"] <= week["week_end"] for one in sessions)
+
+
+def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_the_rule() -> None:
+    """The made-up generated week's figures are its sessions', and its shares are what
+    W-DIST's rule gives against the build phase of the Polarized file.
+
+    Sessions 3,780 + 2,700 + 1,800 + 10,800 = 19,080 s; loads 72.5 + 31.0 + 20.5 +
+    150.0 = 274.0. The short intervals hold 4 x 240 = 960 s high and the rest,
+    1,200 + 4 x 180 + 900 = 2,820 s, low: low 2,820 + 2,700 + 1,800 + 10,800 = 18,120 s.
+    19,080 s is not a short week. Low: 0.85 x 19,080 = 16,218 <= 18,120 <= 0.97 x
+    19,080 = 18,507.6. High: 0.03 x 19,080 = 572.4 <= 960 <= 0.15 x 19,080 = 2,862.
+    The week after was not generated: nothing planned.
+    """
+    example = json.loads((_examples() / "calendar.json").read_text())
+    generated, not_generated = example["weeks"]
+    sessions = [one for day in generated["days"] for one in day["planned"]]
+    planned = generated["planned"]
+    zones = planned["intensity"]["zones"]
+    seconds = TimeInZones(**{one["zone"]: one["seconds"] for one in zones})
+    build = load_file(INSTALLED_DIR / "polarized_80_20.yaml").phase("build")
+    against = shares_against(seconds, build.intensity_distribution)
+
+    assert planned["sessions"] == len(sessions) == 4
+    assert planned["seconds"] == sum(one["seconds"] for one in sessions) == 19_080
+    assert planned["load"] == math.fsum(one["load"] for one in sessions) == 274.0
+    assert (seconds.low, seconds.moderate, seconds.high) == (18_120, 0, 960)
+    assert against is not None
+    assert zones == [
+        {
+            "zone": one.zone,
+            "seconds": one.seconds,
+            "share": one.share,
+            "target": one.target,
+            "min": one.min,
+            "max": one.max,
+            "within": one.within,
+        }
+        for one in against
+    ]
+    assert planned["intensity"]["no_target"] is None
+    for day in generated["days"]:
+        assert all(one["day"] == day["day"] for one in day["planned"])
+        assert [one["start"] for one in day["planned"]] == sorted(
+            one["start"] for one in day["planned"]
+        )
+        for one in day["planned"]:
+            assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]
+    assert not_generated["planned"] is None
+    assert all(day["planned"] == [] for day in not_generated["days"])
+
+
+def test_the_planned_session_example_is_what_its_steps_give() -> None:
+    """The made-up short intervals, at an FTP of 250 W, from the fractions of the Polarized
+    file's template at its first level, whole percentages here:
+
+    - warm-up 0.56-0.75: 0.56 x 250 = 140 W, 0.75 x 250 = 187.5, 188 W;
+    - 4 x (work 1.06-1.15: 265 W, 287.5, 288 W; recovery 0.45-0.55: 112.5, 113 W,
+      137.5, 138 W);
+    - cool-down 0.45-0.65: 113 W, 162.5, 163 W.
+
+    1,200 + 4 x (240 + 180) + 900 = 3,780 s. Its text is that template's in
+    `tests.publishing.test_text`.
+    """
+    example = json.loads((_examples() / "plan-session.json").read_text())
+    ftp = example["snapshot"]["ftp"]
+
+    def step(shown: dict[str, Any]) -> PlannedStep:
+        low, high = shown["percent"]
+        watts_low, watts_high = shown["target"]
+        return PlannedStep(
+            kind=shown["kind"],
+            seconds=shown["seconds"],
+            anchor=shown["anchor"],
+            fraction=(low / 100, high / 100),
+            power_equivalent=None,
+            resolved=(watts_low, watts_high),
+        )
+
+    items: list[Item] = [
+        PlannedRepeat(count=one["count"], steps=tuple(step(each) for each in one["steps"]))
+        if "count" in one
+        else step(one)
+        for one in example["steps"]
+    ]
+    steps = flat_steps(items)
+
+    assert ftp == 250.0
+    for one in steps:
+        assert percents(one) == tuple(round(end * 100) for end in one.fraction)
+        assert one.resolved == tuple(nearest_whole(end * ftp) for end in one.fraction)
+    assert example["seconds"] == sum(one.seconds for one in steps) == 3_780
+    session = PlannedSession(
+        day=date.fromisoformat(example["day"]),
+        start=rules.clock_time(example["start"]),
+        sport="bike",
+        environment="trainer",
+        template_id="bike_short_intervals",
+        level=example["level"],
+        key=example["key"],
+        reason=example["reason"]["case"],
+        category="high",
+        steps=tuple(items),
+        load=example["load"],
+        snapshot=Snapshot(ftp=ftp, lthr=example["snapshot"]["lthr"]),
+    )
+    assert example["text"] == workout_text(session)
+    assert example["reason"]["sentence"] == REASONS[example["reason"]["case"]]
+    assert example["published"] is False
+    assert date.fromisoformat(example["week_start"]) == week_of(session.day).first_day
