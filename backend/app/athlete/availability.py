@@ -274,6 +274,22 @@ def from_stored(stored: Iterable[Mapping[str, Any]]) -> list[Window]:
     )
 
 
+def windows_on(
+    day: date,
+    template: Mapping[Weekday, Sequence[Window]],
+    overrides: Mapping[date, Sequence[Window]],
+) -> tuple[Window, ...]:
+    """The windows that hold on a day of the calendar (spec 3.3).
+
+    The day's own windows when `overrides` names it, none meaning the athlete
+    cannot train that day; otherwise the template's for its weekday, and none
+    for a weekday the template does not name.
+    """
+    if day in overrides:
+        return tuple(overrides[day])
+    return tuple(template.get(WEEKDAYS[day.weekday()], ()))
+
+
 # --- stored ---------------------------------------------------------------------------------
 
 

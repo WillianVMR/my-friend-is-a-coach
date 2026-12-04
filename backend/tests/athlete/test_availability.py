@@ -4,7 +4,7 @@ Pure functions; every time and number here is made up.
 """
 
 import math
-from datetime import time
+from datetime import date, time, timedelta
 
 import pytest
 
@@ -26,6 +26,7 @@ from app.athlete.availability import (
     ordered_sports,
     weekly_hours,
     weekly_minutes,
+    windows_on,
     windows_seconds,
 )
 from app.athlete.inputs import Refused
@@ -264,3 +265,52 @@ def test_the_windows_add_up_to_the_seconds_of_their_lengths() -> None:
     # 00:00 to 23:59 is 1,439 minutes: 86,340 s.
     assert windows_seconds([window("00:00", "23:59")]) == 86_340
     assert windows_seconds([]) == 0
+
+
+# --- the windows that hold on a day ----------------------------------------------------------
+
+# Monday 4 January 2027 and the days after it; every window is made up.
+A_MONDAY = date(2027, 1, 4)
+A_TUESDAY = A_MONDAY + timedelta(days=1)
+A_SATURDAY = A_MONDAY + timedelta(days=5)
+
+TEMPLATE: dict[Weekday, list[Window]] = {
+    "mon": [window("06:00", "07:00")],
+    "tue": [window("18:00", "19:30", ("bike",)), window("20:00", "21:00")],
+    "sat": [],
+}
+
+
+def test_a_day_without_an_override_has_its_weekdays_windows() -> None:
+    assert windows_on(A_MONDAY, TEMPLATE, {}) == (window("06:00", "07:00"),)
+    assert windows_on(A_TUESDAY, TEMPLATE, {}) == (
+        window("18:00", "19:30", ("bike",)),
+        window("20:00", "21:00"),
+    )
+    # The same weekday a week on.
+    assert windows_on(A_MONDAY + timedelta(days=7), TEMPLATE, {}) == (window("06:00", "07:00"),)
+
+
+def test_an_override_replaces_the_template_on_its_day_only() -> None:
+    overrides = {A_MONDAY: [window("12:00", "13:00", ("run",))]}
+
+    assert windows_on(A_MONDAY, TEMPLATE, overrides) == (window("12:00", "13:00", ("run",)),)
+    assert windows_on(A_MONDAY + timedelta(days=7), TEMPLATE, overrides) == (
+        window("06:00", "07:00"),
+    )
+
+
+def test_an_empty_override_is_a_day_without_windows() -> None:
+    assert windows_on(A_TUESDAY, TEMPLATE, {A_TUESDAY: []}) == ()
+
+
+def test_an_override_gives_windows_to_a_day_the_template_leaves_empty() -> None:
+    assert windows_on(A_SATURDAY, TEMPLATE, {A_SATURDAY: [window("08:00", "11:00")]}) == (
+        window("08:00", "11:00"),
+    )
+
+
+def test_a_weekday_the_template_does_not_name_has_no_windows() -> None:
+    # Wednesday is not in the template; Saturday is, with no windows.
+    assert windows_on(A_MONDAY + timedelta(days=2), TEMPLATE, {}) == ()
+    assert windows_on(A_SATURDAY, TEMPLATE, {}) == ()
