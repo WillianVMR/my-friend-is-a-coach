@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Link } from 'react-router'
 import { usePlan } from '../api/plan'
 import { Pending } from '../components/Pending'
@@ -18,6 +19,8 @@ import titles from './Screen.module.css'
  */
 export function PlanningPage() {
   const asked = usePlan()
+  // After a Generate the focus goes to the week it made.
+  const weekHeading = useRef<HTMLHeadingElement>(null)
 
   return (
     <>
@@ -38,8 +41,12 @@ export function PlanningPage() {
         </p>
       ) : (
         <>
-          <GenerateBlock plan={asked.data} next={asked.data.next} />
-          <WeekSection plan={asked.data.plan} />
+          <GenerateBlock
+            plan={asked.data}
+            next={asked.data.next}
+            onGenerated={() => weekHeading.current?.focus()}
+          />
+          <WeekSection plan={asked.data.plan} heading={weekHeading} />
           {asked.data.plan !== null && (
             <>
               <OutlineSection plan={asked.data.plan} />

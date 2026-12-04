@@ -194,7 +194,7 @@ const weeks = (changes: Partial<PlannedWeek>): PlanWeeks => ({
   weeks: [{ ...planWeeksExample.weeks[0]!, ...changes }],
 })
 
-/** The example's plan with some of what it was made from changed. */
+/** The example's stored plan with some of its fields changed. */
 const storedPlan = (changes: Partial<StoredPlan>): Plan =>
   plan({ plan: { ...planExample.plan!, ...changes } })
 
@@ -509,6 +509,184 @@ describe('what the plan was made from', () => {
       ['Reference load', '350.0'],
       ['Fitness', '41.5'],
     ])
+  })
+})
+
+const GENERATE = 'POST /api/v1/plan/generate'
+
+const writes = (calls: RecordedCall[]) =>
+  calls
+    .filter((call) => call.method !== 'GET')
+    .map(({ method, path, body }) => ({ method, path, body }))
+
+const REPLACE_QUESTION =
+  'Replace the week of 7 Dec 2026 to 13 Dec 2026? The week planned now stays on record and is no longer shown.'
+
+describe('generating', () => {
+  it('Generate sends no replace, shows the plan and the week the server answers, and puts the focus on the week’s heading', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: json(planExample),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    const region = await weekRegion()
+    expect(
+      await within(region).findByRole('group', {
+        name: 'The week in numbers',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByRole('heading', { level: 2, name: 'The week' }),
+    ).toHaveFocus()
+    expect(
+      within(generateBlock()).getByText('That week is already planned.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'The outline' }),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/plan/generate',
+        body: { replace: false },
+      },
+    ])
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
+    expect(asked(calls, WEEKS_PATH)).toHaveLength(1)
+  })
+
+  it('shows the server’s sentence of a refusal where a screen reader hears it, and offers the button again', async () => {
+    const user = userEvent.setup()
+    await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        Response.json(
+          {
+            detail:
+              "No week that the windows can hold passes the methodology's rules. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum",
+          },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(await within(generateBlock()).findByRole('alert')).toHaveTextContent(
+      /^No week that the windows can hold passes the methodology's rules\. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum\.$/,
+    )
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    ).toBeEnabled()
+    expect(
+      within(screen.getByRole('region', { name: 'The week' })).getByText(
+        'No week has been generated yet.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('cannot be sent twice while the request runs, and says it runs', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+    const running = within(generateBlock()).getByRole('button', {
+      name: 'Generating…',
+    })
+    expect(running).toBeDisabled()
+    await user.click(running)
+    expect(writes(calls)).toHaveLength(1)
+
+    answer(Response.json(planExample))
+
+    expect(
+      await within(generateBlock()).findByRole('button', {
+        name: 'Generate again',
+      }),
+    ).toBeEnabled()
+    expect(writes(calls)).toHaveLength(1)
+  })
+
+  it('Generate again asks first, in place; Keep it sends nothing and gives the focus back', async () => {
+    const user = userEvent.setup()
+    const calls = await open({ [GENERATE]: json(planExample) })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+
+    const question = within(generateBlock()).getByRole('group', {
+      name: REPLACE_QUESTION,
+    })
+    expect(question).toHaveFocus()
+    expect(
+      within(generateBlock()).queryByRole('button', { name: 'Generate again' }),
+    ).toBeNull()
+    expect(writes(calls)).toEqual([])
+
+    await user.click(within(question).getByRole('button', { name: 'Keep it' }))
+
+    expect(within(generateBlock()).queryByRole('group')).toBeNull()
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    ).toHaveFocus()
+    expect(writes(calls)).toEqual([])
+  })
+
+  it('Replace it sends replace, and shows the answer with the focus on the week’s heading', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [GENERATE]: json(storedPlan({ made_on: '2026-12-03' })),
+    })
+    await weekRegion()
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+    await user.click(
+      within(
+        within(generateBlock()).getByRole('group', { name: REPLACE_QUESTION }),
+      ).getByRole('button', { name: 'Replace it' }),
+    )
+
+    await waitFor(() =>
+      expect(
+        within(
+          within(screen.getByRole('region', { name: 'Made from' })).getByRole(
+            'group',
+          ),
+        ).getByText('3 Dec 2026'),
+      ).toBeInTheDocument(),
+    )
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'The week' }),
+    ).toHaveFocus()
+    expect(within(generateBlock()).queryByRole('group')).toBeNull()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/plan/generate',
+        body: { replace: true },
+      },
+    ])
+    // The weeks generated are asked again: the plan stored has changed.
+    await waitFor(() => expect(asked(calls, WEEKS_PATH)).toHaveLength(2))
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
   })
 })
 

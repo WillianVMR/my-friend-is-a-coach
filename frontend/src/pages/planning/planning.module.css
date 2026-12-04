@@ -52,6 +52,54 @@
   margin-top: 0.5rem;
 }
 
+.failure {
+  margin: 0.75rem 0 0;
+  color: var(--danger);
+}
+
+/* A question to answer before anything changes: the look of Settings' questions. */
+.question {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem;
+  border-left: 3px solid var(--buoy);
+  background: var(--paper);
+}
+
+.question:focus {
+  outline: none;
+}
+
+.question:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+.question p {
+  margin: 0 0 0.75rem;
+}
+
+.questionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+/* There, and not asking to be pressed. Tall enough for a thumb. */
+.quiet {
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--lane);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--lane-deep);
+}
+
 /* Something the athlete should know of the plan. Said in words; the bar only draws the eye. */
 .warning {
   margin: 0.75rem 0 0;
