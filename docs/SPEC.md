@@ -631,10 +631,19 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   inside it (a ruling of step 12). The percentages are the ones the workout text
   writes (14.3), so the page and the text never disagree (a ruling of step 12).
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
-  published" between the heading and the text: nothing is published before step
-  13, which says what a published session shows. A session whose steps have both
-  target kinds has no text, and the page says so in a sentence of its own (a
-  ruling of step 12).
+  published" between the heading and the text. A session the publisher has sent
+  (14.2) says "Published on" and the time it was last sent instead (decided by the
+  athlete on 2026-12-04, step 13 of stage 2; the words are a ruling of step 13).
+  The heading stays "To be sent", since the text is what a publish sends, now or
+  again (a ruling of step 13). When the server's verdict (`length_agrees`, 16) is
+  that Intervals.icu answered another length for the event than the session's
+  own, a sentence under it says so, "Intervals.icu read this workout as another
+  length:", with the two lengths, theirs there and ours here (that it says so was
+  decided by the athlete on 2026-12-04, step 13 of stage 2; the words are a ruling
+  of step 13). With no verdict, because the session is not published or
+  Intervals.icu gave no length, there is no such sentence. A session whose steps
+  have both target kinds has no text, and the page says so in a sentence of its
+  own (a ruling of step 12).
 - The way back names the session's day, so it returns to the month on a wide
   screen and to the week on a phone; while the session is on its way, or when it
   could not be read, it leads to `/calendar` alone (a ruling of step 12). A second
@@ -692,7 +701,11 @@ history stay stage 3's (17); the screen edits nothing.
   nothing and gives the focus back to the button. The question takes the keyboard
   when it appears. That a week is replaced only after this confirmation was
   decided by the athlete on 2026-12-04 (step 11 of stage 2); what it reads into
-  "edits nothing before stage 3" is in 12.1.
+  "edits nothing before stage 3" is in 12.1. Since step 13 the question also says
+  "If this week was published, its events are removed from Intervals.icu at the
+  next Publish." It says so whether or not the week was published: the screen
+  looks nothing up (that it says so was decided by the athlete on 2026-12-04, step
+  13 of stage 2, R41; the words are a ruling of step 13).
 - **A refusal** is the server's one sentence (16), as an alert under the button,
   and nothing is stored. A refusal of the week names the rules in the way by their
   fixed texts (10.2). Among the refusals are a week Generate does not make now, as
@@ -716,7 +729,35 @@ history stay stage 3's (17); the screen edits nothing.
   has been generated yet. The screen lists the seven days itself, from the first
   to the last day the server gives, a day at a time: it decides no week start
   (4.1, a ruling of step 11, to review).
-- **The outline.** The goal, the A event and its day, or that the plan is eight
+- **Publish** (built in step 13 of stage 2). A block under the week, before the
+  outline, there only once a plan is stored; with none it asks nothing. That
+  Planning has it, with its counts and its button, was decided by the athlete on
+  2026-12-04 (step 13 of stage 2); its words, its layout and which counts are
+  left out are rulings of step 13. It reads `GET /publish/status` (16) and works
+  nothing out:
+  - "Publish sends the sessions from" the first day "to" the last day of the
+    window "to your Intervals.icu calendar." (14.2), said only when the server
+    gives the window.
+  - A group "What Publish would do", a list of counts: "To send", "Changed, to
+    send again", "Already sent" and "Events to remove". The second and the fourth
+    are left out at 0; the other two are always there. With events to remove it
+    says "The events to remove are those of a week that was generated again."
+    The sessions that cannot be sent (R46) are not counted on the screen: the
+    server's sentence for them is shown instead, as a warning.
+  - "Last published on" and the latest time a session that is published now was
+    sent, when there is one.
+  - Where writes are off (14.2) it says "Publishing is turned off on this
+    service." and there is no button, whatever is pending. With writes on and
+    nothing pending it says "There is nothing to send." and there is no button.
+    Otherwise the button says Publish, and "Publishing…" while the request runs,
+    when it cannot be pressed again.
+  - After a publish that answered, a status region says "Published:", the
+    sessions sent, those changed and sent again, and the events removed. A
+    refusal or a failure is the sentence of `explain` (16) as an alert, until the
+    next attempt. Either way the focus then goes to the block's heading, and the
+    screen asks again for the status and for every planned session it has read:
+    a publish that failed may have removed or sent part of its work (14.2). After
+    a Generate it asks for the status again too. the A event and its day, or that the plan is eight
   weeks of base; the phases with their days, a phase in which no week can be built
   marked "Warning:" in words with the server's sentence (10.2); and a table of the
   weeks: Monday, phase, kind, days planned, target load, what set the target, and
@@ -941,9 +982,12 @@ availability and the preferences (3.2 to 3.4), in three sections under the
 thresholds.
 
 - **On this page.** Under the title, links lead to the sections of the page, in
-  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences, and
-  Methodology since step 8 (below). An address that names a section, such as
-  `/settings#goal`, brings it into view with its heading focused. That is done
+  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences,
+  Methodology since step 8, and Destinations since step 13 (below). An address
+  that names a section, such as `/settings#goal`, brings it into view with its
+  heading focused when the page is opened; following one of these links once the
+  page is open brings the section into view without moving the focus (17, step
+  13). That is done
   once nothing the page asked for is still on its way, since the sections fill in
   as their answers come and the place would move.
 - **Each section by itself.** Each loads and fails by itself, and the days that
@@ -1071,6 +1115,25 @@ between the links of "On this page" and the first section.
   week of windows saved, the preferences saved (easy rides outdoors need an LTHR)
   and the methodology chosen each ask the plan again, which says what is missing.
   A single day saved does not, since only the weekly template is read.
+
+**Built in step 13 of stage 2** (2026-12-04): the destination checklist of 14.5, in
+a last section, "Destinations" (`/settings#destinations`). That Settings shows the
+four steps of the checklist as text, with a link to the thresholds for the FTP and
+no ticks stored, was decided by the athlete on 2026-12-04 (step 13 of stage 2); the
+section's name, its first sentence and the words of each step are rulings of step
+13.
+
+- It says that workouts go to Intervals.icu alone, and that Zwift, the watch and
+  Google Calendar get them from there once this is set up. Then the four steps of
+  14.5, in order, as a numbered list named "The setup": connect Garmin Connect and
+  Zwift to Intervals.icu directly, not through Strava; in Intervals.icu, turn on
+  "Upload planned workouts" and set its filter; subscribe Google Calendar to the
+  export address of the Intervals.icu calendar, with where Intervals.icu keeps
+  it; and make the FTP the same in Zwift, in Intervals.icu and here, with a link
+  to Thresholds (`#thresholds`), because Zwift applies its own FTP to the
+  percentages it is sent (14.3, R11).
+- It asks the server nothing, stores nothing, and leads to no other site. It is
+  the same before anything has come in.
 
 ### 4.5 Main flows
 
@@ -1344,7 +1407,10 @@ right after a workout.
 - The publish job is the last step of stage 2. It follows the sync job in
   everything below: the job secret, work inside the request, `204` when it is done
   or has nothing to send, otherwise the status the screen's own button would get,
-  no body, and a run of fixed length.
+  no body, and a run of fixed length. It is step 14 of stage 2. What it is to do
+  is built in step 13: `publish_once` in `app/api/publish.py`, the function behind
+  Planning's Publish (`POST /publish/run`, 14.2, 16), which the job is to share as
+  the sync job shares `sync_once`.
 - It runs once a day, at minute 27 of an hour in which the sync runs: the service
   is then still awake, so it costs no further hours (5.4).
 - The script's sentences become one set per job. Its sentence for a `409` names
@@ -1476,10 +1542,13 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
   `main`.
 - **Writes to Intervals.icu are kept to production the same way** (14.2): the
   application's client refuses every request to Intervals.icu that is not a read
-  unless `ALLOW_INTERVALS_WRITES` is set to true (7.1). Built on 2026-12-02. So
-  far no deploy file, workflow or `.env.example` sets it, the production image
-  included; the pull request that brings the publisher sets it there. The command
-  of 14.2 does not read it: it can write only when it is given `--send`.
+  unless `ALLOW_INTERVALS_WRITES` is set to true (7.1). Built on 2026-12-02. Since
+  step 13 of stage 2, `render.yaml` sets it to true for the production service,
+  and nothing else in the repository names it: not the Dockerfile, Compose, a
+  workflow or the lines of `.env.example` that are not comments, and a test says
+  so (decided by the athlete on 2026-12-04, step 13 of stage 2). Off, a publish is
+  refused before anything is read or sent (14.2). The command of 14.2 does not
+  read it: it can write only when it is given `--send`.
 
 ---
 
@@ -1510,7 +1579,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series, the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`) |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
-| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). The table holds the bike as the only sport, the two environments, a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is what will be published as `external_id` (14.2). The unit that will be edited and published |
+| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot; what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). The table holds the bike as the only sport, the two environments, a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). The unit that will be edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
@@ -1523,9 +1592,12 @@ only adds them. They hold only what the step writes (decided by the athlete on
 transaction, its `plan` row, a `plan_phase` row for each phase of the outline, a
 `plan_week` row for each of its weeks and a `planned_session` row for each session
 of the week it generated; a refusal, or a Generate whose plan is the one already
-stored, writes nothing (10.2). No row of these tables is ever changed or deleted by
-the application: a week generated again is a new plan, and the earlier one stays
-as it was. They have no `updated_at`. Deleting the athlete deletes them all.
+stored, writes nothing (10.2). No row of these tables is ever deleted by the
+application, and none is changed but for the five columns of what was published
+of a planned session, which the publisher writes since step 13 of stage 2 (14.2):
+a week generated again is a new plan, and the earlier one stays as it was, its
+sessions' published columns aside. They have no `updated_at`. Deleting the
+athlete deletes them all.
 
 **Left for later steps.** The rows above once listed columns that step 11 did not
 build, because nothing writes them yet:
@@ -1538,11 +1610,10 @@ build, because nothing writes them yet:
 - `planned_session`: its origin (engine, manual, chat) and whether it is locked,
   with the commands of stage 3 (12.1); its status, with skipping in stage 3 and
   matching in stage 4 (13.1); a rationale as text, for which the reason and its
-  fixed sentence stand (10.1); and the external id, the remote event id and the
-  published hash, with the publisher, step 13 of stage 2 (14.2, R2). The external
-  id it publishes will be the session's id (14.2). Step 12 stores nothing new and
-  has no migration: until step 13 the route of a planned session answers that it
-  is not published, from no column (16).
+  fixed sentence stand (10.1); and an external id, which needs no column of its
+  own, since the external id published is the session's id (14.2). The remote
+  event id and the published hash came with the publisher, step 13 of stage 2, in
+  migration 0015 (above, 14.2, R2).
 
 **Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
 about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
@@ -1571,14 +1642,17 @@ account, so that case stays marked **Verify**.
 - Athlete id `0` in a path means "the athlete this key belongs to". One call found
   so far refuses it with a 403 and needs the athlete's own id: the activity power
   curves below. The events calls use `0` as well: the read answered with it on
-  2026-12-02, and the writes are untried (14.2).
+  2026-12-02, and every write and the read of a single day on 2026-12-04, in the
+  run of the command of 14.2.
 - **Rate limits:** one per rolling 15 minutes and one per day (reset at midnight UTC),
   and a separate limit of 10 calls per second per address. Over a limit the API answers
   `429` with `Retry-After` in seconds.
 - **Rate-limit headers:** the forum post on API access describes a pair on every
   response, `X-RateLimit-Limit: <15 min>,<day>` and `X-RateLimit-Remaining:
   <15 min>,<day>`. The replies to a personal key on 2026-11-30 carried neither header.
-  The client reads them when they are there and does not depend on them.
+  The answers to the writes of the command of 14.2 on 2026-12-04 did carry them:
+  2,500 calls in 15 minutes and 8,000 a day, nearly all of both left. The client
+  reads them when they are there and does not depend on them.
 - **How the client reads:** it records what the headers report, if anything. On a
   `429` to a read it waits and asks once more, and only when `Retry-After` is given
   and is at most a minute; otherwise it hands the wait to its caller. It repeats no
@@ -1592,8 +1666,13 @@ account, so that case stays marked **Verify**.
   not after a `429`, whose wait goes to the caller at once, not after a timeout or a
   broken connection, not after a `5xx`. Only an answer from 200 to 299 is a success.
   A write that failed after it was sent may still have landed, so whoever would
-  send it again reads the calendar first. No route sends a write yet, so the
-  screens have no sentence for a refused one; that comes with the publisher.
+  send it again has to make the second send harmless. The publisher (step 13 of
+  stage 2, 14.2) is the only part of the application that writes; the command of
+  14.2, run by hand, is the only other code that does. The publisher uses two of
+  the writes: the delete of many by `id`, and the bulk upsert matched on
+  `external_id`, which a second send does not copy, so it never reads the calendar
+  before a write. Planning says a refused or failed publish in the sentences of
+  `explain` (4.2, 16).
 - **User agent:** Cloudflare sits in front of the API and may challenge a library's
   default user agent. The client sends a neutral one that names neither the athlete
   nor the project.
@@ -1612,7 +1691,7 @@ account, so that case stays marked **Verify**.
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
 | Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
-| Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen |
+| Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen; read again, a single day at a time, by the run of 2026-12-04. The publisher never reads it |
 
 `uv run python -m app.ingestion.check` makes these calls with the configured key and
 reports what came back as counts and names of things, with no personal values. It
@@ -2588,6 +2667,16 @@ that nothing reads.
     whatever the constraints say.
   - When the file names `key_bike_power_sessions_on_trainer`, every bike key
     template above `low` is on the `trainer` and all its targets are `ftp`.
+  - Added in step 13 of stage 2 (2026-12-04), for the workout text (14.3, R46):
+    every template, key or fill, whatever its sport, environment or category,
+    has its targets against one anchor, all `ftp` or all `lthr`. One that mixes
+    the two is refused once, at the template itself (such as
+    `key_sessions.templates[1]`), with "one target kind per workout: its steps
+    are all against ftp or all against lthr (spec 14.3)". A template whose steps
+    are of both kinds and that breaks one of the two checks above is refused by
+    both. That the loader refuses such a template was decided by the athlete
+    on 2026-12-04 (step 13 of stage 2); the sentence and where it is refused are
+    rulings of step 13.
   - When the file names `recovery_week_every` and its load progression is a
     `step_cycle`, the cycle has fewer build weeks than the rule's value.
   - Added in step 9 of stage 2 (2026-12-03), for the outline (10.2): the file's own
@@ -3329,7 +3418,13 @@ screen in 4.2, the tables in 6.
   Generating a week again replaces it while it has not begun, after a confirmation
   on the screen (4.2). Replacing stores a new plan for the same Monday, which the
   week then belongs to; the plan it replaces stays as it was (12.1). A planned week
-  that has begun is refused, with `replace` or without (above).
+  that has begun is refused, with `replace` or without (above). Since step 13 of
+  stage 2, the events of the replaced plan's sessions that were published are
+  deleted from Intervals.icu at the next publish, whatever their days, and those
+  sessions' published columns go back to null; that is all that changes of them
+  (decided by the athlete on 2026-12-04, step 13 of stage 2; 14.2, R41). Its
+  sessions that were never published have nothing to remove. Generate itself
+  sends nothing.
 - **Sent twice** (a consequence of the ruling that the request names its week).
   The same request sent again means the same week. With the same inputs it answers
   the stored plan and writes nothing, on a Monday too. When an input changed
@@ -3866,8 +3961,18 @@ The ceiling's three properties, over athletes drawn by the same strategies:
   different load an hour in play, where a week can pass the ceiling by a little
   (10.2, R35).
 
-Later: the properties listed at the top that are not built yet need the publisher of
-step 13 (publishing twice) and the commands of stage 3 (undo). Every invariant
+**Added in step 13 of stage 2** (2026-12-04): publishing the same plan twice sends
+nothing the second time. A property in `backend/tests/publishing/test_decide.py`
+draws any today and up to ten made-up stored sessions, from ten days before it to
+24 after, each of the newest plan of its week or not, not published, published
+with its own event's hash or published with another, some of two target kinds.
+Once what `what_to_publish` answers is applied as the run stores it, asking again
+gives nothing to create, update or remove. Against the stand-in calendar, a second
+run sends no request and answers every session the first one sent as unchanged
+(`backend/tests/api/test_publish.py`).
+
+Later: the property listed at the top that is not built yet needs the commands of
+stage 3 (undo). Every invariant
 holding, no session outside a window, the same plan from the same inputs and the
 infeasibility report are held for the week by the properties above.
 
@@ -3977,6 +4082,10 @@ replaced at all before stage 3, after a confirmation on the screen, reads "edits
 nothing before stage 3" (17, Planning) loosely: a ruling of step 11, to review,
 for a choice the athlete made on 2026-12-04.
 
+What was published of a planned session (6, 14.2) is not part of the plan: since
+step 13 of stage 2 the publisher alone writes those five columns, and it writes
+nothing else of a session.
+
 ### 12.2 Preview, confirm, apply
 
 1. **Preview.** The command runs against a copy of the plan. The result is a diff:
@@ -4074,10 +4183,13 @@ Zwift, Garmin and Google Calendar receive them from Intervals.icu.
 | Delete one by its own id | `DELETE /athlete/0/events/{id}`, with no query at all |
 
 These are the client's calls on events as built on 2026-12-02 (7.1). The update and
-the delete by the event's own id are the fallback named below. No route or job
-sends a write yet; only the command of point 4 below, run by hand, can. The
-publisher is step 13 of stage 2 (17), and which of these calls it uses waits for
-that command. An empty list sends nothing, and an event id that is not a positive
+the delete by the event's own id were the fallback, should `external_id` not match
+with a personal key (below, R2). The publisher, built
+in step 13 of stage 2 ("The publisher as built", below), uses two of them, after
+the command of point 4 below tried them all on 2026-12-04: the create or update
+matched on `external_id`, and the delete of many by `id`. It never reads the
+calendar. Only that command, run by hand, makes the other calls, and no job sends
+a write yet. An empty list sends nothing, and an event id that is not a positive
 whole number is refused before anything is sent.
 
 Event fields used: `category: "WORKOUT"`, `start_date_local` (the session's start time
@@ -4085,36 +4197,50 @@ in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.
 `indoor`, `external_id` (our planned session id), and `uid` when an event is matched
 on it. The command of point 4 creates its events with `type` `Ride` and `indoor`
 true, as for a trainer ride, and sends `indoor` false in its changes, to see whether
-an update moves it. How a planned session maps onto `type` and `indoor` is decided
-with the publisher.
+an update moves it. The publisher sends `type` `Ride` for every session, `indoor`
+true on the trainer and false outdoors, and no `uid` (below).
 
 - **Idempotent.** Each session stores a hash of what was last sent. A publish run
   sends only sessions whose hash changed, so running it twice sends nothing new.
 - **Window.** Sessions for the next 14 days are published. Garmin only receives about
   a week ahead in any case.
-- **Verify:** the guide says `external_id` is matched only against events created "by
-  your application". Confirm that upserts match correctly when authenticating with a
-  personal API key; if they do not, fall back to storing and using the remote event id.
-- **Verify:** how trainer sessions are flagged as indoor so that destination filters
-  work (14.5).
+- **Confirmed on 2026-12-04** (it was marked Verify): the guide says `external_id`
+  is matched only against events created "by your application". With a personal
+  API key the upsert matched on `external_id` all the same, for an update, and so
+  did the delete by `external_id`; the same event sent three times left one event
+  (the run of point 4 below; R2 closes). The publisher still stores each event's
+  own id and deletes by it (decided by the athlete on 2026-12-04, step 13 of stage
+  2).
+- **Verify**, half answered: how trainer sessions are flagged as indoor so that
+  destination filters work (14.5). Intervals.icu keeps the `indoor` field an event
+  is sent with, and an update moves it (2026-12-04, point 4 below). Whether the
+  Garmin filter of 14.5 follows it is still open: it is a row of the test matrix
+  of 14.5.
 
-**Read in the API's description on 2026-12-01** (Appendix B), and not yet tried:
+**Read in the API's description on 2026-12-01** (Appendix B), and tried on
+2026-12-04 by the run of point 4 below:
 
 - `upsert=true` updates "events with matching external_id and created by the same
   OAuth application", and deleting by `external_id` has the same condition. A
   personal key belongs to no application, so the first Verify above covers
-  deletes as well as updates (R2).
+  deletes as well as updates (R2). Tried: with the personal key both matched, so
+  that point is now confirmed.
 - There is a second way to match, `upsertOnUid`, on a `uid` of the event. And an
   event can always be updated and deleted by its own id, which is the fallback
-  already named.
+  already named. Tried: the `uid` the server gave an event matched for an update;
+  a `uid` of ours was not kept, so whether one matches was not tried; the update
+  and the delete by the event's own id both worked.
 - An event has an `indoor` field. Whether the Garmin filter of 14.5 follows it is
-  the second Verify, still open.
+  the second Verify, still open. Tried: `indoor` is kept and follows an update.
 - The answer to a write carries Intervals.icu's own duration and load for the
-  event, which can be held against ours.
+  event, which can be held against ours. Tried: the answers carried both, and the
+  duration was the made-up event's own each time. The publisher stores both, and
+  the page of a planned session says when the length differs (4.1).
 - Some calls change or delete many events at once. The reading of 2026-12-02 below
   names the three the application keeps away from.
 
-**Read in the API's description on 2026-12-02** (Appendix B), and not yet tried:
+**Read in the API's description on 2026-12-02** (Appendix B), and not yet tried
+unless a point says so:
 
 - The three query flags of the bulk call, `upsert`, `upsertOnUid` and
   `updatePlanApplied`, are marked required. `upsertOnUid` is ignored when `upsert`
@@ -4124,14 +4250,18 @@ with the publisher.
   answers `{"eventsDeleted": n}`. It takes no `uid`. So if `external_id` does not
   match with a personal key, the remote event id has to be stored whatever
   `upsertOnUid` does: matching on `uid` could save updates, never deletes (R2).
+  Tried on 2026-12-04 with entries of one kind each: each bulk delete of the run
+  of point 4, one by `external_id` and one by `id`, answered that it deleted one
+  event, and the event was gone from the day.
 - Three calls are kept away from, not one: `DELETE /athlete/0/events` and
   `PUT /athlete/0/events`, which act on every event of a period, and `others=true`
   on the delete of one event, which deletes the events added together with it. The
   client makes none of them, and the stand-in of the tests fails a test that sends
   one.
 - Athlete `0` on the events calls with a personal key comes from the guide
-  (Appendix B). Since tried for the read only: it answered on 2026-12-02 (point 4
-  below). With the writes it is untried.
+  (Appendix B). Since tried: the read answered with it on 2026-12-02, and every
+  write of the run of 2026-12-04, and its reads of a single day, answered with it
+  too (point 4 below).
 
 **How it is tried** (decided on 2026-12-01). Nothing touches the athlete's calendar
 before the athlete says so:
@@ -4142,25 +4272,45 @@ before the athlete says so:
    switch for each point the description leaves open and failures on demand.
 2. A setting, `ALLOW_INTERVALS_WRITES`, keeps writes off everywhere but in
    production, as `ALLOW_REMOTE_DATABASE` does for the database (5.6). Built on
-   2026-12-02, and off everywhere for now: no deploy file, workflow or
-   `.env.example` sets it, and a test says so. It is turned on in the production
-   image in the pull request that brings the publisher.
+   2026-12-02. Since step 13 of stage 2 it is on in production: `render.yaml` sets
+   it to true for the production service, and nothing else in the repository
+   names it, not the Dockerfile, Compose, a workflow or a line of `.env.example`
+   that is not a comment, which a test holds (decided by the athlete on
+   2026-12-04, step 13 of stage 2). Nothing turns it on anywhere else, and
+   `.env.example` says never to set it on a developer's machine, where a publish
+   is then refused (16).
 3. The page of a planned session shows the text that would be sent. Built in step
    12 of stage 2, under "To be sent" (4.1, 14.3).
 4. A command tries the calls on the athlete's own calendar before the planner is
    built: `python -m app.publishing.probe` (`backend/app/publishing/probe.py`),
    built on 2026-12-02. It is run by hand, and only after the athlete has seen its
    preview and said yes for that run; a new run needs a new yes. No test, check or
-   script sends a write to Intervals.icu. **No run that writes has been made**, so
-   what was read above about writes is still unconfirmed. The preview was run
-   once, on 2026-12-02, with the personal key, and wrote nothing. Its three reads
-   all answered, with athlete `0` in the path. The 120 days it read whole held one
-   event, which the client's schema read without error: each of the fourteen
-   fields the schema reads was among the 61 field names that event carried. The
-   window held no event, so three things are still unseen on a real event: what
-   `fields` leaves out, how an event over several days gives its end, and the read
-   of a single day (`oldest` and `newest` the same day), which a run depends on and
-   the preview does not make.
+   script sends a write to Intervals.icu. The preview was run once, on 2026-12-02,
+   with the personal key, and wrote nothing. Its three reads all answered, with
+   athlete `0` in the path. The 120 days it read whole held one event, which the
+   client's schema read without error: each of the fourteen fields the schema
+   reads was among the 61 field names that event carried. The window held no
+   event, so three things were then unseen on a real event: what `fields` leaves
+   out, how an event over several days gives its end, and the read of a single
+   day (`oldest` and `newest` the same day), which a run depends on and the
+   preview does not make. The run of 2026-12-04 (below) made the read of a single
+   day; the other two are still unseen, and the publisher uses neither.
+   - **The run of 2026-12-04**, the one run that writes so far, made by the
+     checker of step 13 of stage 2 on the athlete's yes for that one run:
+     `--send --day 2027-02-02`, which ended with exit status 0. The day held no
+     event before the run and none after it. Nine writes were sent: step 8 was
+     left out, because step 7 did not keep our `uid`. Its answers: `external_id`
+     matches for an update, yes, and for a delete, yes, and the same event sent
+     three times left one event; the server's `uid` matches for an update, yes; a
+     `uid` of ours is kept, no, so whether one matches was not tried; the update
+     and the delete by the event's own id, yes; `external_id` is kept and comes
+     back in a write's answer, yes, with `oauth_client_id` empty; `indoor` is kept
+     and follows an update, yes; a write's answer carries the duration and the
+     load, yes, and the duration was the made-up event's own each time (1,200,
+     1,500, 1,800 and 2,100 seconds); a write's answer carries the rate-limit
+     headers, yes, with 2,499 of 2,500 calls left in the 15-minute window and
+     7,967 of 8,000 that day. Athlete `0` in the path worked for every write and
+     for every read of the day. A write's answer carried 61 field names.
    - Its preview, with neither `--send` nor `--clean`, only reads, with a client
      that cannot write: the athlete, the events from 90 days back to 30 ahead, read
      whole to see that real events can be parsed, and the window from 60 to 90
@@ -4207,8 +4357,109 @@ before the athlete says so:
 
    Because it writes 60 to 90 days ahead, it cannot show whether an event created
    through the API reaches Zwift, the watch or Google Calendar, which look only
-   days ahead. That stays with the test matrix of 14.5, in step 13 of stage 2.
-5. The test matrix of 14.5 is the athlete's own walk, with one trainer session.
+   days ahead. That stays with the test matrix of 14.5.
+5. The test matrix of 14.5 is the athlete's own walk, with one trainer session,
+   after step 13 of stage 2 is deployed (decided by the athlete on 2026-12-04,
+   step 13 of stage 2). Its results are to be recorded in 14.5 in a later change.
+
+**The publisher as built** (step 13 of stage 2, 2026-12-04). Planning's Publish
+(4.2) sends the planned sessions to the athlete's Intervals.icu calendar as events.
+The code is `app/publishing/`: `events.py` (what an event says, and the hash of
+what is sent) and `decide.py` (what a publish would do) are pure functions, and
+`publish.py` is the run, the only code besides the client and the command of
+point 4 that names a write, and it names two (a test holds it). The routes are
+`GET /publish/status` and `POST /publish/run` (16). What is published, what an
+event says, the replaced week, the two routes, the counts on Planning, the
+sessions that cannot be sent and outside edits left alone were decided by the
+athlete on 2026-12-04 (step 13 of stage 2), and so were how events are written
+once the run of point 4 had answered and that writes are on in production. Every
+point marked a ruling is step 13's.
+
+- **What is published.** The sessions of generated weeks, each as the newest plan
+  of its week has it, whose day is from the athlete's today to 13 days ahead, both
+  included; today is the athlete's own, as the plan's routes take it. Nothing is
+  done for a session on a day gone by or after the window: it is not sent, and a
+  published one keeps its event as it was. A publish is worked out from the
+  stored sessions alone (`what_to_publish`), so the status and the run never
+  disagree. Each session is in one list at most, each list by day, start and id:
+  - to create: in the window, not published, with an event;
+  - to update: in the window, published, and the hash of its event now differs
+    from the one stored;
+  - unchanged: in the window, published, with the same hash;
+  - cannot be sent: in the window with no event, because its steps have targets
+    of two kinds and so no workout text (14.3, R46). Nothing is sent for it. A
+    session published before and with no event now would be one too, and its
+    event would not be removed (a ruling of step 13); nothing in stage 2 changes
+    a stored session, so that cannot arise yet;
+  - to remove: published and not of the newest plan of its week, whatever its
+    day: a replaced week (10.2, R41). An earlier plan's session never published
+    has nothing to remove.
+- **What an event says.** `category` `WORKOUT`; `type` `Ride`; `indoor` true on the
+  trainer and false outdoors; `name` the session's title, as stored; `description`
+  its workout text (14.3); `start_date_local` its day and start on the athlete's
+  clock, with no zone; `external_id` the session's id. No `uid` is sent. The title
+  is passed to `event_for` beside the planner's session, which does not carry it
+  (a ruling of step 13).
+- **The hash** is the SHA-256, in lowercase hex, of the event's payload written as
+  JSON with its keys sorted, no spare whitespace, characters outside ASCII as they
+  are, in UTF-8 (a ruling of step 13). Any field that changes changes it. So a
+  change to what an event says changes the hash of every published session in the
+  window, and the next publish sends them all again.
+- **The order of a run**, one publish at a time:
+  1. Where writes are off, the run is refused before anything else, with "Publishing
+     is turned off on this service": nothing is read and no client is built (a
+     ruling of step 13).
+  2. It takes the publisher's lock, a PostgreSQL advisory lock of its own held by a
+     transaction that writes nothing, so it is released if the process dies. A
+     publish while another holds it is refused with "A publish is already
+     running", having done nothing. During a call to Intervals.icu the run holds
+     that one connection and no other.
+  3. It reads the stored sessions and works out what to do, on the athlete's today.
+     Before the first sync there is no athlete, and it does nothing. With nothing to
+     remove and nothing to send it builds no client and makes no call, which is what
+     makes a second run send nothing; so with no API key it answers all the same,
+     and is refused for the key only when there is something to send or remove.
+  4. It deletes the events to remove by their ids, in one bulk delete, before
+     anything is sent (a ruling of step 13). Whatever count the server answers,
+     those sessions' five published columns go back to null, since an event already
+     gone is gone. That is committed before the upsert (a ruling of step 13).
+  5. It sends what is new or changed in one bulk upsert matched on `external_id`,
+     which a second send does not copy. For each event of the answer whose
+     `external_id` is one that was sent, it stores on that session the event's id,
+     the hash sent, the time, and the length (`moving_time`) and the load
+     (`icu_training_load`) the answer gave, each null when not given. That is
+     committed. An answer's event whose id is not above 0 counts as missing; of two
+     with the same `external_id` the first is used; a length or a load outside 0 to
+     2^31 − 1 is stored as null (rulings of step 13).
+- **What a failure leaves.** A failure of a call ends the run where it is, and what
+  an earlier call of the same run stored stays stored. A delete that fails stores
+  nothing and sends nothing more. When the delete works and the upsert fails, the
+  removal stays stored. An upsert whose outcome is unknown stores nothing; the next
+  run sends it again, and the match on `external_id` makes that harmless. A
+  session sent whose event is not in the answer keeps its columns as they were,
+  the others are stored, and the run then fails as for an unexpected reply (a
+  ruling of step 13). The route turns each failure into its fixed sentence (16).
+- **Generate during a run.** A Generate that replaces a week between the run's read
+  and its upsert is not locked against: the run may publish the replaced sessions,
+  and the next publish removes their events (a ruling of step 13).
+- **Outside edits are not looked at.** An event the athlete changed or deleted in
+  Intervals.icu stays as it is, and the publisher reads nothing of the calendar to
+  notice it. A session whose event was deleted there still counts as published and
+  is not sent again until its hash differs. A removal of such an event clears the
+  session all the same, and the bulk delete, by the description, ignores an id it
+  does not find (not tried on the real service). The drift check of 14.4 is stage
+  3's.
+- **What the status counts** (`GET /publish/status`, from our database alone): the
+  window, the five counts, whether a publish would send or delete anything
+  (`pending`), which does not look at whether writes are on (a ruling of step
+  13), the sentence for sessions that cannot be sent, "Some sessions have targets
+  of two kinds and cannot be sent." (a ruling of step 13), and the latest time a
+  session that is published now was sent.
+- **Where it is tested.** Against the stand-in calendar
+  (`backend/tests/ingestion/fake_calendar.py`), with made-up events, in
+  `backend/tests/api/test_publish.py`; the pure parts in
+  `backend/tests/publishing/test_events.py` and `test_decide.py`, with the property
+  of 11.2.
 
 ### 14.3 Workout text
 
@@ -4246,7 +4497,7 @@ Cool-down
   FTP in Zwift, Intervals.icu and this application must match. The Settings screen
   shows a reminder whenever FTP changes. Built in stage 2: it stands under the FTP
   once a value is confirmed there, whatever its source (4.4). The checklist item of
-  14.5 comes with the checklist.
+  14.5 is on Settings with the checklist since step 13 of stage 2 (4.4).
 
 **As built in step 12 of stage 2** (2026-12-04). The renderer is `workout_text` in
 `app/publishing/text.py`, a pure function from a planned session to text. A test
@@ -4280,10 +4531,19 @@ Every other point below is a ruling of step 12.
   power it stands for.
 - A session whose steps have both target kinds, FTP and LTHR, is refused with a
   fixed sentence; the route of a planned session then answers no text, and its
-  page says why in a sentence of its own (a ruling of step 12; 4.1, 16). The
-  loader does not refuse every template that mixes the two yet (R46).
-- **Verify**: whether Intervals.icu reads this text as meant, every form of
-  duration included. Step 13 tries it, with the publisher (17).
+  page says why in a sentence of its own (a ruling of step 12; 4.1, 16). Since
+  step 13 of stage 2 the methodology loader refuses every template that mixes the
+  two (9.2), and a session stored before that with both kinds is counted as one
+  that cannot be sent, and nothing is sent for it (14.2, R46).
+- **Verify**, partly answered: whether Intervals.icu reads this text as meant,
+  every form of duration included. The run of 14.2 on 2026-12-04 sent texts of
+  three steps each, in whole minutes by percentage of FTP, after a line of prose
+  and with no heading or repeat, and Intervals.icu answered each event's length as
+  the text's own. Hours, seconds, repeats, headings and steps by LTHR
+  are still unseen. Since step 13 the publisher stores the length Intervals.icu
+  answers for every event it sends, and the page of a planned session says when
+  it differs from the session's (4.1): a duration read otherwise shows there. The
+  targets Intervals.icu read are not compared.
 
 ### 14.4 Edits made outside the application
 
@@ -4311,6 +4571,10 @@ that carry our `external_id` and compares them with what was last sent.
 3. Subscribe Google Calendar to the export URL.
 4. Make FTP match in Zwift, Intervals.icu and the application.
 
+Built in step 13 of stage 2: the four steps are the last section of Settings,
+"Destinations", as text, with a link to the thresholds for the FTP and no ticks
+stored (4.4).
+
 **Test matrix** (each row must pass before stage 2 is accepted):
 
 | Published session | Expected result |
@@ -4322,6 +4586,15 @@ that carry our `external_id` and compares them with what was last sent.
 | Any session edited and republished | Updates everywhere; no duplicate |
 | Any session deleted | Disappears everywhere |
 | Any session | Appears in Google Calendar on the right day |
+
+The matrix is the athlete's own walk after step 13 of stage 2 is deployed (decided
+by the athlete on 2026-12-04, step 13 of stage 2), and its results are to be
+recorded here in a later change. The row "edited and republished" cannot be
+walked in stage 2 as written,
+because nothing in stage 2 changes a stored session: replacing a week walks a
+removal and a creation instead (10.2), and the update in place was tried by the
+run of 14.2 (its steps 4 to 6) and is tested against the stand-in. That is the
+checker's reading of step 13, told to the athlete on 2026-12-04, not a decision.
 
 ### 14.6 Later: own Google Calendar integration (stage 5)
 
@@ -4423,7 +4696,8 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
-| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist` |
+| Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
+| Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` is built |
@@ -4772,10 +5046,15 @@ a repeat once with its `count` and its `steps`, each step with its `kind`
 stored when the session was planned, and `percent`, the same ends as whole
 percentages of the anchor, rounded as the workout text rounds them (14.3);
 `text`, the workout text of 14.3, null for a session whose steps have both target
-kinds, which the text refuses (a ruling of step 12); and `published`, false until
-step 13 publishes, which no column holds yet (decided by the athlete on
-2026-12-04, step 12 of stage 2). A session that is not in the newest plan of its
-week, one of a week generated again since, answers 404 "There is no such planned
+kinds, which the text refuses (a ruling of step 12); and, since step 13 of stage
+2, what was published of it, from the columns the publisher writes (6, 14.2):
+`published`, whether it holds the id of an event at Intervals.icu; `published_at`,
+when it was last sent, null when it is not published; `remote_seconds`, the length
+in seconds Intervals.icu answered for its event, or null; and `length_agrees`,
+whether that length is the session's own `seconds`, null when the session is not
+published or Intervals.icu gave no length. The verdict is the server's (decided by
+the athlete on 2026-12-04, step 13 of stage 2). A session that is not in the
+newest plan of its week, one of a week generated again since, answers 404 "There is no such planned
 session" (decided by the athlete on 2026-12-04, step 12 of stage 2). The same 404
 with the same sentence answers an id no session of the athlete has, and any id
 before the first sync (a ruling of step 12). An id that is no UUID is refused by
@@ -4784,6 +5063,35 @@ It reads stored columns: the watts and beats are the stored ones, and the
 percentages and the text are worked out when read from the stored steps. It
 writes nothing, needs the session like the plan's other routes, and carries
 `Cache-Control: no-store`, as every answer under `/api` does.
+
+**`GET /publish/status`** (step 13 of stage 2) says what a publish would do now
+(14.2), worked out from our database alone: it never asks Intervals.icu and writes
+nothing. It answers `writes_allowed`, whether this service may write to
+Intervals.icu (`ALLOW_INTERVALS_WRITES`, 5.6); `today`, the athlete's today, and
+`first_day` and `last_day`, the window, today to today + 13; the counts of sessions
+`to_create`, `to_update`, `to_remove`, `unchanged` and `cannot`; `pending`, whether
+a publish would send or delete anything, whatever `writes_allowed` says (a ruling
+of step 13); `cannot_sentence`, "Some sessions have targets of two kinds and cannot
+be sent." when `cannot` is not 0 and null otherwise (a ruling of step 13); and
+`last_published_at`, the latest time a session that is published now was sent, or
+null. Before the first sync there is no athlete: the three days and the time are
+null, every count is 0 and nothing is pending.
+
+**`POST /publish/run`** (step 13 of stage 2) takes nothing, publishes now as 14.2
+says, and answers what it did, in sessions: `created`, `updated`, `removed`,
+`unchanged` and `cannot`. Before the first sync it does nothing and answers 0 for
+each. Where writes are off it answers 409 "Publishing is turned off on this
+service" before anything else, and while another publish runs, 409 "A publish is
+already running", having done nothing. When it has something to send or remove
+and cannot ask Intervals.icu, it answers as the other routes that ask it do: 409
+"Intervals.icu is not connected: INTERVALS_API_KEY is not set", 502 "Intervals.icu
+did not accept the API key" or "Intervals.icu could not be reached", the last also
+for an answer that lacks an event sent, and 503 "Intervals.icu rate limit reached",
+with `Retry-After` when the service gave a wait. A failure leaves stored what the
+calls before it did (14.2). It is safe to send twice: one publish runs at a time,
+and a second sends nothing that the first sent and that has not changed. Both
+routes need the session. The publish job of step 14 is to share the run's function
+(`publish_once`), as the sync job shares `sync_once` (5.5).
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
@@ -4951,15 +5259,18 @@ Moved here from stage 1 on 2026-12-01:
   (14.2), on 2026-12-02. The client reads the events of a period, creates or
   updates them matched on `external_id` or on `uid`, deletes them by `external_id`
   or by id, and updates or deletes one by its own id, sending each write once
-  (7.1). With `ALLOW_INTERVALS_WRITES` off, as it is everywhere so far, it refuses
-  every write before sending it (5.6). The application itself writes nothing yet:
-  no route or job calls a write, and tests hold it so. The command,
+  (7.1). With `ALLOW_INTERVALS_WRITES` off, as it was everywhere until step 13, it
+  refuses every write before sending it (5.6). The application itself wrote
+  nothing then: no route or job called a write, and tests held it so. Since step
+  13 the publisher writes, and the switch is on in production (below). The command,
   `python -m app.publishing.probe`, previews by reading only. A run writes on a
   day 60 to 90 days ahead, only with `--send` and after the athlete's yes for that
   run, and then deletes what it wrote, or says what it could not; `--clean --send`
   deletes its leftovers on any day. The preview ran once on 2026-12-02, and its
-  three reads answered; no run that writes has been made, so what the command is to
-  settle stays **Verify** (14.2, R2).
+  three reads answered. The one run that writes so far was made on 2026-12-04: it
+  confirmed that the upsert and the delete by `external_id` match with the
+  personal key, which settled the first **Verify** of 14.2 and closed R2; the
+  second is half answered (14.2).
 - Goal, availability and preferences on the Settings screen (3.2 to 3.4, 4.4, 16),
   on 2026-12-02. One cycling event is in force at a time, or else the base, which
   is worked out when read and never stored; whether an event is past is worked out
@@ -5074,7 +5385,7 @@ Moved here from stage 1 on 2026-12-01:
     and the page of a planned session with its steps, which `GET /plan/weeks` does
     not send yet. Both built in step 12 (below). **Left to step 13:** publishing
     the week, with its external ids and what a week replaced after it was
-    published does to the events (R41).
+    published does to the events (R41). Built in step 13 (below).
 - The Calendar with what is planned, and the page of a planned session (4.1, 4.2,
   11.1, 14.3, 16), step 12, approved on 2026-12-04 with eleven decisions the
   athlete made that day (step 12 of stage 2), and built the same day. One request,
@@ -5123,7 +5434,64 @@ Moved here from stage 1 on 2026-12-01:
     the code's sake (CLAUDE.md).
   - **Left to step 13:** the published state, its column, and what the page says
     of a published session; and verifying that Intervals.icu reads the workout
-    text as meant (14.3, **Verify**).
+    text as meant (14.3, **Verify**). Built in step 13 (below); the **Verify** is
+    partly answered (14.3).
+- The publisher (4.1, 4.2, 4.4, 5.6, 6, 9.2, 14, 16), step 13, approved on
+  2026-12-04 with fourteen decisions the athlete made that day (step 13 of stage
+  2), and built the same day. First the command of 14.2 made its one run that
+  writes, on the athlete's yes for that run: the upsert and the delete by
+  `external_id` match with the personal key, which closed R2. Planning's Publish
+  sends the sessions of generated weeks, each as its newest plan has it, from the
+  athlete's today to 13 days ahead, to the Intervals.icu calendar as events: a
+  `Ride`, indoor on the trainer, named by its title, with its workout text, its day
+  and start, and its id as `external_id`. It deletes by id first the events of
+  weeks generated again, whatever their days (R41), then sends what is new or
+  changed in one upsert matched on `external_id`, and stores from the answer each
+  event's id, the hash sent, when, and the length and load Intervals.icu gave, in
+  five nullable columns that came with migration 0015 (6). One publish runs at a
+  time, and a second sends nothing (11.2). It never reads the calendar, and an
+  event changed or deleted there is left as it is. `GET /publish/status` says what
+  a publish would do, from the database alone, and `POST /publish/run` does it,
+  refused with a fixed sentence where writes are off (16). The methodology loader
+  refuses a template whose steps mix FTP and LTHR, and a session stored before
+  with both kinds is counted as one that cannot be sent (9.2, R46). Planning has
+  the Publish block under the week, and its Replace question says that a
+  published week's events go at the next Publish (4.2). The page of a planned
+  session says "Published on" and when, and when Intervals.icu answered another
+  length (4.1). Settings ends with Destinations, the checklist of 14.5 as text
+  (4.4). `render.yaml` turns `ALLOW_INTERVALS_WRITES` on for the production service
+  and nothing else names it (5.6).
+  - **Rulings of step 13** (the planner's, not the athlete's; each is said where
+    it belongs): `event_for` taking the title beside the session, and the hash as
+    the SHA-256 of the payload as JSON with sorted keys, no spaces and no ASCII
+    escapes (14.2); removing before sending, the removal committed before the
+    upsert (14.2); a session sent whose event is missing from the answer keeping
+    its columns while the others are stored, the run then failing as for an
+    unexpected reply; an answer's event with an id not above 0 counted as missing,
+    the first of two with one `external_id` used, and a length or a load the
+    column cannot hold stored as null (14.2, 6); a published session with no event
+    now counted as one that cannot be sent and its event not removed (14.2);
+    `pending` not looking at whether writes are on, the writes-off refusal coming
+    before the lock, and the sentence for sessions that cannot be sent (14.2, 16);
+    a Generate between a run's read and its upsert not locked against, the next
+    publish removing what it sent of a replaced week (14.2); the loader's sentence
+    and its refusal at the template (9.2), with existing tests whose made-up
+    templates mixed the two kinds changed because the new refusal fires in them;
+    the one Publish block with its list of counts, the counts left out at 0 and
+    every sentence the screens say (4.1, 4.2); the heading "To be sent" kept on the
+    page of a planned session (4.1); and the section's name "Destinations" and its
+    first sentence (4.4).
+  - **Left as it is:** following a link to a section inside Settings by clicking
+    it, in the list under the title or the Thresholds link in Destinations,
+    brings the section into view but does not move the focus there, because the
+    page acts on an address that names a section when it is opened, not when the
+    part after `#` changes. It was so before step 13.
+  - **Left to step 14:** the scheduled publish job, which is to share the run's
+    function, `publish_once`, as the sync job shares `sync_once` (5.5). **Left to
+    the athlete:** the test matrix of 14.5, walked after the deploy, its results to
+    be recorded in 14.5. **Left to stage 3:** the drift check (14.4). Still
+    **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5) and whether
+    Intervals.icu reads every form of the workout text as meant (14.3).
 
 **Done when:**
 
@@ -5133,8 +5501,12 @@ Moved here from stage 1 on 2026-12-01:
   reference weeks of a made-up cyclist (11.3) are built and run in CI with the
   other tests, and the athlete reviewed those weeks on 2026-12-03 and accepted
   them as they stand (R38).
-- The test matrix rows for bike in 14.5 pass, including edit and delete.
-- Publishing twice creates no duplicate event.
+- The test matrix rows for bike in 14.5 pass, including edit and delete. Where it
+  stands after step 13: the matrix is the athlete's walk after the deploy, and
+  14.5 says how the row of an edit can be walked in stage 2.
+- Publishing twice creates no duplicate event. Where it stands after step 13: a
+  second publish sends nothing (11.2, 14.2), and in the run of 14.2 the same event
+  sent three times left one event.
 
 And a line for each screen the stage builds or changes, written when the stage was
 planned, on 2026-12-01:
@@ -5144,7 +5516,7 @@ planned, on 2026-12-01:
   history and asks before it accepts deletions. It holds the goal, the windows, the
   preferences and the methodology, says what is still missing before a week can be
   generated (built in step 11 of the order below), and lists the destination
-  checklist.
+  checklist (built in step 13, 4.4).
 - **Statistics:** the data check says how many rides were set aside for flagged
   power and how many of the rides it compares have a load worked out with another
   FTP than Intervals.icu's, and still meets 8.8.
@@ -5156,11 +5528,13 @@ planned, on 2026-12-01:
 - **The page of a planned session**, which is new, shows its steps with targets in
   watts or beats per minute, the reason for the session, the text sent or to be
   sent, and whether it is published. Built in step 12 (4.1) with the text to be
-  sent and "Not published"; what it shows of a session published is step 13's.
+  sent and "Not published"; what it shows of a session published was built in
+  step 13.
 - **Planning** shows the outline and the week, and edits nothing before stage 3.
   Generate makes the next week, or says which inputs conflict. Built in step 11
   (4.2); that Generate replaces a week not yet begun reads "edits nothing" loosely
-  (12.1). Since step 12 a session's title leads to its page.
+  (12.1). Since step 12 a session's title leads to its page, and since step 13
+  Publish sends the plan to Intervals.icu (4.2).
 
 **The order** (planned on 2026-12-01): fourteen steps, one pull request each.
 
@@ -5170,7 +5544,7 @@ planned, on 2026-12-01:
 4. A ride's load by our own threshold (8.5).
 5. Importing the history from Settings (4.4).
 6. The write calls of the Intervals.icu client, and the command that tries them
-   (14.2). The application itself writes nothing yet.
+   (14.2). The application itself wrote nothing until step 13.
 7. Goal, availability and preferences on Settings.
 8. The methodology: schema, loader, primitives and the Polarized file, and its
    section on Settings (3.4).
@@ -5240,7 +5614,7 @@ of it: it is stage 2.
 | # | Item | Impact | Handling |
 |---|---|---|---|
 | R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted in stage 5. Look again if a webhook for API keys ships |
-| R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Test in stage 2, before the publisher is built, with the command of 14.2 that tries it on a far day. The command was built on 2026-12-02; its preview ran once that day, and no run that writes has been made (14.2). The fallbacks as they stand: store each published session's remote event id (6), and update and delete by it (`PUT` or `DELETE /athlete/0/events/{id}`, or a bulk delete by `id`). Matching on `uid` could save updates, never deletes: if `external_id` does not match, the remote event id is needed whatever `uid` does (14.2) |
+| R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Closed on 2026-12-04, by the run of the command of 14.2 on a far day, made before the publisher was built, on the athlete's yes for that run: with the personal key the upsert matched on `external_id` for an update, the same event sent three times left one event, and the delete by `external_id` matched. The update and the delete by the event's own id worked too, and a `uid` of ours was not kept (14.2). The publisher creates and updates with the upsert matched on `external_id`, and still stores each event's own id and deletes by it, in a bulk delete by `id` (decided by the athlete on 2026-12-04, step 13 of stage 2; 6, 14.2) |
 | R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
@@ -5249,7 +5623,7 @@ of it: it is stage 2.
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
-| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) comes with the destination checklist, step 13 of stage 2 (17) |
+| R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
@@ -5279,12 +5653,12 @@ of it: it is stage 2.
 | R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Closed on 2026-12-03: the athlete reviewed the three weeks at the review of step 10 of stage 2 and accepted them as they stand. Three things pointed out then were left open, with no fix decided: R32, R37 and R40 (11.3) |
 | R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: when the week generated cannot be built, its own refusal says why and nothing is stored; a later phase for which no week can be built does not refuse Generate, and is marked on the outline with the builder's sentence, which Planning shows as a warning (4.2, 10.2). A ceiling of 0 with no refusal, a phase whose heaviest week has no session, is marked "No session of this phase fits the windows of the weekly template." (a ruling of step 11, to review). Open: the outline still aims at 0 in every week of such a phase, and what Generate makes once it reaches one depends on that week's own windows |
 | R40 | The count of key sessions is chosen by how near the week's shares of time in the three zones are to the methodology file's targets (decided by the athlete on 2026-12-03, 10.2), not by how near its load is to the target | A week can come out well under its target though a week of another count, within the target and nearer to it, was built too. In the reference plan (11.3) the build week from 22 February 2027 has one key session and a load of 468.7 against a target of 496.5, held by the 10 hours a week; the builder also made a week of two key sessions for it, within the target and nearer to it, and kept the week of one because its shares are nearer | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
-| R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Open, for step 13 of stage 2, which builds the publisher (14.2, R2). Nothing is published before it |
+| R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: at the next publish, the events of a replaced week's published sessions are deleted by id, whatever their days, and those sessions' published columns go back to null (10.2, 14.2). Planning counts them as events to remove before the press, and its Replace question says so (4.2). Left as it is, a ruling of step 13: a Generate that replaces a week between a publish's read and its upsert may have the replaced sessions published, and the next publish removes them (14.2) |
 | R42 | Without an event the cycle goes on from the plan that generated the week before, and a week before from a plan with an event starts the cycle again at its first build week (decided by the athlete on 2026-12-04, 10.2) | The week after an A event, once the event is past, is planned as the first build week of a fresh cycle, not as a recovery week | Open. No rule of the methodology file speaks of the weeks after an event in stage 2 |
 | R43 | The reference load looks back over one step cycle of the methodology, four weeks with the Polarized file (10.2) | After a taper longer than the cycle, every week the reference load looks at is a taper week, so the next plan builds on a load the taper cut. With the Polarized file's taper of two weeks this does not arise | Open. Look again when a file has a taper as long as its cycle or longer |
 | R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
-| R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Open, for step 13 of stage 2, which builds the publisher: refuse such a template in the loader, or say what is published for such a session |
+| R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
 
 ---
 
