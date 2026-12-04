@@ -179,7 +179,9 @@ both sides on every push.
 - The Calendar's route (`app/api/calendar.py`, spec 4.1 and 16) reads a few columns
   and writes nothing. It answers a period in whole weeks, and where a week starts
   is decided in `app/athlete/week.py` alone: the frontend asks for a month or a day
-  and never works out a week. What a week adds up to is worked out when read, from
+  and never works out a week. The one place a screen lists days is a generated
+  week on Planning (`src/pages/planning/WeekSection.tsx`), which steps a day at a
+  time from the first to the last day the server gives: it decides no start. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
@@ -201,8 +203,9 @@ both sides on every push.
   with 422, both having written nothing. What Intervals.icu holds is a candidate
   to confirm and is never stored or taken over. "Today" is today on the athlete's
   calendar. A refusal is a fixed sentence with no value of the athlete's in it.
-  The thresholds are the bike's so far. The FTP is read by the loads (spec 8.5);
-  nothing reads the LTHR or the maximum heart rate before stage 3.
+  The thresholds are the bike's so far. The FTP is read by the loads (spec 8.5),
+  and the FTP and the LTHR by Generate, as they hold on the Monday of the week it
+  makes; nothing reads the maximum heart rate before stage 3.
 - `POST /athlete/thresholds` (`confirm_threshold`) rebuilds the loads and then the
   daily series after an FTP, before it answers, and says how many loads changed
   (`loads_changed`). It does so also when the value already held, so a retry
@@ -331,6 +334,35 @@ both sides on every push.
   `uv run python -m tests.planner.reference --write` from `backend/`, and give the
   reason in the commit message. A change to what the builder answers for the
   reference cyclist means the athlete reviews the weeks again (`--show`).
+- The plan stored (spec 10.2, "The plan as built"): the rules of what Generate
+  reads (`app/planner/reads.py`), what it still misses (`ready.py`), the plan made
+  from them (`make_plan` in `plan.py`) and its stored form (`stored.py`) are pure
+  and read no table and no clock. `app/planner/store.py` alone reads their inputs
+  from the tables (`what_generate_reads`) and stores what is made; it writes none
+  of their rules again. Fitness and the reference load come from the bike's series
+  only.
+- `generate` (`store.py`) is the one writer of `plan`, `plan_phase`, `plan_week`
+  and `planned_session`. It takes `lock_athlete` first, never the sync lock. A
+  stored plan is never changed or deleted: generating a week again stores a new
+  plan, and the week belongs to the newest plan of it. Do not add code that
+  updates or removes a row of those tables.
+- "The same plan" is `same_inputs` over the copy of the inputs (`parameters` in
+  `stored.py`), with the same methodology id and file hash: equal in every field
+  but `NOT_COMPARED`. A new input of the plan must be added to `parameters`, or
+  two plans that differ by it compare equal and the second Generate writes nothing.
+- What a generated week adds up to (`load`, `seconds` of `GET /plan/weeks`) is
+  worked out when read from its stored sessions, and is not stored.
+- A refusal of the plan is a fixed sentence beside the code that refuses: what is
+  missing in `MISSING` (`ready.py`), the week builder's `SENTENCES` and
+  `LIMITED_BY` (`week.py`), `NOTHING_FITS_SENTENCE` (`plan.py`) and
+  `ALREADY_PLANNED` (`store.py`). A 409 of Generate drops the last full stop, as
+  the other refusals do; the frontend repeats the sentences through `explain` and
+  writes none of its own.
+- What is still missing before a week can be generated is `ready.missing`, and
+  nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
+  for Settings (`StillMissing.tsx`). Where each case is put right on Settings is
+  `WHERE` in `src/pages/settings/sections.ts`, for both screens. A write that can
+  change the list asks the plan again (`askPlanAgain` in `src/api/plan.ts`).
 - Property tests use Hypothesis under one profile, registered and loaded in
   `tests/conftest.py`: derandomized, no example database, no deadline. Do not add a
   profile or a per-test seed. Strategies live in `tests/strategies.py`, with every
@@ -440,8 +472,9 @@ both sides on every push.
   has an example; a test says so.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
-  send twice, like a sync, a choice about copies or a history import, with or
-  without a count; nothing else may be sent again by itself.
+  send twice, like a sync, a choice about copies, a history import, with or
+  without a count, or Generate; nothing else may be sent again by itself.
+  Generate has one exception, on a Monday whose week was not planned (spec R44).
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
@@ -494,7 +527,9 @@ both sides on every push.
   by `/settings?inputs=set|first|earlier|none`, which combines with both (the
   list is above `INPUTS`). The methodology goes by
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
-  list is above `METHODOLOGY_SCENES`).
+  list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning
+  and on Settings, as in `/planning?plan=marked` (the list is above
+  `PLAN_SCENES`).
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
   requests, and the stylesheet uses the same width. A test is on a wide screen
