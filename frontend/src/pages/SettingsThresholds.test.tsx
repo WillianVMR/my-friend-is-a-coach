@@ -112,7 +112,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. Nothing reads the two heart rates yet.',
+        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. The plan generated on Planning reads the FTP and the LTHR. Nothing reads the maximum heart rate yet.',
       ),
     ).toBeInTheDocument()
   })
