@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Plan, PlannedWeek, PlanWeeks, StoredPlan } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
-import { planExample, planWeeksExample } from '../test/examples'
+import {
+  planExample,
+  planSessionExample,
+  planWeeksExample,
+} from '../test/examples'
 import { renderApp } from '../test/render'
 
 /** The Planning screen (spec 4.2 and 17, stage 2). Every plan is made up. */
@@ -285,6 +289,51 @@ describe('the week', () => {
 
     // A level is stage 3's: it is not shown yet.
     expect(within(region).queryByText(/level/i)).toBeNull()
+  })
+
+  it("leads from each session's title to its page", async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(
+      within(region)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      [
+        'Long intervals',
+        '/calendar/planned/01938a2e-7c00-7000-8000-000000000001',
+      ],
+      [
+        'Endurance ride outdoors',
+        '/calendar/planned/01938a2e-7c00-7000-8000-000000000002',
+      ],
+      [
+        'Endurance ride outdoors',
+        '/calendar/planned/01938a2e-7c00-7000-8000-000000000003',
+      ],
+    ])
+  })
+
+  it("opens a session's page when its title is followed", async () => {
+    const user = userEvent.setup()
+    const id = '01938a2e-7c00-7000-8000-000000000001'
+    await open({
+      // The example's session, as the page of this one would answer it.
+      [`GET /api/v1/plan/sessions/${id}`]: json({
+        ...planSessionExample,
+        id,
+        title: 'Long intervals',
+      }),
+    })
+
+    await user.click(
+      within(await weekRegion()).getByRole('link', { name: 'Long intervals' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Long intervals' }),
+    ).toBeInTheDocument()
   })
 
   it('says a week above its target is above its target, in words', async () => {

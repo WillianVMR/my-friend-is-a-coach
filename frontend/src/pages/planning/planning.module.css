@@ -205,6 +205,15 @@
   font-weight: 600;
 }
 
+/* The title leads to the session's page. */
+.sessionTitle a {
+  color: var(--lane);
+}
+
+.sessionTitle a:hover {
+  color: var(--lane-deep);
+}
+
 .sessionNumbers {
   display: flex;
   flex-wrap: wrap;
