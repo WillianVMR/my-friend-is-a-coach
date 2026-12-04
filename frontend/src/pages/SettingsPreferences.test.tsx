@@ -117,6 +117,7 @@ describe('the preferences', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Destinations',
     ])
   })
 
@@ -242,8 +243,8 @@ describe('the way to the preferences', () => {
     const links = within(
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
-    const link = links[links.length - 2]!
-    expect(links[links.length - 3]).toHaveTextContent('Availability')
+    const link = links[links.length - 3]!
+    expect(links[links.length - 4]).toHaveTextContent('Availability')
     expect(link).toHaveTextContent('Preferences')
     expect(link).toHaveAttribute('href', '#preferences')
     expect(document.getElementById('preferences')).toBe(

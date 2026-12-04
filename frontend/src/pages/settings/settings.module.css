@@ -947,3 +947,24 @@
 .sharesTable td:last-child {
   padding-right: 0;
 }
+
+/* --- the destinations ----------------------------------------------------- */
+
+/* The setup, numbered in the order it is done. */
+.setup {
+  margin: 0;
+  padding-left: 1.375rem;
+}
+
+.setup li + li {
+  margin-top: 0.5rem;
+}
+
+.setup a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.setup a:hover {
+  color: var(--lane-deep);
+}

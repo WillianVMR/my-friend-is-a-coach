@@ -135,6 +135,7 @@ describe('the availability', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Destinations',
     ])
   })
 

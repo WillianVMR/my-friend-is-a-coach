@@ -112,6 +112,7 @@ describe('the links to the sections', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Destinations',
     ])
     for (const link of links) {
       const target = document.getElementById(
@@ -128,6 +129,7 @@ describe('the links to the sections', () => {
       '#availability',
       '#preferences',
       '#methodology',
+      '#destinations',
     ])
   })
 
@@ -203,6 +205,67 @@ describe('the links to the sections', () => {
       })
       expect(scrolled).not.toHaveBeenCalled()
       expect(document.body).toHaveFocus()
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+})
+
+describe('the destinations', () => {
+  it('stands last, says where workouts go, and lists the four steps of the setup in order', async () => {
+    backend({})
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Destinations' })
+    const regions = screen.getAllByRole('region')
+    expect(regions[regions.length - 1]).toBe(section)
+    expect(
+      within(section).getByText(
+        'Workouts go to Intervals.icu alone. Zwift, the watch and Google Calendar get them from there, once this is set up:',
+      ),
+    ).toBeInTheDocument()
+    const steps = within(
+      within(section).getByRole('list', { name: 'The setup' }),
+    ).getAllByRole('listitem')
+    expect(steps.map((step) => step.textContent)).toEqual([
+      'Connect Garmin Connect and Zwift to Intervals.icu directly, not through Strava.',
+      'In Intervals.icu, turn on “Upload planned workouts” and set its filter.',
+      'Subscribe Google Calendar to the export address of your Intervals.icu calendar: in Intervals.icu, Calendar, then Options, then Export Calendar.',
+      'Make the FTP the same in Zwift, in Intervals.icu and here, under Thresholds: Zwift applies its own FTP to the percentages it is sent.',
+    ])
+    expect(steps[0]?.closest('ol')).not.toBeNull()
+  })
+
+  it('leads from the FTP step to the thresholds, and to no other site', async () => {
+    backend({})
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Destinations' })
+    expect(
+      within(section)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([['Thresholds', '#thresholds']])
+  })
+
+  it('brings the destinations into view from their address, the heading taking focus', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      backend({})
+      renderApp('/settings#destinations')
+
+      const section = await screen.findByRole('region', {
+        name: 'Destinations',
+      })
+      await waitFor(() => expect(scrolled).toHaveBeenCalled())
+      expect(scrolled.mock.contexts).toEqual([section])
+      expect(
+        within(section).getByRole('heading', {
+          level: 2,
+          name: 'Destinations',
+        }),
+      ).toHaveFocus()
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
