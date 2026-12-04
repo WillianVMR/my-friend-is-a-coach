@@ -78,7 +78,10 @@ export function usePlannedSession(id: string) {
     queryKey: plannedSessionKey(id),
     queryFn: ({ signal }) =>
       whenAwake(
-        () => getJson<PlannedSessionDetail>(`/api/v1/plan/sessions/${id}`),
+        () =>
+          getJson<PlannedSessionDetail>(
+            `/api/v1/plan/sessions/${encodeURIComponent(id)}`,
+          ),
         signal,
       ),
   })

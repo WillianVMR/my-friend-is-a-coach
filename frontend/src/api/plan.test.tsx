@@ -74,6 +74,26 @@ it('reads one planned session by its id', async () => {
   expect(calls.map((one) => one.path)).toEqual([`/api/v1/plan/sessions/${id}`])
 })
 
+it('asks for a planned session by its id encoded, so an id from the address stays one segment', async () => {
+  // A made-up id from a crafted address: unencoded it would ask for /api/v1/plan.
+  const id = '../../plan'
+  const calls = stubBackend({
+    'GET /api/v1/plan/sessions/..%2F..%2Fplan': () =>
+      Response.json(
+        { detail: 'There is no such planned session' },
+        { status: 404 },
+      ),
+  })
+  const { wrapper } = withClient()
+
+  const session = renderHook(() => usePlannedSession(id), { wrapper })
+
+  await waitFor(() => expect(session.result.current.isError).toBe(true))
+  expect(calls.map((one) => one.path)).toEqual([
+    '/api/v1/plan/sessions/..%2F..%2Fplan',
+  ])
+})
+
 it('waits for a sleeping server before reading a planned session', async () => {
   const id = planSessionExample.id
   const pollMs = timing.pollMs
