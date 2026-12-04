@@ -364,3 +364,72 @@ describe('the week', () => {
     ).toBeInTheDocument()
   })
 })
+
+/** The cells of a table, row by row, headers included. */
+const cells = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .map((row) =>
+      Array.from(row.querySelectorAll('th, td')).map(
+        (cell) => cell.textContent,
+      ),
+    )
+
+describe('the outline', () => {
+  it('names its goal: the event and its day', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('Goal: A made-up gran fondo on 3 Jan 2027.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says when there is no event that the plan is eight weeks of base', async () => {
+    await open({ [PLAN]: json(storedPlan({ event: null })) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('No event: the plan is eight weeks of base.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/^Goal:/)).toBeNull()
+  })
+
+  it('lists its phases with their days, and under a phase with no possible week the server’s sentence, marked as a warning in words', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const phases = within(
+      within(region).getByRole('list', { name: 'Phases' }),
+    ).getAllByRole('listitem')
+    expect(phases.map((one) => one.textContent)).toEqual([
+      'Base: 7 – 20 Dec 2026',
+      'Taper: 21 Dec 2026 – 3 Jan 2027' +
+        'Warning: no week can be built in this phase. No session of this phase fits the windows of the weekly template.',
+    ])
+  })
+
+  it('has a table of its weeks: the Monday, phase, kind, days planned, target load, what set it and which one is generated', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const table = within(region).getByRole('table', {
+      name: 'The weeks of the outline',
+    })
+    expect(cells(table)).toEqual([
+      [
+        'Week of',
+        'Phase',
+        'Kind',
+        'Days planned',
+        'Target load',
+        'Set by',
+        'Generated',
+      ],
+      ['7 Dec 2026', 'Base', 'Build', '7', '380.0', 'The progression', 'Yes'],
+      ['14 Dec 2026', 'Base', 'Build', '7', '400.5', 'The progression', 'No'],
+      ['21 Dec 2026', 'Taper', 'Taper', '7', '0.0', 'The ceiling', 'No'],
+      ['28 Dec 2026', 'Taper', 'Taper', '6', '0.0', 'The ceiling', 'No'],
+    ])
+  })
+})
