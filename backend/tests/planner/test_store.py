@@ -1,0 +1,1176 @@
+"""The plan stored: its inputs read from the tables, generated, stored and read back.
+
+Every row here is made up: the athlete, the thresholds, the windows, the
+events, the loads, the plans. The athlete is the reference cyclist of
+`tests.planner.reference` (spec 11.3) unless a test says otherwise, on the
+Polarized file, in the time zone of São Paulo, three hours behind UTC all
+year.
+"""
+
+import math
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from app.athlete.availability import WEEKDAYS, Weekday, Window, to_stored
+from app.athlete.inputs import Refused
+from app.athlete.preferences import Preferences
+from app.athlete.week import week_of
+from app.db.models import (
+    Athlete,
+    AvailabilityOverride,
+    AvailabilityWindow,
+    DailyLoad,
+    Goal,
+    Plan,
+    PlanningSetting,
+    PlanPhase,
+    PlanWeek,
+    SyncState,
+    Threshold,
+)
+from app.db.models import PlannedSession as PlannedSessionRow
+from app.methodology.loader import Installed, LoadedMethodology
+from app.planner.model import PlannedSession, PlannedWeek, Snapshot
+from app.planner.plan import Before, Event, MadePlan, PlanInputs, make_plan, title_of
+from app.planner.store import (
+    ALREADY_PLANNED,
+    GenerateReading,
+    bike_fitness_on,
+    bike_last_day,
+    bike_loads,
+    generate,
+    generated_weeks,
+    last_sync_day,
+    newest_plan,
+    newest_plan_of_week,
+    planned_loads,
+    planned_mondays,
+    session_values,
+    what_generate_reads,
+)
+from app.planner.stored import parameters, snapshot_to_json, steps_to_json
+from app.validation.week import WeekContext, validate_week
+from tests.planner import reference
+from tests.planner.plans import session as a_session_value
+from tests.validation.weeks import methodology as made_up_methodology
+
+pytestmark = pytest.mark.db
+
+SAO_PAULO = "America/Sao_Paulo"
+POLARIZED = "polarized_80_20"
+INSTALLED = Installed([reference.polarized()])
+
+# Mondays of 2027: 4, 11, 18 and 25 January.
+JAN_4 = date(2027, 1, 4)
+THIS_MONDAY = date(2027, 1, 11)
+MONDAY = date(2027, 1, 18)
+NEXT_MONDAY = date(2027, 1, 25)
+
+# Wednesday 13 January 2027, 12:00 in São Paulo: Generate makes the week of the 18th.
+NOW = datetime(2027, 1, 13, 15, 0, tzinfo=UTC)
+TODAY = date(2027, 1, 13)
+SYNCED_AT = datetime(2027, 1, 13, 10, 0, tzinfo=UTC)
+
+THRESHOLDS_FROM = date(2026, 12, 1)
+EVENT_NAME = "A made-up race"
+EVENT_DAY = reference.EVENT_DAY  # Sunday 28 March 2027
+
+# A made-up SHA-256 in hex, for plans stored by hand.
+HASH = "0123456789abcdef" * 4
+
+
+# --- rows ---------------------------------------------------------------------------------
+
+
+def an_athlete(session: Session) -> Athlete:
+    athlete = Athlete(name="Test Athlete", timezone=SAO_PAULO)
+    session.add(athlete)
+    session.flush()
+    return athlete
+
+
+def a_threshold(
+    session: Session, athlete: Athlete, kind: str, value: float, valid_from: date
+) -> None:
+    session.add(
+        Threshold(
+            athlete_id=athlete.id,
+            sport="bike",
+            kind=kind,
+            value=value,
+            source="manual",
+            valid_from=valid_from,
+            confirmed_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+        )
+    )
+    session.flush()
+
+
+def the_template(
+    session: Session,
+    athlete: Athlete,
+    template: dict[Weekday, tuple[Window, ...]] = reference.TEMPLATE,
+) -> None:
+    for weekday, windows in template.items():
+        for one in windows:
+            session.add(
+                AvailabilityWindow(
+                    athlete_id=athlete.id,
+                    weekday=weekday,
+                    start_time=one.start,
+                    end_time=one.end,
+                    sports=None if one.sports is None else list(one.sports),
+                )
+            )
+    session.flush()
+
+
+def the_settings(
+    session: Session,
+    athlete: Athlete,
+    *,
+    methodology_id: str = POLARIZED,
+    preferences: Preferences = reference.PREFERENCES,
+) -> None:
+    session.add(
+        PlanningSetting(
+            athlete_id=athlete.id,
+            max_sessions_per_day=reference.LIMITS.max_sessions_per_day,
+            weekly_minutes_max=reference.LIMITS.weekly_minutes_max,
+            long_ride_day=preferences.long_ride_day,
+            rest_day=preferences.rest_day,
+            easy_rides=preferences.easy_rides,
+            methodology_id=methodology_id,
+        )
+    )
+    session.flush()
+
+
+def synced(session: Session, athlete: Athlete, at: datetime = SYNCED_AT) -> None:
+    state = session.get(SyncState, athlete.id)
+    if state is None:
+        session.add(SyncState(athlete_id=athlete.id, last_succeeded_at=at))
+    else:
+        state.last_succeeded_at = at
+    session.flush()
+
+
+def an_event(
+    session: Session, athlete: Athlete, day: date, priority: str = "A", name: str = EVENT_NAME
+) -> None:
+    session.add(
+        Goal(
+            athlete_id=athlete.id,
+            type="event",
+            name=name,
+            discipline="cycling",
+            sports=["bike"],
+            event_date=day,
+            distance_m=100_000,
+            priority=priority,
+            status="active",
+        )
+    )
+    session.flush()
+
+
+def a_day(
+    session: Session,
+    athlete: Athlete,
+    day: date,
+    load: float,
+    *,
+    fitness: float = 30.0,
+    sport: str = "bike",
+) -> None:
+    session.add(
+        DailyLoad(
+            athlete_id=athlete.id,
+            local_date=day,
+            sport=sport,
+            load=load,
+            fitness_load=load,
+            fitness=fitness,
+            fatigue=0.0,
+            form=fitness,
+        )
+    )
+    session.flush()
+
+
+def an_override(session: Session, athlete: Athlete, day: date, windows: list[Window]) -> None:
+    session.add(
+        AvailabilityOverride(athlete_id=athlete.id, local_date=day, windows=to_stored(windows))
+    )
+    session.flush()
+
+
+def a_stored_week(
+    session: Session,
+    athlete: Athlete,
+    monday: date,
+    sessions: Sequence[PlannedSession],
+    *,
+    made_at: datetime,
+    event: bool = False,
+    first_position: int = 0,
+    plan_id: uuid.UUID | None = None,
+) -> Plan:
+    """A plan stored by hand: one base phase and one week, the week from `monday`, with
+    the sessions given, and in its parameters only what is read back of them."""
+    plan = Plan(
+        athlete_id=athlete.id,
+        made_at=made_at,
+        week_start=monday,
+        methodology_id=POLARIZED,
+        methodology_hash=HASH,
+        parameters={
+            "version": 1,
+            "event": {"name": EVENT_NAME, "day": EVENT_DAY.isoformat()} if event else None,
+            "first_position": first_position,
+        },
+    )
+    if plan_id is not None:
+        plan.id = plan_id
+    session.add(plan)
+    session.flush()
+    session.add(
+        PlanPhase(
+            plan_id=plan.id,
+            name="base",
+            first_day=monday,
+            last_day=monday + timedelta(days=6),
+        )
+    )
+    week = PlanWeek(
+        plan_id=plan.id,
+        week_start=monday,
+        phase="base",
+        kind="build",
+        planned_days=7,
+        target_load=300.0,
+        set_by="progression",
+        limited_by="target",
+        above_target=False,
+    )
+    session.add(week)
+    session.flush()
+    for one in sessions:
+        session.add(
+            PlannedSessionRow(
+                plan_week_id=week.id,
+                local_date=one.day,
+                start_time=one.start,
+                sport=one.sport,
+                environment=one.environment,
+                template_id=one.template_id,
+                level=one.level,
+                title="Made-up easy ride",
+                is_key=one.key,
+                reason=one.reason,
+                category=one.category,
+                steps=steps_to_json(one.steps),
+                seconds=one.seconds,
+                planned_load=one.load,
+                time_in_zones={"low": one.seconds, "moderate": 0, "high": 0},
+                snapshot=snapshot_to_json(one.snapshot),
+            )
+        )
+    session.flush()
+    return plan
+
+
+def ride(day: date, load: float, start: time = time(6, 0)) -> PlannedSession:
+    """A made-up easy ride of ten minutes on a day, with a planned load."""
+    return a_session_value(day=day, start=start, load=load)
+
+
+def a_ready_athlete(session: Session) -> Athlete:
+    """The reference cyclist with everything Generate needs and no event: thresholds, the
+    weekly template, limits, preferences, the Polarized file chosen, and a fresh sync."""
+    athlete = an_athlete(session)
+    a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
+    a_threshold(session, athlete, "lthr", 160.0, THRESHOLDS_FROM)
+    the_template(session, athlete)
+    the_settings(session, athlete)
+    synced(session, athlete)
+    return athlete
+
+
+@pytest.fixture
+def athlete_id(engine: Engine) -> uuid.UUID:
+    with Session(engine) as session, session.begin():
+        return a_ready_athlete(session).id
+
+
+def reading(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> GenerateReading:
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        return what_generate_reads(session, athlete, INSTALLED, now)
+
+
+def inputs_of(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> PlanInputs:
+    found = reading(engine, athlete_id, now)
+    assert found.inputs is not None, found.missing
+    return found.inputs
+
+
+def generated(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    now: datetime = NOW,
+    *,
+    replace: bool = False,
+    installed: Installed = INSTALLED,
+) -> uuid.UUID:
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, athlete_id)
+        return generate(session, athlete, installed, now, replace=replace).id
+
+
+def refusal_of(
+    engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW, *, replace: bool = False
+) -> str:
+    with pytest.raises(Refused) as caught:
+        generated(engine, athlete_id, now, replace=replace)
+    return caught.value.sentence
+
+
+def counts(engine: Engine) -> dict[str, int]:
+    with Session(engine) as session:
+        return {
+            model.__tablename__: session.scalar(select(func.count()).select_from(model)) or 0
+            for model in (Plan, PlanPhase, PlanWeek, PlannedSessionRow)
+        }
+
+
+def nothing_stored(engine: Engine) -> bool:
+    return counts(engine) == {"plan": 0, "plan_phase": 0, "plan_week": 0, "planned_session": 0}
+
+
+def made_from(inputs: PlanInputs) -> MadePlan:
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan), answer
+    return answer
+
+
+def week_read_back(
+    engine: Engine, athlete_id: uuid.UUID, monday: date
+) -> tuple[uuid.UUID, tuple[PlannedSession, ...]]:
+    """The plan the week from `monday` reads from, and its sessions as values."""
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, monday, monday)
+        return week.plan.id, session_values(week.rows)
+
+
+def every_row_of(engine: Engine, plan_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    """Every column of the plan, its phases, its weeks and their sessions."""
+    with Session(engine) as session:
+        found: list[tuple[Any, ...]] = []
+        for model, where in (
+            (Plan, Plan.id == plan_id),
+            (PlanPhase, PlanPhase.plan_id == plan_id),
+            (PlanWeek, PlanWeek.plan_id == plan_id),
+            (
+                PlannedSessionRow,
+                PlannedSessionRow.plan_week_id.in_(
+                    select(PlanWeek.id).where(PlanWeek.plan_id == plan_id)
+                ),
+            ),
+        ):
+            columns = [getattr(model, one.key) for one in model.__table__.columns]
+            found.extend(tuple(row) for row in session.execute(select(*columns).where(where)))
+        return sorted(found, key=repr)
+
+
+# --- the plans stored ---------------------------------------------------------------------
+
+
+def test_an_athlete_with_no_plan_has_no_newest_plan_and_no_planned_monday(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        assert newest_plan(session, athlete.id) is None
+        assert newest_plan_of_week(session, athlete.id, MONDAY) is None
+        assert planned_mondays(session, athlete.id) == []
+
+
+def test_the_newest_plan_is_the_one_made_last_whatever_its_id(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        # Stored first, so its id is the smaller, and made later.
+        later = a_stored_week(
+            session, athlete, THIS_MONDAY, (), made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC)
+        )
+        a_stored_week(session, athlete, MONDAY, (), made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC))
+
+        found = newest_plan(session, athlete.id)
+
+        assert found is not None
+        assert found.id == later.id
+
+
+def test_of_two_plans_made_at_one_instant_the_newest_has_the_greater_id(engine: Engine) -> None:
+    at = datetime(2027, 1, 12, 9, 0, tzinfo=UTC)
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        # The greater id stored first.
+        a_stored_week(session, athlete, MONDAY, (), made_at=at, plan_id=uuid.UUID(int=2))
+        a_stored_week(session, athlete, MONDAY, (), made_at=at, plan_id=uuid.UUID(int=1))
+
+        found = newest_plan(session, athlete.id)
+        of_week = newest_plan_of_week(session, athlete.id, MONDAY)
+
+        assert found is not None
+        assert found.id == uuid.UUID(int=2)
+        assert of_week is not None
+        assert of_week.id == uuid.UUID(int=2)
+
+
+def test_a_week_generated_by_two_plans_reads_from_the_newer(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        newer = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            # Stored out of order: read back by day, then start.
+            (
+                ride(date(2027, 1, 21), 45.0),
+                ride(date(2027, 1, 19), 25.0, time(18, 0)),
+                ride(date(2027, 1, 19), 30.0, time(6, 0)),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 50.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        # The newest plan of all, of another week.
+        other = a_stored_week(
+            session, athlete, THIS_MONDAY, (), made_at=datetime(2027, 1, 13, 9, 0, tzinfo=UTC)
+        )
+
+        of_week = newest_plan_of_week(session, athlete.id, MONDAY)
+        weeks = generated_weeks(session, athlete.id, THIS_MONDAY, NEXT_MONDAY)
+
+        assert of_week is not None
+        assert of_week.id == newer.id
+        assert newest_plan_of_week(session, athlete.id, NEXT_MONDAY) is None
+        assert planned_mondays(session, athlete.id) == [THIS_MONDAY, MONDAY]
+        assert [(one.plan.id, one.week.week_start, one.phase.name) for one in weeks] == [
+            (other.id, THIS_MONDAY, "base"),
+            (newer.id, MONDAY, "base"),
+        ]
+        assert session_values(weeks[1].rows) == (
+            ride(date(2027, 1, 19), 30.0, time(6, 0)),
+            ride(date(2027, 1, 19), 25.0, time(18, 0)),
+            ride(date(2027, 1, 21), 45.0),
+        )
+
+
+def test_planned_loads_are_summed_by_day_from_the_newest_plan_of_each_week(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 50.0), ride(date(2027, 1, 20), 40.0)),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 30.0, time(6, 0)),
+                ride(date(2027, 1, 19), 25.0, time(18, 0)),
+                ride(date(2027, 1, 21), 45.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 12), 70.0), ride(date(2027, 1, 16), 60.0)),
+            made_at=datetime(2027, 1, 9, 9, 0, tzinfo=UTC),
+        )
+
+        found = planned_loads(session, athlete.id, date(2027, 1, 16), date(2027, 1, 21))
+
+    # Saturday the 16th: 60, the plan of its week. Tuesday the 19th: 30 + 25 = 55
+    # from the newer plan, not the older one's 50. Thursday the 21st: 45. The
+    # older plan's 40 on Wednesday the 20th is not read, and the 12th is before
+    # the period.
+    assert found == {date(2027, 1, 16): 60.0, date(2027, 1, 19): 55.0, date(2027, 1, 21): 45.0}
+
+
+def test_the_bikes_series_leaves_out_all_sports_and_the_other_sports(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        assert bike_last_day(session, athlete.id) is None
+        a_day(session, athlete, date(2027, 1, 10), 50.0, fitness=30.0)
+        a_day(session, athlete, date(2027, 1, 11), 0.0, fitness=29.25)
+        a_day(session, athlete, date(2027, 1, 12), 80.0, fitness=40.0, sport="all")
+        a_day(session, athlete, date(2027, 1, 12), 30.0, fitness=12.0, sport="run")
+
+        assert bike_last_day(session, athlete.id) == date(2027, 1, 11)
+        assert bike_loads(session, athlete.id, date(2027, 1, 10), date(2027, 1, 12)) == {
+            date(2027, 1, 10): 50.0,
+            date(2027, 1, 11): 0.0,
+        }
+        assert bike_fitness_on(session, athlete.id, date(2027, 1, 11)) == 29.25
+        assert bike_fitness_on(session, athlete.id, date(2027, 1, 12)) is None
+
+
+def test_the_last_syncs_day_is_on_the_athletes_calendar(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        assert last_sync_day(session, athlete) is None
+        # 01:00 UTC on the 14th is 22:00 on the 13th in São Paulo, three hours behind.
+        synced(session, athlete, datetime(2027, 1, 14, 1, 0, tzinfo=UTC))
+
+        assert last_sync_day(session, athlete) == date(2027, 1, 13)
+
+
+def test_a_sync_state_with_no_success_has_no_last_sync_day(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        session.add(SyncState(athlete_id=athlete.id, last_failed_at=SYNCED_AT))
+        session.flush()
+
+        assert last_sync_day(session, athlete) is None
+
+
+# --- each input ---------------------------------------------------------------------------
+
+
+def test_a_ready_athlete_reads_the_stored_inputs(engine: Engine, athlete_id: uuid.UUID) -> None:
+    found = reading(engine, athlete_id)
+
+    assert (found.today, found.week, found.planned, found.missing) == (
+        TODAY,
+        week_of(MONDAY),
+        False,
+        (),
+    )
+    inputs = found.inputs
+    assert inputs is not None
+    assert inputs.methodology is INSTALLED[POLARIZED]
+    assert inputs.event is None
+    assert {day: tuple(windows) for day, windows in inputs.template.items()} == reference.TEMPLATE
+    assert inputs.windows == {
+        day: reference.TEMPLATE[WEEKDAYS[day.weekday()]] for day in week_of(MONDAY).days
+    }
+    assert inputs.limits == reference.LIMITS
+    assert inputs.preferences == reference.PREFERENCES
+    assert inputs.snapshot == Snapshot(ftp=250.0, lthr=160.0)
+    # Every template at its first level until stage 3 (decided, R33).
+    assert inputs.levels == {}
+    # No series and nothing planned: no load and no fitness.
+    assert (inputs.reference_load, inputs.fitness, inputs.series_last_day) == (0.0, 0.0, None)
+    assert inputs.before is None
+
+
+def test_a_methodology_no_longer_installed_counts_as_none(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
+        the_template(session, athlete)
+        the_settings(session, athlete, methodology_id="a_file_since_removed")
+        synced(session, athlete)
+        athlete_id = athlete.id
+
+    found = reading(engine, athlete_id)
+
+    assert found.missing == ("no_methodology",)
+    assert found.inputs is None
+
+
+def test_the_thresholds_are_those_in_force_on_the_weeks_monday(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        # Two FTPs from days to come, written here by hand (the application never
+        # stores one): from Saturday the 16th, after today and before the Monday,
+        # which holds on the Monday; and from the week's Wednesday, which does not.
+        a_threshold(session, athlete, "ftp", 255.0, date(2027, 1, 16))
+        a_threshold(session, athlete, "ftp", 300.0, date(2027, 1, 20))
+        # An LTHR from a day before the Monday holds on it.
+        a_threshold(session, athlete, "lthr", 165.0, date(2027, 1, 10))
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).snapshot == Snapshot(ftp=255.0, lthr=165.0)
+
+
+@pytest.mark.parametrize(
+    ("day", "priority", "event", "closed"),
+    [
+        # An A event after the week, and in it: the plan's event, no day closed.
+        (EVENT_DAY, "A", Event(name=EVENT_NAME, day=EVENT_DAY), None),
+        (date(2027, 1, 23), "A", Event(name=EVENT_NAME, day=date(2027, 1, 23)), None),
+        # An A event in force today whose day is before the week's Monday: none.
+        (date(2027, 1, 15), "A", None, None),
+        # A B or a C event in the week closes its day, and is no event of the plan.
+        (date(2027, 1, 21), "B", None, date(2027, 1, 21)),
+        (date(2027, 1, 21), "C", None, date(2027, 1, 21)),
+        # One after the week closes nothing.
+        (date(2027, 1, 28), "B", None, None),
+    ],
+)
+def test_the_event_in_force_today_gives_the_plans_event_or_a_closed_day(
+    engine: Engine, day: date, priority: str, event: Event | None, closed: date | None
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, day, priority)
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id)
+
+    assert inputs.event == event
+    assert inputs.windows == {
+        one: () if one == closed else reference.TEMPLATE[WEEKDAYS[one.weekday()]]
+        for one in week_of(MONDAY).days
+    }
+
+
+def test_a_single_day_in_the_week_has_its_own_windows(engine: Engine) -> None:
+    evening = Window(start=time(17, 0), end=time(18, 30), sports=("bike",))
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_override(session, athlete, date(2027, 1, 19), [evening])
+        an_override(session, athlete, date(2027, 1, 23), [])
+        athlete_id = athlete.id
+
+    windows = inputs_of(engine, athlete_id).windows
+
+    assert windows[date(2027, 1, 19)] == (evening,)
+    assert windows[date(2027, 1, 23)] == ()
+    assert windows[date(2027, 1, 20)] == reference.TEMPLATE["wed"]
+
+
+def step_of_fitness(fitness: float, load: float) -> float:
+    """One day of fitness by the formula of spec 8.6, written out from the definition."""
+    return fitness + (load - fitness) * (1 - math.exp(-1 / 42))
+
+
+def test_with_no_series_the_fitness_is_zero(engine: Engine, athlete_id: uuid.UUID) -> None:
+    assert inputs_of(engine, athlete_id).fitness == 0.0
+
+
+# Monday 18 January 2027, 09:00 in São Paulo: Generate makes this week.
+MONDAY_NOW = datetime(2027, 1, 18, 12, 0, tzinfo=UTC)
+
+
+def test_a_series_that_reaches_the_sunday_gives_the_fitness_stored_on_it(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, MONDAY_NOW)
+        a_day(session, athlete, date(2027, 1, 16), 80.0, fitness=41.0)
+        a_day(session, athlete, date(2027, 1, 17), 100.0, fitness=42.5)
+        a_day(session, athlete, MONDAY, 0.0, fitness=41.5)
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, MONDAY_NOW)
+
+    assert inputs.week == week_of(MONDAY)
+    assert inputs.fitness == 42.5
+    assert inputs.series_last_day == MONDAY
+
+
+def test_a_series_past_the_sunday_with_no_row_for_it_gives_zero(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, MONDAY_NOW)
+        a_day(session, athlete, date(2027, 1, 16), 80.0, fitness=41.0)
+        a_day(session, athlete, MONDAY, 0.0, fitness=41.5)
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id, MONDAY_NOW).fitness == 0.0
+
+
+# Thursday 14 January 2027, 12:00 in São Paulo: Generate makes the week of the 18th.
+THURSDAY_NOW = datetime(2027, 1, 14, 15, 0, tzinfo=UTC)
+THURSDAY = date(2027, 1, 14)
+
+
+def test_a_series_that_ends_before_the_sunday_is_carried_over_the_planned_loads(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, THURSDAY_NOW)
+        a_day(session, athlete, THURSDAY, 70.0, fitness=40.0)
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            # Tuesday is in the series and is not carried over.
+            (
+                ride(date(2027, 1, 12), 99.0),
+                ride(date(2027, 1, 15), 60.0),
+                ride(date(2027, 1, 17), 30.0),
+            ),
+            made_at=datetime(2027, 1, 11, 9, 0, tzinfo=UTC),
+        )
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, THURSDAY_NOW)
+
+    # From 40.0 on Thursday, with k = 1 - e^(-1/42) = 0.0235283:
+    # Friday   40.0      + (60 - 40.0)      x k = 40.470566
+    # Saturday 40.470566 + (0  - 40.470566) x k = 39.518362
+    # Sunday   39.518362 + (30 - 39.518362) x k = 39.294411
+    expected = step_of_fitness(step_of_fitness(step_of_fitness(40.0, 60.0), 0.0), 30.0)
+    assert expected == pytest.approx(39.294411, abs=1e-6)
+    assert inputs.fitness == pytest.approx(expected, rel=1e-12)
+    assert inputs.series_last_day == THURSDAY
+
+
+def test_the_reference_load_is_the_heaviest_of_the_cycles_weeks_done_then_planned(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, THURSDAY_NOW)
+        for day, load in (
+            (date(2026, 12, 22), 100.0),
+            (date(2026, 12, 26), 150.0),
+            (date(2026, 12, 29), 120.0),
+            (date(2027, 1, 2), 200.0),
+            (date(2027, 1, 5), 90.0),
+            (date(2027, 1, 9), 180.0),
+            (date(2027, 1, 12), 80.0),
+            (THURSDAY, 0.0),
+        ):
+            a_day(session, athlete, day, load)
+        # The series of all sports is not read.
+        a_day(session, athlete, date(2027, 1, 2), 900.0, sport="all")
+        # A day the series holds counts with what was done, not what was planned.
+        a_stored_week(
+            session,
+            athlete,
+            JAN_4,
+            (ride(date(2027, 1, 9), 500.0),),
+            made_at=datetime(2027, 1, 3, 9, 0, tzinfo=UTC),
+        )
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (
+                ride(date(2027, 1, 12), 99.0),
+                ride(date(2027, 1, 15), 60.0),
+                ride(date(2027, 1, 16), 150.0),
+                ride(date(2027, 1, 17), 120.0),
+            ),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, THURSDAY_NOW)
+
+    # The Polarized cycle is 3 build weeks and 1 recovery week: the 4 weeks before
+    # the 18th, the series ending on Thursday the 14th.
+    # 21 to 27 December: 100 + 150 = 250.
+    # 28 December to 3 January: 120 + 200 = 320.
+    # 4 to 10 January: 90 + 180 = 270 (done, not the 500 planned on the 9th).
+    # 11 to 17 January: 80 + 0 done to Thursday, then 60 + 150 + 120 planned = 410.
+    assert inputs.reference_load == 410.0
+
+
+def test_without_a_plan_of_the_week_before_there_is_no_week_before(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    assert inputs_of(engine, athlete_id).before is None
+
+
+@pytest.mark.parametrize(("event", "position"), [(False, 1), (True, None)])
+def test_the_week_before_is_the_newest_plan_of_it_with_its_place_without_an_event(
+    engine: Engine, event: bool, position: int | None
+) -> None:
+    sessions = (ride(date(2027, 1, 12), 40.0), ride(date(2027, 1, 16), 90.0, time(7, 0)))
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 13), 55.0),),
+            made_at=datetime(2027, 1, 9, 9, 0, tzinfo=UTC),
+            first_position=3,
+        )
+        newer = a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            sessions,
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+            event=event,
+            first_position=1,
+        )
+        athlete_id, plan_id = athlete.id, newer.id
+
+    assert inputs_of(engine, athlete_id).before == Before(
+        plan=str(plan_id), position=position, sessions=sessions
+    )
+
+
+# --- generate -----------------------------------------------------------------------------
+
+
+def test_what_is_missing_refuses_with_its_sentences_joined_and_stores_nothing(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+
+    sentence = refusal_of(engine, athlete_id)
+
+    assert sentence == (
+        "The last sync with Intervals.icu is too old to plan from. Sync first."
+        " A week cannot be planned without an FTP."
+        " No window of the weekly template allows the bike."
+        " No methodology is chosen."
+    )
+    assert nothing_stored(engine)
+
+
+def test_a_refused_week_refuses_with_its_text_and_stores_nothing(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        # Every day of the week the athlete cannot train: no window for a key session.
+        for day in week_of(MONDAY).days:
+            an_override(session, athlete, day, [])
+        athlete_id = athlete.id
+
+    sentence = refusal_of(engine, athlete_id)
+
+    assert sentence == "No window of the week is long enough for a key session."
+    assert nothing_stored(engine)
+
+
+@pytest.fixture
+def with_an_event_and_a_series(engine: Engine) -> uuid.UUID:
+    """The reference cyclist with the A event of 28 March and a bike series to Wednesday."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        an_event(session, athlete, EVENT_DAY)
+        for day, load in (
+            (date(2026, 12, 22), 100.0),
+            (date(2026, 12, 26), 200.0),
+            (date(2026, 12, 29), 110.0),
+            (date(2027, 1, 2), 240.0),
+            (date(2027, 1, 5), 100.0),
+            (date(2027, 1, 9), 230.0),
+            (date(2027, 1, 12), 90.0),
+        ):
+            a_day(session, athlete, day, load)
+        a_day(session, athlete, TODAY, 60.0, fitness=45.0)
+        return athlete.id
+
+
+def test_a_plan_is_stored_whole(engine: Engine, with_an_event_and_a_series: uuid.UUID) -> None:
+    athlete_id = with_an_event_and_a_series
+    made = made_from(inputs_of(engine, athlete_id))
+
+    plan_id = generated(engine, athlete_id)
+
+    assert counts(engine) == {
+        "plan": 1,
+        "plan_phase": len(made.outline.phases),
+        "plan_week": len(made.outline.weeks),
+        "planned_session": len(made.built.week.sessions),
+    }
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert (plan.made_at, plan.week_start, plan.methodology_id, plan.methodology_hash) == (
+            NOW,
+            MONDAY,
+            POLARIZED,
+            INSTALLED[POLARIZED].sha256,
+        )
+        assert plan.parameters == parameters(made)
+        phases = session.scalars(
+            select(PlanPhase).where(PlanPhase.plan_id == plan_id).order_by(PlanPhase.first_day)
+        ).all()
+        assert [(one.name, one.first_day, one.last_day) for one in phases] == [
+            (one.name, one.first_day, one.last_day) for one in made.outline.phases
+        ]
+        assert all(one.no_week_case is None and one.no_week_broken is None for one in phases)
+        weeks = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan_id).order_by(PlanWeek.week_start)
+        ).all()
+        assert [
+            (one.week_start, one.phase, one.kind, one.planned_days, one.target_load, one.set_by)
+            for one in weeks
+        ] == [
+            (
+                one.week.first_day,
+                one.phase,
+                one.kind,
+                one.planned_days,
+                one.target_load,
+                one.set_by,
+            )
+            for one in made.outline.weeks
+        ]
+        # The first week, the generated one, alone says what limited it.
+        assert (weeks[0].limited_by, weeks[0].above_target) == (
+            made.built.limited_by,
+            made.built.above_target,
+        )
+        assert all(one.limited_by is None and one.above_target is None for one in weeks[1:])
+        rows = session.scalars(
+            select(PlannedSessionRow).order_by(
+                PlannedSessionRow.local_date, PlannedSessionRow.start_time
+            )
+        ).all()
+        assert {one.plan_week_id for one in rows} == {weeks[0].id}
+        assert [one.title for one in rows] == [
+            title_of(made.inputs.methodology, one) for one in made.built.week.sessions
+        ]
+
+
+def test_the_sessions_read_back_are_the_week_built_and_pass_every_check(
+    engine: Engine, with_an_event_and_a_series: uuid.UUID
+) -> None:
+    athlete_id = with_an_event_and_a_series
+    made = made_from(inputs_of(engine, athlete_id))
+
+    plan_id = generated(engine, athlete_id)
+    read_from, sessions = week_read_back(engine, athlete_id, MONDAY)
+
+    assert read_from == plan_id
+    assert sessions == made.built.week.sessions
+    week = made.outline.weeks[0]
+    context = WeekContext(
+        methodology=made.inputs.methodology,
+        windows={day: made.inputs.windows[day] for day in week.week.days[: week.planned_days]},
+        limits=made.inputs.limits,
+        fitness_before=made.inputs.fitness,
+        before=(),
+        planned_days=week.planned_days,
+    )
+    assert (
+        validate_week(PlannedWeek(week=week.week, phase=week.phase, sessions=sessions), context)
+        == []
+    )
+
+
+def test_the_same_generate_again_writes_nothing_and_answers_the_same_plan(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    stored = counts(engine)
+
+    # An hour later, the same day: the same inputs.
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1))
+
+    assert again == first
+    assert counts(engine) == stored
+
+
+@pytest.fixture
+def an_input_changed(engine: Engine, athlete_id: uuid.UUID) -> uuid.UUID:
+    """The week of the 18th generated, then a new FTP from today: the plan would differ."""
+    first = generated(engine, athlete_id)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, session.get_one(Athlete, athlete_id), "ftp", 260.0, TODAY)
+    return first
+
+
+def test_an_input_changed_refuses_to_replace_unless_asked_and_stores_nothing(
+    engine: Engine, athlete_id: uuid.UUID, an_input_changed: uuid.UUID
+) -> None:
+    stored = counts(engine)
+    rows = every_row_of(engine, an_input_changed)
+
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1))
+
+    assert sentence == ALREADY_PLANNED
+    assert counts(engine) == stored
+    assert every_row_of(engine, an_input_changed) == rows
+
+
+def test_replacing_stores_a_second_plan_and_the_week_reads_from_it(
+    engine: Engine, athlete_id: uuid.UUID, an_input_changed: uuid.UUID
+) -> None:
+    rows = every_row_of(engine, an_input_changed)
+
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+
+    assert second != an_input_changed
+    assert counts(engine)["plan"] == 2
+    assert every_row_of(engine, an_input_changed) == rows
+    read_from, sessions = week_read_back(engine, athlete_id, MONDAY)
+    assert read_from == second
+    assert {one.snapshot for one in sessions} == {Snapshot(ftp=260.0, lthr=160.0)}
+    with Session(engine) as session:
+        assert planned_mondays(session, athlete_id) == [MONDAY]
+
+
+def test_on_a_monday_with_this_week_planned_the_next_week_is_generated(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, MONDAY_NOW)
+        athlete_id = athlete.id
+
+    this_week = generated(engine, athlete_id, MONDAY_NOW)
+    next_one = generated(engine, athlete_id, MONDAY_NOW)
+
+    with Session(engine) as session:
+        assert session.get_one(Plan, this_week).week_start == MONDAY
+        assert session.get_one(Plan, next_one).week_start == NEXT_MONDAY
+
+
+def test_without_an_event_two_weeks_in_a_row_take_places_0_and_1(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    # A week later, on Wednesday the 20th, after a sync that day.
+    later = NOW + timedelta(days=7)
+    with Session(engine) as session, session.begin():
+        synced(session, session.get_one(Athlete, athlete_id), later)
+    second = generated(engine, athlete_id, later)
+
+    with Session(engine) as session:
+        one, two = session.get_one(Plan, first), session.get_one(Plan, second)
+        assert (one.week_start, two.week_start) == (MONDAY, NEXT_MONDAY)
+        assert (one.parameters["first_position"], two.parameters["first_position"]) == (0, 1)
+        assert two.parameters["before"] == {"plan": str(first), "position": 0}
+
+
+def test_the_plan_stored_through_the_tables_is_make_plan_of_the_inputs_by_hand(
+    engine: Engine, with_an_event_and_a_series: uuid.UUID
+) -> None:
+    athlete_id = with_an_event_and_a_series
+    # Fitness on Wednesday the 13th is 45.0, then four days with nothing planned,
+    # Thursday to Sunday, each 45.0 x e^(-1/42) of the day before: 40.912 on Sunday.
+    fitness = 45.0
+    for _ in range(4):
+        fitness = step_of_fitness(fitness, 0.0)
+    assert fitness == pytest.approx(40.912, abs=1e-3)
+    week = week_of(MONDAY)
+    by_hand = PlanInputs(
+        today=TODAY,
+        week=week,
+        methodology=reference.polarized(),
+        event=Event(name=EVENT_NAME, day=EVENT_DAY),
+        template=reference.TEMPLATE,
+        windows={day: reference.TEMPLATE[WEEKDAYS[day.weekday()]] for day in week.days},
+        limits=reference.LIMITS,
+        preferences=reference.PREFERENCES,
+        snapshot=Snapshot(ftp=250.0, lthr=160.0),
+        levels={},
+        # The 4 weeks before the 18th, the series ending on the 13th, nothing planned:
+        # 100 + 200 = 300; 110 + 240 = 350; 100 + 230 = 330; 90 + 60 = 150. The heaviest: 350.
+        reference_load=350.0,
+        fitness=fitness,
+        series_last_day=TODAY,
+        before=None,
+    )
+    made = made_from(by_hand)
+
+    plan_id = generated(engine, athlete_id)
+
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert plan.parameters == parameters(made)
+        phases = session.scalars(
+            select(PlanPhase).where(PlanPhase.plan_id == plan_id).order_by(PlanPhase.first_day)
+        ).all()
+        weeks = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan_id).order_by(PlanWeek.week_start)
+        ).all()
+    assert [(one.name, one.first_day, one.last_day) for one in phases] == [
+        (one.name, one.first_day, one.last_day) for one in made.outline.phases
+    ]
+    assert [(one.week_start, one.phase, one.kind, one.target_load) for one in weeks] == [
+        (one.week.first_day, one.phase, one.kind, one.target_load) for one in made.outline.weeks
+    ]
+    assert week_read_back(engine, athlete_id, MONDAY) == (plan_id, made.built.week.sessions)
+
+
+# A made-up athlete on the made-up file of `tests.methodology.documents`, as in
+# `tests.planner.test_plan`: windows of 30 minutes, 18:00 to 18:30, every day,
+# an A event on Sunday 20 December 2026, Generate on Wednesday 18 November, so
+# the outline is two weeks of base (23 and 30 November) and the build of two
+# weeks (7 and 14 December).
+HALF_HOURS: dict[Weekday, tuple[Window, ...]] = {
+    name: (Window(start=time(18, 0), end=time(18, 30), sports=None),) for name in WEEKDAYS
+}
+MADE_UP_NOW = datetime(2026, 11, 18, 15, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("build_keys", "case"),
+    [
+        # Two key sessions, and the tempo fits no window of 30 minutes.
+        (
+            {"per_week": {"min": 2, "max": 2}, "per_sport_max": {"bike": 2}},
+            "key_sessions_cannot_be_placed",
+        ),
+        # No key session, and no easy ride fits a window: only empty weeks.
+        ({"per_week": {"min": 0, "max": 0}, "per_sport_max": {"bike": 0}}, "nothing_fits"),
+    ],
+)
+def test_a_phase_with_no_week_is_stored_with_why(
+    engine: Engine, tmp_path: Path, build_keys: dict[str, Any], case: str
+) -> None:
+    def with_a_build(data: dict[str, Any]) -> None:
+        data["phases"]["build"] = {"weeks": 2, "key_sessions": build_keys}
+
+    loaded: LoadedMethodology = made_up_methodology(tmp_path, with_a_build)
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete, "ftp", 250.0, date(2026, 11, 1))
+        the_template(session, athlete, HALF_HOURS)
+        the_settings(
+            session,
+            athlete,
+            methodology_id=loaded.methodology.id,
+            preferences=Preferences(long_ride_day=None, rest_day=None, easy_rides="trainer"),
+        )
+        synced(session, athlete, MADE_UP_NOW)
+        an_event(session, athlete, date(2026, 12, 20))
+        athlete_id = athlete.id
+
+    plan_id = generated(engine, athlete_id, MADE_UP_NOW, installed=Installed([loaded]))
+
+    with Session(engine) as session:
+        phases = session.scalars(
+            select(PlanPhase).where(PlanPhase.plan_id == plan_id).order_by(PlanPhase.first_day)
+        ).all()
+    assert [(one.name, one.no_week_case, one.no_week_broken) for one in phases] == [
+        ("base", None, None),
+        ("build", case, []),
+    ]
+
+
+def test_an_athletes_plans_are_their_own(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        one = a_ready_athlete(session).id
+        other = a_ready_athlete(session).id
+
+    generated(engine, one)
+
+    with Session(engine) as session:
+        assert planned_mondays(session, one) == [MONDAY]
+        assert planned_mondays(session, other) == []
+        assert newest_plan(session, other) is None
