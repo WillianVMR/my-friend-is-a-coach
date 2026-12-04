@@ -1,0 +1,409 @@
+"""The plan made from its inputs (`app.planner.plan`).
+
+The reference cyclist of `tests.planner.reference` (spec 11.3), made up, and
+the made-up file of `tests.methodology.documents`. Every number is invented.
+"""
+
+import json
+from dataclasses import replace
+from datetime import date, time, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.athlete.availability import WEEKDAYS, Weekday, Window
+from app.athlete.preferences import Preferences
+from app.athlete.week import week_of
+from app.planner.ceiling import ceilings
+from app.planner.model import PlannedSession, Snapshot
+from app.planner.outline import OutlineInputs, build_outline
+from app.planner.plan import (
+    NOTHING_FITS,
+    NOTHING_FITS_SENTENCE,
+    Before,
+    Event,
+    MadePlan,
+    PlanInputs,
+    empty_phase,
+    empty_phase_text,
+    first_position,
+    make_plan,
+    refusal_text,
+    title_of,
+)
+from app.planner.week import Refusal
+from tests.planner import reference
+from tests.validation.weeks import MONDAY, methodology
+
+EVENT = Event(name="A made-up race", day=reference.EVENT_DAY)
+
+
+def index_of(monday: date) -> int:
+    """The place of the week from `monday` in the reference plan."""
+    return next(
+        at for at, one in enumerate(reference.plan()) if one.outline_week.week.first_day == monday
+    )
+
+
+def reference_inputs(monday: date) -> PlanInputs:
+    """The reference cyclist's inputs for the week from `monday`, as the reference plan has
+    them: the reference load is the target of the last build week before it in that plan,
+    the fitness the one the plan carries to it, and the week before the one it built."""
+    planned = reference.plan()
+    at = index_of(monday)
+    weeks = [one.outline_week for one in planned]
+    last_build = max(back for back in range(at) if weeks[back].kind == "build")
+    earlier = planned[at - 1].answer
+    assert not isinstance(earlier, Refusal)
+    return PlanInputs(
+        today=monday - timedelta(days=2),
+        week=week_of(monday),
+        methodology=reference.polarized(),
+        event=EVENT,
+        template=reference.TEMPLATE,
+        windows=reference.windows_of(weeks[at]),
+        limits=reference.LIMITS,
+        preferences=reference.PREFERENCES,
+        snapshot=reference.SNAPSHOT,
+        levels=reference.LEVELS,
+        reference_load=weeks[last_build].target_load,
+        fitness=planned[at].fitness_before,
+        series_last_day=monday - timedelta(days=3),
+        before=Before(position=None, sessions=earlier.week.sessions),
+    )
+
+
+def made(inputs: PlanInputs) -> MadePlan:
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan), answer
+    return answer
+
+
+# 8 February 2027 is the build week the recovery week of 15 February follows
+# (`tests.planner.test_reference_weeks`).
+BUILD_MONDAY = date(2027, 2, 8)
+RECOVERY_MONDAY = date(2027, 2, 15)
+
+
+# --- first_position ------------------------------------------------------------------------
+
+
+def without_event(before: Before | None) -> PlanInputs:
+    return replace(reference_inputs(BUILD_MONDAY), event=None, before=before)
+
+
+def test_with_an_event_the_first_position_is_zero() -> None:
+    # The places are counted back from the event, whatever the week before was.
+    inputs = replace(reference_inputs(BUILD_MONDAY), before=Before(position=2, sessions=()))
+    assert first_position(inputs) == 0
+
+
+def test_without_an_event_and_no_week_before_the_first_position_is_zero() -> None:
+    assert first_position(without_event(None)) == 0
+
+
+def test_a_week_before_from_a_plan_with_an_event_gives_zero() -> None:
+    assert first_position(without_event(Before(position=None, sessions=()))) == 0
+
+
+@pytest.mark.parametrize(("before", "expected"), [(0, 1), (1, 2), (2, 3), (3, 0)])
+def test_the_place_after_the_week_befores_wraps_round_the_cycle_of_four(
+    before: int, expected: int
+) -> None:
+    # The Polarized file's cycle: 3 build weeks and 1 recovery week, 4 places.
+    # The next place is (position + 1) mod 4: 3 wraps to 0.
+    assert first_position(without_event(Before(position=before, sessions=()))) == expected
+
+
+# --- make_plan -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("monday", [BUILD_MONDAY, RECOVERY_MONDAY])
+def test_the_reference_cyclists_week_is_the_reference_plans(monday: date) -> None:
+    inputs = reference_inputs(monday)
+
+    plan = made(inputs)
+
+    found = reference.phase_ceilings()
+    assert plan.ceilings == found
+    assert plan.first_position == 0
+    assert plan.inputs == inputs
+    assert plan.outline == build_outline(
+        OutlineInputs(
+            methodology=reference.polarized(),
+            first_week=week_of(monday),
+            event_day=reference.EVENT_DAY,
+            reference_load=inputs.reference_load,
+            fitness=inputs.fitness,
+            ceilings=found,
+            first_position=0,
+        )
+    )
+    planned = reference.plan()[index_of(monday)]
+    assert plan.outline.weeks[0] == planned.outline_week
+    assert plan.built == planned.answer
+    assert plan.empty_phases == {}
+
+
+def test_the_reference_build_week_is_the_fixtures() -> None:
+    plan = made(reference_inputs(BUILD_MONDAY))
+
+    stored = json.loads(reference.FIXTURE.read_text(encoding="utf-8"))
+    week: dict[str, Any] = next(one for one in stored if one["monday"] == "2027-02-08")
+    assert plan.built.load == week["load"]
+    assert plan.built.above_target is week["above_target"]
+    assert plan.built.limited_by == week["limited_by"]
+    assert [
+        (one.day.isoformat(), one.start.strftime("%H:%M"), one.template_id, one.load)
+        for one in plan.built.week.sessions
+    ] == [(one["date"], one["start"], one["template_id"], one["load"]) for one in week["sessions"]]
+
+
+def test_a_refused_week_is_the_answer_and_nothing_is_made() -> None:
+    inputs = replace(reference_inputs(BUILD_MONDAY), snapshot=Snapshot(ftp=None, lthr=160.0))
+
+    answer = make_plan(inputs)
+
+    assert answer == Refusal(
+        case="no_ftp", sentence="A week cannot be planned without an FTP.", broken=()
+    )
+
+
+def test_a_week_above_its_target_is_made() -> None:
+    # A reference load of 1: the build week aims at 1 x (1 + 0.06), the
+    # Polarized file's increase, or less, under any key session, so the week is
+    # planned above its target.
+    inputs = replace(reference_inputs(BUILD_MONDAY), reference_load=1.0)
+
+    plan = made(inputs)
+
+    assert plan.outline.weeks[0].target_load <= 1.06 + 1e-9
+    assert plan.built.above_target is True
+    assert plan.built.load > plan.outline.weeks[0].target_load
+
+
+def test_an_event_before_the_week_is_the_callers_fault() -> None:
+    inputs = replace(
+        reference_inputs(BUILD_MONDAY), event=Event(name="A made-up race", day=date(2027, 2, 7))
+    )
+
+    with pytest.raises(ValueError, match="event"):
+        make_plan(inputs)
+
+
+# A made-up athlete on the made-up file, from Monday 23 November 2026, with an
+# A event on Sunday 20 December: four weeks, the file's build of 2 weeks last
+# (7 and 14 December), the base before it (23 and 30 November). Windows of 30
+# minutes, 18:00 to 18:30, every day: the made-up intervals at level 0 last 10 +
+# 3 x (3 + 2) + 5 = 30 minutes and fit; the tempo, 35 minutes, and the easy
+# rides, 45 minutes at least, do not. So the base, one key session, builds the
+# intervals alone, and its ceiling is above 0.
+HALF_HOURS: dict[Weekday, tuple[Window, ...]] = {
+    name: (Window(start=time(18, 0), end=time(18, 30), sports=None),) for name in WEEKDAYS
+}
+MADE_UP_EVENT = Event(name="A made-up race", day=date(2026, 12, 20))
+ON_THE_TRAINER = Preferences(long_ride_day=None, rest_day=None, easy_rides="trainer")
+
+
+def made_up_inputs(tmp_path: Path, build_keys: dict[str, Any]) -> PlanInputs:
+    def with_a_build(data: dict[str, Any]) -> None:
+        data["phases"]["build"] = {"weeks": 2, "key_sessions": build_keys}
+
+    loaded = methodology(tmp_path, with_a_build)
+    week = week_of(MONDAY)
+    return PlanInputs(
+        today=MONDAY - timedelta(days=1),
+        week=week,
+        methodology=loaded,
+        event=MADE_UP_EVENT,
+        template=HALF_HOURS,
+        windows={day: HALF_HOURS[WEEKDAYS[day.weekday()]] for day in week.days},
+        limits=reference.LIMITS,
+        preferences=ON_THE_TRAINER,
+        snapshot=Snapshot(ftp=250.0, lthr=None),
+        levels={},
+        reference_load=40.0,
+        fitness=10.0,
+        series_last_day=None,
+        before=None,
+    )
+
+
+def test_a_later_phase_with_a_refusal_is_marked_and_the_plan_is_made(tmp_path: Path) -> None:
+    # The build asks for two key sessions: the intervals and the tempo. The
+    # tempo fits no window of 30 minutes, and the shortest, the intervals,
+    # fits one, so they cannot be placed otherwise.
+    inputs = made_up_inputs(
+        tmp_path, {"per_week": {"min": 2, "max": 2}, "per_sport_max": {"bike": 2}}
+    )
+
+    plan = made(inputs)
+
+    assert [one.name for one in plan.outline.phases] == ["base", "build"]
+    assert plan.outline.weeks[0].phase == "base"
+    assert plan.ceilings["build"] == 0.0
+    assert plan.ceilings["base"] > 0.0
+    assert plan.empty_phases == {
+        "build": Refusal(
+            case="key_sessions_cannot_be_placed",
+            sentence=(
+                "The week's windows cannot hold the key sessions the methodology asks for "
+                "and keep its rules between them."
+            ),
+            broken=(),
+        )
+    }
+
+
+def test_a_later_phase_of_only_empty_weeks_is_marked_with_none(tmp_path: Path) -> None:
+    # The build asks for no key session, and no easy ride fits a window: its
+    # only week is empty, its ceiling 0, and there is no refusal.
+    inputs = made_up_inputs(
+        tmp_path, {"per_week": {"min": 0, "max": 0}, "per_sport_max": {"bike": 0}}
+    )
+
+    plan = made(inputs)
+
+    assert plan.ceilings["build"] == 0.0
+    assert plan.empty_phases == {"build": None}
+    # The phases the outline does not have are not marked, ceiling 0 or not.
+    assert set(plan.empty_phases) <= {one.name for one in plan.outline.phases}
+
+
+def test_the_ceilings_come_from_the_weekly_template_not_the_weeks_windows(
+    tmp_path: Path,
+) -> None:
+    # The week's own days have no window, the template has: the ceilings are
+    # the template's, and the week is refused for its own windows.
+    inputs = made_up_inputs(
+        tmp_path, {"per_week": {"min": 1, "max": 1}, "per_sport_max": {"bike": 1}}
+    )
+    closed = replace(inputs, windows=dict.fromkeys(inputs.week.days, ()))
+
+    answer = make_plan(closed)
+
+    assert isinstance(answer, Refusal)
+    assert answer.case == "no_window_for_a_key_session"
+    found = ceilings(
+        methodology=inputs.methodology,
+        template=HALF_HOURS,
+        limits=inputs.limits,
+        preferences=inputs.preferences,
+        snapshot=inputs.snapshot,
+        levels={},
+    )
+    assert made(inputs).ceilings == found
+    assert found["base"] > 0.0
+
+
+# --- the sentences -------------------------------------------------------------------------
+
+
+def test_a_refusal_with_nothing_broken_is_its_sentence() -> None:
+    refusal = Refusal(
+        case="no_window_for_a_key_session",
+        sentence="No window of the week is long enough for a key session.",
+        broken=(),
+    )
+
+    assert refusal_text(refusal) == "No window of the week is long enough for a key session."
+
+
+def test_a_refusal_with_two_invariants_names_their_checks_in_order() -> None:
+    refusal = Refusal(
+        case="no_week_passes",
+        sentence="No week that the windows can hold passes the methodology's rules.",
+        broken=("W-DIST", "W-SPACING"),
+    )
+
+    assert refusal_text(refusal) == (
+        "No week that the windows can hold passes the methodology's rules. In the way: "
+        "Share of planned time in each zone is within the methodology's min and max; "
+        "Hours between key sessions at least the minimum."
+    )
+
+
+def test_a_refusal_with_broken_invariants_goes_there_and_back() -> None:
+    refusal = Refusal(
+        case="no_week_passes",
+        sentence="No week that the windows can hold passes the methodology's rules.",
+        broken=("W-DIST", "W-SPACING"),
+    )
+
+    case, sentence, broken = empty_phase(refusal)
+
+    assert (case, broken) == ("no_week_passes", ("W-DIST", "W-SPACING"))
+    assert sentence == refusal_text(refusal)
+    assert empty_phase_text(case, broken) == sentence
+
+
+def test_a_refusal_without_broken_invariants_goes_there_and_back() -> None:
+    refusal = Refusal(case="no_ftp", sentence="A week cannot be planned without an FTP.", broken=())
+
+    case, sentence, broken = empty_phase(refusal)
+
+    assert (case, sentence, broken) == ("no_ftp", "A week cannot be planned without an FTP.", ())
+    assert empty_phase_text(case, broken) == sentence
+
+
+def test_a_phase_where_nothing_fits_goes_there_and_back() -> None:
+    case, sentence, broken = empty_phase(None)
+
+    assert (case, sentence, broken) == (
+        "nothing_fits",
+        "No session of this phase fits the windows of the weekly template.",
+        (),
+    )
+    assert (case, sentence) == (NOTHING_FITS, NOTHING_FITS_SENTENCE)
+    assert empty_phase_text(case, broken) == sentence
+
+
+@pytest.mark.parametrize(
+    ("case", "broken", "said"),
+    [
+        ("no_such_case", (), "a stored case"),
+        ("no_week_passes", ("W-NOTHING",), "a stored invariant"),
+        ("nothing_fits", ("W-DIST",), "nothing fits"),
+    ],
+)
+def test_a_stored_case_that_is_not_known_is_refused(
+    case: str, broken: tuple[str, ...], said: str
+) -> None:
+    with pytest.raises(ValueError, match=said):
+        empty_phase_text(case, broken)
+
+
+# --- title_of ------------------------------------------------------------------------------
+
+
+def sessions_of_the_reference_build_week() -> tuple[PlannedSession, ...]:
+    answer = reference.plan()[index_of(BUILD_MONDAY)].answer
+    assert not isinstance(answer, Refusal)
+    return answer.week.sessions
+
+
+def test_a_key_sessions_title_is_its_templates_name() -> None:
+    # The Polarized file names bike_long_intervals "Long intervals".
+    session = next(
+        one
+        for one in sessions_of_the_reference_build_week()
+        if one.template_id == "bike_long_intervals"
+    )
+
+    assert title_of(reference.polarized(), session) == "Long intervals"
+
+
+def test_an_easy_rides_title_is_its_fill_templates_name() -> None:
+    # The cyclist rides easy outdoors: bike_endurance_outdoor, "Endurance ride outdoors".
+    session = next(one for one in sessions_of_the_reference_build_week() if not one.key)
+    assert session.template_id == "bike_endurance_outdoor"
+
+    assert title_of(reference.polarized(), session) == "Endurance ride outdoors"
+
+
+def test_a_template_the_file_does_not_have_has_no_title() -> None:
+    session = replace(sessions_of_the_reference_build_week()[0], template_id="bike_not_in_the_file")
+
+    with pytest.raises(ValueError, match="no template"):
+        title_of(reference.polarized(), session)
