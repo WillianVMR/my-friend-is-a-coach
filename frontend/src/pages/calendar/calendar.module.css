@@ -284,6 +284,17 @@
   font-weight: 700;
 }
 
+/* In a narrow cell "Key session" goes under "Planned" whole, not word by word. */
+.planned .kind {
+  flex-wrap: wrap;
+  column-gap: 0.375rem;
+  row-gap: 0;
+}
+
+.planned .kind > span {
+  white-space: nowrap;
+}
+
 /* --- what a week adds up to --------------------------------------------- */
 
 .summary {
