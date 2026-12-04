@@ -757,7 +757,8 @@ history stay stage 3's (17); the screen edits nothing.
     next attempt. Either way the focus then goes to the block's heading, and the
     screen asks again for the status and for every planned session it has read:
     a publish that failed may have removed or sent part of its work (14.2). After
-    a Generate it asks for the status again too. the A event and its day, or that the plan is eight
+    a Generate it asks for the status again too.
+- **The outline.** The goal, the A event and its day, or that the plan is eight
   weeks of base; the phases with their days, a phase in which no week can be built
   marked "Warning:" in words with the server's sentence (10.2); and a table of the
   weeks: Monday, phase, kind, days planned, target load, what set the target, and
@@ -4379,8 +4380,9 @@ point marked a ruling is step 13's.
 - **What is published.** The sessions of generated weeks, each as the newest plan
   of its week has it, whose day is from the athlete's today to 13 days ahead, both
   included; today is the athlete's own, as the plan's routes take it. Nothing is
-  done for a session on a day gone by or after the window: it is not sent, and a
-  published one keeps its event as it was. A publish is worked out from the
+  done for a session of the newest plan of its week on a day gone by or after the
+  window: it is not sent, and a published one keeps its event as it was. A
+  published session of a replaced week is removed whatever its day (below). A publish is worked out from the
   stored sessions alone (`what_to_publish`), so the status and the run never
   disagree. Each session is in one list at most, each list by day, start and id:
   - to create: in the window, not published, with an event;
@@ -5055,9 +5057,9 @@ in seconds Intervals.icu answered for its event, or null; and `length_agrees`,
 whether that length is the session's own `seconds`, null when the session is not
 published or Intervals.icu gave no length. The verdict is the server's (decided by
 the athlete on 2026-12-04, step 13 of stage 2). A session that is not in the
-newest plan of its week, one of a week generated again since, answers 404 "There is no such planned
-session" (decided by the athlete on 2026-12-04, step 12 of stage 2). The same 404
-with the same sentence answers an id no session of the athlete has, and any id
+newest plan of its week, one of a week generated again since, answers 404 "There
+is no such planned session" (decided by the athlete on 2026-12-04, step 12 of
+stage 2). The same 404 with the same sentence answers an id no session of the athlete has, and any id
 before the first sync (a ruling of step 12). An id that is no UUID is refused by
 the framework with its own 422.
 It reads stored columns: the watts and beats are the stored ones, and the
