@@ -1543,10 +1543,11 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
 - **Writes to Intervals.icu are kept to production the same way** (14.2): the
   application's client refuses every request to Intervals.icu that is not a read
   unless `ALLOW_INTERVALS_WRITES` is set to true (7.1). Built on 2026-12-02. Since
-  step 13 of stage 2, `render.yaml` sets it to true for the production service,
-  and nothing else in the repository names it: not the Dockerfile, Compose, a
-  workflow or the lines of `.env.example` that are not comments, and a test says
-  so (decided by the athlete on 2026-12-04, step 13 of stage 2). Off, a publish is
+  step 13 of stage 2 it is on in production and off everywhere else (decided by
+  the athlete on 2026-12-04, step 13 of stage 2): `render.yaml` sets it to true
+  for the production service, and nothing else in the repository names it, not
+  the Dockerfile, Compose, a workflow or the lines of `.env.example` that are not
+  comments, and a test says so. Off, a publish is
   refused before anything is read or sent (14.2). The command of 14.2 does not
   read it: it can write only when it is given `--send`.
 
@@ -3420,10 +3421,10 @@ screen in 4.2, the tables in 6.
   week then belongs to; the plan it replaces stays as it was (12.1). A planned week
   that has begun is refused, with `replace` or without (above). Since step 13 of
   stage 2, the events of the replaced plan's sessions that were published are
-  deleted from Intervals.icu at the next publish, whatever their days, and those
-  sessions' published columns go back to null; that is all that changes of them
-  (decided by the athlete on 2026-12-04, step 13 of stage 2; 14.2, R41). Its
-  sessions that were never published have nothing to remove. Generate itself
+  deleted from Intervals.icu at the next publish, whatever their days (decided by
+  the athlete on 2026-12-04, step 13 of stage 2; 14.2, R41). Those sessions'
+  published columns then go back to null, and that is all that changes of them.
+  Its sessions that were never published have nothing to remove. Generate itself
   sends nothing.
 - **Sent twice** (a consequence of the ruling that the request names its week).
   The same request sent again means the same week. With the same inputs it answers
@@ -4272,11 +4273,11 @@ before the athlete says so:
    switch for each point the description leaves open and failures on demand.
 2. A setting, `ALLOW_INTERVALS_WRITES`, keeps writes off everywhere but in
    production, as `ALLOW_REMOTE_DATABASE` does for the database (5.6). Built on
-   2026-12-02. Since step 13 of stage 2 it is on in production: `render.yaml` sets
-   it to true for the production service, and nothing else in the repository
-   names it, not the Dockerfile, Compose, a workflow or a line of `.env.example`
-   that is not a comment, which a test holds (decided by the athlete on
-   2026-12-04, step 13 of stage 2). Nothing turns it on anywhere else, and
+   2026-12-02. Since step 13 of stage 2 it is on in production (decided by the
+   athlete on 2026-12-04, step 13 of stage 2): `render.yaml` sets it to true for
+   the production service, and nothing else in the repository names it, not the
+   Dockerfile, Compose, a workflow or a line of `.env.example` that is not a
+   comment, which a test holds. Nothing turns it on anywhere else, and
    `.env.example` says never to set it on a developer's machine, where a publish
    is then refused (16).
 3. The page of a planned session shows the text that would be sent. Built in step
@@ -5653,7 +5654,7 @@ of it: it is stage 2.
 | R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Closed on 2026-12-03: the athlete reviewed the three weeks at the review of step 10 of stage 2 and accepted them as they stand. Three things pointed out then were left open, with no fix decided: R32, R37 and R40 (11.3) |
 | R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: when the week generated cannot be built, its own refusal says why and nothing is stored; a later phase for which no week can be built does not refuse Generate, and is marked on the outline with the builder's sentence, which Planning shows as a warning (4.2, 10.2). A ceiling of 0 with no refusal, a phase whose heaviest week has no session, is marked "No session of this phase fits the windows of the weekly template." (a ruling of step 11, to review). Open: the outline still aims at 0 in every week of such a phase, and what Generate makes once it reaches one depends on that week's own windows |
 | R40 | The count of key sessions is chosen by how near the week's shares of time in the three zones are to the methodology file's targets (decided by the athlete on 2026-12-03, 10.2), not by how near its load is to the target | A week can come out well under its target though a week of another count, within the target and nearer to it, was built too. In the reference plan (11.3) the build week from 22 February 2027 has one key session and a load of 468.7 against a target of 496.5, held by the 10 hours a week; the builder also made a week of two key sessions for it, within the target and nearer to it, and kept the week of one because its shares are nearer | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
-| R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: at the next publish, the events of a replaced week's published sessions are deleted by id, whatever their days, and those sessions' published columns go back to null (10.2, 14.2). Planning counts them as events to remove before the press, and its Replace question says so (4.2). Left as it is, a ruling of step 13: a Generate that replaces a week between a publish's read and its upsert may have the replaced sessions published, and the next publish removes them (14.2) |
+| R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: at the next publish, the events of a replaced week's published sessions are removed, whatever their days, deleted by the id stored for each. Those sessions' published columns then go back to null (10.2, 14.2). Planning counts them as events to remove before the press, and its Replace question says so (4.2). Left as it is, a ruling of step 13: a Generate that replaces a week between a publish's read and its upsert may have the replaced sessions published, and the next publish removes them (14.2) |
 | R42 | Without an event the cycle goes on from the plan that generated the week before, and a week before from a plan with an event starts the cycle again at its first build week (decided by the athlete on 2026-12-04, 10.2) | The week after an A event, once the event is past, is planned as the first build week of a fresh cycle, not as a recovery week | Open. No rule of the methodology file speaks of the weeks after an event in stage 2 |
 | R43 | The reference load looks back over one step cycle of the methodology, four weeks with the Polarized file (10.2) | After a taper longer than the cycle, every week the reference load looks at is a taper week, so the next plan builds on a load the taper cut. With the Polarized file's taper of two weeks this does not arise | Open. Look again when a file has a taper as long as its cycle or longer |
 | R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
