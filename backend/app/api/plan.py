@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.calendar import PERIOD_ENDS_BEFORE_IT_STARTS
+from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import clock_text
 from app.athlete.inputs import Refused, the_athlete
@@ -263,10 +263,14 @@ def get_plan_weeks(
     generated it (decided). Writes nothing.
 
     `from` and `to` are days on the athlete's calendar, both included, taken as
-    the Calendar takes them: the period is widened to whole weeks.
+    the Calendar takes them: a period that ends before it starts is refused,
+    and so is one of `MAX_PERIOD_DAYS` days or more from `from` to `to`, each
+    with the Calendar's sentence; the period is widened to whole weeks.
     """
     if start > end:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
+    if (end - start).days >= MAX_PERIOD_DAYS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
     athlete = the_athlete(session)
     if athlete is None:
         return PlanWeeks(weeks=[])

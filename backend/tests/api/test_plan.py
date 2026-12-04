@@ -758,6 +758,19 @@ def test_a_period_that_ends_before_it_starts_is_refused(api: TestClient, ready: 
     assert response.json() == {"detail": "The period ends before it starts"}
 
 
+def test_a_period_as_long_as_the_calendars_limit_is_refused_and_one_day_shorter_answered(
+    api: TestClient, ready: uuid.UUID
+) -> None:
+    # 1 January to 3 April 2027 is 31 + 28 + 31 + 2 = 92 days from `from` to `to`,
+    # the Calendar's limit; to 2 April, 91.
+    assert (date(2027, 4, 3) - date(2027, 1, 1)).days == 92
+    refused = api.get(WEEKS, params={"from": "2027-01-01", "to": "2027-04-03"})
+
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "The period is longer than 92 days"}
+    assert weeks_of(api, "2027-01-01", "2027-04-02") == []
+
+
 @pytest.mark.parametrize("params", [{}, {"from": "2027-01-18"}, {"to": "2027-01-18"}])
 def test_the_period_has_to_be_named(
     api: TestClient, ready: uuid.UUID, params: dict[str, str]
