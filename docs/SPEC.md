@@ -470,20 +470,22 @@ bar on phones.
   outside the application (section 14.4).
 - Read-mostly. Editing lives on the Planning screen; a session card links there.
 
-**Built so far** (stage 1): completed activities only. Weeks are generated on
-Planning since step 11 of stage 2 (4.2), and the Calendar shows them from step 12
-(17); until then there is no planned side, no compliance mark, no intensity
-distribution, no marker and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 4
-(17). The marks of the stream checks (7.4) are, since stage 2.
+**Built so far:** completed activities since stage 1, and the marks of the stream
+checks (7.4) since stage 2. Weeks are generated on Planning since step 11 of stage
+2 (4.2), and the Calendar shows them since step 12, with the page of a planned
+session (below). Still not built: the compliance mark, which comes with matching
+in stage 4 (13.1); the markers; a link from a card to Planning, left out by the
+athlete on 2026-12-04 (step 12 of stage 2); and readiness (8.7), which comes in
+stage 4 (17).
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
 
 - A day shows what is planned and what was done as two groups, the planned one
   first. Nothing pairs a session with an activity, and there is no compliance
   mark: both come with matching in stage 4 (13.1). A planned session whose day
-  has passed stays "planned".
+  has passed stays "planned". **Built.**
 - The week shows planned and completed hours and load side by side, and the
-  planned distribution against the methodology's target.
+  planned distribution against the methodology's target. **Built.**
 - An activity with a flagged stream segment (7.4) carries a mark on its card,
   explained once under the month and said in words in the week list. What was
   flagged, from when to when, is on the activity's page. **Built.**
@@ -519,10 +521,46 @@ distribution, no marker and no link to Planning. Readiness (8.7) is not shown ei
 - **Today** is marked, and is today on the athlete's calendar, as the backend says.
 - What is on screen stays while another month or week is on its way.
 
+**As built in step 12 of stage 2** (approved on 2026-12-04, built the same day).
+What the Calendar shows of the plan was decided by the athlete on 2026-12-04 (step
+12 of stage 2), and one request, `GET /calendar`, carries both sides (16). Where
+the athlete's decisions were silent, the step's planner ruled; a point marked "a
+ruling of step 12" is the planner's.
+
+- **Which weeks show a plan.** Only the weeks that were generated, each as the
+  newest plan that generated it stored it, the rule of `GET /plan/weeks`. A week
+  of the outline that was never generated shows nothing planned, and shows what
+  it showed before anything could be planned.
+- **A planned card** says "Planned" in words, not only by its look, and is drawn
+  apart from an activity's card: dashed and unfilled where an activity's is filled.
+  Its title leads to the session's page; it gives the planned length and load, and
+  "Key session" for a key one. In the week list, where there is room, it also says
+  when the session starts, on the athlete's clock. A day's planned cards come
+  before its activities. A day with planned sessions and no activity still says
+  "No activity" in the week list: what was done is said as before (a ruling of
+  step 12).
+- **The week's planned figures**, in a generated week only: how many sessions,
+  their time and their load, sums of its sessions worked out when read. They stand
+  beside the done side's activities, time and load, as two named sides, Planned
+  and Done: side by side in the week list, one under the other in the month's
+  cell. Fitness, fatigue and form stand under both. A generated week with no
+  activity that the series does not reach, such as one to come, says "No
+  activity" on its Done side alone.
+- **Planned intensity**, under them: the week's planned time in each of the three
+  zones as a share, beside the target, the least and the most of the week's phase
+  in the methodology file the plan was made with, and the server's verdict in
+  words: within, under its least, or over its most. The verdict is `W-DIST`'s rule
+  (11.1), the short week's tolerance included, judged by the server; the screen
+  compares no number. When that file has changed since the plan was made, or is no
+  longer installed, the shares come alone with the server's sentence why (16). A
+  week with no planned time shows no intensity. It is text, with no chart, at both
+  widths.
+
 **The page of an activity** (`/calendar/activity/{id}`) is the session detail of
-stage 1: nothing planned is shown on the Calendar yet, so it is the completed
-activity alone, with no structure, no targets and no reason from the engine. It is a page of its own, not
-a panel over the month, and the Calendar stays marked in the navigation.
+a completed activity: the activity alone, with no structure, no targets and no
+reason from the engine, since nothing pairs it with a planned session before
+stage 4 (13.1); a planned session has its own page (below). It is a page, not a
+panel over the month, and the Calendar stays marked in the navigation.
 
 - It is named after the activity and says what it was, the day and the start in
   the athlete's time zone, indoor or outdoor where Intervals.icu says, and the
@@ -571,6 +609,45 @@ a panel over the month, and the Calendar stays marked in the navigation.
   Statistics and Settings ask for their numbers again. While a sync runs the
   server refuses, in its own sentence, and the choice can be made afterwards.
 
+**The page of a planned session** (`/calendar/planned/{id}`) is the session detail
+of a planned session, built in step 12 of stage 2; what it shows was decided by
+the athlete on 2026-12-04 (step 12 of stage 2). Like the page of an activity it is
+a page, and the Calendar stays marked in the navigation. A planned card on the
+Calendar and a session on Planning lead to it (4.2). Every number, percentage and
+sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
+
+- It is named after the session. The line under the title says "Planned", the
+  weekday, day and start, and "On the trainer" or "Outdoors". Then its length,
+  its planned load, "Key session" for a key one, and its reason's sentence (10.1).
+- **Steps.** First, under "Targets worked out from", the FTP and the LTHR the
+  targets were worked out from, the session's snapshot, or None for one it had
+  none of. Then the steps in the order they are ridden: each step's kind in words
+  (Warm-up, Work, Recovery, Cool-down), its length, its target in watts or beats
+  per minute, and beside it the same target as a percentage of FTP or LTHR. A
+  repeat is shown once, under its count written "5 ×", with its steps. The steps
+  are nested ordered lists, a repeat an item that holds its own list, because a
+  screen reader then says how many steps there are and hears a repeat's steps as
+  inside it (a ruling of step 12). The percentages are the ones the workout text
+  writes (14.3), so the page and the text never disagree (a ruling of step 12).
+- **To be sent.** The workout text of 14.3, kept line by line, with "Not
+  published" between the heading and the text: nothing is published before step
+  13, which says what a published session shows. A session whose steps have both
+  target kinds has no text, and the page says so in a sentence of its own (a
+  ruling of step 12).
+- The way back names the session's day, so it returns to the month on a wide
+  screen and to the week on a phone; while the session is on its way, or when it
+  could not be read, it leads to `/calendar` alone (a ruling of step 12). A second
+  link, "Open Planning", leads to Planning.
+- A session that is not there, an id no session has or a session of a week
+  generated again since, says the server's sentence, "There is no such planned
+  session.", and offers Try again, as the page of an activity does (a ruling of
+  step 12).
+- After a Generate the screen asks again for the Calendar, every period of it,
+  and for every planned session it has read, as well as for the weeks Planning
+  shows, so a week generated or replaced is on the Calendar at once and the page of
+  a session of a replaced week says that it is not there (a ruling of step 12,
+  from a finding of its check).
+
 ### 4.2 Planning
 
 **Purpose:** shape future training, by hand or by chat.
@@ -592,9 +669,10 @@ Until stage 4 this screen works with manual editing only.
 **As built in step 11 of stage 2** (approved on 2026-12-04, built the same day).
 What the screen shows was decided by the athlete on 2026-12-04 (step 11 of stage
 2): the Generate block, the week, the outline as a table, and what the plan was
-made from. A session's steps come with step 12's page of a planned session, and
-there is no chart. The week editor, the impact panel and the history stay stage
-3's (17); the screen edits nothing.
+made from. A session's steps are on the page of a planned session (4.1), to which
+its title leads since step 12 (decided by the athlete on 2026-12-04, step 12 of
+stage 2), and there is no chart. The week editor, the impact panel and the
+history stay stage 3's (17); the screen edits nothing.
 
 - **Generate.** It says which week Generate makes, from its Monday to its Sunday,
   as the server gives it (10.2, "The plan as built"). When something is missing
@@ -631,8 +709,8 @@ there is no chart. The week editor, the impact panel and the history stay stage
   its targets stay as they were made, and, while that week is still the one
   Generate makes, to generate again to plan it with the ones in force (12.1). Then
   its seven days, each with its sessions, or "No session": a session's title,
-  start, length, load, "Key session" in words for a key one, and its reason's
-  sentence (10.1). With no plan it says that no week has been generated yet.
+  which leads to its page (4.1), start, length, load, "Key session" in words for
+  a key one, and its reason's sentence (10.1). With no plan it says that no week has been generated yet.
   The screen lists the seven days itself, from the first to the last day the
   server gives, a day at a time: it decides no week start (4.1, a ruling of
   step 11, to review).
