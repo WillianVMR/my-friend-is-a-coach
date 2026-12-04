@@ -3,6 +3,7 @@ import { usePlan } from '../api/plan'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import { GenerateBlock } from './planning/GenerateBlock'
+import { MadeFromSection } from './planning/MadeFromSection'
 import { OutlineSection } from './planning/OutlineSection'
 import styles from './planning/planning.module.css'
 import { WeekSection } from './planning/WeekSection'
@@ -40,7 +41,10 @@ export function PlanningPage() {
           <GenerateBlock plan={asked.data} next={asked.data.next} />
           <WeekSection plan={asked.data.plan} />
           {asked.data.plan !== null && (
-            <OutlineSection plan={asked.data.plan} />
+            <>
+              <OutlineSection plan={asked.data.plan} />
+              <MadeFromSection plan={asked.data.plan} />
+            </>
           )}
         </>
       )}

@@ -433,3 +433,99 @@ describe('the outline', () => {
     ])
   })
 })
+
+describe('what the plan was made from', () => {
+  const madeFrom = () =>
+    figures(
+      within(screen.getByRole('region', { name: 'Made from' })).getByRole(
+        'group',
+        { name: 'What the plan was made from' },
+      ),
+    )
+
+  it('names the day, the methodology, the FTP and the LTHR, the reference load and the fitness with the day the series reached', async () => {
+    await open()
+
+    expect(madeFrom()).toEqual([
+      ['Made on', '2 Dec 2026'],
+      ['Methodology', 'Polarized 80/20'],
+      ['FTP', '250 W'],
+      ['LTHR', '160 bpm'],
+      ['Reference load', '350.0'],
+      ['Fitness', '41.5 on 2 Dec 2026'],
+    ])
+  })
+
+  it('says when the methodology’s file has changed since', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          methodology: { ...planExample.plan!.methodology, changed: true },
+        }),
+      ),
+    })
+
+    expect(madeFrom()[1]).toEqual([
+      'Methodology',
+      'Polarized 80/20. Its file has changed since the plan was made.',
+    ])
+  })
+
+  it('says by its id when the methodology is no longer installed', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          methodology: {
+            id: 'polarized_80_20',
+            name: null,
+            installed: false,
+            changed: false,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom()[1]).toEqual([
+      'Methodology',
+      'polarized_80_20. It is no longer installed.',
+    ])
+  })
+
+  it('says when there was no LTHR, and gives the fitness alone when the series reached no day', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            lthr: null,
+            series_last_day: null,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(3)).toEqual([
+      ['LTHR', 'None'],
+      ['Reference load', '350.0'],
+      ['Fitness', '41.5'],
+    ])
+  })
+})
+
+describe('the page', () => {
+  it('has one title and its sections in order: Generate, the week, the outline, what it was made from', async () => {
+    await open()
+    await weekRegion()
+
+    expect(
+      screen
+        .getAllByRole('heading', { level: 1 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Planning'])
+    expect(
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Generate', 'The week', 'The outline', 'Made from'])
+  })
+})

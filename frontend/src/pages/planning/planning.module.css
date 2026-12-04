@@ -249,8 +249,39 @@
   font-weight: 600;
 }
 
+/* --- made from ------------------------------------------------------------ */
+
+/* On a phone each name over its value; on a wide screen side by side. */
+.madeFrom {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.madeFromRow dt {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.madeFromRow dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 @media (min-width: 48rem) {
   .section {
     padding: 1.5rem;
+  }
+
+  .madeFromRow {
+    display: grid;
+    grid-template-columns: 10rem 1fr;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  .madeFromRow dt {
+    font-size: 0.875rem;
   }
 }
