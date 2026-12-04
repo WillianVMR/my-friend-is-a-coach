@@ -7,21 +7,21 @@ stage 2, and ruled on by its planner where marked:
   title (a ruling of step 12). No trailing newline.
 - Each item of the session is one block, blocks one blank line apart. A
   warm-up's block starts with `Warm-up`, a cool-down's with `Cool-down`, a
-  repeat's with `<count>x`, such as `5x` (decided). A work or recovery step
-  standing alone has no heading line (a ruling of step 12). Each step is then
-  a line `- <duration> <target>`.
+  repeat's with `<count>x`, such as `5x` (as spec 14.3's example has them). A
+  work or recovery step standing alone has no heading line (a ruling of step
+  12). Each step is then a line `- <duration> <target>`.
 - A duration is in hours, minutes and seconds, `h`, `m`, `s`, the parts that
   are 0 left out: `15m`, `1h30m`, `1h`, `1m30s`, `45s` (a ruling of step 12;
   whether Intervals.icu reads each form is step 13's to verify).
 - A target is the step's fraction of its anchor as whole percentages, low end
-  first, `56-75%` (decided), each rounded to the nearest whole number with a
-  half going up, as a target's watts are (`app.planner.targets.nearest_whole`;
-  the halves are a ruling of step 12). Two ends that round alike are written
-  once, `75%` (a ruling of step 12).
+  first, `56-75%` (as spec 14.3's example has them), each rounded to the
+  nearest whole number with a half going up, as a target's watts are
+  (`app.planner.targets.nearest_whole`; the halves are a ruling of step 12).
+  Two ends that round alike are written once, `75%` (a ruling of step 12).
 - A step against LTHR ends in ` LTHR`, with its fraction of LTHR and never the
-  power it stands for (decided).
-- One target kind per workout (spec 14.3): a session whose steps have both
-  anchors is refused.
+  power it stands for (as spec 14.3's table has it).
+- A session whose steps have both anchors is refused, as spec 14.3's "one
+  target kind per workout" has it.
 """
 
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, StepKind, flat_steps

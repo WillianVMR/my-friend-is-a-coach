@@ -48,9 +48,10 @@ from app.publishing.text import percents, workout_text
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
 
-# The fixed sentence for a planned session that is not found: no row has the
-# id, there is no athlete yet, or its week was generated again since (a ruling
-# of step 12).
+# The fixed sentence for a planned session that is not found. For a session
+# whose week was generated again since, the athlete decided it on 2026-12-04;
+# the same sentence for an id no row has, and before there is an athlete, is a
+# ruling of step 12.
 NO_SUCH_SESSION = "There is no such planned session"
 
 
@@ -339,9 +340,9 @@ def get_planned_session(
     """One planned session with its steps, their targets and its workout text. Writes nothing.
 
     Reads the stored columns alone. A session is found only in the newest plan
-    of its week: one of a week generated again since is not, like an id no row
-    has (decision 9 of step 12). `published` is false: step 13 publishes, and
-    makes it true or false.
+    of its week: one of a week generated again since is not (decision 9 of
+    step 12), like an id no row has (a ruling of step 12). `published` is
+    false: step 13 publishes, and makes it true or false.
     """
     athlete = the_athlete(session)
     if athlete is None:
@@ -362,8 +363,9 @@ def get_planned_session(
     try:
         text: str | None = workout_text(value)
     except ValueError:
-        # A ruling of step 12: nothing in the loader refuses a template whose
-        # steps have both target kinds yet, so a stored session could have one.
+        # A ruling of step 12: the loader does not refuse every template whose
+        # steps have both target kinds yet (spec R46), so a stored session
+        # could have one.
         text = None
     return PlannedSessionDetail.model_validate(
         {

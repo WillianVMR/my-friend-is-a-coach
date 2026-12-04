@@ -1269,8 +1269,9 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
 def test_a_session_with_two_target_kinds_has_no_text(
     api: TestClient, engine: Engine, athlete_id: uuid.UUID
 ) -> None:
-    # Stored by hand: nothing in the loader refuses a template whose steps mix FTP and
-    # LTHR yet, so a stored session could have one, and the page still shows its steps.
+    # Stored by hand: the loader does not refuse every template whose steps mix FTP and
+    # LTHR yet (spec R46), so a stored session could have one, and the page still shows
+    # its steps.
     mixed = Made(
         date(2027, 1, 21),
         time(18, 0),
