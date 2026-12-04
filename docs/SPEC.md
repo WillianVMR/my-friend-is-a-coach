@@ -601,9 +601,11 @@ there is no chart. The week editor, the impact panel and the history stay stage
   it says "Before a week can be generated:" and lists the server's sentences
   (4.4, 16), each a link to the section of Settings where it is put right, and
   there is no button. Otherwise the button says Generate, or Generate again when
-  that week is already planned, which the block also says. While the request
-  runs the button says "Generating…" and cannot be pressed again. Once the answer
-  is on the screen the focus goes to the heading of the week.
+  that week is already planned, which the block also says. Generate sends the
+  Monday of that week as the server gave it (`next.week_start`), never a day the
+  screen works out, and the server makes that week or refuses (16). While the
+  request runs the button says "Generating…" and cannot be pressed again. Once
+  the answer is on the screen the focus goes to the heading of the week.
 - **Replacing a week.** Generate again first asks in place whether to replace the
   week, naming its days, and says that the week planned now stays on record and
   is no longer shown. Replace it sends Generate with `replace`; Keep it sends
@@ -613,7 +615,12 @@ there is no chart. The week editor, the impact panel and the history stay stage
   "edits nothing before stage 3" is in 12.1.
 - **A refusal** is the server's one sentence (16), as an alert under the button,
   and nothing is stored. A refusal of the week names the rules in the way by their
-  fixed texts (10.2).
+  fixed texts (10.2). Among the refusals are a week Generate does not make now, as
+  from a page left open since an earlier week, and a planned week that has begun.
+  After a refusal, and only a refusal (409), the screen asks for the plan again,
+  so the block names the week Generate makes now; the sentence stays until the
+  next attempt, unless the plan asked again lists something missing, which then
+  takes the button's place.
 - **The week.** The week the newest plan generated, read by its Monday from
   `GET /plan/weeks`: its days, its phase and kind in words, its target and planned
   load, its time, and the server's sentence of what limited the easy riding. A
@@ -638,7 +645,11 @@ there is no chart. The week editor, the impact panel and the history stay stage
 - **Made from.** The day the plan was made; the methodology by its name, with a
   sentence when its file has changed since, or by its id once it is no longer
   installed; the FTP and the LTHR it used, or None for no LTHR; the reference load;
-  and the fitness, with the last day of the bike's series beside it (10.2).
+  "Fitness before the week", the fitness on the Sunday before the plan's week,
+  alone; and "Bike series up to", the last day of the bike's series when the plan
+  was made, or "No series" (10.2). The two are on rows of their own because the
+  fitness is carried past the series' last day when the series ends before that
+  Sunday.
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -3165,46 +3176,89 @@ screen in 4.2, the tables in 6.
   Monday, whatever is planned: a week under way is not planned. On a Monday it is
   this week when this week has no generated week yet, and otherwise the next.
   Never further ahead: on a Monday whose next week is planned too, it is still the
-  next week. So Generate never makes or replaces a week that has begun, except
-  this week on its own Monday while it is not planned.
+  next week. This is the week `GET /plan` gives as `next` (16).
+- **The request names its week** (`asked_week` in `app/planner/reads.py`; a ruling
+  of step 11, to review). Generate is sent the Monday of the week it means, the one
+  `GET /plan` gave, and makes that week or refuses. The week a Monday names is the
+  week Generate makes with that Monday left out of the weeks already planned, when
+  it starts on that Monday, and otherwise none. So a request means the same week
+  before it was carried out and after:
+  - From a Tuesday to a Sunday only the coming Monday names a week. This week's
+    Monday, a Monday gone by, one further ahead and a day that is not a Monday name
+    none, and are refused with "Generate does not make that week now."
+  - On a Monday, today names this week, planned or not; the next Monday names the
+    next week only when this week is planned. Any other day names none.
+  - So no week that has begun is made, except this week on its own Monday while
+    it is not planned (decided by the athlete on 2026-12-04, step 11 of stage 2:
+    a week under way is not planned). A planned week that has begun is not made
+    again: that is this week named on its own Monday when it is planned, and it is
+    refused with "That week has begun. It is not generated again." whatever
+    `replace` says, unless nothing changed, when the stored plan answers (below).
+    That it is not replaced is the athlete's pick; the refusal and the wording of
+    both sentences are a ruling of step 11, to review.
 - **The order of Generate** (`generate` in `app/planner/store.py`), in one
   transaction:
   1. It holds the athlete's row (`lock_athlete`), so one Generate runs at a time
      and no input of the athlete's changes under it. It takes no sync lock: a sync
      running meanwhile is not waited for, and the series is read as it is
      committed when it is read (a ruling of step 11, to review).
-  2. It reads today on the athlete's calendar, the Mondays already generated and
-     so the week it makes, the methodology chosen when it is installed, the FTP
-     and the LTHR that hold on that week's Monday (a ruling of step 11, to review;
-     6, `threshold`), the weekly template, the preferences and the day of the last
-     sync that succeeded. From them it works out what is missing (4.4). When
-     anything is, it is refused with the sentences of what is missing, in their
-     order, joined by a space, before the week builder runs (decided by the
-     athlete on 2026-12-04, step 11 of stage 2).
-  3. Otherwise it reads the rest (`what_generate_reads`): the event in force today
-     (3.2); each day's windows, with the single days stored from today on and the
-     day of a B or C event closed (3.3); the limits; no levels, so every template
-     stands at its first until stage 3 (decided by the athlete on 2026-12-04, step
-     11 of stage 2; 9.4, R33); the reference load, the fitness and the week before
-     (below).
-  4. It makes the plan (`make_plan`): the ceilings of the phases from the weekly
+  2. It reads today on the athlete's calendar and the Mondays already generated,
+     and works out the week the request names (`asked_week`). When it names none,
+     it is refused with "Generate does not make that week now.", before anything
+     is read of what is missing.
+  3. For that week (`week_reading`) it reads the methodology chosen when it is
+     installed, the FTP and the LTHR that hold on the week's Monday (a ruling of
+     step 11, to review; 6, `threshold`), the weekly template, the preferences
+     and the day of the last sync that succeeded. From them it works out what is
+     missing (4.4). When anything is, it is refused with the sentences of what is
+     missing, in their order, joined by a space, before the week builder runs
+     (decided by the athlete on 2026-12-04, step 11 of stage 2).
+  4. Otherwise it reads the rest: the event in force today (3.2); each day's
+     windows, with the single days stored from today on and the day of a B or C
+     event closed (3.3); the limits; no levels, so every template stands at its
+     first until stage 3 (decided by the athlete on 2026-12-04, step 11 of stage
+     2; 9.4, R33); the reference load, the fitness and the week before (below).
+     `GET /plan` reads the same through `what_generate_reads`, for the week
+     Generate makes now.
+  5. It makes the plan (`make_plan`): the ceilings of the phases from the weekly
      template, the first week's place in the cycle, the outline, and its first
      week built from that week's own windows, the fitness and the week before's
      sessions. A refusal of that week refuses Generate and stores nothing (below).
-  5. It makes the copy of the inputs (`parameters`, 6). When the newest plan of
+  6. It makes the copy of the inputs (`parameters`, 6). When the newest plan of
      the week was made with the same methodology id, the same file hash and the
      same inputs (`same_inputs`), that plan is the answer and nothing is written
      (decided by the athlete on 2026-12-04, step 11 of stage 2), also when
-     `replace` was sent (a ruling of step 11, to review).
-  6. When the week is already planned and `replace` was not sent, it is refused
-     with "That week is already planned. Generating it again replaces it."
-  7. Otherwise the plan is stored whole (6), and nothing of an earlier plan is
+     `replace` was sent and also on the week's own Monday (a ruling of step 11, to
+     review).
+  7. When the week is planned and its Monday is today or earlier, it is refused
+     with "That week has begun. It is not generated again.", whatever `replace`
+     says. By step 2 that is only this week, named on its own Monday.
+  8. When the week is planned and `replace` was not sent, it is refused with
+     "That week is already planned. Generating it again replaces it."
+  9. Otherwise the plan is stored whole (6), and nothing of an earlier plan is
      changed or deleted. `replace` sent for a week that is not planned stores the
      plan as without it.
 - **Replacing a week** (decided by the athlete on 2026-12-04, step 11 of stage 2).
   Generating a week again replaces it while it has not begun, after a confirmation
   on the screen (4.2). Replacing stores a new plan for the same Monday, which the
-  week then belongs to; the plan it replaces stays as it was (12.1).
+  week then belongs to; the plan it replaces stays as it was (12.1). A planned week
+  that has begun is refused, with `replace` or without (above).
+- **Sent twice** (a consequence of the ruling that the request names its week).
+  The same request sent again means the same week. With the same inputs it answers
+  the stored plan and writes nothing, on a Monday too. When an input changed
+  between the two sends, such as a sync that ended or a threshold confirmed, the
+  second is judged anew on the week it names: without `replace` it is refused as
+  already planned; with `replace` it stores a second plan of that week, with the
+  inputs as they then stand; on the week's own Monday it is refused as begun. A
+  second send can also be refused for what is missing or for its week, or, once
+  the Monday it names is a day gone by, as a week Generate does not make now. No
+  send makes a week the request did not name.
+- **A page left open.** It sends the Monday it showed. One that showed the coming
+  Monday and is sent on that Monday makes that week when it is not planned yet
+  (or is refused for what is missing or for its week), answers the stored plan when it is planned and nothing changed, and is refused as
+  begun otherwise. One left open since an earlier week names a Monday gone by and
+  is refused as a week Generate does not make now; Planning then asks for the plan
+  again (4.2).
 - **The same plan twice writes nothing** (decided by the athlete on 2026-12-04,
   step 11 of stage 2). Two copies of the inputs make the same plan when they are
   equal in every field but `today` and the last day of the series, which change
@@ -3819,7 +3873,8 @@ What stands for thresholds until commands exist (stage 3):
 
 What stands for Generate until commands exist (step 11 of stage 2): Generate is not
 a command, and nothing records it in a history. Generating a week again writes a
-new plan and changes no row of the earlier one (6, 10.2). That a week can be
+new plan and changes no row of the earlier one (6, 10.2), and a planned week that
+has begun is refused instead of generated again (10.2). That a week can be
 replaced at all before stage 3, after a confirmation on the screen, reads "edits
 nothing before stage 3" (17, Planning) loosely: a ruling of step 11, to review,
 for a choice the athlete made on 2026-12-04.
@@ -4503,25 +4558,34 @@ writes nothing.
   load, the fitness, the last day of the bike's series or null, as the plan's copy
   of the inputs holds them, and `thresholds_changed` (12.1).
 
-**`POST /plan/generate`** takes `{"replace": true | false}`: whether to replace the
-week Generate makes when it is already planned. A body is needed, and `{}` means
-false. It generates that week as 10.2 says ("The plan as built") and answers what
-`GET /plan` would answer afterwards. It answers 409, having stored nothing, with one
+**`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
+false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
+and whether to replace that week when it is already planned and has not begun,
+false when left out. A body without `week_start` is refused by the framework with
+its own 422, before anything else. It generates the week named as 10.2 says ("The
+plan as built") and answers what `GET /plan` would answer afterwards. That the
+request names its week, and that the server makes that week or refuses, is a
+ruling of step 11, to review. It answers 409, having stored nothing, with one
 fixed sentence, without its last full stop, which the frontend adds as for the
 sync (a ruling of step 11, to review; the sentences inside `GET /plan` keep
-theirs):
+theirs). They are checked in this order:
 
 - "There is no athlete yet. Sync with Intervals.icu first", before the first sync;
+- "Generate does not make that week now", when `week_start` names no week
+  Generate makes now (10.2, `asked_week`), also when something is missing;
 - the sentences of what is missing, in their order, joined by a space (4.4);
 - the sentence of a refused week, with what was in the way (10.2);
+- "That week has begun. It is not generated again", when the week is planned, the
+  plan made is not the one that holds it, and its Monday is today or earlier,
+  whatever `replace` says: only this week named on its own Monday;
 - "That week is already planned. Generating it again replaces it", when the week
   is planned, the plan made is not the one that holds it, and `replace` is false.
 
-The same plan twice writes nothing, also with `replace`, so it is safe to send
-again, and the frontend waits for a sleeping server and sends it once more as for a
-read (5.4). One case breaks that: on a Monday whose week was not planned, a second
-send after the first went through makes the next week, since the first planned this
-one (10.2, R44).
+The same request sent again means the same week, and with the same inputs it
+answers the stored plan and writes nothing, also with `replace` and on a Monday.
+So the frontend waits for a sleeping server and sends it once more as for a read
+(5.4). When an input changed between the two sends, the second is judged anew on
+the week it names, and no send makes a week it did not name (10.2, "Sent twice").
 
 **`GET /plan/weeks`** takes `from` and `to`, days on the athlete's calendar, both
 needed and both included, as `GET /calendar` does: a period that ends before it
@@ -4786,22 +4850,28 @@ Moved here from stage 1 on 2026-12-01:
 - The plan stored, and Planning with Generate (4.2, 4.4, 6, 10.2, 16), step 11,
   approved on 2026-12-04 with seventeen picks the athlete decided that day, and
   built the same day. Generate makes a new plan each time from the inputs as they
-  stand, read from the tables: the week from the coming Monday, its outline to the
-  A event or eight weeks of base, and that week in full, every template at its
-  first level. Fitness and the reference load come from the bike's series, the
-  days it does not reach yet counted as planned (R31). It is refused, storing
-  nothing, in one fixed sentence: for what is missing, which Settings and Planning
-  also list, or for a week that cannot be built. A week above its target is stored
-  and marked (R36), and a phase in which no week can be built is marked on the
-  outline (R39). The same plan twice writes nothing; a week already planned is
-  replaced only when asked, after a confirmation on the screen, and earlier plans
-  are kept. Four tables came with migration 0014 (6), and three routes (16).
+  stand, read from the tables: the week from the coming Monday, or this week on
+  its Monday while it is not planned, which the request names; its outline to the A event or eight weeks of base, and that week in full,
+  every template at its first level. Fitness and the reference load come from the
+  bike's series, the days it does not reach yet counted as planned (R31). It is
+  refused, storing nothing, in one fixed sentence: for a week it does not make
+  now, for what is missing, which Settings and Planning also list, for a week that
+  cannot be built, or for a planned week that has begun. A week above its target
+  is stored and marked (R36), and a phase in which no week can be built is marked
+  on the outline (R39). The same request twice writes nothing; a week already
+  planned is replaced only when asked, after a confirmation on the screen, and
+  only before it begins, and earlier plans are kept. Found while its documents
+  were written and fixed the same day: a resend on a Monday no longer makes the
+  next week (R44). Four tables came with migration 0014 (6), and three routes (16).
   Planning shows the Generate block, the week, the outline as a table and what the
   plan was made from. Settings lists what is still missing before a week can be
   generated, and its sections say that the plan reads them.
   - **Rulings of step 11, to review** (the planner's, not the athlete's; each is
-    said where it belongs): Generate holds the athlete's row, not the sync lock
-    (10.2); the week's thresholds are those in force on its Monday (10.2); an A
+    said where it belongs): the Generate request names its week, and the server
+    makes that week or refuses, with "Generate does not make that week now." for
+    a week it does not make now and "That week has begun. It is not generated
+    again." for a planned week that has begun, whatever `replace` says (10.2, 16);
+    Generate holds the athlete's row, not the sync lock (10.2); the week's thresholds are those in force on its Monday (10.2); an A
     event before the week's Monday counts as none, and a B or C event's day in the
     week gets no windows (3.2, 3.3); the three cases of the fitness on the Sunday
     before the week (10.2); why a ceiling is 0, and `nothing_fits` for a ceiling
@@ -4976,7 +5046,7 @@ of it: it is stage 2.
 | R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Open, for step 13 of stage 2, which builds the publisher (14.2, R2). Nothing is published before it |
 | R42 | Without an event the cycle goes on from the plan that generated the week before, and a week before from a plan with an event starts the cycle again at its first build week (decided by the athlete on 2026-12-04, 10.2) | The week after an A event, once the event is past, is planned as the first build week of a fresh cycle, not as a recovery week | Open. No rule of the methodology file speaks of the weeks after an event in stage 2 |
 | R43 | The reference load looks back over one step cycle of the methodology, four weeks with the Polarized file (10.2) | After a taper longer than the cycle, every week the reference load looks at is a taper week, so the next plan builds on a load the taper cut. With the Polarized file's taper of two weeks this does not arise | Open. Look again when a file has a taper as long as its cycle or longer |
-| R44 | Generate is safe to send twice except on a Monday whose week was not planned: the first send plans this week, so the week Generate makes is then the next (10.2, 16) | If the answer of the first send is lost and the frontend sends it again, as it does for a sleeping server (5.4), the next week is generated too, though the athlete did not ask for it | Open. Found while the documents of step 11 of stage 2 were written; no fix decided. The extra plan can be seen on Planning and is replaced by a later Generate while its week has not begun |
+| R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
 
 ---
