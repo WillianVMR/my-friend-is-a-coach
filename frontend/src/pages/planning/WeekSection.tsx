@@ -1,4 +1,5 @@
 import { useId, type Ref } from 'react'
+import { Link } from 'react-router'
 import { usePlanWeeks } from '../../api/plan'
 import type { PlannedWeek, PlanSession, StoredPlan } from '../../api/types'
 import { Pending } from '../../components/Pending'
@@ -153,11 +154,16 @@ function Days({ week }: { week: PlannedWeek }) {
   )
 }
 
-/** A planned session: when, what, how long, its load, and why it is there. */
+/**
+ * A planned session: when, what, how long, its load, and why it is there.
+ * Its title leads to its page, which belongs to the Calendar (step 12).
+ */
 function Session({ session }: { session: PlanSession }) {
   return (
     <li className={session.key ? styles.keySession : styles.session}>
-      <p className={styles.sessionTitle}>{session.title}</p>
+      <p className={styles.sessionTitle}>
+        <Link to={`/calendar/planned/${session.id}`}>{session.title}</Link>
+      </p>
       <p className={styles.sessionNumbers}>
         <span>{session.start}</span>
         <span>{formatDuration(session.seconds)}</span>

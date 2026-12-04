@@ -1,10 +1,19 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Calendar, FlagKind } from '../api/types'
+import type {
+  Calendar,
+  CalendarWeek,
+  FlagKind,
+  PlannedIntensity,
+} from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
-import { activityExample, calendarExample } from '../test/examples'
+import {
+  activityExample,
+  calendarExample,
+  planSessionExample,
+} from '../test/examples'
 import { emptyWeek } from '../test/payloads'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
@@ -18,8 +27,24 @@ const DECEMBER = 'GET /api/v1/calendar?from=2026-12-01&to=2026-12-31'
 
 const json = (body: unknown) => () => Response.json(body)
 
-/** The one week of the example: Monday 23 to Sunday 29 November 2026. */
+/**
+ * The first week of the example: Monday 23 to Sunday 29 November 2026, the one
+ * with activities. The second, 30 November to 6 December, has none.
+ */
 const WEEK = calendarExample.weeks[0]!
+
+/** The example as the answer to a single day of its first week: that week alone. */
+const ONE_WEEK: Calendar = { ...calendarExample, weeks: [WEEK] }
+
+/**
+ * The first week with nothing planned in it: what was done, as the Calendar
+ * showed it before anything could be planned.
+ */
+const UNPLANNED: CalendarWeek = {
+  ...WEEK,
+  planned: null,
+  days: WEEK.days.map((one) => ({ ...one, planned: [] })),
+}
 
 /** A logged-in backend that answers what the Calendar asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
@@ -85,8 +110,8 @@ describe('the month, on a wide screen', () => {
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
     ).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week'])
-    // The heading and the one week of the example.
-    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    // The heading and the two weeks of the example.
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
   })
 
   it('shows an activity on its day, by what it was, its title and how long it took', async () => {
@@ -181,15 +206,17 @@ describe('the month, on a wide screen', () => {
 
     const tuesday = await day('Tuesday 24 November 2026')
     const cards = within(tuesday).getAllByRole('listitem')
-    expect(cards).toHaveLength(2)
-    expect(cards[0]).toHaveTextContent('Sweet spot on the trainer')
-    expect(cards[0]).not.toHaveTextContent('not counted')
-    expect(cards[1]).toHaveTextContent('Indoor Cycling')
-    expect(cards[1]).toHaveTextContent('Copy, not counted')
+    // The session planned on the day comes first, then what was done.
+    expect(cards).toHaveLength(3)
+    expect(cards[0]).toHaveTextContent('Short intervals')
+    expect(cards[1]).toHaveTextContent('Sweet spot on the trainer')
+    expect(cards[1]).not.toHaveTextContent('not counted')
+    expect(cards[2]).toHaveTextContent('Indoor Cycling')
+    expect(cards[2]).toHaveTextContent('Copy, not counted')
   })
 
   it('shows what a week adds up to, as the server worked it out', async () => {
-    backend({ [NOVEMBER]: json(calendarExample) })
+    backend({ [NOVEMBER]: json({ ...calendarExample, weeks: [UNPLANNED] }) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -238,7 +265,7 @@ describe('the month, on a wide screen', () => {
       ...calendarExample,
       weeks: [
         {
-          ...WEEK,
+          ...UNPLANNED,
           summary: {
             ...WEEK.summary,
             fitness: null,
@@ -449,7 +476,7 @@ describe('one week, on a phone', () => {
 
   it('asks for the day in the address, and names the week it is answered with', async () => {
     onAPhone()
-    const calls = backend({ [ONE_DAY]: json(calendarExample) })
+    const calls = backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -469,8 +496,7 @@ describe('one week, on a phone', () => {
     onAPhone()
     itIs('2026-11-26')
     backend({
-      'GET /api/v1/calendar?from=2026-11-26&to=2026-11-26':
-        json(calendarExample),
+      'GET /api/v1/calendar?from=2026-11-26&to=2026-11-26': json(ONE_WEEK),
     })
 
     renderApp('/calendar')
@@ -485,7 +511,7 @@ describe('one week, on a phone', () => {
 
   it('lists the seven days of the week, and says so on a day with no activity', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -509,7 +535,7 @@ describe('one week, on a phone', () => {
 
   it('writes when an activity started where the athlete lives, and how far it went', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -529,7 +555,7 @@ describe('one week, on a phone', () => {
 
   it("says in words that a load is Intervals.icu's, with no mark to explain", async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -541,7 +567,7 @@ describe('one week, on a phone', () => {
 
   it('puts what the week adds up to above its days', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json({ ...calendarExample, weeks: [UNPLANNED] }) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -565,7 +591,7 @@ describe('one week, on a phone', () => {
 
   it('marks today, in words too', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -577,7 +603,7 @@ describe('one week, on a phone', () => {
 
   it('explains the copy and says how far the series goes', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -593,7 +619,7 @@ describe('one week, on a phone', () => {
 
   it('leads to the week before and to the week after', async () => {
     onAPhone()
-    backend({ [ONE_DAY]: json(calendarExample) })
+    backend({ [ONE_DAY]: json(ONE_WEEK) })
 
     renderApp('/calendar?day=2026-11-24')
 
@@ -613,7 +639,7 @@ describe('one week, on a phone', () => {
     onAPhone()
     const user = userEvent.setup()
     backend({
-      [ONE_DAY]: json(calendarExample),
+      [ONE_DAY]: json(ONE_WEEK),
       'GET /api/v1/calendar?from=2026-12-01&to=2026-12-01': json({
         ...calendarExample,
         weeks: [emptyWeek('2026-11-30')],
@@ -699,5 +725,420 @@ describe('a recording with a flagged stretch', () => {
     expect(ride).toHaveTextContent('Part of the recording is flagged')
     expect(ride).not.toHaveTextContent('!')
     expect(screen.queryByText(/A check flagged/)).toBeNull()
+  })
+})
+
+/**
+ * What is planned (spec 4.1, step 12). The example's first week was generated:
+ * four sessions, 3,780 + 2,700 + 1,800 + 10,800 = 19,080 s, which is 318 min,
+ * 5 h 18 min, and a load of 72.5 + 31.0 + 20.5 + 150.0 = 274.0. Its second
+ * week was not, and has nothing planned.
+ */
+describe('what is planned', () => {
+  const ONE_DAY = 'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24'
+  const SHORT_INTERVALS =
+    '/calendar/planned/019ab2c0-0000-7000-8000-000000000101'
+
+  /** The example with the first week's planned time in the zones replaced. */
+  function withIntensity(intensity: PlannedIntensity | null): Calendar {
+    return {
+      ...calendarExample,
+      weeks: [{ ...WEEK, planned: { ...WEEK.planned!, intensity } }],
+    }
+  }
+
+  /** The figures of one side of a week: Planned or Done. */
+  function side(week: HTMLElement, name: 'Planned' | 'Done') {
+    return figures(within(week).getByRole('group', { name }))
+  }
+
+  /** Each zone of a week's planned intensity, as its line reads. */
+  function zones(week: HTMLElement) {
+    const group = within(week).getByRole('group', { name: 'Planned intensity' })
+    return within(group)
+      .getAllByRole('listitem')
+      .map((zone) => zone.textContent)
+  }
+
+  /** The week of 23 November, as a group. */
+  const firstWeek = () =>
+    screen.findByRole('group', { name: 'Week of 23 Nov 2026' })
+
+  describe('in the month', () => {
+    it("puts a day's planned session before what was done, and says Planned in words", async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await day('Tuesday 24 November 2026')
+      const [planned, done] = within(tuesday).getAllByRole('listitem')
+      expect(planned).toHaveTextContent('Short intervals')
+      expect(done).toHaveTextContent('Sweet spot on the trainer')
+      // In words, to the eye and to a screen reader alike.
+      const word = within(planned!).getByText('Planned')
+      expect(word).not.toHaveAttribute('aria-hidden')
+      expect(word.closest('[aria-hidden="true"]')).toBeNull()
+    })
+
+    it('shows a planned session with its title, length, planned load and Key session, leading to its page', async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await day('Tuesday 24 November 2026')
+      const planned = card(tuesday, 'Short intervals')
+      // 3,780 s is 63 min: 1 h 3 min.
+      expect(planned).toHaveTextContent('1 h 3 min')
+      expect(planned).toHaveTextContent('Load 72.5')
+      expect(planned).toHaveTextContent('Key session')
+      expect(
+        within(tuesday).getByRole('link', { name: 'Short intervals' }),
+      ).toHaveAttribute('href', SHORT_INTERVALS)
+      // The month has no room for the start.
+      expect(planned).not.toHaveTextContent('17:00')
+    })
+
+    it("opens a planned session's page when its title is followed", async () => {
+      const user = userEvent.setup()
+      backend({
+        [NOVEMBER]: json(calendarExample),
+        'GET /api/v1/plan/sessions/019ab2c0-0000-7000-8000-000000000101':
+          json(planSessionExample),
+      })
+      renderApp('/calendar?day=2026-11-24')
+
+      await user.click(
+        within(await day('Tuesday 24 November 2026')).getByRole('link', {
+          name: 'Short intervals',
+        }),
+      )
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: 'Short intervals',
+        }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Back to the calendar' }),
+      ).toHaveAttribute('href', '/calendar?day=2026-11-24')
+    })
+
+    it('says nothing of a key session on one that is not, and keeps a passed day planned', async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      // Thursday the 26th, today: two easy rides planned and nothing done.
+      const thursday = await day('Thursday 26 November 2026')
+      const cards = within(thursday).getAllByRole('listitem')
+      expect(cards).toHaveLength(2)
+      // 2,700 s is 45 min, 1,800 s is 30 min.
+      expect(cards[0]).toHaveTextContent('Planned')
+      expect(cards[0]).toHaveTextContent('45 min')
+      expect(cards[0]).toHaveTextContent('Load 31.0')
+      expect(cards[1]).toHaveTextContent('30 min')
+      expect(cards[1]).toHaveTextContent('Load 20.5')
+      for (const one of cards) expect(one).not.toHaveTextContent('Key session')
+      expect(
+        within(cards[1]!).getByRole('link', {
+          name: 'Endurance ride on the trainer',
+        }),
+      ).toHaveAttribute(
+        'href',
+        '/calendar/planned/019ab2c0-0000-7000-8000-000000000103',
+      )
+      // Tuesday has passed, and its session is still planned: nothing pairs it.
+      expect(
+        card(await day('Tuesday 24 November 2026'), 'Short intervals'),
+      ).toHaveTextContent('Planned')
+    })
+
+    it('shows nothing more on a day with nothing planned', async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const monday = await day('Monday 23 November 2026')
+      expect(within(monday).getAllByRole('listitem')).toHaveLength(1)
+      expect(monday).not.toHaveTextContent('Planned')
+    })
+
+    it("shows a week's planned figures beside the done ones", async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(side(week, 'Planned')).toEqual({
+        Sessions: '4',
+        Time: '5 h 18 min',
+        Load: '274.0',
+      })
+      expect(side(week, 'Done')).toEqual({
+        Activities: '4',
+        Time: '3 h 5 min',
+        Load: '141.5',
+        'Our loads': '1 of 3',
+      })
+      // Fitness, fatigue and form stay as they are.
+      const all = figures(week)
+      expect([all.Fitness, all.Fatigue, all.Form]).toEqual([
+        '43.2',
+        '51.0',
+        '−7.8',
+      ])
+      expect(week).toHaveTextContent('On 25 Nov 2026')
+    })
+
+    it('shows nothing planned in a week nobody generated', async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await screen.findByRole('group', {
+        name: 'Week of 30 Nov 2026',
+      })
+      expect(week).toHaveTextContent(/^No activity$/)
+      expect(within(week).queryByRole('group')).toBeNull()
+    })
+
+    it('shows the planned figures of a week with nothing done yet, and says there was no activity', async () => {
+      const ahead: CalendarWeek = {
+        ...emptyWeek('2026-11-30'),
+        planned: WEEK.planned,
+      }
+      backend({ [NOVEMBER]: json({ ...calendarExample, weeks: [ahead] }) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await screen.findByRole('group', {
+        name: 'Week of 30 Nov 2026',
+      })
+      expect(side(week, 'Planned')).toEqual({
+        Sessions: '4',
+        Time: '5 h 18 min',
+        Load: '274.0',
+      })
+      const done = within(week).getByRole('group', { name: 'Done' })
+      expect(done).toHaveTextContent('No activity')
+      expect(within(done).queryAllByRole('term')).toEqual([])
+      expect(week).not.toHaveTextContent('Fitness')
+    })
+
+    it("sets the week's planned share of each zone beside its phase's target, as within", async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      // 0.9497 is 95%, 0.0503 is 5%; the bounds as the server sent them.
+      expect(zones(await firstWeek())).toEqual([
+        'Low 95%, aim 93%, 85% to 97%, within',
+        'Moderate 0%, aim 0%, 0% to 5%, within',
+        'High 5%, aim 7%, 3% to 15%, within',
+      ])
+    })
+
+    it('says in words a zone under its least and a zone over its most', async () => {
+      // Made up: 18,000 s planned, 14,400 low (0.8), none moderate, 3,600 high
+      // (0.2); 14,400 + 3,600 = 18,000. Low under 0.85 and high over 0.15, as
+      // the server judges them and says in its verdict.
+      const calendar = withIntensity({
+        zones: [
+          {
+            zone: 'low',
+            seconds: 14400,
+            share: 0.8,
+            target: 0.93,
+            min: 0.85,
+            max: 0.97,
+            verdict: 'below_min',
+          },
+          {
+            zone: 'moderate',
+            seconds: 0,
+            share: 0,
+            target: 0,
+            min: 0,
+            max: 0.05,
+            verdict: 'within',
+          },
+          {
+            zone: 'high',
+            seconds: 3600,
+            share: 0.2,
+            target: 0.07,
+            min: 0.03,
+            max: 0.15,
+            verdict: 'above_max',
+          },
+        ],
+        no_target: null,
+      })
+      backend({ [NOVEMBER]: json(calendar) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      expect(zones(await firstWeek())).toEqual([
+        'Low 80%, aim 93%, 85% to 97%, under its least',
+        'Moderate 0%, aim 0%, 0% to 5%, within',
+        'High 20%, aim 7%, 3% to 15%, over its most',
+      ])
+    })
+
+    it('shows the shares alone, and the reason, when the target is not shown', async () => {
+      const sentence =
+        'The methodology file has changed since this week was planned, so its target is not shown.'
+      const shares = WEEK.planned!.intensity!.zones.map((zone) => ({
+        ...zone,
+        target: null,
+        min: null,
+        max: null,
+        verdict: null,
+      }))
+      backend({
+        [NOVEMBER]: json(
+          withIntensity({
+            zones: shares,
+            no_target: { case: 'changed', sentence },
+          }),
+        ),
+      })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(zones(week)).toEqual(['Low 95%', 'Moderate 0%', 'High 5%'])
+      expect(
+        within(
+          within(week).getByRole('group', { name: 'Planned intensity' }),
+        ).getByText(sentence),
+      ).toBeInTheDocument()
+    })
+
+    it('shows no intensity for a planned week with no planned time', async () => {
+      backend({ [NOVEMBER]: json(withIntensity(null)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(within(week).getByRole('group', { name: 'Planned' })).toBeVisible()
+      expect(
+        within(week).queryByRole('group', { name: 'Planned intensity' }),
+      ).toBeNull()
+    })
+  })
+
+  describe('in the week, on a phone', () => {
+    /** The place of one day in the list, found by its heading. */
+    async function listed(heading: string) {
+      const name = await screen.findByRole('heading', {
+        level: 3,
+        name: heading,
+      })
+      return name.closest<HTMLElement>('[data-day]')!
+    }
+
+    it('lists a planned session first, with its start, Planned and Key session, leading to its page', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(ONE_WEEK) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await listed('Tue 24 Nov')
+      const [planned, done] = within(tuesday).getAllByRole('listitem')
+      expect(done).toHaveTextContent('Sweet spot on the trainer')
+      // "HH:MM" as the server sends it, on the athlete's clock.
+      expect(planned).toHaveTextContent('17:00')
+      expect(planned).toHaveTextContent('Planned')
+      expect(planned).toHaveTextContent('Key session')
+      expect(planned).toHaveTextContent('1 h 3 min')
+      expect(planned).toHaveTextContent('Load 72.5')
+      expect(
+        within(planned!).getByRole('link', { name: 'Short intervals' }),
+      ).toHaveAttribute('href', SHORT_INTERVALS)
+    })
+
+    it('still says No activity on a day with something planned and nothing done', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(ONE_WEEK) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const thursday = await listed('Thu 26 Nov')
+      expect(within(thursday).getAllByRole('listitem')).toHaveLength(2)
+      expect(thursday).toHaveTextContent('06:30')
+      expect(thursday).toHaveTextContent('18:00')
+      expect(thursday).toHaveTextContent('No activity')
+      // A day with nothing planned shows what it showed before.
+      const friday = await listed('Fri 27 Nov')
+      expect(friday).toHaveTextContent('No activity')
+      expect(within(friday).queryAllByRole('listitem')).toEqual([])
+    })
+
+    it('shows the planned figures beside the done ones, and the intensity, above the days', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(ONE_WEEK) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(side(week, 'Planned')).toEqual({
+        Sessions: '4',
+        Time: '5 h 18 min',
+        Load: '274.0',
+      })
+      expect(side(week, 'Done')).toEqual({
+        Activities: '4',
+        Time: '3 h 5 min',
+        Load: '141.5',
+        'Our loads': '1 of 3',
+      })
+      expect(zones(week)).toEqual([
+        'Low 95%, aim 93%, 85% to 97%, within',
+        'Moderate 0%, aim 0%, 0% to 5%, within',
+        'High 5%, aim 7%, 3% to 15%, within',
+      ])
+      const monday = await listed('Mon 23 Nov')
+      expect(
+        week.compareDocumentPosition(monday) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+
+    it('shows the shares and the reason when the target is not shown', async () => {
+      onAPhone()
+      const sentence =
+        'The methodology this week was planned with is no longer installed, so its target is not shown.'
+      const shares = WEEK.planned!.intensity!.zones.map((zone) => ({
+        ...zone,
+        target: null,
+        min: null,
+        max: null,
+        verdict: null,
+      }))
+      const calendar = withIntensity({
+        zones: shares,
+        no_target: { case: 'gone', sentence },
+      })
+      backend({ [ONE_DAY]: json(calendar) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(zones(week)).toEqual(['Low 95%', 'Moderate 0%', 'High 5%'])
+      expect(week).toHaveTextContent(sentence)
+    })
+
+    it('shows what it showed before in a week with no plan', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json({ ...calendarExample, weeks: [UNPLANNED] }) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(within(week).queryByRole('group')).toBeNull()
+      expect(week).not.toHaveTextContent('Planned')
+      expect(screen.queryByText('Planned')).toBeNull()
+    })
   })
 })

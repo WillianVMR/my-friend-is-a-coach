@@ -2,6 +2,7 @@ import type { Calendar, CalendarWeek } from '../../api/calendar'
 import { formatDayOfWeek } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
 
 /**
@@ -9,7 +10,8 @@ import { Summary } from './Summary'
  * the other (spec 4.1, decision D18).
  *
  * There is room here that a cell of the month has not: an activity also says
- * when it started and how far it went, and whose its load is in words.
+ * when it started and how far it went, and whose its load is in words, and a
+ * planned session says when it starts.
  */
 export function WeekList({
   week,
@@ -22,7 +24,7 @@ export function WeekList({
     <div className={styles.list}>
       <Summary week={week} />
       <ol className={styles.days}>
-        {week.days.map(({ day, activities }) => {
+        {week.days.map(({ day, planned, activities }) => {
           const isToday = day === calendar.today
           return (
             <li
@@ -35,6 +37,23 @@ export function WeekList({
                 <h3 className={styles.weekday}>{formatDayOfWeek(day)}</h3>
                 {isToday && <span className={styles.today}>Today</span>}
               </div>
+              {/*
+               * What was planned first, then what was done (spec 4.1). A day
+               * with nothing planned shows nothing more than before, and a
+               * day with no activity still says so, planned or not: what was
+               * done is said as before (a ruling of step 12).
+               */}
+              {planned.length > 0 && (
+                <ul className={styles.cards}>
+                  {planned.map((session) => (
+                    <PlannedCard
+                      key={session.id}
+                      session={session}
+                      compact={false}
+                    />
+                  ))}
+                </ul>
+              )}
               {activities.length === 0 ? (
                 <p className={styles.none}>No activity</p>
               ) : (

@@ -184,6 +184,26 @@ both sides on every push.
   time from the first to the last day the server gives: it decides no start. What a week adds up to is worked out when read, from
   the activities in the same answer that count, and is not stored. A copy set
   aside is listed, marked, and left out of the sums.
+- The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
+  only, read through `store.generated_weeks`, each as its newest plan stored it. A
+  week's planned figures are worked out when read from the sessions in the same
+  answer. Its intensity is set against the target of the methodology file the plan
+  was made with when the installed file has the same hash; otherwise the shares
+  come alone with the reason (`NO_TARGET`). The verdict is the server's (`verdict`):
+  the frontend puts it in words and compares nothing. Nothing pairs a session with
+  an activity. `PlanSession` lives in `app/api/planned.py` because the plan's
+  routes read the Calendar's period rules (`app/api/calendar.py`), so the Calendar
+  cannot import `app/api/plan.py` back. A Generate changes the Calendar, so
+  `showGenerated` (`src/api/plan.ts`) asks for every period of it again, and for
+  every planned session.
+- A week's shares of time in the zones are judged in `app/planner/shares.py` alone:
+  `W-DIST` and the Calendar both ask `shares_against`, so the validator and the
+  screen cannot disagree. Change the rule there.
+- The workout text (`app/publishing/text.py`, spec 14.3) is a pure function of a
+  planned session. `percents` is shared with the route of a planned session
+  (`GET /plan/sessions/{id}`), so the page and the text never round apart. A
+  template added to the shipped file fails `tests/publishing/test_text.py` until
+  its text is written there.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
@@ -531,8 +551,8 @@ both sides on every push.
   by `/settings?inputs=set|first|earlier|none`, which combines with both (the
   list is above `INPUTS`). The methodology goes by
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
-  list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning
-  and on Settings, as in `/planning?plan=marked` (the list is above
+  list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
+  on Settings and on the Calendar, as in `/planning?plan=marked` (the list is above
   `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`.
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
@@ -541,4 +561,5 @@ both sides on every push.
   unless it calls `onAPhone()` (`src/test/viewport.ts`), and sets the day with
   `itIs()` (`src/test/clock.ts`) when the address names none. The address names a
   day, never a month or a week, so it is right at both widths. The page of an
-  activity (`/calendar/activity/{id}`) leads back to its day for the same reason.
+  activity (`/calendar/activity/{id}`) leads back to its day for the same reason,
+  and so does the page of a planned session (`/calendar/planned/{id}`).

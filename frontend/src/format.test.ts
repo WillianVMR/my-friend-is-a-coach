@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatKilometres, formatShareChange } from './format'
+import { formatKilometres, formatRange, formatShareChange } from './format'
 
 describe('a share with its direction', () => {
   it('writes a plus sign above zero', () => {
@@ -32,5 +32,22 @@ describe('a distance in kilometres, as the server gives it', () => {
 
   it('groups the thousands', () => {
     expect(formatKilometres(1000)).toBe('1,000 km')
+  })
+})
+
+describe('a range of whole numbers, as the server gives it', () => {
+  it('writes the low end first, an en dash between, and the unit once', () => {
+    expect(formatRange(240, 265, ' W')).toBe('240–265 W')
+    expect(formatRange(112, 133, ' bpm')).toBe('112–133 bpm')
+    expect(formatRange(96, 106, '%')).toBe('96–106%')
+  })
+
+  it('writes one number when both ends are the same', () => {
+    expect(formatRange(250, 250, ' W')).toBe('250 W')
+    expect(formatRange(75, 75, '%')).toBe('75%')
+  })
+
+  it('groups the thousands', () => {
+    expect(formatRange(1000, 1200, ' W')).toBe('1,000–1,200 W')
   })
 })

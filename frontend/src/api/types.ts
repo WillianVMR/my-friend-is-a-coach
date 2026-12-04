@@ -355,8 +355,58 @@ export interface WeekSummary {
   as_of: string | null
 }
 
+/** One of the three zones of intensity (spec 8.1). */
+export type Zone = 'low' | 'moderate' | 'high'
+
+/** Whether a zone is within its bounds by W-DIST's rule, and if not, which it misses. */
+export type ZoneVerdict = 'within' | 'below_min' | 'above_max'
+
+/** One zone's planned time in a generated week, beside the target of the week's phase. */
+export interface PlannedZone {
+  zone: Zone
+  seconds: number
+  /** Of the week's planned time. */
+  share: number
+  /**
+   * The phase's target, min and max in the methodology file the plan was made
+   * with, and the server's verdict: within, or which bound it misses, by
+   * W-DIST's rule with the short week's tolerance. All four null when the
+   * target is not shown.
+   */
+  target: number | null
+  min: number | null
+  max: number | null
+  verdict: ZoneVerdict | null
+}
+
+/** Why a week's target is not shown: its methodology file changed, or is gone. */
+export type NoTargetCase = 'changed' | 'gone'
+
+export interface NoTarget {
+  case: NoTargetCase
+  sentence: string
+}
+
+export interface PlannedIntensity {
+  /** Low, moderate, high. */
+  zones: PlannedZone[]
+  /** Null when the target is shown. */
+  no_target: NoTarget | null
+}
+
+/** What a generated week's planned sessions add up to. */
+export interface WeekPlanned {
+  sessions: number
+  seconds: number
+  load: number
+  /** Null when the week has no planned time. */
+  intensity: PlannedIntensity | null
+}
+
 export interface CalendarDay {
   day: string
+  /** The day's planned sessions by start, from its week's newest plan. */
+  planned: PlanSession[]
   /** In the order they started, a copy set aside right after the one that counts. */
   activities: CalendarActivity[]
 }
@@ -365,6 +415,8 @@ export interface CalendarWeek {
   first_day: string
   last_day: string
   summary: WeekSummary
+  /** Null for a week no plan generated. */
+  planned: WeekPlanned | null
   /** All seven, the first day of the week first. */
   days: CalendarDay[]
 }
@@ -1085,4 +1137,41 @@ export interface PlannedWeek {
 export interface PlanWeeks {
   /** Oldest first; a week nobody generated is not listed. */
   weeks: PlannedWeek[]
+}
+
+/** What a target is a fraction of. */
+export type Anchor = 'ftp' | 'lthr'
+
+/** What a step of a planned session is for. */
+export type StepKind = 'warmup' | 'work' | 'recovery' | 'cooldown'
+
+/** A stretch of a planned session at one target. */
+export interface SessionStep {
+  kind: StepKind
+  seconds: number
+  anchor: Anchor
+  /** Whole watts against FTP, whole beats per minute against LTHR, low end first. */
+  target: [number, number]
+  /** The same ends as whole percentages of the anchor. */
+  percent: [number, number]
+}
+
+/** Steps done `count` times over. */
+export interface SessionRepeat {
+  count: number
+  steps: SessionStep[]
+}
+
+/** One planned session, as its own page shows it (GET /plan/sessions/{id}). */
+export interface PlannedSessionDetail extends PlanSession {
+  /** The Monday of its week. */
+  week_start: string
+  /** The thresholds its targets were worked out from; null for one there was none of. */
+  snapshot: { ftp: number | null; lthr: number | null }
+  /** In the order they are ridden, a repeat once with its count. */
+  steps: (SessionStep | SessionRepeat)[]
+  /** Intervals.icu's plain-text workout; null for a session with two target kinds. */
+  text: string | null
+  /** False until publishing comes (step 13). */
+  published: boolean
 }

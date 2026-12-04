@@ -86,6 +86,17 @@ const signedWhole = new Intl.NumberFormat('en-GB', {
   signDisplay: 'exceptZero',
 })
 
+/**
+ * Two whole numbers the server gives as a range, low end first, with their
+ * unit once: 240\u2013265 W, 112\u2013133 bpm, 96\u2013106%. Both ends the same: 250 W.
+ * `unit` carries its own space where it takes one.
+ */
+export function formatRange(low: number, high: number, unit: string): string {
+  return low === high
+    ? `${whole.format(low)}${unit}`
+    : `${whole.format(low)}–${whole.format(high)}${unit}`
+}
+
 /** A difference in whole watts, with its direction: +3 W, \u22122 W, 0 W. */
 export function formatWattsChange(watts: number): string {
   return `${withMinus(signedWhole.format(watts))} W`

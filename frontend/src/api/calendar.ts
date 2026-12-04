@@ -6,9 +6,9 @@ import { whenAwake } from './wake'
 /**
  * What the Calendar reads (spec 4.1 and 16).
  *
- * A period is answered in whole weeks, each with what it adds up to. Every
- * number comes from the backend; nothing is added up here (decisions D1 and
- * D2).
+ * A period is answered in whole weeks, each with what was planned and what was
+ * done, and what it adds up to on either side. Every number, share and verdict
+ * comes from the backend; nothing is added up here (decisions D1 and D2).
  */
 
 export type {
@@ -16,6 +16,10 @@ export type {
   CalendarActivity,
   CalendarDay,
   CalendarWeek,
+  NoTarget,
+  PlannedIntensity,
+  PlannedZone,
+  WeekPlanned,
   WeekSummary,
 } from './types'
 

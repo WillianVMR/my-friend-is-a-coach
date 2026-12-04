@@ -40,7 +40,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
-from app.planner.model import REASONS
+from app.planner.model import REASONS, Snapshot
 from app.planner.plan import MadePlan, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
@@ -50,6 +50,7 @@ from app.planner.store import (
     what_generate_reads,
 )
 from app.planner.week import SENTENCES
+from tests.api.made_up_plans import Made, ftp_step, lthr_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
 from tests.validation.weeks import methodology as made_up_methodology
@@ -59,6 +60,7 @@ pytestmark = pytest.mark.db
 PLAN = "/api/v1/plan"
 GENERATE = "/api/v1/plan/generate"
 WEEKS = "/api/v1/plan/weeks"
+SESSIONS = "/api/v1/plan/sessions"
 
 SAO_PAULO = "America/Sao_Paulo"
 POLARIZED = "polarized_80_20"
@@ -1079,3 +1081,261 @@ def test_a_week_generated_twice_is_read_from_the_newer_plan(
     assert set(newer).isdisjoint(before)
     assert week == expected_week(made, made_on="2027-01-14", ids=newer)
     assert counts(engine)["plan"] == 2
+
+
+# --- GET /plan/sessions/{id} --------------------------------------------------------------
+#
+# The sessions are stored by hand (`tests.api.made_up_plans`) against a made-up
+# FTP of 250 W and LTHR of 160 bpm. A target's watts are the fraction times the
+# FTP and its beats per minute the fraction times the LTHR, each to the nearest
+# whole number with a half going up, as the planner resolves them; its
+# percentages are the fraction times 100, rounded alike.
+
+NO_SUCH_SESSION = "There is no such planned session"
+
+# Tuesday 19 January 2027 at 17:30, short intervals:
+# - warm-up 900 s at 0.565-0.75 of FTP: 0.565 x 250 = 141.25, 141 W; 0.75 x 250 = 187.5,
+#   188 W; 0.565 x 100 = 56.5, 57%; 75%;
+# - 5 x (180 s at 1.06-1.20: 265 W and 300 W, 106% and 120%; 180 s at 0.40-0.55:
+#   100 W and 0.55 x 250 = 137.5, 138 W, 40% and 55%);
+# - cool-down 600 s at 0.40-0.55: 100 W and 138 W, 40% and 55%.
+# 900 + 5 x (180 + 180) + 600 = 3,300 s.
+INTERVALS = Made(
+    date(2027, 1, 19),
+    time(17, 30),
+    "Short intervals",
+    70.0,
+    ftp_step("warmup", 900, (0.565, 0.75), (141, 188)),
+    repeat(
+        5,
+        ftp_step("work", 180, (1.06, 1.20), (265, 300)),
+        ftp_step("recovery", 180, (0.40, 0.55), (100, 138)),
+    ),
+    ftp_step("cooldown", 600, (0.40, 0.55), (100, 138)),
+    reason="key",
+)
+
+# Saturday 23 January at 08:00 outdoors, by heart rate: 5,400 s at 0.69-0.83 of LTHR:
+# 0.69 x 160 = 110.4, 110 bpm; 0.83 x 160 = 132.8, 133 bpm; 69% and 83%.
+OUTDOORS = Made(
+    date(2027, 1, 23),
+    time(8, 0),
+    "Endurance outdoors",
+    120.0,
+    lthr_step("work", 5_400, (0.69, 0.83), (110, 133)),
+    reason="long",
+    environment="outdoor",
+    level=None,
+)
+
+
+def a_planned_session(api: TestClient, id: str) -> dict[str, Any]:
+    response = api.get(f"{SESSIONS}/{id}")
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
+def not_found(api: TestClient, id: str) -> None:
+    response = api.get(f"{SESSIONS}/{id}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": NO_SUCH_SESSION}
+
+
+@pytest.fixture
+def athlete_id(engine: Engine) -> uuid.UUID:
+    with Session(engine) as session, session.begin():
+        return an_athlete(session).id
+
+
+def test_a_planned_session_has_its_steps_targets_and_text(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+
+    assert a_planned_session(api, str(one)) == {
+        "id": str(one),
+        "day": "2027-01-19",
+        "start": "17:30",
+        "seconds": 3_300,
+        "title": "Short intervals",
+        "sport": "bike",
+        "environment": "trainer",
+        "key": True,
+        "level": 0,
+        "load": 70.0,
+        "reason": {"case": "key", "sentence": "One of the week's key sessions."},
+        "week_start": "2027-01-18",
+        "snapshot": {"ftp": 250.0, "lthr": 160.0},
+        "steps": [
+            {
+                "kind": "warmup",
+                "seconds": 900,
+                "anchor": "ftp",
+                "target": [141, 188],
+                "percent": [57, 75],
+            },
+            {
+                "count": 5,
+                "steps": [
+                    {
+                        "kind": "work",
+                        "seconds": 180,
+                        "anchor": "ftp",
+                        "target": [265, 300],
+                        "percent": [106, 120],
+                    },
+                    {
+                        "kind": "recovery",
+                        "seconds": 180,
+                        "anchor": "ftp",
+                        "target": [100, 138],
+                        "percent": [40, 55],
+                    },
+                ],
+            },
+            {
+                "kind": "cooldown",
+                "seconds": 600,
+                "anchor": "ftp",
+                "target": [100, 138],
+                "percent": [40, 55],
+            },
+        ],
+        # 900 s is 15m, 180 s 3m, 600 s 10m.
+        "text": (
+            "Warm-up\n- 15m 57-75%\n\n5x\n- 3m 106-120%\n- 3m 40-55%\n\nCool-down\n- 10m 40-55%"
+        ),
+        "published": False,
+    }
+
+
+def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_lthr(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [OUTDOORS], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert (answer["environment"], answer["key"], answer["level"]) == ("outdoor", False, None)
+    assert answer["reason"] == {"case": "long", "sentence": "The week's long ride."}
+    assert answer["steps"] == [
+        {
+            "kind": "work",
+            "seconds": 5_400,
+            "anchor": "lthr",
+            "target": [110, 133],
+            "percent": [69, 83],
+        }
+    ]
+    # 5,400 s is 1h30m.
+    assert answer["text"] == "- 1h30m 69-83% LTHR"
+    assert answer["published"] is False
+
+
+def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # An athlete who has confirmed no LTHR yet is still given rides by power.
+    # 5,400 s at 0.56-0.75 of FTP: 0.56 x 250 = 140 W, 0.75 x 250 = 187.5, 188 W;
+    # 56% and 75%; 5,400 s is 1h30m.
+    by_power = Made(
+        date(2027, 1, 20),
+        time(18, 0),
+        "Endurance on the trainer",
+        60.0,
+        ftp_step("work", 5_400, (0.56, 0.75), (140, 188)),
+        level=None,
+        snapshot=Snapshot(ftp=250.0, lthr=None),
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [by_power], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None}
+    assert answer["steps"] == [
+        {
+            "kind": "work",
+            "seconds": 5_400,
+            "anchor": "ftp",
+            "target": [140, 188],
+            "percent": [56, 75],
+        }
+    ]
+    assert answer["text"] == "- 1h30m 56-75%"
+    assert (answer["seconds"], answer["published"]) == (5_400, False)
+
+
+def test_a_session_with_two_target_kinds_has_no_text(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # Stored by hand: the loader does not refuse every template whose steps mix FTP and
+    # LTHR yet (spec R46), so a stored session could have one, and the page still shows
+    # its steps.
+    mixed = Made(
+        date(2027, 1, 21),
+        time(18, 0),
+        "Mixed",
+        50.0,
+        ftp_step("warmup", 600, (0.56, 0.75), (140, 188)),
+        lthr_step("work", 3_600, (0.69, 0.83), (110, 133)),
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [mixed], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["text"] is None
+    assert [(step["anchor"], step["target"]) for step in answer["steps"]] == [
+        ("ftp", [140, 188]),
+        ("lthr", [110, 133]),
+    ]
+    assert answer["seconds"] == 4_200
+
+
+def test_before_the_first_sync_there_is_no_planned_session(api: TestClient) -> None:
+    not_found(api, str(uuid.uuid7()))
+
+
+def test_an_id_no_session_has_is_not_found(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+
+    not_found(api, str(uuid.uuid7()))
+    # Not an id at all: the framework's own 422.
+    assert api.get(f"{SESSIONS}/not-an-id").status_code == 422
+
+
+def test_a_session_of_a_replaced_week_is_not_found(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (old,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    (new,) = store_plan(engine, athlete_id, MONDAY, [OUTDOORS], made_at=NOW + timedelta(hours=1))
+
+    not_found(api, str(old))
+    assert a_planned_session(api, str(new))["title"] == "Endurance outdoors"
+
+
+def test_the_page_of_a_session_needs_a_login_and_is_not_to_be_stored(
+    anonymous: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    assert anonymous.get(f"{SESSIONS}/{one}").status_code == 401
+    assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+
+    found = anonymous.get(f"{SESSIONS}/{one}")
+    missing = anonymous.get(f"{SESSIONS}/{uuid.uuid7()}")
+
+    assert (found.status_code, missing.status_code) == (200, 404)
+    assert found.headers["cache-control"] == missing.headers["cache-control"] == "no-store"
+
+
+def test_reading_a_planned_session_writes_nothing(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    stored = every_table(engine)
+
+    a_planned_session(api, str(one))
+
+    assert every_table(engine) == stored

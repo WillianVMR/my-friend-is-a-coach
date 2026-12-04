@@ -16,8 +16,10 @@ methodology, the last built in step 8 of stage 2. Step 9 built the outline of a 
 and the checks every plan must pass, and step 10 the week: key sessions and easy
 rides placed in your windows, with their targets and planned loads. Step 11 stores
 the plan: **Planning** generates the coming week and shows it with its outline, and
-Settings lists what is still missing before a week can be generated. The Calendar
-does not show planned weeks yet, and nothing is published to Intervals.icu.
+Settings lists what is still missing before a week can be generated. Since step 12
+the Calendar shows the weeks generated next to what was done, and each planned
+session has a page with its steps and the workout text that would be sent. Nothing
+is published to Intervals.icu yet.
 
 ## Run it locally
 
@@ -174,6 +176,11 @@ still missing: `/settings?plan=missing`. Without one, the scene is `planned`.
 | `no-athlete`      | Nothing has come in yet                                                             |
 
 Each scene keeps its plan until the stand-in restarts.
+
+The **Calendar** reads the same scenes for what is planned on it, as in
+<http://localhost:5174/calendar?plan=marked>; under `ready` nothing is generated.
+Every planned session that it or Planning shows has a page. The Over-unders of the
+`marked` scene's own week has targets of two kinds, and so no workout text.
 
 ## Intervals.icu
 
@@ -412,13 +419,21 @@ event the plan is eight weeks of base.
   Every key session is at its first level for now.
 - The screen shows that week day by day, with each session's time, length, load
   and why it is there; the outline as a table; and what the plan was made from. A
-  week above its target says so.
+  week above its target says so. A session's title leads to its page.
 - **Generate again** asks first, and replaces the week only while it has not
   begun. The week it replaces stays on record, and so does every earlier plan.
   Generating the same week again with nothing changed writes nothing.
 - When no week can be built, Generate stores nothing and says why in one sentence.
 
-The planned week is not on the Calendar yet, and nothing is sent to Intervals.icu.
+The **Calendar** shows each week generated, as its newest plan has it: every
+planned session on its day, before what was done, and the week's planned sessions,
+time and load beside the done ones, with its planned time in the three zones
+against the methodology's aim, or alone when the methodology file has changed or is
+gone since the plan was made. A week never generated shows nothing planned, and
+nothing pairs a planned session with an activity yet. A planned session's page,
+`/calendar/planned/<id>`, shows its steps with their targets in watts or beats per
+minute and the workout text that would be sent, marked "Not published": nothing is
+sent to Intervals.icu yet.
 
 ### Writing to Intervals.icu
 

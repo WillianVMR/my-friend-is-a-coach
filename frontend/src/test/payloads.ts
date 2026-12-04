@@ -37,6 +37,7 @@ export function emptyWeek(monday: string): CalendarWeek {
       form: null,
       as_of: null,
     },
-    days: days.map((day) => ({ day, activities: [] })),
+    planned: null,
+    days: days.map((day) => ({ day, planned: [], activities: [] })),
   }
 }

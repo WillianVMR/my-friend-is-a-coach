@@ -17,6 +17,12 @@ from typing import Literal, get_args
 
 from app.methodology.schema import Sport
 
+# How far a float may be past a bound and still be on it (spec 11.1, the
+# allowance). It lives here, beside what a violation holds, so that the
+# planner's shares of a week (`app.planner.shares`), which the validator's
+# W-DIST asks, can read it without importing the checks.
+ON_THE_BOUND = 1e-9
+
 InvariantId = Literal[
     "W-DIST",
     "W-KEYS",

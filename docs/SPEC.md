@@ -470,20 +470,22 @@ bar on phones.
   outside the application (section 14.4).
 - Read-mostly. Editing lives on the Planning screen; a session card links there.
 
-**Built so far** (stage 1): completed activities only. Weeks are generated on
-Planning since step 11 of stage 2 (4.2), and the Calendar shows them from step 12
-(17); until then there is no planned side, no compliance mark, no intensity
-distribution, no marker and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 4
-(17). The marks of the stream checks (7.4) are, since stage 2.
+**Built so far:** completed activities since stage 1, and the marks of the stream
+checks (7.4) since stage 2. Weeks are generated on Planning since step 11 of stage
+2 (4.2), and the Calendar shows them since step 12, with the page of a planned
+session (below). Still not built: the compliance mark, which comes with matching
+in stage 4 (13.1); the markers; a link from a card to Planning, left out by the
+athlete on 2026-12-04 (step 12 of stage 2); and readiness (8.7), which comes in
+stage 4 (17).
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
 
 - A day shows what is planned and what was done as two groups, the planned one
   first. Nothing pairs a session with an activity, and there is no compliance
   mark: both come with matching in stage 4 (13.1). A planned session whose day
-  has passed stays "planned".
+  has passed stays "planned". **Built.**
 - The week shows planned and completed hours and load side by side, and the
-  planned distribution against the methodology's target.
+  planned distribution against the methodology's target. **Built.**
 - An activity with a flagged stream segment (7.4) carries a mark on its card,
   explained once under the month and said in words in the week list. What was
   flagged, from when to when, is on the activity's page. **Built.**
@@ -519,10 +521,47 @@ distribution, no marker and no link to Planning. Readiness (8.7) is not shown ei
 - **Today** is marked, and is today on the athlete's calendar, as the backend says.
 - What is on screen stays while another month or week is on its way.
 
+**As built in step 12 of stage 2** (approved on 2026-12-04, built the same day).
+What the Calendar shows of the plan was decided by the athlete on 2026-12-04 (step
+12 of stage 2), and one request, `GET /calendar`, carries both sides (16). Where
+the athlete's decisions were silent, the step's planner ruled; a point marked "a
+ruling of step 12" is the planner's.
+
+- **Which weeks show a plan.** Only the weeks that were generated, each as the
+  newest plan that generated it stored it, the rule of `GET /plan/weeks`. A week
+  of the outline that was never generated shows nothing planned, and shows what
+  it showed before anything could be planned.
+- **A planned card** says "Planned" in words, not only by its look, and is drawn
+  apart from an activity's card: dashed and unfilled where an activity's is filled.
+  Its title leads to the session's page; it gives the planned length and load, and
+  "Key session" for a key one. In the week list, where there is room, it also says
+  when the session starts, on the athlete's clock; the month's cell has no room
+  for it, as for an activity's start (a ruling of step 12). A day's planned cards
+  come before its activities. A day with planned sessions and no activity still
+  says "No activity" in the week list: what was done is said as before (a ruling
+  of step 12).
+- **The week's planned figures**, in a generated week only: how many sessions,
+  their time and their load, sums of its sessions worked out when read. They stand
+  beside the done side's activities, time and load, as two named sides, Planned
+  and Done: side by side in the week list, one under the other in the month's
+  cell. Fitness, fatigue and form stand under both. A generated week with no
+  activity that the series does not reach, such as one to come, says "No
+  activity" on its Done side alone.
+- **Planned intensity**, under them: the week's planned time in each of the three
+  zones as a share, beside the target, the least and the most of the week's phase
+  in the methodology file the plan was made with, and the server's verdict in
+  words: within, under its least, or over its most. The verdict is `W-DIST`'s rule
+  (11.1), the short week's tolerance included, judged by the server; the screen
+  compares no number. When that file has changed since the plan was made, or is no
+  longer installed, the shares come alone with the server's sentence why (16). A
+  week with no planned time shows no intensity. It is text, with no chart, at both
+  widths.
+
 **The page of an activity** (`/calendar/activity/{id}`) is the session detail of
-stage 1: nothing planned is shown on the Calendar yet, so it is the completed
-activity alone, with no structure, no targets and no reason from the engine. It is a page of its own, not
-a panel over the month, and the Calendar stays marked in the navigation.
+a completed activity: the activity alone, with no structure, no targets and no
+reason from the engine, since nothing pairs it with a planned session before
+stage 4 (13.1); a planned session has its own page (below). It is a page, not a
+panel over the month, and the Calendar stays marked in the navigation.
 
 - It is named after the activity and says what it was, the day and the start in
   the athlete's time zone, indoor or outdoor where Intervals.icu says, and the
@@ -571,6 +610,46 @@ a panel over the month, and the Calendar stays marked in the navigation.
   Statistics and Settings ask for their numbers again. While a sync runs the
   server refuses, in its own sentence, and the choice can be made afterwards.
 
+**The page of a planned session** (`/calendar/planned/{id}`) is the session detail
+of a planned session, built in step 12 of stage 2; what it shows was decided by
+the athlete on 2026-12-04 (step 12 of stage 2). Like the page of an activity it is
+a page, and the Calendar stays marked in the navigation. A planned card on the
+Calendar and a session on Planning lead to it (4.2). Every number, percentage and
+sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
+
+- It is named after the session. The line under the title says "Planned", the
+  weekday, day and start, and "On the trainer" or "Outdoors". Then its length,
+  its planned load, "Key session" for a key one, and its reason's sentence (10.1).
+- **Steps.** First, under "Targets worked out from", the FTP and the LTHR the
+  targets were worked out from, the session's snapshot, or None for one it had
+  none of. Then the steps in the order they are ridden: each step's kind in words
+  (Warm-up, Work, Recovery, Cool-down), its length, its target in watts or beats
+  per minute, and beside it the same target as a percentage of FTP or LTHR. A
+  repeat is shown once, under its count written "5 ×", with its steps. The steps
+  are nested ordered lists, a repeat an item that holds its own list, because a
+  screen reader then says how many steps there are and hears a repeat's steps as
+  inside it (a ruling of step 12). The percentages are the ones the workout text
+  writes (14.3), so the page and the text never disagree (a ruling of step 12).
+- **To be sent.** The workout text of 14.3, kept line by line, with "Not
+  published" between the heading and the text: nothing is published before step
+  13, which says what a published session shows. A session whose steps have both
+  target kinds has no text, and the page says so in a sentence of its own (a
+  ruling of step 12).
+- The way back names the session's day, so it returns to the month on a wide
+  screen and to the week on a phone; while the session is on its way, or when it
+  could not be read, it leads to `/calendar` alone (a ruling of step 12). A second
+  link, "Open Planning", leads to Planning.
+- A session that is not there, a session of a week generated again since (decided
+  by the athlete on 2026-12-04, step 12 of stage 2) or an id no session has (a
+  ruling of step 12), says the server's sentence, "There is no such planned
+  session.", and offers Try again, as the page of an activity does (a ruling of
+  step 12).
+- After a Generate the screen asks again for the Calendar, every period of it,
+  and for every planned session it has read, as well as for the weeks Planning
+  shows, so a week generated or replaced is on the Calendar at once and the page of
+  a session of a replaced week says that it is not there (a ruling of step 12,
+  from a finding of its check).
+
 ### 4.2 Planning
 
 **Purpose:** shape future training, by hand or by chat.
@@ -592,9 +671,10 @@ Until stage 4 this screen works with manual editing only.
 **As built in step 11 of stage 2** (approved on 2026-12-04, built the same day).
 What the screen shows was decided by the athlete on 2026-12-04 (step 11 of stage
 2): the Generate block, the week, the outline as a table, and what the plan was
-made from. A session's steps come with step 12's page of a planned session, and
-there is no chart. The week editor, the impact panel and the history stay stage
-3's (17); the screen edits nothing.
+made from. A session's steps are on the page of a planned session (4.1), to which
+its title leads since step 12 (decided by the athlete on 2026-12-04, step 12 of
+stage 2), and there is no chart. The week editor, the impact panel and the
+history stay stage 3's (17); the screen edits nothing.
 
 - **Generate.** It says which week Generate makes, from its Monday to its Sunday,
   as the server gives it (10.2, "The plan as built"). When something is missing
@@ -631,11 +711,11 @@ there is no chart. The week editor, the impact panel and the history stay stage
   its targets stay as they were made, and, while that week is still the one
   Generate makes, to generate again to plan it with the ones in force (12.1). Then
   its seven days, each with its sessions, or "No session": a session's title,
-  start, length, load, "Key session" in words for a key one, and its reason's
-  sentence (10.1). With no plan it says that no week has been generated yet.
-  The screen lists the seven days itself, from the first to the last day the
-  server gives, a day at a time: it decides no week start (4.1, a ruling of
-  step 11, to review).
+  which leads to its page (4.1), start, length, load, "Key session" in words for
+  a key one, and its reason's sentence (10.1). With no plan it says that no week
+  has been generated yet. The screen lists the seven days itself, from the first
+  to the last day the server gives, a day at a time: it decides no week start
+  (4.1, a ruling of step 11, to review).
 - **The outline.** The goal, the A event and its day, or that the plan is eight
   weeks of base; the phases with their days, a phase in which no week can be built
   marked "Warning:" in words with the server's sentence (10.2); and a table of the
@@ -1460,7 +1540,9 @@ build, because nothing writes them yet:
   matching in stage 4 (13.1); a rationale as text, for which the reason and its
   fixed sentence stand (10.1); and the external id, the remote event id and the
   published hash, with the publisher, step 13 of stage 2 (14.2, R2). The external
-  id it publishes will be the session's id (14.2).
+  id it publishes will be the session's id (14.2). Step 12 stores nothing new and
+  has no migration: until step 13 the route of a planned session answers that it
+  is not published, from no column (16).
 
 **Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
 about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
@@ -2859,6 +2941,8 @@ above as built so far: `key`, `long` or `fill`, each with a fixed sentence
 (`REASONS` in `app/planner/model.py`): "One of the week's key sessions.", "The
 week's long ride." and "Easy riding that brings the week to its load." (decided by
 the athlete on 2026-12-03). A key session's reason is `key`, and no other's is.
+Planning shows the sentence with each session, and so does the page of a planned
+session, under its numbers (4.1, 4.2).
 
 ### 10.2 Pipeline
 
@@ -3449,10 +3533,12 @@ methodology.
 
 - **Where the methodology defines it** (built in step 8 of stage 2): in
   `intensity_distribution.short_week`, two durations, `under` and `tolerance`
-  (9.2). The Polarized file says under 4 hours and 15 minutes, accepted by the
-  athlete on 2026-12-02 (9.3). A week is short when its planned time is strictly
-  under `under`, so a week of exactly `under` is not; what the tolerance allows is
-  under `W-DIST` below (both decided by the athlete on 2026-12-03).
+  (9.2). The Polarized file says `under: 4h` and `tolerance: 15m`: a week of under
+  4 hours is short, and its zones may miss their bounds by 15 minutes. Both were
+  accepted by the athlete on 2026-12-02 (9.3). A week is short when its planned
+  time is strictly under `under`, so a week of exactly `under` is not; what the
+  tolerance allows is under `W-DIST` below (both decided by the athlete on
+  2026-12-03).
 - **How `W-DIST` counts a week's time**: by intensity, step by step, as 8.1 says,
   and not by whole sessions. The Polarized file's shares are set for that. A step's
   time goes to the zone of the middle of its range (8.1).
@@ -3513,6 +3599,13 @@ cases. A check whose rule the week's phase does not name is skipped.
   Placed at the week. Cases: `low_below_min`, `low_above_max`,
   `moderate_below_min`, `moderate_above_max`, `high_below_min`, `high_above_max`.
   A violation of a short week does not say that the week was short (a ruling).
+  Since step 12 the rule is written once, in `shares_against`
+  (`app/planner/shares.py`), which gives each zone's seconds, share, target, min
+  and max, and which bound it misses, `below_min` or `above_max`, or `within` when
+  it misses neither. `W-DIST` asks it and makes a violation of each bound missed;
+  the Calendar asks it too and shows the same verdict beside a generated week's
+  shares (4.1, 16), so the two cannot disagree (a ruling of step 12). A week with
+  no planned time has no shares there either.
 - **`W-KEYS`**, on a week. The week's key sessions within `per_week`'s min and max,
   and per sport at most `per_sport_max`; a sport that `per_sport_max` does not name
   may have none (a ruling). Measured is the count, and the bound the min, the max or
@@ -3833,6 +3926,8 @@ of the aim above, a few athletes for each methodology. The code is
 The same checks run on real plans and on completed training. The Calendar week summary
 and the Statistics screen show actual distribution against target, so the athlete sees
 whether the executed training, not only the plan, followed the methodology.
+Since step 12 of stage 2 the Calendar's week shows the planned distribution against
+the target (4.1); the executed one is not shown against it yet.
 
 ---
 
@@ -4050,7 +4145,8 @@ before the athlete says so:
    2026-12-02, and off everywhere for now: no deploy file, workflow or
    `.env.example` sets it, and a test says so. It is turned on in the production
    image in the pull request that brings the publisher.
-3. The page of a planned session shows the text that would be sent.
+3. The page of a planned session shows the text that would be sent. Built in step
+   12 of stage 2, under "To be sent" (4.1, 14.3).
 4. A command tries the calls on the athlete's own calendar before the planner is
    built: `python -m app.publishing.probe` (`backend/app/publishing/probe.py`),
    built on 2026-12-02. It is run by hand, and only after the athlete has seen its
@@ -4151,6 +4247,43 @@ Cool-down
   shows a reminder whenever FTP changes. Built in stage 2: it stands under the FTP
   once a value is confirmed there, whatever its source (4.4). The checklist item of
   14.5 comes with the checklist.
+
+**As built in step 12 of stage 2** (2026-12-04). The renderer is `workout_text` in
+`app/publishing/text.py`, a pure function from a planned session to text. A test
+holds the text of every template of the shipped Polarized file, the key templates
+at their first level and the fill templates at a made-up length, and fails for a
+template added to the file until its text is written there
+(`backend/tests/publishing/test_text.py`). The page of a planned session shows the
+text under "To be sent" (4.1). That the renderer is built now, as a pure function
+with a test for every template, and shown under "To be sent" was decided by the
+athlete on 2026-12-04 (step 12 of stage 2). Whole percentages, a repeat written
+`5x` and the headings `Warm-up` and `Cool-down` follow the example above; a
+heart-rate step as its percentage of LTHR ending in `LTHR` follows the table; and
+a session of two target kinds refused follows "one target kind per workout". That
+is how step 12's plan read them, and the athlete approved that plan on 2026-12-04.
+Every other point below is a ruling of step 12.
+
+- No title line: the text is the steps alone, since the event's name carries the
+  title. No newline at the end.
+- Each item of the session is one block, with one blank line between blocks. A
+  warm-up step has `Warm-up` above it, a cool-down step `Cool-down` and a repeat
+  `<count>x`; a work or recovery step standing alone has nothing above it. Each
+  step is a line `- <duration> <target>`.
+- A duration is in `h`, `m` and `s`, the parts that are 0 left out: `15m`,
+  `1h30m`, `1m30s`, `1h5s`.
+- A target is the step's fraction of its anchor in whole percentages, low end
+  first, each rounded to the nearest whole number with a half going up, as a
+  target's watts are. Two ends that round alike are written once, `75%`. The
+  percentages come from one function, `percents`, which the route of a planned
+  session reads too, so the page and the text never round apart (16).
+- A step against LTHR ends in ` LTHR` and writes its fraction of LTHR, never the
+  power it stands for.
+- A session whose steps have both target kinds, FTP and LTHR, is refused with a
+  fixed sentence; the route of a planned session then answers no text, and its
+  page says why in a sentence of its own (a ruling of step 12; 4.1, 16). The
+  loader does not refuse every template that mixes the two yet (R46).
+- **Verify**: whether Intervals.icu reads this text as meant, every form of
+  duration included. Step 13 tries it, with the publisher (17).
 
 ### 14.4 Edits made outside the application
 
@@ -4284,11 +4417,11 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
-| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2 |
-| Sessions | `GET /sessions/{id}` |
+| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12 |
+| Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
-| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
@@ -4307,6 +4440,26 @@ is known to the backend alone. The answer also says which day today is for the
 athlete, the athlete's time zone, and the last day of the daily series. Each
 activity says which kinds of flag its recording carries (7.4), each kind once:
 a card needs to know that there is something, not where.
+
+Since step 12 of stage 2 the answer carries what is planned too (4.1). Each day
+has `planned`, its planned sessions by start, each with the fields of a session as
+`GET /plan/weeks` lists one, from the generated week of its Monday as the newest
+plan that generated it stored it. Each week has `planned`: null for a week nobody
+generated; otherwise `sessions`, `seconds` and `load`, how many sessions it has
+and the sums of their lengths and planned loads, worked out when read, and
+`intensity`. `intensity` is null for a week with no planned time. Otherwise it has
+`zones`, low, moderate and high, each with its `zone`, `seconds`, its `share` of
+the week's planned time, the `target`, `min` and `max` of the week's phase in the
+methodology file the plan was made with, and `verdict`: `within`, `below_min` or
+`above_max`, by `W-DIST`'s rule with the short week's tolerance (11.1). Those four
+are null when the target is not shown, and `no_target` says why; it is null when
+the target is shown. Its `case` is `changed` when the installed file has another
+hash than the plan's, or `gone` when that file is no longer installed, each with
+its sentence: "The methodology file has changed since this week was planned, so
+its target is not shown." or "The methodology this week was planned with is no
+longer installed, so its target is not shown." (a ruling of step 12). Nothing
+pairs a session with an activity. Before the first sync the answer has no week,
+so nothing planned either. The route writes nothing.
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
@@ -4604,9 +4757,33 @@ target load; `load` and `seconds`, the sums of its sessions' planned loads and
 lengths, worked out when read; `limited_by`, its case and sentence (10.2);
 `above_target`; and its `sessions` by day and start, each with its id, day, start
 ("HH:MM" on the athlete's clock), seconds, title, sport, environment, `key`,
-`level`, load and `reason` with its sentence (10.1). A session's steps are not
-sent yet: they come with step 12's page of a planned session. Before the first
-sync it answers no week. It writes nothing.
+`level`, load and `reason` with its sentence (10.1). A session's steps are not in
+this list: `GET /plan/sessions/{id}` gives them, one session at a time. Before the
+first sync it answers no week. It writes nothing.
+
+**`GET /plan/sessions/{id}`** (step 12 of stage 2) takes the id of a planned
+session, as `GET /plan/weeks` and `GET /calendar` list it, and answers the session
+as its page shows it (4.1): the fields of a session in those lists; `week_start`,
+the Monday of its week; `snapshot`, the `ftp` and `lthr` its targets were worked
+out from, each null for one it had none of; `steps`, in the order they are ridden,
+a repeat once with its `count` and its `steps`, each step with its `kind`
+(`warmup`, `work`, `recovery`, `cooldown`), `seconds`, `anchor` (`ftp` or
+`lthr`), `target`, the low and high ends in whole watts or beats per minute as
+stored when the session was planned, and `percent`, the same ends as whole
+percentages of the anchor, rounded as the workout text rounds them (14.3);
+`text`, the workout text of 14.3, null for a session whose steps have both target
+kinds, which the text refuses (a ruling of step 12); and `published`, false until
+step 13 publishes, which no column holds yet (decided by the athlete on
+2026-12-04, step 12 of stage 2). A session that is not in the newest plan of its
+week, one of a week generated again since, answers 404 "There is no such planned
+session" (decided by the athlete on 2026-12-04, step 12 of stage 2). The same 404
+with the same sentence answers an id no session of the athlete has, and any id
+before the first sync (a ruling of step 12). An id that is no UUID is refused by
+the framework with its own 422.
+It reads stored columns: the watts and beats are the stored ones, and the
+percentages and the text are worked out when read from the stored steps. It
+writes nothing, needs the session like the plan's other routes, and carries
+`Cache-Control: no-store`, as every answer under `/api` does.
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
@@ -4895,8 +5072,58 @@ Moved here from stage 1 on 2026-12-01:
     reading of "edits nothing before stage 3" (12.1).
   - **Left to step 12:** the generated week on the Calendar next to what was done,
     and the page of a planned session with its steps, which `GET /plan/weeks` does
-    not send yet. **Left to step 13:** publishing the week, with its external ids
-    and what a week replaced after it was published does to the events (R41).
+    not send yet. Both built in step 12 (below). **Left to step 13:** publishing
+    the week, with its external ids and what a week replaced after it was
+    published does to the events (R41).
+- The Calendar with what is planned, and the page of a planned session (4.1, 4.2,
+  11.1, 14.3, 16), step 12, approved on 2026-12-04 with eleven decisions the
+  athlete made that day (step 12 of stage 2), and built the same day. One request,
+  `GET /calendar`, carries the planned sessions and each week's planned figures.
+  Only generated weeks show a plan, each as its newest plan has it; a week of the
+  outline that was never generated shows nothing planned. A planned card gives the
+  title, the start, the length, the planned load and "Key session", says "Planned"
+  in words, is drawn apart from the activities and leads to the session's page. A
+  generated week shows its planned sessions, hours and load beside the done ones,
+  and its planned time in the three zones as shares beside the target, least and
+  most of its phase in the file the plan was made with, with the server's verdict
+  by `W-DIST`'s rule and the short week's tolerance, or the shares alone with a
+  sentence why when that file has changed or is gone: text, no chart, at both
+  widths. The page `/calendar/planned/{id}` shows the session, its reason, the
+  thresholds its targets came from, and its steps in order, repeats grouped, each
+  step's kind in words, its length and its target in watts or beats per minute
+  with the percentage of FTP or LTHR beside it; then, under "To be sent", "Not
+  published" (`published` is false, with no column until step 13) and the workout
+  text of 14.3, built now as a pure function with a test for every template. Its
+  form follows 14.3's example, its table and "one target kind per workout", as the
+  step's approved plan read them (14.3). Its way back names its day, and a
+  link leads to Planning, whose sessions now lead to the page. A session of a
+  replaced week answers "There is no such planned session". Left out by the
+  athlete: the markers of 4.1 and a link from a card to Planning. No migration,
+  and no table changed.
+  - **Rulings of step 12** (the planner's, not the athlete's; each is said where
+    it belongs): the form of the workout text, with no title line, no heading
+    above a work or recovery step standing alone, one blank line between blocks
+    and none at the end, durations with their parts of 0 left out, a half going
+    up, and both ends written once when they round alike (14.3); the page's
+    percentages taken from the text's `percents`, so the two never disagree
+    (14.3, 16); the shares of a planned week
+    in `app/planner/shares.py`, alone or against a distribution, none with no
+    planned time, a zone's verdict `within`, `below_min` or `above_max`, and
+    `W-DIST` and the Calendar both asking it (11.1); the Calendar's `intensity`
+    with its `verdict`, and the two cases of `no_target` with their sentences
+    (16); a planned card's start shown in the week list only, as an activity's
+    is, and "No activity" on a day with only planned sessions (4.1); the same 404
+    and sentence for an id no session has and before the first sync, and `text`
+    null for a session of two target kinds, with the page's own sentence (16,
+    4.1); the page's nested lists, "Not published" between the heading and the
+    text, its words, its way back while the session is not read, and its Try again
+    for a session not found (4.1); and the Calendar and every planned
+    session asked for again after a Generate, a finding of the step's check
+    (4.1). `PlanSession` moved to a module of its own, `app/api/planned.py`, for
+    the code's sake (CLAUDE.md).
+  - **Left to step 13:** the published state, its column, and what the page says
+    of a published session; and verifying that Intervals.icu reads the workout
+    text as meant (14.3, **Verify**).
 
 **Done when:**
 
@@ -4923,16 +5150,17 @@ planned, on 2026-12-01:
   FTP than Intervals.icu's, and still meets 8.8.
 - **The Calendar** shows the generated week next to what was done, a month on a
   wide screen and a week on a phone. The planned hours and load of a week are the
-  sums of its sessions.
+  sums of its sessions. Built in step 12 (4.1).
 - **The page of an activity** names each flagged segment, from when to when and
   what it was left out of, and the FTP its load used and whose it was.
 - **The page of a planned session**, which is new, shows its steps with targets in
   watts or beats per minute, the reason for the session, the text sent or to be
-  sent, and whether it is published.
+  sent, and whether it is published. Built in step 12 (4.1) with the text to be
+  sent and "Not published"; what it shows of a session published is step 13's.
 - **Planning** shows the outline and the week, and edits nothing before stage 3.
   Generate makes the next week, or says which inputs conflict. Built in step 11
   (4.2); that Generate replaces a week not yet begun reads "edits nothing" loosely
-  (12.1).
+  (12.1). Since step 12 a session's title leads to its page.
 
 **The order** (planned on 2026-12-01): fourteen steps, one pull request each.
 
@@ -5031,7 +5259,7 @@ of it: it is stage 2.
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8) |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
-| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Where readiness is shown is open until stage 4 |
+| R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). Where readiness is shown is open until stage 4 |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
@@ -5056,6 +5284,7 @@ of it: it is stage 2.
 | R43 | The reference load looks back over one step cycle of the methodology, four weeks with the Polarized file (10.2) | After a taper longer than the cycle, every week the reference load looks at is a taper week, so the next plan builds on a load the taper cut. With the Polarized file's taper of two weeks this does not arise | Open. Look again when a file has a taper as long as its cycle or longer |
 | R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
+| R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Open, for step 13 of stage 2, which builds the publisher: refuse such a template in the loader, or say what is published for such a session |
 
 ---
 
