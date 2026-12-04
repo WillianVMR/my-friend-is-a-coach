@@ -53,9 +53,20 @@ def duration_text(seconds: int) -> str:
     return "".join(f"{value}{unit}" for value, unit in parts if value)
 
 
+def percents(step: PlannedStep) -> tuple[int, int]:
+    """The step's fraction as whole percentages of its anchor, low end first, a half going up.
+
+    The page of a planned session shows the same numbers beside the watts or
+    beats per minute, so it asks this function rather than round again (a
+    ruling of step 12).
+    """
+    low, high = step.fraction
+    return nearest_whole(low * PERCENT), nearest_whole(high * PERCENT)
+
+
 def target_text(step: PlannedStep) -> str:
     """The step's fraction as whole percentages of its anchor, once when both ends agree."""
-    low, high = (nearest_whole(end * PERCENT) for end in step.fraction)
+    low, high = percents(step)
     percent = f"{low}%" if low == high else f"{low}-{high}%"
     return f"{percent} LTHR" if step.anchor == "lthr" else percent
 

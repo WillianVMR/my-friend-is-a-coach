@@ -27,7 +27,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.sessions import fill_session, key_session
-from app.publishing.text import workout_text
+from app.publishing.text import percents, workout_text
 
 FTP = 250.0
 LTHR = 160.0
@@ -189,6 +189,15 @@ def test_a_half_goes_up_and_just_under_a_half_goes_down() -> None:
     # 0.5649 x 100 is 56.49: down to 56. 0.705 x 100 is 70.5: up to 71.
     assert workout_text(session(step(600, (0.565, 0.705)))) == "- 10m 57-71%"
     assert workout_text(session(step(600, (0.5649, 0.7049)))) == "- 10m 56-70%"
+
+
+def test_the_percentages_of_a_step_are_the_ones_its_text_writes() -> None:
+    # The page of a planned session shows these beside the watts (a ruling of step 12):
+    # 0.565 x 100 is 56.5, up to 57; 0.705 x 100 is 70.5, up to 71; 0.75 x 100 is 75.
+    assert percents(step(600, (0.565, 0.705))) == (57, 71)
+    assert percents(step(600, (0.75, 0.75))) == (75, 75)
+    # Against LTHR, the fraction of LTHR: 0.70 and 0.86 are 70 and 86.
+    assert percents(step(600, (0.70, 0.86), anchor="lthr")) == (70, 86)
 
 
 def test_both_ends_alike_are_written_once() -> None:
