@@ -1025,6 +1025,120 @@ def test_replacing_stores_a_second_plan_and_the_week_reads_from_it(
         assert planned_mondays(session, athlete_id) == [MONDAY]
 
 
+def stored_as(engine: Engine, plan_id: uuid.UUID, **columns: str) -> None:
+    """Set columns of a stored plan by hand, as if it had been made otherwise. The
+    application never changes a stored plan; a test does, to stand for one made
+    with another methodology file."""
+    with Session(engine) as session, session.begin():
+        plan = session.get_one(Plan, plan_id)
+        for name, value in columns.items():
+            setattr(plan, name, value)
+
+
+# A made-up SHA-256 that is not the installed Polarized file's.
+ANOTHER_HASH = "fedcba9876543210" * 4
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        # The file of the same id has changed since the plan was made: the copy of
+        # the inputs holds nothing of the file's content, so the hash alone tells.
+        {"methodology_hash": ANOTHER_HASH},
+        # A plan made with another file, set up by naming another id on the plan:
+        # no second file is installed.
+        {"methodology_id": "a_file_since_removed"},
+    ],
+)
+def test_a_plan_of_another_file_is_not_the_same_plan(
+    engine: Engine, athlete_id: uuid.UUID, columns: dict[str, str]
+) -> None:
+    assert INSTALLED[POLARIZED].sha256 != ANOTHER_HASH
+    first = generated(engine, athlete_id)
+    stored_as(engine, first, **columns)
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1))
+
+    assert sentence == ALREADY_PLANNED
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
+
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+
+    assert second != first
+    assert counts(engine)["plan"] == 2
+    assert every_row_of(engine, first) == rows
+    with Session(engine) as session:
+        plan = session.get_one(Plan, second)
+        assert (plan.methodology_id, plan.methodology_hash) == (
+            POLARIZED,
+            INSTALLED[POLARIZED].sha256,
+        )
+    assert week_read_back(engine, athlete_id, MONDAY)[0] == second
+
+
+def counts_of(engine: Engine, plan_id: uuid.UUID) -> dict[str, int]:
+    """How many rows of each table but `plan` belong to one plan."""
+    with Session(engine) as session:
+        weeks = select(PlanWeek.id).where(PlanWeek.plan_id == plan_id)
+        return {
+            "plan_phase": session.scalar(
+                select(func.count()).select_from(PlanPhase).where(PlanPhase.plan_id == plan_id)
+            )
+            or 0,
+            "plan_week": session.scalar(
+                select(func.count()).select_from(PlanWeek).where(PlanWeek.plan_id == plan_id)
+            )
+            or 0,
+            "planned_session": session.scalar(
+                select(func.count())
+                .select_from(PlannedSessionRow)
+                .where(PlannedSessionRow.plan_week_id.in_(weeks))
+            )
+            or 0,
+        }
+
+
+def test_replace_for_a_week_not_planned_stores_the_plan_as_without_it(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        without = a_ready_athlete(session).id
+        with_replace = a_ready_athlete(session).id
+
+    one = generated(engine, without)
+    other = generated(engine, with_replace, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert counts_of(engine, other) == counts_of(engine, one)
+    with Session(engine) as session:
+        first, second = session.get_one(Plan, one), session.get_one(Plan, other)
+        assert (second.made_at, second.week_start, second.methodology_hash) == (
+            first.made_at,
+            first.week_start,
+            first.methodology_hash,
+        )
+        assert second.parameters == first.parameters
+    assert week_read_back(engine, with_replace, MONDAY) == (
+        other,
+        week_read_back(engine, without, MONDAY)[1],
+    )
+
+
+def test_replace_with_nothing_changed_answers_the_stored_plan_and_writes_nothing(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+
+    assert again == first
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
+
+
 def test_on_a_monday_with_this_week_planned_the_next_week_is_generated(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = a_ready_athlete(session)
