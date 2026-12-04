@@ -1,0 +1,78 @@
+import { useId } from 'react'
+import type { StoredPlan } from '../../api/types'
+import { formatDay, formatDays, formatNumber } from '../../format'
+import styles from './planning.module.css'
+import { KIND_NAMES, PHASE_NAMES, SET_BY_NAMES } from './words'
+
+/**
+ * The outline of the newest plan (spec 4.2 and 10.2): its goal, its phases
+ * and a table of its weeks, as the server stored them. There is no chart of
+ * it yet (decided by the athlete on 2026-12-04).
+ */
+export function OutlineSection({ plan }: { plan: StoredPlan }) {
+  const headingId = useId()
+  const phasesId = useId()
+
+  return (
+    <section aria-labelledby={headingId} className={styles.section}>
+      <h2 id={headingId} className={styles.heading}>
+        The outline
+      </h2>
+      <p className={styles.says}>
+        {plan.event === null
+          ? 'No event: the plan is eight weeks of base.'
+          : `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`}
+      </p>
+
+      <h3 id={phasesId} className={styles.subheading}>
+        Phases
+      </h3>
+      <ul aria-labelledby={phasesId} className={styles.phases}>
+        {plan.phases.map((phase) => (
+          <li key={phase.first_day}>
+            <span className={styles.phaseName}>{PHASE_NAMES[phase.name]}:</span>{' '}
+            {formatDays(phase.first_day, phase.last_day)}
+            {phase.no_week !== null && (
+              <p className={styles.warning}>
+                Warning: no week can be built in this phase. {phase.no_week}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <div className={styles.tableFrame}>
+        <table className={styles.table}>
+          <caption>The weeks of the outline</caption>
+          <thead>
+            <tr>
+              <th scope="col">Week of</th>
+              <th scope="col">Phase</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Days planned</th>
+              <th scope="col">Target load</th>
+              <th scope="col">Set by</th>
+              <th scope="col">Generated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.weeks.map((week) => (
+              <tr
+                key={week.week_start}
+                className={week.generated ? styles.generated : undefined}
+              >
+                <th scope="row">{formatDay(week.week_start)}</th>
+                <td>{PHASE_NAMES[week.phase]}</td>
+                <td>{KIND_NAMES[week.kind]}</td>
+                <td>{week.planned_days}</td>
+                <td>{formatNumber(week.target_load)}</td>
+                <td>{SET_BY_NAMES[week.set_by]}</td>
+                <td>{week.generated ? 'Yes' : 'No'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}

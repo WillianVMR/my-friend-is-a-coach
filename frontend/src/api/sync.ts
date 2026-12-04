@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
+import { askPlanAgain } from './plan'
 import { thresholdProposalsKey, thresholdsKey } from './thresholds'
 import type { Backfill, StreamsBatch, SyncRun, SyncStatus } from './types'
 import { whenAwake } from './wake'
@@ -166,11 +167,13 @@ async function fetchWhatWaits(
  * The state of the connection, every number the Statistics screen shows,
  * every activity on the Calendar and the page of any one of them. So may the
  * thresholds, which have an athlete only once something has come in, and what
- * the rides show, which new rides and their numbers change. Not what
- * Intervals.icu holds: a sync does not change it, and asking calls
- * Intervals.icu.
+ * the rides show, which new rides and their numbers change; and the plan,
+ * whose list of what is missing names a sync too old and has an athlete only
+ * once something has come in. Not what Intervals.icu holds: a sync does not
+ * change it, and asking calls Intervals.icu.
  */
 export function askAgainAfterSync(client: QueryClient): void {
+  askPlanAgain(client)
   void client.invalidateQueries({ queryKey: syncStatusKey })
   void client.invalidateQueries({ queryKey: ['stats'] })
   void client.invalidateQueries({ queryKey: ['calendar'] })

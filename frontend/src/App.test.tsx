@@ -12,6 +12,8 @@ import {
   goalsExample,
   loadExample,
   methodologiesExample,
+  planExample,
+  planWeeksExample,
   powerCurveExample,
   preferencesExample,
   syncStatusExample,
@@ -48,6 +50,13 @@ const SETTINGS = {
   'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
 }
 
+/** What the Planning screen reads as soon as it opens: the plan, and its week. */
+const PLANNING = {
+  'GET /api/v1/plan': () => Response.json(planExample),
+  'GET /api/v1/plan/weeks?from=2026-12-07&to=2026-12-07': () =>
+    Response.json(planWeeksExample),
+}
+
 /** What the Statistics screen reads as soon as it opens. */
 const STATISTICS = {
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
@@ -72,7 +81,11 @@ describe('without a session', () => {
 
   it('logs in with the password and opens the screen that was requested', async () => {
     const user = userEvent.setup()
-    const calls = stubBackend({ [ME]: loggedOut, [LOGIN]: noContent })
+    const calls = stubBackend({
+      [ME]: loggedOut,
+      [LOGIN]: noContent,
+      ...PLANNING,
+    })
     renderApp('/planning')
 
     await user.type(await screen.findByLabelText('Password'), 'open sesame')
@@ -178,6 +191,7 @@ describe('with a session', () => {
       stubBackend({
         [ME]: loggedIn,
         ...CALENDAR,
+        ...PLANNING,
         ...STATISTICS,
         ...SETTINGS,
       })

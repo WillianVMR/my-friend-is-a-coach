@@ -15,6 +15,7 @@ import {
   intervalsThresholdsExample,
   loadExample,
   methodologiesExample,
+  planExample,
   powerCurveExample,
   preferencesExample,
   syncStatusExample,
@@ -76,6 +77,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/plan': json(planExample),
     ...routes,
   })
 }
@@ -110,7 +112,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. Nothing reads the two heart rates yet.',
+        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. The plan generated on Planning reads the FTP and the LTHR. Nothing reads the maximum heart rate yet.',
       ),
     ).toBeInTheDocument()
   })

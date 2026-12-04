@@ -8,6 +8,7 @@ import {
   useMethodology,
   type Methodologies,
 } from '../../api/methodologies'
+import { askPlanAgain } from '../../api/plan'
 import type {
   MethodologyDetail,
   MethodologySummary,
@@ -58,8 +59,7 @@ export function MethodologySection() {
         One methodology for the plan, chosen from those installed.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the methodology yet: the plan that follows it comes in a
-        later step.
+        The plan generated on Planning reads the methodology.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -138,6 +138,9 @@ function Standing({
       const now = await chooseMethodology(draft.picked)
       // Show what the server answers: the methodologies as they then stand.
       client.setQueryData<Methodologies>(methodologiesKey, now)
+      // The methodology, and through it whether an LTHR is needed, may be
+      // what a week was still missing.
+      askPlanAgain(client)
       setDone(true)
       setDraft(null)
       closed()

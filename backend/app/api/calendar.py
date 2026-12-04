@@ -40,6 +40,13 @@ router = APIRouter(
 # month grid needs.
 MAX_PERIOD_DAYS = 92
 
+# The fixed sentence for a period whose `to` is before its `from`.
+PERIOD_ENDS_BEFORE_IT_STARTS = "The period ends before it starts"
+
+# The fixed sentence for a period of `MAX_PERIOD_DAYS` days or more from its
+# `from` to its `to`.
+PERIOD_TOO_LONG = f"The period is longer than {MAX_PERIOD_DAYS} days"
+
 
 class CalendarActivity(BaseModel):
     """One completed activity, as a card shows it."""
@@ -132,14 +139,9 @@ def get_calendar(
     month with every week that shares a day with it.
     """
     if start > end:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "The period ends before it starts"
-        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            f"The period is longer than {MAX_PERIOD_DAYS} days",
-        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
     # Version 1 has one athlete (decision D5); it exists after the first sync.
     athlete = session.scalars(select(Athlete)).first()
     if athlete is None:

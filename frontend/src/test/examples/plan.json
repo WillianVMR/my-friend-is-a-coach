@@ -1,0 +1,89 @@
+{
+  "athlete": true,
+  "today": "2026-12-02",
+  "next": {
+    "week_start": "2026-12-07",
+    "week_end": "2026-12-13",
+    "planned": true
+  },
+  "missing": [],
+  "plan": {
+    "made_on": "2026-12-02",
+    "week_start": "2026-12-07",
+    "is_next": true,
+    "methodology": {
+      "id": "polarized_80_20",
+      "name": "Polarized 80/20",
+      "installed": true,
+      "changed": false
+    },
+    "event": {
+      "name": "A made-up gran fondo",
+      "day": "2027-01-03"
+    },
+    "phases": [
+      {
+        "name": "base",
+        "first_day": "2026-12-07",
+        "last_day": "2026-12-20",
+        "no_week": null
+      },
+      {
+        "name": "taper",
+        "first_day": "2026-12-21",
+        "last_day": "2027-01-03",
+        "no_week": "No session of this phase fits the windows of the weekly template."
+      }
+    ],
+    "weeks": [
+      {
+        "week_start": "2026-12-07",
+        "week_end": "2026-12-13",
+        "phase": "base",
+        "kind": "build",
+        "planned_days": 7,
+        "target_load": 380.0,
+        "set_by": "progression",
+        "generated": true
+      },
+      {
+        "week_start": "2026-12-14",
+        "week_end": "2026-12-20",
+        "phase": "base",
+        "kind": "build",
+        "planned_days": 7,
+        "target_load": 400.5,
+        "set_by": "progression",
+        "generated": false
+      },
+      {
+        "week_start": "2026-12-21",
+        "week_end": "2026-12-27",
+        "phase": "taper",
+        "kind": "taper",
+        "planned_days": 7,
+        "target_load": 0.0,
+        "set_by": "ceiling",
+        "generated": false
+      },
+      {
+        "week_start": "2026-12-28",
+        "week_end": "2027-01-03",
+        "phase": "taper",
+        "kind": "taper",
+        "planned_days": 6,
+        "target_load": 0.0,
+        "set_by": "ceiling",
+        "generated": false
+      }
+    ],
+    "made_from": {
+      "ftp": 250.0,
+      "lthr": 160.0,
+      "reference_load": 350.0,
+      "fitness": 41.5,
+      "series_last_day": "2026-12-02",
+      "thresholds_changed": false
+    }
+  }
+}

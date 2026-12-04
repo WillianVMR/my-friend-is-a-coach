@@ -1,0 +1,854 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { Plan, PlannedWeek, PlanWeeks, StoredPlan } from '../api/types'
+import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { planExample, planWeeksExample } from '../test/examples'
+import { renderApp } from '../test/render'
+
+/** The Planning screen (spec 4.2 and 17, stage 2). Every plan is made up. */
+
+const ME = 'GET /api/v1/auth/me'
+const PLAN = 'GET /api/v1/plan'
+const WEEKS_PATH = '/api/v1/plan/weeks?from=2026-12-07&to=2026-12-07'
+const WEEKS = `GET ${WEEKS_PATH}`
+const HEALTH = 'GET /health'
+
+type Handler = () => Response | Promise<Response>
+
+const json = (body: unknown) => () => Response.json(body)
+
+/** The example with some of its fields changed. */
+const plan = (changes: Partial<Plan>): Plan => ({ ...planExample, ...changes })
+
+/** What the server answers before anything has come in. */
+const NO_ATHLETE: Plan = {
+  athlete: false,
+  today: null,
+  next: null,
+  missing: [],
+  plan: null,
+}
+
+/** Nothing missing and nothing generated yet. */
+const READY = plan({
+  next: { week_start: '2026-12-07', week_end: '2026-12-13', planned: false },
+  plan: null,
+})
+
+/** A logged-in backend that answers what the Planning screen asks. */
+function backend(routes: Record<string, Handler> = {}) {
+  return stubBackend({
+    [ME]: loggedIn,
+    [PLAN]: json(planExample),
+    [WEEKS]: json(planWeeksExample),
+    ...routes,
+  })
+}
+
+/** Open Planning and wait for the plan to be read. */
+async function open(routes: Record<string, Handler> = {}) {
+  const calls = backend(routes)
+  renderApp('/planning')
+  await screen.findByRole('heading', { level: 1, name: 'Planning' })
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+  return calls
+}
+
+const asked = (calls: RecordedCall[], path: string) =>
+  calls.filter((call) => call.method === 'GET' && call.path === path)
+
+const generateBlock = () => screen.getByRole('region', { name: 'Generate' })
+
+describe('before anything has come in', () => {
+  it('says to import the history first, and offers nothing else', async () => {
+    const calls = await open({ [PLAN]: json(NO_ATHLETE) })
+
+    expect(
+      screen.getByText(
+        'Import the history first: a plan belongs to an athlete, and there is none before anything has come in.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Import it on the Settings screen' }),
+    ).toHaveAttribute('href', '/settings#intervals')
+    expect(screen.queryByRole('button', { name: /^Generate/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'The week' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'The outline' })).toBeNull()
+    expect(asked(calls, WEEKS_PATH)).toEqual([])
+  })
+})
+
+describe('the Generate block', () => {
+  it('says which week Generate makes, and that it is planned already, with a button to generate it again', async () => {
+    await open()
+
+    const block = generateBlock()
+    expect(
+      within(block).getByText(
+        'Generate makes the week of 7 Dec 2026 to 13 Dec 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(block).getByText('That week is already planned.'),
+    ).toBeInTheDocument()
+    expect(
+      within(block).getByRole('button', { name: 'Generate again' }),
+    ).toBeEnabled()
+    expect(within(block).queryByRole('button', { name: 'Generate' })).toBeNull()
+  })
+
+  it('offers Generate for a week not planned yet', async () => {
+    await open({ [PLAN]: json(READY) })
+
+    const block = generateBlock()
+    expect(
+      within(block).getByText(
+        'Generate makes the week of 7 Dec 2026 to 13 Dec 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(block).queryByText('That week is already planned.'),
+    ).toBeNull()
+    expect(
+      within(block).getByRole('button', { name: 'Generate' }),
+    ).toBeEnabled()
+  })
+
+  it('lists what is missing in the server’s sentences, each a link to its section of Settings, and offers no button', async () => {
+    await open({
+      [PLAN]: json(
+        plan({
+          missing: [
+            { case: 'stale_sync', sentence: 'Made-up: sync first.' },
+            { case: 'no_ftp', sentence: 'Made-up: no FTP.' },
+            { case: 'no_lthr', sentence: 'Made-up: no LTHR.' },
+            { case: 'no_window', sentence: 'Made-up: no window.' },
+            { case: 'no_methodology', sentence: 'Made-up: no methodology.' },
+          ],
+        }),
+      ),
+    })
+
+    const block = generateBlock()
+    expect(
+      within(block).getByText('Before a week can be generated:'),
+    ).toBeInTheDocument()
+    const links = within(within(block).getByRole('list')).getAllByRole('link')
+    expect(
+      links.map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Made-up: sync first.', '/settings#intervals'],
+      ['Made-up: no FTP.', '/settings#thresholds'],
+      ['Made-up: no LTHR.', '/settings#thresholds'],
+      ['Made-up: no window.', '/settings#availability'],
+      ['Made-up: no methodology.', '/settings#methodology'],
+    ])
+    expect(within(block).queryByRole('button')).toBeNull()
+  })
+
+  it('says so when the plan cannot be read, and asks again on Try again', async () => {
+    const user = userEvent.setup()
+    let failing = true
+    const calls = backend({
+      [PLAN]: () =>
+        failing
+          ? Response.json({ detail: 'Internal Server Error' }, { status: 500 })
+          : Response.json(planExample),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+    renderApp('/planning')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(asked(calls, WEEKS_PATH)).toEqual([])
+
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await within(
+        await screen.findByRole('region', { name: 'Generate' }),
+      ).findByRole('button', { name: 'Generate again' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+/** The section of the week, once its week is read. */
+async function weekRegion() {
+  const region = await screen.findByRole('region', { name: 'The week' })
+  await waitFor(() => expect(within(region).queryByText('Loading…')).toBeNull())
+  return region
+}
+
+/** The names and values of a list of figures, in order. */
+const figures = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('term')
+    .map((term) => [term.textContent, term.nextElementSibling?.textContent])
+
+/** The example's week with some of its fields changed. */
+const weeks = (changes: Partial<PlannedWeek>): PlanWeeks => ({
+  weeks: [{ ...planWeeksExample.weeks[0]!, ...changes }],
+})
+
+/** The example's stored plan with some of its fields changed. */
+const storedPlan = (changes: Partial<StoredPlan>): Plan =>
+  plan({ plan: { ...planExample.plan!, ...changes } })
+
+describe('the week', () => {
+  it('says no week has been generated yet, and nothing below, while there is no plan', async () => {
+    const calls = await open({ [PLAN]: json(READY) })
+
+    const region = screen.getByRole('region', { name: 'The week' })
+    expect(
+      within(region).getByText('No week has been generated yet.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'The outline' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Made from' })).toBeNull()
+    expect(asked(calls, WEEKS_PATH)).toEqual([])
+  })
+
+  it('shows the week the newest plan generated: its days, its phase and kind in words, its loads, its time and what limited it', async () => {
+    const calls = await open()
+
+    const region = await weekRegion()
+    expect(within(region).getByText('7 – 13 Dec 2026')).toBeInTheDocument()
+    expect(
+      figures(
+        within(region).getByRole('group', { name: 'The week in numbers' }),
+      ),
+    ).toEqual([
+      ['Phase', 'Base'],
+      ['Kind', 'Build'],
+      ['Target load', '380.0'],
+      ['Planned load', '274.0'],
+      ['Time', '5 h 0 min'],
+    ])
+    expect(
+      within(region).getByText(
+        'The easy riding stops at what the windows hold.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/above its target/i)).toBeNull()
+    expect(within(region).queryByText(/no longer hold/)).toBeNull()
+    expect(asked(calls, WEEKS_PATH)).toHaveLength(1)
+  })
+
+  it('shows its seven days, Monday first, each with its sessions in order and a word for a day with none', async () => {
+    await open()
+
+    const region = await weekRegion()
+    const days = within(
+      within(region).getByRole('list', { name: 'Days of the week' }),
+    ).getAllByRole('listitem', { name: /./ })
+    expect(
+      days.map(
+        (day) => within(day).getByRole('heading', { level: 3 }).textContent,
+      ),
+    ).toEqual([
+      'Mon 7 Dec',
+      'Tue 8 Dec',
+      'Wed 9 Dec',
+      'Thu 10 Dec',
+      'Fri 11 Dec',
+      'Sat 12 Dec',
+      'Sun 13 Dec',
+    ])
+    const [monday, , wednesday, thursday, , saturday] = days
+    expect(within(monday!).getByText('No session')).toBeInTheDocument()
+
+    const key = within(wednesday!)
+    expect(key.getByText('Long intervals')).toBeInTheDocument()
+    expect(key.getByText('18:00')).toBeInTheDocument()
+    expect(key.getByText('1 h')).toBeInTheDocument()
+    expect(key.getByText('Load 78.5')).toBeInTheDocument()
+    expect(key.getByText('Key session')).toBeInTheDocument()
+    expect(key.getByText("One of the week's key sessions.")).toBeInTheDocument()
+    expect(key.queryByText('No session')).toBeNull()
+
+    const easy = within(thursday!)
+    expect(easy.getByText('Endurance ride outdoors')).toBeInTheDocument()
+    expect(easy.getByText('06:00')).toBeInTheDocument()
+    expect(easy.getByText('Load 45.5')).toBeInTheDocument()
+    expect(easy.queryByText('Key session')).toBeNull()
+    expect(
+      easy.getByText('Easy riding that brings the week to its load.'),
+    ).toBeInTheDocument()
+
+    const long = within(saturday!)
+    expect(long.getByText('3 h')).toBeInTheDocument()
+    expect(long.getByText('Load 150.0')).toBeInTheDocument()
+    expect(long.getByText("The week's long ride.")).toBeInTheDocument()
+
+    // A level is stage 3's: it is not shown yet.
+    expect(within(region).queryByText(/level/i)).toBeNull()
+  })
+
+  it('says a week above its target is above its target, in words', async () => {
+    await open({ [WEEKS]: json(weeks({ above_target: true })) })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'Above its target: the planned load is more than the target load.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('leaves out what limited the easy riding for a week above its target, which would contradict it', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          above_target: true,
+          limited_by: {
+            case: 'target',
+            sentence: "The easy riding stops at the week's target load.",
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).queryByText(
+        "The easy riding stops at the week's target load.",
+      ),
+    ).toBeNull()
+  })
+
+  it('says a week made with thresholds that no longer hold keeps its targets, and offers Generate again while it is the next', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            thresholds_changed: true,
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says the same of a week that has begun, without offering Generate again', async () => {
+    await open({
+      [PLAN]: json(
+        plan({
+          next: {
+            week_start: '2026-12-14',
+            week_end: '2026-12-20',
+            planned: false,
+          },
+          plan: {
+            ...planExample.plan!,
+            is_next: false,
+            made_from: {
+              ...planExample.plan!.made_from,
+              thresholds_changed: true,
+            },
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/Generate again/)).toBeNull()
+  })
+
+  it('says so when the week cannot be read, the rest of the page standing', async () => {
+    await open({
+      [WEEKS]: () =>
+        Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    const region = screen.getByRole('region', { name: 'The week' })
+    expect(await within(region).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    ).toBeInTheDocument()
+  })
+})
+
+/** The cells of a table, row by row, headers included. */
+const cells = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .map((row) =>
+      Array.from(row.querySelectorAll('th, td')).map(
+        (cell) => cell.textContent,
+      ),
+    )
+
+describe('the outline', () => {
+  it('names its goal: the event and its day', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('Goal: A made-up gran fondo on 3 Jan 2027.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says when there is no event that the plan is eight weeks of base', async () => {
+    await open({ [PLAN]: json(storedPlan({ event: null })) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('No event: the plan is eight weeks of base.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/^Goal:/)).toBeNull()
+  })
+
+  it('lists its phases with their days, and under a phase with no possible week the server’s sentence, marked as a warning in words', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const phases = within(
+      within(region).getByRole('list', { name: 'Phases' }),
+    ).getAllByRole('listitem')
+    expect(phases.map((one) => one.textContent)).toEqual([
+      'Base: 7 – 20 Dec 2026',
+      'Taper: 21 Dec 2026 – 3 Jan 2027' +
+        'Warning: no week can be built in this phase. No session of this phase fits the windows of the weekly template.',
+    ])
+  })
+
+  it('has a table of its weeks: the Monday, phase, kind, days planned, target load, what set it and which one is generated', async () => {
+    await open()
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    const table = within(region).getByRole('table', {
+      name: 'The weeks of the outline',
+    })
+    expect(cells(table)).toEqual([
+      [
+        'Week of',
+        'Phase',
+        'Kind',
+        'Days planned',
+        'Target load',
+        'Set by',
+        'Generated',
+      ],
+      ['7 Dec 2026', 'Base', 'Build', '7', '380.0', 'The progression', 'Yes'],
+      ['14 Dec 2026', 'Base', 'Build', '7', '400.5', 'The progression', 'No'],
+      ['21 Dec 2026', 'Taper', 'Taper', '7', '0.0', 'The ceiling', 'No'],
+      ['28 Dec 2026', 'Taper', 'Taper', '6', '0.0', 'The ceiling', 'No'],
+    ])
+  })
+})
+
+describe('what the plan was made from', () => {
+  const madeFrom = () =>
+    figures(
+      within(screen.getByRole('region', { name: 'Made from' })).getByRole(
+        'group',
+        { name: 'What the plan was made from' },
+      ),
+    )
+
+  it('names the day, the methodology, the FTP and the LTHR, the reference load, the fitness before the week, and the day the bike’s series reached', async () => {
+    await open()
+
+    // The series reached 2 December, before the Sunday ahead of the week of
+    // 7 December: the fitness is not that day's, and is not said to be.
+    expect(madeFrom()).toEqual([
+      ['Made on', '2 Dec 2026'],
+      ['Methodology', 'Polarized 80/20'],
+      ['FTP', '250 W'],
+      ['LTHR', '160 bpm'],
+      ['Reference load', '350.0'],
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', '2 Dec 2026'],
+    ])
+  })
+
+  it('gives the day of a series that reaches past the Sunday before the week as it is', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            series_last_day: '2026-12-08',
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(5)).toEqual([
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', '8 Dec 2026'],
+    ])
+  })
+
+  it('says when the methodology’s file has changed since', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          methodology: { ...planExample.plan!.methodology, changed: true },
+        }),
+      ),
+    })
+
+    expect(madeFrom()[1]).toEqual([
+      'Methodology',
+      'Polarized 80/20. Its file has changed since the plan was made.',
+    ])
+  })
+
+  it('says by its id when the methodology is no longer installed', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          methodology: {
+            id: 'polarized_80_20',
+            name: null,
+            installed: false,
+            changed: false,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom()[1]).toEqual([
+      'Methodology',
+      'polarized_80_20. It is no longer installed.',
+    ])
+  })
+
+  it('says when there was no LTHR, and that there was no series when the series reached no day', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            lthr: null,
+            series_last_day: null,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(3)).toEqual([
+      ['LTHR', 'None'],
+      ['Reference load', '350.0'],
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', 'No series'],
+    ])
+  })
+})
+
+const GENERATE = 'POST /api/v1/plan/generate'
+
+const writes = (calls: RecordedCall[]) =>
+  calls
+    .filter((call) => call.method !== 'GET')
+    .map(({ method, path, body }) => ({ method, path, body }))
+
+const REPLACE_QUESTION =
+  'Replace the week of 7 Dec 2026 to 13 Dec 2026? The week planned now stays on record and is no longer shown.'
+
+describe('generating', () => {
+  it('Generate sends the Monday the server gave and no replace, shows the plan and the week the server answers, and puts the focus on the week’s heading', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: json(planExample),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    const region = await weekRegion()
+    expect(
+      await within(region).findByRole('group', {
+        name: 'The week in numbers',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByRole('heading', { level: 2, name: 'The week' }),
+    ).toHaveFocus()
+    expect(
+      within(generateBlock()).getByText('That week is already planned.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'The outline' }),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/plan/generate',
+        body: { week_start: '2026-12-07', replace: false },
+      },
+    ])
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
+    expect(asked(calls, WEEKS_PATH)).toHaveLength(1)
+  })
+
+  it('sends the Monday of the week it names, whichever the server gave', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(
+        plan({
+          next: {
+            week_start: '2026-12-14',
+            week_end: '2026-12-20',
+            planned: false,
+          },
+          plan: null,
+        }),
+      ),
+      [GENERATE]: json(planExample),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    await waitFor(() =>
+      expect(writes(calls)).toEqual([
+        {
+          method: 'POST',
+          path: '/api/v1/plan/generate',
+          body: { week_start: '2026-12-14', replace: false },
+        },
+      ]),
+    )
+  })
+
+  it('after a refusal asks for the plan again, names the week of the new answer, and keeps the refusal’s sentence on the screen', async () => {
+    const user = userEvent.setup()
+    let read = 0
+    const calls = await open({
+      [PLAN]: () => {
+        read += 1
+        return Response.json(
+          read === 1
+            ? READY
+            : plan({
+                next: {
+                  week_start: '2026-12-14',
+                  week_end: '2026-12-20',
+                  planned: false,
+                },
+                plan: null,
+              }),
+        )
+      },
+      [GENERATE]: () =>
+        Response.json(
+          { detail: 'Generate does not make that week now' },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(
+      await within(generateBlock()).findByText(
+        'Generate makes the week of 14 Dec 2026 to 20 Dec 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(generateBlock()).getByRole('alert')).toHaveTextContent(
+      /^Generate does not make that week now\.$/,
+    )
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(2)
+
+    // The next attempt sends the week now named.
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+    await waitFor(() => expect(writes(calls)).toHaveLength(2))
+    expect(writes(calls)[1]?.body).toEqual({
+      week_start: '2026-12-14',
+      replace: false,
+    })
+  })
+
+  it('does not ask for the plan again after a failure that is not a refusal', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      // Up and failing: the error is not a sleeping server's.
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(await within(generateBlock()).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
+  })
+
+  it('shows the server’s sentence of a refusal where a screen reader hears it, and offers the button again', async () => {
+    const user = userEvent.setup()
+    await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        Response.json(
+          {
+            detail:
+              "No week that the windows can hold passes the methodology's rules. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum",
+          },
+          { status: 409 },
+        ),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+
+    expect(await within(generateBlock()).findByRole('alert')).toHaveTextContent(
+      /^No week that the windows can hold passes the methodology's rules\. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum\.$/,
+    )
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    ).toBeEnabled()
+    expect(
+      within(screen.getByRole('region', { name: 'The week' })).getByText(
+        'No week has been generated yet.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('cannot be sent twice while the request runs, and says it runs', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const calls = await open({
+      [PLAN]: json(READY),
+      [GENERATE]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate' }),
+    )
+    const running = within(generateBlock()).getByRole('button', {
+      name: 'Generating…',
+    })
+    expect(running).toBeDisabled()
+    await user.click(running)
+    expect(writes(calls)).toHaveLength(1)
+
+    answer(Response.json(planExample))
+
+    expect(
+      await within(generateBlock()).findByRole('button', {
+        name: 'Generate again',
+      }),
+    ).toBeEnabled()
+    expect(writes(calls)).toHaveLength(1)
+  })
+
+  it('Generate again asks first, in place; Keep it sends nothing and gives the focus back', async () => {
+    const user = userEvent.setup()
+    const calls = await open({ [GENERATE]: json(planExample) })
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+
+    const question = within(generateBlock()).getByRole('group', {
+      name: REPLACE_QUESTION,
+    })
+    expect(question).toHaveFocus()
+    expect(
+      within(generateBlock()).queryByRole('button', { name: 'Generate again' }),
+    ).toBeNull()
+    expect(writes(calls)).toEqual([])
+
+    await user.click(within(question).getByRole('button', { name: 'Keep it' }))
+
+    expect(within(generateBlock()).queryByRole('group')).toBeNull()
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    ).toHaveFocus()
+    expect(writes(calls)).toEqual([])
+  })
+
+  it('Replace it sends replace, and shows the answer with the focus on the week’s heading', async () => {
+    const user = userEvent.setup()
+    const calls = await open({
+      [GENERATE]: json(storedPlan({ made_on: '2026-12-03' })),
+    })
+    await weekRegion()
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+    await user.click(
+      within(
+        within(generateBlock()).getByRole('group', { name: REPLACE_QUESTION }),
+      ).getByRole('button', { name: 'Replace it' }),
+    )
+
+    await waitFor(() =>
+      expect(
+        within(
+          within(screen.getByRole('region', { name: 'Made from' })).getByRole(
+            'group',
+          ),
+        ).getByText('3 Dec 2026'),
+      ).toBeInTheDocument(),
+    )
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'The week' }),
+    ).toHaveFocus()
+    expect(within(generateBlock()).queryByRole('group')).toBeNull()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/plan/generate',
+        body: { week_start: '2026-12-07', replace: true },
+      },
+    ])
+    // The weeks generated are asked again: the plan stored has changed.
+    await waitFor(() => expect(asked(calls, WEEKS_PATH)).toHaveLength(2))
+    expect(asked(calls, '/api/v1/plan')).toHaveLength(1)
+  })
+})
+
+describe('the page', () => {
+  it('has one title and its sections in order: Generate, the week, the outline, what it was made from', async () => {
+    await open()
+    await weekRegion()
+
+    expect(
+      screen
+        .getAllByRole('heading', { level: 1 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Planning'])
+    expect(
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Generate', 'The week', 'The outline', 'Made from'])
+  })
+})

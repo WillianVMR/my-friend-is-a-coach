@@ -9,6 +9,7 @@ right kind.
 """
 
 import json
+import math
 import os
 from datetime import date
 from pathlib import Path
@@ -24,6 +25,7 @@ from app.api import (
     calendar,
     goals,
     methodologies,
+    plan,
     preferences,
     stats,
     sync,
@@ -31,7 +33,11 @@ from app.api import (
 from app.athlete import availability as rules
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.week import week_of
 from app.ingestion.sync import TooManyDeletions
+from app.planner.model import REASONS
+from app.planner.plan import NOTHING_FITS, empty_phase_text
+from app.planner.week import LIMITED_BY
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -59,6 +65,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "preferences.json": preferences.Preferences,
     "methodologies.json": methodologies.Methodologies,
     "methodology.json": methodologies.MethodologyDetail,
+    "plan.json": plan.Plan,
+    "plan-weeks.json": plan.PlanWeeks,
 }
 
 
@@ -87,7 +95,18 @@ def test_every_example_has_a_model() -> None:
 
 @pytest.mark.parametrize(
     "screen",
-    [stats, calendar, activities, athlete, goals, availability, preferences, methodologies, sync],
+    [
+        stats,
+        calendar,
+        activities,
+        athlete,
+        goals,
+        availability,
+        preferences,
+        methodologies,
+        sync,
+        plan,
+    ],
 )
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
@@ -227,3 +246,62 @@ def test_the_overrides_example_holds_to_the_rules() -> None:
     # A day not available, and a day with two windows.
     assert [] in [one["windows"] for one in example["overrides"]]
     assert 2 in [len(one["windows"]) for one in example["overrides"]]
+
+
+def test_the_plan_example_holds_together() -> None:
+    """The made-up plan's weeks and phases are the outline's own shape, and its sentences
+    the planner's.
+
+    The weeks run Monday to Sunday from the week generated, the first; the phases
+    cover them, the last ending on the event's day, Sunday 3 January 2027, so the
+    event's week plans six days. Its taper, with no week possible, aims at 0, set
+    by the ceiling.
+    """
+    example = json.loads((_examples() / "plan.json").read_text())
+    stored = example["plan"]
+    weeks = stored["weeks"]
+
+    assert example["missing"] == []
+    assert example["next"]["week_start"] == stored["week_start"] == weeks[0]["week_start"]
+    assert stored["is_next"] is example["next"]["planned"] is True
+    assert [one["generated"] for one in weeks] == [True] + [False] * (len(weeks) - 1)
+    for one in weeks:
+        week = week_of(date.fromisoformat(one["week_start"]))
+        assert (one["week_start"], one["week_end"]) == (
+            week.first_day.isoformat(),
+            week.last_day.isoformat(),
+        )
+    assert stored["phases"][0]["first_day"] == weeks[0]["week_start"]
+    assert stored["phases"][-1]["last_day"] == stored["event"]["day"] == weeks[-1]["week_end"]
+    assert [one["planned_days"] for one in weeks] == [7, 7, 7, 6]
+    (empty,) = [one for one in stored["phases"] if one["no_week"] is not None]
+    assert empty["no_week"] == empty_phase_text(NOTHING_FITS, [])
+    assert {(one["target_load"], one["set_by"]) for one in weeks if one["phase"] == "taper"} == {
+        (0.0, "ceiling")
+    }
+
+
+def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
+    """The made-up week's load and seconds are its sessions', and its sentences the planner's.
+
+    Loads 78.5 + 45.5 + 150.0 = 274.0; seconds 3,600 + 3,600 + 10,800 = 18,000.
+    """
+    example = json.loads((_examples() / "plan-weeks.json").read_text())
+    (week,) = example["weeks"]
+    sessions = week["sessions"]
+
+    assert week["load"] == math.fsum(one["load"] for one in sessions) == 274.0
+    assert week["seconds"] == sum(one["seconds"] for one in sessions) == 18_000
+    assert week["above_target"] is (week["load"] > week["target_load"]) is False
+    assert week["limited_by"]["sentence"] == LIMITED_BY[week["limited_by"]["case"]]
+    for one in sessions:
+        assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]
+        assert one["key"] is (one["reason"]["case"] == "key")
+        # Until stage 3 every template stands at its first level, index 0 (decided, R33).
+        assert one["level"] in (0, None)
+    # A key session, the long ride and a fill, by day, then start.
+    assert [one["reason"]["case"] for one in sessions] == ["key", "fill", "long"]
+    assert [(one["day"], one["start"]) for one in sessions] == sorted(
+        (one["day"], one["start"]) for one in sessions
+    )
+    assert all(week["week_start"] <= one["day"] <= week["week_end"] for one in sessions)

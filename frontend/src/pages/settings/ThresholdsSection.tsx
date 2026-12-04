@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
+import { askPlanAgain } from '../../api/plan'
 import {
   confirmThreshold,
   thresholdProposalsKey,
@@ -91,8 +92,9 @@ export function ThresholdsSection() {
       </p>
       <p className={styles.ledeNote}>
         The load of a ride is worked out with the FTP that holds on its day, and
-        with the one Intervals.icu recorded on the days before your first.
-        Nothing reads the two heart rates yet.
+        with the one Intervals.icu recorded on the days before your first. The
+        plan generated on Planning reads the FTP and the LTHR. Nothing reads the
+        maximum heart rate yet.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -168,6 +170,8 @@ function Bike({
         source: draft.source,
       })
       client.setQueryData<Thresholds>(thresholdsKey, now)
+      // An FTP or an LTHR may be what a week was still missing.
+      askPlanAgain(client)
       setConfirmed({ kind: draft.kind, loadsChanged })
       setDraft(null)
       if (draft.kind === 'ftp') {

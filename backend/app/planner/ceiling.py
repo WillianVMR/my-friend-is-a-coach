@@ -16,7 +16,7 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, PhaseName
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
-from app.planner.week import BIKE, Refusal, WeekInputs, weeks_by_count
+from app.planner.week import BIKE, Refusal, WeekInputs, build_week, weeks_by_count
 
 # The Monday the ceiling's week starts on. Any Monday gives the same answer: the
 # builder reads a day through its weekday (the rest day, the long ride's day,
@@ -122,6 +122,49 @@ def ceilings_on(
         )
         for phase in PHASE_NAMES
     }
+
+
+def why_empty(
+    phase: PhaseName,
+    *,
+    methodology: LoadedMethodology,
+    template: Mapping[Weekday, Sequence[Window]],
+    limits: Limits,
+    preferences: Preferences,
+    snapshot: Snapshot,
+    levels: Mapping[str, int],
+) -> Refusal | None:
+    """Why the ceiling of `phase` is 0.0 (R39): the refusal of its own week, or None.
+
+    A ruling: the answer is what `build_week` gives for the week the ceiling of
+    the phase is built on (`ceiling_inputs` on `CEILING_MONDAY`: its target
+    0.0, no week before, a fitness of 0). When the ceiling is 0.0 because no
+    count has a week, whatever the start, with no target and W-RAMP not
+    judged, `build_week` tries a subset of those weeks on the same inputs, so
+    it refuses too, and that refusal is the answer; a refusal for a threshold
+    is the same whatever the start.
+
+    None, a ruling made after the plan of the step: the ceiling is also 0.0
+    when the heaviest week the builder makes is a week with no session, as
+    when the phase asks for no key session and no easy ride fits a window of
+    the template. There is then a week, an empty one, and no refusal to give.
+    The function is meant for a phase whose ceiling is 0.0; asked about a
+    phase that builds a heavier week it answers None as well, and it never
+    raises on inputs the builder's constructors accept.
+    """
+    answer = build_week(
+        ceiling_inputs(
+            phase,
+            monday=CEILING_MONDAY,
+            methodology=methodology,
+            template=template,
+            limits=limits,
+            preferences=preferences,
+            snapshot=snapshot,
+            levels=levels,
+        )
+    )
+    return answer if isinstance(answer, Refusal) else None
 
 
 def ceilings(

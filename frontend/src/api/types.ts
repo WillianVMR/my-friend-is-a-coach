@@ -912,3 +912,177 @@ export interface MethodologyDetail {
   /** Only the phases the file has, in the order base, build, peak, taper. */
   phases: MethodologyPhase[]
 }
+
+/** The week Generate would make now. */
+export interface NextWeek {
+  week_start: string
+  week_end: string
+  /** It already has a generated week: Generate would replace it. */
+  planned: boolean
+}
+
+/** What can still stand in the way of Generate. */
+export type MissingCase =
+  'stale_sync' | 'no_ftp' | 'no_lthr' | 'no_window' | 'no_methodology'
+
+/** What still stands in the way of Generate, with its fixed sentence. */
+export interface Missing {
+  case: MissingCase
+  sentence: string
+}
+
+/** The methodology file a plan was made with. */
+export interface PlanMethodology {
+  id: string
+  /** Null when the file is no longer installed. */
+  name: string | null
+  installed: boolean
+  /** The installed file is not the one the plan was made with. */
+  changed: boolean
+}
+
+/** The A event the plan's outline counts back from. */
+export interface PlanEvent {
+  name: string
+  day: string
+}
+
+export interface PlanPhase {
+  name: PhaseName
+  /** Both included. */
+  first_day: string
+  last_day: string
+  /** The fixed sentence of a phase in which no week can be built; else null. */
+  no_week: string | null
+}
+
+/** A build, a recovery or a taper week. */
+export type WeekKind = 'build' | 'recovery' | 'taper'
+
+/** What gave a week its target load. */
+export type SetBy = 'progression' | 'ramp' | 'ceiling'
+
+/** A week of a plan's outline. */
+export interface PlanWeek {
+  week_start: string
+  week_end: string
+  phase: PhaseName
+  kind: WeekKind
+  planned_days: number
+  target_load: number
+  set_by: SetBy
+  /** The week this plan generated: its first. */
+  generated: boolean
+}
+
+/** What a plan was made from, as its copy of the inputs holds it. */
+export interface MadeFrom {
+  ftp: number
+  lthr: number | null
+  reference_load: number
+  fitness: number
+  series_last_day: string | null
+  /**
+   * On some day of the plan's generated week, the FTP or the LTHR that holds,
+   * as the thresholds stand now, is not the one the plan was made with.
+   */
+  thresholds_changed: boolean
+}
+
+/** The athlete's newest plan. */
+export interface StoredPlan {
+  /** The athlete's day it was made. */
+  made_on: string
+  /** The Monday of the week it generated. */
+  week_start: string
+  /**
+   * Its week is the one Generate would make now, so generating again replaces
+   * it; false once that week has begun.
+   */
+  is_next: boolean
+  methodology: PlanMethodology
+  event: PlanEvent | null
+  /** In order of their first day. */
+  phases: PlanPhase[]
+  /** Oldest first; the first is the week generated. */
+  weeks: PlanWeek[]
+  made_from: MadeFrom
+}
+
+/** What Generate would make now, and the newest plan (GET /plan, POST /plan/generate). */
+export interface Plan {
+  /** False before the first sync made an athlete; all below is then null or empty. */
+  athlete: boolean
+  today: string | null
+  next: NextWeek | null
+  /** In the order the planner checks them. */
+  missing: Missing[]
+  /** Null while no plan has been generated. */
+  plan: StoredPlan | null
+}
+
+/** What Generate is sent (POST /plan/generate). */
+export interface GenerateSent {
+  /** The Monday of the week meant: `next.week_start` of GET /plan. */
+  week_start: string
+  /** Replace the week when it is already planned and has not begun. */
+  replace: boolean
+}
+
+/** What stopped the easy riding from being longer. */
+export type LimitedBy = 'target' | 'hours' | 'windows' | 'distribution' | 'ramp'
+
+export interface WeekLimitedBy {
+  case: LimitedBy
+  sentence: string
+}
+
+/** Why a session is in its week. */
+export type Reason = 'key' | 'long' | 'fill'
+
+export interface SessionReason {
+  case: Reason
+  sentence: string
+}
+
+/** One planned session of a generated week. */
+export interface PlanSession {
+  id: string
+  day: string
+  /** "HH:MM" on the athlete's own clock. */
+  start: string
+  seconds: number
+  title: string
+  sport: MethodologySport
+  environment: 'trainer' | 'outdoor'
+  key: boolean
+  /** The index of its template's level from 0; null for a template without levels. */
+  level: number | null
+  load: number
+  reason: SessionReason
+}
+
+/** A generated week, as the newest plan that generated it stored it. */
+export interface PlannedWeek {
+  week_start: string
+  week_end: string
+  /** The athlete's day that plan was made. */
+  made_on: string
+  phase: PhaseName
+  kind: WeekKind
+  planned_days: number
+  target_load: number
+  /** The sum of its sessions' planned loads, and of their seconds. */
+  load: number
+  seconds: number
+  limited_by: WeekLimitedBy
+  above_target: boolean
+  /** By day, then start. */
+  sessions: PlanSession[]
+}
+
+/** The generated weeks of a period (GET /plan/weeks). */
+export interface PlanWeeks {
+  /** Oldest first; a week nobody generated is not listed. */
+  weeks: PlannedWeek[]
+}

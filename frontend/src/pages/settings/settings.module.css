@@ -532,6 +532,35 @@
   color: var(--lane-deep);
 }
 
+/* --- what is still missing before a week can be generated ----------------- */
+
+/* Each sentence a link, tall enough for a thumb. */
+.missing {
+  margin: 0;
+  padding-left: 1.125rem;
+}
+
+/* A block, so that a sentence on two lines keeps its bullet on the first. */
+.missing a {
+  display: block;
+  padding: 0.375rem 0;
+}
+
+.ready {
+  margin: 0;
+}
+
+.missing a,
+.ready a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.missing a:hover,
+.ready a:hover {
+  color: var(--lane-deep);
+}
+
 /* --- the availability ----------------------------------------------------- */
 
 /* The seven days, one under another: on a phone each day's windows under its name, on a wide screen beside it. */

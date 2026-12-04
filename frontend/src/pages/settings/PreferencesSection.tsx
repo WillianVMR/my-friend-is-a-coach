@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { explain } from '../../api/explain'
+import { askPlanAgain } from '../../api/plan'
 import {
   preferencesKey,
   savePreferences,
@@ -55,8 +56,7 @@ export function PreferencesSection() {
         where the easy rides are done.
       </p>
       <p className={styles.ledeNote}>
-        Nothing reads the preferences yet: the plan that follows them comes in a
-        later step.
+        The plan generated on Planning reads the preferences.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -136,6 +136,8 @@ function Standing({
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)
+      // Easy rides outdoors need an LTHR.
+      askPlanAgain(client)
       setDone(true)
       setDraft(null)
       closed()

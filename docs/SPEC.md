@@ -177,9 +177,12 @@ entered in the application (Settings screen, section 4.4).
   no value of the athlete's.
 - **What reads them.** The FTP is read by the load of a ride, which is worked
   out with the FTP that holds on the ride's day (8.5). A confirmed FTP reaches
-  the loads and the daily series before the confirmation answers (16). Nothing
-  reads the LTHR or the maximum heart rate before stage 3, when heart-rate load
-  is built.
+  the loads and the daily series before the confirmation answers (16). Since
+  step 11 of stage 2 the plan reads the FTP and the LTHR that hold on the Monday
+  of the week it generates (10.2, "The plan as built"); a plan already stored
+  keeps the ones it was made with (12.1). Nothing reads the maximum heart rate
+  before stage 3, and no load reads the LTHR before heart-rate load is built
+  there.
 
 **Not built yet:** the rest of the profile. The sports practiced are collected
 nowhere, so nothing yet says which sports a base trains (3.2) (R27). The time zone
@@ -237,8 +240,7 @@ discipline, cycling, and the `base`.
   set aside or not, can be neither changed nor taken back.
 - **Changed in place.** An event is changed where it is stored, and no earlier
   version of it is kept. So a plan cannot learn afterwards what the goal was when
-  it was made: it keeps a copy of the inputs it read (6, `plan`; step 11 of stage
-  2, 17).
+  it was made: it keeps a copy of the inputs it read (6, `plan.parameters`).
 - **What an event can be.** Bounds that catch a slip of the finger and judge
   nobody's plans: a name of 1 to 80 characters, not counting the spaces around
   it; a day from today to 730 days ahead, both included; a distance from 1 to
@@ -255,13 +257,20 @@ discipline, cycling, and the `base`.
      not a number.
   6. "A duration is written as hours and minutes, like 5:30".
   7. "The duration has to be between 0:10 and 48:00".
-- **What reads it.** Nothing yet. The outline of a plan, built in step 9, takes
-  an A event's day as an input (10.2); what reads the event in force for it comes
-  with step 11 (17).
+- **What reads it.** Generate, since step 11 of stage 2 (10.2, "The plan as
+  built"). It reads the event in force today. An A event whose day is not before
+  the Monday of the week generated is the event the outline counts back from;
+  one whose day is before that Monday, such as an event later this week when
+  Generate makes the next, counts as none (a ruling of step 11, to review). A
+  past event and one set aside are not in force, so they count as none too. The
+  base needs no row: without an event the plan is eight weeks of base. A goal is
+  never among what Generate misses (4.4).
 - **B and C events** (decided by the athlete on 2026-12-03) are not handled before
   stage 3: no short taper and no key session given up. In stage 2 the event's day
   gets no session, because whatever builds the week gives that day no windows, and
-  nothing else changes (10.2).
+  nothing else changes (10.2). As built in step 11: when the day of the B or C
+  event in force falls in the week generated, Generate gives that day no windows,
+  and the plan has no event (a ruling of step 11, to review).
 - **How long the taper is** (decided by the athlete on 2026-12-03, step 9 of
   stage 2, R26): the methodology file's taper rules, two weeks in the Polarized
   file (9.3). The event's duration is not read. When the plan has fewer weeks
@@ -361,10 +370,15 @@ limits and the single days.
     windows of the days the week plans are read: the event's day and the days
     after it are not planned in the event's week (10.2). The day of a B or C event
     gets no windows from whatever builds the week (3.2).
-- **What reads it.** Nothing yet. The checks of a week, built in step 9, and the
-  week builder, built in step 10, take each day's windows and the limits as inputs
-  (`S-WINDOW`, `S-DAYMAX`, `W-HOURS`, 10.1, 11.1); what reads the stored ones for
-  them comes with step 11 (17).
+- **What reads it.** Generate, since step 11 of stage 2 (10.2, "The plan as
+  built"). The ceilings of the phases read the weekly template. The week
+  generated reads, for each of its seven days, the windows that hold on it: the
+  day's own when it is a single day stored from today on, none meaning
+  unavailable, and otherwise its weekday's in the template (`windows_on`); the
+  day of a B or C event gets none (3.2). That Generate reads them so is a ruling
+  of step 11, to review, on rules the athlete decided on 2026-12-03. The limits
+  are read as stored, the defaults included. Whether any window of the template
+  allows the bike is one of the things Generate misses (4.4).
 
 ### 3.4 Methodology and preferences
 
@@ -409,9 +423,9 @@ and the methodology chosen (below).
     up to five minutes, and the other environment's only where it does not (10.5).
     A template by heart rate is not used without an LTHR; when it is the template
     of the athlete's own environment, the week is refused instead (10.2).
-- **What reads them.** Nothing yet. The week builder of step 10 takes the
-  preferences as an input (10.1); what reads the stored ones for it comes with step
-  11 (17).
+- **What reads them.** Generate, since step 11 of stage 2, as stored, the
+  defaults included (10.2, "The plan as built"). Where easy rides are done also
+  decides whether a week needs an LTHR, so it changes what Generate misses (4.4).
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -423,9 +437,11 @@ and the methodology chosen (below).
   stored id can name a file that has since been removed. It then counts as none
   chosen, and the answer says which id it was (16), as does the screen. The row
   keeps it: installed again, it is the one chosen.
-- **What reads it.** Nothing yet. The outline and the checks built in step 9, and
-  the week builder built in step 10, take a loaded methodology as an input (10.1,
-  10.2, 11.1); what reads the choice for them comes with step 11 (17).
+- **What reads it.** Generate, since step 11 of stage 2 (10.2, "The plan as
+  built"): the methodology chosen when it is installed. None chosen, or one no
+  longer installed, is one of the things Generate misses (4.4). A plan keeps the
+  id and the hash of the file it was made with (6), and Planning says when that
+  file has changed since or is no longer installed (4.2).
 
 ---
 
@@ -454,9 +470,10 @@ bar on phones.
   outside the application (section 14.4).
 - Read-mostly. Editing lives on the Planning screen; a session card links there.
 
-**Built so far** (stage 1): completed activities only. Nothing is planned yet, so
-there is no planned side, no compliance mark, no intensity distribution, no marker
-and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 4
+**Built so far** (stage 1): completed activities only. Weeks are generated on
+Planning since step 11 of stage 2 (4.2), and the Calendar shows them from step 12
+(17); until then there is no planned side, no compliance mark, no intensity
+distribution, no marker and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 4
 (17). The marks of the stream checks (7.4) are, since stage 2.
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
@@ -503,8 +520,8 @@ and no link to Planning. Readiness (8.7) is not shown either: it comes in stage 
 - What is on screen stays while another month or week is on its way.
 
 **The page of an activity** (`/calendar/activity/{id}`) is the session detail of
-stage 1: nothing is planned, so it is the completed activity alone, with no
-structure, no targets and no reason from the engine. It is a page of its own, not
+stage 1: nothing planned is shown on the Calendar yet, so it is the completed
+activity alone, with no structure, no targets and no reason from the engine. It is a page of its own, not
 a panel over the month, and the Calendar stays marked in the navigation.
 
 - It is named after the activity and says what it was, the day and the start in
@@ -571,6 +588,73 @@ a panel over the month, and the Calendar stays marked in the navigation.
   Any change can be undone.
 
 Until stage 4 this screen works with manual editing only.
+
+**As built in step 11 of stage 2** (approved on 2026-12-04, built the same day).
+What the screen shows was decided by the athlete on 2026-12-04 (step 11 of stage
+2): the Generate block, the week, the outline as a table, and what the plan was
+made from. A session's steps come with step 12's page of a planned session, and
+there is no chart. The week editor, the impact panel and the history stay stage
+3's (17); the screen edits nothing.
+
+- **Generate.** It says which week Generate makes, from its Monday to its Sunday,
+  as the server gives it (10.2, "The plan as built"). When something is missing
+  it says "Before a week can be generated:" and lists the server's sentences
+  (4.4, 16), each a link to the section of Settings where it is put right, and
+  there is no button. Otherwise the button says Generate, or Generate again when
+  that week is already planned, which the block also says. Generate sends the
+  Monday of that week as the server gave it (`next.week_start`), never a day the
+  screen works out, and the server makes that week or refuses (16). While the
+  request runs the button says "Generating…" and cannot be pressed again. Once
+  the answer is on the screen the focus goes to the heading of the week.
+- **Replacing a week.** Generate again first asks in place whether to replace the
+  week, naming its days, and says that the week planned now stays on record and
+  is no longer shown. Replace it sends Generate with `replace`; Keep it sends
+  nothing and gives the focus back to the button. The question takes the keyboard
+  when it appears. That a week is replaced only after this confirmation was
+  decided by the athlete on 2026-12-04 (step 11 of stage 2); what it reads into
+  "edits nothing before stage 3" is in 12.1.
+- **A refusal** is the server's one sentence (16), as an alert under the button,
+  and nothing is stored. A refusal of the week names the rules in the way by their
+  fixed texts (10.2). Among the refusals are a week Generate does not make now, as
+  from a page left open since an earlier week, and a planned week that has begun.
+  After a refusal, and only a refusal (409), the screen asks for the plan again,
+  so the block names the week Generate makes now; the sentence stays until the
+  next attempt, unless the plan asked again lists something missing, which then
+  takes the button's place.
+- **The week.** The week the newest plan generated, read by its Monday from
+  `GET /plan/weeks`: its days, its phase and kind in words, its target and planned
+  load, its time, and the server's sentence of what limited the easy riding. A
+  week above its target says so in words instead of that sentence (a ruling of
+  step 11, to review: the API still sends both, and beside "above its target" the
+  sentence mostly says that the target stopped it, which reads as a
+  contradiction). A week made with thresholds that no longer hold says so, that
+  its targets stay as they were made, and, while that week is still the one
+  Generate makes, to generate again to plan it with the ones in force (12.1). Then
+  its seven days, each with its sessions, or "No session": a session's title,
+  start, length, load, "Key session" in words for a key one, and its reason's
+  sentence (10.1). With no plan it says that no week has been generated yet.
+  The screen lists the seven days itself, from the first to the last day the
+  server gives, a day at a time: it decides no week start (4.1, a ruling of
+  step 11, to review).
+- **The outline.** The goal, the A event and its day, or that the plan is eight
+  weeks of base; the phases with their days, a phase in which no week can be built
+  marked "Warning:" in words with the server's sentence (10.2); and a table of the
+  weeks: Monday, phase, kind, days planned, target load, what set the target, and
+  which week was generated. A table wider than the screen scrolls inside its
+  frame.
+- **Made from.** The day the plan was made; the methodology by its name, with a
+  sentence when its file has changed since, or by its id once it is no longer
+  installed; the FTP and the LTHR it used, or None for no LTHR; the reference load;
+  "Fitness before the week", the fitness on the Sunday before the plan's week,
+  alone; and "Bike series up to", the last day of the bike's series when the plan
+  was made, or "No series" (10.2). The two are on rows of their own because the
+  fitness is carried past the series' last day when the series ends before that
+  Sunday.
+- Every number, day and sentence is the server's, only formatted (D1, D2). Before
+  the first sync there is no athlete, and the screen says to import the history
+  first, with a link to it on Settings. When the server fails, the screen says so
+  in the words of `explain` (16) and offers to ask again, as the other screens do;
+  the week asks and fails apart from the rest.
 
 ### 4.3 Statistics and progress
 
@@ -751,8 +835,9 @@ own under the connection.
   the rides show.
 - **What reads the thresholds,** and the section says so: the load of a ride is
   worked out with the FTP that holds on its day, and with the one Intervals.icu
-  recorded on the days before the athlete's first (8.5). Nothing reads the two
-  heart rates yet.
+  recorded on the days before the athlete's first (8.5). The plan generated on
+  Planning reads the FTP and the LTHR (step 11 of stage 2, 3.1), and nothing
+  reads the maximum heart rate yet.
 - **The first day of an FTP.** In the FTP's form, the day says that the load of
   every ride from it on is worked out again with that FTP. The form of a heart
   rate says nothing of loads.
@@ -784,7 +869,8 @@ thresholds.
 - **Each section by itself.** Each loads and fails by itself, and the days that
   differ load and fail apart from the week above them. Before anything has come in
   there is no athlete to hold them, and each says to import the history first.
-  Each says that nothing reads it yet.
+  Since step 11 of stage 2 each says that the plan generated on Planning reads it
+  (the availability: the windows, the days that differ and the limits).
 - **Goal.** The event in force, with its day, distance, duration and priority, or
   that the plan follows a base. Set an event, or Change, opens the form, which says
   that only cycling events can be set so far. Set aside sets the event in force
@@ -836,12 +922,13 @@ thresholds.
   Failing that it goes to the heading above, as when a day is given back and its
   buttons go with it. A row removed sends it to the button that adds a window to
   the same day.
-- **Not built here.** The list of what is still missing before a week can be
-  generated comes with step 11 (4.5, 17).
+- What is still missing before a week can be generated is listed above the
+  sections since step 11 of stage 2 (below).
 
 **Built so far** (stage 2, step 8, decided and built on 2026-12-02): the
 methodology (3.4, 9), in a section of its own after the preferences. It loads and
-fails by itself, and says that nothing reads the methodology yet.
+fails by itself, and says that the plan generated on Planning reads the
+methodology (since step 11 of stage 2).
 
 - **What stands.** The methodology chosen, by its name and summary; or that none is
   chosen yet; or, when the one chosen before is no longer installed, its id, and to
@@ -868,16 +955,53 @@ fails by itself, and says that nothing reads the methodology yet.
 - Before anything has come in there is no athlete to choose, and the section says
   to import the history first.
 
+**Built in step 11 of stage 2** (2026-12-04): what is still missing before a week
+can be generated, in a block of its own, "Before a week can be generated",
+between the links of "On this page" and the first section.
+
+- **What it lists** is what Generate refuses before the week builder runs, decided
+  by the athlete on 2026-12-04 (step 11 of stage 2), each case once, in this
+  order, in the server's fixed sentence (`missing` in `app/planner/ready.py`, 16):
+  1. A sync too old: no sync has succeeded, or the last one that did, as a day on
+     the athlete's calendar, is before yesterday. "The last sync with
+     Intervals.icu is too old to plan from. Sync first." Leads to Intervals.icu.
+  2. No FTP holds on the Monday of the week Generate makes: the week builder's
+     own sentence, "A week cannot be planned without an FTP." Leads to
+     Thresholds.
+  3. No LTHR holds then, while a methodology is chosen and, in some phase of it,
+     a template a week needs has a target by heart rate (`needs_lthr`, the week
+     builder's own rule, 10.2): its own sentence, "Easy rides outdoors and
+     sessions by heart rate cannot be planned without an LTHR." Leads to
+     Thresholds.
+  4. No window of the weekly template allows the bike. "No window of the weekly
+     template allows the bike." Leads to Availability. Only the template is read,
+     not the single days.
+  5. No methodology is chosen, or the one chosen is no longer installed. "No
+     methodology is chosen." Leads to Methodology.
+
+  A goal is not among them: without an event the plan is eight weeks of base
+  (10.2). Each item is a link to its section of the page; where each leads is
+  kept beside the sections (`WHERE`), for Planning and Settings both.
+- **Nothing missing.** The block says "Everything a week needs is here." with a
+  link to Planning.
+- Before anything has come in there is no athlete, and the block shows nothing:
+  the Intervals.icu section already leads to the import. It loads and fails by
+  itself, like a section.
+- **It follows what changes it.** A sync or an import, a threshold confirmed, the
+  week of windows saved, the preferences saved (easy rides outdoors need an LTHR)
+  and the methodology chosen each ask the plan again, which says what is missing.
+  A single day saved does not, since only the weekly template is read.
+
 ### 4.5 Main flows
 
 1. **First run:** log in → import the history → confirm the thresholds → set a goal,
    availability and methodology → generate the first week.
    The Intervals.icu API key is set on the server (5.6), not on a screen. With a key
    set and nothing come in yet, Settings leads to Import history (4.4). There is no
-   stepper: what is still missing before a week can be generated is to be listed on
-   Settings in step 11 of stage 2's order (17), when the goal and the availability
-   (step 7, built), the methodology (step 8, built) and a plan to generate all
-   exist.
+   stepper: since step 11 of stage 2 Settings lists what is still missing before a
+   week can be generated, each item leading to its section, and says when
+   everything is there, with a link to Planning (4.4). Planning lists the same
+   items where Generate would be (4.2). A goal is not required.
    With no FTP confirmed there is nothing to propose against: the estimate of the
    rides, what Intervals.icu holds and a typed value are candidates to choose from
    (3.1). A proposal comes only once a value holds (8.2).
@@ -1069,13 +1193,16 @@ Consequences the design must absorb:
   application, the frontend asks `/health` until the service is up and then asks
   once more, and after two minutes it gives up and offers to try again. A write
   that is safe to send twice is waited for and sent once more in the same way: a
-  sync, a batch of streams, a choice about copies, a confirmed threshold, and a
-  history import, with or without a count accepted. Nothing else is sent again by
-  itself. An error status while `/health` answers is reported at once, because the
-  service is up and failing, not asleep. **Verify:** what such a call receives from
-  a sleeping service has not been measured (no answer, an error status, the host's
-  loading page, or a request held until the service is up); two attempts on
-  2026-11-30 found the service awake. The frontend handles all four.
+  sync, a batch of streams, a choice about copies, a confirmed threshold, a
+  history import, with or without a count accepted, an event set or changed, set
+  aside or taken back, the week of windows, a single day set or given back, the
+  preferences, the methodology chosen (16), and Generate, which names its week
+  (10.2, "Sent twice"). Nothing else is sent again by itself: neither the login
+  nor the logout is. An error status while `/health` answers is reported at once,
+  because the service is up and failing, not asleep. **Verify:** what such a call
+  receives from a sleeping service has not been measured (no answer, an error
+  status, the host's loading page, or a request held until the service is up); two
+  attempts on 2026-11-30 found the service awake. The frontend handles all four.
   - A third attempt, on 2026-12-01, found it awake as well, twenty minutes after
     our own last request: the address is public, and something else had asked in
     between. From outside there is no telling whether the service sleeps without
@@ -1300,15 +1427,40 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
 | `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ. Saving the week writes the two limits, saving the preferences the next three, and choosing a methodology its id, each leaving the rest as it is. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | methodology id, methodology file hash, parameters, status | The hash makes a plan reproducible. `parameters` keeps a copy of the inputs the plan was made from, its goal, availability and preferences, because those are changed in place and keep no earlier version (3.2, 3.3); decided on 2026-12-02, for step 11 of stage 2 (17) |
-| `plan_phase` | name (base, build, peak, taper, recovery, maintenance), start, end, focus | The outline |
-| `plan_week` | week start, phase, target load, target hours, recovery flag | |
-| `planned_session` | date, start time, sport, template id, level, title, steps, duration, planned load, time per zone, key flag, origin (engine, manual, chat), locked, status, threshold snapshot, rationale, external id, remote event id, published hash | The unit that is edited and published |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series, the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`) |
+| `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
+| `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
+| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). The table holds the bike as the only sport, the two environments, a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is what will be published as `external_id` (14.2). The unit that will be edited and published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `chat_message` | role, content, tool calls | Stage 4 |
+
+**The plan's four tables** came with step 11 of stage 2 and migration 0014, which
+only adds them. They hold only what the step writes (decided by the athlete on
+2026-12-04, step 11 of stage 2). One Generate that stores a plan writes, in one
+transaction, its `plan` row, a `plan_phase` row for each phase of the outline, a
+`plan_week` row for each of its weeks and a `planned_session` row for each session
+of the week it generated; a refusal, or a Generate whose plan is the one already
+stored, writes nothing (10.2). No row of these tables is ever changed or deleted by
+the application: a week generated again is a new plan, and the earlier one stays
+as it was. They have no `updated_at`. Deleting the athlete deletes them all.
+
+**Left for later steps.** The rows above once listed columns that step 11 did not
+build, because nothing writes them yet:
+
+- `plan`: a status. No step plans one yet.
+- `plan_phase`: a focus, which belongs to marker goals (3.2, stage 3), and the
+  names recovery and maintenance, which no planner phase has.
+- `plan_week`: target hours and a recovery flag. The flag is replaced by the kind
+  (build, recovery or taper); no step plans target hours.
+- `planned_session`: its origin (engine, manual, chat) and whether it is locked,
+  with the commands of stage 3 (12.1); its status, with skipping in stage 3 and
+  matching in stage 4 (13.1); a rationale as text, for which the reason and its
+  fixed sentence stand (10.1); and the external id, the remote event id and the
+  published hash, with the publisher, step 13 of stage 2 (14.2, R2). The external
+  id it publishes will be the session's id (14.2).
 
 **Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
 about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
@@ -1963,8 +2115,9 @@ application since stage 2 (3.1), and the load of a ride reads the FTP.
   - It rebuilds also when the value already held, so sending the same
     confirmation again finishes a first attempt that stored the value and was
     cut before the rebuilds.
-  - A heart rate rebuilds nothing: nothing reads the LTHR or the maximum heart
-    rate before stage 3.
+  - A heart rate rebuilds nothing: no load reads the LTHR or the maximum heart
+    rate before stage 3. The plan reads the LTHR when a week is generated (3.1),
+    and a stored plan is not changed by it (12.1).
 - **When something moves.** With no FTP of the athlete's, or with one equal to
   Intervals.icu's on the rides' days, no load moves. An FTP confirmed in the
   application before this was deployed starts to count at the first sync after
@@ -1990,7 +2143,11 @@ the first activity. There is one series per sport that has an activity and one f
 of them together. Planned sessions feed the same formulas to project the future: since
 step 9 of stage 2 one day's step is a function of its own (`averaged` in
 `app/athlete/fitness.py`), which the daily series and the planner's projections of
-fitness (10.2, `W-RAMP` in 11.1) both use.
+fitness (10.2, `W-RAMP` in 11.1) both use. Since step 11 of stage 2 a plan starts
+from the bike's series, not that of all sports, and carries its fitness over the
+days the series does not reach yet with the loads planned on them
+(`fitness_carried` in `app/planner/reads.py`, decided by the athlete on 2026-12-04;
+10.2, "The plan as built").
 
 Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-11-30):
 
@@ -2252,8 +2409,9 @@ code is `backend/app/methodology/`.
   model; the cross-checks with the id; then the phases, only once the base holds,
   since a fault of the base would be the same fault in every phase.
 - **The hash** is the SHA-256, in hex, of the file's bytes: the same bytes that
-  were parsed, read once. The detail of a methodology gives it (16). No plan
-  stores one yet: plans come with step 11 (6).
+  were parsed, read once. The detail of a methodology gives it (16). Since step 11
+  of stage 2 every plan stores the hash of the file it was made with (6), and
+  Planning says when the installed file's hash is no longer that one (4.2).
 
 ### 9.2 File structure
 
@@ -2555,9 +2713,10 @@ every constraint names the invariant of 11.1 it bounds.
   than one level, is a `ValueError`. Its sentence says the same: without
   `hold_on_miss` it counts planned sessions, "completed or missed", and with it
   completed ones. Nothing calls it yet: the week builder takes each template's
-  level as an input (10.1), which sessions were completed needs them matched with
-  planned ones (13.1), and where the levels come from in stage 2 is decided in the
-  plan of step 11 (R33).
+  level as an input (10.1), and which sessions were completed needs them matched
+  with planned ones (13.1). Every template stands at its first level until stage
+  3: Generate gives the week builder no levels (decided by the athlete on
+  2026-12-04, step 11 of stage 2; R33).
 - **The six constraints**, each naming the invariant of 11.1 it bounds. Since step
   9 of stage 2 each is applied by the validator to a week, or to the outline, as
   11.1 says. Each week reads the rules of its own phase, merged (9.2), and a rule
@@ -2624,8 +2783,9 @@ are broken by a fixed ordering, never by chance.
 in `app/planner/outline.py`, the plan of a week in memory (`app/planner/model.py`),
 the checks of an outline and of a week (11.1), the week builder, `build_week` in
 `app/planner/week.py`, and the ceiling of each phase (`app/planner/ceiling.py`).
-Nothing in the application calls them yet: no route, no table, no migration and no
-screen. Step 11 does (17).
+Since step 11 of stage 2 Generate calls them, through `make_plan` in
+`app/planner/plan.py`, which is pure too, and stores what they make (10.2, "The
+plan as built"; 6).
 
 The outline is a pure function of the inputs its caller gives it (`OutlineInputs`),
 and reads no table:
@@ -2648,8 +2808,8 @@ and reads no table:
   the places are then counted back (10.2).
 
 An event before the first week, or an input outside its range, is refused with a
-`ValueError`. Where the reference load and the fitness are read from is step 11's
-(R31).
+`ValueError`. Where Generate reads the reference load and the fitness from is in
+10.2, "The plan as built" (R31, closed).
 
 The outline holds its phases, each from its first day to its last; its weeks, each
 with its phase, its kind (build, recovery or taper), its planned days, the load it
@@ -2672,8 +2832,9 @@ what its caller gives it (`WeekInputs`), and reads no table:
   the whole week (decided by the athlete on 2026-12-03);
 - `levels`, by key template id, the index of the level the template stands at. A
   template it does not name stands at its first (a ruling), and a level past a
-  template's last is its last (a ruling). Where the levels come from in stage 2 is
-  step 11's to decide (9.4, R33);
+  template's last is its last (a ruling). Generate gives none, so every template
+  stands at its first until stage 3 (decided by the athlete on 2026-12-04, step 11
+  of stage 2; 9.4, R33);
 - `fitness_before`, fitness (8.6) on the day before the week, which `W-RAMP` steps
   from;
 - `before`, the planned sessions of the week before, none by default: the key
@@ -2719,9 +2880,9 @@ the athlete on 2026-12-03). A key session's reason is `key`, and no other's is.
      base and build phases; conflicts are reported.
 2. **Set the weekly load target** from the load of the last build week, the
    progression strategy for the phase, and the ramp limit. Built in step 9 as the
-   outline's targets (below), from a reference load the caller gives; where it is
-   read from, last week's completed load as this item first said or another, is
-   step 11's (R31).
+   outline's targets (below), from a reference load the caller gives. Since step 11
+   Generate reads it as the heaviest week of the last step cycle, not last week's
+   completed load as this item first said (below, "The plan as built"; R31).
 3. **Split by sport.** For triathlon, start from the event's typical time split and
    shift it by per-sport weights the athlete can adjust (a strong swimmer may lower the
    swim share). For a single sport, 100%. Stage 3: stage 2 plans the bike alone.
@@ -2742,7 +2903,10 @@ the athlete on 2026-12-03). A key session's reason is `key`, and no other's is.
    (300 × 0.205 is 61.49999999999999), so a product whose part after the point is
    at least 0.5 − 1e-6 goes up. A snapshot without the anchor's threshold resolves
    to nothing. The week builder resolves every target of a week against one
-   snapshot and keeps it on each session (step 10); storing it is step 11's.
+   snapshot and keeps it on each session (step 10), and since step 11 the snapshot
+   is stored with each session (`planned_session.snapshot`, 6). The snapshot is
+   the FTP and the LTHR that hold on the week's Monday (a ruling of step 11, to
+   review).
 8. **Validate** (section 11). A plan that fails a hard invariant is not saved. The
    week builder answers only a week that passes every check of 11.1 (step 10).
 
@@ -2750,8 +2914,8 @@ Items 4 to 6 are built for the bike in step 10 of stage 2, and with them the res
 7 and the week's side of 8; so are the sessions and their planned loads (8.5), the
 ladder as a function (9.4) and the ceiling of each phase. Item 3 is stage 3's, as
 are B and C events. A least of weekly hours is not built (decided by the athlete on
-2026-12-03, R29). Storing the outline and the week, and reading their inputs from
-the tables, are step 11's.
+2026-12-03, R29). Reading their inputs from the tables and storing the outline and
+the week were built in step 11 (below, "The plan as built").
 
 **The outline as built** (step 9 of stage 2). The athlete decided on 2026-12-03 how
 the weeks, the phases, the place of a week in the cycle, the loads and the cuts are
@@ -2815,11 +2979,11 @@ marked "a ruling" below is the planner's, not the athlete's. The code is
   ramp, so each week starts from where the one before left it.
 - The same inputs give an equal outline, and its own checks (11.1) find nothing in
   an outline it makes from loads of 0 or at least 1 (`B-TAPER` in 11.1, 11.2).
-- **Not in the outline yet:** B and C events, which are stage 3's (3.2), and storing
-  it (`plan_phase`, 6), which is step 11's. Where the reference load and the fitness
-  are read from, and whether fitness is the bike's series or that of all sports, are
-  step 11's too (R31). The ceilings are given by the caller and worked out by the
-  week builder (below).
+- **Not in the outline:** B and C events, which are stage 3's (3.2). Storing it
+  (`plan_phase`, `plan_week`, 6), and where the reference load and the fitness are
+  read from, the bike's series, came with step 11 (below, "The plan as built";
+  R31). The ceilings are given by the caller and worked out by the week builder
+  (below).
 
 **The week as built** (step 10 of stage 2). The athlete decided on 2026-12-03 how a
 session's planned load, the count of key sessions, the templates and their levels,
@@ -2838,7 +3002,10 @@ inputs give an equal answer.
   athlete's environment is by heart rate; and also when a key template of the
   week's phase is by heart rate (a ruling). Without an LTHR, a fill template of the
   other environment by heart rate is simply not used (a ruling). Both refusals come
-  first, even in a week of no planned days (a ruling).
+  first, even in a week of no planned days (a ruling). Since step 11 the rule of
+  what needs an LTHR is one function, `needs_lthr` in `app/planner/week.py`, which
+  the builder's refusal and what Generate misses (4.4) both read, and which does
+  not depend on whether an FTP holds.
 - **The counts.** The week is built for every count of key sessions the phase
   allows, from the most down to the least: the most is the lower of `per_week.max`
   and the bike's `per_sport_max`, 0 when `per_sport_max` does not name the bike;
@@ -2918,7 +3085,15 @@ inputs give an equal answer.
   `target`, its load over the target; then what the checks find first in it, in
   the order of the table of 11.1: `W-HOURS` is `hours`, `W-DIST` `distribution`,
   `W-RAMP` `ramp`, and any other invariant, all about where sessions go,
-  `windows` (a ruling).
+  `windows` (a ruling). Since step 11 each value has a fixed sentence with no
+  number (`LIMITED_BY` in `app/planner/week.py`), which Planning shows; the values
+  are the athlete's of 2026-12-03, the wording a ruling of step 11, to review:
+  - `target`: "The easy riding stops at the week's target load."
+  - `hours`: "The easy riding stops at the weekly hours."
+  - `windows`: "The easy riding stops at what the windows hold."
+  - `distribution`: "The easy riding stops where the methodology's shares of time
+    in each zone allow no more."
+  - `ramp`: "The easy riding stops at the most fitness may rise in a week."
 - **Choosing between the counts.** Of the counts that have a week, a week within
   its target comes before any week above it (a ruling). Among those within it, the
   one whose shares of time in the three zones are nearest the phase's targets, the
@@ -2971,8 +3146,184 @@ inputs give an equal answer.
   easy riding is not always more load, and a week built for a target can pass the
   ceiling by a little (a ruling, R35). The outline never sets a target above the
   ceiling's share, and a week above its target says so.
-- **Nothing calls it yet.** No route, table, migration or screen uses the week
-  builder or the ceiling: step 11 does (17). The reference weeks are in 11.3.
+- **Why a ceiling is 0** (`why_empty` in `app/planner/ceiling.py`, R39; a ruling
+  of step 11, to review). The answer is what `build_week` gives for the ceiling's
+  own week of the phase, the one above: its refusal, or none when the builder
+  makes a week there. A ceiling of 0 with no refusal is a week with no session, as
+  when the phase asks for no key session and no easy ride fits a window of the
+  template. What Generate does with it is below.
+- **Who calls it.** Generate, since step 11 of stage 2 (below). The reference weeks
+  are in 11.3.
+
+**The plan as built** (step 11 of stage 2). The athlete decided seventeen picks on
+2026-12-04, each marked below and in the sections it belongs to as "decided by the
+athlete on 2026-12-04 (step 11 of stage 2)". Where they were silent the planner of
+the step ruled: a point marked "a ruling of step 11, to review" is the planner's,
+not the athlete's, and 17 lists them together. The rules of what is read are pure
+functions of their arguments (`app/planner/reads.py`, `app/planner/ready.py`), and
+so is the plan made from them (`make_plan` in `app/planner/plan.py`) and its stored
+form (`app/planner/stored.py`); none reads a table or the clock.
+`app/planner/store.py` reads their inputs from the tables, stores what is made and
+reads it back, and writes none of their rules again. The routes are in 16, the
+screen in 4.2, the tables in 6.
+
+- **A new plan each time** (decided by the athlete on 2026-12-04, step 11 of stage
+  2). Every Generate that stores something makes a new plan from the inputs as
+  they stand: the outline from the week it generates to the A event's week, or
+  eight weeks of base without one, and that first week in full. Earlier plans are
+  kept and never deleted, and a week belongs to the newest plan that generated it.
+  Only the first week of a plan has sessions; the outline's other weeks are
+  targets.
+- **The week Generate makes** (`next_week`, decided by the athlete on 2026-12-04,
+  step 11 of stage 2). From a Tuesday to a Sunday it is the week from the coming
+  Monday, whatever is planned: a week under way is not planned. On a Monday it is
+  this week when this week has no generated week yet, and otherwise the next.
+  Never further ahead: on a Monday whose next week is planned too, it is still the
+  next week. This is the week `GET /plan` gives as `next` (16).
+- **The request names its week** (`asked_week` in `app/planner/reads.py`; a ruling
+  of step 11, to review). Generate is sent the Monday of the week it means, the one
+  `GET /plan` gave, and makes that week or refuses. The week a Monday names is the
+  week Generate makes with that Monday left out of the weeks already planned, when
+  it starts on that Monday, and otherwise none. So a request means the same week
+  before it was carried out and after:
+  - From a Tuesday to a Sunday only the coming Monday names a week. This week's
+    Monday, a Monday gone by, one further ahead and a day that is not a Monday name
+    none, and are refused with "Generate does not make that week now."
+  - On a Monday, today names this week, planned or not; the next Monday names the
+    next week only when this week is planned. Any other day names none.
+  - So no week that has begun is made, except this week on its own Monday while
+    it is not planned (decided by the athlete on 2026-12-04, step 11 of stage 2:
+    a week under way is not planned). A planned week that has begun is not made
+    again: that is this week named on its own Monday when it is planned, and it is
+    refused with "That week has begun. It is not generated again." whatever
+    `replace` says, unless nothing changed, when the stored plan answers (below).
+    That it is not replaced is the athlete's pick; the refusal and the wording of
+    both sentences are a ruling of step 11, to review.
+- **The order of Generate** (`generate` in `app/planner/store.py`), in one
+  transaction:
+  1. It holds the athlete's row (`lock_athlete`), so one Generate runs at a time
+     and no input of the athlete's changes under it. It takes no sync lock: a sync
+     running meanwhile is not waited for, and the series is read as it is
+     committed when it is read (a ruling of step 11, to review).
+  2. It reads today on the athlete's calendar and the Mondays already generated,
+     and works out the week the request names (`asked_week`). When it names none,
+     it is refused with "Generate does not make that week now.", before anything
+     is read of what is missing.
+  3. For that week (`week_reading`) it reads the methodology chosen when it is
+     installed, the FTP and the LTHR that hold on the week's Monday (a ruling of
+     step 11, to review; 6, `threshold`), the weekly template, the preferences
+     and the day of the last sync that succeeded. From them it works out what is
+     missing (4.4). When anything is, it is refused with the sentences of what is
+     missing, in their order, joined by a space, before the week builder runs
+     (decided by the athlete on 2026-12-04, step 11 of stage 2).
+  4. Otherwise it reads the rest: the event in force today (3.2); each day's
+     windows, with the single days stored from today on and the day of a B or C
+     event closed (3.3); the limits; no levels, so every template stands at its
+     first until stage 3 (decided by the athlete on 2026-12-04, step 11 of stage
+     2; 9.4, R33); the reference load, the fitness and the week before (below).
+     `GET /plan` reads the same through `what_generate_reads`, for the week
+     Generate makes now.
+  5. It makes the plan (`make_plan`): the ceilings of the phases from the weekly
+     template, the first week's place in the cycle, the outline, and its first
+     week built from that week's own windows, the fitness and the week before's
+     sessions. A refusal of that week refuses Generate and stores nothing (below).
+  6. It makes the copy of the inputs (`parameters`, 6). When the newest plan of
+     the week was made with the same methodology id, the same file hash and the
+     same inputs (`same_inputs`), that plan is the answer and nothing is written
+     (decided by the athlete on 2026-12-04, step 11 of stage 2), also when
+     `replace` was sent and also on the week's own Monday (a ruling of step 11, to
+     review).
+  7. When the week is planned and its Monday is today or earlier, it is refused
+     with "That week has begun. It is not generated again.", whatever `replace`
+     says. By step 2 that is only this week, named on its own Monday.
+  8. When the week is planned and `replace` was not sent, it is refused with
+     "That week is already planned. Generating it again replaces it."
+  9. Otherwise the plan is stored whole (6), and nothing of an earlier plan is
+     changed or deleted. `replace` sent for a week that is not planned stores the
+     plan as without it.
+- **Replacing a week** (decided by the athlete on 2026-12-04, step 11 of stage 2).
+  Generating a week again replaces it while it has not begun, after a confirmation
+  on the screen (4.2). Replacing stores a new plan for the same Monday, which the
+  week then belongs to; the plan it replaces stays as it was (12.1). A planned week
+  that has begun is refused, with `replace` or without (above).
+- **Sent twice** (a consequence of the ruling that the request names its week).
+  The same request sent again means the same week. With the same inputs it answers
+  the stored plan and writes nothing, on a Monday too. When an input changed
+  between the two sends, such as a sync that ended or a threshold confirmed, the
+  second is judged anew on the week it names: without `replace` it is refused as
+  already planned; with `replace` it stores a second plan of that week, with the
+  inputs as they then stand; on the week's own Monday it is refused as begun. A
+  second send can also be refused for what is missing or for its week, or, once
+  the Monday it names is a day gone by, as a week Generate does not make now. No
+  send makes a week the request did not name.
+- **A page left open.** It sends the Monday it showed. One that showed the coming
+  Monday and is sent on that Monday makes that week when it is not planned yet
+  (or is refused for what is missing or for its week), answers the stored plan
+  when it is planned and nothing changed, and is refused as begun otherwise. One
+  left open since an earlier week names a Monday gone by and is refused as a week
+  Generate does not make now; Planning then asks for the plan again (4.2).
+- **The same plan twice writes nothing** (decided by the athlete on 2026-12-04,
+  step 11 of stage 2). Two copies of the inputs make the same plan when they are
+  equal in every field but `today` and the last day of the series, which change
+  no number once the others are read (`NOT_COMPARED`, a ruling of step 11, to
+  review). A field one copy has and the other lacks differs. A plan stored is the
+  same as the one made when its methodology id and file hash are equal too (a
+  ruling of step 11, to review). So a new input of the plan has to be added to
+  `parameters`, or two plans that differ by it compare equal.
+- **Where the numbers come from** (R31, decided by the athlete on 2026-12-04, step
+  11 of stage 2). Fitness and the reference load come from the bike's series in
+  `daily_load` (8.9), not from that of all sports. A day the series does not hold
+  yet, after its last day or any day when it has none, counts with what is planned
+  on it: the planned load of the stored sessions of the generated weeks, each
+  week's from the newest plan of it, and 0 where nothing is planned
+  (`counted_load`). That reaches the running week's later days and the days
+  fitness is carried over.
+  - **The reference load** (`reference_load`) is the heaviest of the whole weeks,
+    Monday to Sunday, of one step cycle of the methodology just before the week
+    generated: build weeks plus recovery weeks of the base phase's `step_cycle`
+    (`cycle_weeks`), four with the Polarized file, three build and one recovery.
+    Each week's load is the sum of its seven days' counted loads, so a week under
+    way adds what was done in its first days and what is planned in its later
+    ones. With no series and nothing planned, it is 0.
+  - **The fitness** is fitness on the Sunday before the week generated. With no
+    series, 0. When the series reaches that Sunday, the fitness it holds on it, 0
+    when it holds no row for it. Otherwise the fitness on the series' last day,
+    carried to that Sunday over the planned loads by the formula of 8.6
+    (`fitness_carried`). That fitness is carried so was decided; the three cases
+    are a ruling of step 11, to review.
+- **The place in the cycle** (`first_position`, decided by the athlete on
+  2026-12-04, step 11 of stage 2). With an event, 0: the outline counts the places
+  back from it (above). Without one, the cycle goes on from the plan that
+  generated the week before: the place after that week's, modulo the cycle's
+  length, when that plan had no event, so the recovery weeks still come; when it
+  had an event, or no week before was generated, the first build week. The week
+  before is the newest plan's of the Monday seven days earlier; its sessions are
+  the week builder's `before` (10.1). The copy of the inputs names the plan it
+  comes from and its place, not its sessions: a stored plan never changes (R42).
+- **A sync too old** (decided by the athlete on 2026-12-04, step 11 of stage 2).
+  Generate is refused when the last sync that succeeded, as a day on the athlete's
+  calendar, is before yesterday, or when none has. Yesterday and today are fresh.
+- **Refusals** (R15; decided by the athlete on 2026-12-04, step 11 of stage 2). A
+  refusal is one fixed sentence with no number and nothing of the athlete's, and
+  stores nothing. A refused week is its sentence (above, "The refusals"), followed,
+  when it names any, by " In the way: " and the check of each invariant in the way
+  as table 11.1 writes it, in that order, joined by "; ", and a full stop
+  (`refusal_text`).
+- **A ceiling of 0** (R39; decided by the athlete on 2026-12-04, step 11 of stage
+  2). When the week generated cannot be built, its own refusal says why. A phase of
+  the outline whose ceiling is 0 does not refuse Generate: it is stored and marked
+  with why no week can be built there, the sentence of `why_empty`'s refusal
+  (above) as `refusal_text` writes it. A phase whose ceiling is 0 with no refusal
+  is marked `nothing_fits`, "No session of this phase fits the windows of the
+  weekly template." (a ruling of step 11, to review). The generated week's own
+  phase is marked too when its ceiling is 0 and its week was built all the same,
+  as when single days give it more windows than the template.
+- **Above its target** (R36; decided by the athlete on 2026-12-04, step 11 of stage
+  2). A week above its target is stored and shown marked, not refused.
+- **An FTP confirmed later** leaves the stored week's targets as they were (12.1).
+- **What it costs.** One Generate for the reference cyclist of 11.3 took about
+  0.085 s against the test database, measured once by the builder of the step on
+  made-up data. **Verify** on the deployed service.
 
 ### 10.3 Scheduling
 
@@ -3512,8 +3863,24 @@ What stands for thresholds until commands exist (stage 3):
 - A value typed or taken from Intervals.icu changes targets as much as a proposed
   one. So `ApplyThreshold` will have to cover any confirmation, not only that of a
   proposal.
-- What happens to the targets of a week already generated when an FTP is confirmed
-  is open. It is ruled on in the plan of the step that builds the week (17).
+- An FTP confirmed after a week was generated leaves that week's targets as they
+  were, Planning says so, and generating again replaces the week while it has not
+  begun (decided by the athlete on 2026-12-04, step 11 of stage 2; 4.2). Nothing
+  else edits a stored week, so an LTHR confirmed later leaves it as it was too.
+  Planning says so when, on any day of the plan's generated week, Monday to
+  Sunday, the FTP or the LTHR that holds by what is confirmed now is not the one
+  the plan was made with, one appearing where the plan had none included
+  (`thresholds_changed`, a ruling of step 11, to review). So a value confirmed
+  while the week runs counts, and one that holds only from the Monday after does
+  not. Nothing changes the week by itself.
+
+What stands for Generate until commands exist (step 11 of stage 2): Generate is not
+a command, and nothing records it in a history. Generating a week again writes a
+new plan and changes no row of the earlier one (6, 10.2), and a planned week that
+has begun is refused instead of generated again (10.2). That a week can be
+replaced at all before stage 3, after a confirmation on the screen, reads "edits
+nothing before stage 3" (17, Planning) loosely: a ruling of step 11, to review,
+for a choice the athlete made on 2026-12-04.
 
 ### 12.2 Preview, confirm, apply
 
@@ -3917,7 +4284,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
-| Plan | `GET /plan`, `POST /plan/generate`, `GET /plan/weeks?from=&to=` |
+| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2 |
 | Sessions | `GET /sessions/{id}` |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
@@ -4163,6 +4530,84 @@ is safe to send again, and leaves the limits and the preferences as they are.
 Nothing clears a choice. `chosen`, the last part of its path, can never be the id
 of a methodology (9.2).
 
+**The plan** (4.2, 10.2), built in step 11 of stage 2. Its three routes are behind
+the login. Every number is one the planner stored, or a sum of stored numbers,
+so the screen formats and computes nothing (D1, D2). Today is the athlete's, as
+for the inputs above.
+
+**`GET /plan`** answers with what Generate would make now and the newest plan. It
+writes nothing.
+
+- `athlete`: false before the first sync, and then `today` and `next` are null,
+  `missing` is empty and `plan` is null.
+- `today`, and `next`: the week Generate makes (`week_start`, `week_end`) and
+  `planned`, whether it already has a generated week, so that Generate would
+  replace it.
+- `missing`: what still stands in Generate's way, each with its `case`
+  (`stale_sync`, `no_ftp`, `no_lthr`, `no_window`, `no_methodology`) and its
+  sentence, in that order (4.4). The sentences keep their full stop.
+- `plan`: null while no plan has been generated; otherwise the newest plan, with
+  `made_on`, the athlete's day it was made; `week_start`, the Monday of the week it
+  generated; `is_next`, whether that week is the one Generate makes now;
+  `methodology`, its `id`, its `name` (null once the file is no longer
+  installed), `installed`, and `changed`, whether the installed file's hash is
+  another than the plan's (false for a file no longer installed, a ruling of step
+  11, to review: that it is gone is said by `installed`); `event`, the A event's
+  name and day, or null; `phases`, by first day, each with its name, first and last
+  day and `no_week`, the sentence of a phase in which no week can be built, or
+  null (10.2); `weeks`, oldest first, each with its Monday and Sunday, phase, kind,
+  planned days, target load, `set_by` and `generated`, true for the first, the week
+  the plan generated; and `made_from`: the FTP, the LTHR or null, the reference
+  load, the fitness, the last day of the bike's series or null, as the plan's copy
+  of the inputs holds them, and `thresholds_changed` (12.1).
+
+**`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
+false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
+and whether to replace that week when it is already planned and has not begun,
+false when left out. A request without a session is refused with 401 "Not logged
+in" whatever its body (`require_session`, on the router of the three routes).
+Then a body without `week_start` is refused by the framework with its own 422,
+before any of the 409 checks below. It generates the week named as 10.2 says
+("The plan as built") and answers what `GET /plan` would answer afterwards. That the
+request names its week, and that the server makes that week or refuses, is a
+ruling of step 11, to review. It answers 409, having stored nothing, with one
+fixed sentence, without its last full stop, which the frontend adds as for the
+sync (a ruling of step 11, to review; the sentences inside `GET /plan` keep
+theirs). They are checked in this order:
+
+- "There is no athlete yet. Sync with Intervals.icu first", before the first sync;
+- "Generate does not make that week now", when `week_start` names no week
+  Generate makes now (10.2, `asked_week`), also when something is missing;
+- the sentences of what is missing, in their order, joined by a space (4.4);
+- the sentence of a refused week, with what was in the way (10.2);
+- "That week has begun. It is not generated again", when the week is planned, the
+  plan made is not the one that holds it, and its Monday is today or earlier,
+  whatever `replace` says: only this week named on its own Monday;
+- "That week is already planned. Generating it again replaces it", when the week
+  is planned, the plan made is not the one that holds it, and `replace` is false.
+
+The same request sent again means the same week, and with the same inputs it
+answers the stored plan and writes nothing, also with `replace` and on a Monday.
+So the frontend waits for a sleeping server and sends it once more as for a read
+(5.4). When an input changed between the two sends, the second is judged anew on
+the week it names, and no send makes a week it did not name (10.2, "Sent twice").
+
+**`GET /plan/weeks`** takes `from` and `to`, days on the athlete's calendar, both
+needed and both included, as `GET /calendar` does: a period that ends before it
+starts answers 422 "The period ends before it starts", and one of 92 days or more
+from `from` to `to` 422 "The period is longer than 92 days", the Calendar's own
+sentences (a ruling of step 11, to review). It answers `weeks`: the generated
+weeks of the whole weeks that share a day with the period, oldest first, each as
+the newest plan that generated it stored it, and none for a week nobody generated.
+A week gives its Monday and Sunday, `made_on`, its phase, kind, planned days and
+target load; `load` and `seconds`, the sums of its sessions' planned loads and
+lengths, worked out when read; `limited_by`, its case and sentence (10.2);
+`above_target`; and its `sessions` by day and start, each with its id, day, start
+("HH:MM" on the athlete's clock), seconds, title, sport, environment, `key`,
+`level`, load and `reason` with its sentence (10.1). A session's steps are not
+sent yet: they come with step 12's page of a planned session. Before the first
+sync it answers no week. It writes nothing.
+
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
 
@@ -4315,8 +4760,8 @@ Moved here from stage 1 on 2026-12-01:
   FTP is confirmed, which then says how many loads changed (4.4, 16). Each
   activity keeps the FTP its load used and whose it was, and its page names both
   (4.1). The data check works its loads and its days out with Intervals.icu's
-  FTP and counts the rides whose load here used another (4.3, 8.8). The heart
-  rates are read by nothing yet.
+  FTP and counts the rides whose load here used another (4.3, 8.8). No load reads
+  the heart rates; since step 11 the plan reads the LTHR (3.1).
 - Importing the history from the Settings screen (4.4), on 2026-12-02: the History
   block asks for 24 months, fetches what waits a batch at a time, and leads the
   first run. An import marks as deleted only as many activities as the athlete
@@ -4346,8 +4791,8 @@ Moved here from stage 1 on 2026-12-01:
   sessions a day and a most of weekly hours, and single days are set from today to
   365 days ahead and given back to the week. The preferences are the long ride's
   day, the rest day and where easy rides go. Every refusal of the rules is a fixed
-  sentence, in an order the tests hold. Nothing reads these inputs yet. Decided
-  with them, for the steps that will: one session in a window, the lowest of three
+  sentence, in an order the tests hold. Generate reads these inputs since step 11.
+  Decided with them, for the steps that read them: one session in a window, the lowest of three
   limits on the sessions of a day, the rest day a wish (3.3, 3.4), and a plan that
   keeps a copy of the inputs it was made from (6), since an event is changed in
   place.
@@ -4357,7 +4802,7 @@ Moved here from stage 1 on 2026-12-01:
   were accepted by the athlete the same day (R9). The files live next to the code
   and are read once as the application starts; a file that fails stops the start
   (9.1). The athlete chooses one on Settings, which also shows what it holds (3.4,
-  4.4, 16). Nothing reads the choice yet. PyYAML came with it (5.2).
+  4.4, 16). Generate reads the choice since step 11. PyYAML came with it (5.2).
 - The validator and the outline of a plan (10, 11), on 2026-12-03, from seventeen
   picks the athlete approved that day and rulings of the step's planner where they
   were silent. The plan of a week is held in memory, its constructors refusing what
@@ -4374,14 +4819,14 @@ Moved here from stage 1 on 2026-12-01:
   a build of 7 weeks and no peak, which the athlete reviewed and accepted at the
   review of the step, the same day (9.3, R9).
   Hypothesis came with it, and properties of the outline and of the week's checks
-  run derandomized (5.2, 11.2). Nothing in the application calls the outline or the
-  checks yet. Left then to step 10: sessions and their planned loads, the ladder of
+  run derandomized (5.2, 11.2). Generate calls the outline and the checks since
+  step 11. Left then to step 10: sessions and their planned loads, the ladder of
   levels, the ceiling, B and C events, a least of weekly hours (R29), and the
   long session's share and the fill templates' durations as invariants. Step 10
   built all of them but two: B and C events moved to stage 3, and no least of
-  weekly hours is built (both decided by the athlete on 2026-12-03). Left to
-  step 11: where the reference load and the fitness are read from, and whether
-  fitness is the bike's series or that of all sports (R31).
+  weekly hours is built (both decided by the athlete on 2026-12-03). Where the
+  reference load and the fitness are read from, the bike's series, was decided
+  and built in step 11 (R31).
 - The week (10, 11), on 2026-12-03, from seventeen decisions the athlete made that
   day and rulings of the step's planner where they were silent. A session's planned
   load is the normalized power of its planned steps, each second at the middle of
@@ -4405,8 +4850,53 @@ Moved here from stage 1 on 2026-12-01:
   ceiling run with the others (11.2), and one made-up cyclist's plan on the
   Polarized file gives three reference weeks, kept as a fixture, which the athlete
   reviewed and accepted as they stand on 2026-12-03 (11.3, R38). B and C events
-  moved to stage 3 (3.2), and no least of weekly hours is built (R29). Nothing in
-  the application calls the builder yet: step 11 does.
+  moved to stage 3 (3.2), and no least of weekly hours is built (R29). Generate
+  calls the builder since step 11.
+- The plan stored, and Planning with Generate (4.2, 4.4, 6, 10.2, 16), step 11,
+  approved on 2026-12-04 with seventeen picks the athlete decided that day, and
+  built the same day. Generate makes a new plan each time from the inputs as they
+  stand, read from the tables: the week from the coming Monday, or this week on
+  its Monday while it is not planned, which the request names; its outline to the
+  A event or eight weeks of base, and that week in full, every template at its
+  first level. Fitness and the reference load come from the bike's series, the
+  days it does not reach yet counted as planned (R31). It is refused, storing
+  nothing, in one fixed sentence: for a week it does not make now, for what is
+  missing, which Settings and Planning also list, for a week that cannot be
+  built, or for a planned week that has begun. A week above its target is stored
+  and marked (R36), and a phase in which no week can be built is marked on the
+  outline (R39). The same plan twice writes nothing, so the same request sent
+  again with the same inputs answers the stored plan; a week already planned is
+  replaced only when asked, after a confirmation on the screen, and only before
+  it begins, and earlier plans are kept. Found while its documents were written
+  and fixed the same day: a resend on a Monday no longer makes the next week
+  (R44). Four tables came with migration 0014 (6), and three routes (16).
+  Planning shows the Generate block, the week, the outline as a table and what the
+  plan was made from. Settings lists what is still missing before a week can be
+  generated, and its sections say that the plan reads them.
+  - **Rulings of step 11, to review** (the planner's, not the athlete's; each is
+    said where it belongs): the Generate request names its week, and the server
+    makes that week or refuses, with "Generate does not make that week now." for
+    a week it does not make now and "That week has begun. It is not generated
+    again." for a planned week that has begun, whatever `replace` says (10.2, 16);
+    Generate holds the athlete's row, not the sync lock (10.2); the week's
+    thresholds are those in force on its Monday (10.2); an A event before the
+    week's Monday counts as none, and a B or C event's day in the week gets no
+    windows (3.2, 3.3); the three cases of the fitness on the Sunday before the
+    week (10.2); why a ceiling is 0, and `nothing_fits` for a ceiling of 0 with no
+    refusal (10.2); `today` and the series' last day left out of comparing two
+    copies of the inputs, a plan the same only with the same methodology id and
+    hash, and an unchanged Generate answering the stored plan even with `replace`
+    (10.2); the five sentences of `LIMITED_BY` (10.2); `thresholds_changed` over
+    every day of the generated week (12.1); `changed` false for a file no longer
+    installed (16); a 409 of Generate without its last full stop (16);
+    `GET /plan/weeks` refusing the Calendar's periods with its sentences (16);
+    Planning leaving out what limited a week above its target, and listing a
+    week's seven days itself (4.2); and replacing a week before stage 3 as a loose
+    reading of "edits nothing before stage 3" (12.1).
+  - **Left to step 12:** the generated week on the Calendar next to what was done,
+    and the page of a planned session with its steps, which `GET /plan/weeks` does
+    not send yet. **Left to step 13:** publishing the week, with its external ids
+    and what a week replaced after it was published does to the events (R41).
 
 **Done when:**
 
@@ -4426,7 +4916,7 @@ planned, on 2026-12-01:
   confirmation, and shows a proposal with the evidence behind it. It imports the
   history and asks before it accepts deletions. It holds the goal, the windows, the
   preferences and the methodology, says what is still missing before a week can be
-  generated (from step 11 of the order below), and lists the destination
+  generated (built in step 11 of the order below), and lists the destination
   checklist.
 - **Statistics:** the data check says how many rides were set aside for flagged
   power and how many of the rides it compares have a load worked out with another
@@ -4440,7 +4930,9 @@ planned, on 2026-12-01:
   watts or beats per minute, the reason for the session, the text sent or to be
   sent, and whether it is published.
 - **Planning** shows the outline and the week, and edits nothing before stage 3.
-  Generate makes the next week, or says which inputs conflict.
+  Generate makes the next week, or says which inputs conflict. Built in step 11
+  (4.2); that Generate replaces a week not yet begun reads "edits nothing" loosely
+  (12.1).
 
 **The order** (planned on 2026-12-01): fourteen steps, one pull request each.
 
@@ -4533,7 +5025,7 @@ of it: it is stage 2.
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
 | R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
-| R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report. Built in step 10 of stage 2 (10.2, 10.3): the week builder searches the amounts of easy riding and every count of key sessions down to the phase's least, each attempt judged by the checks of 11.1, and when no week passes it refuses in one of five fixed sentences, never with an exception, `no_week_passes` naming the invariants that stood in the way; a property holds that it never raises (11.2). Narrowed: what Planning shows of a refusal comes with step 11 |
+| R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report. Built in step 10 of stage 2 (10.2, 10.3): the week builder searches the amounts of easy riding and every count of key sessions down to the phase's least, each attempt judged by the checks of 11.1, and when no week passes it refuses in one of five fixed sentences, never with an exception, `no_week_passes` naming the invariants that stood in the way; a property holds that it never raises (11.2). Narrowed in step 11 of stage 2 (decided by the athlete on 2026-12-04): a refused Generate stores nothing, and Planning shows its one fixed sentence as an alert under the button; for `no_week_passes` the sentence goes on with "In the way:" and the check of each invariant that stood in the way, as table 11.1 writes it (4.2, 10.2). What is missing before the builder runs is listed on Planning and Settings, each item leading to where it is put right (4.4). Open: the sentence names the rules in the way, not which window or session to change |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
@@ -4549,16 +5041,21 @@ of it: it is stage 2.
 | R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Open. Ruled on when a step needs the profile, at the latest with the sports practiced (R27) |
 | R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Closed on 2026-12-03, decided by the athlete in the plan of step 10 of stage 2: a least of weekly hours is not built. The week builder, the outline and the checks read no least (10.2) |
 | R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32) |
-| R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Open. Ruled on in the plan of step 11 of stage 2, which stores the plan (17) |
+| R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: both come from the bike's series. The reference load is the heaviest of the weeks of one step cycle before the week generated, four with the Polarized file; days the series does not hold yet count with what is planned on them, 0 where nothing is, for the running week and for carrying fitness to the Sunday before the week (8.6, 10.2). How the fitness on that Sunday is read in its three cases is a ruling of step 11, to review. What it leaves: R42, R43 |
 | R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
-| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Open. Decided in the plan of step 11 of stage 2 |
+| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1) |
 | R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Open until stage 3 |
 | R35 | The ceiling of a phase is exact only with one easy-ride template in play (10.2) | With two easy-ride templates of different load an hour in one week, more easy riding is not always more load, so a week built for a target can pass its phase's ceiling by a little | Open. The outline never sets a target above the ceiling's share, and a week above its target says so. The property of 11.2 holds the ceiling only with one template |
-| R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Open. What the application does with such a week is step 11's |
+| R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: such a week is stored and shown marked, not refused (4.2, 10.2). Planning shows that it is above its target in place of what limited its easy riding (a ruling of step 11, to review) |
 | R37 | The long ride's share is not checked in a week of fewer sessions than the share needs, three at 40% (`W-LONG`, 11.1), and easy riding goes into as few rides as hold it (10.2) | A light week can come out as one key session and one long easy ride. In the reference plan (11.3) the base's recovery week, from 18 January 2027, holds one key session and one easy ride of 245 minutes, in 310 minutes in all | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
 | R38 | The reference weeks of 11.3, three weeks of a made-up cyclist on the Polarized file, are to be reviewed by the athlete at the review of step 10 of stage 2 | Until then the fixture holds what the code builds, not weeks a person accepted, and the acceptance line of stage 2 on a reviewed reference week is not met (17) | Closed on 2026-12-03: the athlete reviewed the three weeks at the review of step 10 of stage 2 and accepted them as they stand. Three things pointed out then were left open, with no fix decided: R32, R37 and R40 (11.3) |
-| R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Open. What the application shows in that case is step 11's |
+| R39 | A ceiling of 0 empties a phase. A phase for which the builder makes no week on the ceiling's week (for instance because no window holds the least key sessions), or whose week is refused for a threshold (no FTP, for one), has a ceiling of 0, and an outline given that ceiling aims at 0 in every week of the phase (10.2) | A plan of empty weeks where a refusal would say why no week can be built | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: when the week generated cannot be built, its own refusal says why and nothing is stored; a later phase for which no week can be built does not refuse Generate, and is marked on the outline with the builder's sentence, which Planning shows as a warning (4.2, 10.2). A ceiling of 0 with no refusal, a phase whose heaviest week has no session, is marked "No session of this phase fits the windows of the weekly template." (a ruling of step 11, to review). Open: the outline still aims at 0 in every week of such a phase, and what Generate makes once it reaches one depends on that week's own windows |
 | R40 | The count of key sessions is chosen by how near the week's shares of time in the three zones are to the methodology file's targets (decided by the athlete on 2026-12-03, 10.2), not by how near its load is to the target | A week can come out well under its target though a week of another count, within the target and nearer to it, was built too. In the reference plan (11.3) the build week from 22 February 2027 has one key session and a load of 468.7 against a target of 496.5, held by the 10 hours a week; the builder also made a week of two key sessions for it, within the target and nearer to it, and kept the week of one because its shares are nearer | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
+| R41 | A week can be generated again, and replaced, while it has not begun (decided by the athlete on 2026-12-04, 10.2). A replaced week's sessions stay stored under the earlier plan, and the new plan's sessions have new ids (6) | Once publishing exists, a week replaced after it was published would leave its earlier events on the Intervals.icu calendar, published under ids that no plan shows any more | Open, for step 13 of stage 2, which builds the publisher (14.2, R2). Nothing is published before it |
+| R42 | Without an event the cycle goes on from the plan that generated the week before, and a week before from a plan with an event starts the cycle again at its first build week (decided by the athlete on 2026-12-04, 10.2) | The week after an A event, once the event is past, is planned as the first build week of a fresh cycle, not as a recovery week | Open. No rule of the methodology file speaks of the weeks after an event in stage 2 |
+| R43 | The reference load looks back over one step cycle of the methodology, four weeks with the Polarized file (10.2) | After a taper longer than the cycle, every week the reference load looks at is a taper week, so the next plan builds on a load the taper cut. With the Polarized file's taper of two weeks this does not arise | Open. Look again when a file has a taper as long as its cycle or longer |
+| R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
+| R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
 
 ---
 

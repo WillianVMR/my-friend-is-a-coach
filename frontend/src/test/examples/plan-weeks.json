@@ -1,0 +1,70 @@
+{
+  "weeks": [
+    {
+      "week_start": "2026-12-07",
+      "week_end": "2026-12-13",
+      "made_on": "2026-12-02",
+      "phase": "base",
+      "kind": "build",
+      "planned_days": 7,
+      "target_load": 380.0,
+      "load": 274.0,
+      "seconds": 18000,
+      "limited_by": {
+        "case": "windows",
+        "sentence": "The easy riding stops at what the windows hold."
+      },
+      "above_target": false,
+      "sessions": [
+        {
+          "id": "01938a2e-7c00-7000-8000-000000000001",
+          "day": "2026-12-09",
+          "start": "18:00",
+          "seconds": 3600,
+          "title": "Long intervals",
+          "sport": "bike",
+          "environment": "trainer",
+          "key": true,
+          "level": 0,
+          "load": 78.5,
+          "reason": {
+            "case": "key",
+            "sentence": "One of the week's key sessions."
+          }
+        },
+        {
+          "id": "01938a2e-7c00-7000-8000-000000000002",
+          "day": "2026-12-10",
+          "start": "06:00",
+          "seconds": 3600,
+          "title": "Endurance ride outdoors",
+          "sport": "bike",
+          "environment": "outdoor",
+          "key": false,
+          "level": null,
+          "load": 45.5,
+          "reason": {
+            "case": "fill",
+            "sentence": "Easy riding that brings the week to its load."
+          }
+        },
+        {
+          "id": "01938a2e-7c00-7000-8000-000000000003",
+          "day": "2026-12-12",
+          "start": "07:00",
+          "seconds": 10800,
+          "title": "Endurance ride outdoors",
+          "sport": "bike",
+          "environment": "outdoor",
+          "key": false,
+          "level": null,
+          "load": 150.0,
+          "reason": {
+            "case": "long",
+            "sentence": "The week's long ride."
+          }
+        }
+      ]
+    }
+  ]
+}

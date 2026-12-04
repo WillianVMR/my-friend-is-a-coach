@@ -9,6 +9,7 @@ import {
   availabilityOverridesExample,
   goalsExample,
   methodologiesExample,
+  planExample,
   preferencesExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -53,6 +54,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/plan': json(planExample),
     ...routes,
   })
 }
@@ -83,7 +85,7 @@ afterEach(() => {
 })
 
 describe('the preferences', () => {
-  it('say what they are, and that nothing reads them yet', async () => {
+  it('say what they are, and what reads them', async () => {
     const { section } = await open()
 
     expect(
@@ -93,9 +95,10 @@ describe('the preferences', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'Nothing reads the preferences yet: the plan that follows them comes in a later step.',
+        'The plan generated on Planning reads the preferences.',
       ),
     ).toBeInTheDocument()
+    expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
   })
 
   it('come after the availability, before the methodology', async () => {
@@ -106,6 +109,8 @@ describe('the preferences', () => {
       .map((region) => region.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id ?? '')?.textContent)
     expect(names).toEqual([
+      // What a week still needs stands above the sections.
+      'Before a week can be generated',
       'Intervals.icu',
       'Thresholds',
       'Goal',
