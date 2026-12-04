@@ -359,9 +359,9 @@ both sides on every push.
 - A refusal of the plan is a fixed sentence beside the code that refuses: what is
   missing in `MISSING` (`ready.py`), the week builder's `SENTENCES` and
   `LIMITED_BY` (`week.py`), `NOTHING_FITS_SENTENCE` (`plan.py`), and
-  `NOT_THE_WEEK`, `ALREADY_BEGUN` and `ALREADY_PLANNED` (`store.py`). A 409 of Generate drops the last full stop, as
-  the other refusals do; the frontend repeats the sentences through `explain` and
-  writes none of its own.
+  `NOT_THE_WEEK`, `ALREADY_BEGUN` and `ALREADY_PLANNED` (`store.py`). A 409 of
+  Generate drops the last full stop, as the other refusals do; the frontend
+  repeats the sentences through `explain` and writes none of its own.
 - What is still missing before a week can be generated is `ready.missing`, and
   nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
   for Settings (`StillMissing.tsx`). Where each case is put right on Settings is
