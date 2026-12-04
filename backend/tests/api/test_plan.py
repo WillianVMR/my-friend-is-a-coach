@@ -40,7 +40,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
-from app.planner.model import REASONS
+from app.planner.model import REASONS, Snapshot
 from app.planner.plan import MadePlan, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
@@ -1231,6 +1231,39 @@ def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_l
     # 5,400 s is 1h30m.
     assert answer["text"] == "- 1h30m 69-83% LTHR"
     assert answer["published"] is False
+
+
+def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # An athlete who has confirmed no LTHR yet is still given rides by power.
+    # 5,400 s at 0.56-0.75 of FTP: 0.56 x 250 = 140 W, 0.75 x 250 = 187.5, 188 W;
+    # 56% and 75%; 5,400 s is 1h30m.
+    by_power = Made(
+        date(2027, 1, 20),
+        time(18, 0),
+        "Endurance on the trainer",
+        60.0,
+        ftp_step("work", 5_400, (0.56, 0.75), (140, 188)),
+        level=None,
+        snapshot=Snapshot(ftp=250.0, lthr=None),
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [by_power], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None}
+    assert answer["steps"] == [
+        {
+            "kind": "work",
+            "seconds": 5_400,
+            "anchor": "ftp",
+            "target": [140, 188],
+            "percent": [56, 75],
+        }
+    ]
+    assert answer["text"] == "- 1h30m 56-75%"
+    assert (answer["seconds"], answer["published"]) == (5_400, False)
 
 
 def test_a_session_with_two_target_kinds_has_no_text(
