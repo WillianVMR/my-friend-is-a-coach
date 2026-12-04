@@ -710,10 +710,10 @@ history stay stage 3's (17); the screen edits nothing.
   Generate makes, to generate again to plan it with the ones in force (12.1). Then
   its seven days, each with its sessions, or "No session": a session's title,
   which leads to its page (4.1), start, length, load, "Key session" in words for
-  a key one, and its reason's sentence (10.1). With no plan it says that no week has been generated yet.
-  The screen lists the seven days itself, from the first to the last day the
-  server gives, a day at a time: it decides no week start (4.1, a ruling of
-  step 11, to review).
+  a key one, and its reason's sentence (10.1). With no plan it says that no week
+  has been generated yet. The screen lists the seven days itself, from the first
+  to the last day the server gives, a day at a time: it decides no week start
+  (4.1, a ruling of step 11, to review).
 - **The outline.** The goal, the A event and its day, or that the plan is eight
   weeks of base; the phases with their days, a phase in which no week can be built
   marked "Warning:" in words with the server's sentence (10.2); and a table of the
@@ -1538,7 +1538,9 @@ build, because nothing writes them yet:
   matching in stage 4 (13.1); a rationale as text, for which the reason and its
   fixed sentence stand (10.1); and the external id, the remote event id and the
   published hash, with the publisher, step 13 of stage 2 (14.2, R2). The external
-  id it publishes will be the session's id (14.2).
+  id it publishes will be the session's id (14.2). Step 12 stores nothing new and
+  has no migration: until step 13 the route of a planned session answers that it
+  is not published, from no column (16).
 
 **Storage estimate.** Measured on real streams on 2026-11-30, the seven channels take
 about 10 bytes per sample once compressed: 35 kB for an hour recorded once a second.
@@ -2937,6 +2939,8 @@ above as built so far: `key`, `long` or `fill`, each with a fixed sentence
 (`REASONS` in `app/planner/model.py`): "One of the week's key sessions.", "The
 week's long ride." and "Easy riding that brings the week to its load." (decided by
 the athlete on 2026-12-03). A key session's reason is `key`, and no other's is.
+Planning shows the sentence with each session, and so does the page of a planned
+session, under its numbers (4.1, 4.2).
 
 ### 10.2 Pipeline
 
@@ -3527,10 +3531,12 @@ methodology.
 
 - **Where the methodology defines it** (built in step 8 of stage 2): in
   `intensity_distribution.short_week`, two durations, `under` and `tolerance`
-  (9.2). The Polarized file says under 4 hours and 15 minutes, accepted by the
-  athlete on 2026-12-02 (9.3). A week is short when its planned time is strictly
-  under `under`, so a week of exactly `under` is not; what the tolerance allows is
-  under `W-DIST` below (both decided by the athlete on 2026-12-03).
+  (9.2). The Polarized file says `under: 4h` and `tolerance: 15m`: a week of under
+  4 hours is short, and its zones may miss their bounds by 15 minutes. Both were
+  accepted by the athlete on 2026-12-02 (9.3). A week is short when its planned
+  time is strictly under `under`, so a week of exactly `under` is not; what the
+  tolerance allows is under `W-DIST` below (both decided by the athlete on
+  2026-12-03).
 - **How `W-DIST` counts a week's time**: by intensity, step by step, as 8.1 says,
   and not by whole sessions. The Polarized file's shares are set for that. A step's
   time goes to the zone of the middle of its range (8.1).
@@ -3591,6 +3597,13 @@ cases. A check whose rule the week's phase does not name is skipped.
   Placed at the week. Cases: `low_below_min`, `low_above_max`,
   `moderate_below_min`, `moderate_above_max`, `high_below_min`, `high_above_max`.
   A violation of a short week does not say that the week was short (a ruling).
+  Since step 12 the rule is written once, in `shares_against`
+  (`app/planner/shares.py`), which gives each zone's seconds, share, target, min
+  and max, and which bound it misses, `below_min` or `above_max`, or `within` when
+  it misses neither. `W-DIST` asks it and makes a violation of each bound missed;
+  the Calendar asks it too and shows the same verdict beside a generated week's
+  shares (4.1, 16), so the two cannot disagree (a ruling of step 12). A week with
+  no planned time has no shares there either.
 - **`W-KEYS`**, on a week. The week's key sessions within `per_week`'s min and max,
   and per sport at most `per_sport_max`; a sport that `per_sport_max` does not name
   may have none (a ruling). Measured is the count, and the bound the min, the max or
@@ -3911,6 +3924,8 @@ of the aim above, a few athletes for each methodology. The code is
 The same checks run on real plans and on completed training. The Calendar week summary
 and the Statistics screen show actual distribution against target, so the athlete sees
 whether the executed training, not only the plan, followed the methodology.
+Since step 12 of stage 2 the Calendar's week shows the planned distribution against
+the target (4.1); the executed one is not shown against it yet.
 
 ---
 
@@ -4128,7 +4143,8 @@ before the athlete says so:
    2026-12-02, and off everywhere for now: no deploy file, workflow or
    `.env.example` sets it, and a test says so. It is turned on in the production
    image in the pull request that brings the publisher.
-3. The page of a planned session shows the text that would be sent.
+3. The page of a planned session shows the text that would be sent. Built in step
+   12 of stage 2, under "To be sent" (4.1, 14.3).
 4. A command tries the calls on the athlete's own calendar before the planner is
    built: `python -m app.publishing.probe` (`backend/app/publishing/probe.py`),
    built on 2026-12-02. It is run by hand, and only after the athlete has seen its
@@ -4229,6 +4245,40 @@ Cool-down
   shows a reminder whenever FTP changes. Built in stage 2: it stands under the FTP
   once a value is confirmed there, whatever its source (4.4). The checklist item of
   14.5 comes with the checklist.
+
+**As built in step 12 of stage 2** (2026-12-04). The renderer is `workout_text` in
+`app/publishing/text.py`, a pure function from a planned session to text. A test
+holds the text of every template of the shipped Polarized file, the key templates
+at their first level and the fill templates at a made-up length, and fails for a
+template added to the file until its text is written there
+(`backend/tests/publishing/test_text.py`). The page of a planned session shows the
+text under "To be sent" (4.1). Decided by the athlete on 2026-12-04 (step 12 of
+stage 2): whole percentages, a heart-rate step ending in `LTHR`, a repeat written
+`5x`, and a session with two target kinds refused; `Warm-up` and `Cool-down`
+follow the example above. Every point below that is none of these is a ruling of
+step 12.
+
+- No title line: the text is the steps alone, since the event's name carries the
+  title. No newline at the end.
+- Each item of the session is one block, with one blank line between blocks. A
+  warm-up step has `Warm-up` above it, a cool-down step `Cool-down` and a repeat
+  `<count>x`; a work or recovery step standing alone has nothing above it. Each
+  step is a line `- <duration> <target>`.
+- A duration is in `h`, `m` and `s`, the parts that are 0 left out: `15m`,
+  `1h30m`, `1m30s`, `1h5s`.
+- A target is the step's fraction of its anchor in whole percentages, low end
+  first, each rounded to the nearest whole number with a half going up, as a
+  target's watts are. Two ends that round alike are written once, `75%`. The
+  percentages come from one function, `percents`, which the route of a planned
+  session reads too, so the page and the text never round apart (16).
+- A step against LTHR ends in ` LTHR` and writes its fraction of LTHR, never the
+  power it stands for.
+- A session whose steps have both target kinds, FTP and LTHR, is refused with a
+  fixed sentence; the route of a planned session then answers no text, and its
+  page says why (4.1, 16). Nothing in the loader refuses a template that mixes the
+  two yet (R46).
+- **Verify**: whether Intervals.icu reads this text as meant, every form of
+  duration included. Step 13 tries it, with the publisher (17).
 
 ### 14.4 Edits made outside the application
 
