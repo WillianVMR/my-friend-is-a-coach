@@ -18,7 +18,7 @@ from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.methodology.schema import PHASE_NAMES, PhaseName
-from app.planner.ceiling import CEILING_MONDAY, ceilings
+from app.planner.ceiling import CEILING_MONDAY, ceiling_inputs, ceilings, why_empty
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week, weeks_by_count
@@ -193,3 +193,40 @@ def test_a_week_of_one_easy_ride_template_is_never_heavier_than_its_ceiling(
 
     if isinstance(answer, BuiltWeek):
         assert answer.load <= athlete.ceilings()[phase] + ON_THE_CEILING
+
+
+@given(athletes())
+def test_a_phase_whose_ceiling_is_zero_has_a_refusal_or_only_an_empty_week(
+    athlete: Athlete,
+) -> None:
+    found = athlete.ceilings()
+
+    for phase in PHASE_NAMES:
+        if found[phase] != 0.0:
+            continue
+        reason = why_empty(
+            phase,
+            methodology=athlete.methodology,
+            template=athlete.template,
+            limits=athlete.limits,
+            preferences=athlete.preferences,
+            snapshot=athlete.snapshot,
+            levels=athlete.levels,
+        )
+        if reason is None:
+            week = build_week(
+                ceiling_inputs(
+                    phase,
+                    monday=CEILING_MONDAY,
+                    methodology=athlete.methodology,
+                    template=athlete.template,
+                    limits=athlete.limits,
+                    preferences=athlete.preferences,
+                    snapshot=athlete.snapshot,
+                    levels=athlete.levels,
+                )
+            )
+            assert isinstance(week, BuiltWeek)
+            assert week.week.sessions == ()
+        else:
+            assert isinstance(reason, Refusal)

@@ -66,6 +66,7 @@ from app.planner.ceiling import (
     ceilings,
     ceilings_on,
     heaviest,
+    why_empty,
 )
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
@@ -424,3 +425,108 @@ def test_a_week_the_builder_makes_is_never_heavier_than_its_ceiling(
     assert isinstance(answer, BuiltWeek), answer
     assert answer.load <= ceiling + 1e-9
     assert answer.above_target is (target == 10.0)
+
+
+# --- why a ceiling is 0 -------------------------------------------------------------------
+
+# Windows of 20 minutes, each for any sport, on every weekday: shorter than the
+# made-up file's shortest key session, the intervals at level 0 (10 + 3 x (3 +
+# 2) + 5 = 30 min), and than the least of its easy ride indoors, 45 min.
+TOO_SHORT: Template = {
+    name: [window(time(18, 0), time(18, 20))]
+    for name in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+}
+
+
+def why_empty_of(
+    loaded: LoadedMethodology,
+    phase: PhaseName,
+    template: Template,
+    *,
+    snapshot: Snapshot = NO_LTHR,
+) -> Refusal | None:
+    return why_empty(
+        phase,
+        methodology=loaded,
+        template=template,
+        limits=NO_LIMIT,
+        preferences=ON_THE_TRAINER,
+        snapshot=snapshot,
+        levels={},
+    )
+
+
+def test_a_phase_whose_windows_hold_no_key_session_says_so(tmp_path: Path) -> None:
+    # The build asks for one or two key sessions, and no window of 20 minutes
+    # holds the shortest of them, 30 minutes: no count has a week, and the
+    # least, one, cannot be placed with no window as long as it.
+    loaded = methodology(tmp_path)
+    assert ceilings_of(loaded, TOO_SHORT)["build"] == 0.0
+
+    answer = why_empty_of(loaded, "build", TOO_SHORT)
+
+    assert answer == Refusal(
+        case="no_window_for_a_key_session",
+        sentence="No window of the week is long enough for a key session.",
+        broken=(),
+    )
+
+
+def test_a_phase_with_no_ftp_says_so(tmp_path: Path) -> None:
+    # The small windows build a week of 131.757 in the build with an FTP (the
+    # first test); with none every week is refused for it, before anything else.
+    loaded = methodology(tmp_path)
+    no_ftp = Snapshot(ftp=None, lthr=None)
+    assert ceilings_of(loaded, SMALL, snapshot=no_ftp)["build"] == 0.0
+
+    answer = why_empty_of(loaded, "build", SMALL, snapshot=no_ftp)
+
+    assert answer == Refusal(
+        case="no_ftp", sentence="A week cannot be planned without an FTP.", broken=()
+    )
+
+
+def test_a_phase_whose_only_week_is_empty_has_no_refusal(tmp_path: Path) -> None:
+    # A base that asks for no key session (a least and a most of 0, with the
+    # bike's most at 0 too) and windows of 20 minutes, where no easy ride of 45
+    # minutes or more fits: the one count tried is 0, the slots hold nothing,
+    # and the week of no session passes every check (W-DIST has no time to
+    # judge, W-KEYS asks for none). Its load is 0, so the ceiling is 0.0, but
+    # the builder makes a week: there is no refusal to give.
+    def no_keys_in_the_base(data: dict[str, Any]) -> None:
+        data["phases"]["base"]["key_sessions"] = {
+            "per_week": {"min": 0, "max": 0},
+            "per_sport_max": {"bike": 0},
+        }
+
+    loaded = methodology(tmp_path, no_keys_in_the_base)
+    assert ceilings_of(loaded, TOO_SHORT)["base"] == 0.0
+
+    answer = why_empty_of(loaded, "base", TOO_SHORT)
+
+    assert answer is None
+    week = build_week(
+        ceiling_inputs(
+            "base",
+            monday=CEILING_MONDAY,
+            methodology=loaded,
+            template=TOO_SHORT,
+            limits=NO_LIMIT,
+            preferences=ON_THE_TRAINER,
+            snapshot=NO_LTHR,
+            levels={},
+        )
+    )
+    assert isinstance(week, BuiltWeek)
+    assert week.week.sessions == ()
+    # The build of the same file still asks for a key session, and says why
+    # it has none.
+    build = why_empty_of(loaded, "build", TOO_SHORT)
+    assert build is not None
+    assert build.case == "no_window_for_a_key_session"
+
+
+def test_a_phase_with_a_week_above_zero_answers_none(tmp_path: Path) -> None:
+    # Meant for a phase whose ceiling is 0.0; asked about one that builds a
+    # week of 131.757 (the first test), it answers None and does not raise.
+    assert why_empty_of(methodology(tmp_path), "build", SMALL) is None
