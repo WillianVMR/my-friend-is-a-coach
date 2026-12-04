@@ -35,6 +35,7 @@ import type {
   MissingCase,
   NoTarget,
   Plan,
+  PlannedSessionDetail,
   PlannedZone,
   PlannedWeek,
   PlanSession,
@@ -47,6 +48,7 @@ import type {
   PreferencesSent,
   RideCheck,
   SeriesName,
+  SessionStep,
   Sport,
   StreamsBatch,
   SyncCounts,
@@ -1154,7 +1156,7 @@ const NO_SUCH_ACTIVITY = {
 
 const A_PLANNED_SESSION = /^GET \/api\/v1\/plan\/sessions\/([^/]+)$/
 
-/** Every planned session is not found for now: the page of one comes later in step 12. */
+/** What the server answers for a planned session it does not have; see `plannedSession`. */
 const NO_SUCH_PLANNED_SESSION = {
   status: 404,
   body: { detail: 'There is no such planned session' },
@@ -2798,6 +2800,7 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  * and a week's load and time are the sums of its sessions', as on the server.
  * The Calendar reads the same scenes for what is planned on it
  * (`/calendar?plan=ready` has nothing generated); see `plannedOnCalendar`.
+ * The page of each session they show answers too; see `plannedSession`.
  */
 const PLAN_SCENES = [
   'planned',
@@ -3249,9 +3252,9 @@ const EARLIER_PLANS: readonly PlanScene[] = ['planned', 'marked', 'begun']
 
 /** Minutes of a session in the moderate and the high zone, by its title; the rest is low. */
 const HARDER_MINUTES: Record<string, { moderate: number; high: number }> = {
-  // Four times 6 minutes above FTP.
+  // Four times 6 minutes above FTP (see LONG_INTERVALS).
   'Long intervals': { moderate: 0, high: 24 },
-  // Four times 8 minutes either side of FTP.
+  // Four times 8 minutes up to FTP, none above it (see OVER_UNDERS).
   'Over-unders': { moderate: 32, high: 0 },
 }
 
@@ -3427,6 +3430,192 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
   }
 }
 
+// --- the page of a planned session -------------------------------------------------------------
+
+/**
+ * GET /plan/sessions/{id} answers every session the Calendar and Planning show
+ * above, under every plan scene: the page's own address names no scene, so
+ * the scene of the page that asked is tried first and then the others. An id
+ * none of them holds answers the server's 404.
+ *
+ * Every plan here was made with an FTP of 250 W and an LTHR of 165 bpm (the
+ * plans' `made_from`). A target is the threshold times the step's fraction in
+ * whole watts or beats per minute, a half going up, and its percentages the
+ * fraction in whole percentages, as `app.planner.targets` and
+ * `app.publishing.text` work them out; the text is written by hand from spec
+ * 14.3 for exactly those steps. Nothing is published.
+ *
+ * One session has targets of two kinds, and so no text: the Over-unders of the
+ * `marked` scene's own week, the Friday of next week, whose cool-down is by
+ * heart rate. Reach it from `/calendar?plan=marked` or `/planning?plan=marked`.
+ * The Over-unders of this week, under every scene, has one kind.
+ */
+const SNAPSHOT = { ftp: 250, lthr: 165 }
+
+const by = (
+  kind: SessionStep['kind'],
+  minutes: number,
+  anchor: SessionStep['anchor'],
+  target: [number, number],
+  percent: [number, number],
+): SessionStep => ({ kind, seconds: minutes * 60, anchor, target, percent })
+
+/** An easy step by power: 250 × 0.56 = 140 W; 250 × 0.75 = 187.5, a half up, 188 W. */
+const EASY_BY_POWER: Pick<SessionStep, 'target' | 'percent'> = {
+  target: [140, 188],
+  percent: [56, 75],
+}
+
+/** A recovery: 250 × 0.45 = 112.5, a half up, 113 W; 250 × 0.55 = 137.5, 138 W. */
+const RECOVERY: Pick<SessionStep, 'target' | 'percent'> = {
+  target: [113, 138],
+  percent: [45, 55],
+}
+
+/** A cool-down: 113 W as above; 250 × 0.65 = 162.5, a half up, 163 W. */
+const COOL_DOWN: Pick<SessionStep, 'target' | 'percent'> = {
+  target: [113, 163],
+  percent: [45, 65],
+}
+
+/**
+ * Long intervals, 75 min: a 20 min warm-up, four times 6 min of work at
+ * 106–115% of FTP (250 × 1.06 = 265 W; 250 × 1.15 = 287.5, a half up,
+ * 288 W) with 4 min of recovery, and a 15 min cool-down. 20 + 4 × (6 + 4) +
+ * 15 = 75 min, 24 of them above FTP, as HARDER_MINUTES has it.
+ */
+const LONG_INTERVALS: PlannedSessionDetail['steps'] = [
+  by('warmup', 20, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  {
+    count: 4,
+    steps: [
+      by('work', 6, 'ftp', [265, 288], [106, 115]),
+      by('recovery', 4, 'ftp', RECOVERY.target, RECOVERY.percent),
+    ],
+  },
+  by('cooldown', 15, 'ftp', COOL_DOWN.target, COOL_DOWN.percent),
+]
+const LONG_INTERVALS_TEXT =
+  'Warm-up\n- 20m 56-75%\n\n4x\n- 6m 106-115%\n- 4m 45-55%\n\nCool-down\n- 15m 45-65%'
+
+/**
+ * Over-unders, 60 min: a 10 min warm-up, four times 8 min of work at 95–100%
+ * of FTP (250 × 0.95 = 237.5, a half up, 238 W; 250 × 1.00 = 250 W) with
+ * 3 min of recovery, and a 6 min cool-down. 10 + 4 × (8 + 3) + 6 = 60 min,
+ * 32 of them moderate and none above FTP, as HARDER_MINUTES has it.
+ */
+const OVER_UNDERS_WORK = (
+  cooldown: SessionStep,
+): PlannedSessionDetail['steps'] => [
+  by('warmup', 10, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  {
+    count: 4,
+    steps: [
+      by('work', 8, 'ftp', [238, 250], [95, 100]),
+      by('recovery', 3, 'ftp', RECOVERY.target, RECOVERY.percent),
+    ],
+  },
+  cooldown,
+]
+const OVER_UNDERS = OVER_UNDERS_WORK(
+  by('cooldown', 6, 'ftp', COOL_DOWN.target, COOL_DOWN.percent),
+)
+const OVER_UNDERS_TEXT =
+  'Warm-up\n- 10m 56-75%\n\n4x\n- 8m 95-100%\n- 3m 45-55%\n\nCool-down\n- 6m 45-65%'
+/** The same with a cool-down by heart rate: 165 × 0.60 = 99 bpm; 165 × 0.70 = 115.5, a half up, 116. */
+const OVER_UNDERS_TWO_KINDS = OVER_UNDERS_WORK(
+  by('cooldown', 6, 'lthr', [99, 116], [60, 70]),
+)
+
+/**
+ * An easy ride outdoors is one work step by heart rate at 69–83% of LTHR:
+ * 165 × 0.69 = 113.85, 114 bpm; 165 × 0.83 = 136.95, 137 bpm. Its text, for
+ * each length a ride here has.
+ */
+const OUTDOORS_TEXT: Record<number, string> = {
+  3600: '- 1h 69-83% LTHR',
+  5400: '- 1h30m 69-83% LTHR',
+  9000: '- 2h30m 69-83% LTHR',
+  10800: '- 3h 69-83% LTHR',
+}
+
+/** An easy ride on the trainer is one work step by power at 56–75% of FTP; its text by length. */
+const TRAINER_TEXT: Record<number, string> = {
+  2700: '- 45m 56-75%',
+  3600: '- 1h 56-75%',
+  5400: '- 1h30m 56-75%',
+}
+
+/** The steps and text of a session, by its title and length. */
+function stepsOf(
+  one: PlanSession,
+  twoKinds: boolean,
+): Pick<PlannedSessionDetail, 'steps' | 'text'> {
+  const minutes = one.seconds / 60
+  const said = (texts: Record<number, string>) => {
+    const text = texts[one.seconds]
+    if (text === undefined) {
+      throw new Error(`The stand-in has no text for a ride of ${minutes} min`)
+    }
+    return text
+  }
+  switch (one.title) {
+    case 'Long intervals':
+      return { steps: LONG_INTERVALS, text: LONG_INTERVALS_TEXT }
+    case 'Over-unders':
+      return twoKinds
+        ? { steps: OVER_UNDERS_TWO_KINDS, text: null }
+        : { steps: OVER_UNDERS, text: OVER_UNDERS_TEXT }
+    case 'Endurance ride outdoors':
+      return {
+        steps: [by('work', minutes, 'lthr', [114, 137], [69, 83])],
+        text: said(OUTDOORS_TEXT),
+      }
+    default:
+      return {
+        steps: [
+          by(
+            'work',
+            minutes,
+            'ftp',
+            EASY_BY_POWER.target,
+            EASY_BY_POWER.percent,
+          ),
+        ],
+        text: said(TRAINER_TEXT),
+      }
+  }
+}
+
+/** One planned session for its page, from the first scene that shows it. */
+function plannedSession(
+  id: string,
+  asking: PlanScene,
+): { status: number; body: unknown } {
+  const scenes = [asking, ...PLAN_SCENES.filter((one) => one !== asking)]
+  for (const scene of scenes) {
+    for (const [monday, week] of plannedOnCalendar(scene)) {
+      const one = week.sessions.find((each) => each.id === id)
+      if (one === undefined) continue
+      const twoKinds =
+        scene === 'marked' &&
+        one.title === 'Over-unders' &&
+        planStateOf(scene).plan?.week_start === monday
+      return {
+        status: 200,
+        body: {
+          ...one,
+          week_start: monday,
+          snapshot: SNAPSHOT,
+          ...stepsOf(one, twoKinds),
+          published: false,
+        } satisfies PlannedSessionDetail,
+      }
+    }
+  }
+  return NO_SUCH_PLANNED_SESSION
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -3458,7 +3647,10 @@ function answer(
     const found = activity(asked[1] ?? '', scene)
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
-  if (A_PLANNED_SESSION.test(route)) return NO_SUCH_PLANNED_SESSION
+  const aSession = A_PLANNED_SESSION.exec(route)
+  if (aSession) {
+    return plannedSession(decodeURIComponent(aSession[1] ?? ''), planScene)
+  }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
   const changed = A_GOAL.exec(route)
