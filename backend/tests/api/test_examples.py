@@ -440,5 +440,11 @@ def test_the_planned_session_example_is_what_its_steps_give() -> None:
     )
     assert example["text"] == workout_text(session)
     assert example["reason"]["sentence"] == REASONS[example["reason"]["case"]]
+    # Not published, so the frontend's tests of the page stay as they were.
     assert example["published"] is False
+    assert (example["published_at"], example["remote_seconds"], example["length_agrees"]) == (
+        None,
+        None,
+        None,
+    )
     assert date.fromisoformat(example["week_start"]) == week_of(session.day).first_day

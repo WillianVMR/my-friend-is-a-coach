@@ -3609,6 +3609,9 @@ function plannedSession(
           snapshot: SNAPSHOT,
           ...stepsOf(one, twoKinds),
           published: false,
+          published_at: null,
+          remote_seconds: null,
+          length_agrees: null,
         } satisfies PlannedSessionDetail,
       }
     }

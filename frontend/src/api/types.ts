@@ -1172,6 +1172,15 @@ export interface PlannedSessionDetail extends PlanSession {
   steps: (SessionStep | SessionRepeat)[]
   /** Intervals.icu's plain-text workout; null for a session with two target kinds. */
   text: string | null
-  /** False until publishing comes (step 13). */
+  /** Whether it is published to Intervals.icu: it holds the id of an event there. */
   published: boolean
+  /** When it was last sent, as ISO 8601 with a time zone; null when not published. */
+  published_at: string | null
+  /** The length in seconds Intervals.icu answered for its event, or null. */
+  remote_seconds: number | null
+  /**
+   * Whether that length is the session's own `seconds`; null when not published
+   * or when Intervals.icu gave no length. The server's verdict.
+   */
+  length_agrees: boolean | null
 }

@@ -1207,7 +1207,74 @@ def test_a_planned_session_has_its_steps_targets_and_text(
             "Warm-up\n- 15m 57-75%\n\n5x\n- 3m 106-120%\n- 3m 40-55%\n\nCool-down\n- 10m 40-55%"
         ),
         "published": False,
+        "published_at": None,
+        "remote_seconds": None,
+        "length_agrees": None,
     }
+
+
+def published_as(engine: Engine, session_id: uuid.UUID, remote_seconds: int | None) -> None:
+    """Mark a stored session as the publisher would have: a made-up event id, hash and time,
+    and the length Intervals.icu answered."""
+    with Session(engine) as session, session.begin():
+        row = session.get_one(PlannedSessionRow, session_id)
+        row.remote_event_id = 5001
+        row.published_hash = ANOTHER_HASH
+        row.published_at = datetime(2027, 1, 13, 14, 30, tzinfo=UTC)
+        row.remote_seconds = remote_seconds
+        row.remote_load = None if remote_seconds is None else 55
+
+
+def what_was_published(answer: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        answer["published"],
+        None if answer["published_at"] is None else datetime.fromisoformat(answer["published_at"]),
+        answer["remote_seconds"],
+        answer["length_agrees"],
+    )
+
+
+def test_a_published_session_whose_length_intervals_answered_is_ours_agrees(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    # 900 + 5 x (180 + 180) + 600 = 3,300 s, its own length.
+    published_as(engine, one, 3_300)
+
+    assert what_was_published(a_planned_session(api, str(one))) == (
+        True,
+        datetime(2027, 1, 13, 14, 30, tzinfo=UTC),
+        3_300,
+        True,
+    )
+
+
+def test_a_published_session_whose_length_intervals_answered_is_another_does_not_agree(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    published_as(engine, one, 3_000)
+
+    assert what_was_published(a_planned_session(api, str(one))) == (
+        True,
+        datetime(2027, 1, 13, 14, 30, tzinfo=UTC),
+        3_000,
+        False,
+    )
+
+
+def test_a_published_session_with_no_length_answered_has_no_verdict(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+    published_as(engine, one, None)
+
+    assert what_was_published(a_planned_session(api, str(one))) == (
+        True,
+        datetime(2027, 1, 13, 14, 30, tzinfo=UTC),
+        None,
+        None,
+    )
 
 
 def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_lthr(
@@ -1269,9 +1336,9 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
 def test_a_session_with_two_target_kinds_has_no_text(
     api: TestClient, engine: Engine, athlete_id: uuid.UUID
 ) -> None:
-    # Stored by hand: the loader does not refuse every template whose steps mix FTP and
-    # LTHR yet (spec R46), so a stored session could have one, and the page still shows
-    # its steps.
+    # Stored by hand: the methodology loader now refuses a template whose steps mix FTP
+    # and LTHR (spec R46), but a session stored before it did could still have both, and
+    # the page still shows its steps.
     mixed = Made(
         date(2027, 1, 21),
         time(18, 0),
