@@ -4462,8 +4462,8 @@ point marked a ruling is step 13's.
   notice it. A session whose event was deleted there still counts as published and
   is not sent again until its hash differs. A removal of such an event clears the
   session all the same, and the bulk delete, by the description, ignores an id it
-  does not find (not tried on the real service). The drift check of 14.4 is stage
-  3's.
+  does not find (not tried on the real service, R47). The drift check of 14.4 is
+  stage 3's.
 - **What the status counts** (`GET /publish/status`, from our database alone): the
   window, the five counts, whether a publish would send or delete anything
   (`pending`), which does not look at whether writes are on (a ruling of step
@@ -5508,6 +5508,8 @@ Moved here from stage 1 on 2026-12-01:
     Intervals.icu reads every form of the workout text as meant (14.3); and
     whether the service that already exists takes `ALLOW_INTERVALS_WRITES` from
     `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
+    Open: whether the bulk delete ignores an id it does not find, on which the
+    removal of an event already deleted in Intervals.icu relies (R47).
 
 **Done when:**
 
@@ -5675,6 +5677,7 @@ of it: it is stage 2.
 | R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked. The link to Thresholds in Destinations (step 13 of stage 2) is one more link that behaves so | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
+| R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 
 ---
 
