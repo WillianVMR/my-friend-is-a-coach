@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given
 
 from app.planner.model import PlannedRepeat, Snapshot
-from app.planner.plan import MadePlan, make_plan
+from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
     parameters,
     same_inputs,
@@ -27,7 +27,7 @@ from app.planner.stored import (
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.zones import TimeInZones
 from tests.planner.plans import lthr_step, step
-from tests.planner.test_plan import BUILD_MONDAY, reference_inputs
+from tests.planner.test_plan import BUILD_MONDAY, EARLIER_PLAN, reference_inputs
 from tests.strategies import week_inputs
 
 
@@ -222,6 +222,7 @@ KEYS = {
     "series_last_day",
     "first_position",
     "ceilings",
+    "before",
 }
 
 
@@ -265,6 +266,30 @@ def test_the_parameters_hold_every_key_and_go_through_json() -> None:
     assert list(found["windows"]) == [f"2027-02-{day:02d}" for day in range(8, 15)]
     assert found["windows"]["2027-02-08"] == []
     assert found["windows"]["2027-02-14"] == [{"start": "07:00", "end": "10:00", "sports": None}]
+    # The reference week before comes from a plan with an event: no place in a cycle.
+    assert found["before"] == {"plan": EARLIER_PLAN, "position": None}
+
+
+def test_without_a_week_before_the_parameters_hold_null() -> None:
+    answer = make_plan(replace(reference_inputs(BUILD_MONDAY), before=None))
+    assert isinstance(answer, MadePlan)
+
+    found = parameters(answer)
+
+    assert "before" in found
+    assert found["before"] is None
+
+
+def test_a_week_before_with_a_place_in_the_cycle_is_held_with_it() -> None:
+    inputs = replace(
+        reference_inputs(BUILD_MONDAY),
+        event=None,
+        before=Before(plan="another made-up plan", position=2, sessions=()),
+    )
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan)
+
+    assert parameters(answer)["before"] == {"plan": "another made-up plan", "position": 2}
 
 
 def test_an_outline_without_an_event_stores_null() -> None:
@@ -295,6 +320,31 @@ def test_copies_that_differ_in_any_other_field_are_not_the_same(key: str) -> Non
     one = parameters(reference_plan())
     other = dict(one)
     other[key] = "something else"
+
+    assert not same_inputs(one, other)
+    assert not same_inputs(other, one)
+
+
+def made_after(before: Before) -> dict[str, Any]:
+    """The parameters of the reference week without an event, after `before`."""
+    answer = make_plan(replace(reference_inputs(BUILD_MONDAY), event=None, before=before))
+    assert isinstance(answer, MadePlan)
+    return parameters(answer)
+
+
+def test_copies_after_weeks_before_from_different_plans_are_not_the_same() -> None:
+    # The same place and the same sessions, from two stored plans: the plans
+    # named differ, and so may the sessions that place stands for.
+    one = made_after(Before(plan="a made-up plan", position=1, sessions=()))
+    other = made_after(Before(plan="another made-up plan", position=1, sessions=()))
+
+    assert not same_inputs(one, other)
+    assert not same_inputs(other, one)
+
+
+def test_copies_after_weeks_before_at_different_places_are_not_the_same() -> None:
+    one = made_after(Before(plan="a made-up plan", position=1, sessions=()))
+    other = dict(one, before={"plan": "a made-up plan", "position": 0})
 
     assert not same_inputs(one, other)
     assert not same_inputs(other, one)

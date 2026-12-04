@@ -193,9 +193,15 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     Monday, and the generated week's seven days by date, each window as a
     single day's windows are stored (`to_stored`). `first_position` and the
     ceilings by phase are what the plan worked out from the inputs.
+
+    `before` is null without a week before, otherwise the stored plan it comes
+    from and its place in the cycle: `{"plan": ..., "position": ...}`. Its
+    sessions are not copied: a stored plan is never changed, so the plan named
+    says which they are.
     """
     inputs = made.inputs
     event = inputs.event
+    before = inputs.before
     return {
         "version": PARAMETERS_VERSION,
         "today": inputs.today.isoformat(),
@@ -223,6 +229,7 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         else inputs.series_last_day.isoformat(),
         "first_position": made.first_position,
         "ceilings": dict(made.ceilings),
+        "before": None if before is None else {"plan": before.plan, "position": before.position},
     }
 
 

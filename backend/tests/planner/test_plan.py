@@ -38,6 +38,9 @@ from tests.validation.weeks import MONDAY, methodology
 
 EVENT = Event(name="A made-up race", day=reference.EVENT_DAY)
 
+# The name of the made-up stored plan the week before comes from.
+EARLIER_PLAN = "a made-up earlier plan"
+
 
 def index_of(monday: date) -> int:
     """The place of the week from `monday` in the reference plan."""
@@ -70,7 +73,7 @@ def reference_inputs(monday: date) -> PlanInputs:
         reference_load=weeks[last_build].target_load,
         fitness=planned[at].fitness_before,
         series_last_day=monday - timedelta(days=3),
-        before=Before(position=None, sessions=earlier.week.sessions),
+        before=Before(plan=EARLIER_PLAN, position=None, sessions=earlier.week.sessions),
     )
 
 
@@ -95,7 +98,10 @@ def without_event(before: Before | None) -> PlanInputs:
 
 def test_with_an_event_the_first_position_is_zero() -> None:
     # The places are counted back from the event, whatever the week before was.
-    inputs = replace(reference_inputs(BUILD_MONDAY), before=Before(position=2, sessions=()))
+    inputs = replace(
+        reference_inputs(BUILD_MONDAY),
+        before=Before(plan=EARLIER_PLAN, position=2, sessions=()),
+    )
     assert first_position(inputs) == 0
 
 
@@ -104,7 +110,13 @@ def test_without_an_event_and_no_week_before_the_first_position_is_zero() -> Non
 
 
 def test_a_week_before_from_a_plan_with_an_event_gives_zero() -> None:
-    assert first_position(without_event(Before(position=None, sessions=()))) == 0
+    assert first_position(without_event(Before(plan=EARLIER_PLAN, position=None, sessions=()))) == 0
+
+
+@pytest.mark.parametrize("name", ["", " ", "\t\n"])
+def test_a_week_before_names_the_plan_it_comes_from(name: str) -> None:
+    with pytest.raises(ValueError, match="names the stored plan"):
+        Before(plan=name, position=None, sessions=())
 
 
 @pytest.mark.parametrize(("before", "expected"), [(0, 1), (1, 2), (2, 3), (3, 0)])
@@ -113,7 +125,10 @@ def test_the_place_after_the_week_befores_wraps_round_the_cycle_of_four(
 ) -> None:
     # The Polarized file's cycle: 3 build weeks and 1 recovery week, 4 places.
     # The next place is (position + 1) mod 4: 3 wraps to 0.
-    assert first_position(without_event(Before(position=before, sessions=()))) == expected
+    assert (
+        first_position(without_event(Before(plan=EARLIER_PLAN, position=before, sessions=())))
+        == expected
+    )
 
 
 # --- make_plan -----------------------------------------------------------------------------

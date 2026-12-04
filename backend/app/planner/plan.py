@@ -46,12 +46,20 @@ class Event:
 class Before:
     """The week just before the one generated, as the newest plan that generated it left it.
 
+    `plan` names that stored plan; a stored plan is never changed, so its name
+    says which sessions and which place it left, and the copy of the inputs
+    (`app.planner.stored.parameters`) holds it in place of the sessions.
     `position` is its place in the cycle when that plan had no event, None when
     it had one.
     """
 
+    plan: str
     position: int | None
     sessions: tuple[PlannedSession, ...]
+
+    def __post_init__(self) -> None:
+        if not self.plan.strip():
+            raise ValueError("a week before names the stored plan it comes from")
 
 
 @dataclass(frozen=True)
