@@ -29,6 +29,7 @@ from app.api import (
     methodologies,
     plan,
     preferences,
+    publish,
     stats,
     sync,
 )
@@ -83,6 +84,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
     "plan-session.json": plan.PlannedSessionDetail,
+    "publish-status.json": publish.PublishStatus,
+    "publish-run.json": publish.PublishRun,
 }
 
 
@@ -382,6 +385,23 @@ def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_
             assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]
     assert not_generated["planned"] is None
     assert all(day["planned"] == [] for day in not_generated["days"])
+
+
+def test_the_publish_status_example_holds_together() -> None:
+    """The made-up window is today to today + 13, the counts say a publish is pending, and
+    the sentence is the route's for sessions that cannot be sent.
+
+    25 November + 13 days: November has 30 days, so 25 + 13 = 38 is 8 December.
+    """
+    example = json.loads((_examples() / "publish-status.json").read_text())
+
+    assert example["first_day"] == example["today"] == "2026-11-25"
+    assert example["last_day"] == "2026-12-08"
+    assert example["pending"] is (
+        example["to_create"] + example["to_update"] + example["to_remove"] > 0
+    )
+    assert example["cannot"] > 0
+    assert example["cannot_sentence"] == publish.CANNOT_SEND
 
 
 def test_the_planned_session_example_is_what_its_steps_give() -> None:
