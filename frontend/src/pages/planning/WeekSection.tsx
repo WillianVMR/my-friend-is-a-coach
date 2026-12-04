@@ -85,11 +85,19 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
           ))}
         </dl>
       </div>
-      <p className={styles.says}>{week.limited_by.sentence}</p>
-      {week.above_target && (
+      {/*
+       * A ruling of step 11 of stage 2: a week above its target says so and
+       * leaves out what limited the easy riding. The server judges the next
+       * amount of easy riding up, so such a week mostly answers that the
+       * target stopped it, which beside "above its target" reads as a
+       * contradiction.
+       */}
+      {week.above_target ? (
         <p className={styles.warning}>
           Above its target: the planned load is more than the target load.
         </p>
+      ) : (
+        <p className={styles.says}>{week.limited_by.sentence}</p>
       )}
       {plan.made_from.thresholds_changed && (
         <p className={styles.warning}>

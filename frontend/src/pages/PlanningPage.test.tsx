@@ -298,6 +298,27 @@ describe('the week', () => {
     ).toBeInTheDocument()
   })
 
+  it('leaves out what limited the easy riding for a week above its target, which would contradict it', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          above_target: true,
+          limited_by: {
+            case: 'target',
+            sentence: "The easy riding stops at the week's target load.",
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).queryByText(
+        "The easy riding stops at the week's target load.",
+      ),
+    ).toBeNull()
+  })
+
   it('says a week made with thresholds that no longer hold keeps its targets, and offers Generate again while it is the next', async () => {
     await open({
       [PLAN]: json(
