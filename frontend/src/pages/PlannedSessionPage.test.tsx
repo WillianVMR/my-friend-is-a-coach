@@ -211,6 +211,78 @@ describe('the page of a planned session', () => {
   })
 })
 
+/** Published at a made-up time, Intervals.icu answering its own length. */
+const PUBLISHED: Partial<PlannedSessionDetail> = {
+  published: true,
+  published_at: '2026-11-24T21:15:00Z',
+  remote_seconds: 3780,
+  length_agrees: true,
+}
+
+describe('what the page of a planned session says of publishing', () => {
+  it('says when a published session was last sent, in place of Not published', async () => {
+    backend({ [SESSION]: session(PUBLISHED) })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    // The tests run in UTC; a browser shows its own time zone.
+    expect(
+      within(sent).getByText('Published on 24 Nov 2026, 21:15'),
+    ).toBeInTheDocument()
+    expect(within(sent).queryByText('Not published')).toBeNull()
+    expect(sent.querySelector('pre')).not.toBeNull()
+  })
+
+  it('says nothing more when Intervals.icu read the length as ours', async () => {
+    backend({ [SESSION]: session(PUBLISHED) })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    expect(within(sent).queryByText(/another length/)).toBeNull()
+    expect(screen.queryByText(/^Intervals\.icu read/)).toBeNull()
+  })
+
+  it('says so, with both lengths, when Intervals.icu read the workout as another length', async () => {
+    backend({
+      [SESSION]: session({
+        ...PUBLISHED,
+        // Made up: 3,600 s is 1 h; the session's own 3,780 s is 1 h 3 min.
+        remote_seconds: 3600,
+        length_agrees: false,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    expect(
+      within(sent).getByText(
+        'Intervals.icu read this workout as another length: 1 h there, 1 h 3 min here.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a length Intervals.icu did not give', async () => {
+    backend({
+      [SESSION]: session({
+        ...PUBLISHED,
+        remote_seconds: null,
+        length_agrees: null,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const sent = await screen.findByRole('region', { name: 'To be sent' })
+    expect(
+      within(sent).getByText('Published on 24 Nov 2026, 21:15'),
+    ).toBeInTheDocument()
+    expect(within(sent).queryByText(/another length/)).toBeNull()
+  })
+})
+
 describe('the ways out of the page of a planned session', () => {
   it('leads back to the calendar at the day of the session', async () => {
     backend({ [SESSION]: json(planSessionExample) })

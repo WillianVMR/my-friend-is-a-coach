@@ -10,6 +10,7 @@ import type { StepKind } from '../api/types'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
+  formatDateTime,
   formatDay,
   formatDuration,
   formatHeartRate,
@@ -25,7 +26,8 @@ import titles from './Screen.module.css'
 /**
  * One planned session (spec 4.1 and 14.3, step 12): when and where it is,
  * how long, its planned load, why it is in its week, its steps with their
- * targets, and the workout text that would be sent to Intervals.icu.
+ * targets, the workout text that would be sent to Intervals.icu, and whether
+ * it is published (step 13).
  *
  * It belongs to the Calendar, like the page of an activity, and stays marked
  * in the navigation. The way back names the session's day, so it returns to
@@ -177,8 +179,27 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         <h2 id={sentId} className={styles.heading}>
           To be sent
         </h2>
-        {/* Step 13 says what a published session shows. */}
-        {!session.published && <p className={own.status}>Not published</p>}
+        {/*
+         * Decided by the athlete on 2026-12-04 (step 13 of stage 2):
+         * "Published" with the time it was last sent, in place of "Not
+         * published". The heading stays "To be sent", a ruling of step 13:
+         * the text is what a publish sends, now or again.
+         */}
+        <p className={own.status}>
+          {session.published
+            ? session.published_at === null
+              ? 'Published'
+              : `Published on ${formatDateTime(session.published_at)}`
+            : 'Not published'}
+        </p>
+        {/* The verdict is the server's: the screen compares no lengths. */}
+        {session.length_agrees === false && session.remote_seconds !== null && (
+          <p className={styles.said}>
+            Intervals.icu read this workout as another length:{' '}
+            {formatDuration(session.remote_seconds)} there,{' '}
+            {formatDuration(session.seconds)} here.
+          </p>
+        )}
         {session.text === null ? (
           <p className={styles.said}>{NO_TEXT}</p>
         ) : (
