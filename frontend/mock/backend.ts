@@ -2995,8 +2995,9 @@ function planTowardsEvent(
         ['base', 'build', marked ? 360 : 380, 'progression'],
         ['base', 'recovery', 285.5, 'progression'],
         ['build', 'build', 412.5, 'ramp'],
-        ['taper', 'taper', 260, 'ceiling'],
-        ['taper', 'taper', 150, 'ceiling'],
+        // A phase in which no week can be built has a ceiling of 0, as on the server.
+        ['taper', 'taper', marked ? 0 : 260, 'ceiling'],
+        ['taper', 'taper', marked ? 0 : 150, 'ceiling'],
       ],
       5,
     ),
