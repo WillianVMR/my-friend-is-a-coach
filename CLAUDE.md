@@ -419,8 +419,10 @@ both sides on every push.
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
   `ALLOW_INTERVALS_WRITES` (`IntervalsClient.from_settings`), which is off unless
-  set to true. It is on in production only: `render.yaml` sets it once, to
-  `"true"`, for the Render service, and
+  set to true. Only production may have it on: `render.yaml` sets it once, to
+  `"true"`, for the Render service (whether the existing service takes it from
+  there is spec 5.6's **Verify**; if not, it is typed into Render's Environment
+  page, outside the repository), and
   `test_only_the_production_service_turns_writes_to_intervals_on`
   (`tests/test_settings.py`) fails if it is set otherwise there or if the
   Dockerfile, `docker-compose.yml`, a file under `.github` or an uncommented line

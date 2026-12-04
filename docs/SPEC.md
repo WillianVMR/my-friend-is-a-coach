@@ -1542,14 +1542,25 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
   `main`.
 - **Writes to Intervals.icu are kept to production the same way** (14.2): the
   application's client refuses every request to Intervals.icu that is not a read
-  unless `ALLOW_INTERVALS_WRITES` is set to true (7.1). Built on 2026-12-02. Since
-  step 13 of stage 2 it is on in production and off everywhere else (decided by
-  the athlete on 2026-12-04, step 13 of stage 2): `render.yaml` sets it to true
+  unless `ALLOW_INTERVALS_WRITES` is set to true (7.1). Built on 2026-12-02. That
+  writes are on in production and off everywhere else was decided by the athlete
+  on 2026-12-04 (step 13 of stage 2). Since step 13, `render.yaml` sets it to true
   for the production service, and nothing else in the repository names it, not
   the Dockerfile, Compose, a workflow or the lines of `.env.example` that are not
   comments, and a test says so. Off, a publish is
   refused before anything is read or sent (14.2). The command of 14.2 does not
   read it: it can write only when it is given `--send`.
+  - **Verify**: whether Render applies a variable added to `render.yaml` to the
+    service that already exists. Render asks for a `sync: false` value only when
+    it first creates a service (`render.yaml`, README); a variable with a
+    `value`, as this one has, is a different case, not yet tried here. After the
+    deploy of step 13,
+    Planning's Publish block says whether writes are on (`writes_allowed` of
+    `GET /publish/status`, 4.2, 16). If it says "Publishing is turned off on this
+    service.", the variable did not reach the service, and the athlete types
+    `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
+    page on Render, which restarts it. That is outside the repository, and the
+    test above still holds.
 
 ---
 
@@ -4273,11 +4284,13 @@ before the athlete says so:
    switch for each point the description leaves open and failures on demand.
 2. A setting, `ALLOW_INTERVALS_WRITES`, keeps writes off everywhere but in
    production, as `ALLOW_REMOTE_DATABASE` does for the database (5.6). Built on
-   2026-12-02. Since step 13 of stage 2 it is on in production (decided by the
-   athlete on 2026-12-04, step 13 of stage 2): `render.yaml` sets it to true for
-   the production service, and nothing else in the repository names it, not the
-   Dockerfile, Compose, a workflow or a line of `.env.example` that is not a
-   comment, which a test holds. Nothing turns it on anywhere else, and
+   2026-12-02. That writes are on in production was decided by the athlete on
+   2026-12-04 (step 13 of stage 2). Since step 13, `render.yaml` sets it to true
+   for the production service, and nothing else in the repository names it, not
+   the Dockerfile, Compose, a workflow or a line of `.env.example` that is not a
+   comment, which a test holds. Whether the service that already exists takes it
+   from `render.yaml` is still **Verify**, with what to do if it does not (5.6).
+   Nothing in the repository turns it on anywhere else, and
    `.env.example` says never to set it on a developer's machine, where a publish
    is then refused (16).
 3. The page of a planned session shows the text that would be sent. Built in step
@@ -4373,7 +4386,7 @@ point 4 that names a write, and it names two (a test holds it). The routes are
 event says, the replaced week, the two routes, the counts on Planning, the
 sessions that cannot be sent and outside edits left alone were decided by the
 athlete on 2026-12-04 (step 13 of stage 2), and so were how events are written
-once the run of point 4 had answered and that writes are on in production. Every
+once the run of point 4 had answered and that writes be on in production. Every
 point marked a ruling is step 13's.
 
 - **What is published.** The sessions of generated weeks, each as the newest plan
@@ -5264,7 +5277,8 @@ Moved here from stage 1 on 2026-12-01:
   (7.1). With `ALLOW_INTERVALS_WRITES` off, as it was everywhere until step 13, it
   refuses every write before sending it (5.6). The application itself wrote
   nothing then: no route or job called a write, and tests held it so. Since step
-  13 the publisher writes, and the switch is on in production (below). The command,
+  13 the publisher writes, and `render.yaml` sets the switch for the production
+  service (below). The command,
   `python -m app.publishing.probe`, previews by reading only. A run writes on a
   day 60 to 90 days ahead, only with `--send` and after the athlete's yes for that
   run, and then deletes what it wrote, or says what it could not; `--clean --send`
@@ -5461,8 +5475,8 @@ Moved here from stage 1 on 2026-12-01:
   published week's events go at the next Publish (4.2). The page of a planned
   session says "Published on" and when, and when Intervals.icu answered another
   length (4.1). Settings ends with Destinations, the checklist of 14.5 as text
-  (4.4). `render.yaml` turns `ALLOW_INTERVALS_WRITES` on for the production service
-  and nothing else names it (5.6).
+  (4.4). `render.yaml` sets `ALLOW_INTERVALS_WRITES` to true for the production
+  service, and nothing else names it (5.6).
   - **Rulings of step 13** (the planner's, not the athlete's; each is said where
     it belongs): `event_for` taking the title beside the session, and the hash as
     the SHA-256 of the payload as JSON with sorted keys, no spaces and no ASCII
@@ -5490,8 +5504,10 @@ Moved here from stage 1 on 2026-12-01:
     function, `publish_once`, as the sync job shares `sync_once` (5.5). **Left to
     the athlete:** the test matrix of 14.5, walked after the deploy, its results to
     be recorded in 14.5. **Left to stage 3:** the drift check (14.4). Still
-    **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5) and whether
-    Intervals.icu reads every form of the workout text as meant (14.3).
+    **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5); whether
+    Intervals.icu reads every form of the workout text as meant (14.3); and
+    whether the service that already exists takes `ALLOW_INTERVALS_WRITES` from
+    `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
 
 **Done when:**
 
