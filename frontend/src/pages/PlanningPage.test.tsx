@@ -1207,14 +1207,24 @@ describe('the Publish block', () => {
     expect(within(publishBlock()).queryByRole('alert')).toBeNull()
   })
 
-  it('says that Intervals.icu could not be reached in its fixed sentence', async () => {
+  it('says that Intervals.icu could not be reached in its fixed sentence, asks the status again and shows what it now says', async () => {
     const user = userEvent.setup()
+    let failed = false
     const calls = await open({
-      [PUBLISH]: () =>
+      // The removal was stored before the upsert failed: none is left to remove.
+      [PUBLISH_STATUS]: () =>
         Response.json(
+          failed
+            ? { ...publishStatusExample, to_remove: 0 }
+            : publishStatusExample,
+        ),
+      [PUBLISH]: () => {
+        failed = true
+        return Response.json(
           { detail: 'Intervals.icu could not be reached' },
           { status: 502 },
-        ),
+        )
+      },
       // Up and failing: the error is not a sleeping server's.
       [HEALTH]: json({ status: 'ok' }),
     })
@@ -1224,6 +1234,21 @@ describe('the Publish block', () => {
     )
 
     expect(await within(publishBlock()).findByRole('alert')).toHaveTextContent(
+      /^Intervals\.icu could not be reached\.$/,
+    )
+    await waitFor(() =>
+      expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2),
+    )
+    await waitFor(() =>
+      expect(counts(publishBlock())).toEqual([
+        ['To send', '3'],
+        ['Changed, to send again', '1'],
+        ['Already sent', '4'],
+      ]),
+    )
+    expect(within(publishBlock()).queryByText(/generated again/)).toBeNull()
+    // The failure stays said until the next attempt.
+    expect(within(publishBlock()).getByRole('alert')).toHaveTextContent(
       /^Intervals\.icu could not be reached\.$/,
     )
     expect(

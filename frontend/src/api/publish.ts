@@ -36,18 +36,23 @@ export function runPublish(): Promise<PublishRun> {
 }
 
 /**
- * After a publish that answered: have asked for again what it changed. What a
- * publish would do now, which has nothing pending once it is done; and every
+ * After a publish, whether it answered or failed in any way: have asked for
+ * again what it may have changed. What a publish would do now, and every
  * planned session, whose page says whether it is published and when.
+ *
+ * A publish that answered has sent its work. One that failed may have done
+ * part of it: the removals are stored before the upsert, an answer that lacks
+ * an event stores the others and then fails, and a request cut after the
+ * upsert landed leaves the outcome unknown. A refusal may say that writes are
+ * off or that another publish ran. Only the stored state says what is true.
  */
-export function showPublished(client: QueryClient): void {
+export function askAgainAfterPublish(client: QueryClient): void {
   askPublishStatusAgain(client)
   void client.invalidateQueries({ queryKey: ['plan', 'session'] })
 }
 
 /**
- * Have what a publish would do asked for again: after a refused publish, which
- * may say that writes are off or that another publish ran; and after a
+ * Have what a publish would do asked for again, and nothing else: after a
  * Generate, whose week changes what a publish would send or remove.
  */
 export function askPublishStatusAgain(client: QueryClient): void {

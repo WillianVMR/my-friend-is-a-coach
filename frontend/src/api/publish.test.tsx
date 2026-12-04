@@ -11,10 +11,10 @@ import {
 import { explain } from './explain'
 import { plannedSessionKey } from './plan'
 import {
+  askAgainAfterPublish,
   askPublishStatusAgain,
   publishStatusKey,
   runPublish,
-  showPublished,
   usePublishStatus,
 } from './publish'
 import { createQueryClient } from './queryClient'
@@ -106,20 +106,21 @@ it.each([
   },
 )
 
-it('after a publish has the status and every planned session asked for again', () => {
+it('after a publish, answered or failed, has the status and every planned session asked for again', () => {
   const { client } = withClient()
   const session = plannedSessionKey(planSessionExample.id)
   client.setQueryData(publishStatusKey, publishStatusExample)
   client.setQueryData(session, planSessionExample)
 
-  showPublished(client)
+  askAgainAfterPublish(client)
 
-  // The sessions sent now say Published, and the status has nothing pending.
+  // Sessions sent now say Published; a failed publish may have removed or
+  // sent part of its work, so what is stored may have changed either way.
   expect(client.getQueryState(publishStatusKey)?.isInvalidated).toBe(true)
   expect(client.getQueryState(session)?.isInvalidated).toBe(true)
 })
 
-it('after a refusal has the status asked for again, and no planned session', () => {
+it('asking the status again, as after a Generate, asks for no planned session', () => {
   const { client } = withClient()
   const session = plannedSessionKey(planSessionExample.id)
   client.setQueryData(publishStatusKey, publishStatusExample)

@@ -1,11 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { explain } from '../../api/explain'
-import { ApiError } from '../../api/http'
 import {
-  askPublishStatusAgain,
+  askAgainAfterPublish,
   runPublish,
-  showPublished,
   usePublishStatus,
   type PublishRun,
   type PublishStatus,
@@ -45,15 +43,13 @@ export function PublishBlock() {
     try {
       const run = await runPublish()
       setState({ phase: 'done', run })
-      showPublished(client)
+      askAgainAfterPublish(client)
     } catch (error) {
       setState({ phase: 'failed', error })
-      // A refusal may say that writes are off, or that another publish ran:
-      // the status asked again says what a publish would do now. Not after
-      // any other failure, as Generate does.
-      if (error instanceof ApiError && error.status === 409) {
-        askPublishStatusAgain(client)
-      }
+      // After any failure too, unlike a failed Generate: a failed publish may
+      // have removed or sent part of its work, so the status and the planned
+      // sessions are asked again and say what is stored now.
+      askAgainAfterPublish(client)
     }
     heading.current?.focus()
   }
