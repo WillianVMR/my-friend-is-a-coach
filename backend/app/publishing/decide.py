@@ -15,7 +15,8 @@ Decided by the athlete on 2026-12-04 (step 13 of stage 2):
 
 A ruling of step 13: a session that was published and has no event now cannot
 be sent, and its event is not removed. Nothing in stage 2 changes a stored
-session, so this cannot arise yet.
+session, so this cannot arise yet. A session of two target kinds can still be
+stored from before the methodology loader refused such a template (R46).
 """
 
 import uuid

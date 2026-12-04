@@ -95,10 +95,13 @@ def test_no_lthr_with_easy_rides_outdoors_is_refused() -> None:
 def test_no_lthr_with_a_key_session_by_heart_rate_is_refused(tmp_path: Path) -> None:
     # The made-up file's tempo session works by heart rate here, which only a
     # file without key_bike_power_sessions_on_trainer may say; easy rides indoors.
+    # Every step of it by heart rate, as a workout has one target kind (spec 14.3, R46).
     def tempo_by_heart_rate(data: dict[str, Any]) -> None:
         set_rule(data, "key_bike_power_sessions_on_trainer")
         tempo = data["key_sessions"]["templates"][1]
+        tempo["steps"][0]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
         tempo["steps"][1]["target"] = lthr(0.85, 0.9, 0.8, 0.9)
+        tempo["steps"][2]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
 
     loaded = methodology(tmp_path, tempo_by_heart_rate)
     given = inputs(
