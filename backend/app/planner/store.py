@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.athlete import goals
@@ -118,6 +118,41 @@ def planned_mondays(session: Session, athlete_id: uuid.UUID) -> list[date]:
             .order_by(Plan.week_start)
         )
     )
+
+
+def sessions_to_publish(
+    session: Session, athlete_id: uuid.UUID
+) -> list[tuple[PlannedSessionRow, bool]]:
+    """The stored sessions a publish looks at (spec 14.2, R41), by day, start and id, each with
+    whether its plan is the newest plan of its week.
+
+    Every session of the newest plan of each week, and every published session of
+    any plan: an earlier plan's session that was never published has nothing to
+    send and nothing to remove. The newest plan of a week is worked out from the
+    plans themselves, so a week generated again with no session at all still
+    leaves its earlier sessions out of the newest. Two queries, whatever the
+    length of the history.
+    """
+    newest: dict[date, uuid.UUID] = {}
+    for plan_id, monday in session.execute(
+        select(Plan.id, Plan.week_start)
+        .where(Plan.athlete_id == athlete_id)
+        .order_by(Plan.week_start, Plan.made_at.desc(), Plan.id.desc())
+    ):
+        newest.setdefault(monday, plan_id)
+    newest_ids = set(newest.values())
+    found = session.execute(
+        select(PlannedSessionRow, PlanWeek.plan_id)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .join(Plan, Plan.id == PlanWeek.plan_id)
+        .where(
+            Plan.athlete_id == athlete_id,
+            or_(PlannedSessionRow.remote_event_id.is_not(None), Plan.id.in_(newest_ids)),
+        )
+        # Ids are UUIDv7, which follow the order the sessions were stored in.
+        .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
+    )
+    return [(row, plan_id in newest_ids) for row, plan_id in found]
 
 
 @dataclass(frozen=True)

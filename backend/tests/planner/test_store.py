@@ -55,6 +55,7 @@ from app.planner.store import (
     planned_loads,
     planned_mondays,
     session_values,
+    sessions_to_publish,
     what_generate_reads,
 )
 from app.planner.stored import parameters, snapshot_to_json, steps_to_json
@@ -487,6 +488,112 @@ def test_a_week_generated_by_two_plans_reads_from_the_newer(engine: Engine) -> N
             ride(date(2027, 1, 19), 25.0, time(18, 0)),
             ride(date(2027, 1, 21), 45.0),
         )
+
+
+def ids_of(session: Session, plan: Plan) -> list[uuid.UUID]:
+    """The ids of a plan's stored sessions, by day, start and id."""
+    return list(
+        session.scalars(
+            select(PlannedSessionRow.id)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(PlanWeek.plan_id == plan.id)
+            .order_by(
+                PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id
+            )
+        )
+    )
+
+
+def published_as(session: Session, session_id: uuid.UUID, event_id: int) -> None:
+    """Mark a stored session as published under a made-up event id and hash."""
+    row = session.get_one(PlannedSessionRow, session_id)
+    row.remote_event_id = event_id
+    row.published_hash = HASH
+    row.published_at = datetime(2027, 1, 12, 9, 30, tzinfo=UTC)
+    session.flush()
+
+
+def test_a_publish_reads_the_newest_plans_sessions_and_every_published_one(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        # The week of the 18th, generated twice: the older plan has one session
+        # published and one not; the newer has two, neither published.
+        older = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 50.0), ride(date(2027, 1, 20), 40.0)),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        newer = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 30.0), ride(date(2027, 1, 21), 45.0)),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        # The week of the 11th, generated once, one session published.
+        this_week = a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 12), 70.0),),
+            made_at=datetime(2027, 1, 9, 9, 0, tzinfo=UTC),
+        )
+        # The week of the 25th, generated again with no session at all: the
+        # older plan's published session is not of the newest plan.
+        emptied = a_stored_week(
+            session,
+            athlete,
+            NEXT_MONDAY,
+            (ride(date(2027, 1, 26), 20.0),),
+            made_at=datetime(2027, 1, 11, 9, 0, tzinfo=UTC),
+        )
+        a_stored_week(
+            session, athlete, NEXT_MONDAY, (), made_at=datetime(2027, 1, 12, 10, 0, tzinfo=UTC)
+        )
+        # Another athlete's plan is never read.
+        other = Athlete(name="Another Test Athlete", timezone=SAO_PAULO)
+        session.add(other)
+        session.flush()
+        not_ours = a_stored_week(
+            session,
+            other,
+            MONDAY,
+            (ride(date(2027, 1, 19), 10.0),),
+            made_at=datetime(2027, 1, 12, 11, 0, tzinfo=UTC),
+        )
+        old_published, old_not_published = ids_of(session, older)
+        new_first, new_second = ids_of(session, newer)
+        (this_one,) = ids_of(session, this_week)
+        (emptied_one,) = ids_of(session, emptied)
+        (not_ours_one,) = ids_of(session, not_ours)
+        published_as(session, old_published, 7001)
+        published_as(session, this_one, 7002)
+        published_as(session, emptied_one, 7003)
+        published_as(session, not_ours_one, 7004)
+
+        found = sessions_to_publish(session, athlete.id)
+
+        # By day, start and id: the 12th, the 19th (the older plan's and the
+        # newer's, both at 06:00, the older stored first), the 21st and the 26th.
+        # The older plan's session of the 20th, never published, is not read.
+        assert [(row.id, newest) for row, newest in found] == [
+            (this_one, True),
+            (old_published, False),
+            (new_first, True),
+            (new_second, True),
+            (emptied_one, False),
+        ]
+        assert old_not_published not in [row.id for row, _ in found]
+
+
+def test_an_athlete_with_no_plan_has_no_session_to_publish(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        assert sessions_to_publish(session, athlete.id) == []
 
 
 def test_planned_loads_are_summed_by_day_from_the_newest_plan_of_each_week(
