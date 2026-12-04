@@ -109,8 +109,8 @@ class MadeFrom(BaseModel):
     reference_load: float
     fitness: float
     series_last_day: date | None
-    # The FTP or the LTHR that holds on the plan's Monday, as the thresholds
-    # stand now, is not the one the plan was made with.
+    # On some day of the plan's generated week, the FTP or the LTHR that holds,
+    # as the thresholds stand now, is not the one the plan was made with.
     thresholds_changed: bool
 
 
@@ -377,16 +377,20 @@ def _stored_plan(
 def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> MadeFrom:
     """What the plan was made from, and whether its thresholds have changed since.
 
-    Decided (spec 12.1): the thresholds changed when the FTP or the LTHR that
-    holds on the plan's Monday, by what is confirmed now, is not the plan's.
-    Nothing changes the week by itself.
+    Decided (spec 12.1): a value confirmed later leaves the week's targets as
+    they were, and Planning says so. A ruling of step 11: the thresholds
+    changed when, on any day of the plan's generated week, Monday to Sunday,
+    the FTP or the LTHR in force by what is confirmed now is not the one in the
+    plan's snapshot; one that appears where the snapshot had none, or the
+    reverse, counts. Nothing changes the week by itself.
     """
     snapshot = copy["snapshot"]
     held = stored_thresholds.confirmed(session, plan.athlete_id)
-    now_held = {
-        kind: stored_thresholds.in_force(held.get(kind, []), plan.week_start)
+    now_held = [
+        (kind, stored_thresholds.in_force(held.get(kind, []), day))
+        for day in week_of(plan.week_start).days
         for kind in ("ftp", "lthr")
-    }
+    ]
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
@@ -395,7 +399,7 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
         thresholds_changed=any(
-            (None if one is None else one.value) != snapshot[kind] for kind, one in now_held.items()
+            (None if one is None else one.value) != snapshot[kind] for kind, one in now_held
         ),
     )
 

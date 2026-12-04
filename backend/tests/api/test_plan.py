@@ -603,16 +603,58 @@ def test_after_a_new_ftp_for_a_day_not_after_the_plans_monday_the_thresholds_cha
     }
 
 
-def test_an_ftp_from_after_the_plans_monday_leaves_its_thresholds_unchanged(
-    api: TestClient, engine: Engine, ready: uuid.UUID
+@pytest.mark.parametrize(
+    "valid_from",
+    [
+        # The Tuesday of the plan's week, the 19th: Tuesday to Sunday keep the old targets.
+        date(2027, 1, 19),
+        # Its Sunday, the 24th, the last day of the week.
+        SUNDAY,
+    ],
+)
+def test_an_ftp_from_a_day_of_the_plans_week_changes_its_thresholds(
+    api: TestClient, engine: Engine, ready: uuid.UUID, valid_from: date
 ) -> None:
     generate(api)
     with Session(engine) as session, session.begin():
         # Written by hand: the application stores no value from a day to come.
-        a_threshold(session, ready, "ftp", 260.0, MONDAY + timedelta(days=1))
-        a_threshold(session, ready, "lthr", 170.0, MONDAY + timedelta(days=1))
+        a_threshold(session, ready, "ftp", 260.0, valid_from)
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_values_from_the_monday_after_the_plans_week_leave_its_thresholds_unchanged(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # Written by hand, from Monday the 25th: no day of the week of the 18th.
+        a_threshold(session, ready, "ftp", 260.0, NEXT_MONDAY)
+        a_threshold(session, ready, "lthr", 170.0, NEXT_MONDAY)
 
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+
+def test_an_lthr_where_the_plan_had_none_changes_its_thresholds(
+    api: TestClient, engine: Engine
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete.id, "ftp", 250.0, THRESHOLDS_FROM)
+        the_template(session, athlete)
+        # Easy rides indoors: the week needs no LTHR.
+        the_settings(
+            session,
+            athlete,
+            preferences=Preferences(long_ride_day="sat", rest_day="mon", easy_rides="trainer"),
+        )
+        synced(session, athlete.id, datetime(2027, 1, 13, 10, 0, tzinfo=UTC))
+        athlete_id = athlete.id
+    assert generate(api)["plan"]["made_from"]["lthr"] is None
+    with Session(engine) as session, session.begin():
+        a_threshold(session, athlete_id, "lthr", 165.0, TODAY)
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
 
 
 def test_a_new_lthr_alone_changes_the_thresholds_too(

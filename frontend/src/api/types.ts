@@ -983,8 +983,8 @@ export interface MadeFrom {
   fitness: number
   series_last_day: string | null
   /**
-   * The FTP or the LTHR that holds on the plan's Monday, as the thresholds
-   * stand now, is not the one the plan was made with.
+   * On some day of the plan's generated week, the FTP or the LTHR that holds,
+   * as the thresholds stand now, is not the one the plan was made with.
    */
   thresholds_changed: boolean
 }
