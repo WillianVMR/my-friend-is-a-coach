@@ -6,12 +6,17 @@ included.
 """
 
 import uuid
+from dataclasses import replace
 from datetime import date, time, timedelta
+
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.planner.model import Item, PlannedSession
 from app.publishing.decide import Publish, StoredSession, ToSend, what_to_publish
 from app.publishing.events import event_for, sent_hash
 from tests.planner.plans import SNAPSHOT, lthr_step, step
+from tests.strategies import sessions
 
 TODAY = date(2026, 12, 2)
 # 2 December + 13 days is 15 December (2 + 13 = 15); the days around the window's ends.
@@ -229,3 +234,68 @@ def test_each_session_is_in_one_list_at_most_and_each_list_by_day_start_and_id()
     }
     every = [one for listed in found.values() for one in listed]
     assert len(every) == len(set(every))
+
+
+# --- publishing the same plan twice (spec 11.2) -------------------------------------------
+
+
+@st.composite
+def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
+    """Any today, and up to ten made-up stored sessions around it.
+
+    Each is on a day from ten days before today to 24 after, so some are gone
+    by, some in the window and some after it; of the newest plan of its week or
+    not; and not published, published with its own event's hash, or published
+    with another hash. Some have steps of both target kinds, and so no event.
+    """
+    today = draw(st.dates(date(2026, 1, 1), date(2028, 12, 31)))
+    days = [today + timedelta(days=offset) for offset in range(-10, 25)]
+    found: list[StoredSession] = []
+    for number in range(draw(st.integers(0, 10))):
+        session = draw(sessions(days))
+        title = f"Made-up ride {number}"
+        state = draw(st.sampled_from(("not published", "same", "stale")))
+        event = event_for(an_id(number), title, session)
+        hash_sent: str | None = None
+        if state == "same":
+            hash_sent = sent_hash(event) if event is not None else STALE_HASH
+        elif state == "stale":
+            hash_sent = STALE_HASH
+        found.append(
+            StoredSession(
+                id=an_id(number),
+                title=title,
+                session=session,
+                newest=draw(st.booleans()),
+                remote_event_id=None if hash_sent is None else EVENT_ID + number,
+                published_hash=hash_sent,
+            )
+        )
+    return today, found
+
+
+def applied(publish: Publish, sessions: list[StoredSession]) -> list[StoredSession]:
+    """The sessions once a publish has done what `publish` says, as the run stores it.
+
+    What was created or updated holds an event id and the hash sent; what was
+    removed holds neither; everything else is as it was.
+    """
+    after = {one.id: one for one in sessions}
+    for number, sent in enumerate(publish.create + publish.update):
+        after[sent.stored.id] = replace(
+            sent.stored, remote_event_id=EVENT_ID + 1_000 + number, published_hash=sent.hash
+        )
+    for gone in publish.remove:
+        after[gone.id] = replace(gone, remote_event_id=None, published_hash=None)
+    return list(after.values())
+
+
+@given(stored_sets())
+def test_once_a_publish_is_applied_asking_again_gives_nothing_to_send_or_remove(
+    drawn: tuple[date, list[StoredSession]],
+) -> None:
+    today, sessions = drawn
+
+    again = what_to_publish(today, applied(what_to_publish(today, sessions), sessions))
+
+    assert (again.create, again.update, again.remove) == ((), (), ())
