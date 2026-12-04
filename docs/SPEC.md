@@ -4412,11 +4412,11 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
-| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2 |
-| Sessions | `GET /sessions/{id}` |
+| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12 |
+| Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
-| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; in stage 1 the completed activities and the week summaries) |
+| Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist` |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
@@ -4435,6 +4435,26 @@ is known to the backend alone. The answer also says which day today is for the
 athlete, the athlete's time zone, and the last day of the daily series. Each
 activity says which kinds of flag its recording carries (7.4), each kind once:
 a card needs to know that there is something, not where.
+
+Since step 12 of stage 2 the answer carries what is planned too (4.1). Each day
+has `planned`, its planned sessions by start, each with the fields of a session as
+`GET /plan/weeks` lists one, from the generated week of its Monday as the newest
+plan that generated it stored it. Each week has `planned`: null for a week nobody
+generated; otherwise `sessions`, `seconds` and `load`, how many sessions it has
+and the sums of their lengths and planned loads, worked out when read, and
+`intensity`. `intensity` is null for a week with no planned time. Otherwise it has
+`zones`, low, moderate and high, each with its `zone`, `seconds`, its `share` of
+the week's planned time, the `target`, `min` and `max` of the week's phase in the
+methodology file the plan was made with, and `verdict`: `within`, `below_min` or
+`above_max`, by `W-DIST`'s rule with the short week's tolerance (11.1). Those four
+are null when the target is not shown, and `no_target` says why; it is null when
+the target is shown. Its `case` is `changed` when the installed file has another
+hash than the plan's, or `gone` when that file is no longer installed, each with
+its sentence: "The methodology file has changed since this week was planned, so
+its target is not shown." or "The methodology this week was planned with is no
+longer installed, so its target is not shown." (a ruling of step 12). Nothing
+pairs a session with an activity. Before the first sync the answer has no week,
+so nothing planned either. The route writes nothing.
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
@@ -4732,9 +4752,32 @@ target load; `load` and `seconds`, the sums of its sessions' planned loads and
 lengths, worked out when read; `limited_by`, its case and sentence (10.2);
 `above_target`; and its `sessions` by day and start, each with its id, day, start
 ("HH:MM" on the athlete's clock), seconds, title, sport, environment, `key`,
-`level`, load and `reason` with its sentence (10.1). A session's steps are not
-sent yet: they come with step 12's page of a planned session. Before the first
-sync it answers no week. It writes nothing.
+`level`, load and `reason` with its sentence (10.1). A session's steps are not in
+this list: `GET /plan/sessions/{id}` gives them, one session at a time. Before the
+first sync it answers no week. It writes nothing.
+
+**`GET /plan/sessions/{id}`** (step 12 of stage 2) takes the id of a planned
+session, as `GET /plan/weeks` and `GET /calendar` list it, and answers the session
+as its page shows it (4.1): the fields of a session in those lists; `week_start`,
+the Monday of its week; `snapshot`, the `ftp` and `lthr` its targets were worked
+out from, each null for one it had none of; `steps`, in the order they are ridden,
+a repeat once with its `count` and its `steps`, each step with its `kind`
+(`warmup`, `work`, `recovery`, `cooldown`), `seconds`, `anchor` (`ftp` or
+`lthr`), `target`, the low and high ends in whole watts or beats per minute as
+stored when the session was planned, and `percent`, the same ends as whole
+percentages of the anchor, rounded as the workout text rounds them (14.3);
+`text`, the workout text of 14.3, null for a session whose steps have both target
+kinds, which the text refuses (a ruling of step 12); and `published`, false until
+step 13 publishes, which no column holds yet (decided by the athlete on
+2026-12-04, step 12 of stage 2). It answers 404 "There is no such planned session"
+before the first sync, for an id no session of the athlete has, and for a session
+that is not in the newest plan of its week, one of a week generated again since
+(decided by the athlete on 2026-12-04, step 12 of stage 2; the sentence is a ruling
+of step 12). An id that is no UUID is refused by the framework with its own 422.
+It reads stored columns: the watts and beats are the stored ones, and the
+percentages and the text are worked out when read from the stored steps. It
+writes nothing, needs the session like the plan's other routes, and carries
+`Cache-Control: no-store`, as every answer under `/api` does.
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
