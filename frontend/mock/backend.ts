@@ -31,6 +31,14 @@ import type {
   MethodologyChoice,
   MethodologyDetail,
   MethodologySummary,
+  GenerateSent,
+  MissingCase,
+  Plan,
+  PlannedWeek,
+  PlanSession,
+  PlanWeek,
+  PlanWeeks,
+  StoredPlan,
   PowerCurve,
   PowerCurveCheck,
   Preferences,
@@ -2739,12 +2747,417 @@ function chooseMethodology(
 
 const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
 
+// --- the plan ----------------------------------------------------------------------------------
+
+/**
+ * Scenes of the plan, so that each state of the Planning screen can be looked
+ * at without a restart. Open Planning with one in the address,
+ * `/planning?plan=marked`; it is read like `inputs=` and goes with the other
+ * scenes. Under a scene with no athlete (`inputs=none`, or `history=first`
+ * before an import) there is no athlete here either.
+ *
+ *   (none), planned  a plan whose week is next week: Generate again asks,
+ *                    and replacing it answers a plan made today
+ *   ready            nothing missing and no plan: Generate makes one
+ *   missing          three things missing, and no plan
+ *   refused          nothing missing and no plan; Generate is refused with
+ *                    the server's sentence of a week no attempt passes
+ *   marked           a plan whose week is above its target, with a phase in
+ *                    which no week can be built, thresholds changed since and
+ *                    the methodology's file changed
+ *   begun            the plan's week is the running one, with no event;
+ *                    next week is not planned
+ *   no-athlete       nothing has come in yet
+ *
+ * Each scene keeps its plan while this server runs. The numbers are invented,
+ * and a week's load and time are the sums of its sessions', as on the server.
+ */
+const PLAN_SCENES = [
+  'planned',
+  'ready',
+  'missing',
+  'refused',
+  'marked',
+  'begun',
+  'no-athlete',
+] as const
+type PlanScene = (typeof PLAN_SCENES)[number]
+
+function planSceneOf(referer: string | undefined): PlanScene {
+  if (referer === undefined) return 'planned'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('plan')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return PLAN_SCENES.find((scene) => scene === asked) ?? 'planned'
+}
+
+/** The server's sentences, copied from `app/planner`. */
+const MISSING_SENTENCES: Record<MissingCase, string> = {
+  stale_sync:
+    'The last sync with Intervals.icu is too old to plan from. Sync first.',
+  no_ftp: 'A week cannot be planned without an FTP.',
+  no_lthr:
+    'Easy rides outdoors and sessions by heart rate cannot be planned without an LTHR.',
+  no_window: 'No window of the weekly template allows the bike.',
+  no_methodology: 'No methodology is chosen.',
+}
+const NOTHING_FITS =
+  'No session of this phase fits the windows of the weekly template.'
+const LIMITED_BY_WINDOWS = 'The easy riding stops at what the windows hold.'
+const LIMITED_BY_TARGET = "The easy riding stops at the week's target load."
+const REASONS = {
+  key: "One of the week's key sessions.",
+  long: "The week's long ride.",
+  fill: 'Easy riding that brings the week to its load.',
+} as const
+
+/** A refusal goes without its last full stop: the frontend adds it. */
+const NO_WEEK_PASSES = {
+  status: 409,
+  body: {
+    detail:
+      "No week that the windows can hold passes the methodology's rules. In the way: Hours between key sessions at least the minimum; Consecutive hard days at most the maximum",
+  },
+}
+const ALREADY_PLANNED = {
+  status: 409,
+  body: {
+    detail: 'That week is already planned. Generating it again replaces it',
+  },
+}
+
+/** The Monday of the week a day is in, as the server decides it. */
+function mondayOf(day: string): string {
+  const number = startOf(day) / DAY_MS
+  return dayAt((number - ((number + 3) % 7)) * DAY_MS)
+}
+
+const daysAfter = (day: string, by: number) => dayAt(startOf(day) + by * DAY_MS)
+
+/** One invented session on the day `offset` days after the Monday. */
+function session(
+  monday: string,
+  serial: number,
+  offset: number,
+  start: string,
+  minutes: number,
+  title: string,
+  reason: keyof typeof REASONS,
+  load: number,
+): PlanSession {
+  return {
+    id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
+    day: daysAfter(monday, offset),
+    start,
+    seconds: minutes * 60,
+    title,
+    sport: 'bike',
+    environment: title.includes('outdoors') ? 'outdoor' : 'trainer',
+    key: reason === 'key',
+    // Every key template stands at its first level until stage 3.
+    level: reason === 'key' ? 0 : null,
+    load,
+    reason: { case: reason, sentence: REASONS[reason] },
+  }
+}
+
+/** The week generated from `monday`; a heavier one for a week above its target. */
+function plannedWeek(
+  monday: string,
+  madeOn: string,
+  above: boolean,
+): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10
+  const sessions = [
+    session(monday, serial + 1, 1, '18:00', 75, 'Long intervals', 'key', 82.5),
+    session(
+      monday,
+      serial + 2,
+      3,
+      '06:00',
+      60,
+      'Endurance ride outdoors',
+      'fill',
+      45.5,
+    ),
+    ...(above
+      ? [session(monday, serial + 3, 4, '18:30', 60, 'Over-unders', 'key', 71)]
+      : []),
+    session(
+      monday,
+      serial + 4,
+      5,
+      '07:00',
+      180,
+      'Endurance ride outdoors',
+      'long',
+      150,
+    ),
+    session(
+      monday,
+      serial + 5,
+      6,
+      '08:00',
+      90,
+      'Endurance ride on the trainer',
+      'fill',
+      64.5,
+    ),
+  ]
+  return {
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    made_on: madeOn,
+    phase: 'base',
+    kind: 'build',
+    planned_days: 7,
+    target_load: above ? 360 : 380,
+    load: round(sessions.reduce((sum, one) => sum + one.load, 0)),
+    seconds: sessions.reduce((sum, one) => sum + one.seconds, 0),
+    limited_by: {
+      case: above ? 'target' : 'windows',
+      sentence: above ? LIMITED_BY_TARGET : LIMITED_BY_WINDOWS,
+    },
+    above_target: above,
+    sessions,
+  }
+}
+
+/** The outline's weeks from the Monday, the first generated. */
+function outlineWeeks(
+  monday: string,
+  plan: [PlanWeek['phase'], PlanWeek['kind'], number, PlanWeek['set_by']][],
+  lastDays = 7,
+): PlanWeek[] {
+  return plan.map(([phase, kind, target, setBy], index) => ({
+    week_start: daysAfter(monday, index * 7),
+    week_end: daysAfter(monday, index * 7 + 6),
+    phase,
+    kind,
+    planned_days: index === plan.length - 1 ? lastDays : 7,
+    target_load: target,
+    set_by: setBy,
+    generated: index === 0,
+  }))
+}
+
+/** What one scene keeps of its plans while this server runs. */
+interface PlanState {
+  plan: StoredPlan | null
+  /** The weeks generated, by their Monday, each from the newest plan of it. */
+  weeks: Map<string, PlannedWeek>
+}
+
+/** A plan towards an invented event five weeks on, its week from `monday`. */
+function planTowardsEvent(
+  monday: string,
+  madeOn: string,
+  marked: boolean,
+): StoredPlan {
+  return {
+    made_on: madeOn,
+    week_start: monday,
+    is_next: true,
+    methodology: {
+      id: 'made_up_polarized',
+      name: 'Made-up polarized',
+      installed: true,
+      changed: marked,
+    },
+    // On the Saturday of the fifth week: its last day is not planned.
+    event: { name: 'Made-up Gran Fondo', day: daysAfter(monday, 33) },
+    phases: [
+      {
+        name: 'base',
+        first_day: monday,
+        last_day: daysAfter(monday, 13),
+        no_week: null,
+      },
+      {
+        name: 'build',
+        first_day: daysAfter(monday, 14),
+        last_day: daysAfter(monday, 20),
+        no_week: null,
+      },
+      {
+        name: 'taper',
+        first_day: daysAfter(monday, 21),
+        last_day: daysAfter(monday, 33),
+        no_week: marked ? NOTHING_FITS : null,
+      },
+    ],
+    weeks: outlineWeeks(
+      monday,
+      [
+        ['base', 'build', marked ? 360 : 380, 'progression'],
+        ['base', 'recovery', 285.5, 'progression'],
+        ['build', 'build', 412.5, 'ramp'],
+        ['taper', 'taper', 260, 'ceiling'],
+        ['taper', 'taper', 150, 'ceiling'],
+      ],
+      5,
+    ),
+    made_from: {
+      ftp: 250,
+      lthr: 165,
+      reference_load: 352.5,
+      fitness: 41.5,
+      series_last_day: madeOn,
+      thresholds_changed: marked,
+    },
+  }
+}
+
+/** A plan of eight weeks of base, no event, its week from `monday`. */
+function planOfBase(monday: string, madeOn: string): StoredPlan {
+  return {
+    ...planTowardsEvent(monday, madeOn, false),
+    event: null,
+    phases: [
+      {
+        name: 'base',
+        first_day: monday,
+        last_day: daysAfter(monday, 55),
+        no_week: null,
+      },
+    ],
+    weeks: outlineWeeks(monday, [
+      ['base', 'build', 380, 'progression'],
+      ['base', 'build', 395, 'ramp'],
+      ['base', 'build', 410, 'ramp'],
+      ['base', 'recovery', 290, 'progression'],
+      ['base', 'build', 415, 'ramp'],
+      ['base', 'build', 430, 'ramp'],
+      ['base', 'build', 445, 'ramp'],
+      ['base', 'recovery', 315, 'progression'],
+    ]),
+  }
+}
+
+function freshPlan(scene: PlanScene): PlanState {
+  const thisMonday = mondayOf(dayBefore(0))
+  const nextMonday = daysAfter(thisMonday, 7)
+  const weeks = new Map<string, PlannedWeek>()
+  const keep = (plan: StoredPlan, above: boolean): PlanState => {
+    weeks.set(
+      plan.week_start,
+      plannedWeek(plan.week_start, plan.made_on, above),
+    )
+    return { plan, weeks }
+  }
+  switch (scene) {
+    case 'planned':
+      return keep(planTowardsEvent(nextMonday, dayBefore(2), false), false)
+    case 'marked':
+      return keep(planTowardsEvent(nextMonday, dayBefore(3), true), true)
+    case 'begun':
+      // Made on the Friday before its week.
+      return keep(planOfBase(thisMonday, daysAfter(thisMonday, -3)), false)
+    default:
+      return { plan: null, weeks }
+  }
+}
+
+const storedPlans = new Map<PlanScene, PlanState>()
+
+function planStateOf(scene: PlanScene): PlanState {
+  let found = storedPlans.get(scene)
+  if (found === undefined) {
+    found = freshPlan(scene)
+    storedPlans.set(scene, found)
+  }
+  return found
+}
+
+const planHasAthlete = (scene: PlanScene, inputs: Inputs, history: History) =>
+  scene !== 'no-athlete' && hasAthlete(inputs, history)
+
+function planAnswer(scene: PlanScene, inputs: Inputs, history: History): Plan {
+  if (!planHasAthlete(scene, inputs, history)) {
+    return { athlete: false, today: null, next: null, missing: [], plan: null }
+  }
+  const nextMonday = daysAfter(mondayOf(dayBefore(0)), 7)
+  const state = planStateOf(scene)
+  const missing: MissingCase[] =
+    scene === 'missing' ? ['stale_sync', 'no_ftp', 'no_methodology'] : []
+  return {
+    athlete: true,
+    today: dayBefore(0),
+    next: {
+      week_start: nextMonday,
+      week_end: daysAfter(nextMonday, 6),
+      planned: state.weeks.has(nextMonday),
+    },
+    missing: missing.map((one) => ({
+      case: one,
+      sentence: MISSING_SENTENCES[one],
+    })),
+    plan:
+      state.plan === null
+        ? null
+        : { ...state.plan, is_next: state.plan.week_start === nextMonday },
+  }
+}
+
+/** Generate, roughly as the server does: what it refuses, and the plan it stores. */
+function generate(
+  sent: unknown,
+  scene: PlanScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
+  const now = planAnswer(scene, inputs, history)
+  const [first] = now.missing
+  if (first) {
+    return { status: 409, body: { detail: first.sentence.replace(/\.$/, '') } }
+  }
+  if (scene === 'refused') return NO_WEEK_PASSES
+  const replace = (sent as Partial<GenerateSent> | null)?.replace === true
+  if (now.next!.planned && !replace) return ALREADY_PLANNED
+  const state = planStateOf(scene)
+  const monday = now.next!.week_start
+  // Made today: a plan made again shows another day than the one it replaces.
+  state.plan =
+    scene === 'begun'
+      ? planOfBase(monday, dayBefore(0))
+      : planTowardsEvent(monday, dayBefore(0), false)
+  state.weeks.set(monday, plannedWeek(monday, dayBefore(0), false))
+  return { status: 200, body: planAnswer(scene, inputs, history) }
+}
+
+/** The weeks generated in the whole weeks that share a day with the period. */
+function planWeeks(
+  from: string,
+  to: string,
+  scene: PlanScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!A_DAY.test(from) || !A_DAY.test(to) || from > to) {
+    return { status: 422, body: { detail: 'The period is not one' } }
+  }
+  if (!planHasAthlete(scene, inputs, history)) {
+    return { status: 200, body: { weeks: [] } satisfies PlanWeeks }
+  }
+  const first = mondayOf(from)
+  const last = mondayOf(to)
+  const weeks = [...planStateOf(scene).weeks.values()]
+    .filter((one) => one.week_start >= first && one.week_start <= last)
+    .sort((a, b) => a.week_start.localeCompare(b.week_start))
+  return { status: 200, body: { weeks } satisfies PlanWeeks }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
   'POST /api/v1/sync/backfill',
   'POST /api/v1/sync/streams',
   'GET /api/v1/athlete/thresholds/intervals',
+  'POST /api/v1/plan/generate',
 ])
 const SLOW_MS = 900
 
@@ -2759,6 +3172,7 @@ function answer(
   history: History,
   inputs: Inputs,
   methodology: MethodologyScene,
+  planScene: PlanScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -2851,6 +3265,18 @@ function answer(
       }
     case 'PUT /api/v1/methodologies/chosen':
       return chooseMethodology(sent, methodology, inputs, history)
+    case 'GET /api/v1/plan':
+      return { status: 200, body: planAnswer(planScene, inputs, history) }
+    case 'POST /api/v1/plan/generate':
+      return generate(sent, planScene, inputs, history)
+    case 'GET /api/v1/plan/weeks':
+      return planWeeks(
+        url.searchParams.get('from') ?? '',
+        url.searchParams.get('to') ?? '',
+        planScene,
+        inputs,
+        history,
+      )
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -2864,11 +3290,12 @@ export function mockBackend(): Plugin {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
         // The page that asked, for the scenes of what the rides show, of the
-        // history, of the athlete's inputs and of the methodology.
+        // history, of the athlete's inputs, of the methodology and of the plan.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
         const inputs = inputsOf(request.headers.referer)
         const methodology = methodologySceneOf(request.headers.referer)
+        const planScene = planSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           const found = answer(
             method,
@@ -2878,6 +3305,7 @@ export function mockBackend(): Plugin {
             history,
             inputs,
             methodology,
+            planScene,
           )
           if (found === undefined) {
             next()
@@ -2904,7 +3332,8 @@ export function mockBackend(): Plugin {
           return
         }
         // A write may say something: a choice about copies does, an event, a
-        // week, a single day, the preferences and the methodology chosen.
+        // week, a single day, the preferences, the methodology chosen and
+        // whether Generate replaces.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {
