@@ -22,6 +22,7 @@ from app.api import (
     jobs,
     plan,
     preferences,
+    publish,
     stats,
     sync,
 )
@@ -104,6 +105,7 @@ def create_app(
     app.include_router(preferences.router)
     app.include_router(methodology_routes.router)
     app.include_router(plan.router)
+    app.include_router(publish.router)
 
     if settings.frontend_dist_dir is not None:
         # Last, so the catch-all never shadows an API route.

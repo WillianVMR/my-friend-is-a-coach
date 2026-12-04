@@ -1,7 +1,10 @@
 """Client for the Intervals.icu REST API (spec 7.1 and 14.2).
 
 It reads activities, wellness and settings, and it can write events on the
-athlete's calendar. Nothing in the application calls the writes yet.
+athlete's calendar. In the application only the publisher calls the writes
+(`app.publishing.publish`, step 13 of stage 2), and only two of them: the upsert
+matched on `external_id` and the delete by id. The probe of spec 14.2, run by
+hand, calls the others.
 
 - Personal API key: HTTP Basic with the literal user name `API_KEY`.
 - Athlete id `0` in a path means "the athlete this key belongs to".
