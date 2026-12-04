@@ -30,7 +30,7 @@ from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.schedule import place_keys
-from app.planner.sessions import can_resolve, fill_session, key_session
+from app.planner.sessions import anchors, fill_session, key_session
 from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
 from app.validation.week import ON_THE_BOUND, WeekContext, validate_week
@@ -157,29 +157,50 @@ class CountWeek:
     broken: tuple[InvariantId, ...]
 
 
-def _thresholds(phase: Methodology, inputs: WeekInputs) -> Refusal | None:
-    """The refusal for a threshold the week cannot be planned without, or None.
+def needed_templates(
+    phase: Methodology, preferences: Preferences
+) -> tuple[KeyTemplate | FillTemplate, ...]:
+    """The templates a week of the phase cannot do without, whose thresholds it needs.
 
-    No FTP refuses every week, before anything else: key sessions of the bike
-    are by power (spec 10.5). Without an LTHR, a key template of the phase by
-    heart rate, or a fill template of the phase in the environment the athlete
-    prefers by heart rate, refuses the week; a fill template of the other
-    environment that cannot be resolved is simply not used (`fill_slots`
-    passes it over).
+    Every key template of the phase, then every fill template of the phase in
+    the environment the athlete prefers. A fill template of the other
+    environment is not needed: one that cannot be resolved is simply not used
+    (`fill_slots` passes it over).
     """
-    snapshot = inputs.snapshot
-    if snapshot.ftp is None:
-        return _refusal("no_ftp")
-    # With an FTP, a template the snapshot cannot resolve is one by heart rate.
-    needed: list[KeyTemplate | FillTemplate] = [
+    return (
         *phase.key_sessions.templates,
         *(
             one
             for one in phase.fill_sessions.templates
-            if one.environment == inputs.preferences.easy_rides
+            if one.environment == preferences.easy_rides
         ),
-    ]
-    if any(not can_resolve(one, snapshot) for one in needed):
+    )
+
+
+def needs_lthr(phase: Methodology, preferences: Preferences) -> bool:
+    """Whether a template a week of the phase needs has a target anchored on the LTHR.
+
+    The one rule of what needs an LTHR: the week builder refuses a week by it
+    (`_thresholds`), and what Generate still misses reads it too
+    (`app.planner.ready`). It does not depend on whether an FTP holds.
+    """
+    return any("lthr" in anchors(one) for one in needed_templates(phase, preferences))
+
+
+def _thresholds(phase: Methodology, inputs: WeekInputs) -> Refusal | None:
+    """The refusal for a threshold the week cannot be planned without, or None.
+
+    No FTP refuses every week, before anything else: key sessions of the bike
+    are by power (spec 10.5). Without an LTHR, a template the week needs
+    (`needed_templates`) with a target by heart rate refuses the week
+    (`needs_lthr`). With an FTP, the LTHR is the only threshold a target can
+    lack, so this is the same as asking whether each needed template can be
+    resolved.
+    """
+    snapshot = inputs.snapshot
+    if snapshot.ftp is None:
+        return _refusal("no_ftp")
+    if snapshot.lthr is None and needs_lthr(phase, inputs.preferences):
         return _refusal("no_lthr")
     return None
 

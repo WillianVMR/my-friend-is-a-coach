@@ -14,9 +14,20 @@ import pytest
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.planner.model import Snapshot
-from app.planner.week import Refusal, build_week
+from app.planner.week import Refusal, build_week, needed_templates
 from tests.methodology.documents import lthr
-from tests.planner.week_inputs import INDOORS, SHORT, built, inputs, key_at, window
+from tests.planner.week_inputs import (
+    INDOORS,
+    LONG,
+    OUTDOORS,
+    SHORT,
+    USUAL_WISHES,
+    built,
+    inputs,
+    key_at,
+    polarized,
+    window,
+)
 from tests.validation.weeks import BEFORE, DAYS, MONDAY, TUESDAY, methodology, set_rule
 
 NO_FTP = "A week cannot be planned without an FTP."
@@ -98,6 +109,18 @@ def test_no_lthr_with_a_key_session_by_heart_rate_is_refused(tmp_path: Path) -> 
     )
 
     assert build_week(given) == Refusal("no_lthr", NO_LTHR, ())
+
+
+def test_the_templates_a_week_needs_are_its_key_ones_and_its_easy_rides_where_preferred() -> None:
+    # The Polarized file's build phase: its two key templates, then the easy
+    # ride of the environment the athlete prefers.
+    phase = polarized().phase("build")
+
+    outdoors = [one.id for one in needed_templates(phase, USUAL_WISHES)]
+    indoors = [one.id for one in needed_templates(phase, INDOOR_WISHES)]
+
+    assert outdoors == [SHORT, LONG, OUTDOORS]
+    assert indoors == [SHORT, LONG, INDOORS]
 
 
 def test_no_lthr_with_easy_rides_indoors_builds_the_week_on_the_trainer() -> None:

@@ -27,6 +27,7 @@ from app.methodology.schema import (
 )
 from app.planner.load import planned_load
 from app.planner.model import (
+    Anchor,
     Item,
     PlannedRepeat,
     PlannedSession,
@@ -52,6 +53,11 @@ def _template_targets(template: KeyTemplate | FillTemplate) -> Iterator[Target]:
         yield from _targets(template.steps)
     else:
         yield template.target
+
+
+def anchors(template: KeyTemplate | FillTemplate) -> frozenset[Anchor]:
+    """The anchors the template's targets use: which thresholds it cannot be made without."""
+    return frozenset(target.anchor for target in _template_targets(template))
 
 
 def _missing(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | None:

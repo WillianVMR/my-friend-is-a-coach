@@ -13,7 +13,7 @@ from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate
 from app.planner.load import planned_load
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot, flat_steps
-from app.planner.sessions import can_resolve, fill_session, key_session
+from app.planner.sessions import anchors, can_resolve, fill_session, key_session
 from tests.methodology.documents import document, write
 
 FTP = 250.0
@@ -389,6 +389,17 @@ def test_a_template_of_both_anchors_needs_both() -> None:
         assert can_resolve(both, snapshot) is False
         with pytest.raises(ValueError, match="ftp" if snapshot.ftp is None else "lthr"):
             key(both, None, snapshot)
+
+    assert anchors(both) == {"ftp", "lthr"}
+
+
+def test_the_anchors_of_a_template_are_those_its_targets_use(made_up: LoadedMethodology) -> None:
+    # The made-up intervals and the indoor ride are by power, the outdoor key
+    # template and the outdoor ride by heart rate, every step of each.
+    assert anchors(key_template(made_up, "bike_made_up_intervals")) == {"ftp"}
+    assert anchors(fill_template(made_up, "bike_made_up_easy_trainer")) == {"ftp"}
+    assert anchors(OUTDOOR_KEY) == {"lthr"}
+    assert anchors(fill_template(made_up, "bike_made_up_easy_outdoor")) == {"lthr"}
 
 
 def test_the_sessions_raise_exactly_when_a_snapshot_cannot_resolve(
