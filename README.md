@@ -14,9 +14,10 @@ power curve and a data check against Intervals.icu, and Settings holds the sync,
 history import, the thresholds, the goal, the availability, the preferences and the
 methodology, the last built in step 8 of stage 2. Step 9 built the outline of a plan
 and the checks every plan must pass, and step 10 the week: key sessions and easy
-rides placed in your windows, with their targets and planned loads. Nothing on the
-screens uses them yet; Planning only says that weeks will be planned there once
-there is a plan.
+rides placed in your windows, with their targets and planned loads. Step 11 stores
+the plan: **Planning** generates the coming week and shows it with its outline, and
+Settings lists what is still missing before a week can be generated. The Calendar
+does not show planned weeks yet, and nothing is published to Intervals.icu.
 
 ## Run it locally
 
@@ -157,6 +158,22 @@ Three invented methodologies are installed. Without a scene, none is chosen.
 With no athlete (`inputs=none`, or `history=first` before an import) nothing is
 chosen and a choice is refused in the server's sentence. Each scene keeps its choice
 until the stand-in restarts.
+
+The plan on **Planning** has scenes of its own, chosen with `plan=`, as in
+<http://localhost:5174/planning?plan=marked>. Settings reads them too, for what is
+still missing: `/settings?plan=missing`. Without one, the scene is `planned`.
+
+| Scene             | What it shows                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| (none), `planned` | A plan whose week is next week: Generate again asks before it replaces it           |
+| `ready`           | Nothing missing and no plan: Generate makes one                                     |
+| `missing`         | A sync too old and no FTP, and no methodology while the methodology scene has none  |
+| `refused`         | Nothing missing and no plan; Generate is refused with the sentence of a failed week |
+| `marked`          | A week above its target, a phase with no possible week, thresholds and file changed |
+| `begun`           | The plan's week is the running one, with no event; next week is not planned         |
+| `no-athlete`      | Nothing has come in yet                                                             |
+
+Each scene keeps its plan until the stand-in restarts.
 
 ## Intervals.icu
 
@@ -339,8 +356,10 @@ the ride's day, and the one Intervals.icu recorded on the ride for the days befo
 your first (spec 8.5). Confirming an FTP works out again the load of every ride from
 its first day on, and then the daily fitness, fatigue and form, before the screen
 says "Confirmed."; it then says how many rides had their load worked out again, and
-the Calendar and Statistics show the new numbers. Nothing reads the LTHR or the
-maximum heart rate yet: they wait for heart-rate load, in stage 3.
+the Calendar and Statistics show the new numbers. A week generated on Planning reads
+the FTP and the LTHR that hold on its Monday; a week already generated keeps the
+ones it was made with, and Planning says so. Nothing reads the maximum heart rate
+yet, and no load reads the LTHR before heart-rate load, in stage 3.
 
 When you confirm an FTP, set the same value in Zwift and in Intervals.icu: the
 application changes neither.
@@ -353,8 +372,8 @@ is set, which only the production image does.
 
 ### Goal, availability, preferences and methodology
 
-The **Settings** screen also holds what plans will be made from. Nothing reads it
-yet: plans come later in stage 2.
+The **Settings** screen also holds what plans are made from, and each of its sections
+says that the plan generated on **Planning** reads it.
 
 - **Goal.** One cycling event at a time, with its day, a distance, a duration or
   both, and a priority, A, B or C. Without one, the plan follows a base. An event
@@ -378,6 +397,28 @@ yet: plans come later in stage 2.
 
 The server checks what you type and says what cannot be, and the form keeps it.
 Write decimals with a point, like 120.5.
+
+### Planning
+
+**Planning** generates a week of bike training from what Settings holds. Above the
+sections of Settings, and on Planning where the button would be, a list says what
+is still missing before a week can be generated, each item leading to where it is
+put right: a sync of today or yesterday, an FTP, an LTHR when a session needs one,
+a window that allows the bike, and a methodology. A goal is not needed: without an
+event the plan is eight weeks of base.
+
+- **Generate** makes the week from the coming Monday, or this week on a Monday when
+  it is not planned yet, with its outline to your event or eight weeks of base.
+  Every key session is at its first level for now.
+- The screen shows that week day by day, with each session's time, length, load
+  and why it is there; the outline as a table; and what the plan was made from. A
+  week above its target says so.
+- **Generate again** asks first, and replaces the week only while it has not
+  begun. The week it replaces stays on record, and so does every earlier plan.
+  Generating the same week again with nothing changed writes nothing.
+- When no week can be built, Generate stores nothing and says why in one sentence.
+
+The planned week is not on the Calendar yet, and nothing is sent to Intervals.icu.
 
 ### Writing to Intervals.icu
 
