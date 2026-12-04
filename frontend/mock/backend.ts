@@ -3112,9 +3112,10 @@ function generate(
 ): { status: number; body: unknown } {
   if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
   const now = planAnswer(scene, inputs, history)
-  const [first] = now.missing
-  if (first) {
-    return { status: 409, body: { detail: first.sentence.replace(/\.$/, '') } }
+  if (now.missing.length > 0) {
+    // Every sentence, in order, joined by a space, without the last full stop.
+    const said = now.missing.map((one) => one.sentence).join(' ')
+    return { status: 409, body: { detail: said.replace(/\.$/, '') } }
   }
   if (scene === 'refused') return NO_WEEK_PASSES
   const replace = (sent as Partial<GenerateSent> | null)?.replace === true
