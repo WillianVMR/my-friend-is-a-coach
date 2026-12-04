@@ -1,9 +1,41 @@
-import { Screen } from './Screen'
+import { Link } from 'react-router'
+import { usePlan } from '../api/plan'
+import { Pending } from '../components/Pending'
+import { Problem } from '../components/Problem'
+import { GenerateBlock } from './planning/GenerateBlock'
+import styles from './planning/planning.module.css'
+import titles from './Screen.module.css'
 
+/**
+ * The plan (spec 4.2): Generate, the week the newest plan generated, its
+ * outline and what it was made from. It edits nothing before stage 3.
+ *
+ * Every number, day and sentence is the server's; the screen writes them out
+ * and computes none (decisions D1 and D2).
+ */
 export function PlanningPage() {
+  const asked = usePlan()
+
   return (
-    <Screen title="Planning">
-      Upcoming weeks will be planned and edited here once there is a plan.
-    </Screen>
+    <>
+      <h1 className={titles.title}>Planning</h1>
+      {asked.isPending ? (
+        <Pending />
+      ) : asked.isError ? (
+        <Problem
+          error={asked.error}
+          retrying={asked.isFetching}
+          onRetry={() => void asked.refetch()}
+        />
+      ) : !asked.data.athlete || asked.data.next === null ? (
+        <p className={styles.empty}>
+          Import the history first: a plan belongs to an athlete, and there is
+          none before anything has come in.{' '}
+          <Link to="/settings#intervals">Import it on the Settings screen</Link>
+        </p>
+      ) : (
+        <GenerateBlock plan={asked.data} next={asked.data.next} />
+      )}
+    </>
   )
 }
