@@ -572,7 +572,7 @@ both sides on every push.
   the section an address names (`/settings#goal`) into view and focuses its
   heading once nothing is still being fetched. It acts when the page is opened,
   not when the part after `#` changes, so following a link inside Settings moves
-  no focus (known, left as it is). The last section is Destinations, the
+  no focus (spec R45, open). The last section is Destinations, the
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - The forms of the goal, the week, a single day and the preferences check nothing:
   they send what was typed (`eventDraft.ts`, `weekDraft.ts`) and show the server's
