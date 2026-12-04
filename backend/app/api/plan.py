@@ -146,7 +146,10 @@ class Plan(BaseModel):
 
 
 class GenerateSent(BaseModel):
-    # Replace the week Generate makes when it is already planned.
+    # The Monday of the week meant: `next.week_start` of GET /plan. Generate makes
+    # that week or refuses (a ruling of step 11).
+    week_start: date
+    # Replace the week when it is already planned and has not begun.
     replace: bool = False
 
 
@@ -210,8 +213,10 @@ class PlanWeeks(BaseModel):
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {
         "description": (
-            "There is no athlete yet, something is missing, the week cannot be planned, or"
-            " it is already planned and replace was not asked; the sentence says which"
+            "There is no athlete yet, the week named is not the one Generate makes now,"
+            " something is missing, the week cannot be planned, it is planned and has"
+            " begun, or it is already planned and replace was not asked; the sentence"
+            " says which"
         )
     },
 }
@@ -230,10 +235,15 @@ def get_plan(
 
 @router.post("/plan/generate", responses=_REFUSALS)
 def generate_plan(said: GenerateSent, request: Request) -> Plan:
-    """Generate the week Generate makes now and store its plan. Answers what GET /plan
+    """Generate the week from `week_start` and store its plan. Answers what GET /plan
     would answer afterwards.
 
-    The same plan twice writes nothing (decided), so this is safe to send twice.
+    The request names the week it means, and the week is made or refused (a
+    ruling of step 11): a week that is not the one Generate makes now is
+    refused (`store.NOT_THE_WEEK`), and so is a week planned that has begun,
+    whatever `replace` says (`store.ALREADY_BEGUN`). The same request means the
+    same week before and after it was carried out, and the same plan twice
+    writes nothing (decided), so this is safe to send twice.
     """
     installed = request.app.state.methodologies
     now = request.app.state.clock()
@@ -243,7 +253,14 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             try:
-                store.generate(session, athlete, installed, now, replace=said.replace)
+                store.generate(
+                    session,
+                    athlete,
+                    installed,
+                    now,
+                    week_start=said.week_start,
+                    replace=said.replace,
+                )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the
                 # frontend adds it.

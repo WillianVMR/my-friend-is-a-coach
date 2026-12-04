@@ -49,6 +49,7 @@ from app.planner.plan import (
     title_of,
 )
 from app.planner.reads import (
+    asked_week,
     cycle_weeks,
     fitness_carried,
     next_week,
@@ -70,6 +71,12 @@ from app.planner.zones import time_in_zones
 
 # The fixed sentence of a Generate refused because its week is already planned.
 ALREADY_PLANNED = "That week is already planned. Generating it again replaces it."
+
+# The fixed sentence of a Generate refused because it names a week Generate does not make now.
+NOT_THE_WEEK = "Generate does not make that week now."
+
+# The fixed sentence of a Generate refused because its week is planned and has begun.
+ALREADY_BEGUN = "That week has begun. It is not generated again."
 
 # The priority of the event the outline counts back from (spec 3.2, 10.2).
 A_EVENT = "A"
@@ -377,10 +384,26 @@ def what_generate_reads(
     installed: Mapping[str, LoadedMethodology],
     now: datetime,
 ) -> GenerateReading:
-    """What Generate would work with now, read from the tables.
+    """What Generate would work with now, read from the tables: the week it makes now
+    (`next_week`) and that week's inputs, read by `week_reading`."""
+    today = today_of(athlete, now)
+    mondays = planned_mondays(session, athlete.id)
+    return week_reading(session, athlete, installed, today, mondays, next_week(today, mondays))
 
-    `installed` is the application's installed methodologies
-    (`app.state.methodologies`). Each input is read as the step decided:
+
+def week_reading(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    today: date,
+    mondays: Sequence[date],
+    week: Week,
+) -> GenerateReading:
+    """What Generate would work with today to make `week`, read from the tables.
+
+    `mondays` are the Mondays of the weeks already generated; `installed` is the
+    application's installed methodologies (`app.state.methodologies`). Each
+    input is read as the step decided:
 
     - the methodology chosen if it is installed, else none;
     - the FTP and the LTHR in force on the week's Monday (a ruling: plans read
@@ -395,9 +418,6 @@ def what_generate_reads(
     - the week before (`_before`).
     """
     athlete_id = athlete.id
-    today = today_of(athlete, now)
-    mondays = planned_mondays(session, athlete_id)
-    week = next_week(today, mondays)
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
     held = stored_thresholds.confirmed(session, athlete_id)
@@ -450,15 +470,23 @@ def generate(
     installed: Mapping[str, LoadedMethodology],
     now: datetime,
     *,
+    week_start: date,
     replace: bool,
 ) -> Plan:
-    """Make the plan of the week Generate makes now and store it; the stored plan.
+    """Make the plan of the week from `week_start` and store it; the stored plan.
 
     The caller opens the transaction; this works inside it. Raises `Refused`,
-    having stored nothing, with one fixed sentence:
+    having stored nothing, with one fixed sentence, checked in this order:
 
+    - `NOT_THE_WEEK` when `week_start` names no week Generate makes now
+      (`asked_week`; a ruling of step 11: the request names the week it means,
+      so the same request means the same week before and after it was carried
+      out, and a page left open does not make a week it did not show);
     - the sentences of what is missing (`MISSING`), in order, joined by a space;
     - `refusal_text` of a refused week (decided: a refusal stores nothing);
+    - `ALREADY_BEGUN` when the week is planned, the plan made differs from the
+      one that holds it, and the week's Monday is today or earlier, whatever
+      `replace` says (decided: Generate again replaces a week not yet begun);
     - `ALREADY_PLANNED` when the week is planned, the plan made differs from
       the one that holds it, and `replace` is false.
 
@@ -466,12 +494,18 @@ def generate(
     changes under it (a ruling). When the newest plan of the week was made with
     the same methodology file and from the same inputs (`same_inputs`), that
     plan is the answer and nothing is written (decided: the same plan twice
-    writes nothing). Otherwise a new plan is stored whole, and nothing of an
-    earlier plan is changed or deleted (decided). A week above its target is
-    stored like any other (decided, R36).
+    writes nothing), so the same request sent twice stores one plan. Otherwise
+    a new plan is stored whole, and nothing of an earlier plan is changed or
+    deleted (decided). A week above its target is stored like any other
+    (decided, R36).
     """
     lock_athlete(session, athlete)
-    reading = what_generate_reads(session, athlete, installed, now)
+    today = today_of(athlete, now)
+    mondays = planned_mondays(session, athlete.id)
+    week = asked_week(today, mondays, week_start)
+    if week is None:
+        raise Refused(NOT_THE_WEEK)
+    reading = week_reading(session, athlete, installed, today, mondays, week)
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
     made = make_plan(reading.inputs)
@@ -487,6 +521,8 @@ def generate(
         and same_inputs(holding.parameters, copy)
     ):
         return holding
+    if reading.planned and week.first_day <= today:
+        raise Refused(ALREADY_BEGUN)
     if reading.planned and not replace:
         raise Refused(ALREADY_PLANNED)
     return _store(session, athlete, made, copy, now)

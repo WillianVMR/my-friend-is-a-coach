@@ -40,7 +40,9 @@ from app.methodology.loader import Installed, LoadedMethodology
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.plan import Before, Event, MadePlan, PlanInputs, make_plan, title_of
 from app.planner.store import (
+    ALREADY_BEGUN,
     ALREADY_PLANNED,
+    NOT_THE_WEEK,
     GenerateReading,
     bike_fitness_on,
     bike_last_day,
@@ -327,19 +329,28 @@ def generated(
     athlete_id: uuid.UUID,
     now: datetime = NOW,
     *,
+    week_start: date = MONDAY,
     replace: bool = False,
     installed: Installed = INSTALLED,
 ) -> uuid.UUID:
+    """Generate the week from `week_start`; by default the 18th, the week Generate
+    makes on Wednesday the 13th (`NOW`) and on Monday the 18th (`MONDAY_NOW`) while
+    that week is not planned."""
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, athlete_id)
-        return generate(session, athlete, installed, now, replace=replace).id
+        return generate(session, athlete, installed, now, week_start=week_start, replace=replace).id
 
 
 def refusal_of(
-    engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW, *, replace: bool = False
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    now: datetime = NOW,
+    *,
+    week_start: date = MONDAY,
+    replace: bool = False,
 ) -> str:
     with pytest.raises(Refused) as caught:
-        generated(engine, athlete_id, now, replace=replace)
+        generated(engine, athlete_id, now, week_start=week_start, replace=replace)
     return caught.value.sentence
 
 
@@ -1139,18 +1150,96 @@ def test_replace_with_nothing_changed_answers_the_stored_plan_and_writes_nothing
     assert every_row_of(engine, first) == rows
 
 
-def test_on_a_monday_with_this_week_planned_the_next_week_is_generated(engine: Engine) -> None:
+@pytest.fixture
+def on_a_monday(engine: Engine) -> uuid.UUID:
+    """The ready athlete on Monday the 18th, synced that day, nothing planned."""
     with Session(engine) as session, session.begin():
         athlete = a_ready_athlete(session)
         synced(session, athlete, MONDAY_NOW)
-        athlete_id = athlete.id
+        return athlete.id
 
-    this_week = generated(engine, athlete_id, MONDAY_NOW)
-    next_one = generated(engine, athlete_id, MONDAY_NOW)
 
+def test_on_a_monday_the_same_request_twice_stores_one_plan_and_answers_it_both_times(
+    engine: Engine, on_a_monday: uuid.UUID
+) -> None:
+    athlete_id = on_a_monday
+
+    this_week = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+    stored = counts(engine)
+    # Sent again, as a request with no answer is: it still means this week.
+    again = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+
+    assert again == this_week
+    assert counts(engine) == stored
     with Session(engine) as session:
         assert session.get_one(Plan, this_week).week_start == MONDAY
+        assert planned_mondays(session, athlete_id) == [MONDAY]
+
+
+def test_on_a_monday_with_this_week_planned_a_request_naming_next_monday_stores_it(
+    engine: Engine, on_a_monday: uuid.UUID
+) -> None:
+    athlete_id = on_a_monday
+    this_week = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+
+    next_one = generated(engine, athlete_id, MONDAY_NOW, week_start=NEXT_MONDAY)
+
+    assert next_one != this_week
+    assert counts(engine)["plan"] == 2
+    with Session(engine) as session:
         assert session.get_one(Plan, next_one).week_start == NEXT_MONDAY
+        assert planned_mondays(session, athlete_id) == [MONDAY, NEXT_MONDAY]
+
+
+def test_a_request_naming_a_week_generate_does_not_make_now_is_refused(
+    engine: Engine, athlete_id: uuid.UUID, on_a_monday: uuid.UUID
+) -> None:
+    # Wednesday the 13th: this week's Monday, a week under way.
+    assert refusal_of(engine, athlete_id, NOW, week_start=THIS_MONDAY) == NOT_THE_WEEK
+    # Wednesday the 13th: the Monday after the coming one.
+    assert refusal_of(engine, athlete_id, NOW, week_start=NEXT_MONDAY) == NOT_THE_WEEK
+    # A day that is not a Monday: Tuesday the 19th.
+    assert refusal_of(engine, athlete_id, NOW, week_start=MONDAY + timedelta(days=1)) == (
+        NOT_THE_WEEK
+    )
+    # Monday the 18th, nothing planned: next Monday is not made yet.
+    assert refusal_of(engine, on_a_monday, MONDAY_NOW, week_start=NEXT_MONDAY) == NOT_THE_WEEK
+    assert nothing_stored(engine)
+
+
+def test_on_a_monday_with_this_week_planned_the_monday_after_next_is_refused(
+    engine: Engine, on_a_monday: uuid.UUID
+) -> None:
+    generated(engine, on_a_monday, MONDAY_NOW, week_start=MONDAY)
+    stored = counts(engine)
+
+    sentence = refusal_of(
+        engine, on_a_monday, MONDAY_NOW, week_start=NEXT_MONDAY + timedelta(days=7)
+    )
+
+    assert sentence == NOT_THE_WEEK
+    assert counts(engine) == stored
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_week_begun_is_not_generated_again_whatever_replace_says(
+    engine: Engine, on_a_monday: uuid.UUID, replace: bool
+) -> None:
+    athlete_id = on_a_monday
+    first = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+    # A new FTP from Wednesday the 13th holds on the 18th: the plan would differ.
+    with Session(engine) as session, session.begin():
+        a_threshold(session, session.get_one(Athlete, athlete_id), "ftp", 260.0, TODAY)
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    sentence = refusal_of(
+        engine, athlete_id, MONDAY_NOW + timedelta(hours=1), week_start=MONDAY, replace=replace
+    )
+
+    assert sentence == ALREADY_BEGUN
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
 
 
 def test_without_an_event_two_weeks_in_a_row_take_places_0_and_1(
@@ -1161,7 +1250,7 @@ def test_without_an_event_two_weeks_in_a_row_take_places_0_and_1(
     later = NOW + timedelta(days=7)
     with Session(engine) as session, session.begin():
         synced(session, session.get_one(Athlete, athlete_id), later)
-    second = generated(engine, athlete_id, later)
+    second = generated(engine, athlete_id, later, week_start=NEXT_MONDAY)
 
     with Session(engine) as session:
         one, two = session.get_one(Plan, first), session.get_one(Plan, second)
@@ -1265,7 +1354,13 @@ def test_a_phase_with_no_week_is_stored_with_why(
         an_event(session, athlete, date(2026, 12, 20))
         athlete_id = athlete.id
 
-    plan_id = generated(engine, athlete_id, MADE_UP_NOW, installed=Installed([loaded]))
+    plan_id = generated(
+        engine,
+        athlete_id,
+        MADE_UP_NOW,
+        week_start=date(2026, 11, 23),
+        installed=Installed([loaded]),
+    )
 
     with Session(engine) as session:
         phases = session.scalars(

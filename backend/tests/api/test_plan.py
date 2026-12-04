@@ -42,7 +42,13 @@ from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
 from app.planner.model import REASONS
 from app.planner.plan import MadePlan, make_plan, title_of
-from app.planner.store import ALREADY_PLANNED, generated_weeks, what_generate_reads
+from app.planner.store import (
+    ALREADY_BEGUN,
+    ALREADY_PLANNED,
+    NOT_THE_WEEK,
+    generated_weeks,
+    what_generate_reads,
+)
 from app.planner.week import SENTENCES
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
@@ -291,15 +297,27 @@ def every_table(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
         }
 
 
-def generate(api: TestClient, *, replace: bool | None = None) -> dict[str, Any]:
-    response = api.post(GENERATE, json={} if replace is None else {"replace": replace})
+def sent(week_start: date, replace: bool | None) -> dict[str, Any]:
+    """The body of a Generate: the week's Monday, and `replace` unless it is None."""
+    body: dict[str, Any] = {"week_start": week_start.isoformat()}
+    if replace is not None:
+        body["replace"] = replace
+    return body
+
+
+def generate(
+    api: TestClient, *, week_start: date = MONDAY, replace: bool | None = None
+) -> dict[str, Any]:
+    """Generate the week from `week_start`; by default the 18th, the week Generate makes
+    on Wednesday the 13th (`NOW`)."""
+    response = api.post(GENERATE, json=sent(week_start, replace))
     assert response.status_code == 200, response.text
     answer: dict[str, Any] = response.json()
     return answer
 
 
-def refusal(api: TestClient, *, replace: bool = False) -> str:
-    response = api.post(GENERATE, json={"replace": replace})
+def refusal(api: TestClient, *, week_start: date = MONDAY, replace: bool = False) -> str:
+    response = api.post(GENERATE, json=sent(week_start, replace))
     assert response.status_code == 409, response.text
     detail: str = response.json()["detail"]
     return detail
@@ -340,7 +358,7 @@ def the_plan_id(engine: Engine, monday: date) -> str:
 
 def test_every_route_needs_a_login(anonymous: TestClient, ready: uuid.UUID, engine: Engine) -> None:
     assert anonymous.get(PLAN).status_code == 401
-    assert anonymous.post(GENERATE, json={}).status_code == 401
+    assert anonymous.post(GENERATE, json=sent(MONDAY, None)).status_code == 401
     assert (
         anonymous.get(WEEKS, params={"from": "2027-01-18", "to": "2027-01-18"}).status_code == 401
     )
@@ -353,15 +371,30 @@ def test_every_answer_is_not_to_be_stored(api: TestClient, engine: Engine) -> No
         api.get(PLAN),
         api.get(WEEKS, params=week),
         # Without an athlete: the 409.
-        api.post(GENERATE, json={}),
+        api.post(GENERATE, json=sent(MONDAY, None)),
         # The period ends before it starts: the 422.
         api.get(WEEKS, params={"from": "2027-01-19", "to": "2027-01-18"}),
+        # A Generate that names no week: the 422.
+        api.post(GENERATE, json={}),
     ]
     with Session(engine) as session, session.begin():
         a_ready_athlete(session)
-    responses += [api.post(GENERATE, json={}), api.get(PLAN), api.get(WEEKS, params=week)]
+    responses += [
+        api.post(GENERATE, json=sent(MONDAY, None)),
+        api.get(PLAN),
+        api.get(WEEKS, params=week),
+    ]
 
-    assert [response.status_code for response in responses] == [200, 200, 409, 422, 200, 200, 200]
+    assert [response.status_code for response in responses] == [
+        200,
+        200,
+        409,
+        422,
+        422,
+        200,
+        200,
+        200,
+    ]
     for response in responses:
         assert response.headers["cache-control"] == "no-store"
 
@@ -517,7 +550,7 @@ def test_without_replace_the_default_is_not_to_replace(
     with Session(engine) as session, session.begin():
         a_threshold(session, ready, "ftp", 260.0, TODAY)
 
-    response = api.post(GENERATE, json={})
+    response = api.post(GENERATE, json={"week_start": MONDAY.isoformat()})
 
     assert response.status_code == 409
     assert response.json() == {"detail": ALREADY_PLANNED.removesuffix(".")}
@@ -545,7 +578,7 @@ def test_what_is_missing_refuses_with_its_sentences_and_stores_nothing(
 def test_without_an_athlete_generate_refuses_and_stores_nothing(
     api: TestClient, engine: Engine
 ) -> None:
-    response = api.post(GENERATE, json={"replace": True})
+    response = api.post(GENERATE, json=sent(MONDAY, True))
 
     assert response.status_code == 409
     assert response.json() == {"detail": NO_ATHLETE}
@@ -736,6 +769,103 @@ def test_once_its_week_has_begun_the_plan_is_not_the_next(
     assert answer["plan"]["made_on"] == "2027-01-13"
 
 
+# Monday the 18th, 12:00 in São Paulo.
+MONDAY_NOW = datetime(2027, 1, 18, 15, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def on_a_monday(engine: Engine, clock: Clock, ready: uuid.UUID) -> uuid.UUID:
+    """The ready athlete on Monday the 18th, synced that day, nothing planned."""
+    clock.now = MONDAY_NOW
+    with Session(engine) as session, session.begin():
+        synced(session, ready, MONDAY_NOW)
+    return ready
+
+
+def test_a_generate_that_names_no_week_is_refused_by_its_shape(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    response = api.post(GENERATE, json={"replace": False})
+
+    assert response.status_code == 422
+    assert counts(engine) == NOTHING
+
+
+def test_on_a_monday_the_same_request_twice_stores_one_plan_and_answers_it_both_times(
+    api: TestClient, engine: Engine, on_a_monday: uuid.UUID
+) -> None:
+    # The Monday the screen sends back is the one GET /plan gave: today, the 18th.
+    shown = the_plan(api)["next"]
+    assert shown == {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False}
+
+    first = generate(api, week_start=date.fromisoformat(shown["week_start"]))
+    stored = every_table(engine)
+    # Sent again, as a request with no answer is: it still means this week.
+    again = generate(api, week_start=date.fromisoformat(shown["week_start"]))
+
+    assert again == first
+    assert every_table(engine) == stored
+    assert counts(engine)["plan"] == 1
+    assert first["plan"]["week_start"] == "2027-01-18"
+    # Generate now makes the week of the 25th, and naming it stores the second plan.
+    assert first["next"] == {"week_start": "2027-01-25", "week_end": "2027-01-31", "planned": False}
+    second = generate(api, week_start=NEXT_MONDAY)
+    assert counts(engine)["plan"] == 2
+    assert second["plan"]["week_start"] == "2027-01-25"
+
+
+@pytest.mark.parametrize(
+    "week_start",
+    [
+        # This week's Monday, the 11th: a week under way.
+        date(2027, 1, 11),
+        # The Monday after the coming one.
+        NEXT_MONDAY,
+        # Tuesday the 19th, not a Monday.
+        date(2027, 1, 19),
+    ],
+)
+def test_on_a_wednesday_a_week_generate_does_not_make_now_is_refused(
+    api: TestClient, engine: Engine, ready: uuid.UUID, week_start: date
+) -> None:
+    assert refusal(api, week_start=week_start) == NOT_THE_WEEK.removesuffix(".")
+    assert refusal(api, week_start=week_start, replace=True) == NOT_THE_WEEK.removesuffix(".")
+    assert counts(engine) == NOTHING
+
+
+def test_on_a_monday_the_monday_after_next_is_refused(
+    api: TestClient, engine: Engine, on_a_monday: uuid.UUID
+) -> None:
+    # Nothing planned: next Monday is not made yet.
+    assert refusal(api, week_start=NEXT_MONDAY) == NOT_THE_WEEK.removesuffix(".")
+    generate(api, week_start=MONDAY)
+    stored = every_table(engine)
+
+    # This week planned: the Monday after next is not made yet either.
+    assert refusal(api, week_start=NEXT_MONDAY + timedelta(days=7)) == (
+        NOT_THE_WEEK.removesuffix(".")
+    )
+    assert every_table(engine) == stored
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_week_begun_is_not_generated_again_whatever_replace_says(
+    api: TestClient, engine: Engine, clock: Clock, on_a_monday: uuid.UUID, replace: bool
+) -> None:
+    generate(api, week_start=MONDAY)
+    # A new FTP from Wednesday the 13th holds on the 18th: the plan would differ.
+    with Session(engine) as session, session.begin():
+        a_threshold(session, on_a_monday, "ftp", 260.0, TODAY)
+    stored = every_table(engine)
+    clock.now = MONDAY_NOW + timedelta(hours=1)
+
+    sentence = refusal(api, week_start=MONDAY, replace=replace)
+
+    assert sentence == "That week has begun. It is not generated again"
+    assert sentence == ALREADY_BEGUN.removesuffix(".")
+    assert every_table(engine) == stored
+
+
 # A made-up athlete on the made-up file of `tests.methodology.documents`, as in
 # `tests.planner.test_store`: windows of 30 minutes, 18:00 to 18:30, every day,
 # an A event on Sunday 20 December 2026, Generate on Wednesday 18 November, so
@@ -772,7 +902,7 @@ def test_a_phase_with_no_week_says_why(
         synced(session, athlete.id, MADE_UP_NOW)
         an_event(session, athlete, date(2026, 12, 20))
 
-    phases = generate(api)["plan"]["phases"]
+    phases = generate(api, week_start=date(2026, 11, 23))["plan"]["phases"]
 
     assert [(one["name"], one["no_week"]) for one in phases] == [
         ("base", None),
@@ -903,7 +1033,7 @@ def test_a_month_lists_only_the_weeks_generated_oldest_first(
     clock.now = NOW + timedelta(days=7)
     with Session(engine) as session, session.begin():
         synced(session, ready, clock.now)
-    generate(api)
+    generate(api, week_start=NEXT_MONDAY)
 
     january = weeks_of(api, "2027-01-01", "2027-01-31")
     # The weeks of December 28 to February 7 touch January; the 4th and the 11th have
