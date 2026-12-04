@@ -10,9 +10,10 @@ import styles from './planning.module.css'
 
 /**
  * What the newest plan was made from, as its copy of the inputs holds it
- * (spec 6): the day, the methodology, the thresholds, the reference load and
- * the fitness. Loads are written as the other screens write a load, fitness
- * as Statistics does.
+ * (spec 6): the day, the methodology, the thresholds, the reference load, the
+ * fitness before the plan's week and the last day of the bike's series when
+ * the plan was made. Loads are written as the other screens write a load,
+ * fitness as Statistics does.
  */
 export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
@@ -26,12 +27,15 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
       value: from.lthr === null ? 'None' : formatHeartRate(from.lthr),
     },
     { name: 'Reference load', value: formatNumber(from.reference_load) },
+    // The fitness on the Sunday before the plan's week, as the server worked
+    // it out; the series' last day is another day, said on its own row.
+    { name: 'Fitness before the week', value: formatNumber(from.fitness) },
     {
-      name: 'Fitness',
+      name: 'Bike series up to',
       value:
         from.series_last_day === null
-          ? formatNumber(from.fitness)
-          : `${formatNumber(from.fitness)} on ${formatDay(from.series_last_day)}`,
+          ? 'No series'
+          : formatDay(from.series_last_day),
     },
   ]
 

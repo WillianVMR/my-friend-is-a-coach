@@ -464,16 +464,37 @@ describe('what the plan was made from', () => {
       ),
     )
 
-  it('names the day, the methodology, the FTP and the LTHR, the reference load and the fitness with the day the series reached', async () => {
+  it('names the day, the methodology, the FTP and the LTHR, the reference load, the fitness before the week, and the day the bike’s series reached', async () => {
     await open()
 
+    // The series reached 2 December, before the Sunday ahead of the week of
+    // 7 December: the fitness is not that day's, and is not said to be.
     expect(madeFrom()).toEqual([
       ['Made on', '2 Dec 2026'],
       ['Methodology', 'Polarized 80/20'],
       ['FTP', '250 W'],
       ['LTHR', '160 bpm'],
       ['Reference load', '350.0'],
-      ['Fitness', '41.5 on 2 Dec 2026'],
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', '2 Dec 2026'],
+    ])
+  })
+
+  it('gives the day of a series that reaches past the Sunday before the week as it is', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            series_last_day: '2026-12-08',
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(5)).toEqual([
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', '8 Dec 2026'],
     ])
   })
 
@@ -512,7 +533,7 @@ describe('what the plan was made from', () => {
     ])
   })
 
-  it('says when there was no LTHR, and gives the fitness alone when the series reached no day', async () => {
+  it('says when there was no LTHR, and that there was no series when the series reached no day', async () => {
     await open({
       [PLAN]: json(
         storedPlan({
@@ -528,7 +549,8 @@ describe('what the plan was made from', () => {
     expect(madeFrom().slice(3)).toEqual([
       ['LTHR', 'None'],
       ['Reference load', '350.0'],
-      ['Fitness', '41.5'],
+      ['Fitness before the week', '41.5'],
+      ['Bike series up to', 'No series'],
     ])
   })
 })
