@@ -258,6 +258,185 @@ class PlanningSetting(Base):
     )
 
 
+# A day that is a Monday: weeks start on Mondays (spec 3.1, `app.athlete.week`).
+def _a_monday(column: str) -> str:
+    return f"extract(isodow from {column}) = 1"
+
+
+# A double that is a finite number from zero: PostgreSQL counts NaN above every
+# number, so "from zero" alone would let it through.
+def _finite_from_zero(column: str) -> str:
+    return f"{column} >= 0 and {column} < 'infinity'::float8"
+
+
+PHASES = "('base', 'build', 'peak', 'taper')"
+
+
+class Plan(Base):
+    """One plan, made by one Generate (spec 6 and 10; step 11 of stage 2).
+
+    Every Generate that makes a plan adds a row, and earlier plans are kept,
+    never deleted (decided by the athlete on 2026-12-04). The athlete's current
+    plan is the newest: the latest `made_at`, and of two at one instant the
+    greater `id`. A week belongs to the newest plan that generated it. A stored
+    plan is never changed in place, so it has no `updated_at`.
+    """
+
+    __tablename__ = "plan"
+    __table_args__ = (
+        CheckConstraint(_a_monday("week_start"), name="week_start"),
+        CheckConstraint("methodology_hash ~ '^[0-9a-f]{64}$'", name="methodology_hash"),
+        # The athlete's plans, newest first; read backwards.
+        Index("ix_plan_athlete_id_made_at", "athlete_id", "made_at", "id"),
+        # The plans that generated a given week.
+        Index("ix_plan_athlete_id_week_start", "athlete_id", "week_start"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # When Generate made it, from the application's clock rather than the
+    # server's, so a test can set it.
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The Monday of the week this plan generated.
+    week_start: Mapped[date]
+    # The methodology file it was made with: its id, and the SHA-256 of its
+    # bytes in lowercase hex, which makes the plan reproducible.
+    methodology_id: Mapped[str] = mapped_column(Text)
+    methodology_hash: Mapped[str] = mapped_column(Text)
+    # The copy of the inputs it was made from (`app.planner.stored.parameters`):
+    # the goal, the availability and the preferences are changed in place and
+    # keep no earlier version.
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlanPhase(Base):
+    """One phase of a plan's outline (spec 10.2). Never changed in place.
+
+    The athlete is reached through the plan.
+    """
+
+    __tablename__ = "plan_phase"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "first_day", name="uq_plan_phase_plan_id_first_day"),
+        CheckConstraint(f"name in {PHASES}", name="name"),
+        CheckConstraint("last_day >= first_day", name="span"),
+        CheckConstraint(
+            "no_week_case is not null or no_week_broken is null", name="no_week_broken"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    # Its first and last day, both included.
+    first_day: Mapped[date]
+    last_day: Mapped[date]
+    # Why no week of this phase can be built, when its ceiling is 0
+    # (`app.planner.plan.empty_phase`): the case, one of the week builder's
+    # refusals or "nothing_fits", and the ids of the invariants in the way, as
+    # a list. The cases are the planner's, so the table does not list them.
+    # Both null for a phase that has weeks.
+    no_week_case: Mapped[str | None] = mapped_column(Text)
+    no_week_broken: Mapped[list[str] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlanWeek(Base):
+    """One week of a plan's outline (spec 10.2). Never changed in place.
+
+    The athlete is reached through the plan.
+    """
+
+    __tablename__ = "plan_week"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "week_start", name="uq_plan_week_plan_id_week_start"),
+        CheckConstraint(_a_monday("week_start"), name="week_start"),
+        CheckConstraint(f"phase in {PHASES}", name="phase"),
+        CheckConstraint("kind in ('build', 'recovery', 'taper')", name="kind"),
+        CheckConstraint("planned_days between 0 and 7", name="planned_days"),
+        CheckConstraint(_finite_from_zero("target_load"), name="target_load"),
+        CheckConstraint("set_by in ('progression', 'ramp', 'ceiling')", name="set_by"),
+        CheckConstraint(
+            "limited_by in ('target', 'hours', 'windows', 'distribution', 'ramp')",
+            name="limited_by",
+        ),
+        CheckConstraint(
+            "(limited_by is null) = (above_target is null)", name="limited_by_with_above_target"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"))
+    # Its Monday.
+    week_start: Mapped[date]
+    phase: Mapped[str] = mapped_column(Text)
+    # A build, a recovery or a taper week.
+    kind: Mapped[str] = mapped_column(Text)
+    # The days of the week the plan plans: fewer than 7 in the week of the event.
+    planned_days: Mapped[int]
+    target_load: Mapped[float]
+    # Which of the progression, the ramp and the ceiling gave the target.
+    set_by: Mapped[str] = mapped_column(Text)
+    # What the week builder answered for the one week the plan generated: what
+    # limited its load, and whether it is above its target. Both null on every
+    # other week.
+    limited_by: Mapped[str | None] = mapped_column(Text)
+    above_target: Mapped[bool | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlannedSession(Base):
+    """One session of the week a plan generated (spec 10). Never changed in place.
+
+    Its `id` will be published to Intervals.icu as the event's `external_id` in
+    a later step (spec 14.2). The athlete is reached through the week and the
+    plan.
+    """
+
+    __tablename__ = "planned_session"
+    __table_args__ = (
+        CheckConstraint("sport in ('bike')", name="sport"),
+        CheckConstraint("environment in ('trainer', 'outdoor')", name="environment"),
+        CheckConstraint("level >= 0", name="level"),
+        CheckConstraint("reason in ('key', 'long', 'fill')", name="reason"),
+        CheckConstraint("is_key = (reason = 'key')", name="key_reason"),
+        CheckConstraint("category in ('low', 'moderate', 'high')", name="category"),
+        CheckConstraint("seconds > 0", name="seconds"),
+        CheckConstraint(_finite_from_zero("planned_load"), name="planned_load"),
+        Index("ix_planned_session_plan_week_id", "plan_week_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    plan_week_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plan_week.id", ondelete="CASCADE"))
+    # The day and the start, on the athlete's own clock, kept without a zone.
+    local_date: Mapped[date]
+    start_time: Mapped[time]
+    # The sports a plan knows: the bike alone so far.
+    sport: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    # The template of the methodology file, its level (an index from 0, null
+    # for a template without levels) and its name as the session's title.
+    template_id: Mapped[str] = mapped_column(Text)
+    level: Mapped[int | None]
+    title: Mapped[str] = mapped_column(Text)
+    # A key session's reason is "key" and no other's is; "long" is the week's
+    # long ride, "fill" the easy riding that brings it to its load.
+    is_key: Mapped[bool]
+    reason: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    # The steps at their resolved targets (`app.planner.stored.steps_to_json`).
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # How long it lasts, its planned load, and its seconds in each zone
+    # (`zones_to_json`).
+    seconds: Mapped[int]
+    planned_load: Mapped[float]
+    time_in_zones: Mapped[dict[str, int]] = mapped_column(JSONB)
+    # The thresholds its targets were resolved against (`snapshot_to_json`).
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Activity(Base):
     """One completed activity, as Intervals.icu reports it (spec 6 and 7).
 

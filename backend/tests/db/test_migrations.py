@@ -365,3 +365,86 @@ def test_downgrade_from_0013_removes_the_choice_and_upgrade_works_again(
     assert "methodology_id" in {
         column["name"] for column in inspect(engine).get_columns("planning_setting")
     }
+
+
+PLAN_TABLES = ["plan", "plan_phase", "plan_week", "planned_session"]
+
+
+def _store_rows_at_0013(engine: Engine) -> None:
+    """An athlete with saved planning settings and an activity, as revision 0013 holds
+    them: made up."""
+    _store_a_planning_row_at_0012(engine)
+    with engine.begin() as connection:
+        connection.execute(text("update planning_setting set methodology_id = 'made_up'"))
+        connection.execute(
+            text(
+                "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                "local_date, raw) select :id, id, 'i100001', 'bike', 'VirtualRide', now(), "
+                "current_date, '{}' from athlete"
+            ),
+            {"id": uuid.uuid7()},
+        )
+
+
+def _plan_rows(engine: Engine) -> dict[str, int]:
+    names = ["athlete", "activity", "planning_setting", *PLAN_TABLES]
+    present = set(inspect(engine).get_table_names())
+    with engine.connect() as connection:
+        return {
+            name: connection.execute(select(func.count()).select_from(table(name))).scalar_one()
+            for name in names
+            if name in present
+        }
+
+
+def test_migration_0014_adds_the_plan_tables_empty_beside_stored_rows(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0013")
+    _store_rows_at_0013(engine)
+    before = _planning_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0014")
+
+    assert _plan_rows(engine) == {
+        "athlete": 1,
+        "activity": 1,
+        "planning_setting": 1,
+        "plan": 0,
+        "plan_phase": 0,
+        "plan_week": 0,
+        "planned_session": 0,
+    }
+    assert _planning_rows(engine) == before
+
+
+def test_downgrade_from_0014_removes_the_plan_tables_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0013")
+    _store_rows_at_0013(engine)
+    command.upgrade(alembic_config(migrated_database), "0014")
+
+    command.downgrade(alembic_config(migrated_database), "0013")
+
+    assert not set(PLAN_TABLES) & set(inspect(engine).get_table_names())
+    assert _plan_rows(engine) == {"athlete": 1, "activity": 1, "planning_setting": 1}
+
+    command.upgrade(alembic_config(migrated_database), "0014")
+
+    assert set(PLAN_TABLES) <= set(inspect(engine).get_table_names())
+
+
+def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:
+    inspector = inspect(engine)
+
+    assert {
+        (index["name"], tuple(index["column_names"])) for index in inspector.get_indexes("plan")
+    } == {
+        ("ix_plan_athlete_id_made_at", ("athlete_id", "made_at", "id")),
+        ("ix_plan_athlete_id_week_start", ("athlete_id", "week_start")),
+    }
+    assert {
+        (index["name"], tuple(index["column_names"]))
+        for index in inspector.get_indexes("planned_session")
+    } == {("ix_planned_session_plan_week_id", ("plan_week_id",))}
