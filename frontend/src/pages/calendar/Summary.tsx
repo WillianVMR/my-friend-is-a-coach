@@ -1,9 +1,18 @@
-import type { CalendarWeek } from '../../api/calendar'
+import { useId, type ReactNode } from 'react'
+import type { CalendarWeek, WeekPlanned, WeekSummary } from '../../api/calendar'
 import { formatDay, formatHours, formatNumber } from '../../format'
 import styles from './calendar.module.css'
+import { Intensity } from './Intensity'
 
 /** Shown where the daily series has no day in the week. */
 const OPEN = '–'
+
+interface Figure {
+  name: string
+  value: string
+  /** A word on the load, not a sum of its own: a list gives it its own line. */
+  aside?: boolean
+}
 
 /**
  * What a week adds up to: its activities that count, their time and load, and
@@ -15,25 +24,15 @@ const OPEN = '–'
  *
  * A week with no activity that the series does not reach, one to come or one
  * from before the history, has nothing to add up and says only that.
+ *
+ * A week that was generated (step 12) shows its planned sessions, time and
+ * load beside the done ones, as two sides, Planned and Done, each with its
+ * own name, and under them the planned time in the three zones. A week
+ * nobody generated shows what it showed before anything could be planned.
  */
 export function Summary({ week }: { week: CalendarWeek }) {
-  const { summary } = week
-  const standing = (value: number | null) =>
-    value === null ? OPEN : formatNumber(value)
-  const figures = [
-    { name: 'Activities', value: String(summary.activities) },
-    { name: 'Time', value: formatHours(summary.seconds) },
-    { name: 'Load', value: formatNumber(summary.load) },
-    {
-      name: 'Our loads',
-      value: `${summary.load_sources.ours} of ${summary.load_sources.total}`,
-      // A word on the load, not a sum of its own: a list gives it its own line.
-      aside: true,
-    },
-    { name: 'Fitness', value: standing(summary.fitness) },
-    { name: 'Fatigue', value: standing(summary.fatigue) },
-    { name: 'Form', value: standing(summary.form) },
-  ]
+  const { summary, planned } = week
+  const nothing = summary.activities === 0 && summary.as_of === null
 
   return (
     <div
@@ -41,23 +40,119 @@ export function Summary({ week }: { week: CalendarWeek }) {
       aria-label={`Week of ${formatDay(week.first_day)}`}
       className={styles.summary}
     >
-      {summary.activities === 0 && summary.as_of === null ? (
-        <p className={styles.none}>No activity</p>
+      {planned === null ? (
+        nothing ? (
+          <p className={styles.none}>No activity</p>
+        ) : (
+          <>
+            <Figures figures={[...done(summary), ...standing(summary)]} />
+            <AsOf week={week} />
+          </>
+        )
       ) : (
         <>
-          <dl className={styles.sums}>
-            {figures.map(({ name, value, aside }) => (
-              <div key={name} className={aside ? styles.sumAside : styles.sum}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {summary.as_of !== null && summary.as_of !== week.last_day && (
-            <p className={styles.asOf}>On {formatDay(summary.as_of)}</p>
+          <div className={styles.sides}>
+            <Side name="Planned">
+              <Figures figures={plannedFigures(planned)} />
+            </Side>
+            <Side name="Done">
+              {nothing ? (
+                <p className={styles.none}>No activity</p>
+              ) : (
+                <Figures figures={done(summary)} />
+              )}
+            </Side>
+          </div>
+          {!nothing && (
+            <>
+              <Figures figures={standing(summary)} standing />
+              <AsOf week={week} />
+            </>
+          )}
+          {planned.intensity !== null && (
+            <Intensity intensity={planned.intensity} />
           )}
         </>
       )}
     </div>
   )
+}
+
+/** The planned side: how many sessions, their time and their load. */
+const plannedFigures = (planned: WeekPlanned): Figure[] => [
+  { name: 'Sessions', value: String(planned.sessions) },
+  { name: 'Time', value: formatHours(planned.seconds) },
+  { name: 'Load', value: formatNumber(planned.load) },
+]
+
+/** What was done: the activities that count, their time and load, and whose loads. */
+const done = (summary: WeekSummary): Figure[] => [
+  { name: 'Activities', value: String(summary.activities) },
+  { name: 'Time', value: formatHours(summary.seconds) },
+  { name: 'Load', value: formatNumber(summary.load) },
+  {
+    name: 'Our loads',
+    value: `${summary.load_sources.ours} of ${summary.load_sources.total}`,
+    aside: true,
+  },
+]
+
+/** Where fitness, fatigue and form stood. */
+function standing(summary: WeekSummary): Figure[] {
+  const value = (number: number | null) =>
+    number === null ? OPEN : formatNumber(number)
+  return [
+    { name: 'Fitness', value: value(summary.fitness) },
+    { name: 'Fatigue', value: value(summary.fatigue) },
+    { name: 'Form', value: value(summary.form) },
+  ]
+}
+
+function Figures({
+  figures,
+  standing = false,
+}: {
+  figures: Figure[]
+  /** Fitness, fatigue and form under the two sides of a planned week. */
+  standing?: boolean
+}) {
+  return (
+    <dl
+      className={standing ? `${styles.sums} ${styles.standing}` : styles.sums}
+    >
+      {figures.map(({ name, value, aside }) => (
+        <div key={name} className={aside ? styles.sumAside : styles.sum}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** One side of a planned week, named so that a screen reader hears which. */
+function Side({
+  name,
+  children,
+}: {
+  name: 'Planned' | 'Done'
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <div role="group" aria-labelledby={id} className={styles.side}>
+      <p id={id} className={styles.sideName}>
+        {name}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+/** The day fitness, fatigue and form are of, in a week that is not over. */
+function AsOf({ week }: { week: CalendarWeek }) {
+  const { as_of } = week.summary
+  return as_of !== null && as_of !== week.last_day ? (
+    <p className={styles.asOf}>On {formatDay(as_of)}</p>
+  ) : null
 }

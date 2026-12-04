@@ -2,11 +2,13 @@ import type { Calendar } from '../../api/calendar'
 import { formatDayInFull, formatDayNumber, formatWeekday } from '../../format'
 import { ActivityCard } from './ActivityCard'
 import styles from './calendar.module.css'
+import { PlannedCard } from './PlannedCard'
 import { Summary } from './Summary'
 
 /**
  * A month as a table: a row for each week, a column for each day, and what
- * the week adds up to at the end of its row (spec 4.1, decision D18).
+ * the week adds up to at the end of its row (spec 4.1, decision D18). A day
+ * holds what was planned on it, then what was done.
  *
  * The weeks come whole from the backend, so the first and the last row reach
  * into the neighbouring months. Those days are shown, more quietly: a week's
@@ -43,7 +45,7 @@ export function MonthGrid({
         <tbody>
           {calendar.weeks.map((week) => (
             <tr key={week.first_day}>
-              {week.days.map(({ day, activities }) => {
+              {week.days.map(({ day, planned, activities }) => {
                 const isToday = day === calendar.today
                 return (
                   <td
@@ -63,6 +65,21 @@ export function MonthGrid({
                       </span>
                       {isToday && <span className={styles.today}>Today</span>}
                     </p>
+                    {/*
+                     * Two groups, the planned one first (spec 4.1). A day
+                     * with nothing planned shows nothing more than before.
+                     */}
+                    {planned.length > 0 && (
+                      <ul className={styles.cards}>
+                        {planned.map((session) => (
+                          <PlannedCard
+                            key={session.id}
+                            session={session}
+                            compact
+                          />
+                        ))}
+                      </ul>
+                    )}
                     {activities.length > 0 && (
                       <ul className={styles.cards}>
                         {activities.map((activity) => (

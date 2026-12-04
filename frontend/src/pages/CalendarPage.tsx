@@ -17,8 +17,9 @@ import { WeekList } from './calendar/WeekList'
 import titles from './Screen.module.css'
 
 /**
- * Completed training, day by day (spec 4.1). Nothing is planned yet, so in
- * stage 1 this is what was done and what each week added up to.
+ * Training, day by day (spec 4.1): what was planned in the weeks that were
+ * generated, what was done, and what each week adds up to on either side.
+ * Nothing pairs a planned session with an activity until stage 4.
  *
  * A wide screen shows a month, a phone one week (decision D18). The address
  * names a day, `/calendar?day=2026-11-24`, and means the month or the week
@@ -49,7 +50,7 @@ export function CalendarPage() {
     <>
       <h1 className={titles.title}>Calendar</h1>
       <section
-        aria-label="Completed activities"
+        aria-label="Planned and done"
         aria-busy={asked.isPlaceholderData}
         className={styles.calendar}
       >
