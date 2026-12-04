@@ -21,10 +21,14 @@ that a record with bounds always has them (a ruling of step 12).
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.methodology.schema import Distribution
 from app.planner.zones import ZONES, TimeInZones, Zone
 from app.validation.violation import ON_THE_BOUND
+
+# Whether a zone is within its bounds by W-DIST's rule, and if not, which it misses.
+Verdict = Literal["within", "below_min", "above_max"]
 
 
 @dataclass(frozen=True)
@@ -41,7 +45,9 @@ class ZoneAgainst:
     """One zone's planned seconds and share, beside the target, min and max of the phase.
 
     `below_min` and `above_max` say which bound the zone misses, by W-DIST's
-    rule; it is within when it misses neither.
+    rule; it is within when it misses neither. A zone never misses both: its
+    least is never above its most. `verdict` says the same as one value, for
+    a screen to put in words without comparing a number (a ruling of step 12).
     """
 
     zone: Zone
@@ -56,6 +62,14 @@ class ZoneAgainst:
     @property
     def within(self) -> bool:
         return not (self.below_min or self.above_max)
+
+    @property
+    def verdict(self) -> Verdict:
+        if self.below_min:
+            return "below_min"
+        if self.above_max:
+            return "above_max"
+        return "within"
 
 
 def shares_alone(seconds: TimeInZones) -> tuple[ZoneShare, ...] | None:

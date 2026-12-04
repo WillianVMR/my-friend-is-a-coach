@@ -358,6 +358,9 @@ export interface WeekSummary {
 /** One of the three zones of intensity (spec 8.1). */
 export type Zone = 'low' | 'moderate' | 'high'
 
+/** Whether a zone is within its bounds by W-DIST's rule, and if not, which it misses. */
+export type ZoneVerdict = 'within' | 'below_min' | 'above_max'
+
 /** One zone's planned time in a generated week, beside the target of the week's phase. */
 export interface PlannedZone {
   zone: Zone
@@ -366,13 +369,14 @@ export interface PlannedZone {
   share: number
   /**
    * The phase's target, min and max in the methodology file the plan was made
-   * with, and whether the zone is within, by the server's rule. All four null
-   * when the target is not shown.
+   * with, and the server's verdict: within, or which bound it misses, by
+   * W-DIST's rule with the short week's tolerance. All four null when the
+   * target is not shown.
    */
   target: number | null
   min: number | null
   max: number | null
-  within: boolean | null
+  verdict: ZoneVerdict | null
 }
 
 /** Why a week's target is not shown: its methodology file changed, or is gone. */

@@ -368,7 +368,7 @@ def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_
             "target": one.target,
             "min": one.min,
             "max": one.max,
-            "within": one.within,
+            "verdict": one.verdict,
         }
         for one in against
     ]

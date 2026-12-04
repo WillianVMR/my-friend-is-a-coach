@@ -662,7 +662,7 @@ def zone(
     seconds: int,
     share: float,
     bounds: tuple[float, float, float] | None,
-    within: bool | None,
+    verdict: str | None,
 ) -> dict[str, Any]:
     target, low, high = bounds if bounds is not None else (None, None, None)
     return {
@@ -672,7 +672,7 @@ def zone(
         "target": target,
         "min": low,
         "max": high,
-        "within": within,
+        "verdict": verdict,
     }
 
 
@@ -717,8 +717,9 @@ def test_a_week_adds_up_its_planned_sessions_and_shares_beside_its_phases_target
     # 3,300 + 3,600 + 2,700 + 10,800 = 20,400 s; 70.0 + 55.25 + 30.5 + 150.0 = 305.75.
     # Low 2,400 + 1,200 + 2,700 + 10,800 = 17,100 s; moderate 2,400 s; high 900 s.
     # 20,400 s is not under 14,400 s: no tolerance. Low: 0.85 x 20,400 = 17,340 and
-    # 17,100 is under it, so not within. Moderate: 0.05 x 20,400 = 1,020 and 2,400 is
-    # above it, not within. High: 0.03 x 20,400 = 612 <= 900 <= 0.15 x 20,400 = 3,060.
+    # 17,100 is under it: below_min. Moderate: 0.05 x 20,400 = 1,020 and 2,400 is
+    # above it: above_max. High: 0.03 x 20,400 = 612 <= 900 <= 0.15 x 20,400 = 3,060:
+    # within.
     assert planned == {
         "sessions": 4,
         "seconds": 20_400,
@@ -726,11 +727,11 @@ def test_a_week_adds_up_its_planned_sessions_and_shares_beside_its_phases_target
         "intensity": {
             "zones": [
                 # 17,100 / 20,400 = 0.8382352941...
-                zone("low", 17_100, 17_100 / 20_400, (0.93, 0.85, 0.97), False),
+                zone("low", 17_100, 17_100 / 20_400, (0.93, 0.85, 0.97), "below_min"),
                 # 2,400 / 20,400 = 0.1176470588...
-                zone("moderate", 2_400, 2_400 / 20_400, (0.0, 0.0, 0.05), False),
+                zone("moderate", 2_400, 2_400 / 20_400, (0.0, 0.0, 0.05), "above_max"),
                 # 900 / 20,400 = 0.0441176470...
-                zone("high", 900, 900 / 20_400, (0.07, 0.03, 0.15), True),
+                zone("high", 900, 900 / 20_400, (0.07, 0.03, 0.15), "within"),
             ],
             "no_target": None,
         },
@@ -749,11 +750,12 @@ def test_a_short_week_is_judged_with_the_tolerance_against_its_own_phase(
     # 0 - 900 <= 0 <= 0.05 x 3,300 + 900 = 1,065. High 900 s, a share of 0.27, above
     # the max of 0.15: 0.02 x 3,300 - 900 = -834 <= 900 <= 0.15 x 3,300 + 900 = 1,395.
     # The base phase's targets: low 0.95 with max 0.98, high 0.05 with min 0.02.
+    # So high, a share of 0.27 over its max of 0.15, is still within by the tolerance.
     assert intensity == {
         "zones": [
-            zone("low", 2_400, 2_400 / 3_300, (0.95, 0.85, 0.98), True),
-            zone("moderate", 0, 0.0, (0.0, 0.0, 0.05), True),
-            zone("high", 900, 900 / 3_300, (0.05, 0.02, 0.15), True),
+            zone("low", 2_400, 2_400 / 3_300, (0.95, 0.85, 0.98), "within"),
+            zone("moderate", 0, 0.0, (0.0, 0.0, 0.05), "within"),
+            zone("high", 900, 900 / 3_300, (0.05, 0.02, 0.15), "within"),
         ],
         "no_target": None,
     }

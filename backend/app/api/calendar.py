@@ -48,7 +48,7 @@ from app.ingestion.sport import Sport
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName
 from app.planner import store
-from app.planner.shares import shares_against, shares_alone
+from app.planner.shares import Verdict, shares_against, shares_alone
 from app.planner.stored import zones_from_json
 from app.planner.zones import ZONES, TimeInZones, Zone
 
@@ -143,11 +143,12 @@ class PlannedZone(BaseModel):
     share: float
     # The phase's target, min and max in the methodology file the plan was made
     # with, and whether the zone is within by W-DIST's rule (spec 11.1), the
-    # short week's tolerance included. All four null when the target is not shown.
+    # short week's tolerance included, or which bound it misses: below its min
+    # or above its max. All four null when the target is not shown.
     target: float | None
     min: float | None
     max: float | None
-    within: bool | None
+    verdict: Verdict | None
 
 
 class NoTarget(BaseModel):
@@ -429,7 +430,7 @@ def _planned(
                         target=one.target,
                         min=one.min,
                         max=one.max,
-                        within=one.within,
+                        verdict=one.verdict,
                     )
                     for one in against
                 ],
@@ -451,7 +452,7 @@ def _planned(
                         target=None,
                         min=None,
                         max=None,
-                        within=None,
+                        verdict=None,
                     )
                     for one in alone
                 ],

@@ -912,7 +912,7 @@ describe('what is planned', () => {
     it('says in words a zone under its least and a zone over its most', async () => {
       // Made up: 18,000 s planned, 14,400 low (0.8), none moderate, 3,600 high
       // (0.2); 14,400 + 3,600 = 18,000. Low under 0.85 and high over 0.15, as
-      // the server would judge them.
+      // the server judges them and says in its verdict.
       const calendar = withIntensity({
         zones: [
           {
@@ -922,7 +922,7 @@ describe('what is planned', () => {
             target: 0.93,
             min: 0.85,
             max: 0.97,
-            within: false,
+            verdict: 'below_min',
           },
           {
             zone: 'moderate',
@@ -931,7 +931,7 @@ describe('what is planned', () => {
             target: 0,
             min: 0,
             max: 0.05,
-            within: true,
+            verdict: 'within',
           },
           {
             zone: 'high',
@@ -940,7 +940,7 @@ describe('what is planned', () => {
             target: 0.07,
             min: 0.03,
             max: 0.15,
-            within: false,
+            verdict: 'above_max',
           },
         ],
         no_target: null,
@@ -964,7 +964,7 @@ describe('what is planned', () => {
         target: null,
         min: null,
         max: null,
-        within: null,
+        verdict: null,
       }))
       backend({
         [NOVEMBER]: json(
@@ -1084,7 +1084,7 @@ describe('what is planned', () => {
         target: null,
         min: null,
         max: null,
-        within: null,
+        verdict: null,
       }))
       const calendar = withIntensity({
         zones: shares,

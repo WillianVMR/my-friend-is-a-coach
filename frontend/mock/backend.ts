@@ -3242,7 +3242,8 @@ function planWeeks(
  * Under `marked` the plan's week has a fifth session, Over-unders, and the
  * file has changed: 465 min, load 413.5, shares 409/465, 32/465 and 24/465
  * with no target. Every week here is longer than the file's short week of
- * 14,400 s, so no tolerance widens a bound, and within is the plain bounds.
+ * 14,400 s, so no tolerance widens a bound, and the verdict is the plain
+ * bounds: below_min under the min, above_max over the max, within otherwise.
  */
 const EARLIER_PLANS: readonly PlanScene[] = ['planned', 'marked', 'begun']
 
@@ -3402,7 +3403,10 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
             target,
             min,
             max,
-            within: min <= share && share <= max,
+            // The stand-in judges by the plain bounds (no tolerance, see above):
+            // under its min, over its max, or within.
+            verdict:
+              share < min ? 'below_min' : share > max ? 'above_max' : 'within',
           }
         : {
             zone,
@@ -3411,7 +3415,7 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
             target: null,
             min: null,
             max: null,
-            within: null,
+            verdict: null,
           }
     },
   )

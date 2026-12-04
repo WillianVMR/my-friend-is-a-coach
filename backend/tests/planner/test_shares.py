@@ -70,6 +70,7 @@ def test_a_week_inside_every_bound() -> None:
     assert shares == (low(14_400, 18_000), moderate(900, 18_000), high(2_700, 18_000))
     assert shares is not None
     assert [one.within for one in shares] == [True, True, True]
+    assert [one.verdict for one in shares] == ["within", "within", "within"]
     assert [one.share for one in shares] == [0.80, 0.05, 0.15]
 
 
@@ -85,6 +86,8 @@ def test_a_zone_under_its_min_by_one_second_in_a_normal_week() -> None:
     )
     assert shares is not None
     assert [one.within for one in shares] == [False, True, True]
+    # The verdict says which bound it misses.
+    assert [one.verdict for one in shares] == ["below_min", "within", "within"]
 
 
 def test_a_zone_over_its_max_by_one_second_in_a_normal_week() -> None:
@@ -96,6 +99,8 @@ def test_a_zone_over_its_max_by_one_second_in_a_normal_week() -> None:
         moderate(499, 18_000),
         high(4_501, 18_000, above_max=True),
     )
+    assert shares is not None
+    assert [one.verdict for one in shares] == ["within", "within", "above_max"]
 
 
 def test_a_short_week_may_miss_by_the_tolerance() -> None:
