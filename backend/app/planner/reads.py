@@ -4,8 +4,9 @@ Functions of their arguments only: no table, no clock, no request. Whoever
 calls them reads the stored loads, fitness and windows and passes them in.
 
 The athlete decided these rules on 2026-12-04, at the plan of step 11 of
-stage 2; each function says so. A point that is the planner's of that step,
-not the athlete's, is marked "a ruling".
+stage 2, except where a function says otherwise: each function says who
+decided what and when. A point that is the planner's of that step, not the
+athlete's, is marked "a ruling".
 
 Loads and fitness are finite numbers from zero, as in `app.planner.outline`:
 one that is read and is anything else is a `ValueError`. A load in a mapping
