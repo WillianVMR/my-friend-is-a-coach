@@ -4771,7 +4771,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
-| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` is built |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` and `publish` are built, `publish` in step 14 of stage 2 |
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
@@ -5161,8 +5161,12 @@ for an answer that lacks an event sent, and 503 "Intervals.icu rate limit reache
 with `Retry-After` when the service gave a wait. A failure leaves stored what the
 calls before it did (14.2). It is safe to send twice: one publish runs at a time,
 and a second sends nothing that the first sent and that has not changed. Both
-routes need the session. The publish job of step 14 is to share the run's function
-(`publish_once`), as the sync job shares `sync_once` (5.5).
+routes need the session. The scheduled publish job, `POST
+/api/internal/jobs/publish` (step 14 of stage 2), shares the run's function
+(`publish_once`), as the sync job shares `sync_once`, and needs the job secret
+instead. It answers with a status and no body (5.5): `204` where this route would
+answer what it did or that a publish is already running, and otherwise this
+route's status, with `Retry-After` kept (a ruling of step 14).
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
