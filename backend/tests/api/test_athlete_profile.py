@@ -99,6 +99,22 @@ def test_before_there_is_an_athlete_nothing_can_be_saved(api: TestClient, engine
     assert stored(engine) == []
 
 
+@pytest.mark.parametrize(
+    "sent",
+    [{"sports": []}, {"sports": ["bike"], "timezone": "Europe/Lisbon"}, {}],
+)
+def test_before_there_is_an_athlete_a_body_it_cannot_take_is_still_the_frameworks_422(
+    api: TestClient, engine: Engine, sent: dict[str, Any]
+) -> None:
+    # The framework reads the body before the route runs, so its own 422 comes
+    # before the route's 409 (spec 16).
+    response = api.put(PROFILE, json=sent)
+
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list)
+    assert stored(engine) == []
+
+
 def test_the_athlete_practices_the_bike_alone_until_they_say_otherwise(
     api: TestClient, athlete: Athlete
 ) -> None:
