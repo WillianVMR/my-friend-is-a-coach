@@ -25,6 +25,7 @@ def test_upgrade_creates_the_athlete_table(engine: Engine) -> None:
         "intervals_athlete_id": ("TEXT", True),
         "created_at": ("TIMESTAMP WITH TIME ZONE", False),
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
+        "sports": ("TEXT[]", False),
     }
 
 
@@ -543,6 +544,66 @@ def test_downgrade_from_0015_removes_the_published_columns_and_upgrade_works_aga
 
     columns = {column["name"] for column in inspect(engine).get_columns("planned_session")}
     assert PUBLISHED_COLUMNS.keys() <= columns
+
+
+def _athlete_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, name, timezone, intervals_athlete_id, created_at, updated_at "
+                    "from athlete"
+                )
+            )
+        ]
+
+
+def _store_an_athlete_at_0015(engine: Engine) -> None:
+    """An athlete as revision 0015 holds one: made up."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into athlete (id, name, timezone, intervals_athlete_id) "
+                "values (:id, 'Test Athlete', 'Europe/Lisbon', 'i0001')"
+            ),
+            {"id": uuid.uuid7()},
+        )
+
+
+def test_migration_0016_gives_the_stored_athlete_the_bike_alone_and_changes_nothing_else(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0015")
+    _store_an_athlete_at_0015(engine)
+    before = _athlete_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0016")
+
+    assert _athlete_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select sports from athlete")).scalars().all() == [["bike"]]
+
+
+def test_downgrade_from_0016_removes_the_sports_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0015")
+    _store_an_athlete_at_0015(engine)
+    before = _athlete_rows(engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("athlete")}
+    command.upgrade(alembic_config(migrated_database), "0016")
+
+    command.downgrade(alembic_config(migrated_database), "0015")
+
+    inspector = inspect(engine)
+    assert "sports" not in {column["name"] for column in inspector.get_columns("athlete")}
+    assert {check["name"] for check in inspector.get_check_constraints("athlete")} == checks_before
+    assert _athlete_rows(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0016")
+
+    assert "sports" in {column["name"] for column in inspect(engine).get_columns("athlete")}
 
 
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:
