@@ -8,7 +8,7 @@ week of workouts under a methodology you choose. The full specification is in
 [docs/SPEC.md](docs/SPEC.md).
 
 **Status:** stage 1 (data) is built and deployed, and waits for its last checks on
-the deployed data; stage 2 (the first methodology, bike only) is under way. The
+the deployed data; stage 2 (the first methodology, bike only) is built. The
 Calendar shows completed activities, Statistics shows fitness, fatigue and form, the
 power curve and a data check against Intervals.icu, and Settings holds the sync, the
 history import, the thresholds, the goal, the availability, the preferences and the
@@ -22,7 +22,9 @@ session has a page with its steps and the workout text that would be sent. Since
 step 13, **Publish** on Planning sends the planned sessions of the next 14 days to
 your Intervals.icu calendar, and Settings ends with the setup that carries them on
 to Zwift, the watch and Google Calendar. Since step 14, a scheduled workflow also
-publishes once a day what Publish would.
+publishes once a day what Publish would. The athlete accepted stage 2 on
+2026-12-05; spec 14.5 records what was seen of the sessions sent, and spec 17
+lists what stays open.
 
 ## Run it locally
 
