@@ -5561,7 +5561,8 @@ Moved here from stage 1 on 2026-12-01:
     Destinations is one more link inside Settings that brings its section into
     view without moving the focus there.
   - **Left to step 14:** the scheduled publish job, which is to share the run's
-    function, `publish_once`, as the sync job shares `sync_once` (5.5). **Left to
+    function, `publish_once`, as the sync job shares `sync_once` (5.5). Built in
+    step 14 (below). **Left to
     the athlete:** the test matrix of 14.5, walked after the deploy, its results to
     be recorded in 14.5. **Left to stage 3:** the drift check (14.4). Still
     **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5); whether
@@ -5570,21 +5571,66 @@ Moved here from stage 1 on 2026-12-01:
     `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
     Open: whether the bulk delete ignores an id it does not find, on which the
     removal of an event already deleted in Intervals.icu relies (R47).
+- The publish job (5.5, 14.2, 16), step 14, built on 2026-12-05. The athlete
+  waived the approval of the step's plan that day. What 5.5 planned was decided
+  on 2026-12-01, with stage 2's plan: a daily job at minute 27 of an hour in which
+  the sync runs, which follows the sync job and shares `publish_once` as the sync
+  job shares `sync_once`; every other choice is a ruling of step 14.
+  `POST /api/internal/jobs/publish`, behind the job secret, runs the same publish
+  as Planning's Publish and answers with a status and no body.
+  `.github/workflows/publish.yml`, "Scheduled publish", calls it once a day at
+  09:27 UTC, ten minutes after the sync's run of 09:17, and by hand, through the
+  sync's script, `.github/scripts/call-job.sh`, whose sentences are now one set per
+  job. A test reads both scheduled workflows and holds their job, schedule,
+  concurrency group, secrets, permissions and fork guard; the script's tests run
+  every answer for the publish job too, and against the application with writes
+  off. No screen changed: Planning's "Last published on" is the latest time a
+  session that is published now was sent, by the job or by the button, and
+  nothing behind the login records a failed run of the job (5.5). No migration,
+  and no table changed.
+  - **Rulings of step 14** (the checker's, not the athlete's; each is said where
+    it belongs): the job's answers, `204` when the publish ran, whatever it sent,
+    nothing included, and when another publish was running, otherwise the status
+    Publish would get: `409` where writes are off, or where no API key is set and
+    there is something to send or remove; `502` when Intervals.icu refused the
+    key, could not be reached, or answered without an event sent; `503` with its
+    `Retry-After` (5.5, 16); the hour, 09 UTC, so 09:27; the run by hand, a
+    concurrency group of its own and the sync's two Actions secrets (5.5); the script's
+    sentence for a `409`, the only one that differs by job: the sync's as it was,
+    the publish job's "The service cannot publish as things stand (409).
+    Publishing is turned off there, or no API key is set: Planning and Settings
+    say which.", and for a job of any other name "The service cannot run the
+    `<job>` job as things stand (409)." (5.5); and no screen changed (4.2).
+  - **Left to the athlete:** the test matrix of 14.5, walked after the deploy, its
+    results to be recorded in 14.5. Still **Verify**: whether the service that
+    already exists takes `ALLOW_INTERVALS_WRITES` from `render.yaml` (5.6); until
+    it does, every run of the scheduled publish fails with its `409`. Still
+    **Verify** from step 13: whether the Garmin filter follows `indoor` (14.2,
+    14.5), and whether Intervals.icu reads every form of the workout text as meant
+    (14.3). Open: R47. If the bulk delete refused an id it does not find, every
+    daily run with such a removal to make would fail with `502` and send nothing,
+    and so would Publish, until the removal is cleared some other way.
 
 **Done when:**
 
-- A generated bike week passes every invariant and shows in the Calendar.
+- A generated bike week passes every invariant and shows in the Calendar. Where it
+  stands after step 14: the week builder answers only a week that passes every
+  check of 11.1, which Generate stores (10.2), and the Calendar shows the weeks
+  generated since step 12 (4.1).
 - Property-based tests and one reviewed reference week pass in CI. Where it stands
   after step 10: the properties of the week builder and the test of three
   reference weeks of a made-up cyclist (11.3) are built and run in CI with the
   other tests, and the athlete reviewed those weeks on 2026-12-03 and accepted
-  them as they stand (R38).
+  them as they stand (R38). After step 14 it stands as it did.
 - The test matrix rows for bike in 14.5 pass, including edit and delete. Where it
   stands after step 13: the matrix is the athlete's walk after the deploy, and
-  14.5 says how the row of an edit can be walked in stage 2.
+  14.5 says how the row of an edit can be walked in stage 2. After step 14 it is
+  still to be walked and recorded.
 - Publishing twice creates no duplicate event. Where it stands after step 13: a
   second publish sends nothing (11.2, 14.2), and in the run of 14.2 the same event
-  sent three times left one event.
+  sent three times left one event. After step 14 the daily job runs the same
+  publish, so a run late, twice or after a press of Publish sends nothing that was
+  sent and has not changed.
 
 And a line for each screen the stage builds or changes, written when the stage was
 planned, on 2026-12-01:
@@ -5612,7 +5658,8 @@ planned, on 2026-12-01:
   Generate makes the next week, or says which inputs conflict. Built in step 11
   (4.2); that Generate replaces a week not yet begun reads "edits nothing" loosely
   (12.1). Since step 12 a session's title leads to its page, and since step 13
-  Publish sends the plan to Intervals.icu (4.2).
+  Publish sends the plan to Intervals.icu (4.2). Since step 14 the publish job
+  also publishes once a day, as Publish would; the screen did not change (5.5).
 
 **The order** (planned on 2026-12-01): fourteen steps, one pull request each.
 
@@ -5637,6 +5684,10 @@ planned, on 2026-12-01:
 13. The publisher: publishing from the screen, the destination checklist and the
     test matrix (14).
 14. The publish job (5.5).
+
+Since step 14, on 2026-12-05, every step of the order is built. Stage 2 is accepted
+when the lines of "Done when" stand, and the test matrix of 14.5 is still to be
+walked and recorded.
 
 The drift check (14.4) is not among them: it comes in stage 3 (5.5). What the plan
 found unclear in sections 3, 9, 10, 11 and 14 is not settled here either. Each such
