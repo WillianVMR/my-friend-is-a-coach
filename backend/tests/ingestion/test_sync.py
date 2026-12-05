@@ -253,6 +253,34 @@ def test_athlete_profile_changes_are_followed(
     assert athlete.timezone == "Europe/Lisbon"
 
 
+def test_the_first_sync_makes_an_athlete_who_practices_the_bike_alone(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Decided by the athlete on 2026-12-05, step 1 of stage 3.
+    serve(server, [], [])
+
+    sync(engine, client)
+
+    with Session(engine) as session:
+        assert session.scalars(select(Athlete)).one().sports == ["bike"]
+
+
+def test_a_sync_copies_the_time_zone_and_leaves_the_sports_practiced(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [], [])
+    sync(engine, client)
+    with Session(engine) as session, session.begin():
+        session.execute(update(Athlete).values(sports=["bike", "run"]))
+
+    serve(server, [], [], athlete={**payloads.ATHLETE, "timezone": "Europe/Lisbon"})
+    sync(engine, client)
+
+    with Session(engine) as session:
+        athlete = session.scalars(select(Athlete)).one()
+    assert (athlete.timezone, athlete.sports) == ("Europe/Lisbon", ["bike", "run"])
+
+
 # --- activities that disappear ------------------------------------------------------------
 
 

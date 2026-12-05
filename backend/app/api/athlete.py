@@ -1,6 +1,10 @@
-"""The athlete's thresholds: what holds, confirming one, what Intervals.icu holds (spec 3.1, 16).
+"""The athlete's profile and thresholds (spec 3.1, 16).
 
-A threshold never changes without the athlete confirming it. So there is one
+The profile is the time zone, shown as the sync copied it from Intervals.icu,
+and the sports practiced, which the athlete sets here (`app.athlete.profile`).
+
+The thresholds: what holds, confirming one, what Intervals.icu holds. A
+threshold never changes without the athlete confirming it. So there is one
 write here, and it is a confirmation: it adds a value that holds from a day,
 and nothing is ever edited (`app.athlete.thresholds`). What Intervals.icu
 holds, and what the athlete model estimates from the rides, are only shown,
@@ -14,12 +18,14 @@ from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.intervals import CANNOT_ASK, intervals_client
+from app.athlete import profile
 from app.athlete.activity_load import rebuild_activity_loads
+from app.athlete.availability import Sport
 from app.athlete.curve import BestEffort
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.ftp import (
@@ -32,6 +38,7 @@ from app.athlete.ftp import (
     assess,
     evidence,
 )
+from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import (
     BIKE,
     BOUNDS,
@@ -58,6 +65,33 @@ router = APIRouter(
 
 # A fixed sentence: the frontend repeats it to the athlete.
 NO_ATHLETE = "There is no athlete yet. Sync with Intervals.icu first"
+
+
+class Profile(BaseModel):
+    """The athlete's profile. Units are metric and are not collected."""
+
+    # The athlete's time zone, as the last sync copied it from Intervals.icu's
+    # profile; it is changed there. Null before the first sync.
+    timezone: str | None
+    # The sports practiced, always in the order bike, run, swim. Empty before
+    # the first sync, when there is no athlete.
+    sports: list[Sport]
+
+
+class ProfileSent(BaseModel):
+    """The sports practiced, and nothing else: a time zone or any other field is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # One to three of bike, run and swim, each once, in any order.
+    sports: list[Sport] = Field(min_length=1)
+
+    @field_validator("sports")
+    @classmethod
+    def _each_sport_once(cls, sports: list[Sport]) -> list[Sport]:
+        if len(set(sports)) != len(sports):
+            raise ValueError("each sport is named at most once")
+        return sports
 
 
 class ThresholdValue(BaseModel):
@@ -210,6 +244,46 @@ class ThresholdProposals(BaseModel):
     # One per threshold the athlete model estimates: so far only the bike's FTP.
     # Empty before the first sync, when there is no athlete.
     proposals: list[ThresholdProposal]
+
+
+@router.get("")
+def get_profile(session: Session = Depends(get_session)) -> Profile:  # noqa: B008
+    """The athlete's time zone and the sports practiced. Writes nothing.
+
+    Before the first sync there is no athlete: no time zone and no sports.
+    """
+    return _profile(the_athlete(session))
+
+
+@router.put(
+    "",
+    responses={
+        409: {"description": "There is no athlete yet: nothing was synced"},
+        422: {"description": "The sports are not one to three of bike, run and swim, each once"},
+    },
+)
+def save_profile(said: ProfileSent, request: Request) -> Profile:
+    """Store the sports practiced. Answers with the profile as it then stands.
+
+    A save is just the new set, stored in the order bike, run, swim, and takes
+    effect at once. Only what differs is written, so the same set twice, in
+    any order, writes nothing and this is safe to send again. The time zone is
+    not taken: it is changed in Intervals.icu (decided by the athlete on
+    2026-12-05, step 1 of stage 3).
+    """
+    with Session(request.app.state.engine) as session:
+        with session.begin():
+            athlete = the_athlete(session)
+            if athlete is None:
+                raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            profile.save_sports(session, athlete, said.sports)
+        return _profile(athlete)
+
+
+def _profile(athlete: Athlete | None) -> Profile:
+    if athlete is None:
+        return Profile(timezone=None, sports=[])
+    return Profile(timezone=athlete.timezone, sports=profile.sports_of(athlete))
 
 
 @router.get("/thresholds")
