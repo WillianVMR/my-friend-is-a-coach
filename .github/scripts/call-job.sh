@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
-# Call one job of the service (spec 5.5). Run by the scheduled workflow:
+# Call one job of the service (spec 5.5). Run by the scheduled workflows,
+# sync.yml and publish.yml:
 #
 #   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh sync
+#   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh publish
 #
 # The log of a workflow in a public repository is public. So this script:
 #
@@ -16,8 +18,9 @@
 #   length would say in which hours the athlete trained.
 #
 # It exits 0 when the job ran and 1 otherwise, with a sentence that says which
-# side to look at. tests/scripts/test_call_job.py in the backend runs it against
-# a stand-in service.
+# side to look at. The sentences are the same for every job but a 409's, which
+# gives the job's own reason. tests/scripts/test_call_job.py in the backend runs
+# it against a stand-in service and against the application.
 
 set -u
 
@@ -79,11 +82,19 @@ status=$(
     -H "Authorization: Bearer $JOB_SECRET" "$base/api/internal/jobs/$job" 2>/dev/null
 )
 
+# A 409 is the one answer whose reason is the job's own (spec 5.5). A job not
+# named here is given a sentence that names no reason.
+case "$job" in
+  sync) cannot="The service cannot sync as things stand (409). Its Settings screen says why." ;;
+  publish) cannot="The service cannot publish as things stand (409). Publishing is turned off there, or no API key is set: Planning and Settings say which." ;;
+  *) cannot="The service cannot run the $job job as things stand (409)." ;;
+esac
+
 case "$status" in
   204) finish "The $job job ran." 0 ;;
   401) finish "The service refused the job secret (401). JOB_SECRET in this repository's Actions secrets is not the one set on the service." 1 ;;
   403) finish "No job secret is set on the service (403). Set JOB_SECRET in the service's environment." 1 ;;
-  409) finish "The service cannot sync as things stand (409). Its Settings screen says why." 1 ;;
+  409) finish "$cannot" 1 ;;
   502) finish "Intervals.icu refused the key or could not be reached (502)." 1 ;;
   503) finish "Intervals.icu limits the calls (503). The next run tries again." 1 ;;
   404) finish "The service has no such job (404). Check SERVICE_URL, and that the service is up to date." 1 ;;

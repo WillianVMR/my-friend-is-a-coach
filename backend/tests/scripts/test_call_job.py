@@ -23,6 +23,16 @@ SCRIPT = Path(__file__).resolve().parents[3] / ".github" / "scripts" / "call-job
 
 SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
 JOB = "POST /api/internal/jobs/sync"
+JOBS_PATH = "/api/internal/jobs/"
+
+# The sentence of a 409, one per job (spec 5.5): the reason each job gives is its own.
+CANNOT = {
+    "sync": "The service cannot sync as things stand (409). Its Settings screen says why.",
+    "publish": (
+        "The service cannot publish as things stand (409). Publishing is turned off there, "
+        "or no API key is set: Planning and Settings say which."
+    ),
+}
 
 # What the application answers on /health, to the letter.
 AWAKE = (200, "application/json", '{"status":"ok"}')
@@ -57,7 +67,8 @@ class Service:
             def do_POST(self) -> None:
                 service.asked.append(f"POST {self.path}")
                 service.sent_as_secret.append(self.headers.get("Authorization"))
-                known = self.path == "/api/internal/jobs/sync"
+                # Any job: the script is told which, and the path is all it adds.
+                known = self.path.startswith(JOBS_PATH)
                 self._answer(service.job_status if known else 404, "text/plain", BODY_OF_THE_JOB)
 
             def _answer(self, status: int, kind: str, body: str) -> None:
@@ -172,43 +183,60 @@ def test_a_slash_at_the_end_of_the_address_does_no_harm(service: Service) -> Non
 # --- when it does not -------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("status", "said"),
-    [
-        (
-            401,
-            "The service refused the job secret (401). JOB_SECRET in this repository's "
-            "Actions secrets is not the one set on the service.",
-        ),
-        (
-            403,
-            "No job secret is set on the service (403). Set JOB_SECRET in the service's "
-            "environment.",
-        ),
-        (
-            409,
-            "The service cannot sync as things stand (409). Its Settings screen says why.",
-        ),
-        (502, "Intervals.icu refused the key or could not be reached (502)."),
-        (503, "Intervals.icu limits the calls (503). The next run tries again."),
-        (
-            404,
-            "The service has no such job (404). Check SERVICE_URL, and that the service "
-            "is up to date.",
-        ),
-        (500, "The service answered 500."),
-    ],
-)
+# The same for every job; only the 409 differs (CANNOT).
+ANSWERS = [
+    (
+        401,
+        "The service refused the job secret (401). JOB_SECRET in this repository's "
+        "Actions secrets is not the one set on the service.",
+    ),
+    (
+        403,
+        "No job secret is set on the service (403). Set JOB_SECRET in the service's environment.",
+    ),
+    (409, None),
+    (502, "Intervals.icu refused the key or could not be reached (502)."),
+    (503, "Intervals.icu limits the calls (503). The next run tries again."),
+    (
+        404,
+        "The service has no such job (404). Check SERVICE_URL, and that the service is up to date.",
+    ),
+    (500, "The service answered 500."),
+]
+
+
+@pytest.mark.parametrize("job", ["sync", "publish"])
+@pytest.mark.parametrize(("status", "said"), ANSWERS)
 def test_any_answer_but_204_fails_the_run_in_a_sentence_of_its_own(
-    service: Service, status: int, said: str
+    service: Service, job: str, status: int, said: str | None
 ) -> None:
     service.job_status = status
 
-    done = call(service)
+    done = call(service, job)
 
     assert done.returncode == 1
-    assert done.stdout == f"{said}\n"
+    assert done.stdout == f"{said or CANNOT[job]}\n"
     assert done.stderr == ""
+    assert service.asked == ["GET /health", f"POST {JOBS_PATH}{job}"]
+
+
+def test_the_publish_job_says_that_it_ran(service: Service) -> None:
+    done = call(service, "publish")
+
+    assert done.returncode == 0
+    assert done.stdout == "The publish job ran.\n"
+    assert service.asked == ["GET /health", f"POST {JOBS_PATH}publish"]
+
+
+def test_a_409_of_any_other_job_names_the_job_and_no_reason_of_the_sync_or_the_publish(
+    service: Service,
+) -> None:
+    service.job_status = 409
+
+    done = call(service, "drift")
+
+    assert done.returncode == 1
+    assert done.stdout == "The service cannot run the drift job as things stand (409).\n"
 
 
 def test_it_gives_up_on_a_service_that_never_wakes_and_calls_no_job(service: Service) -> None:
@@ -259,14 +287,15 @@ def test_it_has_to_be_told_which_job(service: Service) -> None:
 # --- what a public log may hold ---------------------------------------------------------------
 
 
+@pytest.mark.parametrize("job", ["sync", "publish"])
 @pytest.mark.parametrize("status", [204, 401, 403, 409, 502, 503, 404, 500])
 def test_nothing_it_prints_names_the_service_the_secret_or_what_the_job_said(
-    service: Service, status: int
+    service: Service, job: str, status: int
 ) -> None:
     service.job_status = status
     service.health = [LOADING_PAGE, AWAKE]
 
-    done = call(service)
+    done = call(service, job)
 
     printed = done.stdout + done.stderr
     assert "127.0.0.1" not in printed
@@ -278,14 +307,18 @@ def test_nothing_it_prints_names_the_service_the_secret_or_what_the_job_said(
     assert len(done.stdout.splitlines()) == 1
 
 
+@pytest.mark.parametrize("job", ["sync", "publish"])
 @pytest.mark.parametrize("status", [204, 409])
-def test_every_run_takes_the_same_time_whatever_the_job_did(service: Service, status: int) -> None:
+def test_every_run_takes_the_same_time_whatever_the_job_did(
+    service: Service, job: str, status: int
+) -> None:
     # A sync that brings in a new activity takes longer than one that finds
-    # nothing. A run's length is public, so it is always made up to the same.
+    # nothing, and a publish that sends takes longer than one with nothing to
+    # send. A run's length is public, so it is always made up to the same.
     service.job_status = status
     started = time.monotonic()
 
-    done = call(service, RUN_SECONDS="2")
+    done = call(service, job, RUN_SECONDS="2")
 
     assert time.monotonic() - started >= 2
     assert len(done.stdout.splitlines()) == 1
@@ -347,6 +380,20 @@ def test_the_application_lets_the_script_in_with_the_secret(
     assert done.stdout == (
         "The service cannot sync as things stand (409). Its Settings screen says why.\n"
     )
+    assert done.returncode == 1
+
+
+def test_the_application_lets_the_script_in_to_the_publish_job(
+    serve: Callable[..., str],
+) -> None:
+    # Writes to Intervals.icu are off, as make_settings leaves them: the publish
+    # job is refused before anything is read. Its database is one that cannot be
+    # reached, so a 500 would say that something was.
+    address = serve(job_secret=SECRET)
+
+    done = call(None, "publish", SERVICE_URL=address)
+
+    assert done.stdout == f"{CANNOT['publish']}\n"
     assert done.returncode == 1
 
 
