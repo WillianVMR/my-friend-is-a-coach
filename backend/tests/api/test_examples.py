@@ -71,6 +71,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "sync-refused.json": sync.DeletionsRefused,
     "calendar.json": calendar.Calendar,
     "activity.json": activities.ActivityDetail,
+    "athlete.json": athlete.Profile,
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
