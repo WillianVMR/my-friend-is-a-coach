@@ -1,0 +1,52 @@
+# The scheduled publish (spec 5.5): once a day, call the publish job of the
+# service, so that the planned sessions of the next 14 days reach the
+# Intervals.icu calendar without anyone pressing Publish on Planning.
+#
+# It needs the same two secrets of this repository's Actions as the scheduled
+# sync: SERVICE_URL, the address of the service, and JOB_SECRET, the same
+# value as on the service. That secret can start a job and read nothing.
+#
+# This repository is public, and so is the log of every run. The script
+# prints one sentence and takes the same time whatever the job did: see
+# .github/scripts/call-job.sh.
+#
+# GitHub runs a schedule as best it can. A run can start late or be dropped,
+# and the schedule stops after 60 days without activity in the repository,
+# until someone turns the workflow on again in the Actions tab. A publish sends
+# only what is new or changed, so a second one sends nothing: a late or a
+# repeated run does no harm.
+name: Scheduled publish
+
+on:
+  schedule:
+    # In UTC. Ten minutes after the sync's run at 09:17, while the service is
+    # still awake from it, so the publish costs no further hours of the host.
+    - cron: "27 9 * * *"
+  # By hand, from the Actions tab: the first run, or one after a failure.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. A run that starts late does not overtake the one before it.
+concurrency:
+  group: scheduled-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # A fork has neither the secrets nor the service.
+    if: github.repository == 'WillianVMR/my-friend-is-a-coach'
+    runs-on: ubuntu-latest
+    # A run takes four minutes by design, and up to five more while a
+    # sleeping service wakes.
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Call the publish job
+        env:
+          SERVICE_URL: ${{ secrets.SERVICE_URL }}
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+        run: bash .github/scripts/call-job.sh publish
