@@ -3,8 +3,8 @@
 What a publish does is `app.publishing.decide.what_to_publish`'s, worked out
 from the stored sessions alone; here it is read from the tables, carried out
 with the client, and what Intervals.icu answered is stored. `POST
-/publish/run` does it, and the scheduled job of step 14 will share the same
-function, as the sync's route and job share `sync_once`.
+/publish/run` and the scheduled publish job (step 14) do it through the same
+function of `app.api.publish`, as the sync's route and job share `sync_once`.
 
 How events are written follows what the probe of spec 14.2 answered on the
 real service on 2026-12-04, by decision 2 of the athlete on 2026-12-04 (step

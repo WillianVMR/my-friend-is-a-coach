@@ -96,13 +96,15 @@ def test_only_the_client_the_probe_and_the_publisher_name_a_write() -> None:
     assert named == {"upsert_events", "delete_events_by_id"}
 
 
-def test_only_post_publish_run_starts_a_publish() -> None:
-    # The scheduled job of step 14 will share the route's function, and change this.
+def test_only_post_publish_run_and_the_publish_job_start_a_publish() -> None:
+    # Changed on purpose by step 14 of stage 2: the scheduled publish job shares
+    # the route's function, as the sync job shares sync_once. The run itself is
+    # still imported by the route's module alone.
     imports = re.compile(
         r"^(from app\.publishing\.publish import|import app\.publishing\.publish)", re.M
     )
     assert files_naming(imports) == {"api/publish.py"}
-    assert files_naming(re.compile(r"\bpublish_once\b")) == {"api/publish.py"}
+    assert files_naming(re.compile(r"\bpublish_once\b")) == {"api/publish.py", "api/jobs.py"}
 
 
 def test_the_application_hands_out_a_client_that_writes_only_with_the_switch_on() -> None:

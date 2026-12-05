@@ -21,7 +21,8 @@ the Calendar shows the weeks generated next to what was done, and each planned
 session has a page with its steps and the workout text that would be sent. Since
 step 13, **Publish** on Planning sends the planned sessions of the next 14 days to
 your Intervals.icu calendar, and Settings ends with the setup that carries them on
-to Zwift, the watch and Google Calendar.
+to Zwift, the watch and Google Calendar. Since step 14, a scheduled workflow also
+publishes once a day what Publish would.
 
 ## Run it locally
 
@@ -480,6 +481,9 @@ and here.
   removed from Intervals.icu at the next Publish.
 - **Changes made in Intervals.icu** are not looked at: an event you change or
   delete there stays as it is.
+- **Once a day by itself:** Publish is not the only way a write is sent. The
+  scheduled publish (below) does what Publish would at 09:27 UTC each day, where
+  writes are on and something is to be sent or removed.
 
 Only the production service may write. A development machine never sends a write:
 the client refuses every request that is not a read, before sending it, unless
@@ -500,7 +504,9 @@ It writes on the athlete's own calendar, so
 it writes only when it is given `--send`, and `--send` is used only after the
 athlete has read the preview and said yes for that run. A new run needs a new yes.
 No test, check or script sends a write to Intervals.icu: the tests run the probe
-against a stand-in calendar.
+against a stand-in calendar. The script of the scheduled workflows sends nothing
+to Intervals.icu itself either: the production service it calls publishes, as
+Publish does, and the script's tests run with writes off.
 
 The preview, from `backend/`, makes real reads of Intervals.icu and writes nothing;
 its client cannot write:
@@ -661,7 +667,7 @@ logging in.
 
 Set it up in this order. A run that starts before both sides have the secret fails.
 
-1. Make a secret. It can start a sync and read nothing.
+1. Make a secret. It can start a job, a sync or a publish, and read nothing.
 
    ```bash
    python3 -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -702,6 +708,54 @@ with a status and no body:
 | 409    | The service cannot sync as things stand. Settings says why                      |
 | 502    | Intervals.icu refused the key or could not be reached                           |
 | 503    | Intervals.icu limits the calls. `Retry-After` says for how many seconds         |
+
+### The scheduled publish
+
+A second workflow, [publish.yml](.github/workflows/publish.yml), publishes once a
+day at 09:27 UTC, ten minutes after the sync's run of 09:17, so that the next 14
+days reach your Intervals.icu calendar without anyone pressing **Publish** (spec
+5.5). It calls `POST /api/internal/jobs/publish`, which does what Publish on
+Planning does, for a caller that sends the job secret instead of logging in.
+
+It needs nothing new: the same two Actions secrets as the scheduled sync,
+`JOB_SECRET` and `SERVICE_URL`, and the same `JOB_SECRET` on the service. To try
+it, choose **Scheduled publish** in the Actions tab, then **Run workflow**.
+
+What to expect of a run:
+
+- It publishes only what Publish would at that moment. With writes on and nothing
+  to send or remove, or before the first sync, it sends nothing and the run
+  passes. A run that starts late, a second run, or one after you pressed Publish
+  sends nothing that was sent and has not changed.
+- It publishes only where writes are on, which only the production service may
+  have (see "Publishing"). Where they are off, or where no API key is set and
+  there is something to send or remove, the run fails with "The service cannot
+  publish as things stand (409). Publishing is turned off there, or no API key is
+  set: Planning and Settings say which." Planning says whether publishing is
+  turned off, and Settings whether an API key is set. Put right whichever it is,
+  as in deploy step 3 above, then run the workflow by hand.
+- Like the sync's, a run takes four minutes and prints one sentence, which says
+  which side to look at when it fails. No screen records why a run of the publish
+  failed. Planning's "Last published on" is when a session that is published now
+  was last sent, whether the job or you sent it.
+- GitHub may start it late, drop it, or turn its schedule off after 60 days without
+  activity in the repository; turn it on again with **Enable workflow**. Publish
+  on Planning works meanwhile.
+- If Intervals.icu refused to delete an event that you had already deleted there
+  (spec R47, not tried so far), every run with such a removal to make would fail
+  with 502, and so would Publish.
+
+You can also call the job yourself from `/api/docs`, as the sync's, with
+`POST /api/internal/jobs/publish`. It answers with a status and no body:
+
+| Status | Meaning                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 204    | The publish ran, whatever it sent, nothing included; or one was already running                              |
+| 401    | The secret sent is missing or wrong                                                                          |
+| 403    | No `JOB_SECRET` is set on the service                                                                        |
+| 409    | Writes are off, or no API key is set and something is to be sent or removed. Planning and Settings say which |
+| 502    | Intervals.icu refused the key or could not be reached, or answered without an event sent                     |
+| 503    | Intervals.icu limits the calls. `Retry-After` says for how many seconds                                      |
 
 ## Layout
 

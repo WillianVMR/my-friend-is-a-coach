@@ -136,11 +136,19 @@ def make_api(
     """The application on a real database, its every client the stand-in calendar's."""
     clients: list[TestClient] = []
 
-    def make(*, writes: bool = True, key: bool = True, logged_in: bool = True) -> TestClient:
+    def make(
+        *,
+        writes: bool = True,
+        key: bool = True,
+        logged_in: bool = True,
+        job_secret: str | None = None,
+    ) -> TestClient:
+        # A job secret only for the scheduled job's tests (test_publish_job.py).
         settings = make_settings(
             database_url=migrated_database,
             intervals_api_key=API_KEY if key else None,
             allow_intervals_writes=writes,
+            job_secret=job_secret,
         )
         app = create_app(settings)
         engine: Engine = app.state.engine

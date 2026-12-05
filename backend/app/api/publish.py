@@ -151,9 +151,10 @@ def run(request: Request) -> PublishRun:
 def publish_once(request: Request) -> PublishRun:
     """One publish, with every way it can fail as an HTTP error.
 
-    What `POST /publish/run` does, and what the scheduled job of step 14 is to
-    do, so that the two cannot drift apart. Where writes are off it refuses
-    before anything else: no client is built and nothing is read.
+    What `POST /publish/run` does, and what the scheduled publish job does
+    (`app.api.jobs`, step 14), so that the two cannot drift apart. Where writes
+    are off it refuses before anything else: no client is built and nothing is
+    read.
     """
     settings: Settings = request.app.state.settings
     if not settings.allow_intervals_writes:

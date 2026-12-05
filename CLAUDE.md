@@ -402,12 +402,19 @@ both sides on every push.
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
   status and no body, on failure too: its caller's log is public. The sync job and
-  `POST /sync/run` share `sync_once`, so change what a sync does there.
-- The scheduled sync is `.github/workflows/sync.yml`, which runs
-  `.github/scripts/call-job.sh`. Its log is public: the script prints one sentence
+  `POST /sync/run` share `sync_once`, so change what a sync does there. The
+  publish job and `POST /publish/run` share `publish_once`, so change what a
+  publish does there; the job answers 204 when a publish was already running, as
+  the sync job does.
+- The scheduled sync is `.github/workflows/sync.yml` and the scheduled publish
+  `.github/workflows/publish.yml`; both run `.github/scripts/call-job.sh`, with the
+  job's name. Their log is public: the script prints one sentence
   at the end, nothing the service or curl says, and takes the same time whatever
-  the job did. Keep it so. `backend/tests/scripts` runs it against a stand-in and
-  against the application; it has to work in the bash of macOS (3.2) too.
+  the job did. Keep it so. Its sentences are one set for every job but the `409`'s,
+  which gives the job's own reason. `backend/tests/scripts` runs it against a
+  stand-in and against the application, and reads both workflows
+  (`test_workflows.py`); it has to work in the bash of macOS (3.2) too. No file
+  under `.github` may name the write switch, in a comment either (below).
 - The caller's address comes from `app.auth.client.client_address`, which trusts
   only `TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For`. Do not read that header or
   `request.client` directly.
@@ -468,7 +475,8 @@ both sides on every push.
   `app/publishing/publish.py` names a write call or `allow_writes`, and it names
   two, `upsert_events` and `delete_events_by_id`
   (`tests/publishing/test_probe_isolation.py`). Only `app/api/publish.py` imports
-  the run; the job of step 14 will change that test on purpose.
+  the run, and only it and `app/api/jobs.py`, the publish job, name `publish_once`;
+  step 14 changed that test on purpose.
 - The publisher (`app/publishing/`, spec 14.2, "The publisher as built"):
   `events.py` (what an event says, `event_for`, and `sent_hash`) and `decide.py`
   (`what_to_publish`: create, update, unchanged, cannot, remove) are pure, with no
@@ -491,8 +499,8 @@ both sides on every push.
   database alone and never asks Intervals.icu; `POST /publish/run` refuses with
   fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
   read) and another publish running (`ALREADY_RUNNING`), and every failure of
-  Intervals.icu goes through `intervals_client`. `publish_once` is what the publish
-  job of step 14 is to share, as the sync job shares `sync_once`: change what a
+  Intervals.icu goes through `intervals_client`. `publish_once` is shared with the
+  publish job (`app/api/jobs.py`), as the sync job shares `sync_once`: change what a
   publish does there.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts.

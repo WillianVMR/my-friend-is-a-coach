@@ -1395,26 +1395,43 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 3 |
 | Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-**Built so far:** the sync job. Its endpoint is `POST /api/internal/jobs/sync`, and
+**Built so far:** the sync job and the publish job. The sync job's endpoint is
+`POST /api/internal/jobs/sync`, and
 `.github/workflows/sync.yml` calls it every three hours, at minute 17 in UTC; the
 workflow can also be started by hand. The sync job is part of stage 1 (17; decided
 on 2026-12-01), because 7.2 makes the scheduled run the baseline that keeps the
 data correct. A run every three hours does not replace the Sync now button (4.4)
 right after a workout.
 
-**Planned** (decided on 2026-12-01, with stage 2's plan):
+The publish job was built in step 14 of stage 2, on 2026-12-05. Its endpoint is
+`POST /api/internal/jobs/publish`, and `.github/workflows/publish.yml`, "Scheduled
+publish", calls it once a day at 09:27 UTC, ten minutes after the sync's run of
+09:17; that workflow can also be started by hand. Both workflows run the same
+script, `.github/scripts/call-job.sh`, with the same two Actions secrets, each in a
+concurrency group of its own. Minute 27 of an hour in which the sync runs was
+decided on 2026-12-01, with stage 2's plan (below); the hour, the run by hand, the
+group of its own and the sync's two secrets are rulings of step 14. A run once a
+day does not replace Planning's Publish (4.2) right after a Generate.
+
+**Planned** (decided on 2026-12-01, with stage 2's plan). The first three points
+were built in step 14 of stage 2:
 
 - The publish job is the last step of stage 2. It follows the sync job in
   everything below: the job secret, work inside the request, `204` when it is done
   or has nothing to send, otherwise the status the screen's own button would get,
-  no body, and a run of fixed length. It is step 14 of stage 2. What it is to do
-  is built in step 13: `publish_once` in `app/api/publish.py`, the function behind
-  Planning's Publish (`POST /publish/run`, 14.2, 16), which the job is to share as
-  the sync job shares `sync_once`.
+  no body, and a run of fixed length. It is step 14 of stage 2. What it does was
+  built in step 13: `publish_once` in `app/api/publish.py`, the function behind
+  Planning's Publish (`POST /publish/run`, 14.2, 16), which the job shares as the
+  sync job shares `sync_once` (`app/api/jobs.py`).
 - It runs once a day, at minute 27 of an hour in which the sync runs: the service
-  is then still awake, so it costs no further hours (5.4).
-- The script's sentences become one set per job. Its sentence for a `409` names
-  the sync today.
+  is then still awake, so it costs no further hours (5.4). Built at 09:27 UTC.
+- The script's sentences become one set per job. Built so: only the sentence for
+  a `409` differs (rulings of step 14). The sync's is as it was, "The service
+  cannot sync as things stand (409). Its Settings screen says why." The publish
+  job's is "The service cannot publish as things stand (409). Publishing is turned
+  off there, or no API key is set: Planning and Settings say which." A job of any
+  other name gets "The service cannot run the `<job>` job as things stand (409).",
+  which names no reason.
 - The drift check comes in stage 3. Its two answers, overwrite and acknowledge
   (14.4), belong to the Planning screen that stage builds.
 
@@ -1427,12 +1444,18 @@ right after a workout.
 - The sync job does what the first call of Sync now does (7.2): the reconciliation
   in one transaction, one batch of streams, one batch of our own numbers, and the
   daily series.
+- The publish job does what Planning's Publish does (`POST /publish/run`, 14.2),
+  through the same function, `publish_once`: one publish of the window, from the
+  athlete's today to 13 days ahead. Where writes are off it is refused before
+  anything is read. With nothing to send or remove, or before the first sync made
+  an athlete, it calls nothing and writes nothing.
 - It is idempotent: called twice, the second call finds nothing to do.
 - It answers with a status and no body, whether its work succeeded or not. The log
   of a workflow in a public repository is public, and even a count of new
-  activities would say when the athlete trained. What a run found, and why one
-  failed, is on the Settings screen, behind the login. What stays public is when
-  each run happened and whether it failed (see "What a run shows" below).
+  activities would say when the athlete trained. What a sync run found, and why
+  one failed, is on the Settings screen, behind the login; for the publish job,
+  see below. What stays public is when each run happened and whether it failed
+  (see "What a run shows" below).
   - `204` when the work was done, and also when the same work was already being
     done: someone pressed Sync now at that moment.
   - When the work fails, the status Sync now would get. `409` when the service
@@ -1441,6 +1464,21 @@ right after a workout.
     reached. `503` with `Retry-After` when it limits the calls.
   - The sentence that goes with such a status stays behind the login. One of them
     holds counts of activities.
+  - The publish job answers `204` when the publish ran, whatever it sent, nothing
+    included, and also when another publish was running: someone pressed Publish
+    at that moment, or a run by hand. Otherwise it answers the status Publish
+    would get: `409` where writes are off, or where no API key is set and there is
+    something to send or remove (with nothing to do it answers `204`, key or no
+    key); `502` when Intervals.icu refused the key or could not be reached, an
+    answer that lacks an event sent included; `503` with `Retry-After` when it
+    limits the calls (rulings of step 14). A failure can leave part of the work
+    done, as a failed Publish does: a removal stored before a failed upsert stays
+    stored (14.2).
+  - Nothing behind the login records a run of the publish job or why one failed:
+    no screen keeps its error as Settings keeps the sync's. Planning says whether
+    writes are off and Settings whether an API key is set, the two causes of its
+    `409`; and Planning's "Last published on" is the latest time a session that is
+    published now was sent, whether the job or the button sent it (4.2).
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
@@ -1455,13 +1493,13 @@ While no secret is set on the service, every job call is refused.
 - A refused call is logged with the caller's address, like a refused login (5.6),
   and never with what it sent.
 
-- The workflow needs two values: the job secret, and the address of the service,
+- The workflows need two values: the job secret, and the address of the service,
   which is deliberately not written in this repository. Both are GitHub Actions
   secrets of the repository, and the job secret is in the host's environment too
   (5.6). GitHub redacts secrets in logs and does not pass them to a workflow that
   was started from a fork.
 - The job secret can start a job and nothing else. It reads no data.
-- The workflow first asks `/health` until the service is up, which takes about a
+- Each workflow first asks `/health` until the service is up, which takes about a
   minute from sleep (5.4), and only then calls the job. It gives up after five
   minutes.
 
@@ -1479,6 +1517,8 @@ While no secret is set on the service, every job call is refused.
 - Any answer but `204` fails the run. The sentence says which side to look at: the
   two copies of the secret, the service, or Intervals.icu. A failed run is then a
   true record that no sync happened, which line 6 of stage 1's list (17) counts.
+  A failed run of the publish job says that its publish did not finish: it did
+  nothing, or part of its work (14.2).
 - The script is tested against a stand-in for the service and against the
   application itself, with nothing real called.
 
@@ -1494,7 +1534,9 @@ Appendix B).
   say what counts as activity, or whether a warning comes first. Turning the
   workflow on again is one click in the Actions tab. Nothing is built to keep the
   schedule alive against that limit. Instead, a sync that runs late must lose
-  nothing (7.2, R23).
+  nothing (7.2, R23). A publish that runs late, or twice, sends only what is new
+  or changed by then (14.2); while its schedule is off, nothing is published
+  unless Publish is pressed on Planning.
 - A failed run is reported to whoever created the workflow or last changed its
   schedule, if they have notifications for Actions turned on.
 - A schedule is in UTC unless it names a time zone: the workflow syntax has a
@@ -1503,7 +1545,11 @@ Appendix B).
 
 **What it costs.** Each run keeps the service awake for about a quarter of an hour.
 Eight a day come to some 70 of the month's 750 free hours (5.4), and to about half
-an hour a day of GitHub's runners, which a public repository does not pay for.
+an hour a day of GitHub's runners, which a public repository does not pay for. The
+publish job adds one run a day, ten minutes after the sync's run of 09:17, while the
+service is still awake from it, so no further hours on a day both start on time; a
+run that starts late, or follows a dropped sync, may keep the service awake about a
+quarter of an hour more. It adds a few minutes a day of runners.
 
 ### 5.6 Authentication and secrets
 
@@ -1529,7 +1575,7 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
 - **One secret is also kept outside the host** (decided on 2026-12-01): the job
-  secret, which the scheduled workflow has to send, is a GitHub Actions secret as
+  secret, which the scheduled workflows have to send, is a GitHub Actions secret as
   well, next to the address of the service (5.5). It can start a job and read
   nothing. No other secret leaves the host.
 - **Multi-user later:** per-user credentials move into an encrypted database column
@@ -1560,7 +1606,8 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
     service.", the variable did not reach the service, and the athlete types
     `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
     page on Render, which restarts it. That is outside the repository, and the
-    test above still holds.
+    test above still holds. Until then every run of the scheduled publish fails
+    with its `409` (5.5).
 
 ---
 
@@ -4200,9 +4247,10 @@ with a personal key (below, R2). The publisher, built
 in step 13 of stage 2 ("The publisher as built", below), uses two of them, after
 the command of point 4 below tried them all on 2026-12-04: the create or update
 matched on `external_id`, and the delete of many by `id`. It never reads the
-calendar. Only that command, run by hand, makes the other calls, and no job sends
-a write yet. An empty list sends nothing, and an event id that is not a positive
-whole number is refused before anything is sent.
+calendar. Only that command, run by hand, makes the other calls. Since step 14 of
+stage 2 the scheduled publish job (5.5) sends the publisher's two as well, through
+the same run as Planning's Publish. An empty list sends nothing, and an event id
+that is not a positive whole number is refused before anything is sent.
 
 Event fields used: `category: "WORKOUT"`, `start_date_local` (the session's start time
 in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.3),
@@ -4389,6 +4437,13 @@ athlete on 2026-12-04 (step 13 of stage 2), and so were how events are written
 once the run of point 4 had answered and that writes be on in production. Every
 point marked a ruling is step 13's.
 
+Since step 14 of stage 2 (2026-12-05), Planning's Publish is no longer the only way
+a write is sent: once a day the scheduled publish job (5.5) runs the same publish,
+through the same function, `publish_once`. It publishes what Publish would at that
+moment, if writes are on and something is to be sent or removed, and otherwise
+sends nothing. What is published is the same either way, and so is everything
+below; only what the job answers differs (5.5).
+
 - **What is published.** The sessions of generated weeks, each as the newest plan
   of its week has it, whose day is from the athlete's today to 13 days ahead, both
   included; today is the athlete's own, as the plan's routes take it. Nothing is
@@ -4427,8 +4482,9 @@ point marked a ruling is step 13's.
   2. It takes the publisher's lock, a PostgreSQL advisory lock of its own held by a
      transaction that writes nothing, so it is released if the process dies. A
      publish while another holds it is refused with "A publish is already
-     running", having done nothing. During a call to Intervals.icu the run holds
-     that one connection and no other.
+     running", having done nothing; the publish job then answers `204` (5.5).
+     During a call to Intervals.icu the run holds that one connection and no
+     other.
   3. It reads the stored sessions and works out what to do, on the athlete's today.
      Before the first sync there is no athlete, and it does nothing. With nothing to
      remove and nothing to send it builds no client and makes no call, which is what
@@ -4472,7 +4528,8 @@ point marked a ruling is step 13's.
   session that is published now was sent.
 - **Where it is tested.** Against the stand-in calendar
   (`backend/tests/ingestion/fake_calendar.py`), with made-up events, in
-  `backend/tests/api/test_publish.py`; the pure parts in
+  `backend/tests/api/test_publish.py`, and the publish job in `test_publish_job.py`
+  beside it (step 14); the pure parts in
   `backend/tests/publishing/test_events.py` and `test_decide.py`, with the property
   of 11.2.
 
@@ -4715,7 +4772,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
-| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` is built |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` and `publish` are built, `publish` in step 14 of stage 2 |
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
@@ -5105,8 +5162,12 @@ for an answer that lacks an event sent, and 503 "Intervals.icu rate limit reache
 with `Retry-After` when the service gave a wait. A failure leaves stored what the
 calls before it did (14.2). It is safe to send twice: one publish runs at a time,
 and a second sends nothing that the first sent and that has not changed. Both
-routes need the session. The publish job of step 14 is to share the run's function
-(`publish_once`), as the sync job shares `sync_once` (5.5).
+routes need the session. The scheduled publish job, `POST
+/api/internal/jobs/publish` (step 14 of stage 2), shares the run's function
+(`publish_once`), as the sync job shares `sync_once`, and needs the job secret
+instead. It answers with a status and no body (5.5): `204` where this route would
+answer what it did or that a publish is already running, and otherwise this
+route's status, with `Retry-After` kept (a ruling of step 14).
 
 **`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
 reads or sets the time zone, the units or the sports practiced yet (R27, R28).
@@ -5501,7 +5562,8 @@ Moved here from stage 1 on 2026-12-01:
     Destinations is one more link inside Settings that brings its section into
     view without moving the focus there.
   - **Left to step 14:** the scheduled publish job, which is to share the run's
-    function, `publish_once`, as the sync job shares `sync_once` (5.5). **Left to
+    function, `publish_once`, as the sync job shares `sync_once` (5.5). Built in
+    step 14 (below). **Left to
     the athlete:** the test matrix of 14.5, walked after the deploy, its results to
     be recorded in 14.5. **Left to stage 3:** the drift check (14.4). Still
     **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5); whether
@@ -5510,21 +5572,66 @@ Moved here from stage 1 on 2026-12-01:
     `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
     Open: whether the bulk delete ignores an id it does not find, on which the
     removal of an event already deleted in Intervals.icu relies (R47).
+- The publish job (5.5, 14.2, 16), step 14, built on 2026-12-05. The athlete
+  waived the approval of the step's plan that day. What 5.5 planned was decided
+  on 2026-12-01, with stage 2's plan: a daily job at minute 27 of an hour in which
+  the sync runs, which follows the sync job and shares `publish_once` as the sync
+  job shares `sync_once`; every other choice is a ruling of step 14.
+  `POST /api/internal/jobs/publish`, behind the job secret, runs the same publish
+  as Planning's Publish and answers with a status and no body.
+  `.github/workflows/publish.yml`, "Scheduled publish", calls it once a day at
+  09:27 UTC, ten minutes after the sync's run of 09:17, and by hand, through the
+  sync's script, `.github/scripts/call-job.sh`, whose sentences are now one set per
+  job. A test reads both scheduled workflows and holds their job, schedule,
+  concurrency group, secrets, permissions and fork guard; the script's tests run
+  every answer for the publish job too, and against the application with writes
+  off. No screen changed: Planning's "Last published on" is the latest time a
+  session that is published now was sent, by the job or by the button, and
+  nothing behind the login records a failed run of the job (5.5). No migration,
+  and no table changed.
+  - **Rulings of step 14** (the planner's, not the athlete's; each is said where
+    it belongs): the job's answers, `204` when the publish ran, whatever it sent,
+    nothing included, and when another publish was running, otherwise the status
+    Publish would get: `409` where writes are off, or where no API key is set and
+    there is something to send or remove; `502` when Intervals.icu refused the
+    key, could not be reached, or answered without an event sent; `503` with its
+    `Retry-After` (5.5, 16); the hour, 09 UTC, so 09:27; the run by hand, a
+    concurrency group of its own and the sync's two Actions secrets (5.5); the
+    script's sentence for a `409`, the only one that differs by job: the sync's as
+    it was, the publish job's "The service cannot publish as things stand (409).
+    Publishing is turned off there, or no API key is set: Planning and Settings
+    say which.", and for a job of any other name "The service cannot run the
+    `<job>` job as things stand (409)." (5.5); and no screen changed (4.2).
+  - **Left to the athlete:** the test matrix of 14.5, walked after the deploy, its
+    results to be recorded in 14.5. Still **Verify**: whether the service that
+    already exists takes `ALLOW_INTERVALS_WRITES` from `render.yaml` (5.6); until
+    it does, every run of the scheduled publish fails with its `409`. Still
+    **Verify** from step 13: whether the Garmin filter follows `indoor` (14.2,
+    14.5), and whether Intervals.icu reads every form of the workout text as meant
+    (14.3). Open: R47. If the bulk delete refused an id it does not find, every
+    daily run with such a removal to make would fail with `502` and send nothing,
+    and so would Publish, until the removal is cleared some other way.
 
 **Done when:**
 
-- A generated bike week passes every invariant and shows in the Calendar.
+- A generated bike week passes every invariant and shows in the Calendar. Where it
+  stands after step 14: the week builder answers only a week that passes every
+  check of 11.1, which Generate stores (10.2), and the Calendar shows the weeks
+  generated since step 12 (4.1).
 - Property-based tests and one reviewed reference week pass in CI. Where it stands
   after step 10: the properties of the week builder and the test of three
   reference weeks of a made-up cyclist (11.3) are built and run in CI with the
   other tests, and the athlete reviewed those weeks on 2026-12-03 and accepted
-  them as they stand (R38).
+  them as they stand (R38). After step 14 it stands as it did.
 - The test matrix rows for bike in 14.5 pass, including edit and delete. Where it
   stands after step 13: the matrix is the athlete's walk after the deploy, and
-  14.5 says how the row of an edit can be walked in stage 2.
+  14.5 says how the row of an edit can be walked in stage 2. After step 14 it is
+  still to be walked and recorded.
 - Publishing twice creates no duplicate event. Where it stands after step 13: a
   second publish sends nothing (11.2, 14.2), and in the run of 14.2 the same event
-  sent three times left one event.
+  sent three times left one event. After step 14 the daily job runs the same
+  publish, so a run late, twice or after a press of Publish sends nothing that was
+  sent and has not changed.
 
 And a line for each screen the stage builds or changes, written when the stage was
 planned, on 2026-12-01:
@@ -5552,7 +5659,8 @@ planned, on 2026-12-01:
   Generate makes the next week, or says which inputs conflict. Built in step 11
   (4.2); that Generate replaces a week not yet begun reads "edits nothing" loosely
   (12.1). Since step 12 a session's title leads to its page, and since step 13
-  Publish sends the plan to Intervals.icu (4.2).
+  Publish sends the plan to Intervals.icu (4.2). Since step 14 the publish job
+  also publishes once a day, as Publish would; the screen did not change (5.5).
 
 **The order** (planned on 2026-12-01): fourteen steps, one pull request each.
 
@@ -5577,6 +5685,10 @@ planned, on 2026-12-01:
 13. The publisher: publishing from the screen, the destination checklist and the
     test matrix (14).
 14. The publish job (5.5).
+
+Since step 14, on 2026-12-05, every step of the order is built. Stage 2 is accepted
+when the lines of "Done when" stand, and the test matrix of 14.5 is still to be
+walked and recorded.
 
 The drift check (14.4) is not among them: it comes in stage 3 (5.5). What the plan
 found unclear in sections 3, 9, 10, 11 and 14 is not settled here either. Each such
@@ -5637,7 +5749,7 @@ of it: it is stage 2.
 | R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
-| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync or adaptation; no sync at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync |
+| R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
@@ -5677,7 +5789,7 @@ of it: it is stage 2.
 | R44 | Generate, as first built in step 11 of stage 2, was not safe to send twice on a Monday whose week was not planned: the first send planned this week, so the week Generate made was then the next | If the answer of the first send was lost and the frontend sent it again, as it does for a sleeping server (5.4), the next week was generated too, though the athlete had not asked for it | Closed on 2026-12-04, in the same step, by a ruling of step 11, to review: the request names the Monday of its week, `next.week_start` as `GET /plan` gave it, and the server makes that week or refuses (`asked_week`, 10.2, 16). The same request means the same week before and after it was carried out, so a resend with the same inputs answers the stored plan, on a Monday too, and no send makes a week it did not name |
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked. The link to Thresholds in Destinations (step 13 of stage 2) is one more link that behaves so | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
-| R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
+| R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 
 ---
 
