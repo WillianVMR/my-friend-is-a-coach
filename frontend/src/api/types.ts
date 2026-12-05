@@ -1172,6 +1172,51 @@ export interface PlannedSessionDetail extends PlanSession {
   steps: (SessionStep | SessionRepeat)[]
   /** Intervals.icu's plain-text workout; null for a session with two target kinds. */
   text: string | null
-  /** False until publishing comes (step 13). */
+  /** Whether it is published to Intervals.icu: it holds the id of an event there. */
   published: boolean
+  /** When it was last sent, as ISO 8601 with a time zone; null when not published. */
+  published_at: string | null
+  /** The length in seconds Intervals.icu answered for its event, or null. */
+  remote_seconds: number | null
+  /**
+   * Whether that length is the session's own `seconds`; null when not published
+   * or when Intervals.icu gave no length. The server's verdict.
+   */
+  length_agrees: boolean | null
+}
+
+/** What a publish would do now (GET /publish/status), from the database alone. */
+export interface PublishStatus {
+  /** Whether this service may write to Intervals.icu at all. */
+  writes_allowed: boolean
+  /**
+   * The athlete's today and the window a publish sends, today to today + 13,
+   * as ISO days. Null before the first sync made an athlete.
+   */
+  today: string | null
+  first_day: string | null
+  last_day: string | null
+  /** Sessions to send for the first time, to send again, whose events to delete. */
+  to_create: number
+  to_update: number
+  to_remove: number
+  /** Sent before and the same now. */
+  unchanged: number
+  /** With targets of two kinds: nothing is sent for them. */
+  cannot: number
+  /** Whether a publish would send or delete anything. */
+  pending: boolean
+  /** The server's fixed sentence when `cannot` is not 0; else null. */
+  cannot_sentence: string | null
+  /** The latest time a session was sent, as ISO 8601 with a time zone; or null. */
+  last_published_at: string | null
+}
+
+/** What a publish did (POST /publish/run), in sessions. */
+export interface PublishRun {
+  created: number
+  updated: number
+  removed: number
+  unchanged: number
+  cannot: number
 }

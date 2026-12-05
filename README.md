@@ -18,8 +18,10 @@ rides placed in your windows, with their targets and planned loads. Step 11 stor
 the plan: **Planning** generates the coming week and shows it with its outline, and
 Settings lists what is still missing before a week can be generated. Since step 12
 the Calendar shows the weeks generated next to what was done, and each planned
-session has a page with its steps and the workout text that would be sent. Nothing
-is published to Intervals.icu yet.
+session has a page with its steps and the workout text that would be sent. Since
+step 13, **Publish** on Planning sends the planned sessions of the next 14 days to
+your Intervals.icu calendar, and Settings ends with the setup that carries them on
+to Zwift, the watch and Google Calendar.
 
 ## Run it locally
 
@@ -181,6 +183,20 @@ The **Calendar** reads the same scenes for what is planned on it, as in
 <http://localhost:5174/calendar?plan=marked>; under `ready` nothing is generated.
 Every planned session that it or Planning shows has a page. The Over-unders of the
 `marked` scene's own week has targets of two kinds, and so no workout text.
+
+Publishing has scenes of its own, chosen with `publish=`, which combines with the
+plan scenes, as in <http://localhost:5174/planning?publish=replaced>. The page of a
+planned session reads it from its own address,
+`/calendar/planned/<id>?publish=other-length`. Without one, the scene is `on`.
+
+| Scene          | What it shows                                                                      |
+| -------------- | ---------------------------------------------------------------------------------- |
+| (none), `on`   | Writes on and nothing published: Publish sends the window, then nothing is left    |
+| `off`          | Writes off: no button, and a publish is refused with the server's sentence         |
+| `replaced`     | This week published, one session changed since; two events of a replaced week      |
+| `other-length` | Everything published; Intervals.icu read each Long intervals as 5 minutes shorter  |
+
+What a publish sent is kept for its scenes until the stand-in restarts.
 
 ## Intervals.icu
 
@@ -432,28 +448,55 @@ against the methodology's aim, or alone when the methodology file has changed or
 gone since the plan was made. A week never generated shows nothing planned, and
 nothing pairs a planned session with an activity yet. A planned session's page,
 `/calendar/planned/<id>`, shows its steps with their targets in watts or beats per
-minute and the workout text that would be sent, marked "Not published": nothing is
-sent to Intervals.icu yet.
+minute and the workout text that would be sent, marked "Not published", or
+"Published on" and when it was last sent once Publish has sent it (below).
 
-### Writing to Intervals.icu
+### Publishing
 
-The application writes nothing to Intervals.icu yet. Its client has the calls that
-will put planned workouts on the Intervals.icu calendar (spec 14.2), and two things
-keep them unused until the publisher comes, later in stage 2:
+**Publish**, on Planning under the week, sends the planned sessions to your
+Intervals.icu calendar as workouts (spec 14.2). Intervals.icu then passes them on
+to Zwift, the watch and Google Calendar, once the setup listed at the end of
+Settings, under **Destinations**, is done: connect Garmin Connect and Zwift to
+Intervals.icu directly, turn on its "Upload planned workouts", subscribe Google
+Calendar to its export address, and keep the FTP the same in Zwift, Intervals.icu
+and here.
 
-- No route or job calls them, and a test fails if a file of `backend/app` other
-  than the client and the probe below names one.
-- The client refuses every request that is not a read, before sending it, unless
-  `ALLOW_INTERVALS_WRITES` is set to `true`. No deploy file, workflow or
-  `.env.example` sets it, and a test says so. Do not set it on your machine. The
-  pull request that brings the publisher sets it in the production image.
+- **What it sends:** the sessions of each generated week, as the newest plan of
+  that week has them, from today to 13 days ahead. Sessions on days gone by, and
+  those further ahead, are not sent. Each is a ride, indoor on the trainer, named
+  after the session, with its workout text, its day and start time, and the
+  session's id as its `external_id`.
+- **Before you press it,** the block says how many sessions it would send, send
+  again because they changed, and leave as already sent, and how many events it
+  would remove. A session whose steps have targets of two kinds cannot be sent,
+  and the block says so. Publish is there only when writes are on and something is
+  to be sent or removed.
+- **Twice is safe:** what was sent and has not changed is not sent again, and two
+  publishes never run at once.
+- **Replacing a week:** the events of a published week that is generated again
+  are removed from Intervals.icu at the next Publish, whatever their days, and
+  those of its new sessions that are in the next 14 days are sent. Generate itself
+  sends nothing; its question says that if the week was published, its events are
+  removed from Intervals.icu at the next Publish.
+- **Changes made in Intervals.icu** are not looked at: an event you change or
+  delete there stays as it is.
 
-**The probe.** Whether Intervals.icu matches and deletes events written with a
-personal API key is not known yet (spec 14.2, R2). The probe,
-`backend/app/publishing/probe.py`, is the command that will find out, by writing
-two made-up test events on one day 60 to 90 days ahead and deleting them again. Its
-preview has been run once, on 2026-12-02; no run that writes has been made (spec
-14.2, "How it is tried", point 4). It writes on the athlete's own calendar, so
+Only the production service may write. A development machine never sends a write:
+the client refuses every request that is not a read, before sending it, unless
+`ALLOW_INTERVALS_WRITES` is `true`, and only `render.yaml` sets it, for the Render
+service. Whether a service that already exists takes it from there is not yet seen
+(spec 5.6, **Verify**): see the deploy steps below. Nothing else in the repository may name it, and a test says so. Do not
+set it on your machine; there, Publish says that publishing is turned off on this
+service.
+
+**The probe.** Before the publisher was built, the probe,
+`backend/app/publishing/probe.py`, found out whether Intervals.icu matches and
+deletes events written with a personal API key (spec 14.2, R2), by writing two
+made-up test events on one day 60 to 90 days ahead and deleting them again. Its
+preview was run once, on 2026-12-02, and its one run that writes on 2026-12-04:
+events written with the personal key are matched and deleted by `external_id`, and
+the day was left as empty as it was found (spec 14.2, "How it is tried", point 4).
+It writes on the athlete's own calendar, so
 it writes only when it is given `--send`, and `--send` is used only after the
 athlete has read the preview and said yes for that run. A new run needs a new yes.
 No test, check or script sends a write to Intervals.icu: the tests run the probe
@@ -561,7 +604,7 @@ It reads its settings from the environment:
 | `ALLOW_REMOTE_DATABASE`            | Must be `true` to use a database on another machine. The image sets it; elsewhere it is off |
 | `INTERVALS_API_KEY`                | Personal Intervals.icu API key. Optional: without it the sync answers 409                   |
 | `JOB_SECRET`                       | What a scheduled job sends to be let in, 32 characters or more. Optional: see below         |
-| `ALLOW_INTERVALS_WRITES`           | Must be `true` for the client to write to Intervals.icu. The image does not set it yet: off |
+| `ALLOW_INTERVALS_WRITES`           | Must be `true` for Publish to write to Intervals.icu. `render.yaml` sets it; elsewhere off  |
 
 ## Deploy (Render and Neon, free tiers)
 
@@ -588,7 +631,12 @@ limits of both free tiers.
      and cannot sync.
    - `JOB_SECRET`: see "The scheduled sync" below. The service runs without it.
 
-   `SESSION_SECRET` is generated by Render. Render asks for these values only when
+   `SESSION_SECRET` is generated by Render, and `render.yaml` sets
+   `ALLOW_INTERVALS_WRITES` to `true`, so that Publish can write (see
+   "Publishing"). If after a deploy the Publish block on Planning says
+   "Publishing is turned off on this service.", the service did not take it: type
+   `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
+   page. Render asks for these values only when
    it first creates the service. Later, a value is typed into the service's
    Environment page, which restarts it.
 

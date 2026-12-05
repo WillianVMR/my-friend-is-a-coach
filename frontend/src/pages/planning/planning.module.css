@@ -58,6 +58,16 @@
   color: var(--danger);
 }
 
+/* What a publish did. Always there, so a screen reader hears it; empty, it takes no room. */
+.done {
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+}
+
+.done:empty {
+  margin: 0;
+}
+
 /* A question to answer before anything changes: the look of Settings' questions. */
 .question {
   margin: 0.5rem 0 0;
@@ -107,6 +117,11 @@
   padding: 0.5rem 0.75rem;
   border-left: 3px solid var(--buoy);
   background: var(--paper);
+}
+
+/* Sessions that cannot be sent, in the Publish block: room below before the next line. */
+.cannot {
+  margin-bottom: 0.75rem;
 }
 
 .heading:focus {

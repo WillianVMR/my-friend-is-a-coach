@@ -304,19 +304,27 @@ def test_permission_to_write_to_intervals_comes_from_the_environment(
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
-def test_nothing_in_the_repository_turns_writes_to_intervals_on() -> None:
-    # Writes stay off everywhere until the pull request that brings the publisher
-    # turns them on in the production image (spec 14.2). That pull request has to
-    # change this test on purpose; nothing else may set the switch.
+def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
+    # Decided by the athlete on 2026-12-04 (step 13 of stage 2): writes are on in
+    # production and off everywhere else (spec 14.2). render.yaml sets the switch
+    # once, to "true", for the production service; nothing else in the repository
+    # names it, so no image, Compose file or workflow can turn it on elsewhere.
     name = "ALLOW_INTERVALS_WRITES"
-    deployed = [
+    render = (REPOSITORY / "render.yaml").read_text().splitlines()
+    named = [index for index, line in enumerate(render) if name in line]
+    assert len(named) == 1, f"render.yaml names {name} {len(named)} times, not once"
+    assert render[named[0]].strip() == f"- key: {name}"
+    # The value is the next line that is not a comment.
+    after = [line.strip() for line in render[named[0] + 1 :] if not line.lstrip().startswith("#")]
+    assert after[0] == 'value: "true"'
+
+    elsewhere = [
         REPOSITORY / "Dockerfile",
-        REPOSITORY / "render.yaml",
         REPOSITORY / "docker-compose.yml",
         *(path for path in (REPOSITORY / ".github").rglob("*") if path.is_file()),
     ]
-    assert len(deployed) > 3, "the repository root was not found"
-    for path in deployed:
+    assert len(elsewhere) > 2, "the repository root was not found"
+    for path in elsewhere:
         assert name not in path.read_text(), f"{name} is set in {path.relative_to(REPOSITORY)}"
 
     example = (REPOSITORY / ".env.example").read_text().splitlines()

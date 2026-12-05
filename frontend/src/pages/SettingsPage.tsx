@@ -2,6 +2,7 @@ import { useId } from 'react'
 import titles from './Screen.module.css'
 import { useArrival } from './settings/arrival'
 import { AvailabilitySection } from './settings/AvailabilitySection'
+import { DestinationsSection } from './settings/DestinationsSection'
 import { GoalSection } from './settings/GoalSection'
 import { IntervalsSection } from './settings/IntervalsSection'
 import { MethodologySection } from './settings/MethodologySection'
@@ -14,8 +15,9 @@ import { ThresholdsSection } from './settings/ThresholdsSection'
 /**
  * What the application is set up with (spec 4.4). So far that is the
  * connection to Intervals.icu, the athlete's thresholds, their goal, when
- * they can train, their preferences for the plan and its methodology; and,
- * above them, what is still missing before a week can be generated.
+ * they can train, their preferences for the plan, its methodology and where
+ * the published workouts go from Intervals.icu; and, above them, what is
+ * still missing before a week can be generated.
  */
 export function SettingsPage() {
   const nameId = useId()
@@ -42,6 +44,7 @@ export function SettingsPage() {
       <AvailabilitySection />
       <PreferencesSection />
       <MethodologySection />
+      <DestinationsSection />
     </>
   )
 }

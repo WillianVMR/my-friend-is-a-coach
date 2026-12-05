@@ -322,15 +322,22 @@ def test_a_merged_phase_is_held_to_the_rule_of_power_sessions_on_the_trainer(
     assert merged_refusal(tmp_path, "peak", override) == [
         f"{FILE_NAME}: phases.peak(merged).key_sessions.templates[0].steps[1].target: "
         "a key bike session above low intensity has power targets, against ftp "
-        "(key_bike_power_sessions_on_trainer)"
+        "(key_bike_power_sessions_on_trainer)",
+        # Its other steps are by power: two target kinds in one workout (spec 14.3, R46).
+        f"{FILE_NAME}: phases.peak(merged).key_sessions.templates[0]: "
+        "one target kind per workout: its steps are all against ftp or all against lthr "
+        "(spec 14.3)",
     ]
 
 
 def test_a_merged_phase_may_drop_a_rule_the_base_names(tmp_path: Path) -> None:
     # The peak phase's constraints leave out the trainer rule, so a tempo by
-    # heart rate on the trainer is allowed there.
+    # heart rate on the trainer is allowed there. Every step by heart rate, as a
+    # workout has one target kind (spec 14.3, R46).
     tempo = key(document(), 1)
+    tempo["steps"][0]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
     tempo["steps"][1]["target"] = lthr(0.8, 0.9, 0.75, 0.85)
+    tempo["steps"][2]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
     override = {
         "weeks": 1,
         "key_sessions": {"templates": [tempo]},

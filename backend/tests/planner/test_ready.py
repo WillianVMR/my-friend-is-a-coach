@@ -183,11 +183,14 @@ def test_the_made_up_outdoor_ride_needs_the_lthr_and_the_trainer_does_not(
 def test_a_key_session_by_heart_rate_in_one_phase_alone_needs_the_lthr(tmp_path: Path) -> None:
     # Only the peak phase's tempo session works by heart rate, which only a
     # file without key_bike_power_sessions_on_trainer may say; easy rides
-    # indoors, by power.
+    # indoors, by power. Every step of it by heart rate, as a workout has one
+    # target kind (spec 14.3, R46).
     def tempo_by_heart_rate_in_the_peak(data: dict[str, Any]) -> None:
         set_rule(data, "key_bike_power_sessions_on_trainer")
         templates = copy.deepcopy(data["key_sessions"]["templates"])
+        templates[1]["steps"][0]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
         templates[1]["steps"][1]["target"] = lthr(0.85, 0.9, 0.8, 0.9)
+        templates[1]["steps"][2]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
         data["phases"]["peak"] = {"weeks": 1, "key_sessions": {"templates": templates}}
 
     loaded = methodology(tmp_path, tempo_by_heart_rate_in_the_peak)

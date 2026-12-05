@@ -499,3 +499,80 @@ def test_a_session_at_level_zero_with_no_load_is_stored(engine: Engine) -> None:
         stored = session.scalars(select(PlannedSession)).one()
 
     assert (stored.level, stored.planned_load) == (0, 0.0)
+
+
+# --- what was published of a session (spec 14.2, migration 0015) ---------------------------
+
+# A made-up event id of Intervals.icu's, a made-up hash and a made-up time it was sent.
+EVENT_ID = 90_000_000_001
+SENT_HASH = "abcdef0123456789" * 4
+SENT_AT = datetime(2027, 2, 1, 7, 45, tzinfo=UTC)
+PUBLISHED = {"remote_event_id": EVENT_ID, "published_hash": SENT_HASH, "published_at": SENT_AT}
+
+
+def test_a_session_never_published_has_none_of_the_five(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session)))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+    assert (
+        stored.remote_event_id,
+        stored.published_hash,
+        stored.published_at,
+        stored.remote_seconds,
+        stored.remote_load,
+    ) == (None, None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    "remote", [{}, {"remote_seconds": 2_700, "remote_load": 39}, {"remote_seconds": 0}]
+)
+def test_a_published_session_is_stored(engine: Engine, remote: dict[str, int]) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session), **PUBLISHED, **remote))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+    assert (
+        stored.remote_event_id,
+        stored.published_hash,
+        stored.published_at,
+        stored.remote_seconds,
+        stored.remote_load,
+    ) == (
+        EVENT_ID,
+        SENT_HASH,
+        SENT_AT,
+        remote.get("remote_seconds"),
+        remote.get("remote_load"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({**PUBLISHED, "remote_event_id": 0}, "ck_planned_session_remote_event_id"),
+        ({**PUBLISHED, "remote_event_id": -7}, "ck_planned_session_remote_event_id"),
+        ({"published_hash": SENT_HASH}, "ck_planned_session_published_together"),
+        ({"remote_event_id": EVENT_ID}, "ck_planned_session_published_together"),
+        ({"published_at": SENT_AT}, "ck_planned_session_published_together"),
+        (
+            {"remote_event_id": EVENT_ID, "published_hash": SENT_HASH},
+            "ck_planned_session_published_together",
+        ),
+        ({"remote_seconds": 2_700}, "ck_planned_session_remote_when_published"),
+        ({"remote_load": 39}, "ck_planned_session_remote_when_published"),
+        ({**PUBLISHED, "remote_seconds": -1}, "ck_planned_session_remote_seconds"),
+        ({**PUBLISHED, "remote_load": -1}, "ck_planned_session_remote_load"),
+    ],
+)
+def test_what_was_not_published_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(a_session(a_stored_week(session), **values))
+
+        assert_check(refused(session), constraint)

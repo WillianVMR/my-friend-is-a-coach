@@ -1,14 +1,23 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { Plan, PlannedWeek, PlanWeeks, StoredPlan } from '../api/types'
+import type {
+  Plan,
+  PlannedWeek,
+  PlanWeeks,
+  PublishStatus,
+  StoredPlan,
+} from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   planExample,
   planSessionExample,
   planWeeksExample,
+  publishRunExample,
+  publishStatusExample,
 } from '../test/examples'
 import { renderApp } from '../test/render'
+import { onAPhone } from '../test/viewport'
 
 /** The Planning screen (spec 4.2 and 17, stage 2). Every plan is made up. */
 
@@ -17,6 +26,9 @@ const PLAN = 'GET /api/v1/plan'
 const WEEKS_PATH = '/api/v1/plan/weeks?from=2026-12-07&to=2026-12-07'
 const WEEKS = `GET ${WEEKS_PATH}`
 const HEALTH = 'GET /health'
+const PUBLISH_STATUS_PATH = '/api/v1/publish/status'
+const PUBLISH_STATUS = `GET ${PUBLISH_STATUS_PATH}`
+const PUBLISH = 'POST /api/v1/publish/run'
 
 type Handler = () => Response | Promise<Response>
 
@@ -46,6 +58,8 @@ function backend(routes: Record<string, Handler> = {}) {
     [ME]: loggedIn,
     [PLAN]: json(planExample),
     [WEEKS]: json(planWeeksExample),
+    // The Publish block under the week asks what a publish would do.
+    [PUBLISH_STATUS]: json(publishStatusExample),
     ...routes,
   })
 }
@@ -828,6 +842,11 @@ describe('generating', () => {
       name: REPLACE_QUESTION,
     })
     expect(question).toHaveFocus()
+    // Said with the question whether the week was published or not: the
+    // screen looks nothing up (step 13).
+    expect(question).toHaveAccessibleDescription(
+      'If this week was published, its events are removed from Intervals.icu at the next Publish.',
+    )
     expect(
       within(generateBlock()).queryByRole('button', { name: 'Generate again' }),
     ).toBeNull()
@@ -885,7 +904,7 @@ describe('generating', () => {
 })
 
 describe('the page', () => {
-  it('has one title and its sections in order: Generate, the week, the outline, what it was made from', async () => {
+  it('has one title and its sections in order: Generate, the week, Publish, the outline, what it was made from', async () => {
     await open()
     await weekRegion()
 
@@ -898,6 +917,408 @@ describe('the page', () => {
       screen
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(['Generate', 'The week', 'The outline', 'Made from'])
+    ).toEqual(['Generate', 'The week', 'Publish', 'The outline', 'Made from'])
+  })
+})
+
+const publishBlock = () => screen.getByRole('region', { name: 'Publish' })
+
+/** The Publish block, once what a publish would do is read. */
+async function publishRegion() {
+  const region = await screen.findByRole('region', { name: 'Publish' })
+  await waitFor(() => expect(within(region).queryByText('Loading…')).toBeNull())
+  return region
+}
+
+/** The example's status with some of its fields changed. */
+const status = (changes: Partial<PublishStatus>) =>
+  json({ ...publishStatusExample, ...changes })
+
+/** Sent before and the same now: nothing pending. */
+const ALL_SENT: Partial<PublishStatus> = {
+  to_create: 0,
+  to_update: 0,
+  to_remove: 0,
+  unchanged: 8,
+  cannot: 0,
+  pending: false,
+  cannot_sentence: null,
+}
+
+const counts = (region: HTMLElement) =>
+  figures(within(region).getByRole('group', { name: 'What Publish would do' }))
+
+describe('the Publish block', () => {
+  it('names the window, counts what a publish would send, send again, leave and remove, and offers Publish', async () => {
+    await open()
+
+    const region = await publishRegion()
+    expect(
+      within(region).getByText(
+        'Publish sends the sessions from 25 Nov 2026 to 8 Dec 2026 to your Intervals.icu calendar.',
+      ),
+    ).toBeInTheDocument()
+    expect(counts(region)).toEqual([
+      ['To send', '3'],
+      ['Changed, to send again', '1'],
+      ['Already sent', '4'],
+      ['Events to remove', '2'],
+    ])
+    expect(
+      within(region).getByText(
+        'The events to remove are those of a week that was generated again.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByText(
+        'Some sessions have targets of two kinds and cannot be sent.',
+      ),
+    ).toBeInTheDocument()
+    // The tests run in UTC; a browser shows its own time zone.
+    expect(
+      within(region).getByText('Last published on 24 Nov 2026, 21:15.'),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+  })
+
+  it('leaves out a count of 0 for what changed and what to remove, and the sentences that go with nothing', async () => {
+    await open({
+      [PUBLISH_STATUS]: status({
+        to_update: 0,
+        to_remove: 0,
+        cannot: 0,
+        cannot_sentence: null,
+        last_published_at: null,
+      }),
+    })
+
+    const region = await publishRegion()
+    expect(counts(region)).toEqual([
+      ['To send', '3'],
+      ['Already sent', '4'],
+    ])
+    expect(within(region).queryByText(/generated again/)).toBeNull()
+    expect(within(region).queryByText(/two kinds/)).toBeNull()
+    expect(within(region).queryByText(/^Last published/)).toBeNull()
+    expect(
+      within(region).getByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+  })
+
+  it('says that there is nothing to send, and offers no button, when nothing is pending', async () => {
+    await open({ [PUBLISH_STATUS]: status(ALL_SENT) })
+
+    const region = await publishRegion()
+    expect(counts(region)).toEqual([
+      ['To send', '0'],
+      ['Already sent', '8'],
+    ])
+    expect(
+      within(region).getByText('There is nothing to send.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByRole('button')).toBeNull()
+  })
+
+  it('says that publishing is turned off on this service, and offers no button, where writes are off', async () => {
+    await open({ [PUBLISH_STATUS]: status({ writes_allowed: false }) })
+
+    const region = await publishRegion()
+    expect(
+      within(region).getByText('Publishing is turned off on this service.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText('There is nothing to send.')).toBeNull()
+    expect(within(region).queryByRole('button')).toBeNull()
+    // What a publish would do is still said.
+    expect(counts(region)[0]).toEqual(['To send', '3'])
+  })
+
+  it('says only that publishing is turned off where writes are off and nothing is pending', async () => {
+    await open({
+      [PUBLISH_STATUS]: status({ ...ALL_SENT, writes_allowed: false }),
+    })
+
+    const region = await publishRegion()
+    expect(
+      within(region).getByText('Publishing is turned off on this service.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText('There is nothing to send.')).toBeNull()
+    expect(within(region).queryByRole('button')).toBeNull()
+  })
+
+  it('Publish sends one POST, says what it did where a screen reader hears it, asks the status again and keeps the focus in the block', async () => {
+    const user = userEvent.setup()
+    let published = false
+    const calls = await open({
+      [PUBLISH_STATUS]: () =>
+        Response.json(
+          published
+            ? { ...publishStatusExample, ...ALL_SENT }
+            : publishStatusExample,
+        ),
+      [PUBLISH]: () => {
+        published = true
+        return Response.json(publishRunExample)
+      },
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    // The example's run: 3 created, 1 updated, 2 removed.
+    expect(
+      await within(publishBlock()).findByText(
+        'Published: 3 sessions sent, 1 changed and sent again, 2 events removed.',
+      ),
+    ).toHaveRole('status')
+    expect(
+      await within(publishBlock()).findByText('There is nothing to send.'),
+    ).toBeInTheDocument()
+    expect(within(publishBlock()).queryByRole('button')).toBeNull()
+    expect(
+      within(publishBlock()).getByRole('heading', {
+        level: 2,
+        name: 'Publish',
+      }),
+    ).toHaveFocus()
+    expect(writes(calls)).toEqual([
+      { method: 'POST', path: '/api/v1/publish/run', body: undefined },
+    ])
+    expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2)
+  })
+
+  it('writes one session and one event in the singular', async () => {
+    const user = userEvent.setup()
+    await open({
+      [PUBLISH]: json({
+        ...publishRunExample,
+        created: 1,
+        updated: 0,
+        removed: 1,
+      }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(
+        'Published: 1 session sent, 0 changed and sent again, 1 event removed.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('cannot be sent twice while the publish runs, and says it runs', async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    const calls = await open({
+      [PUBLISH]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+    const running = within(publishBlock()).getByRole('button', {
+      name: 'Publishing…',
+    })
+    expect(running).toBeDisabled()
+    await user.click(running)
+    expect(writes(calls)).toHaveLength(1)
+
+    answer(Response.json(publishRunExample))
+
+    expect(
+      await within(publishBlock()).findByText(/^Published: /),
+    ).toBeInTheDocument()
+    expect(writes(calls)).toHaveLength(1)
+  })
+
+  it('shows the server’s sentence of a refusal in an alert and asks the status again, which may say writes are off', async () => {
+    const user = userEvent.setup()
+    let refused = false
+    const calls = await open({
+      [PUBLISH_STATUS]: () =>
+        Response.json(
+          refused
+            ? { ...publishStatusExample, writes_allowed: false }
+            : publishStatusExample,
+        ),
+      [PUBLISH]: () => {
+        refused = true
+        return Response.json(
+          { detail: 'Publishing is turned off on this service' },
+          { status: 409 },
+        )
+      },
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(await within(publishBlock()).findByRole('alert')).toHaveTextContent(
+      /^Publishing is turned off on this service\.$/,
+    )
+    await waitFor(() =>
+      expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2),
+    )
+    await waitFor(() =>
+      expect(within(publishBlock()).queryByRole('button')).toBeNull(),
+    )
+    // The refusal stays, beside the sentence of the block.
+    expect(within(publishBlock()).getByRole('alert')).toBeInTheDocument()
+    expect(within(publishBlock()).queryByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('says that a publish is already running, and the next attempt clears it', async () => {
+    const user = userEvent.setup()
+    let running = true
+    await open({
+      [PUBLISH]: () =>
+        running
+          ? Response.json(
+              { detail: 'A publish is already running' },
+              { status: 409 },
+            )
+          : Response.json(publishRunExample),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+    expect(await within(publishBlock()).findByRole('alert')).toHaveTextContent(
+      /^A publish is already running\.$/,
+    )
+
+    running = false
+    await user.click(
+      within(publishBlock()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(/^Published: /),
+    ).toBeInTheDocument()
+    expect(within(publishBlock()).queryByRole('alert')).toBeNull()
+  })
+
+  it('says that Intervals.icu could not be reached in its fixed sentence, asks the status again and shows what it now says', async () => {
+    const user = userEvent.setup()
+    let failed = false
+    const calls = await open({
+      // The removal was stored before the upsert failed: none is left to remove.
+      [PUBLISH_STATUS]: () =>
+        Response.json(
+          failed
+            ? { ...publishStatusExample, to_remove: 0 }
+            : publishStatusExample,
+        ),
+      [PUBLISH]: () => {
+        failed = true
+        return Response.json(
+          { detail: 'Intervals.icu could not be reached' },
+          { status: 502 },
+        )
+      },
+      // Up and failing: the error is not a sleeping server's.
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(await within(publishBlock()).findByRole('alert')).toHaveTextContent(
+      /^Intervals\.icu could not be reached\.$/,
+    )
+    await waitFor(() =>
+      expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2),
+    )
+    await waitFor(() =>
+      expect(counts(publishBlock())).toEqual([
+        ['To send', '3'],
+        ['Changed, to send again', '1'],
+        ['Already sent', '4'],
+      ]),
+    )
+    expect(within(publishBlock()).queryByText(/generated again/)).toBeNull()
+    // The failure stays said until the next attempt.
+    expect(within(publishBlock()).getByRole('alert')).toHaveTextContent(
+      /^Intervals\.icu could not be reached\.$/,
+    )
+    expect(
+      within(publishBlock()).getByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+    expect(writes(calls)).toHaveLength(1)
+  })
+
+  it('says so when what a publish would do cannot be read, offers to ask again, and leaves the rest of the page standing', async () => {
+    const user = userEvent.setup()
+    let failing = true
+    await open({
+      [PUBLISH_STATUS]: () =>
+        failing
+          ? Response.json({ detail: 'Internal Server Error' }, { status: 500 })
+          : Response.json(publishStatusExample),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    expect(await within(publishBlock()).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    ).toBeEnabled()
+
+    failing = false
+    await user.click(
+      within(publishBlock()).getByRole('button', { name: 'Try again' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+  })
+
+  it('is not there, and asks nothing, while no week has been generated', async () => {
+    const calls = await open({ [PLAN]: json(READY) })
+
+    expect(screen.queryByRole('region', { name: 'Publish' })).toBeNull()
+    expect(asked(calls, PUBLISH_STATUS_PATH)).toEqual([])
+  })
+
+  it('is there on a phone too', async () => {
+    onAPhone()
+    await open()
+
+    const region = await publishRegion()
+    expect(
+      within(region).getByRole('button', { name: 'Publish' }),
+    ).toBeEnabled()
+    expect(counts(region)[0]).toEqual(['To send', '3'])
+  })
+
+  it('is asked again after a Generate, whose week changes what a publish does', async () => {
+    const user = userEvent.setup()
+    const calls = await open({ [GENERATE]: json(planExample) })
+    await publishRegion()
+
+    await user.click(
+      within(generateBlock()).getByRole('button', { name: 'Generate again' }),
+    )
+    await user.click(
+      within(
+        within(generateBlock()).getByRole('group', { name: REPLACE_QUESTION }),
+      ).getByRole('button', { name: 'Replace it' }),
+    )
+
+    await waitFor(() =>
+      expect(asked(calls, PUBLISH_STATUS_PATH)).toHaveLength(2),
+    )
   })
 })

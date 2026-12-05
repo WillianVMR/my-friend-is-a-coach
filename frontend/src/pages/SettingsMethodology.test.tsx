@@ -138,7 +138,7 @@ describe('the methodology', () => {
     expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
   })
 
-  it('comes after the preferences, last on the page', async () => {
+  it('comes after the preferences, before the destinations', async () => {
     await open()
 
     const names = screen
@@ -154,6 +154,7 @@ describe('the methodology', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Destinations',
     ])
   })
 
@@ -270,16 +271,17 @@ describe('the methodology', () => {
 })
 
 describe('the way to the methodology', () => {
-  it('is linked under the title, last', async () => {
+  it('is linked under the title, before the destinations', async () => {
     backend({})
     renderApp('/settings')
 
     const links = within(
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
-    const last = links[links.length - 1]!
-    expect(last).toHaveTextContent('Methodology')
-    expect(last).toHaveAttribute('href', '#methodology')
+    const link = links[links.length - 2]!
+    expect(links[links.length - 1]).toHaveTextContent('Destinations')
+    expect(link).toHaveTextContent('Methodology')
+    expect(link).toHaveAttribute('href', '#methodology')
     expect(document.getElementById('methodology')).toBe(
       screen.getByRole('region', { name: 'Methodology' }),
     )

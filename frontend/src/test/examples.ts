@@ -17,6 +17,8 @@ import type {
   PowerCurve,
   PowerCurveCheck,
   Preferences,
+  PublishRun,
+  PublishStatus,
   StreamsBatch,
   SyncRun,
   SyncStatus,
@@ -39,6 +41,8 @@ import planSession from './examples/plan-session.json'
 import planWeeks from './examples/plan-weeks.json'
 import plan from './examples/plan.json'
 import preferences from './examples/preferences.json'
+import publishRun from './examples/publish-run.json'
+import publishStatus from './examples/publish-status.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import load from './examples/stats-load.json'
@@ -99,6 +103,8 @@ const checkedMethodology: AsJson<MethodologyDetail> = methodology
 const checkedPlan: AsJson<Plan> = plan
 const checkedPlanWeeks: AsJson<PlanWeeks> = planWeeks
 const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
+const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
+const checkedPublishRun: AsJson<PublishRun> = publishRun
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -128,3 +134,5 @@ export const methodologyExample = checkedMethodology as MethodologyDetail
 export const planExample = checkedPlan as Plan
 export const planWeeksExample = checkedPlanWeeks as PlanWeeks
 export const planSessionExample = checkedPlanSession as PlannedSessionDetail
+export const publishStatusExample = checkedPublishStatus as PublishStatus
+export const publishRunExample = checkedPublishRun as PublishRun

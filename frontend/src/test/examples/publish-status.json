@@ -1,0 +1,14 @@
+{
+  "writes_allowed": true,
+  "today": "2026-11-25",
+  "first_day": "2026-11-25",
+  "last_day": "2026-12-08",
+  "to_create": 3,
+  "to_update": 1,
+  "to_remove": 2,
+  "unchanged": 4,
+  "cannot": 1,
+  "pending": true,
+  "cannot_sentence": "Some sessions have targets of two kinds and cannot be sent.",
+  "last_published_at": "2026-11-24T21:15:00Z"
+}

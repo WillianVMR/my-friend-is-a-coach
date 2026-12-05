@@ -50,3 +50,10 @@ services:
       # number trusts what the caller sent, so re-check it rather than guess.
       - key: TRUSTED_PROXY_HOPS
         value: "3"
+      # Lets the publisher write to the athlete's Intervals.icu calendar (spec
+      # 14.2): it deletes and sends the events of the planned sessions. Nothing
+      # is sent until the athlete presses Publish on Planning. Set here, for this
+      # service, and nowhere else: off, every other copy of the application
+      # refuses a write before it is sent (backend/tests/test_settings.py).
+      - key: ALLOW_INTERVALS_WRITES
+        value: "true"

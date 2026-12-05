@@ -20,6 +20,10 @@ from tests.methodology.test_schema import Change, a_taper, changed, fill, key, w
 LADDER = {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": True}}
 ON_TRAINER = "key_bike_power_sessions_on_trainer"
 POWER = "a key bike session above low intensity has power targets, against ftp (" + ON_TRAINER + ")"
+# Spec 14.3 and R46, written out here rather than taken from the module.
+ONE_KIND = (
+    "one target kind per workout: its steps are all against ftp or all against lthr (spec 14.3)"
+)
 
 
 def without(data: dict[str, Any], rule: str) -> list[dict[str, Any]]:
@@ -143,12 +147,19 @@ CROSS: list[tuple[str, Change, list[str]]] = [
     (
         "a key template on the trainer by heart rate, with power sessions on the trainer",
         lambda data: key(data, 1)["steps"][1].update(target=lthr(0.8, 0.9, 0.75, 0.85)),
-        [f"key_sessions.templates[1].steps[1].target: {POWER}"],
+        [
+            f"key_sessions.templates[1].steps[1].target: {POWER}",
+            # Its other steps are by power: two kinds in one workout.
+            f"key_sessions.templates[1]: {ONE_KIND}",
+        ],
     ),
     (
         "a heart rate step inside a repeat, with power sessions on the trainer",
         lambda data: key(data)["steps"][1]["steps"][1].update(target=lthr(0.5, 0.6, 0.4, 0.5)),
-        [f"key_sessions.templates[0].steps[1].steps[1].target: {POWER}"],
+        [
+            f"key_sessions.templates[0].steps[1].steps[1].target: {POWER}",
+            f"key_sessions.templates[0]: {ONE_KIND}",
+        ],
     ),
     (
         "as many build weeks as the weeks between recoveries",
@@ -177,7 +188,8 @@ CROSS: list[tuple[str, Change, list[str]]] = [
         ),
         [
             "key_sessions.templates[1].steps[1].target: "
-            "an outdoor ride has heart rate targets, against lthr (spec 10.5)"
+            "an outdoor ride has heart rate targets, against lthr (spec 10.5)",
+            f"key_sessions.templates[1]: {ONE_KIND}",
         ],
     ),
     (
@@ -192,7 +204,8 @@ CROSS: list[tuple[str, Change, list[str]]] = [
         ),
         [
             "key_sessions.templates[0].steps[1].steps[0].target: "
-            "an outdoor ride has heart rate targets, against lthr (spec 10.5)"
+            "an outdoor ride has heart rate targets, against lthr (spec 10.5)",
+            f"key_sessions.templates[0]: {ONE_KIND}",
         ],
     ),
     (
@@ -220,6 +233,32 @@ CROSS: list[tuple[str, Change, list[str]]] = [
             "fill_sessions.templates[1].target: "
             "an outdoor ride has heart rate targets, against lthr (spec 10.5)"
         ],
+    ),
+    (
+        # Nothing refused this before (R46): low, on the trainer, with the rule.
+        "a low key template on the trainer by power and by heart rate",
+        lambda data: (
+            key(data, 1).update(category="low"),
+            key(data, 1)["steps"][1].update(target=lthr(0.6, 0.7, 0.5, 0.6)),
+        ),
+        [f"key_sessions.templates[1]: {ONE_KIND}"],
+    ),
+    (
+        "a key template by power with a heart rate step inside a repeat, without the rule",
+        lambda data: (
+            key(data)["steps"][1]["steps"][1].update(target=lthr(0.5, 0.6, 0.4, 0.5)),
+            without(data, ON_TRAINER),
+        ),
+        [f"key_sessions.templates[0]: {ONE_KIND}"],
+    ),
+    (
+        "a template with many steps of each kind is refused once",
+        lambda data: (
+            key(data).update(category="low"),
+            key(data)["steps"][0].update(target=lthr(0.5, 0.6, 0.4, 0.5)),
+            key(data)["steps"][1]["steps"][1].update(target=lthr(0.5, 0.6, 0.4, 0.5)),
+        ),
+        [f"key_sessions.templates[0]: {ONE_KIND}"],
     ),
 ]
 
@@ -278,9 +317,10 @@ def test_a_valid_file_has_no_cross_check_problem(tmp_path: Path) -> None:
 def test_a_key_template_by_heart_rate_on_the_trainer_is_allowed_without_the_rule(
     tmp_path: Path,
 ) -> None:
+    # Every step by heart rate, as a workout has one target kind (spec 14.3, R46).
     data = document()
     without(data, ON_TRAINER)
-    key(data, 1)["steps"][1]["target"] = lthr(0.8, 0.9, 0.75, 0.85)
+    by_heart_rate(key(data, 1), work=lthr(0.8, 0.9, 0.75, 0.85))
 
     assert load_file(write(tmp_path, data)).methodology.constraint(RecoveryWeekEvery) is not None
 
@@ -290,9 +330,16 @@ def test_a_low_key_template_by_heart_rate_on_the_trainer_is_allowed_with_the_rul
 ) -> None:
     data = document()
     key(data, 1)["category"] = "low"
-    key(data, 1)["steps"][1]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
+    by_heart_rate(key(data, 1), work=lthr(0.6, 0.7, 0.5, 0.6))
 
     load_file(write(tmp_path, data))
+
+
+def by_heart_rate(template: dict[str, Any], work: dict[str, Any]) -> None:
+    """Put the tempo template's three steps against LTHR: `work` for its middle one."""
+    template["steps"][0]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
+    template["steps"][1]["target"] = work
+    template["steps"][2]["target"] = lthr(0.6, 0.7, 0.5, 0.6)
 
 
 def test_many_build_weeks_are_allowed_without_a_recovery_rule(tmp_path: Path) -> None:

@@ -1,0 +1,301 @@
+"""What a publish would do, worked out from stored sessions alone (spec 14.2, R41).
+
+Every session, id, event id and hash here is made up. Today is Wednesday 2
+December 2026: the window runs from it to today + 13, Tuesday 15 December, both
+included.
+"""
+
+import uuid
+from dataclasses import replace
+from datetime import date, time, timedelta
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from app.planner.model import Item, PlannedSession
+from app.publishing.decide import Publish, StoredSession, ToSend, what_to_publish
+from app.publishing.events import event_for, sent_hash
+from tests.planner.plans import SNAPSHOT, lthr_step, step
+from tests.strategies import sessions
+
+TODAY = date(2026, 12, 2)
+# 2 December + 13 days is 15 December (2 + 13 = 15); the days around the window's ends.
+LAST_DAY = date(2026, 12, 15)
+DAY_BEFORE = date(2026, 12, 1)
+DAY_AFTER = date(2026, 12, 16)
+
+# A made-up event id and a made-up hash that no event of these tests has.
+EVENT_ID = 90_000_000_001
+STALE_HASH = "0" * 64
+
+
+def an_id(number: int) -> uuid.UUID:
+    return uuid.UUID(f"01900000-0000-7000-8000-{number:012x}")
+
+
+def a_session(day: date, start: time = time(18, 0), *items: Item) -> PlannedSession:
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport="bike",
+        environment="trainer",
+        template_id="made_up_endurance",
+        level=None,
+        key=False,
+        reason="fill",
+        category="low",
+        steps=items or (step(3_600, fraction=(0.56, 0.75)),),
+        load=45.0,
+        snapshot=SNAPSHOT,
+    )
+
+
+def stored(
+    number: int,
+    day: date,
+    *,
+    start: time = time(18, 0),
+    newest: bool = True,
+    published: str | None = None,
+    two_kinds: bool = False,
+) -> StoredSession:
+    """A stored session; `published` is "same" for its own event's hash, "stale" for another."""
+    items: tuple[Item, ...] = (step(600, kind="warmup"), lthr_step(3_600)) if two_kinds else ()
+    session = a_session(day, start, *items)
+    title = f"Made-up ride {number}"
+    hash_sent: str | None = None
+    if published == "same":
+        event = event_for(an_id(number), title, session)
+        assert event is not None
+        hash_sent = sent_hash(event)
+    elif published == "stale":
+        hash_sent = STALE_HASH
+    return StoredSession(
+        id=an_id(number),
+        title=title,
+        session=session,
+        newest=newest,
+        remote_event_id=EVENT_ID + number if published is not None else None,
+        published_hash=hash_sent,
+    )
+
+
+def ids(entries: tuple[StoredSession | ToSend, ...]) -> list[uuid.UUID]:
+    return [entry.stored.id if isinstance(entry, ToSend) else entry.id for entry in entries]
+
+
+def lists(publish: Publish) -> dict[str, list[uuid.UUID]]:
+    return {
+        "create": ids(publish.create),
+        "update": ids(publish.update),
+        "unchanged": ids(publish.unchanged),
+        "cannot": ids(publish.cannot),
+        "remove": ids(publish.remove),
+    }
+
+
+NOTHING: dict[str, list[uuid.UUID]] = {
+    "create": [],
+    "update": [],
+    "unchanged": [],
+    "cannot": [],
+    "remove": [],
+}
+
+
+def only(name: str, *numbers: int) -> dict[str, list[uuid.UUID]]:
+    return {**NOTHING, name: [an_id(number) for number in numbers]}
+
+
+# --- the window ---------------------------------------------------------------------------
+
+
+def test_a_session_not_published_in_the_window_is_created_from_today_to_today_plus_13() -> None:
+    publish = what_to_publish(TODAY, [stored(1, TODAY), stored(2, LAST_DAY)])
+
+    assert lists(publish) == only("create", 1, 2)
+
+
+def test_a_session_before_today_or_after_today_plus_13_is_in_no_list() -> None:
+    sessions = [
+        stored(1, DAY_BEFORE),
+        stored(2, DAY_AFTER),
+        stored(3, DAY_BEFORE, published="stale"),
+        stored(4, DAY_AFTER, published="same"),
+        stored(5, DAY_BEFORE, two_kinds=True),
+        stored(6, DAY_AFTER, two_kinds=True),
+    ]
+
+    assert lists(what_to_publish(TODAY, sessions)) == NOTHING
+
+
+def test_a_published_session_whose_event_differs_is_updated() -> None:
+    publish = what_to_publish(
+        TODAY, [stored(1, TODAY, published="stale"), stored(2, LAST_DAY, published="stale")]
+    )
+
+    assert lists(publish) == only("update", 1, 2)
+
+
+def test_a_published_session_whose_event_is_the_same_is_unchanged() -> None:
+    publish = what_to_publish(
+        TODAY, [stored(1, TODAY, published="same"), stored(2, LAST_DAY, published="same")]
+    )
+
+    assert lists(publish) == only("unchanged", 1, 2)
+
+
+def test_a_session_of_two_target_kinds_in_the_window_cannot_be_sent() -> None:
+    publish = what_to_publish(
+        TODAY, [stored(1, TODAY, two_kinds=True), stored(2, LAST_DAY, two_kinds=True)]
+    )
+
+    assert lists(publish) == only("cannot", 1, 2)
+
+
+def test_a_published_session_that_has_no_event_now_cannot_be_sent_and_is_not_removed() -> None:
+    publish = what_to_publish(TODAY, [stored(1, TODAY, two_kinds=True, published="stale")])
+
+    assert lists(publish) == only("cannot", 1)
+
+
+# --- a replaced week (R41) ----------------------------------------------------------------
+
+
+def test_a_replaced_weeks_published_session_is_removed_whatever_its_day() -> None:
+    sessions = [
+        stored(1, date(2026, 11, 20), newest=False, published="same"),
+        stored(2, DAY_BEFORE, newest=False, published="stale"),
+        stored(3, TODAY, newest=False, published="same"),
+        stored(4, date(2027, 1, 20), newest=False, published="same"),
+        # Two target kinds change nothing: its event goes all the same.
+        stored(5, LAST_DAY, newest=False, published="stale", two_kinds=True),
+    ]
+
+    # By day: 20 November, 1, 2 and 15 December, 20 January.
+    assert lists(what_to_publish(TODAY, sessions)) == only("remove", 1, 2, 3, 5, 4)
+
+
+def test_a_replaced_weeks_session_never_published_is_in_no_list() -> None:
+    sessions = [
+        stored(1, DAY_BEFORE, newest=False),
+        stored(2, TODAY, newest=False),
+        stored(3, DAY_AFTER, newest=False),
+    ]
+
+    assert lists(what_to_publish(TODAY, sessions)) == NOTHING
+
+
+# --- what is sent is what was counted ----------------------------------------------------
+
+
+def test_a_session_to_send_carries_its_event_and_that_events_hash() -> None:
+    first, second = stored(1, TODAY), stored(2, LAST_DAY, published="stale")
+
+    publish = what_to_publish(TODAY, [first, second])
+
+    for entry, one in ((publish.create[0], first), (publish.update[0], second)):
+        assert entry.stored == one
+        assert entry.event == event_for(one.id, one.title, one.session)
+        assert entry.hash == sent_hash(entry.event)
+
+
+# --- all of it together -------------------------------------------------------------------
+
+
+def test_each_session_is_in_one_list_at_most_and_each_list_by_day_start_and_id() -> None:
+    sessions = [
+        # Given out of order on purpose.
+        stored(12, DAY_AFTER),
+        stored(11, date(2026, 11, 30), newest=False, published="same"),
+        stored(10, LAST_DAY, published="same"),
+        stored(9, TODAY + timedelta(days=3), two_kinds=True),
+        stored(8, TODAY, start=time(7, 0), published="stale"),
+        stored(7, date(2026, 12, 20), newest=False, published="stale"),
+        stored(6, DAY_BEFORE),
+        stored(5, TODAY, start=time(18, 0), newest=False),
+        stored(4, TODAY + timedelta(days=1), start=time(6, 0)),
+        stored(3, TODAY, start=time(18, 0)),
+        stored(2, TODAY, start=time(7, 0)),
+        # The same day and start as 2: the id comes after.
+        stored(13, TODAY, start=time(7, 0)),
+        stored(1, TODAY, start=time(7, 0), published="same"),
+    ]
+
+    found = lists(what_to_publish(TODAY, sessions))
+
+    assert found == {
+        "create": [an_id(2), an_id(13), an_id(3), an_id(4)],
+        "update": [an_id(8)],
+        "unchanged": [an_id(1), an_id(10)],
+        "cannot": [an_id(9)],
+        # 30 November before 20 December.
+        "remove": [an_id(11), an_id(7)],
+    }
+    every = [one for listed in found.values() for one in listed]
+    assert len(every) == len(set(every))
+
+
+# --- publishing the same plan twice (spec 11.2) -------------------------------------------
+
+
+@st.composite
+def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
+    """Any today, and up to ten made-up stored sessions around it.
+
+    Each is on a day from ten days before today to 24 after, so some are gone
+    by, some in the window and some after it; of the newest plan of its week or
+    not; and not published, published with its own event's hash, or published
+    with another hash. Some have steps of both target kinds, and so no event.
+    """
+    today = draw(st.dates(date(2026, 1, 1), date(2028, 12, 31)))
+    days = [today + timedelta(days=offset) for offset in range(-10, 25)]
+    found: list[StoredSession] = []
+    for number in range(draw(st.integers(0, 10))):
+        session = draw(sessions(days))
+        title = f"Made-up ride {number}"
+        state = draw(st.sampled_from(("not published", "same", "stale")))
+        event = event_for(an_id(number), title, session)
+        hash_sent: str | None = None
+        if state == "same":
+            hash_sent = sent_hash(event) if event is not None else STALE_HASH
+        elif state == "stale":
+            hash_sent = STALE_HASH
+        found.append(
+            StoredSession(
+                id=an_id(number),
+                title=title,
+                session=session,
+                newest=draw(st.booleans()),
+                remote_event_id=None if hash_sent is None else EVENT_ID + number,
+                published_hash=hash_sent,
+            )
+        )
+    return today, found
+
+
+def applied(publish: Publish, sessions: list[StoredSession]) -> list[StoredSession]:
+    """The sessions once a publish has done what `publish` says, as the run stores it.
+
+    What was created or updated holds an event id and the hash sent; what was
+    removed holds neither; everything else is as it was.
+    """
+    after = {one.id: one for one in sessions}
+    for number, sent in enumerate(publish.create + publish.update):
+        after[sent.stored.id] = replace(
+            sent.stored, remote_event_id=EVENT_ID + 1_000 + number, published_hash=sent.hash
+        )
+    for gone in publish.remove:
+        after[gone.id] = replace(gone, remote_event_id=None, published_hash=None)
+    return list(after.values())
+
+
+@given(stored_sets())
+def test_once_a_publish_is_applied_asking_again_gives_nothing_to_send_or_remove(
+    drawn: tuple[date, list[StoredSession]],
+) -> None:
+    today, sessions = drawn
+
+    again = what_to_publish(today, applied(what_to_publish(today, sessions), sessions))
+
+    assert (again.create, again.update, again.remove) == ((), (), ())

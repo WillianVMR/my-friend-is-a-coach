@@ -235,9 +235,17 @@ class PlannedSessionDetail(PlanSession):
     # Intervals.icu's plain-text workout (spec 14.3), null for a session whose
     # steps have both target kinds, which the text refuses.
     text: str | None
-    # Whether the session is published to Intervals.icu. False until step 13,
-    # which publishes and makes it true or false.
+    # Whether the session is published to Intervals.icu: it holds the id of an
+    # event there (spec 14.2).
     published: bool
+    # When it was last sent; null when it is not published.
+    published_at: datetime | None
+    # The length in seconds Intervals.icu answered for its event, or null.
+    remote_seconds: int | None
+    # Whether that length is the session's own `seconds`; null when the session
+    # is not published or Intervals.icu gave no length. The verdict is the
+    # server's (decided by the athlete on 2026-12-04, step 13 of stage 2).
+    length_agrees: bool | None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -341,8 +349,8 @@ def get_planned_session(
 
     Reads the stored columns alone. A session is found only in the newest plan
     of its week: one of a week generated again since is not (decision 9 of
-    step 12), like an id no row has (a ruling of step 12). `published` is
-    false: step 13 publishes, and makes it true or false.
+    step 12), like an id no row has (a ruling of step 12). What was published
+    of it is what the publisher stored (`app.publishing.publish`).
     """
     athlete = the_athlete(session)
     if athlete is None:
@@ -363,10 +371,11 @@ def get_planned_session(
     try:
         text: str | None = workout_text(value)
     except ValueError:
-        # A ruling of step 12: the loader does not refuse every template whose
-        # steps have both target kinds yet (spec R46), so a stored session
-        # could have one.
+        # A ruling of step 12: the methodology loader now refuses a template
+        # whose steps have both target kinds (spec R46), but a session stored
+        # before it did could still have one.
         text = None
+    published = row.remote_event_id is not None
     return PlannedSessionDetail.model_validate(
         {
             **session_fields(row),
@@ -374,7 +383,12 @@ def get_planned_session(
             "snapshot": SessionSnapshot(ftp=value.snapshot.ftp, lthr=value.snapshot.lthr),
             "steps": [_session_item(item) for item in value.steps],
             "text": text,
-            "published": False,
+            "published": published,
+            "published_at": row.published_at,
+            "remote_seconds": row.remote_seconds,
+            "length_agrees": None
+            if not published or row.remote_seconds is None
+            else row.remote_seconds == row.seconds,
         }
     )
 

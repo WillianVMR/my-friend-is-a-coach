@@ -10,6 +10,7 @@ from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     ColumnElement,
     DateTime,
@@ -391,9 +392,13 @@ class PlanWeek(Base):
 class PlannedSession(Base):
     """One session of the week a plan generated (spec 10). Never changed in place.
 
-    Its `id` will be published to Intervals.icu as the event's `external_id` in
-    a later step (spec 14.2). The athlete is reached through the week and the
-    plan.
+    The session itself is never changed: what it is, from its day to its
+    snapshot, stays as Generate stored it. The five columns of what was
+    published (migration 0015) are the publisher's, and only the publisher
+    writes them (spec 14.2; step 13 of stage 2).
+
+    Its `id` is published to Intervals.icu as the event's `external_id` (spec
+    14.2). The athlete is reached through the week and the plan.
     """
 
     __tablename__ = "planned_session"
@@ -406,6 +411,18 @@ class PlannedSession(Base):
         CheckConstraint("category in ('low', 'moderate', 'high')", name="category"),
         CheckConstraint("seconds > 0", name="seconds"),
         CheckConstraint(_finite_from_zero("planned_load"), name="planned_load"),
+        CheckConstraint("remote_event_id > 0", name="remote_event_id"),
+        CheckConstraint(
+            "(remote_event_id is null) = (published_hash is null) "
+            "and (published_hash is null) = (published_at is null)",
+            name="published_together",
+        ),
+        CheckConstraint(
+            "remote_event_id is not null or (remote_seconds is null and remote_load is null)",
+            name="remote_when_published",
+        ),
+        CheckConstraint("remote_seconds >= 0", name="remote_seconds"),
+        CheckConstraint("remote_load >= 0", name="remote_load"),
         Index("ix_planned_session_plan_week_id", "plan_week_id"),
     )
 
@@ -436,6 +453,17 @@ class PlannedSession(Base):
     time_in_zones: Mapped[dict[str, int]] = mapped_column(JSONB)
     # The thresholds its targets were resolved against (`snapshot_to_json`).
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # What was published of it (spec 14.2), written by the publisher alone. A
+    # session never published has all five null. Published, it has Intervals.icu's
+    # own id of the event, the hash of what was last sent and when, all three
+    # together; and the length in seconds and the load Intervals.icu answered for
+    # the event, each where the answer gave one. A session whose event was removed
+    # again, because its week was replaced (R41), goes back to all five null.
+    remote_event_id: Mapped[int | None] = mapped_column(BigInteger)
+    published_hash: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    remote_seconds: Mapped[int | None]
+    remote_load: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

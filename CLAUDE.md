@@ -194,8 +194,8 @@ both sides on every push.
   an activity. `PlanSession` lives in `app/api/planned.py` because the plan's
   routes read the Calendar's period rules (`app/api/calendar.py`), so the Calendar
   cannot import `app/api/plan.py` back. A Generate changes the Calendar, so
-  `showGenerated` (`src/api/plan.ts`) asks for every period of it again, and for
-  every planned session.
+  `showGenerated` (`src/api/plan.ts`) asks for every period of it again, for
+  every planned session, and for what a publish would do.
 - A week's shares of time in the zones are judged in `app/planner/shares.py` alone:
   `W-DIST` and the Calendar both ask `shares_against`, so the validator and the
   screen cannot disagree. Change the rule there.
@@ -366,10 +366,12 @@ both sides on every push.
   request means the same week before and after it was carried out. The frontend
   sends `next.week_start` as `GET /plan` gave it and never works a Monday out.
 - `generate` (`store.py`) is the one writer of `plan`, `plan_phase`, `plan_week`
-  and `planned_session`. It takes `lock_athlete` first, never the sync lock. A
-  stored plan is never changed or deleted: generating a week again stores a new
-  plan, and the week belongs to the newest plan of it. Do not add code that
-  updates or removes a row of those tables.
+  and `planned_session`, but for the five columns of what was published of a
+  session, which only the publisher writes (below). It takes `lock_athlete` first,
+  never the sync lock. A stored plan is never changed or deleted: generating a
+  week again stores a new plan, and the week belongs to the newest plan of it. Do
+  not add code that updates or removes a row of those tables, beyond the
+  publisher's five columns.
 - "The same plan" is `same_inputs` over the copy of the inputs (`parameters` in
   `stored.py`), with the same methodology id and file hash: equal in every field
   but `NOT_COMPARED`. A new input of the plan must be added to `parameters`, or
@@ -417,13 +419,20 @@ both sides on every push.
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
   `ALLOW_INTERVALS_WRITES` (`IntervalsClient.from_settings`), which is off unless
-  set to true. Do not set it in a working tree, Compose, a deploy file, a workflow
-  or `.env.example` (only commented lines there may name it): the pull request that
-  brings the publisher sets it in the production image, and until then
-  `tests/test_settings.py` fails if one of those files sets it.
+  set to true. Only production may have it on: `render.yaml` sets it once, to
+  `"true"`, for the Render service (whether the existing service takes it from
+  there is spec 5.6's **Verify**; if not, it is typed into Render's Environment
+  page, outside the repository), and
+  `test_only_the_production_service_turns_writes_to_intervals_on`
+  (`tests/test_settings.py`) fails if it is set otherwise there or if the
+  Dockerfile, `docker-compose.yml`, a file under `.github` or an uncommented line
+  of `.env.example` names it. Never set it in a working tree, a shell, Compose or a
+  workflow: a development machine never sends a write.
 - A write is sent once: the client never sends one again, not after a 429, a
   timeout or a 5xx. A write that failed after it was sent may have landed, so
-  whatever would send it again reads the calendar first. Reads keep their one retry
+  whatever would send it again makes that harmless: the publisher sends creates
+  and updates only as the upsert matched on `external_id`, which does not copy an
+  event; anything else reads the calendar first. Reads keep their one retry
   on a short 429. An event id must be a positive whole number before it goes into
   a path: the calls over a period are the paths of one event without the id.
 - The path of an update or a delete of one event holds that event's id, and so do
@@ -452,12 +461,39 @@ both sides on every push.
   Intervals.icu with a write, and nothing but a person runs the probe with
   `--send`, after the athlete saw the preview and said yes for that run; a new run
   needs a new yes.
-- "The application writes nothing yet" is held by tests: no deploy file sets the
-  switch (`tests/test_settings.py`), the client the application hands out cannot
-  write, and only `app/ingestion/intervals.py` and `app/publishing/probe.py` name a
-  write call or `allow_writes` (`tests/publishing/test_probe_isolation.py`). The
-  pull request that brings the publisher changes these tests on purpose; nothing
-  else may.
+- "Only the publisher writes, and only with the switch on" is held by tests: the
+  switch is set in `render.yaml` alone (`tests/test_settings.py`); the client the
+  application hands out writes only with the switch on; and besides
+  `app/ingestion/intervals.py` and `app/publishing/probe.py`, only
+  `app/publishing/publish.py` names a write call or `allow_writes`, and it names
+  two, `upsert_events` and `delete_events_by_id`
+  (`tests/publishing/test_probe_isolation.py`). Only `app/api/publish.py` imports
+  the run; the job of step 14 will change that test on purpose.
+- The publisher (`app/publishing/`, spec 14.2, "The publisher as built"):
+  `events.py` (what an event says, `event_for`, and `sent_hash`) and `decide.py`
+  (`what_to_publish`: create, update, unchanged, cannot, remove) are pure, with no
+  table, no client and no clock. `publish.py` is the run, and the only code that
+  writes the five published columns of `planned_session`; it writes nothing else of
+  a session. What is published is every session of the newest plan of its week
+  (`store.sessions_to_publish`) whose day is in the window, today to today + 13 on
+  the athlete's clock; a published session of an earlier plan is removed, whatever
+  its day. A run takes its own lock (`intervals-publish`), removes first, by id, in
+  one bulk delete, and commits that; then creates and updates in one upsert matched
+  on `external_id`, and stores each event's id, hash, time, length and load from
+  the answer. It never reads the calendar before a write, and builds no client when
+  there is nothing to do. The status and the run both count what
+  `what_to_publish` answers, so they cannot disagree.
+- `sent_hash` covers the whole payload of an event. Change what an event says
+  (`event_for`, the workout text, or the payload's form) and every published
+  session in the window has another hash: the next publish sends them all again.
+  Do that on purpose, and say so in the commit.
+- The publisher's routes (`app/api/publish.py`): `GET /publish/status` reads our
+  database alone and never asks Intervals.icu; `POST /publish/run` refuses with
+  fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
+  read) and another publish running (`ALREADY_RUNNING`), and every failure of
+  Intervals.icu goes through `intervals_client`. `publish_once` is what the publish
+  job of step 14 is to share, as the sync job shares `sync_once`: change what a
+  publish does there.
 - Deployment: `render.yaml` describes the Render service; the database is on Neon
   (spec 5.4). The production image runs the migrations each time it starts.
 - The frontend calls the API on its own origin. In development Vite proxies `/api`
@@ -497,8 +533,9 @@ both sides on every push.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync, a choice about copies, a history import, with or
-  without a count, or Generate, which names its week; nothing else may be sent
-  again by itself.
+  without a count, Generate, which names its week, or a publish, which one lock
+  and the stored hashes make send nothing the second time; nothing else may be
+  sent again by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
@@ -513,6 +550,13 @@ both sides on every push.
   (`askAgainAfterSync`). Only one of the two runs at a time, and starting one
   clears what the other last said. The History block stands under Sync now and
   never moves: only its lines change.
+- The Publish block on Planning (`src/pages/planning/PublishBlock.tsx`) reads
+  `GET /publish/status` (`src/api/publish.ts`) and computes nothing: the window,
+  the counts, whether anything is pending, whether writes are on and the sentence
+  of sessions that cannot be sent are the server's. After a publish, whether it
+  answered or failed in any way, `askAgainAfterPublish` asks again for the status
+  and every planned session, because a failed publish may have removed or sent
+  part of its work; a Generate asks for the status again (`showGenerated`).
 - What the rides show (`src/pages/settings/WhatRidesShow.tsx`) chooses its
   sentences by the server's verdict and by what is there, never by the numbers.
   "Use this" only fills the FTP's form with the source `estimated`; typing over the
@@ -528,7 +572,10 @@ both sides on every push.
 - The sections of Settings are listed once, in `src/pages/settings/sections.ts`:
   the links under the title come from it, and `useArrival` (`arrival.ts`) brings
   the section an address names (`/settings#goal`) into view and focuses its
-  heading once nothing is still being fetched.
+  heading once nothing is still being fetched. It acts when the page is opened,
+  not when the part after `#` changes, so following a link inside Settings moves
+  no focus (spec R45, open). The last section is Destinations, the
+  checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - The forms of the goal, the week, a single day and the preferences check nothing:
   they send what was typed (`eventDraft.ts`, `weekDraft.ts`) and show the server's
   sentence. Save is held only while a day or a time is empty. After a write the
@@ -554,7 +601,11 @@ both sides on every push.
   list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
   on Settings and on the Calendar, as in `/planning?plan=marked` (the list is above
   `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
-  sentence of `NOT_THE_WEEK`.
+  sentence of `NOT_THE_WEEK`. Publishing goes by `?publish=off|replaced|other-length`
+  on Planning, which combines with the plan scenes, and on the page of a planned
+  session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
+  list is above `PUBLISH_SCENES`); a session that cannot be sent is the one of
+  `?plan=marked`. What a publish sent is kept per scene while the mock runs.
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
   requests, and the stylesheet uses the same width. A test is on a wide screen

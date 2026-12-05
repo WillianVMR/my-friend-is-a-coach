@@ -435,6 +435,116 @@ def test_downgrade_from_0014_removes_the_plan_tables_and_upgrade_works_again(
     assert set(PLAN_TABLES) <= set(inspect(engine).get_table_names())
 
 
+PUBLISHED_COLUMNS = {
+    "remote_event_id": ("BIGINT", True),
+    "published_hash": ("TEXT", True),
+    "published_at": ("TIMESTAMP WITH TIME ZONE", True),
+    "remote_seconds": ("INTEGER", True),
+    "remote_load": ("INTEGER", True),
+}
+
+
+def _store_a_planned_session_at_0014(engine: Engine) -> None:
+    """A plan of one week with one session, as revision 0014 holds them: made up."""
+    with engine.begin() as connection:
+        athlete_id, plan_id, week_id = uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        # 1 February 2027 is a Monday.
+        connection.execute(
+            text(
+                "insert into plan (id, athlete_id, made_at, week_start, methodology_id, "
+                "methodology_hash, parameters) values (:id, :athlete, now(), '2027-02-01', "
+                "'made_up', :hash, '{}')"
+            ),
+            {"id": plan_id, "athlete": athlete_id, "hash": "0123456789abcdef" * 4},
+        )
+        connection.execute(
+            text(
+                "insert into plan_week (id, plan_id, week_start, phase, kind, planned_days, "
+                "target_load, set_by) values (:id, :plan, '2027-02-01', 'base', 'build', 7, "
+                "420, 'progression')"
+            ),
+            {"id": week_id, "plan": plan_id},
+        )
+        connection.execute(
+            text(
+                "insert into planned_session (id, plan_week_id, local_date, start_time, sport, "
+                "environment, template_id, title, is_key, reason, category, steps, seconds, "
+                "planned_load, time_in_zones, snapshot) values (:id, :week, '2027-02-03', "
+                "'06:30', 'bike', 'trainer', 'made_up_easy', 'Made-up easy ride', false, 'fill', "
+                "'low', '[]', 2700, 38.5, '{}', '{}')"
+            ),
+            {"id": uuid.uuid7(), "week": week_id},
+        )
+
+
+def _planned_session_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, plan_week_id, local_date, start_time, sport, environment, "
+                    "template_id, level, title, is_key, reason, category, steps, seconds, "
+                    "planned_load, time_in_zones, snapshot, created_at from planned_session"
+                )
+            )
+        ]
+
+
+def test_migration_0015_adds_the_published_columns_empty_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0014")
+    _store_a_planned_session_at_0014(engine)
+    before = _planned_session_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0015")
+
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("planned_session")
+    }
+    assert {name: columns[name] for name in PUBLISHED_COLUMNS} == PUBLISHED_COLUMNS
+    assert _planned_session_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text(
+                "select remote_event_id, published_hash, published_at, remote_seconds, "
+                "remote_load from planned_session"
+            )
+        ).all() == [(None, None, None, None, None)]
+
+
+def test_downgrade_from_0015_removes_the_published_columns_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0014")
+    _store_a_planned_session_at_0014(engine)
+    before = _planned_session_rows(engine)
+    checks_before = {
+        check["name"] for check in inspect(engine).get_check_constraints("planned_session")
+    }
+    command.upgrade(alembic_config(migrated_database), "0015")
+
+    command.downgrade(alembic_config(migrated_database), "0014")
+
+    inspector = inspect(engine)
+    columns = {column["name"] for column in inspector.get_columns("planned_session")}
+    assert not columns & PUBLISHED_COLUMNS.keys()
+    assert {
+        check["name"] for check in inspector.get_check_constraints("planned_session")
+    } == checks_before
+    assert _planned_session_rows(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0015")
+
+    columns = {column["name"] for column in inspect(engine).get_columns("planned_session")}
+    assert PUBLISHED_COLUMNS.keys() <= columns
+
+
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:
     inspector = inspect(engine)
 

@@ -46,6 +46,8 @@ import type {
   PowerCurveCheck,
   Preferences,
   PreferencesSent,
+  PublishRun,
+  PublishStatus,
   RideCheck,
   SeriesName,
   SessionStep,
@@ -3182,6 +3184,9 @@ function generate(
   if (now.next!.planned && !replace) return ALREADY_PLANNED
   const state = planStateOf(scene)
   const monday = now.next!.week_start
+  // The events of the week it replaces are to be removed at the next Publish.
+  const replaced = state.weeks.get(monday)
+  if (replaced !== undefined) publishedWeekReplaced(scene, replaced)
   // Made today: a plan made again shows another day than the one it replaces.
   state.plan =
     scene === 'begun'
@@ -3443,7 +3448,8 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
  * whole watts or beats per minute, a half going up, and its percentages the
  * fraction in whole percentages, as `app.planner.targets` and
  * `app.publishing.text` work them out; the text is written by hand from spec
- * 14.3 for exactly those steps. Nothing is published.
+ * 14.3 for exactly those steps. Whether a session is published is the
+ * publishing scene's (see `PUBLISH_SCENES`).
  *
  * One session has targets of two kinds, and so no text: the Over-unders of the
  * `marked` scene's own week, the Friday of next week, whose cool-down is by
@@ -3587,33 +3593,300 @@ function stepsOf(
   }
 }
 
-/** One planned session for its page, from the first scene that shows it. */
+/** Whether a session has targets of two kinds: only the `marked` scene's own Over-unders. */
+const twoKindsOf = (scene: PlanScene, monday: string, one: PlanSession) =>
+  scene === 'marked' &&
+  one.title === 'Over-unders' &&
+  planStateOf(scene).plan?.week_start === monday
+
+/**
+ * One planned session for its page, from the first scene that shows it.
+ * Whether it is published is that scene's, under the publishing scene of the
+ * page that asked (see `PUBLISH_SCENES`).
+ */
 function plannedSession(
   id: string,
   asking: PlanScene,
+  publishScene: PublishScene,
 ): { status: number; body: unknown } {
   const scenes = [asking, ...PLAN_SCENES.filter((one) => one !== asking)]
   for (const scene of scenes) {
     for (const [monday, week] of plannedOnCalendar(scene)) {
       const one = week.sessions.find((each) => each.id === id)
       if (one === undefined) continue
-      const twoKinds =
-        scene === 'marked' &&
-        one.title === 'Over-unders' &&
-        planStateOf(scene).plan?.week_start === monday
+      const sent = publishStateOf(scene, publishScene).sent.get(id)
       return {
         status: 200,
         body: {
           ...one,
           week_start: monday,
           snapshot: SNAPSHOT,
-          ...stepsOf(one, twoKinds),
-          published: false,
+          ...stepsOf(one, twoKindsOf(scene, monday, one)),
+          published: sent !== undefined,
+          published_at: sent?.at ?? null,
+          remote_seconds: sent?.remoteSeconds ?? null,
+          // The server's verdict, as it works it out: the length it answered
+          // against the session's own.
+          length_agrees:
+            sent === undefined ? null : sent.remoteSeconds === one.seconds,
         } satisfies PlannedSessionDetail,
       }
     }
   }
   return NO_SUCH_PLANNED_SESSION
+}
+
+// --- publishing ------------------------------------------------------------------------------
+
+/**
+ * GET /publish/status and POST /publish/run, with the scene in the address of
+ * the page that asked: `/planning?publish=off`, which combines with the plan
+ * scenes (`/planning?plan=marked&publish=replaced`). The page of a planned
+ * session reads it from its own address too, as in
+ * `/calendar/planned/<id>?publish=other-length`: the links to it carry none,
+ * and without one it is the default scene.
+ *
+ *   (none), on     writes on, nothing published yet: Publish sends every
+ *                  session of the window, and asking again says there is
+ *                  nothing to send; the pages of those sessions then say
+ *                  Published
+ *   off            writes off: no button, and a publish is refused with the
+ *                  server's sentence
+ *   replaced       this week's sessions in the window were published, the
+ *                  first of them changed since; next week's, a week generated again,
+ *                  are not, and the two events of the week it replaced are
+ *                  to be removed
+ *   other-length   every session of the window that can be sent is
+ *                  published, nothing is pending, and Intervals.icu answered
+ *                  5 minutes less than ours for each Long intervals
+ *
+ * A session that cannot be sent is the `marked` plan scene's own Over-unders
+ * (`/planning?plan=marked`), under any publishing scene. Generate again,
+ * replacing a published week, puts its events to remove under every
+ * publishing scene of its plan scene. Each pair of scenes keeps what was
+ * published while this server runs. The window is today to today + 13, as on
+ * the server; the times are invented.
+ */
+const PUBLISH_SCENES = ['on', 'off', 'replaced', 'other-length'] as const
+type PublishScene = (typeof PUBLISH_SCENES)[number]
+
+function publishSceneOf(referer: string | undefined): PublishScene {
+  if (referer === undefined) return 'on'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('publish')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return PUBLISH_SCENES.find((scene) => scene === asked) ?? 'on'
+}
+
+/** The server's sentences, copied from `app/api/publish.py`. */
+const WRITES_OFF = {
+  status: 409,
+  body: { detail: 'Publishing is turned off on this service' },
+}
+const CANNOT_SEND =
+  'Some sessions have targets of two kinds and cannot be sent.'
+
+/** The last day of the window: today + 13, both included. */
+const WINDOW_DAYS = 13
+
+/** What was last sent for one session: when, the length Intervals.icu answered, and whether it has changed since. */
+interface Sent {
+  at: string
+  remoteSeconds: number
+  changed: boolean
+}
+
+/** What one pair of scenes keeps of what was published. */
+interface PublishState {
+  sent: Map<string, Sent>
+  /** Events of weeks generated again, to be removed at the next Publish. */
+  toRemove: number
+  lastAt: string | null
+}
+
+/** The sessions of the generated weeks from today to today + 13, each with its Monday. */
+function inTheWindow(scene: PlanScene): { monday: string; one: PlanSession }[] {
+  const today = dayBefore(0)
+  const last = daysAfter(today, WINDOW_DAYS)
+  const found: { monday: string; one: PlanSession }[] = []
+  for (const [monday, week] of plannedOnCalendar(scene)) {
+    for (const one of week.sessions) {
+      if (one.day >= today && one.day <= last) found.push({ monday, one })
+    }
+  }
+  return found.sort(
+    (a, b) =>
+      a.one.day.localeCompare(b.one.day) ||
+      a.one.start.localeCompare(b.one.start),
+  )
+}
+
+/** The length Intervals.icu answers for a session: ours, but under `other-length`. */
+const remoteSecondsOf = (publishScene: PublishScene, one: PlanSession) =>
+  publishScene === 'other-length' && one.title === 'Long intervals'
+    ? one.seconds - 300
+    : one.seconds
+
+function freshPublish(
+  scene: PlanScene,
+  publishScene: PublishScene,
+): PublishState {
+  const state: PublishState = { sent: new Map(), toRemove: 0, lastAt: null }
+  if (publishScene === 'on' || publishScene === 'off') return state
+  // Published yesterday evening, an invented time.
+  const at = `${dayBefore(1)}T21:15:00Z`
+  const nextMonday = daysAfter(mondayOf(dayBefore(0)), 7)
+  for (const { monday, one } of inTheWindow(scene)) {
+    if (twoKindsOf(scene, monday, one)) continue
+    // Under `replaced`, next week is the week generated again: not sent yet.
+    if (publishScene === 'replaced' && monday >= nextMonday) continue
+    state.sent.set(one.id, {
+      at,
+      remoteSeconds: remoteSecondsOf(publishScene, one),
+      // Under `replaced`, the first one sent has changed since.
+      changed: publishScene === 'replaced' && state.sent.size === 0,
+    })
+    state.lastAt = at
+  }
+  if (publishScene === 'replaced') state.toRemove = 2
+  return state
+}
+
+const publishStates = new Map<string, PublishState>()
+
+function publishStateOf(
+  scene: PlanScene,
+  publishScene: PublishScene,
+): PublishState {
+  const key = `${scene} ${publishScene}`
+  let found = publishStates.get(key)
+  if (found === undefined) {
+    found = freshPublish(scene, publishScene)
+    publishStates.set(key, found)
+  }
+  return found
+}
+
+/**
+ * A week generated again: what was published of it is to be removed, under
+ * every publishing scene of its plan scene. Its new sessions are sent at the
+ * next Publish.
+ */
+function publishedWeekReplaced(scene: PlanScene, week: PlannedWeek): void {
+  for (const publishScene of PUBLISH_SCENES) {
+    const state = publishStateOf(scene, publishScene)
+    for (const one of week.sessions) {
+      if (state.sent.delete(one.id)) state.toRemove += 1
+    }
+  }
+}
+
+/** What a publish would do now, sorted as the server sorts it. */
+function publishWork(scene: PlanScene, publishScene: PublishScene) {
+  const state = publishStateOf(scene, publishScene)
+  const work = {
+    create: [] as PlanSession[],
+    update: [] as PlanSession[],
+    unchanged: [] as PlanSession[],
+    cannot: [] as PlanSession[],
+  }
+  for (const { monday, one } of inTheWindow(scene)) {
+    const sent = state.sent.get(one.id)
+    if (twoKindsOf(scene, monday, one)) work.cannot.push(one)
+    else if (sent === undefined) work.create.push(one)
+    else if (sent.changed) work.update.push(one)
+    else work.unchanged.push(one)
+  }
+  return { state, work }
+}
+
+function publishStatus(
+  scene: PlanScene,
+  publishScene: PublishScene,
+  inputs: Inputs,
+  history: History,
+): PublishStatus {
+  const writesAllowed = publishScene !== 'off'
+  if (!planHasAthlete(scene, inputs, history)) {
+    return {
+      writes_allowed: writesAllowed,
+      today: null,
+      first_day: null,
+      last_day: null,
+      to_create: 0,
+      to_update: 0,
+      to_remove: 0,
+      unchanged: 0,
+      cannot: 0,
+      pending: false,
+      cannot_sentence: null,
+      last_published_at: null,
+    }
+  }
+  const { state, work } = publishWork(scene, publishScene)
+  const today = dayBefore(0)
+  return {
+    writes_allowed: writesAllowed,
+    today,
+    first_day: today,
+    last_day: daysAfter(today, WINDOW_DAYS),
+    to_create: work.create.length,
+    to_update: work.update.length,
+    to_remove: state.toRemove,
+    unchanged: work.unchanged.length,
+    cannot: work.cannot.length,
+    pending: work.create.length + work.update.length + state.toRemove > 0,
+    cannot_sentence: work.cannot.length > 0 ? CANNOT_SEND : null,
+    last_published_at: state.lastAt,
+  }
+}
+
+/** A publish, roughly as the server does it: removes, then sends what is new or changed. */
+function publishRun(
+  scene: PlanScene,
+  publishScene: PublishScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (publishScene === 'off') return WRITES_OFF
+  if (!planHasAthlete(scene, inputs, history)) {
+    return {
+      status: 200,
+      body: {
+        created: 0,
+        updated: 0,
+        removed: 0,
+        unchanged: 0,
+        cannot: 0,
+      } satisfies PublishRun,
+    }
+  }
+  const { state, work } = publishWork(scene, publishScene)
+  const at = new Date().toISOString()
+  const removed = state.toRemove
+  state.toRemove = 0
+  for (const one of [...work.create, ...work.update]) {
+    state.sent.set(one.id, {
+      at,
+      remoteSeconds: remoteSecondsOf(publishScene, one),
+      changed: false,
+    })
+  }
+  // The time a session was last sent: a removal alone sends none.
+  if (work.create.length + work.update.length > 0) state.lastAt = at
+  return {
+    status: 200,
+    body: {
+      created: work.create.length,
+      updated: work.update.length,
+      removed,
+      unchanged: work.unchanged.length,
+      cannot: work.cannot.length,
+    } satisfies PublishRun,
+  }
 }
 
 /** The calls that take a while on the real server take a moment here. */
@@ -3623,6 +3896,7 @@ const SLOW = new Set([
   'POST /api/v1/sync/streams',
   'GET /api/v1/athlete/thresholds/intervals',
   'POST /api/v1/plan/generate',
+  'POST /api/v1/publish/run',
 ])
 const SLOW_MS = 900
 
@@ -3638,6 +3912,7 @@ function answer(
   inputs: Inputs,
   methodology: MethodologyScene,
   planScene: PlanScene,
+  publishScene: PublishScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -3649,7 +3924,11 @@ function answer(
   }
   const aSession = A_PLANNED_SESSION.exec(route)
   if (aSession) {
-    return plannedSession(decodeURIComponent(aSession[1] ?? ''), planScene)
+    return plannedSession(
+      decodeURIComponent(aSession[1] ?? ''),
+      planScene,
+      publishScene,
+    )
   }
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
@@ -3749,6 +4028,13 @@ function answer(
         inputs,
         history,
       )
+    case 'GET /api/v1/publish/status':
+      return {
+        status: 200,
+        body: publishStatus(planScene, publishScene, inputs, history),
+      }
+    case 'POST /api/v1/publish/run':
+      return publishRun(planScene, publishScene, inputs, history)
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
@@ -3762,12 +4048,14 @@ export function mockBackend(): Plugin {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
         // The page that asked, for the scenes of what the rides show, of the
-        // history, of the athlete's inputs, of the methodology and of the plan.
+        // history, of the athlete's inputs, of the methodology, of the plan
+        // and of publishing.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
         const inputs = inputsOf(request.headers.referer)
         const methodology = methodologySceneOf(request.headers.referer)
         const planScene = planSceneOf(request.headers.referer)
+        const publishScene = publishSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           const found = answer(
             method,
@@ -3778,6 +4066,7 @@ export function mockBackend(): Plugin {
             inputs,
             methodology,
             planScene,
+            publishScene,
           )
           if (found === undefined) {
             next()

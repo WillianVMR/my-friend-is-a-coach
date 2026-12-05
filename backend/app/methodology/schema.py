@@ -630,6 +630,19 @@ def _check_on_trainer(
             )
 
 
+ONE_TARGET_KIND = (
+    "one target kind per workout: its steps are all against ftp or all against lthr (spec 14.3)"
+)
+
+
+def _check_one_target_kind(at: Path, targets: list[tuple[Path, Any]]) -> Iterator[Problem]:
+    # Spec 14.3 and R46: a workout is sent with one target kind, so a session of
+    # both would have no workout text to publish. Every template, whatever its
+    # sport, environment or category; once a template, at the template itself.
+    if len({target.anchor for _, target in targets}) > 1:
+        yield Problem(dotted(at), ONE_TARGET_KIND)
+
+
 def _check_recovery(methodology: Methodology) -> Iterator[Problem]:
     # Named with a step cycle, recovery_week_every (B-RECOVERY) bounds the
     # build weeks: a cycle of as many build weeks as the bound would put a
@@ -703,6 +716,8 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
     - An outdoor bike template is low and by heart rate (spec 10.5, D3); with
       `key_bike_power_sessions_on_trainer`, a bike key template above low is
       on the trainer and by power.
+    - Every template's steps are against one anchor, FTP or LTHR (spec 14.3,
+      R46): one target kind per workout.
     - With `recovery_week_every` and a `step_cycle`, the cycle has fewer build
       weeks than the rule's value; and each rule is named at most once.
     - A build or a peak phase says how many weeks it lasts; a base or a taper
@@ -753,6 +768,7 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
         problems.extend(_check_outdoor(template, at, targets))
         if on_trainer and isinstance(template, KeyTemplate):
             problems.extend(_check_on_trainer(template, at, targets))
+        problems.extend(_check_one_target_kind(at, targets))
 
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))

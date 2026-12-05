@@ -67,7 +67,7 @@ def test_the_probe_builds_none_of_the_applications_settings() -> None:
     assert "Settings(" not in source
 
 
-# --- the application writes nothing ----------------------------------------------------------
+# --- only the publisher writes, and only with the switch on ----------------------------------
 
 WRITES = re.compile(
     r"\b(upsert_events|delete_events_by_external_id|delete_events_by_id|update_event"
@@ -75,28 +75,50 @@ WRITES = re.compile(
 )
 
 
-def test_only_the_client_and_the_probe_name_a_write() -> None:
-    # The pull request that brings the publisher changes this test on purpose: until
-    # then nothing in the application but the client itself and the probe, run by hand,
-    # may name one of the client's writes or build a client that may write.
-    naming = {
+def files_naming(pattern: re.Pattern[str]) -> set[str]:
+    return {
         path.relative_to(APP_DIR).as_posix()
         for path in APP_DIR.rglob("*.py")
-        if WRITES.search(path.read_text())
+        if pattern.search(path.read_text())
     }
 
-    assert naming == {"ingestion/intervals.py", "publishing/probe.py"}
+
+def test_only_the_client_the_probe_and_the_publisher_name_a_write() -> None:
+    # Changed on purpose by the pull request that brings the publisher (step 13 of
+    # stage 2): besides the client itself and the probe, run by hand, only the
+    # publisher may name one of the client's writes, and it names two of them.
+    assert files_naming(WRITES) == {
+        "ingestion/intervals.py",
+        "publishing/probe.py",
+        "publishing/publish.py",
+    }
+    named = set(WRITES.findall((APP_DIR / "publishing" / "publish.py").read_text()))
+    assert named == {"upsert_events", "delete_events_by_id"}
 
 
-def test_the_application_hands_out_a_client_that_cannot_write() -> None:
-    # The same pull request changes this one on purpose too.
-    app = create_app(make_settings(intervals_api_key="made-up-key-for-the-factory"))
+def test_only_post_publish_run_starts_a_publish() -> None:
+    # The scheduled job of step 14 will share the route's function, and change this.
+    imports = re.compile(
+        r"^(from app\.publishing\.publish import|import app\.publishing\.publish)", re.M
+    )
+    assert files_naming(imports) == {"api/publish.py"}
+    assert files_naming(re.compile(r"\bpublish_once\b")) == {"api/publish.py"}
 
-    client = app.state.intervals_client_factory()
-    try:
-        assert client.writes_allowed is False
-    finally:
-        client.close()
+
+def test_the_application_hands_out_a_client_that_writes_only_with_the_switch_on() -> None:
+    # Changed on purpose by the same pull request: the switch, ALLOW_INTERVALS_WRITES,
+    # decides. Each client is built only to read the property: nothing is sent.
+    off = create_app(make_settings(intervals_api_key="made-up-key-for-the-factory"))
+    on = create_app(
+        make_settings(intervals_api_key="made-up-key-for-the-factory", allow_intervals_writes=True)
+    )
+
+    for app, writes in ((off, False), (on, True)):
+        client = app.state.intervals_client_factory()
+        try:
+            assert client.writes_allowed is writes
+        finally:
+            client.close()
 
 
 # --- nothing personal ------------------------------------------------------------------------
