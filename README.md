@@ -504,7 +504,9 @@ It writes on the athlete's own calendar, so
 it writes only when it is given `--send`, and `--send` is used only after the
 athlete has read the preview and said yes for that run. A new run needs a new yes.
 No test, check or script sends a write to Intervals.icu: the tests run the probe
-against a stand-in calendar.
+against a stand-in calendar. The script of the scheduled workflows sends nothing
+to Intervals.icu itself either: the production service it calls publishes, as
+Publish does, and the script's tests run with writes off.
 
 The preview, from `backend/`, makes real reads of Intervals.icu and writes nothing;
 its client cannot write:
@@ -746,14 +748,14 @@ What to expect of a run:
 You can also call the job yourself from `/api/docs`, as the sync's, with
 `POST /api/internal/jobs/publish`. It answers with a status and no body:
 
-| Status | Meaning                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------- |
-| 204    | The publish ran, whatever it sent, nothing included; or one was already running          |
-| 401    | The secret sent is missing or wrong                                                      |
-| 403    | No `JOB_SECRET` is set on the service                                                    |
-| 409    | Writes are off on the service, or no API key is set. Planning and Settings say which     |
-| 502    | Intervals.icu refused the key or could not be reached, or answered without an event sent |
-| 503    | Intervals.icu limits the calls. `Retry-After` says for how many seconds                  |
+| Status | Meaning                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 204    | The publish ran, whatever it sent, nothing included; or one was already running                              |
+| 401    | The secret sent is missing or wrong                                                                          |
+| 403    | No `JOB_SECRET` is set on the service                                                                        |
+| 409    | Writes are off, or no API key is set and something is to be sent or removed. Planning and Settings say which |
+| 502    | Intervals.icu refused the key or could not be reached, or answered without an event sent                     |
+| 503    | Intervals.icu limits the calls. `Retry-After` says for how many seconds                                      |
 
 ## Layout
 
