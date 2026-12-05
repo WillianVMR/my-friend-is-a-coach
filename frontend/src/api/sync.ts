@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { profileKey } from './athlete'
 import { getJson, postJson } from './http'
 import { askPlanAgain } from './plan'
 import { thresholdProposalsKey, thresholdsKey } from './thresholds'
@@ -166,6 +167,8 @@ async function fetchWhatWaits(
  *
  * The state of the connection, every number the Statistics screen shows,
  * every activity on the Calendar and the page of any one of them. So may the
+ * profile, whose time zone a sync copies from Intervals.icu and which has an
+ * athlete only once something has come in (a ruling of step 1 of stage 3); the
  * thresholds, which have an athlete only once something has come in, and what
  * the rides show, which new rides and their numbers change; and the plan,
  * whose list of what is missing names a sync too old and has an athlete only
@@ -178,6 +181,7 @@ export function askAgainAfterSync(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['stats'] })
   void client.invalidateQueries({ queryKey: ['calendar'] })
   void client.invalidateQueries({ queryKey: ['activities'] })
+  void client.invalidateQueries({ queryKey: profileKey })
   void client.invalidateQueries({ queryKey: thresholdsKey })
   void client.invalidateQueries({ queryKey: thresholdProposalsKey })
 }

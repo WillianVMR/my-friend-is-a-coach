@@ -13,6 +13,7 @@ import {
   methodologiesExample,
   planExample,
   preferencesExample,
+  profileExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -639,6 +640,7 @@ describe('saying which recording counts', () => {
     const proposals = '/api/v1/athlete/threshold-proposals'
     const calls = backend({
       'GET /api/v1/sync/status': json(syncStatusExample),
+      'GET /api/v1/athlete': json(profileExample),
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),
       [`GET ${proposals}`]: json(thresholdProposalsExample),
       'GET /api/v1/goals': json(goalsExample),

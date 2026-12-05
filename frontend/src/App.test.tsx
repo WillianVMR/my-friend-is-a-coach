@@ -16,6 +16,7 @@ import {
   planWeeksExample,
   powerCurveExample,
   preferencesExample,
+  profileExample,
   publishStatusExample,
   syncStatusExample,
   thresholdProposalsExample,
@@ -40,6 +41,7 @@ beforeEach(() => {
 /** What the Settings screen reads as soon as it opens. */
 const SETTINGS = {
   'GET /api/v1/sync/status': () => Response.json(syncStatusExample),
+  'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),

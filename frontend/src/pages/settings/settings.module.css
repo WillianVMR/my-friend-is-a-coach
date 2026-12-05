@@ -798,6 +798,15 @@
   margin: 0;
 }
 
+/* --- the profile ---------------------------------------------------------- */
+
+/* Why Save cannot be pressed, beside it; below it on a narrow screen. */
+.why {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
 /* --- the preferences ------------------------------------------------------ */
 
 .wish {
