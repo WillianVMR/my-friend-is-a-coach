@@ -1395,26 +1395,43 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Check for outside edits to published workouts | Daily | `POST /api/internal/jobs/drift` | 3 |
 | Weekly adaptation | Sunday 20:00 athlete time | `POST /api/internal/jobs/adapt` | 4 |
 
-**Built so far:** the sync job. Its endpoint is `POST /api/internal/jobs/sync`, and
+**Built so far:** the sync job and the publish job. The sync job's endpoint is
+`POST /api/internal/jobs/sync`, and
 `.github/workflows/sync.yml` calls it every three hours, at minute 17 in UTC; the
 workflow can also be started by hand. The sync job is part of stage 1 (17; decided
 on 2026-12-01), because 7.2 makes the scheduled run the baseline that keeps the
 data correct. A run every three hours does not replace the Sync now button (4.4)
 right after a workout.
 
-**Planned** (decided on 2026-12-01, with stage 2's plan):
+The publish job was built in step 14 of stage 2, on 2026-12-05. Its endpoint is
+`POST /api/internal/jobs/publish`, and `.github/workflows/publish.yml`, "Scheduled
+publish", calls it once a day at 09:27 UTC, ten minutes after the sync's run of
+09:17; that workflow can also be started by hand. Both workflows run the same
+script, `.github/scripts/call-job.sh`, with the same two Actions secrets, each in a
+concurrency group of its own. Minute 27 of an hour in which the sync runs was
+decided on 2026-12-01, with stage 2's plan (below); the hour, the run by hand, the
+group of its own and the sync's two secrets are rulings of step 14. A run once a
+day does not replace Planning's Publish (4.2) right after a Generate.
+
+**Planned** (decided on 2026-12-01, with stage 2's plan). The first three points
+were built in step 14 of stage 2:
 
 - The publish job is the last step of stage 2. It follows the sync job in
   everything below: the job secret, work inside the request, `204` when it is done
   or has nothing to send, otherwise the status the screen's own button would get,
-  no body, and a run of fixed length. It is step 14 of stage 2. What it is to do
-  is built in step 13: `publish_once` in `app/api/publish.py`, the function behind
-  Planning's Publish (`POST /publish/run`, 14.2, 16), which the job is to share as
-  the sync job shares `sync_once`.
+  no body, and a run of fixed length. It is step 14 of stage 2. What it does was
+  built in step 13: `publish_once` in `app/api/publish.py`, the function behind
+  Planning's Publish (`POST /publish/run`, 14.2, 16), which the job shares as the
+  sync job shares `sync_once` (`app/api/jobs.py`).
 - It runs once a day, at minute 27 of an hour in which the sync runs: the service
-  is then still awake, so it costs no further hours (5.4).
-- The script's sentences become one set per job. Its sentence for a `409` names
-  the sync today.
+  is then still awake, so it costs no further hours (5.4). Built at 09:27 UTC.
+- The script's sentences become one set per job. Built so: only the sentence for
+  a `409` differs (rulings of step 14). The sync's is as it was, "The service
+  cannot sync as things stand (409). Its Settings screen says why." The publish
+  job's is "The service cannot publish as things stand (409). Publishing is turned
+  off there, or no API key is set: Planning and Settings say which." A job of any
+  other name gets "The service cannot run the `<job>` job as things stand (409).",
+  which names no reason.
 - The drift check comes in stage 3. Its two answers, overwrite and acknowledge
   (14.4), belong to the Planning screen that stage builds.
 
@@ -1427,12 +1444,18 @@ right after a workout.
 - The sync job does what the first call of Sync now does (7.2): the reconciliation
   in one transaction, one batch of streams, one batch of our own numbers, and the
   daily series.
+- The publish job does what Planning's Publish does (`POST /publish/run`, 14.2),
+  through the same function, `publish_once`: one publish of the window, from the
+  athlete's today to 13 days ahead. Where writes are off it is refused before
+  anything is read. With nothing to send or remove, or before the first sync made
+  an athlete, it calls nothing and writes nothing.
 - It is idempotent: called twice, the second call finds nothing to do.
 - It answers with a status and no body, whether its work succeeded or not. The log
   of a workflow in a public repository is public, and even a count of new
-  activities would say when the athlete trained. What a run found, and why one
-  failed, is on the Settings screen, behind the login. What stays public is when
-  each run happened and whether it failed (see "What a run shows" below).
+  activities would say when the athlete trained. What a sync run found, and why
+  one failed, is on the Settings screen, behind the login; for the publish job,
+  see below. What stays public is when each run happened and whether it failed
+  (see "What a run shows" below).
   - `204` when the work was done, and also when the same work was already being
     done: someone pressed Sync now at that moment.
   - When the work fails, the status Sync now would get. `409` when the service
@@ -1441,6 +1464,21 @@ right after a workout.
     reached. `503` with `Retry-After` when it limits the calls.
   - The sentence that goes with such a status stays behind the login. One of them
     holds counts of activities.
+  - The publish job answers `204` when the publish ran, whatever it sent, nothing
+    included, and also when another publish was running: someone pressed Publish
+    at that moment, or a run by hand. Otherwise it answers the status Publish
+    would get: `409` where writes are off, or where no API key is set and there is
+    something to send or remove (with nothing to do it answers `204`, key or no
+    key); `502` when Intervals.icu refused the key or could not be reached, an
+    answer that lacks an event sent included; `503` with `Retry-After` when it
+    limits the calls (rulings of step 14). A failure can leave part of the work
+    done, as a failed Publish does: a removal stored before a failed upsert stays
+    stored (14.2).
+  - Nothing behind the login records a run of the publish job or why one failed:
+    no screen keeps its error as Settings keeps the sync's. Planning says whether
+    writes are off and Settings whether an API key is set, the two causes of its
+    `409`; and Planning's "Last published on" is the latest time a session that is
+    published now was sent, whether the job or the button sent it (4.2).
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
@@ -1455,13 +1493,13 @@ While no secret is set on the service, every job call is refused.
 - A refused call is logged with the caller's address, like a refused login (5.6),
   and never with what it sent.
 
-- The workflow needs two values: the job secret, and the address of the service,
+- The workflows need two values: the job secret, and the address of the service,
   which is deliberately not written in this repository. Both are GitHub Actions
   secrets of the repository, and the job secret is in the host's environment too
   (5.6). GitHub redacts secrets in logs and does not pass them to a workflow that
   was started from a fork.
 - The job secret can start a job and nothing else. It reads no data.
-- The workflow first asks `/health` until the service is up, which takes about a
+- Each workflow first asks `/health` until the service is up, which takes about a
   minute from sleep (5.4), and only then calls the job. It gives up after five
   minutes.
 
@@ -1479,6 +1517,8 @@ While no secret is set on the service, every job call is refused.
 - Any answer but `204` fails the run. The sentence says which side to look at: the
   two copies of the secret, the service, or Intervals.icu. A failed run is then a
   true record that no sync happened, which line 6 of stage 1's list (17) counts.
+  A failed run of the publish job says that its publish did not finish: it did
+  nothing, or part of its work (14.2).
 - The script is tested against a stand-in for the service and against the
   application itself, with nothing real called.
 
@@ -1494,7 +1534,9 @@ Appendix B).
   say what counts as activity, or whether a warning comes first. Turning the
   workflow on again is one click in the Actions tab. Nothing is built to keep the
   schedule alive against that limit. Instead, a sync that runs late must lose
-  nothing (7.2, R23).
+  nothing (7.2, R23). A publish that runs late, or twice, sends only what is new
+  or changed by then (14.2); while its schedule is off, nothing is published
+  unless Publish is pressed on Planning.
 - A failed run is reported to whoever created the workflow or last changed its
   schedule, if they have notifications for Actions turned on.
 - A schedule is in UTC unless it names a time zone: the workflow syntax has a
@@ -1503,7 +1545,11 @@ Appendix B).
 
 **What it costs.** Each run keeps the service awake for about a quarter of an hour.
 Eight a day come to some 70 of the month's 750 free hours (5.4), and to about half
-an hour a day of GitHub's runners, which a public repository does not pay for.
+an hour a day of GitHub's runners, which a public repository does not pay for. The
+publish job adds one run a day, ten minutes after the sync's run of 09:17, while the
+service is still awake from it, so no further hours on a day both start on time; a
+run that starts late, or follows a dropped sync, may keep the service awake about a
+quarter of an hour more. It adds a few minutes a day of runners.
 
 ### 5.6 Authentication and secrets
 
@@ -1529,7 +1575,7 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
   hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
   carries only `.env.example`.
 - **One secret is also kept outside the host** (decided on 2026-12-01): the job
-  secret, which the scheduled workflow has to send, is a GitHub Actions secret as
+  secret, which the scheduled workflows have to send, is a GitHub Actions secret as
   well, next to the address of the service (5.5). It can start a job and read
   nothing. No other secret leaves the host.
 - **Multi-user later:** per-user credentials move into an encrypted database column
@@ -1560,7 +1606,8 @@ an hour a day of GitHub's runners, which a public repository does not pay for.
     service.", the variable did not reach the service, and the athlete types
     `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
     page on Render, which restarts it. That is outside the repository, and the
-    test above still holds.
+    test above still holds. Until then every run of the scheduled publish fails
+    with its `409` (5.5).
 
 ---
 
