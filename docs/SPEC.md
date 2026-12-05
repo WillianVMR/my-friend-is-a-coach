@@ -5259,7 +5259,7 @@ Each stage ships a working slice: backend, tests and screen.
 
 So the "Done when" of a stage has a line for every screen the stage builds or
 changes. Those lines are judged on the deployed data, at desktop and at phone width,
-by the athlete: nobody else can log in. Stage 1's and stage 2's are below. A later
+by the athlete: nobody else can log in. Those of stages 1 to 3 are below. A later
 stage gets its own when it is planned, because its screens are not designed yet.
 
 ### Stage 1 — Data
@@ -5776,6 +5776,105 @@ stage owned them before, and they belong with the run threshold pace and the CSS
 - Every command can be previewed, applied and undone from the Planning screen.
 - An edit that breaks a rule shows the warning before it is applied and is kept after.
 - The test matrix rows for run and swim in 14.5 pass, or their limits are recorded.
+
+And a line for each screen the stage builds or changes, written when the stage was
+planned, on 2026-12-05:
+
+- **Settings** sets the sports practiced and shows the time zone. The run and swim
+  thresholds are confirmed like the bike's. A triathlon event, a B or C event and a
+  marker goal can be set, and a day for the long run can be chosen.
+- **Statistics** shows thresholds over time, with a mark at each change, and
+  fitness, fatigue and form by sport from our own loads.
+- **The Calendar** shows planned runs and swims with their paces, and a mark on a
+  session edited by hand and on one edited outside the application.
+- **The page of a planned session** shows the pace targets and the workout text of
+  a run or a swim.
+- **Planning:** Generate makes a triathlon week. The week editor previews a change
+  with its impact and its warnings before it is applied. The history lists every
+  change, and any of them can be undone. A session edited outside the application
+  can be overwritten or acknowledged.
+
+**The order** (planned on 2026-12-05): twenty-one steps, one pull request each.
+
+Triathlon weeks, published:
+
+1. The profile: the sports practiced, and the time zone shown (3.1; R27, R28).
+2. The run and swim thresholds on Settings: threshold pace, CSS from test times,
+   LTHR and maximum heart rate per sport, and what Intervals.icu holds (3.1, 8.3,
+   8.4).
+3. Our own run and swim load, and their rows in the data check (8.5, 8.8).
+4. Heart-rate load, for outdoor rides and for activities with neither power nor
+   pace (8.5; R8, R19).
+5. Thresholds over time on Statistics (4.3).
+6. The methodology widened for run and swim: the sports, their environments, the
+   anchors `threshold_pace` and `css`, steps by distance, zones, planned load, the
+   workout text and the event types (9.2, 9.4, 10.2, 14.3).
+7. The Polarized file's run and swim templates, each number reviewed by the
+   athlete (9.3; R9).
+8. The cross-sport rules, swims placed in windows that allow swimming, and a day
+   for the long run (10.3, 10.4, 3.4, 11.1).
+9. The triathlon week builder: the split by sport, key and easy sessions per sport,
+   where the reference load and the fitness come from per sport, and reference
+   weeks (10.2, 11.3; R31 looked at again).
+10. Triathlon weeks stored, shown and published; then the athlete walks the run and
+    swim rows of the test matrix (10.2, 4.1, 4.2, 14.2, 14.5; R3, R4).
+
+Editing the plan:
+
+11. Commands on the server: preview and apply, lock, and what an edit does to a
+    published session (12.1 to 12.3).
+12. Planning's week editor, the impact panel, the warnings, and the Calendar's mark
+    for a session edited by hand (4.1, 4.2, 12.2, 12.3).
+13. History, undo and revert (4.2, 12.4, 11.2).
+14. Regenerating a week around locked sessions, and a new threshold applied to the
+    plan (`RegenerateWeek`, `ApplyThreshold`, 12.1).
+
+Goals:
+
+15. Triathlon events, and B and C events (3.2, 10.2; R34).
+16. Marker goals (3.2, 10.2).
+17. Multi-event seasons (3.2; R42, R43).
+
+More methodologies, each with its numbers reviewed by the athlete (R9):
+
+18. Pyramidal (9.6).
+19. Norwegian, an approximation (9.5).
+20. Long distance: bricks, race pace, durability (9.6).
+
+And:
+
+21. The drift check: a session edited in Intervals.icu is marked, and the athlete
+    overwrites or acknowledges (14.4, 5.5).
+
+The order, which model plans and orchestrates each step, and the lanes below were
+approved by the athlete on 2026-12-05. Each step still gets its own plan, and the
+athlete's approval of it, before it is built.
+
+**Which model plans each step** and orchestrates it: Fable for steps 6, 9, 11, 14,
+15, 16, 17, 19 and 20, and Opus for the others. Step 13 is raised to Fable at its
+plan if reverting a change that later changes depend on turns out subtle. Fable
+plans the steps whose plan has to invent structure that later steps build on, or
+settle subtle numbers; Opus the steps that extend a pattern stage 2 already has.
+Whichever plans, the subagents that write are Opus at medium effort.
+
+**The lanes:** never more than two steps are written at once.
+
+- Lane A, the athlete's data: steps 1, 2, 3 and 4 in order, with 5 beside 3 and 4.
+- Lane B, the planner: steps 6, 7, 8, 9 and 10 in order. Step 6 starts with step
+  1; reading the stored run and swim thresholds into a plan is step 10's. Step 9
+  needs steps 1, 7 and 8, and step 10 needs steps 2 and 9.
+- After step 10: steps 11, 12, 13 and 14, then 21.
+- Then steps 15, 16 and 17 in order, with 18 beside them, and 19 and 20 after 17.
+
+Two lanes are kept apart this way: a worktree and a session each; a test database
+each, named on the command line by `TEST_DATABASE_URL` (its name must end in
+`_test`), never in `.env`; a branch `stage-3/<step>` for each pull request instead
+of `development`; and merges one at a time, the second rebased onto `main` first.
+Of two new migrations, the one merged later takes the next revision, and
+`tests/db/test_migrations.py` catches a miss.
+
+What the plan of the stage found open is not settled by this approval. Each such
+point is ruled on in the plan of the step that needs it.
 
 ### Stage 4 — Adaptation and conversation
 

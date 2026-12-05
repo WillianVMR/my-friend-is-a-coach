@@ -88,6 +88,10 @@ both sides on every push.
 - Database tests use a real PostgreSQL, never SQLite. They drop and recreate the
   database in `TEST_DATABASE_URL`, whose name must end in `_test`.
   `tests/db/test_migrations.py` fails when models and migrations drift apart.
+- When two sessions build in parallel, each runs its tests on a database of its
+  own, named on the command line by `TEST_DATABASE_URL` (the name must end in
+  `_test`), because a run of the suite drops and recreates its database. Never set
+  it in `.env`.
 - Host-side commands that touch a database (`uv run alembic ...`, scripts) use
   `DATABASE_URL` from `.env`. Check which host it names before running one, or run
   it through Compose, which pins the local database. Production changes only by a
