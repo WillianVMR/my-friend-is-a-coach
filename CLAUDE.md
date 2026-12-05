@@ -262,7 +262,8 @@ both sides on every push.
   it. Units are metric and are not collected. Nothing plans by the sports until
   the triathlon week builder (step 9 of stage 3): do not read them in the planner
   or the base before then. On Settings the Profile section
-  (`src/pages/settings/ProfileSection.tsx`) holds Save only while no box is ticked.
+  (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
+  the one thing the form checks; everything else is the server's to refuse.
 - The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
   `availability.py` and `preferences.py`, with what they share in `inputs.py`:
   `the_athlete`, `lock_athlete`, which every write takes first, and `Refused`
