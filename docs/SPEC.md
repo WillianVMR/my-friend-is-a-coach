@@ -4247,8 +4247,9 @@ with a personal key (below, R2). The publisher, built
 in step 13 of stage 2 ("The publisher as built", below), uses two of them, after
 the command of point 4 below tried them all on 2026-12-04: the create or update
 matched on `external_id`, and the delete of many by `id`. It never reads the
-calendar. Only that command, run by hand, makes the other calls, and no job sends
-a write yet. An empty list sends nothing, and an event id that is not a positive
+calendar. Only that command, run by hand, makes the other calls. Since step 14 of
+stage 2 the scheduled publish job (5.5) sends the publisher's two as well, through
+the same run as Planning's Publish. An empty list sends nothing, and an event id that is not a positive
 whole number is refused before anything is sent.
 
 Event fields used: `category: "WORKOUT"`, `start_date_local` (the session's start time
@@ -4436,6 +4437,13 @@ athlete on 2026-12-04 (step 13 of stage 2), and so were how events are written
 once the run of point 4 had answered and that writes be on in production. Every
 point marked a ruling is step 13's.
 
+Since step 14 of stage 2 (2026-12-05), Planning's Publish is no longer the only way
+a write is sent: once a day the scheduled publish job (5.5) runs the same publish,
+through the same function, `publish_once`. It publishes what Publish would at that
+moment, if writes are on and something is to be sent or removed, and otherwise
+sends nothing. What is published is the same either way, and so is everything
+below; only what the job answers differs (5.5).
+
 - **What is published.** The sessions of generated weeks, each as the newest plan
   of its week has it, whose day is from the athlete's today to 13 days ahead, both
   included; today is the athlete's own, as the plan's routes take it. Nothing is
@@ -4474,7 +4482,7 @@ point marked a ruling is step 13's.
   2. It takes the publisher's lock, a PostgreSQL advisory lock of its own held by a
      transaction that writes nothing, so it is released if the process dies. A
      publish while another holds it is refused with "A publish is already
-     running", having done nothing. During a call to Intervals.icu the run holds
+     running", having done nothing; the publish job then answers `204` (5.5). During a call to Intervals.icu the run holds
      that one connection and no other.
   3. It reads the stored sessions and works out what to do, on the athlete's today.
      Before the first sync there is no athlete, and it does nothing. With nothing to
@@ -4519,7 +4527,8 @@ point marked a ruling is step 13's.
   session that is published now was sent.
 - **Where it is tested.** Against the stand-in calendar
   (`backend/tests/ingestion/fake_calendar.py`), with made-up events, in
-  `backend/tests/api/test_publish.py`; the pure parts in
+  `backend/tests/api/test_publish.py`, and the publish job in `test_publish_job.py`
+  beside it (step 14); the pure parts in
   `backend/tests/publishing/test_events.py` and `test_decide.py`, with the property
   of 11.2.
 
