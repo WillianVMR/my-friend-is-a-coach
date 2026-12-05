@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query'
+import { getJson, putJson } from './http'
+import type { Profile, ProfileSent } from './types'
+import { whenAwake } from './wake'
+
+/**
+ * The athlete's profile: the time zone, which the sync copies from
+ * Intervals.icu and is changed there, and the sports practiced, which the
+ * athlete sets here (spec 3.1). Whether a set may be stored is the server's
+ * to say.
+ */
+
+export type { PracticedSport, Profile, ProfileSent } from './types'
+
+/** Where the profile is kept, once it has been read. */
+export const profileKey = ['athlete', 'profile'] as const
+
+export function useProfile() {
+  return useQuery({
+    queryKey: profileKey,
+    queryFn: ({ signal }) =>
+      whenAwake(() => getJson<Profile>('/api/v1/athlete'), signal),
+  })
+}
+
+/**
+ * Store the sports practiced. Answers with the profile as it then stands.
+ *
+ * The same set twice writes nothing, so this is safe to send again, and a
+ * sleeping server is waited for like for a read (spec 5.4).
+ */
+export function saveProfile(said: ProfileSent): Promise<Profile> {
+  return whenAwake(() => putJson<Profile>('/api/v1/athlete', said))
+}
