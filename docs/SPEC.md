@@ -1596,18 +1596,21 @@ quarter of an hour more. It adds a few minutes a day of runners.
   comments, and a test says so. Off, a publish is
   refused before anything is read or sent (14.2). The command of 14.2 does not
   read it: it can write only when it is given `--send`.
-  - **Verify**: whether Render applies a variable added to `render.yaml` to the
-    service that already exists. Render asks for a `sync: false` value only when
-    it first creates a service (`render.yaml`, README); a variable with a
-    `value`, as this one has, is a different case, not yet tried here. After the
-    deploy of step 13,
+  - **Confirmed on 2026-12-05** (it was marked **Verify**): Render applies a
+    variable added to `render.yaml` to the service that already exists. Render
+    asks for a `sync: false` value only when it first creates a service
+    (`render.yaml`, README); a variable with a `value`, as this one has, is a
+    different case. After the deploy of step 13,
     Planning's Publish block says whether writes are on (`writes_allowed` of
-    `GET /publish/status`, 4.2, 16). If it says "Publishing is turned off on this
+    `GET /publish/status`, 4.2, 16). On 2026-12-05 the athlete looked: writes
+    were on in production, its Publish block does not say that publishing is
+    turned off, and no value was typed into Render's Environment page by hand.
+    If a service ever says "Publishing is turned off on this
     service.", the variable did not reach the service, and the athlete types
     `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
     page on Render, which restarts it. That is outside the repository, and the
-    test above still holds. Until then every run of the scheduled publish fails
-    with its `409` (5.5).
+    test above still holds. Until it is typed, every run of the scheduled publish
+    there fails with its `409` (5.5).
 
 ---
 
@@ -4336,8 +4339,9 @@ before the athlete says so:
    2026-12-04 (step 13 of stage 2). Since step 13, `render.yaml` sets it to true
    for the production service, and nothing else in the repository names it, not
    the Dockerfile, Compose, a workflow or a line of `.env.example` that is not a
-   comment, which a test holds. Whether the service that already exists takes it
-   from `render.yaml` is still **Verify**, with what to do if it does not (5.6).
+   comment, which a test holds. The service that already existed took it from
+   `render.yaml`, as the athlete saw on 2026-12-05; what to do if a service does
+   not take it is in 5.6.
    Nothing in the repository turns it on anywhere else, and
    `.env.example` says never to set it on a developer's machine, where a publish
    is then refused (16).
@@ -4682,8 +4686,8 @@ Intervals.icu read: each shows its workout chart, and each is marked indoor.
   Intervals.icu, with its title and its four intervals. Its targets were not
   reported on. Saturday's and Sunday's did not appear in Zwift that day.
 - The watch, seen with the same trainer sessions: Tuesday's session appears in
-  the Garmin Connect calendar, so it goes to the watch. Saturday's and Sunday's
-  did not appear there that day.
+  the Garmin Connect calendar; the watch itself was not looked at. Saturday's and
+  Sunday's did not appear in the Garmin Connect calendar that day.
 - Outdoor ride with HR targets: not walked. The plan has no outdoor session; the
   athlete's easy rides are on the trainer.
 - Run with pace targets, and pool swim: stage 3's rows (17).
@@ -5605,6 +5609,7 @@ Moved here from stage 1 on 2026-12-01:
     Intervals.icu reads every form of the workout text as meant (14.3); and
     whether the service that already exists takes `ALLOW_INTERVALS_WRITES` from
     `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
+    That last one was confirmed on 2026-12-05 (5.6).
     Open: whether the bulk delete ignores an id it does not find, on which the
     removal of an event already deleted in Intervals.icu relies (R47).
 - The publish job (5.5, 14.2, 16), step 14, built on 2026-12-05. The athlete
@@ -5641,7 +5646,8 @@ Moved here from stage 1 on 2026-12-01:
     results to be recorded in 14.5. It was walked on 2026-12-05 and is recorded
     there. Still **Verify**: whether the service that
     already exists takes `ALLOW_INTERVALS_WRITES` from `render.yaml` (5.6); until
-    it does, every run of the scheduled publish fails with its `409`. Still
+    it does, every run of the scheduled publish fails with its `409`. It did, as
+    the athlete saw on 2026-12-05, with no value typed by hand (5.6). Still
     **Verify** from step 13: whether the Garmin filter follows `indoor` (14.2,
     14.5), and whether Intervals.icu reads every form of the workout text as meant
     (14.3). Open: R47. If the bulk delete refused an id it does not find, every
