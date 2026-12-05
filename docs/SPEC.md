@@ -184,11 +184,26 @@ entered in the application (Settings screen, section 4.4).
   before stage 3, and no load reads the LTHR before heart-rate load is built
   there.
 
-**Not built yet:** the rest of the profile. The sports practiced are collected
-nowhere, so nothing yet says which sports a base trains (3.2) (R27). The time zone
-and the units cannot be set in the application: no route reads or writes the
-profile (16), and the time zone is the one Intervals.icu's profile gives at each
-sync (R28).
+**Built in step 1 of stage 3** (2026-12-05): the rest of the profile, read and set
+with `GET/PUT /athlete` (16) and shown in the Profile section of Settings (4.4). The
+four points below were decided by the athlete on 2026-12-05 (step 1 of stage 3),
+and closed R27 and R28.
+
+- **The time zone is shown, not set here.** The sync copies it from Intervals.icu's
+  profile at each sync, as before, and an athlete a sync creates from a profile
+  without one gets the default above. No route sets it: `PUT /athlete` refuses a
+  body that names it. Settings shows it and says that it is changed in
+  Intervals.icu.
+- **Units are metric and are not collected.** No field, no column, no setting.
+- **The sports practiced** are any of bike, run and swim, at least one. They start
+  as the bike alone, for the athlete stored before the step and for one a sync
+  creates. A save takes effect at once and is just the new set: no history is
+  kept. A sync leaves them as they are. They are stored and answered in the order
+  bike, run, swim, and the same set sent again, in any order, writes nothing (a
+  ruling of step 1 of stage 3).
+- **Nothing plans by the sports practiced yet.** Until the triathlon week builder
+  (step 9 of stage 3, 17) the planner plans the bike alone and the base keeps
+  saying bike (3.2). Settings says so under the boxes of the sports.
 
 ### 3.2 Goals
 
@@ -225,8 +240,9 @@ discipline, cycling, and the `base`.
   not another: it writes nothing, so sending it twice is safe.
 - **The base is worked out when read.** With no event in force the goal is the
   base: structured training with no event in sight. It is never stored and has no
-  row. Its sport is the bike, the one sport of stage 2, since the sports practiced
-  are not collected yet (3.1).
+  row. Its sport is the bike, the one sport of stage 2. The sports practiced are
+  collected since step 1 of stage 3, and the base keeps saying bike until the
+  triathlon week builder, step 9 of stage 3, reads them (3.1).
 - **In force, past or set aside.** What is stored is one of two statuses, active
   or set aside. Whether an event is past is the server's verdict when read, from
   its day and today on the athlete's calendar: an active event is past from the
@@ -925,7 +941,8 @@ in the same section.
 - Every count and day in the block, the question and the warning is the server's.
 
 **Built so far** (stage 2): the athlete's thresholds (3.1), in a section of their
-own under the connection.
+own under the connection. Since step 1 of stage 3 the Profile section stands
+between the two (below).
 
 - Each of the bike's FTP, LTHR and maximum heart rate says the value that holds,
   since which day and where it came from, or that it is not set. What held before
@@ -983,8 +1000,9 @@ availability and the preferences (3.2 to 3.4), in three sections under the
 thresholds.
 
 - **On this page.** Under the title, links lead to the sections of the page, in
-  their order: Intervals.icu, Thresholds, Goal, Availability, Preferences,
-  Methodology since step 8, and Destinations since step 13 (below). An address
+  their order: Intervals.icu, Profile since step 1 of stage 3, Thresholds, Goal,
+  Availability, Preferences, Methodology since step 8, and Destinations since step
+  13 (below). An address
   that names a section, such as `/settings#goal`, brings it into view with its
   heading focused when the page is opened; following one of these links once the
   page is open brings the section into view without moving the focus (R45). That is done
@@ -1134,6 +1152,34 @@ section's name, its first sentence and the words of each step are rulings of ste
   percentages it is sent (14.3, R11).
 - It asks the server nothing, stores nothing, and leads to no other site. It is
   the same before anything has come in.
+
+**Built in step 1 of stage 3** (2026-12-05): the athlete's profile (3.1), in a
+section of its own, "Profile" (`/settings#profile`), second on the page, between
+the connection and the thresholds. That it sets the sports practiced, shows the
+time zone and says it is changed in Intervals.icu, and says that plans train the
+bike alone for now, was decided by the athlete on 2026-12-05 (step 1 of stage 3);
+its place and its sentences are rulings of step 1 of stage 3.
+
+- Under the heading: "The sports you practice, and your time zone."
+- **The sports practiced.** Three boxes, Bike, Run and Swim, under "Sports you
+  practice", ticked as stored. Under them: "Plans train the bike alone for now: run
+  and swim sessions come later, with the triathlon weeks."
+- **Saving.** Save sends the sports ticked, in the order bike, run, swim. With none
+  ticked it is disabled and says "Choose at least one sport.": the one thing the
+  form checks, because the server refuses an empty set too. With nothing changed
+  it sends the same set, which the server stores as nothing new (16). After a save
+  the section shows the server's answer without asking for it again and announces
+  "Saved." in a status region. A refusal is the server's sentence, as an alert
+  under the form. The focus goes back to Save, or else to the heading.
+- **The time zone,** as text under "Time zone", and then: "It comes from
+  Intervals.icu at each sync. Change it there." Nothing on the page sets it, and
+  units are not mentioned: they are metric.
+- After Sync now and after an import the profile is asked for again
+  (`askAgainAfterSync`): a sync copies the time zone, and the first one makes the
+  athlete.
+- It loads and fails by itself. Before anything has come in there is no athlete,
+  and the section says: "Import the history first, under Intervals.icu above: the
+  profile belongs to an athlete, and there is none before anything has come in."
 
 ### 4.5 Main flows
 
@@ -1625,7 +1671,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `athlete` | name, time zone, Intervals.icu athlete id | One row in v1 |
+| `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`) | One row in v1. The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say, so far the bike's FTP, LTHR and maximum heart rate |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
@@ -1779,7 +1825,9 @@ system correct.
     After a longer silence, import the history over more months, through the
     `months` of the call or of the command: the screen asks for 24 (4.4).
 - The athlete row itself is created from the Intervals.icu profile on the first run
-  and follows it afterwards.
+  and follows it afterwards: its name and its time zone. The sports practiced are
+  the athlete's own, set on Settings since step 1 of stage 3, and a sync leaves
+  them as they are (3.1).
 - A second run on the same data writes nothing. An activity counts as changed only
   when a stored field differs, because Intervals.icu keeps recomputing other fields.
 - An activity that is no longer in Intervals.icu is marked deleted and stops counting;
@@ -4795,7 +4843,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). Only the four threshold routes are built: `GET/PUT /athlete` is not (R28) |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). All are built: `GET/PUT /athlete`, the profile, in step 1 of stage 3 |
 | Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal |
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
@@ -4865,6 +4913,26 @@ back. It answers with the activity's detail as it is after the choice, which als
 says what was chosen. The same choice twice leaves things as they are, so it is
 safe to send again. It answers 404 for an activity that is gone, and 409 while a
 sync runs.
+
+**`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
+`timezone`, the time zone the last sync copied from Intervals.icu's profile, and
+`sports`, the sports practiced, always in the order bike, run, swim (a ruling of
+step 1 of stage 3). Units are not in it: they are metric. Before the first sync
+there is no athlete: `timezone` is null and `sports` is empty. It writes nothing.
+
+**`PUT /athlete`** takes `{"sports": [...]}`, one to three of `bike`, `run` and
+`swim`, each once, in any order, and nothing else: the time zone is changed in
+Intervals.icu, not here (decided by the athlete on 2026-12-05, step 1 of stage 3).
+It stores the set in the order bike, run, swim and answers with the profile as it
+then stands. A body it cannot take, such as an empty list, a sport unknown or named
+twice, a time zone or any other field, is refused by the framework with its own
+422, a list with no sentence of ours, before anything else (a ruling of step 1 of
+stage 3). Before the first sync it then answers 409 "There is no athlete yet. Sync
+with Intervals.icu first", having written nothing. It holds the athlete's row while
+it writes and reads the sports again under that lock (a ruling of step 1 of stage
+3), and writes them only where they differ: the same set twice, in any order,
+writes nothing, so it is safe to send again. It takes no sync lock: a sync copies
+the time zone and never writes the sports.
 
 **`GET /athlete/thresholds`** answers with the bike's FTP, LTHR and maximum heart
 rate, always those three in that order: for each the value that holds today, its
@@ -5206,9 +5274,6 @@ routes need the session. The scheduled publish job, `POST
 instead. It answers with a status and no body (5.5): `204` where this route would
 answer what it did or that a publish is already running, and otherwise this
 route's status, with `Retry-After` kept (a ruling of step 14).
-
-**`GET/PUT /athlete`**, the profile of 3.1, is not built: nothing on the screens
-reads or sets the time zone, the units or the sports practiced yet (R27, R28).
 
 **`POST /sync/run`** takes nothing. It asks about the days since the last sync (7.2)
 and answers with what it did. It answers 409, having changed nothing, in a fixed
@@ -5876,6 +5941,27 @@ Of two new migrations, the one merged later takes the next revision, and
 What the plan of the stage found open is not settled by this approval. Each such
 point is ruled on in the plan of the step that needs it.
 
+**Built so far:**
+
+- The profile (step 1; 3.1, 4.4, 6, 16), on 2026-12-05. `GET /athlete` answers the
+  time zone and the sports practiced, and `PUT /athlete` sets the sports alone;
+  Settings has a Profile section, second, with a box for each sport and the time
+  zone as text. Decided by the athlete on 2026-12-05, in the plan of the step: the
+  time zone is shown and not set here, and the sync still copies it from
+  Intervals.icu; units are metric and are not collected; the sports practiced are
+  any of bike, run and swim, at least one, the bike alone to start with, and a save
+  is just the new set, with no history; nothing plans by them yet, and Settings
+  says so; before the first sync there is no athlete, so the read is empty and a
+  save is refused in a fixed sentence. Rulings of step 1 of stage 3: the three
+  checks on `athlete.sports`, their form and their names (6); the order bike, run,
+  swim in which the set is stored and answered; the framework's 422, with no
+  sentence of ours, for a body the route cannot take; reading the row again under
+  the athlete's lock (16); and every sentence the section shows (4.4). It closed
+  R27 and R28. What is left: nothing reads the sports practiced before the
+  triathlon week builder, step 9, and until then the planner plans the bike alone
+  and the base says bike (3.2). Of the line for Settings under "Done when", the
+  step meets the first half, "sets the sports practiced and shows the time zone".
+
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
@@ -5931,8 +6017,8 @@ of it: it is stage 2.
 | R24 | The weekly adaptation is set for "Sunday 20:00 athlete time", but a schedule is best effort and in UTC unless it names a time zone (5.5) | An adaptation that runs late, or on the wrong side of midnight, could adapt the wrong week | Open until stage 4. The job has to work out which week it adapts, whatever the time it is called at. Confirm the `timezone` key before relying on it |
 | R25 | On a year like the one counted on 2026-12-01 the FTP proposal stays silent (8.2): the estimate is more than 10% below the FTP in use on every day. Either the athlete never rode 20 minutes all-out on the trainer in any 90 days, or the FTP in use is too high, and the data cannot say which | An FTP that is too high is not corrected by the application, and every trainer target follows it, as does our load of every ride from its first day on (8.5) | The estimate is always shown with its evidence, and lowering the FTP to it is the athlete's choice (4.4). A lowered FTP reaches the loads and the daily series before its confirmation answers (8.5). A 20-minute effort ridden to the limit would speak |
 | R26 | How long the taper of an A event is: 10.2 counts it back by the event's duration, and the methodology file of 9.3 gives a taper of its own | Two rules for one number; the outline of a plan would depend on which the code reads first | Closed on 2026-12-03, decided by the athlete in the plan of step 9 of stage 2: the methodology file's taper rules, two weeks in the Polarized file, and the event's duration is not read. When the plan has fewer weeks than the taper, the taper keeps its last weeks (3.2, 9.4, 10.2) |
-| R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Open. Needed before stage 3 plans more than the bike; ruled on with the profile's routes (R28) |
-| R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Open. Ruled on when a step needs the profile, at the latest with the sports practiced (R27) |
+| R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: the sports practiced are set on Settings and stored on the athlete's row, any of bike, run and swim, at least one, the bike alone to start with, and a save is just the new set (3.1, 4.4, 6, 16). What it leaves: nothing reads them yet. The base's sports and the planner follow them from the triathlon week builder, step 9 of stage 3; until then the planner plans the bike alone and the base says bike (3.2) |
+| R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: `GET/PUT /athlete` is built (16), and the Profile section of Settings reads and sets the sports practiced (R27, 4.4). What it leaves: the time zone stays Intervals.icu's. The sync copies it at each sync, Settings shows it and says that it is changed there, and no route sets it. Units are metric and are not collected (3.1) |
 | R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Closed on 2026-12-03, decided by the athlete in the plan of step 10 of stage 2: a least of weekly hours is not built. The week builder, the outline and the checks read no least (10.2) |
 | R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32) |
 | R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: both come from the bike's series. The reference load is the heaviest of the weeks of one step cycle before the week generated, four with the Polarized file; days the series does not hold yet count with what is planned on them, 0 where nothing is, for the running week and for carrying fitness to the Sunday before the week (8.6, 10.2). How the fitness on that Sunday is read in its three cases is a ruling of step 11, to review. What it leaves: R42, R43 |
