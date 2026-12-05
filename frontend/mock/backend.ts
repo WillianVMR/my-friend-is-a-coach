@@ -2371,7 +2371,9 @@ function savePreferences(
  *
  * Each scene keeps the sports saved while this server runs. A save is held to
  * what the server takes: exactly `sports`, one to three of bike, run and swim,
- * each once; it is stored, and answered, in the order bike, run, swim.
+ * each once; it is stored, and answered, in the order bike, run, swim. As on
+ * the server, a body it cannot take is refused first, and only a body it could
+ * take is refused for want of an athlete.
  */
 
 const storedSports = new Map<Inputs, PracticedSport[]>()
@@ -2389,7 +2391,6 @@ function saveProfile(
   inputs: Inputs,
   history: History,
 ): { status: number; body: unknown } {
-  if (!hasAthlete(inputs, history)) return NO_ATHLETE
   const sent = body as { sports?: unknown } | null
   const sports = sent?.sports
   if (
@@ -2404,6 +2405,7 @@ function saveProfile(
     // The framework's own answer to a body it cannot take: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not sports' }] } }
   }
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
   storedSports.set(
     inputs,
     WINDOW_SPORTS.filter((one) => sports.includes(one)),
