@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from app.api.publish import publish_once
 from app.api.sync import AlreadyRunning, sync_once
 from app.auth.job import require_job_secret
 
@@ -51,5 +52,50 @@ def sync(request: Request) -> Response:
     except HTTPException as failure:
         # The status says enough to act on. The sentence stays behind the login:
         # one of them holds counts of activities.
+        return Response(status_code=failure.status_code, headers=failure.headers)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# The publish job's answers, a ruling of step 14 of stage 2: the statuses
+# Planning's Publish would get, with no body.
+_PUBLISH_ANSWERS: dict[int | str, dict[str, Any]] = {
+    204: {
+        "description": "The publish ran, whatever it sent, nothing included; or one was "
+        "already running"
+    },
+    401: {"description": "The job secret is missing or wrong"},
+    403: {"description": "No job secret is set on the service"},
+    409: {
+        "description": "The service cannot publish as things stand: publishing is turned off "
+        "there, or no API key is set. Planning and Settings say which"
+    },
+    502: {
+        "description": "Intervals.icu refused the key, could not be reached, or answered "
+        "without an event that was sent"
+    },
+    503: {"description": "Intervals.icu rate limit; see the Retry-After header"},
+}
+
+
+@router.post(
+    "/publish",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_PUBLISH_ANSWERS,
+)
+def publish(request: Request) -> Response:
+    """Publish, as Planning's Publish does (spec 14.2). Safe to repeat.
+
+    What was sent and has not changed is not sent again, so a late or a
+    repeated run sends nothing more.
+    """
+    try:
+        publish_once(request)
+    except AlreadyRunning:
+        # Someone pressed Publish at this moment. The work is being done.
+        pass
+    except HTTPException as failure:
+        # The status says enough to act on; the sentence stays behind the login.
+        # The headers go with it, so that a rate limit keeps its Retry-After.
         return Response(status_code=failure.status_code, headers=failure.headers)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
