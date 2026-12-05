@@ -4249,8 +4249,8 @@ the command of point 4 below tried them all on 2026-12-04: the create or update
 matched on `external_id`, and the delete of many by `id`. It never reads the
 calendar. Only that command, run by hand, makes the other calls. Since step 14 of
 stage 2 the scheduled publish job (5.5) sends the publisher's two as well, through
-the same run as Planning's Publish. An empty list sends nothing, and an event id that is not a positive
-whole number is refused before anything is sent.
+the same run as Planning's Publish. An empty list sends nothing, and an event id
+that is not a positive whole number is refused before anything is sent.
 
 Event fields used: `category: "WORKOUT"`, `start_date_local` (the session's start time
 in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.3),
@@ -4482,8 +4482,9 @@ below; only what the job answers differs (5.5).
   2. It takes the publisher's lock, a PostgreSQL advisory lock of its own held by a
      transaction that writes nothing, so it is released if the process dies. A
      publish while another holds it is refused with "A publish is already
-     running", having done nothing; the publish job then answers `204` (5.5). During a call to Intervals.icu the run holds
-     that one connection and no other.
+     running", having done nothing; the publish job then answers `204` (5.5).
+     During a call to Intervals.icu the run holds that one connection and no
+     other.
   3. It reads the stored sessions and works out what to do, on the athlete's today.
      Before the first sync there is no athlete, and it does nothing. With nothing to
      remove and nothing to send it builds no client and makes no call, which is what
@@ -5588,16 +5589,16 @@ Moved here from stage 1 on 2026-12-01:
   session that is published now was sent, by the job or by the button, and
   nothing behind the login records a failed run of the job (5.5). No migration,
   and no table changed.
-  - **Rulings of step 14** (the checker's, not the athlete's; each is said where
+  - **Rulings of step 14** (the planner's, not the athlete's; each is said where
     it belongs): the job's answers, `204` when the publish ran, whatever it sent,
     nothing included, and when another publish was running, otherwise the status
     Publish would get: `409` where writes are off, or where no API key is set and
     there is something to send or remove; `502` when Intervals.icu refused the
     key, could not be reached, or answered without an event sent; `503` with its
     `Retry-After` (5.5, 16); the hour, 09 UTC, so 09:27; the run by hand, a
-    concurrency group of its own and the sync's two Actions secrets (5.5); the script's
-    sentence for a `409`, the only one that differs by job: the sync's as it was,
-    the publish job's "The service cannot publish as things stand (409).
+    concurrency group of its own and the sync's two Actions secrets (5.5); the
+    script's sentence for a `409`, the only one that differs by job: the sync's as
+    it was, the publish job's "The service cannot publish as things stand (409).
     Publishing is turned off there, or no API key is set: Planning and Settings
     say which.", and for a job of any other name "The service cannot run the
     `<job>` job as things stand (409)." (5.5); and no screen changed (4.2).
