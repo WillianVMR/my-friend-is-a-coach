@@ -272,3 +272,22 @@ const hoursAsSent = new Intl.NumberFormat('en-GB', {
 export function formatHoursAsSent(hours: number): string {
   return `${hoursAsSent.format(hours)} ${hours === 1 ? 'hour' : 'hours'}`
 }
+
+/**
+ * A pace the server gives in seconds, written as the athlete writes one:
+ * 245 as 4:05, 100.5 as 1:40.5, 600 as 10:00, 50 as 0:50. The same shape as
+ * the server's own (`write_pace` in the backend's pace.py), so a value put
+ * into a form from here is sent back as text the server reads. The unit,
+ * per kilometre or per 100 m, is the caller's to add.
+ *
+ * Formatting only: the seconds are split into minutes and seconds to be
+ * shown, and nothing reads a pace from text here (decisions D1 and D2).
+ */
+export function formatPace(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds - minutes * 60
+  const wholeSeconds = Math.floor(rest)
+  const written = `${minutes}:${String(wholeSeconds).padStart(2, '0')}`
+  // A pace is stored whole or on a half second, never finer.
+  return rest === wholeSeconds ? written : `${written}.5`
+}
