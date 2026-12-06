@@ -130,9 +130,10 @@ def css_from_test_times(t400: int, t200: int) -> float:
 def pace_of_speed(speed: float, metres: int) -> int:
     """The whole seconds `speed`, in metres per second, takes over `metres`, a half going up.
 
-    How a threshold pace Intervals.icu holds is read (spec 7.1): it keeps one
-    as a speed in metres per second, whatever its `pace_units` names
-    (confirmed for the swim on 2026-12-06; not yet seen for the run). So the
+    How a threshold pace Intervals.icu holds is read (spec 7.1): as a speed in
+    metres per second, whatever its `pace_units` names, on the account of a
+    thread on Intervals.icu's forum and because the read of 2026-12-06 fits
+    it. The unit is a **Verify** for the run and for the swim (R49). So the
     run's is `pace_of_speed(speed, 1000)` seconds per kilometre and the swim's
     `pace_of_speed(speed, 100)` seconds per 100 m. To the nearest whole second,
     a half going up, as a ruling of step 2 of stage 3: Intervals.icu's speeds

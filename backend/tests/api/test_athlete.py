@@ -677,8 +677,8 @@ def test_what_intervals_icu_holds_is_read_from_its_sport_settings(
             {"sport": "bike", "kind": "ftp", "value": 245.0},
             {"sport": "bike", "kind": "lthr", "value": 165.0},
             {"sport": "bike", "kind": "max_hr", "value": 188.0},
-            # A threshold pace is a speed in metres per second: 1000 / 4.1 =
-            # 243.90..., 244 seconds per kilometre.
+            # A threshold pace is read as a speed in metres per second: 1000 /
+            # 4.1 = 243.90..., 244 seconds per kilometre.
             {"sport": "run", "kind": "threshold_pace", "value": 244.0},
             {"sport": "run", "kind": "lthr", "value": 172.0},
             {"sport": "run", "kind": "max_hr", "value": 192.0},

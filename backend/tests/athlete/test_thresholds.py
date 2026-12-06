@@ -427,8 +427,8 @@ def test_the_runs_and_the_swims_are_read_from_their_groups_a_pace_as_a_speed() -
     held = held_at_intervals(
         [
             settings(ftp=250, lthr=165, max_hr=188),
-            # Whatever pace_units names, a threshold pace is a speed in metres
-            # per second: 1000 / 4.1 = 243.90..., 244 seconds per kilometre.
+            # Whatever pace_units names, a threshold pace is read as a speed in
+            # metres per second: 1000 / 4.1 = 243.90..., 244 seconds per kilometre.
             settings(
                 types=["Run", "VirtualRun", "TrailRun"],
                 threshold_pace=4.1,
@@ -488,7 +488,7 @@ def test_a_pace_on_a_half_second_goes_up() -> None:
         (["Run"], 6.7, "threshold_pace"),
         # 1000 / 1.66 = 602.4..., 602: slower than 10:00.
         (["Run"], 1.66, "threshold_pace"),
-        # A pace in minutes per kilometre taken for a speed: 1000 / 245 = 4.08, 4.
+        # A pace in seconds per kilometre taken for a speed: 1000 / 245 = 4.08, 4.
         (["Run"], 245.0, "threshold_pace"),
         # 100 / 2.05 = 48.78..., 49: faster than 0:50 per 100 m.
         (["Swim"], 2.05, "css"),

@@ -238,11 +238,15 @@ def _group(settings: Sequence[SportSettings], wanted: tuple[str, ...]) -> SportS
 def _pace(speed: float | None, metres: int, bounds: Bounds) -> float | None:
     """A threshold pace Intervals.icu holds, in seconds per `metres`; None when there is none.
 
-    Intervals.icu keeps it as a speed in metres per second, whatever its
-    `pace_units` names (`app.athlete.pace.pace_of_speed`). A speed not set,
-    zero or below, is none. So is a pace outside the bounds of its threshold:
-    a number in another unit than we think would land there, and nothing is
-    offered that could not be confirmed (a ruling of step 2 of stage 3).
+    It is read as a speed in metres per second, whatever its `pace_units`
+    names (`app.athlete.pace.pace_of_speed`), a unit still **Verify** for both
+    sports (spec 7.1, R49). A speed not set, zero or below, is none. So is a
+    pace outside the bounds of its threshold, and nothing is offered that
+    could not be confirmed (a ruling of step 2 of stage 3). The bounds catch a
+    number kept in seconds, per kilometre or per 100 m, which read as a speed
+    comes out at a few seconds; they do not catch one kept in minutes, which
+    read as a speed can land inside them. That is left to the athlete, who
+    sees what is offered before confirming it.
     """
     if speed is None or not math.isfinite(speed) or speed <= 0:
         return None

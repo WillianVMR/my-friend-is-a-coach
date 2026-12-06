@@ -214,7 +214,8 @@ class IntervalsThreshold(BaseModel):
     sport: Sport
     kind: Kind
     # In the unit of `ThresholdValue.value`: a pace in whole seconds per
-    # kilometre or per 100 m, worked out from the speed Intervals.icu keeps.
+    # kilometre or per 100 m, worked out from Intervals.icu's threshold pace read
+    # as a speed (a Verify of spec 7.1).
     value: float
 
 
@@ -495,8 +496,8 @@ def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
 
     Something to confirm, not a threshold: nothing here is stored. For the FTP
     it is the one for the trainer where Intervals.icu keeps one apart. A
-    threshold pace comes as the seconds the rules work out from the speed
-    Intervals.icu keeps, and only within its bounds (`held_at_intervals`).
+    threshold pace comes as the seconds the rules work out from Intervals.icu's
+    value read as a speed, and only within its bounds (`held_at_intervals`).
     """
     with intervals_client(request) as client:
         held = held_at_intervals(client.list_sport_settings())
