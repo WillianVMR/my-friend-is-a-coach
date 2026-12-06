@@ -14,7 +14,7 @@ import pytest
 
 from app.ingestion.schemas import EventToSend
 from app.methodology.schema import Environment
-from app.planner.model import Item, PlannedSession, PlannedStep
+from app.planner.model import Item, PlannedSession
 from app.publishing.events import event_for, sent_hash
 from tests.planner.plans import SNAPSHOT, lthr_step, repeat, step
 
@@ -206,21 +206,3 @@ def test_a_rides_event_has_the_hash_it_had_before_a_run_and_a_swim() -> None:
     assert outdoor is not None
     assert sent_hash(trainer) == ON_THE_TRAINER_HASH
     assert sent_hash(outdoor) == OUTDOORS_HASH
-
-
-def test_a_run_has_no_event_until_its_text_is_written() -> None:
-    # Piece 4 of step 6 of stage 3 replaces this: `workout_text` refuses a run,
-    # and `event_for` answers None on its ValueError.
-    run = PlannedStep(
-        kind="work",
-        seconds=3_600,
-        anchor="threshold_pace",
-        range=(0.80, 0.88),
-        power_equivalent=None,
-        resolved=(307, 338),
-    )
-    planned = dataclasses.replace(
-        a_session(step(600)), sport="run", environment="outdoor", steps=(run,)
-    )
-
-    assert event_for(SESSION_ID, TITLE, planned) is None
