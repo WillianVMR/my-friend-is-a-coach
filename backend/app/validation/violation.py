@@ -54,6 +54,9 @@ Unit = Literal[
     "load",
     "watts",
     "beats per minute",
+    "seconds per kilometre",
+    "seconds per 100 m",
+    "seconds",
 ]
 
 
@@ -297,7 +300,8 @@ CASES: tuple[Case, ...] = (
         "This session is longer than its template allows.",
     ),
     # S-TARGET: measured is the step's resolved number, bound what its
-    # snapshot gives or the sane bound it broke.
+    # snapshot gives or the sane bound it broke, in watts, beats per minute,
+    # seconds per kilometre or seconds per 100 m by the step's anchor.
     Case(
         "S-TARGET",
         "threshold_missing",
@@ -351,6 +355,64 @@ CASES: tuple[Case, ...] = (
         "beats_above_max",
         "beats per minute",
         "This step's heart rate target is above the highest a target can be.",
+    ),
+    # A pace: "low" and "high" name the smaller and the larger resolved number,
+    # as for watts and beats, and the smaller number of a pace is its faster end.
+    Case(
+        "S-TARGET",
+        "low_run_pace_not_derived",
+        "seconds per kilometre",
+        "The faster end of this step's pace target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "high_run_pace_not_derived",
+        "seconds per kilometre",
+        "The slower end of this step's pace target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "low_swim_pace_not_derived",
+        "seconds per 100 m",
+        "The faster end of this step's pace target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "high_swim_pace_not_derived",
+        "seconds per 100 m",
+        "The slower end of this step's pace target is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "run_pace_below_min",
+        "seconds per kilometre",
+        "This step's pace target is faster than the fastest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "run_pace_above_max",
+        "seconds per kilometre",
+        "This step's pace target is slower than the slowest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "swim_pace_below_min",
+        "seconds per 100 m",
+        "This step's pace target is faster than the fastest a target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "swim_pace_above_max",
+        "seconds per 100 m",
+        "This step's pace target is slower than the slowest a target can be.",
+    ),
+    # A swim step by distance: measured is the step's seconds, bound the seconds
+    # its metres take at the middle of its pace against the snapshot's CSS.
+    Case(
+        "S-TARGET",
+        "seconds_not_derived",
+        "seconds",
+        "The time of this step by distance is not what its distance takes at its pace.",
     ),
     # B-RECOVERY: measured is the length of the run of build weeks, bound the
     # most build weeks in a row the rule leaves room for, N - 1, N the

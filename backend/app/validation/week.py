@@ -34,6 +34,7 @@ from app.methodology.primitives import (
 from app.methodology.schema import Methodology, Sport
 from app.planner.model import (
     SECONDS_IN_A_DAY,
+    Anchor,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
@@ -41,7 +42,7 @@ from app.planner.model import (
     flat_steps,
 )
 from app.planner.shares import shares_against
-from app.planner.targets import resolve
+from app.planner.targets import resolve, seconds_by_distance
 from app.planner.zones import ZONES, TimeInZones, time_in_zones
 
 # How far a float may be past a bound and still be on it: defined beside what a
@@ -64,6 +65,31 @@ WATTS_MIN = 1
 WATTS_MAX = 2_000
 BEATS_MIN = 30
 BEATS_MAX = 250
+# A run's pace in seconds per kilometre, from 2:00/km to 20:00/km, and a swim's
+# in seconds per 100 m, from 0:40 to 10:00. Defaults with no source: a ruling
+# of step 6 of stage 3, which the athlete approved with the step's plan on
+# 2026-12-06 and has not reviewed as numbers (R9).
+RUN_PACE_MIN = 120
+RUN_PACE_MAX = 1_200
+SWIM_PACE_MIN = 40
+SWIM_PACE_MAX = 600
+
+
+@dataclass(frozen=True)
+class _TargetBounds:
+    """What S-TARGET reads by anchor: the word its cases are named by, and the sane bounds."""
+
+    word: str
+    least: int
+    most: int
+
+
+_TARGET_BOUNDS: dict[Anchor, _TargetBounds] = {
+    "ftp": _TargetBounds("watts", WATTS_MIN, WATTS_MAX),
+    "lthr": _TargetBounds("beats", BEATS_MIN, BEATS_MAX),
+    "threshold_pace": _TargetBounds("run_pace", RUN_PACE_MIN, RUN_PACE_MAX),
+    "css": _TargetBounds("swim_pace", SWIM_PACE_MIN, SWIM_PACE_MAX),
+}
 
 SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
@@ -510,14 +536,23 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
 
     Spec 11.1: the snapshot holds the step's anchor's threshold; each resolved
     end equals what `app.planner.targets.resolve` gives; and the resolved
-    numbers lie within `WATTS_MIN..WATTS_MAX` for FTP and
-    `BEATS_MIN..BEATS_MAX` for LTHR, checked whether or not the snapshot
-    holds the threshold. A step inside a repeat is checked once, by its place.
+    numbers lie within the sane bounds of the anchor (`_TARGET_BOUNDS`):
+    `WATTS_MIN..WATTS_MAX` for FTP, `BEATS_MIN..BEATS_MAX` for LTHR,
+    `RUN_PACE_MIN..RUN_PACE_MAX` seconds per kilometre for threshold pace and
+    `SWIM_PACE_MIN..SWIM_PACE_MAX` seconds per 100 m for CSS, checked whether
+    or not the snapshot holds the threshold. A pace's smaller number is its
+    faster end, so below the least is faster than the fastest.
+
+    A swim step by distance, when the snapshot holds a CSS, lasts the seconds
+    its metres take at its pace (`app.planner.targets.seconds_by_distance`);
+    without a CSS, `threshold_missing` says all there is. A step inside a
+    repeat is checked once, by its place.
     """
     for session in sorted(week.sessions, key=_session_key):
         for place, one in _placed_steps(session):
             where = Where(week.week.first_day, session.day, session.start, place)
-            unit = "watts" if one.anchor == "ftp" else "beats"
+            bounds = _TARGET_BOUNDS[one.anchor]
+            unit = bounds.word
             derived = resolve(one.anchor, one.range, session.snapshot)
             low, high = one.resolved
             if derived is None:
@@ -535,11 +570,21 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
                         measured=high,
                         bound=derived[1],
                     )
-            least, most = (WATTS_MIN, WATTS_MAX) if one.anchor == "ftp" else (BEATS_MIN, BEATS_MAX)
-            if low < least:
-                yield violation("S-TARGET", f"{unit}_below_min", where, measured=low, bound=least)
-            if high > most:
-                yield violation("S-TARGET", f"{unit}_above_max", where, measured=high, bound=most)
+            if low < bounds.least:
+                yield violation(
+                    "S-TARGET", f"{unit}_below_min", where, measured=low, bound=bounds.least
+                )
+            if high > bounds.most:
+                yield violation(
+                    "S-TARGET", f"{unit}_above_max", where, measured=high, bound=bounds.most
+                )
+            css = session.snapshot.css
+            if one.metres is not None and css is not None:
+                takes = seconds_by_distance(one.metres, one.range, css)
+                if one.seconds != takes:
+                    yield violation(
+                        "S-TARGET", "seconds_not_derived", where, measured=one.seconds, bound=takes
+                    )
 
 
 def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
