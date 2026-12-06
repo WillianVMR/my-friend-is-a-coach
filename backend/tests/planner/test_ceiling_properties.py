@@ -78,9 +78,9 @@ def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
     power, can be made, and every easy ride is of that one template."""
     methodology = draw(week_methodologies())
     if one_easy_ride:
-        snapshot = replace(draw(snapshots(both=True)), lthr=None)
+        snapshot = replace(draw(snapshots(every=True)), lthr=None)
     else:
-        snapshot = draw(snapshots(both=True) | snapshots())
+        snapshot = draw(snapshots(every=True) | snapshots())
     return Athlete(
         methodology=methodology,
         template=draw(weekly_templates()),

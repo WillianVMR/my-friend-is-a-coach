@@ -404,12 +404,12 @@ def _range(low: int, high: int) -> st.SearchStrategy[tuple[float, float]]:
     )
 
 
-def snapshots(*, both: bool = False) -> st.SearchStrategy[Snapshot]:
+def snapshots(*, every: bool = False) -> st.SearchStrategy[Snapshot]:
     """Thresholds as a confirmed one may be: whole numbers within the bounds of
-    `app.athlete.thresholds`, each there or not unless `both`."""
+    `app.athlete.thresholds`, each there or not unless `every`."""
     ftp = st.integers(50, 600).map(float)
     lthr = st.integers(80, 220).map(float)
-    if both:
+    if every:
         return st.builds(Snapshot, ftp=ftp, lthr=lthr)
     return st.builds(Snapshot, ftp=st.none() | ftp, lthr=st.none() | lthr)
 
@@ -432,7 +432,7 @@ def steps(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Planne
     bounds = draw(_range(30, 160) if anchor == "ftp" else _range(50, 113 if exact else 120))
     against = snapshot
     if (anchor == "ftp" and snapshot.ftp is None) or (anchor == "lthr" and snapshot.lthr is None):
-        against = draw(snapshots(both=True))
+        against = draw(snapshots(every=True))
     derived = resolve(anchor, bounds, against)
     assert derived is not None
     low, high = derived
@@ -472,13 +472,13 @@ def sessions(
     windows: Mapping[date, Sequence[Window]] | None = None,
     *,
     exact: bool = False,
-    both: bool = False,
+    every: bool = False,
     key: bool | None = None,
 ) -> PlannedSession:
     """A session on one of `days`, starting on a quarter hour, or at the start of one of
     its day's `windows`, so that some sessions lie inside a window. `key` makes it a key
     session or not; None draws it."""
-    snapshot = draw(snapshots(both=both))
+    snapshot = draw(snapshots(every=every))
     day = draw(st.sampled_from(days))
     in_reach: Sequence[Window] = windows.get(day, ()) if windows is not None else ()
     at_a_window: bool = bool(in_reach) and draw(st.booleans())
@@ -537,11 +537,11 @@ class CheckedWeek:
 
 
 @st.composite
-def checked_weeks(draw: st.DrawFn, *, exact: bool = False, both: bool = False) -> CheckedWeek:
+def checked_weeks(draw: st.DrawFn, *, exact: bool = False, every: bool = False) -> CheckedWeek:
     """A planned week of up to ten sessions and a context for it, which plans
     all seven days or fewer.
 
-    `exact` draws every step resolved as `resolve` gives it; `both`, every
+    `exact` draws every step resolved as `resolve` gives it; `every`, every
     snapshot with both thresholds.
     """
     methodology = draw(methodologies())
@@ -549,11 +549,15 @@ def checked_weeks(draw: st.DrawFn, *, exact: bool = False, both: bool = False) -
     days = week.days
     before_days = [day - timedelta(days=7) for day in days]
     windows = {day: draw(day_windows()) for day in days}
-    drawn = draw(st.lists(sessions(days, windows, exact=exact, both=both), min_size=0, max_size=10))
+    drawn = draw(
+        st.lists(sessions(days, windows, exact=exact, every=every), min_size=0, max_size=10)
+    )
     # One week in ten also has a key session on every day, which W-CROSS refuses
     # and which sessions drawn one by one almost never make.
     if draw(st.integers(0, 9)) == 0:
-        drawn += [draw(sessions([day], windows, exact=exact, both=both, key=True)) for day in days]
+        drawn += [
+            draw(sessions([day], windows, exact=exact, every=every, key=True)) for day in days
+        ]
     planned = PlannedWeek(
         week=week, phase=draw(st.sampled_from(PHASE_NAMES)), sessions=tuple(drawn)
     )
@@ -828,7 +832,7 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         days = sorted(draw(st.permutations(week.days))[:kept])
         windows = {day: tuple(draw(windows_of_a_day())) for day in days}
     # Both thresholds drawn here; the lines below take one or both away.
-    snapshot = draw(snapshots(both=True))
+    snapshot = draw(snapshots(every=True))
     # Of the 8 choices, 4 keep both, 2 take the LTHR away, 1 the FTP and 1 both: a
     # missing threshold refuses the week before anything else is tried. Without an
     # LTHR is the first choice after "none", since it refuses only some weeks.

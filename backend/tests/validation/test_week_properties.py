@@ -99,7 +99,7 @@ def test_a_week_of_fewer_than_seven_planned_days_is_not_held_to_the_least_of_key
         assert (one.invariant, one.case) != ("W-KEYS", "below_min")
 
 
-@given(checked_weeks(exact=True, both=True))
+@given(checked_weeks(exact=True, every=True))
 def test_steps_resolved_as_resolve_gives_have_no_target_fault(checked: CheckedWeek) -> None:
     # Every step carries what `resolve` gives, every snapshot holds both
     # thresholds, and every target is inside the sane bounds (`tests.strategies`).
