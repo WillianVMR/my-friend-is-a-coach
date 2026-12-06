@@ -4,6 +4,8 @@ The files are data: these tests check what the code promises of them, not
 each of their numbers.
 """
 
+import hashlib
+
 import pytest
 
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
@@ -21,6 +23,21 @@ def plain_steps(steps: tuple[Step | Repeat, ...]) -> list[Step]:
     for step in steps:
         found.extend(step.steps if isinstance(step, Repeat) else (step,))
     return found
+
+
+# The SHA-256 of `polarized_80_20.yaml` as it stood on main before step 6 of
+# stage 3, which widened the schema for runs and swims and left the file
+# alone. A later step that changes the file on purpose changes this constant.
+POLARIZED_SHA256 = "6a0f07b43934cb7bdf4263de4a05c2c83c0ecef0ce0b57a088bed4710bc5bbcb"
+
+
+def test_the_polarized_file_is_unchanged_by_the_wider_schema(
+    polarized: LoadedMethodology,
+) -> None:
+    path = INSTALLED_DIR / "polarized_80_20.yaml"
+
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == POLARIZED_SHA256
+    assert polarized.sha256 == POLARIZED_SHA256
 
 
 def test_the_polarized_file_loads_bike_only(polarized: LoadedMethodology) -> None:
