@@ -43,7 +43,7 @@ from app.athlete.ftp import (
     evidence,
 )
 from app.athlete.inputs import the_athlete
-from app.athlete.pace import read_pace
+from app.athlete.pace import css_from_test_times, read_pace, read_time
 from app.athlete.thresholds import (
     BIKE,
     BIKE_KINDS,
@@ -192,6 +192,24 @@ class Confirmation(BaseModel):
         elif self.value is None or self.pace is not None:
             raise ValueError("this threshold is sent as a number, in `value`, and without `pace`")
         return self
+
+
+class CssTestTimes(BaseModel):
+    """A 400 m and a 200 m test time, as the athlete writes them. Nothing else is taken."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Minutes and two digits of seconds, like `6:40` and `3:10`: whole seconds,
+    # read by the server. The names are a ruling of step 2 of stage 3.
+    time_400m: str
+    time_200m: str
+
+
+class CssFromTest(BaseModel):
+    """The CSS two test times give. Nothing holds until the athlete confirms it."""
+
+    # Seconds per 100 m, whole or half: (T400 - T200) / 2 (spec 8.4).
+    css: float
 
 
 class IntervalsThreshold(BaseModel):
@@ -406,6 +424,27 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     return ThresholdsConfirmed(
         today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
     )
+
+
+@router.post(
+    "/thresholds/css-from-test",
+    responses={422: {"description": "The test times give no CSS; the sentence says why"}},
+)
+def work_out_css(said: CssTestTimes) -> CssFromTest:
+    """The CSS a 400 m and a 200 m test time give, in seconds per 100 m (spec 8.4).
+
+    Worked out by the rules (`app.athlete.pace`), whole or on a half second.
+    It reads no table, needs no athlete and writes nothing, so it is safe to
+    send twice: the test times are not kept, and the CSS holds only once the
+    athlete confirms it through `POST /athlete/thresholds`, with its day, like
+    any other value (decided by the athlete on 2026-12-06, step 2 of stage 3).
+    Test times that give no CSS answer 422 with a fixed sentence.
+    """
+    try:
+        css = css_from_test_times(read_time(said.time_400m), read_time(said.time_200m))
+    except Refused as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+    return CssFromTest(css=css)
 
 
 @router.get("/threshold-proposals")

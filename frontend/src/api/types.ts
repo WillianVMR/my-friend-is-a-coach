@@ -630,6 +630,20 @@ export type ThresholdConfirmation =
       value?: never
     })
 
+/** A 400 m and a 200 m test time (POST /athlete/thresholds/css-from-test). Not kept. */
+export interface CssTestTimes {
+  /** As the athlete writes it, like `6:40`: the server reads it. */
+  time_400m: string
+  /** Like `3:10`. */
+  time_200m: string
+}
+
+/** The CSS two test times give. Nothing holds until the athlete confirms it. */
+export interface CssFromTest {
+  /** Seconds per 100 m, whole or half, worked out by the server (spec 8.4). */
+  css: number
+}
+
 export interface IntervalsThreshold {
   sport: 'bike'
   kind: BikeThresholdKind

@@ -28,6 +28,7 @@ pytestmark = pytest.mark.db
 
 THRESHOLDS = "/api/v1/athlete/thresholds"
 AT_INTERVALS = "/api/v1/athlete/thresholds/intervals"
+CSS_FROM_TEST = "/api/v1/athlete/thresholds/css-from-test"
 PROPOSALS = "/api/v1/athlete/threshold-proposals"
 
 # Noon on 1 December where the athlete lives (America/Sao_Paulo, three hours behind UTC).
@@ -158,6 +159,10 @@ def test_the_thresholds_need_a_login(anonymous: TestClient, server: FakeInterval
     assert anonymous.get(THRESHOLDS).status_code == 401
     assert anonymous.post(THRESHOLDS, json={}).status_code == 401
     assert anonymous.get(AT_INTERVALS).status_code == 401
+    assert (
+        anonymous.post(CSS_FROM_TEST, json={"time_400m": "6:40", "time_200m": "3:10"}).status_code
+        == 401
+    )
     assert server.requests == []
 
 
@@ -748,8 +753,117 @@ def test_every_answer_about_thresholds_is_not_to_be_stored(
         api.post(THRESHOLDS, json={"sport": "bike", "kind": "ftp", "value": 1, "source": "manual"}),
         api.get(AT_INTERVALS),
         api.get(PROPOSALS),
+        api.post(CSS_FROM_TEST, json={"time_400m": "6:40", "time_200m": "3:10"}),
+        api.post(CSS_FROM_TEST, json={"time_400m": "3:10", "time_200m": "6:40"}),
     ):
         assert response.headers["cache-control"] == "no-store"
+
+
+# --- the CSS from test times ------------------------------------------------------------------
+
+
+def css_from_test(api: TestClient, t400: Any, t200: Any) -> tuple[int, Any]:
+    response = api.post(CSS_FROM_TEST, json={"time_400m": t400, "time_200m": t200})
+    return response.status_code, response.json()
+
+
+@pytest.mark.parametrize(
+    ("t400", "t200", "css"),
+    [
+        # Spec 8.4: the pace per 100 m is (T400 - T200) / 2 seconds.
+        # 6:40 is 400 s and 3:10 is 190 s: (400 - 190) / 2 = 105.
+        ("6:40", "3:10", 105.0),
+        # 6:41 is 401 s: (401 - 190) / 2 = 105.5, which stands on a half second.
+        ("6:41", "3:10", 105.5),
+        # On the bounds: 4:50 is 290 s, (290 - 190) / 2 = 50, which is 0:50;
+        # 13:10 is 790 s, (790 - 190) / 2 = 300, which is 5:00.
+        ("4:50", "3:10", 50.0),
+        ("13:10", "3:10", 300.0),
+        # A leading zero, and spaces around, are read as the rules read them.
+        (" 06:40 ", "3:10", 105.0),
+    ],
+)
+def test_the_css_is_worked_out_from_a_400_m_and_a_200_m_test_time(
+    api: TestClient, t400: str, t200: str, css: float
+) -> None:
+    assert css_from_test(api, t400, t200) == (200, {"css": css})
+
+
+@pytest.mark.parametrize(
+    ("t400", "t200", "sentence"),
+    [
+        ("6.40", "3:10", "A test time is written as minutes and two digits of seconds, like 6:40"),
+        (
+            "6:40",
+            "3:10.5",
+            "A test time is written as minutes and two digits of seconds, like 6:40",
+        ),
+        ("", "3:10", "A test time is written as minutes and two digits of seconds, like 6:40"),
+        ("0:00", "3:10", "A test time has to be above zero"),
+        ("6:40", "0:00", "A test time has to be above zero"),
+        ("3:10", "3:10", "The 400 m time has to be slower than the 200 m time"),
+        ("3:00", "3:10", "The 400 m time has to be slower than the 200 m time"),
+        # (290 - 192) / 2 = 49 and (791 - 190) / 2 = 300.5: just outside 0:50 to 5:00.
+        ("4:50", "3:12", "Those test times give a CSS outside 0:50 to 5:00 per 100 m"),
+        ("13:11", "3:10", "Those test times give a CSS outside 0:50 to 5:00 per 100 m"),
+    ],
+)
+def test_test_times_that_give_no_css_are_refused_in_a_sentence(
+    api: TestClient, t400: str, t200: str, sentence: str
+) -> None:
+    assert css_from_test(api, t400, t200) == (422, {"detail": sentence})
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"time_400m": 400, "time_200m": 190},
+        {"time_400m": "6:40", "time_200m": 190},
+        {"time_400m": "6:40"},
+        {"time_200m": "3:10"},
+        {"time_400m": "6:40", "time_200m": "3:10", "kept": True},
+        {},
+    ],
+)
+def test_what_is_not_two_test_times_is_the_frameworks_refusal(
+    api: TestClient, said: dict[str, Any]
+) -> None:
+    response = api.post(CSS_FROM_TEST, json=said)
+
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list)
+
+
+def test_working_out_a_css_writes_nothing_and_needs_no_athlete(
+    api: TestClient, engine: Engine
+) -> None:
+    before = every_table(engine)
+
+    # Before the first sync there is no athlete: the answer needs none.
+    assert css_from_test(api, "6:40", "3:10") == (200, {"css": 105.0})
+    assert css_from_test(api, "3:10", "6:40")[0] == 422
+    # Twice is the same answer: it is safe to send again.
+    assert css_from_test(api, "6:40", "3:10") == (200, {"css": 105.0})
+
+    assert every_table(engine) == before
+
+
+def test_the_wider_routes_are_in_the_openapi_document(api: TestClient) -> None:
+    described = api.get("/api/openapi.json").json()
+    schemas = described["components"]["schemas"]
+
+    assert "post" in described["paths"]["/api/v1/athlete/thresholds/css-from-test"]
+    assert set(schemas["CssTestTimes"]["properties"]) == {"time_400m", "time_200m"}
+    assert set(schemas["CssFromTest"]["properties"]) == {"css"}
+    assert {"value", "pace"} <= set(schemas["Confirmation"]["properties"])
+    assert schemas["ThresholdOf"]["properties"]["kind"]["enum"] == [
+        "ftp",
+        "threshold_pace",
+        "css",
+        "lthr",
+        "max_hr",
+    ]
+    assert schemas["ThresholdOf"]["properties"]["sport"]["enum"] == ["bike", "run", "swim"]
 
 
 # --- the FTP the rides show -------------------------------------------------------------------
