@@ -1914,7 +1914,7 @@ account, so that case stays marked **Verify**.
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
-| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is kept as a speed in metres per second, whatever `pace_units` names: confirmed for the swim on 2026-12-06, **Verify** for the run (below) |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it: **Verify** for the run and for the swim in our own account (below, R49) |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
 | Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen; read again, a single day at a time, by the run of 2026-12-04. The publisher never reads it |
 
@@ -1939,30 +1939,51 @@ the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were se
 - No field is named for a CSS in any group: the swim's threshold is its
   `threshold_pace`. Every group holds an LTHR and a maximum heart rate, the swims'
   too. The runs' threshold pace was not set in the account; the swims' was.
-- The swims' threshold pace is below 30, and 100 over it and 1000 over it are
-  whole numbers. So it is not in the unit `pace_units` names, seconds per 100 m:
-  **a threshold pace is kept as a speed in metres per second, whatever
-  `pace_units` names**, made from a whole number of seconds per 100 m.
-  `pace_units` says how Intervals.icu shows a pace, not how it stores it.
-  Confirmed for the swim.
-- **Verify:** that the run's threshold pace is kept the same way. It was not seen,
-  because the account holds none; it is read as a speed in metres per second by
-  the swim's evidence (R49). What guards the case where it is not: a pace outside
-  its threshold's bounds (3.1) is not offered. That leaves out a number kept in
-  seconds per kilometre, but not one kept in minutes per kilometre, which read as
-  a speed can land inside the bounds (R49). What is offered is only a candidate
-  the athlete confirms.
+- The swims' threshold pace is below 30; 100 over it and 1000 over it are whole
+  numbers; and 60 times it is a whole number. So it is not in the unit
+  `pace_units` names, seconds per 100 m: no CSS is below 30 seconds per 100 m.
+  It fits a speed in metres per second made from a whole number of seconds per
+  100 m, since 100 over it is whole. It also fits minutes per 100 m, whenever
+  the seconds per 100 m divide 6000, as 100 or 120 do: then 60 times it is
+  whole, and 100 over it and 1000 over it are too. Read as a speed, 60 times it
+  being whole says the same of its seconds. So the read alone does not tell the
+  two apart.
+- A thread on Intervals.icu's forum,
+  <https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>
+  (March 2026), shows a run group of a user of the API whose `pace_units` is
+  `MINS_KM` and whose `threshold_pace` is a speed in metres per second. The
+  answer there says that Intervals.icu always stores SI units, metres per second
+  here, and that `pace_units` only says how a pace is shown, for a client to
+  convert by. It is a forum thread, not the API's description, and says nothing
+  of our own account.
+- So **a threshold pace is read as a speed in metres per second, whatever
+  `pace_units` names**, for the run and for the swim, on the forum thread's
+  account and because our read fits it.
+- **Verify, for both sports** in our own account. For the swim our read ruled
+  out the unit `pace_units` names and fits a speed, without ruling out minutes
+  per 100 m. For the run nothing was seen, because the account holds none (R49).
+  It is settled by the athlete's eyes: "What Intervals.icu holds" on Settings
+  (4.4) offers the pace as we read it, and it is right when it is the pace
+  Intervals.icu's own settings page shows. When the athlete says it is, the
+  statement is confirmed for that sport and this section is brought up to date.
+  For the run, also the check command, once a run threshold pace is set.
+- What stands between a wrong reading and a stored value: nothing is taken over
+  until the athlete confirms it, having seen it; and a pace outside its
+  threshold's bounds (3.1) is not offered. That leaves out a number kept in
+  seconds, per kilometre or per 100 m, which read as a speed comes out at a few
+  seconds; it does not leave out one kept in minutes, per kilometre or per
+  100 m, which read as a speed can land inside the bounds as a wrong pace (R49).
 
 Which group is read for each sport (`held_at_intervals`): for the bike, as in stage
 2, the group virtual rides belong to, and without one the group of road rides, and
-of it the indoor FTP where one is set, else the FTP; for the run the group of `Run`, then of `VirtualRun`, then of
-`TrailRun`, for its threshold pace, LTHR and maximum heart rate; for the swim the
-group of `Swim`, then of `OpenWaterSwim`, for its threshold pace as the CSS and no
-heart rate, because the swim has none here (3.1). A threshold pace becomes
-1000 or 100 over the speed, in whole seconds per kilometre or per 100 m, to the
-nearest whole second, a half going up. The order of the run's and the swim's
-groups, the rounding, and leaving out a pace outside its bounds are rulings of
-step 2 of stage 3.
+of it the indoor FTP where one is set, else the FTP; for the run the group of
+`Run`, then of `VirtualRun`, then of `TrailRun`, for its threshold pace, LTHR and
+maximum heart rate; for the swim the group of `Swim`, then of `OpenWaterSwim`,
+for its threshold pace as the CSS and no heart rate, because the swim has none
+here (3.1). A threshold pace becomes 1000 or 100 over the speed, in whole seconds
+per kilometre or per 100 m, to the nearest whole second, a half going up. The
+order of the run's and the swim's groups, the rounding, and leaving out a pace
+outside its bounds are rulings of step 2 of stage 3.
 
 ### 7.2 Triggers
 
@@ -3568,8 +3589,8 @@ session, under its numbers (4.1, 4.2).
    the CSS in seconds per 100 m (`Snapshot.threshold_pace`, `Snapshot.css`), each
    above zero or none. These are rulings of step 6 of stage 3, approved by the
    athlete with the step's plan on 2026-12-06. Step 2 of stage 3 stores those
-   thresholds, either in these units or in its own, named for step 10 to convert
-   when it reads them into a plan's snapshot.
+   thresholds in these units, so step 10 reads them into a plan's snapshot as
+   they are stored (3.1).
 8. **Validate** (section 11). A plan that fails a hard invariant is not saved. The
    week builder answers only a week that passes every check of 11.1 (step 10).
 
@@ -5467,11 +5488,11 @@ keeps its source, so it is safe to send again.
   held against each other in the bike's sentences, and never against the bike's.
 - **The source `estimated`** is for the bike's FTP only; for another threshold, the
   run's and the swim's included, it answers 422 "Only the FTP has an estimate of
-  ours" (decided by the athlete on 2026-12-06, step 2 of stage 3). The server works the estimate out again in the same transaction
-  (8.2), and unless the value is its own whole-watt estimate at that moment it
-  answers 409 with a fixed sentence, having written nothing: the rides may make
-  the value ours again. The verdict plays no part, and rides that still wait do
-  not block it.
+  ours" (decided by the athlete on 2026-12-06, step 2 of stage 3). The server
+  works the estimate out again in the same transaction (8.2), and unless the
+  value is its own whole-watt estimate at that moment it answers 409 with a fixed
+  sentence, having written nothing: the rides may make the value ours again. The
+  verdict plays no part, and rides that still wait do not block it.
 - **A confirmed FTP** rebuilds every activity's load and then the daily series
   before the answer (8.5), which adds `loads_changed`: how many activities had
   their load, or the FTP behind it, worked out again. It rebuilds also when the
@@ -5508,9 +5529,10 @@ of `GET /athlete/thresholds`, leaving out what is not set there, and with whethe
 the bike's FTP is the one kept for the trainer. Since step 2 of stage 3 it answers
 the run's threshold pace, LTHR and maximum heart rate and the swim's CSS too, read
 from the groups 7.1 names: a threshold pace in whole seconds per kilometre or per
-100 m, worked out from the speed Intervals.icu keeps, and left out when it falls
-outside its threshold's bounds; never the swim's heart rates, which the swim has
-not here. It stores nothing.
+100 m, worked out from Intervals.icu's threshold pace read as a speed in metres
+per second (a **Verify** of 7.1, R49), and left out when it falls outside its
+threshold's bounds; never the swim's heart rates, which the swim has not here.
+It stores nothing.
 
 **`GET /athlete/threshold-proposals`** answers with what the rides show for each
 threshold the athlete model estimates, so far only the bike's FTP (8.2). It works
@@ -6539,12 +6561,13 @@ point is ruled on in the plan of the step that needs it.
   the section's sentences and layout on Settings (4.4). What it changed for the
   bike: nothing a ride or a plan reads. The bike's sentences, bounds and answer
   are as they were, and a test holds that a plan and a ride's load read nothing
-  confirmed for another sport. What is left: the run's unit at Intervals.icu stays
-  **Verify** (7.1, R49); no proposal for the run, from critical speed (8.3), whose
-  place comes back with the plan of step 3; their loads, in step 3, and reading
-  them into a plan's snapshot, in step 10. Of the line for Settings under "Done
-  when", the step meets "The run and swim thresholds are confirmed like the
-  bike's."
+  confirmed for another sport. What is left: the unit of Intervals.icu's threshold
+  pace stays **Verify** for the run and for the swim, read as a speed in metres
+  per second until the athlete has seen it right on Settings (7.1, R49); no
+  proposal for the run, from critical speed (8.3), whose place comes back with
+  the plan of step 3; their loads, in step 3, and reading them into a plan's
+  snapshot, in step 10. Of the line for Settings under "Done when", the step
+  meets "The run and swim thresholds are confirmed like the bike's."
 - The methodology widened for run and swim (step 6; 6, 8.1, 8.5, 9.2, 9.3, 10.2,
   11.1, 14.2, 14.3, 16), on 2026-12-06. A methodology file may name the bike, the
   run and the swim, each template held to its sport's environments and anchors,
@@ -6720,7 +6743,7 @@ of it: it is stage 2.
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 | R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
-| R49 | The unit of the run's threshold pace at Intervals.icu was not seen. The read of 2026-12-06 showed the swim's kept as a speed in metres per second, whatever `pace_units` names, but the account holds no run threshold pace (7.1). Found in step 2 of stage 3 | If the run's were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Open, marked **Verify** in 7.1. The run's is read as a speed in metres per second, by the swim's evidence, and a pace outside its bounds, 2:30 to 10:00 per kilometre, is not offered (a ruling of step 2 of stage 3). That catches a pace kept in seconds per kilometre, which read as a speed comes out at a few seconds, far below 2:30; it does not catch one kept in minutes per kilometre, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. To be looked at with the check command once a run threshold pace is set in Intervals.icu |
+| R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
 
 ---
 

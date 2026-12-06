@@ -244,10 +244,11 @@ both sides on every push.
   whole or half. Reading a text into seconds is `app/athlete/pace.py`'s alone;
   the frontend formats seconds into a pace (`formatPace`) and never reads a text
   into a number (D1, D2). `held_at_intervals` reads Intervals.icu's threshold pace
-  as a speed in metres per second, leaves out a pace outside its bounds, and
-  offers no swim heart rates. `POST /athlete/thresholds/css-from-test` writes
-  nothing and is safe to send twice. Settings shows the run's or the swim's group
-  only when the profile names the sport; the bike's always.
+  as a speed in metres per second, a unit still **Verify** for both sports (spec
+  7.1), leaves out a pace outside its bounds, and offers no swim heart rates.
+  `POST /athlete/thresholds/css-from-test` writes nothing and is safe to send
+  twice. Settings shows the run's or the swim's group only when the profile
+  names the sport; the bike's always.
 - `POST /athlete/thresholds` (`confirm_threshold`) rebuilds the loads and then the
   daily series after an FTP, before it answers, and says how many loads changed
   (`loads_changed`). It does so also when the value already held, so a retry
