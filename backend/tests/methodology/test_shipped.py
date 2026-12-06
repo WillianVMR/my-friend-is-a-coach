@@ -37,7 +37,7 @@ def plain_steps(steps: tuple[Step | Repeat, ...]) -> list[Step]:
 # for runs and swims and left the file alone; step 7 of stage 3 changed it on
 # purpose, adding its run and swim templates (version 3), and this constant with
 # it. A later step that changes the file on purpose changes this constant.
-POLARIZED_SHA256 = "274fd74431f35e544eb1a550748c117c17a7b229e250b85d2e56ccbb7a85c7fd"
+POLARIZED_SHA256 = "3775a47b292cec5f0ecab00c689cf6e73962228d1f98373d82a6ef7d45e03cb9"
 
 
 def test_the_polarized_file_is_the_one_pinned(

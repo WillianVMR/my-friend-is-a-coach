@@ -3047,8 +3047,9 @@ of its range (8.1, 11.1).
 **The run and the swim** (step 7 of stage 3, 2026-12-06). The file is version 3:
 it names `sports: [bike, run, swim]`, its summary no longer says bike only, and
 everything of the bike is as it was. Every number of the run and the swim is a
-ruling of step 7 of stage 3 and a default the athlete has not reviewed (R9); the
-header of the file says so, and that they were added on 2026-12-06.
+ruling of step 7 of stage 3, not approved by the athlete, who waived approval of
+the step's plan (17), and a default the athlete has not reviewed (R9); the header
+of the file says so, and that they were added on 2026-12-06.
 
 - **Key sessions.** `per_week` stays one to two; `per_sport_max` is two on the
   bike, one run and one swim. Each key template climbs by the `ladder`, moving up
@@ -3081,15 +3082,20 @@ header of the file says so, and that they were added on 2026-12-06.
   run and the swim is low, and every work step high, which a test holds
   (`backend/tests/methodology/test_shipped.py`). So a run's or a swim's key
   session, like a ride's, holds high time only in its work.
-- **Sources.** Three already listed back more numbers: Helgerud 2007 the short run
-  intervals' 4 minutes of work and 3 of recovery; Seiler, Jøranson, Olesen and
-  Hetlelid 2013 the long run intervals' 8-minute bouts; and Seiler and Hetlelid
-  2005 their 2 minutes of recovery. Two are new: Friel's quick guide to setting
-  zones (2012) backs every run range, zone 2 (78–88% of threshold speed) for the
+- **Sources.** Three already listed are named for more numbers: Helgerud 2007 for
+  the short run intervals' 4 minutes of work and 3 of recovery; Seiler, Jøranson,
+  Olesen and Hetlelid 2013 for the long run intervals' 8-minute bouts; and Seiler
+  and Hetlelid 2005 for their 2 minutes of recovery. Their pages could not be read
+  on 2026-12-06, so their use for the run rests on what is known of the studies,
+  not on a reading that day; whether the subjects of Seiler and others 2013 ran or
+  cycled was not confirmed. The file says so in a comment beside each (R9). Two
+  are new: Friel's quick guide to setting zones (2012), read in full on
+  2026-12-06, backs every run range, zone 2 (78–88% of threshold speed) for the
   warm-ups, cool-downs and easy runs, zone 1 (below 78%) for the recoveries, zone
   5a (100–103%) for the long intervals and zone 5b (104–111%) for the short ones;
-  and Wakayoshi and others (1992) back the CSS, critical velocity, as the anchor of
-  every swim target.
+  and Wakayoshi and others (1992), of which only the listing was read (title,
+  authors, journal and year, not the abstract), is named for the CSS, critical
+  velocity, as the anchor of every swim target.
 - **What no source read gives**, each said in a comment beside it: the swim's
   offsets from CSS and its distances, warm-up, repeats, rests and cool-down; the
   levels of the swim, and the run's levels beyond the first; the run's warm-up of
@@ -6336,10 +6342,15 @@ point is ruled on in the plan of the step that needs it.
   swim intervals in the pool by CSS with every step by distance, an easy run
   outdoors and on the treadmill, an easy swim in the pool and in open water, one
   key run and one key swim a week at most, and a long run of at most 30% of the
-  week (9.3). Each number is a ruling of step 7 of stage 3 and a default the
-  athlete has not reviewed (R9): the file's header says so, each number stands
-  beside the source that backs it or a comment that no source read gives it, and
-  9.3 lists both. Also rulings of step 7: the rest between swim repeats is an easy
+  week (9.3). The user waived approval of the step's plan on 2026-12-06 ("no need
+  for my approval on the plan"), so every choice of the step is a ruling of step 7
+  of stage 3 that the athlete has not approved, and every number awaits the
+  athlete's review (R9): the file's header says so, each number stands beside the
+  source it is drawn from or a comment that no source read gives it, and 9.3 lists
+  both. Of the sources, Friel's page was read in full on 2026-12-06 and of
+  Wakayoshi 1992 only its listing; Helgerud 2007, Seiler and others 2013 and
+  Seiler and Hetlelid 2005 could not be read that day, so their use for the run
+  was not checked against the papers, which the file says beside each (9.3). Also rulings of step 7: the rest between swim repeats is an easy
   swim with a target, so no step without a target was added (9.3); there is no
   long swim; and on Settings a methodology's templates are listed with their sport,
   the easy ones under "Easy sessions", with the long run and the long swim in

@@ -55,7 +55,7 @@ sources:
     author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
     year: 2013
     url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
-    supports: key_sessions.per_week; the long intervals' work and levels; phases.build.weeks; run_long_intervals (its 8-minute bouts)
+    supports: key_sessions.per_week; the long intervals' work and levels; phases.build.weeks; run_long_intervals (its 8-minute bouts)  # the run's use not checked against the paper on 2026-12-06, nor whether its subjects ran or cycled (R9)
   - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
     author: Stöggl T, Sperlich B
     year: 2014
@@ -65,7 +65,7 @@ sources:
     author: Helgerud J et al.
     year: 2007
     url: https://doi.org/10.1249/mss.0b013e3180304570
-    supports: the short intervals' recovery and first level; run_short_intervals (its 4 minutes of work and 3 minutes of recovery)
+    supports: the short intervals' recovery and first level; run_short_intervals (its 4 minutes of work and 3 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
   - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
     author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
     year: 2020
@@ -80,7 +80,7 @@ sources:
     author: Seiler S, Hetlelid KJ
     year: 2005
     url: https://doi.org/10.1249/01.mss.0000177560.18014.d8
-    supports: the long intervals' recovery; run_long_intervals (its 2 minutes of recovery)
+    supports: the long intervals' recovery; run_long_intervals (its 2 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
   # Read as abstracts, on 2026-12-03, for the length of the build.
   - title: Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists
     author: Rønnestad, Hansen, Ellefsen
@@ -139,7 +139,9 @@ sources:
     year: 2023
     url: https://doi.org/10.1371/journal.pone.0282838
     supports: phases.taper keep_intensity
-  # Read for the run and the swim, on 2026-12-06.
+  # For the run and the swim, on 2026-12-06: Friel's page was read in full;
+  # of Wakayoshi 1992 only its listing (title, authors, journal, year), not the
+  # abstract.
   - title: Joe Friel's Quick Guide to Setting Zones
     author: Friel J
     year: 2012
