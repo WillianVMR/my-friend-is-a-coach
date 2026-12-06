@@ -46,9 +46,10 @@ export function WhatRidesShow({
       id={RIDES_SHOW_ID}
       className={`${styles.block} ${styles.shown}`}
     >
-      <h3 id={headingId} className={styles.subheading}>
+      {/* Under the bike's sub-heading in the Thresholds section. */}
+      <h4 id={headingId} className={styles.subheading}>
         What your rides show
-      </h3>
+      </h4>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
