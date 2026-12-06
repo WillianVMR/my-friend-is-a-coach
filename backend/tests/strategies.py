@@ -909,8 +909,8 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
       weekday's, as the ceiling is built; or some days, each on its own, and the others
       left out of the mapping, which is a day of no windows: a week of few days is
       the one whose key sessions may find no place.
-    - The limits (`limits`), the preferences (`preferences`), the snapshot: both
-      thresholds of `snapshots`, kept in 4 of 8 choices, since a missing one refuses
+    - The limits (`limits`), the preferences (`preferences`), the snapshot: every
+      threshold of `snapshots`, the bike's two kept in 4 of 8 choices, since a missing one refuses
       the week before anything else is tried; the LTHR taken away in 2 of them (it
       refuses only some weeks), the FTP in 1 and both in 1, so that `no_ftp` and
       `no_lthr` come out.
@@ -943,11 +943,9 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         kept = 7 - draw(st.integers(0, 7))
         days = sorted(draw(st.permutations(week.days))[:kept])
         windows = {day: tuple(draw(windows_of_a_day())) for day in days}
-    # The bike's two thresholds drawn here; the lines below take one or both away.
-    # The week builder plans the bike alone, and the stored form of a plan, which
-    # `tests.planner.test_stored` makes of what it builds, refuses a snapshot with a
-    # threshold pace or a CSS, so neither is kept. Piece 4 of step 6 of stage 3 widens this.
-    snapshot = replace(draw(snapshots(every=True)), threshold_pace=None, css=None)
+    # Every threshold drawn here; the lines below take the bike's away. The week builder
+    # plans the bike alone and reads no threshold pace and no CSS.
+    snapshot = draw(snapshots(every=True))
     # Of the 8 choices, 4 keep both, 2 take the LTHR away, 1 the FTP and 1 both: a
     # missing threshold refuses the week before anything else is tried. Without an
     # LTHR is the first choice after "none", since it refuses only some weeks.

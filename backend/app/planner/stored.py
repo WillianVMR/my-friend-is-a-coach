@@ -7,6 +7,12 @@ than guess: a key missing or one too many, a number that is not one, a whole
 number given as a float. What the constructors of the plan refuse
 (`app.planner.model`) is a ValueError too.
 
+The stored form holds the three sports (a ruling of step 6 of stage 3): a
+ride's steps and snapshot are stored exactly as in stage 2, a run's step
+against threshold pace in the same six keys, a swim's step against CSS with
+its range as `offset` and, by distance, its `metres`; a snapshot holds a
+threshold pace and a CSS only when it has them.
+
 `parameters` is the copy of the inputs a plan was made from (`plan.parameters`
 in spec 6). It is read back by `same_inputs`, which compares two copies; by
 `app.planner.store`, which reads `first_position` and `event` of the plan of
@@ -31,7 +37,10 @@ from app.planner.model import (
 from app.planner.plan import MadePlan
 from app.planner.zones import ZONES, TimeInZones
 
-# The version of the shape of `parameters`.
+# The version of the shape of `parameters`. Still 1 after step 6 of stage 3:
+# `parameters` writes the snapshot through `snapshot_to_json`, so a ride's copy
+# is exactly what it was, and a copy whose snapshot holds a threshold pace or a
+# CSS has one more key for each, which `same_inputs` compares like any other.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -40,17 +49,19 @@ PARAMETERS_VERSION = 1
 NOT_COMPARED = frozenset({"today", "series_last_day"})
 
 _STEP_KEYS = frozenset({"kind", "seconds", "anchor", "fraction", "power_equivalent", "resolved"})
+# A step against CSS: its range is an offset from the CSS pace, not a fraction,
+# and a step by distance has its metres too (a ruling of step 6 of stage 3).
+_CSS_STEP_KEYS = frozenset({"kind", "seconds", "anchor", "offset", "power_equivalent", "resolved"})
+_CSS_DISTANCE_KEYS = _CSS_STEP_KEYS | {"metres"}
 _REPEAT_KEYS = frozenset({"repeat", "steps"})
 _SNAPSHOT_KEYS = frozenset({"ftp", "lthr"})
+# Written only when the snapshot holds them (a ruling of step 6 of stage 3).
+_SNAPSHOT_OPTIONAL_KEYS = ("threshold_pace", "css")
 _ZONE_KEYS = frozenset(ZONES)
 
 # Text read back, to the names it stands for.
 _KINDS: dict[str, StepKind] = {one: one for one in get_args(StepKind)}
-# The anchors the stored form holds so far: the bike's. A run's and a swim's
-# step, and a snapshot with a threshold pace or a CSS, are refused on the way in
-# rather than dropped. Piece 4 of step 6 of stage 3 replaces this.
-_ANCHORS: dict[str, Anchor] = {"ftp": "ftp", "lthr": "lthr"}
-NOT_STORED_YET = "the stored form of a plan holds only the bike's steps and thresholds so far"
+_ANCHORS: dict[str, Anchor] = {one: one for one in get_args(Anchor)}
 
 
 def _shaped(data: Any, keys: frozenset[str], what: str) -> Mapping[str, Any]:
@@ -83,9 +94,18 @@ def _pair(value: Any, what: str) -> list[Any]:
 
 
 def _step_to_json(one: PlannedStep) -> dict[str, Any]:
-    # Piece 4 of step 6 of stage 3 replaces this.
-    if one.anchor not in _ANCHORS or one.metres is not None:
-        raise ValueError(NOT_STORED_YET)
+    if one.anchor == "css":
+        stored: dict[str, Any] = {
+            "kind": one.kind,
+            "seconds": one.seconds,
+            "anchor": one.anchor,
+            "offset": list(one.range),
+            "power_equivalent": None,
+            "resolved": list(one.resolved),
+        }
+        if one.metres is not None:
+            stored["metres"] = one.metres
+        return stored
     return {
         "kind": one.kind,
         "seconds": one.seconds,
@@ -97,13 +117,15 @@ def _step_to_json(one: PlannedStep) -> dict[str, Any]:
 
 
 def steps_to_json(items: Iterable[Item]) -> list[dict[str, Any]]:
-    """A session's steps as stored: a step as `{"kind", "seconds", "anchor", "fraction",
-    "power_equivalent", "resolved"}`, each range a list of its low and high end and
-    `power_equivalent` null at an FTP, and a repeat as `{"repeat": count, "steps": [...]}`.
+    """A session's steps as stored, and a repeat as `{"repeat": count, "steps": [...]}`.
 
-    Raises ValueError for a step against threshold pace or CSS, or measured in
-    metres, which the stored form does not hold yet (piece 4 of step 6 of stage
-    3 replaces that)."""
+    A step against FTP, LTHR or threshold pace is `{"kind", "seconds", "anchor",
+    "fraction", "power_equivalent", "resolved"}`, `fraction` its range, low end
+    first, and `power_equivalent` null but at LTHR. A step against CSS is
+    `{"kind", "seconds", "anchor", "offset", "power_equivalent", "resolved"}`,
+    `offset` its range in seconds per 100 m from the CSS pace and
+    `power_equivalent` null, with `"metres"` as well only when it is measured by
+    distance (a ruling of step 6 of stage 3)."""
     return [
         {"repeat": one.count, "steps": [_step_to_json(each) for each in one.steps]}
         if isinstance(one, PlannedRepeat)
@@ -117,20 +139,39 @@ def _fractions(value: Any, what: str) -> tuple[float, float]:
     return _number(low, what), _number(high, what)
 
 
+def _shaped_step(data: Any) -> tuple[Mapping[str, Any], Anchor]:
+    """`data` and its anchor when it is a step of one of the shapes its anchor is stored in."""
+    anchor = data.get("anchor") if isinstance(data, Mapping) else None
+    if not isinstance(anchor, str) or anchor not in _ANCHORS:
+        raise ValueError("a step's anchor is ftp, lthr, threshold_pace or css")
+    if anchor != "css":
+        return _shaped(data, _STEP_KEYS, "a step"), _ANCHORS[anchor]
+    if set(data) not in (_CSS_STEP_KEYS, _CSS_DISTANCE_KEYS):
+        raise ValueError(
+            f"a step against css is stored with exactly the keys {sorted(_CSS_STEP_KEYS)}, "
+            "and metres when it is measured by distance"
+        )
+    return data, _ANCHORS[anchor]
+
+
 def _step_from_json(data: Any) -> PlannedStep:
-    stored = _shaped(data, _STEP_KEYS, "a step")
-    kind, anchor = stored["kind"], stored["anchor"]
+    stored, anchor = _shaped_step(data)
+    kind = stored["kind"]
     if not isinstance(kind, str) or kind not in _KINDS:
         raise ValueError("a step's kind is warmup, work, recovery or cooldown")
-    if not isinstance(anchor, str) or anchor not in _ANCHORS:
-        raise ValueError("a step's anchor is ftp or lthr")
     equivalent = stored["power_equivalent"]
     low, high = _pair(stored["resolved"], "a step's resolved numbers")
+    if anchor == "css":
+        bounds = _fractions(stored["offset"], "a step's offset")
+        metres = None if "metres" not in stored else _whole(stored["metres"], "a step's metres")
+    else:
+        bounds = _fractions(stored["fraction"], "a step's fraction")
+        metres = None
     return PlannedStep(
         kind=_KINDS[kind],
         seconds=_whole(stored["seconds"], "a step's seconds"),
-        anchor=_ANCHORS[anchor],
-        range=_fractions(stored["fraction"], "a step's fraction"),
+        anchor=anchor,
+        range=bounds,
         power_equivalent=None
         if equivalent is None
         else _fractions(equivalent, "a step's power equivalent"),
@@ -138,6 +179,7 @@ def _step_from_json(data: Any) -> PlannedStep:
             _whole(low, "a step's resolved number"),
             _whole(high, "a step's resolved number"),
         ),
+        metres=metres,
     )
 
 
@@ -169,24 +211,38 @@ def steps_from_json(data: Any) -> tuple[Item, ...]:
 
 def snapshot_to_json(snapshot: Snapshot) -> dict[str, Any]:
     """The thresholds a session was resolved against: `{"ftp": ..., "lthr": ...}`, null
-    for one there was none of.
-
-    Raises ValueError for a snapshot that holds a threshold pace or a CSS, which
-    the stored form does not hold yet (piece 4 of step 6 of stage 3 replaces
-    that)."""
-    # Piece 4 of step 6 of stage 3 replaces this.
-    if snapshot.threshold_pace is not None or snapshot.css is not None:
-        raise ValueError(NOT_STORED_YET)
-    return {"ftp": snapshot.ftp, "lthr": snapshot.lthr}
+    for one there was none of, as in stage 2; and `"threshold_pace"` (seconds per
+    kilometre) and `"css"` (seconds per 100 m) each only when the snapshot holds
+    it, so a ride's snapshot is stored as it always was (a ruling of step 6 of
+    stage 3)."""
+    stored: dict[str, Any] = {"ftp": snapshot.ftp, "lthr": snapshot.lthr}
+    if snapshot.threshold_pace is not None:
+        stored["threshold_pace"] = snapshot.threshold_pace
+    if snapshot.css is not None:
+        stored["css"] = snapshot.css
+    return stored
 
 
 def snapshot_from_json(data: Any) -> Snapshot:
-    """A snapshot from what `snapshot_to_json` stored; a ValueError for any other shape."""
-    stored = _shaped(data, _SNAPSHOT_KEYS, "a snapshot")
-    ftp, lthr = stored["ftp"], stored["lthr"]
+    """A snapshot from what `snapshot_to_json` stored; a ValueError for any other shape.
+
+    `ftp` and `lthr` are always there, a number or null; `threshold_pace` and
+    `css` may be left out, and one that is there is a number, never null."""
+    if not isinstance(data, Mapping) or not (
+        _SNAPSHOT_KEYS <= set(data) <= _SNAPSHOT_KEYS | set(_SNAPSHOT_OPTIONAL_KEYS)
+    ):
+        raise ValueError(
+            f"a snapshot is stored with the keys {sorted(_SNAPSHOT_KEYS)}, "
+            f"and any of {list(_SNAPSHOT_OPTIONAL_KEYS)}"
+        )
+    ftp, lthr = data["ftp"], data["lthr"]
     return Snapshot(
         ftp=None if ftp is None else _number(ftp, "a snapshot's ftp"),
         lthr=None if lthr is None else _number(lthr, "a snapshot's lthr"),
+        threshold_pace=_number(data["threshold_pace"], "a snapshot's threshold_pace")
+        if "threshold_pace" in data
+        else None,
+        css=_number(data["css"], "a snapshot's css") if "css" in data else None,
     )
 
 
