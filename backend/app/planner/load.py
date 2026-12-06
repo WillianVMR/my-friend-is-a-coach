@@ -20,7 +20,7 @@ from app.planner.model import Item, PlannedStep, flat_steps
 
 def _middle(step: PlannedStep) -> float:
     # A step at LTHR always has its power equivalent: the model refuses one without.
-    low, high = step.power_equivalent if step.power_equivalent is not None else step.fraction
+    low, high = step.power_equivalent if step.power_equivalent is not None else step.range
     return (low + high) / 2
 
 

@@ -44,7 +44,7 @@ def a_session(day: date, start: time = time(18, 0), *items: Item) -> PlannedSess
         key=False,
         reason="fill",
         category="low",
-        steps=items or (step(3_600, fraction=(0.56, 0.75)),),
+        steps=items or (step(3_600, range=(0.56, 0.75)),),
         load=45.0,
         snapshot=SNAPSHOT,
     )

@@ -26,7 +26,7 @@ def nearest_whole(product: float) -> int:
     return whole + 1 if product - whole >= 0.5 - HALF_TOLERANCE else whole
 
 
-def resolve(anchor: Anchor, fraction: Fractions, snapshot: Snapshot) -> Resolved | None:
+def resolve(anchor: Anchor, range: Fractions, snapshot: Snapshot) -> Resolved | None:
     """The target's ends against its anchor's threshold in the snapshot.
 
     None when the snapshot has no threshold for the anchor: a target cannot be
@@ -36,5 +36,5 @@ def resolve(anchor: Anchor, fraction: Fractions, snapshot: Snapshot) -> Resolved
     threshold = snapshot.ftp if anchor == "ftp" else snapshot.lthr
     if threshold is None:
         return None
-    low, high = fraction
+    low, high = range
     return nearest_whole(threshold * low), nearest_whole(threshold * high)

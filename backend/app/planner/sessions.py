@@ -122,7 +122,7 @@ def _step(kind: StepKind, seconds: int, target: Target, snapshot: Snapshot) -> P
         kind=kind,
         seconds=seconds,
         anchor=target.anchor,
-        fraction=target.range,
+        range=target.range,
         power_equivalent=target.power_equivalent if isinstance(target, LthrTarget) else None,
         resolved=resolved,
     )

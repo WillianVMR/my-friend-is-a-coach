@@ -425,11 +425,11 @@ def steps(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Planne
     # LTHR from 50%, 80 x 0.50 = 40 bpm, above the 30 bpm bound; to 120%, whose
     # 220 x 1.20 = 264 bpm passes the 250 bpm bound, or, with `exact`, to 113%,
     # whose 220 x 1.13 = 248.6 resolves to 249 bpm, inside it.
-    fraction = draw(_range(30, 160) if anchor == "ftp" else _range(50, 113 if exact else 120))
+    bounds = draw(_range(30, 160) if anchor == "ftp" else _range(50, 113 if exact else 120))
     against = snapshot
     if (anchor == "ftp" and snapshot.ftp is None) or (anchor == "lthr" and snapshot.lthr is None):
         against = draw(snapshots(both=True))
-    derived = resolve(anchor, fraction, against)
+    derived = resolve(anchor, bounds, against)
     assert derived is not None
     low, high = derived
     if not exact:
@@ -443,7 +443,7 @@ def steps(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Planne
         kind=draw(st.sampled_from(STEP_KINDS)),
         seconds=draw(st.integers(1, 1_800)),
         anchor=anchor,
-        fraction=fraction,
+        range=bounds,
         power_equivalent=draw(_range(30, 160)) if anchor == "lthr" else None,
         resolved=(low, high),
     )

@@ -82,26 +82,26 @@ def test_a_step_refuses_an_anchor_it_does_not_know() -> None:
 def test_a_step_refuses_a_target_whose_low_end_is_not_above_zero(
     fraction: tuple[float, float],
 ) -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=fraction)
+    with pytest.raises(ValueError, match="range"):
+        step(range=fraction)
 
 
 def test_a_step_refuses_a_target_whose_low_end_is_above_its_high_end() -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=(0.80, 0.70))
+    with pytest.raises(ValueError, match="range"):
+        step(range=(0.80, 0.70))
 
 
 @pytest.mark.parametrize("fraction", [(0.5, float("inf")), (float("nan"), 0.5)])
 def test_a_step_refuses_a_target_that_is_not_a_finite_number(
     fraction: tuple[float, float],
 ) -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=fraction)
+    with pytest.raises(ValueError, match="range"):
+        step(range=fraction)
 
 
 def test_a_step_at_lthr_refuses_to_go_without_its_power_equivalent() -> None:
     with pytest.raises(ValueError, match="power_equivalent"):
-        step(anchor="lthr", fraction=(0.70, 0.80), power_equivalent=None)
+        step(anchor="lthr", range=(0.70, 0.80), power_equivalent=None)
 
 
 def test_a_step_at_ftp_refuses_a_power_equivalent() -> None:
@@ -158,7 +158,7 @@ def test_a_repeat_refuses_to_hold_a_repeat() -> None:
 # --- a session --------------------------------------------------------------------------------
 
 WARMUP = step(600, kind="warmup")
-WORK = step(240, fraction=(1.06, 1.20), resolved=(265, 300))
+WORK = step(240, range=(1.06, 1.20), resolved=(265, 300))
 RECOVERY = step(180, kind="recovery")
 COOLDOWN = step(600, kind="cooldown")
 

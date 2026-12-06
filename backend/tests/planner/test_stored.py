@@ -41,15 +41,15 @@ def through_json(value: Any) -> Any:
 # A warm-up by power, a repeat of a work step by power and an easy one by heart
 # rate, and a cool-down: every shape a session's steps take.
 ITEMS = (
-    step(600, kind="warmup", fraction=(0.5, 0.6), resolved=(125, 150)),
+    step(600, kind="warmup", range=(0.5, 0.6), resolved=(125, 150)),
     PlannedRepeat(
         count=3,
         steps=(
-            step(180, fraction=(1.05, 1.2), resolved=(263, 300)),
-            lthr_step(120, fraction=(0.7, 0.8), power_equivalent=(0.55, 0.65), resolved=(112, 128)),
+            step(180, range=(1.05, 1.2), resolved=(263, 300)),
+            lthr_step(120, range=(0.7, 0.8), power_equivalent=(0.55, 0.65), resolved=(112, 128)),
         ),
     ),
-    step(300, kind="cooldown", fraction=(0.5, 0.6), resolved=(125, 150)),
+    step(300, kind="cooldown", range=(0.5, 0.6), resolved=(125, 150)),
 )
 
 STORED_ITEMS = [

@@ -50,14 +50,14 @@ def a_session(
 def on_the_trainer() -> PlannedSession:
     # A warm-up of 600 s at 0.56-0.75 of FTP, then an hour at the same.
     return a_session(
-        step(600, kind="warmup", fraction=(0.56, 0.75)),
-        step(3_600, fraction=(0.56, 0.75)),
+        step(600, kind="warmup", range=(0.56, 0.75)),
+        step(3_600, range=(0.56, 0.75)),
     )
 
 
 def outdoors() -> PlannedSession:
     # Two hours at 0.70-0.86 of LTHR.
-    return a_session(lthr_step(7_200, fraction=(0.70, 0.86)), environment="outdoor")
+    return a_session(lthr_step(7_200, range=(0.70, 0.86)), environment="outdoor")
 
 
 def test_a_session_on_the_trainer_is_an_indoor_ride() -> None:
@@ -177,7 +177,7 @@ def test_any_field_that_changes_changes_the_hash() -> None:
         "text": event_for(
             SESSION_ID,
             TITLE,
-            dataclasses.replace(base, steps=(step(600, kind="warmup", fraction=(0.56, 0.75)),)),
+            dataclasses.replace(base, steps=(step(600, kind="warmup", range=(0.56, 0.75)),)),
         ),
         "indoor": event_for(SESSION_ID, TITLE, dataclasses.replace(base, environment="outdoor")),
         "id": event_for(uuid.UUID("01900000-0000-7000-8000-00000000000b"), TITLE, base),

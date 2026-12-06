@@ -22,15 +22,13 @@ TOLERANCE = 1e-9
 def test_a_steady_hour_scores_its_middle_squared_times_a_hundred() -> None:
     # Middle of [0.56, 0.75]: 1.31 / 2 = 0.655. Every rolling average is 0.655, so the
     # normalized power is 0.655. 1 h x 0.655^2 x 100 = 0.429025 x 100 = 42.9025.
-    assert planned_load([step(HOUR, fraction=(0.56, 0.75))]) == pytest.approx(
-        42.9025, rel=TOLERANCE
-    )
+    assert planned_load([step(HOUR, range=(0.56, 0.75))]) == pytest.approx(42.9025, rel=TOLERANCE)
 
 
 def test_a_step_at_lthr_counts_by_its_power_equivalent_and_not_by_its_own_fraction() -> None:
     # The power equivalent [0.56, 0.75] has the middle 0.655: 42.9025, as above. By its
     # own fraction [0.70, 0.80], middle 0.75, it would be 0.5625 x 100 = 56.25.
-    hour = lthr_step(HOUR, fraction=(0.70, 0.80), power_equivalent=(0.56, 0.75))
+    hour = lthr_step(HOUR, range=(0.70, 0.80), power_equivalent=(0.56, 0.75))
 
     assert planned_load([hour]) == pytest.approx(42.9025, rel=TOLERANCE)
 
@@ -38,8 +36,8 @@ def test_a_step_at_lthr_counts_by_its_power_equivalent_and_not_by_its_own_fracti
 def test_the_resolved_numbers_do_not_change_the_load() -> None:
     # The same fractions resolved against an FTP of 250 W (140 to 188) and of 300 W
     # (168 to 225): the load reads only the fractions.
-    at_250 = [step(HOUR, fraction=(0.56, 0.75), resolved=(140, 188))]
-    at_300 = [step(HOUR, fraction=(0.56, 0.75), resolved=(168, 225))]
+    at_250 = [step(HOUR, range=(0.56, 0.75), resolved=(140, 188))]
+    at_300 = [step(HOUR, range=(0.56, 0.75), resolved=(168, 225))]
 
     assert planned_load(at_250) == planned_load(at_300)
 
@@ -47,20 +45,20 @@ def test_the_resolved_numbers_do_not_change_the_load() -> None:
 def test_a_repeat_counts_every_round() -> None:
     # Three rounds of 10 min at [0.55, 0.65], middle 0.60: 30 min at 0.60.
     # 0.5 h x 0.36 x 100 = 18.0. One round would be 1/6 h x 0.36 x 100 = 6.0.
-    assert planned_load([repeat(3, step(600, fraction=(0.55, 0.65)))]) == pytest.approx(
+    assert planned_load([repeat(3, step(600, range=(0.55, 0.65)))]) == pytest.approx(
         18.0, rel=TOLERANCE
     )
 
 
 def test_a_session_of_fewer_than_thirty_seconds_has_no_load() -> None:
     # No 30-second rolling average fits in 29 seconds: no normalized power (spec 8.2).
-    assert planned_load([step(29, fraction=(0.56, 0.75))]) == 0.0
+    assert planned_load([step(29, range=(0.56, 0.75))]) == 0.0
 
 
 def test_a_session_of_thirty_seconds_has_a_load() -> None:
     # One rolling average, 0.655. 30 / 3600 h x 0.429025 x 100 = 42.9025 / 120
     # = 0.357520833...
-    assert planned_load([step(30, fraction=(0.56, 0.75))]) == pytest.approx(
+    assert planned_load([step(30, range=(0.56, 0.75))]) == pytest.approx(
         42.9025 / 120, rel=TOLERANCE
     )
 
@@ -77,7 +75,7 @@ def test_two_intensities_go_through_the_rolling_average_and_the_fourth_power() -
     # square is 0.070543245^(1/2).
     # Load: 33 / 3600 h x 0.070543245^(1/2) x 100.
     expected = 33 / 3600 * 0.070543245**0.5 * 100
-    session = [step(30, fraction=(0.45, 0.55)), step(3, fraction=(0.75, 0.85))]
+    session = [step(30, range=(0.45, 0.55)), step(3, range=(0.75, 0.85))]
 
     assert planned_load(session) == pytest.approx(expected, rel=TOLERANCE)
 
@@ -87,13 +85,13 @@ def test_halves_that_alternate_every_fifteen_seconds_average_to_their_middle() -
     # 0.90: 120 s. Every 30 seconds in a row hold 15 of each, so every rolling average
     # is (0.50 + 0.90) / 2 = 0.70, and so is the normalized power.
     # Load: 120 / 3600 h x 0.49 x 100 = 49 / 30 = 1.6333...
-    rounds = repeat(4, step(15, fraction=(0.45, 0.55)), step(15, fraction=(0.85, 0.95)))
+    rounds = repeat(4, step(15, range=(0.45, 0.55)), step(15, range=(0.85, 0.95)))
 
     assert planned_load([rounds]) == pytest.approx(49 / 30, rel=TOLERANCE)
 
 
 def test_the_same_steps_asked_twice_give_the_very_same_number() -> None:
-    steps = [step(5 * HOUR, fraction=(0.56, 0.75))]
+    steps = [step(5 * HOUR, range=(0.56, 0.75))]
 
     assert planned_load(steps) == planned_load(steps)
 
@@ -102,8 +100,8 @@ def test_steps_that_differ_only_in_resolved_numbers_share_one_remembered_shape()
     # The shape is (seconds, middle) a step: (3600, 0.655) for both, whatever they resolve to.
     load_of_shape.cache_clear()
 
-    planned_load([step(HOUR, fraction=(0.56, 0.75), resolved=(140, 188))])
-    planned_load([step(HOUR, fraction=(0.56, 0.75), resolved=(168, 225))])
+    planned_load([step(HOUR, range=(0.56, 0.75), resolved=(140, 188))])
+    planned_load([step(HOUR, range=(0.56, 0.75), resolved=(168, 225))])
 
     info = load_of_shape.cache_info()
     assert (info.misses, info.hits, info.currsize) == (1, 1, 1)

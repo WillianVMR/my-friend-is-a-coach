@@ -91,15 +91,15 @@ def test_an_lthr_step_is_zoned_by_its_heart_rate_and_not_its_power_equivalent() 
 
 def test_the_time_in_zones_adds_each_steps_seconds_to_its_zone_with_repeats_unrolled() -> None:
     steps = (
-        step(600, kind="warmup", fraction=(0.55, 0.65)),
+        step(600, kind="warmup", range=(0.55, 0.65)),
         repeat(
             4,
-            step(240, fraction=(1.06, 1.20)),
-            step(180, kind="recovery", fraction=(0.50, 0.55)),
+            step(240, range=(1.06, 1.20)),
+            step(180, kind="recovery", range=(0.50, 0.55)),
         ),
-        step(300, fraction=(0.88, 0.94)),
-        lthr_step(900, fraction=(0.92, 0.98)),
-        step(600, kind="cooldown", fraction=(0.50, 0.60)),
+        step(300, range=(0.88, 0.94)),
+        lthr_step(900, range=(0.92, 0.98)),
+        step(600, kind="cooldown", range=(0.50, 0.60)),
     )
 
     # low: 600 + 4 x 180 + 600 = 1,920; moderate: 300 + 900 = 1,200; high: 4 x 240 = 960.
@@ -110,8 +110,8 @@ def test_the_time_in_zones_adds_each_steps_seconds_to_its_zone_with_repeats_unro
 
 def test_the_time_in_zones_of_several_sessions_is_the_sum_of_their_steps() -> None:
     sessions = (
-        session(step(3_600, fraction=(0.55, 0.65))),
-        session(step(1_200, fraction=(1.06, 1.20))),
+        session(step(3_600, range=(0.55, 0.65))),
+        session(step(1_200, range=(1.06, 1.20))),
     )
 
     zones = time_in_zones(item for planned in sessions for item in planned.steps)

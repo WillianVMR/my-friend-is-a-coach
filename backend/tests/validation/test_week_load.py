@@ -182,7 +182,7 @@ def test_a_step_counts_by_the_middle_of_its_range(tmp_path: Path) -> None:
     # and moderate, with none, under 0.1.
     straddling = ride(
         # 0.74 and 0.76 of 250 W: 185 and 190.
-        step(7 * HOUR, fraction=(0.74, 0.76), resolved=(185, 190)),
+        step(7 * HOUR, range=(0.74, 0.76), resolved=(185, 190)),
         day=MONDAY,
     )
     week = planned(straddling, ride(high(3 * HOUR), day=TUESDAY))

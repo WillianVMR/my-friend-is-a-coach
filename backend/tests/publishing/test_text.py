@@ -135,7 +135,7 @@ def test_a_fill_template_at_a_made_up_length(
 
 def step(
     seconds: int,
-    fraction: Fractions = (0.56, 0.75),
+    range: Fractions = (0.56, 0.75),
     *,
     anchor: Anchor = "ftp",
     kind: StepKind = "work",
@@ -145,7 +145,7 @@ def step(
         kind=kind,
         seconds=seconds,
         anchor=anchor,
-        fraction=fraction,
+        range=range,
         power_equivalent=(0.56, 0.75) if anchor == "lthr" else None,
         resolved=(100, 120),
     )

@@ -36,9 +36,9 @@ LTHR_MODERATE_UNDER = 1.00
 ON_THE_BOUNDARY = 1e-9
 
 
-def zone_of(anchor: Anchor, fraction: Fractions) -> Zone:
+def zone_of(anchor: Anchor, range: Fractions) -> Zone:
     """The zone of a target: that of the middle of its range."""
-    low, high = fraction
+    low, high = range
     middle = (low + high) / 2
     if anchor == "ftp":
         if middle <= FTP_LOW_UP_TO + ON_THE_BOUNDARY:
@@ -73,5 +73,5 @@ def time_in_zones(items: Iterable[Item]) -> TimeInZones:
     """The seconds of the steps in each zone, each repeat unrolled."""
     seconds: dict[Zone, int] = dict.fromkeys(ZONES, 0)
     for step in flat_steps(items):
-        seconds[zone_of(step.anchor, step.fraction)] += step.seconds
+        seconds[zone_of(step.anchor, step.range)] += step.seconds
     return TimeInZones(low=seconds["low"], moderate=seconds["moderate"], high=seconds["high"])

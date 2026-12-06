@@ -68,9 +68,9 @@ def a_week(plan: Plan, **values: Any) -> PlanWeek:
 
 STEPS = steps_to_json(
     (
-        step(600, kind="warmup", fraction=(0.5, 0.6), resolved=(125, 150)),
-        step(1_800, fraction=(0.6, 0.7), resolved=(150, 175)),
-        step(300, kind="cooldown", fraction=(0.5, 0.6), resolved=(125, 150)),
+        step(600, kind="warmup", range=(0.5, 0.6), resolved=(125, 150)),
+        step(1_800, range=(0.6, 0.7), resolved=(150, 175)),
+        step(300, kind="cooldown", range=(0.5, 0.6), resolved=(125, 150)),
     )
 )
 

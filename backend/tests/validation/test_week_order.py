@@ -63,7 +63,7 @@ def test_violations_come_in_the_tables_order_whatever_the_order_given(tmp_path: 
         # a power target off by one (S-TARGET).
         ride(
             high(12 * HOUR),
-            step(fraction=(0.55, 0.65), resolved=(137, 163)),
+            step(range=(0.55, 0.65), resolved=(137, 163)),
             day=MONDAY,
             start=time(6, 0),
             key=True,

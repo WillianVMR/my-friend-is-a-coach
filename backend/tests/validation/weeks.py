@@ -42,17 +42,17 @@ ALL_DAY = Window(start=time(5, 0), end=time(23, 0), sports=None)
 
 def low(seconds: int = HOUR) -> PlannedStep:
     # 0.55 and 0.65 of 250 W: 137.5 -> 138 and 162.5 -> 163. Middle 0.60: low.
-    return step(seconds, fraction=(0.55, 0.65), resolved=(138, 163))
+    return step(seconds, range=(0.55, 0.65), resolved=(138, 163))
 
 
 def moderate(seconds: int = HOUR) -> PlannedStep:
     # 0.85 and 0.95 of 250 W: 212.5 -> 213 and 237.5 -> 238. Middle 0.90: moderate.
-    return step(seconds, fraction=(0.85, 0.95), resolved=(213, 238))
+    return step(seconds, range=(0.85, 0.95), resolved=(213, 238))
 
 
 def high(seconds: int = HOUR) -> PlannedStep:
     # 1.05 and 1.15 of 250 W: 262.5 -> 263 and 287.5 -> 288. Middle 1.10: high.
-    return step(seconds, fraction=(1.05, 1.15), resolved=(263, 288))
+    return step(seconds, range=(1.05, 1.15), resolved=(263, 288))
 
 
 def by_heart_rate(seconds: int = HOUR) -> PlannedStep:

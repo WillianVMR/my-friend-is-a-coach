@@ -518,7 +518,7 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
         for place, one in _placed_steps(session):
             where = Where(week.week.first_day, session.day, session.start, place)
             unit = "watts" if one.anchor == "ftp" else "beats"
-            derived = resolve(one.anchor, one.fraction, session.snapshot)
+            derived = resolve(one.anchor, one.range, session.snapshot)
             low, high = one.resolved
             if derived is None:
                 yield violation("S-TARGET", "threshold_missing", where)

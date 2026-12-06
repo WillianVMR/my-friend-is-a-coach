@@ -31,7 +31,7 @@ def step(
     *,
     kind: StepKind = "work",
     anchor: Anchor = "ftp",
-    fraction: tuple[float, float] = (0.55, 0.65),
+    range: tuple[float, float] = (0.55, 0.65),
     power_equivalent: tuple[float, float] | None = None,
     resolved: tuple[int, int] = (138, 163),
 ) -> PlannedStep:
@@ -40,7 +40,7 @@ def step(
         kind=kind,
         seconds=seconds,
         anchor=anchor,
-        fraction=fraction,
+        range=range,
         power_equivalent=power_equivalent,
         resolved=resolved,
     )
@@ -49,14 +49,14 @@ def step(
 def lthr_step(
     seconds: int = 600,
     *,
-    fraction: tuple[float, float] = (0.70, 0.80),
+    range: tuple[float, float] = (0.70, 0.80),
     power_equivalent: tuple[float, float] = (0.55, 0.65),
     resolved: tuple[int, int] = (112, 128),
 ) -> PlannedStep:
     return step(
         seconds,
         anchor="lthr",
-        fraction=fraction,
+        range=range,
         power_equivalent=power_equivalent,
         resolved=resolved,
     )

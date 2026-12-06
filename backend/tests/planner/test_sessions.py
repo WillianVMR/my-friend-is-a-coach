@@ -130,11 +130,11 @@ def test_a_key_session_keeps_the_steps_kinds_and_resolves_each_target(
         "cooldown",
     ]
     # 250 x 0.5 = 125 and 250 x 0.6 = 150.
-    assert (warmup.anchor, warmup.fraction, warmup.resolved) == ("ftp", (0.5, 0.6), (125, 150))
+    assert (warmup.anchor, warmup.range, warmup.resolved) == ("ftp", (0.5, 0.6), (125, 150))
     # 250 x 1.0 = 250 and 250 x 1.1 = 275.
-    assert (work.fraction, work.resolved) == ((1.0, 1.1), (250, 275))
+    assert (work.range, work.resolved) == ((1.0, 1.1), (250, 275))
     # 250 x 0.4 = 100 and 250 x 0.5 = 125.
-    assert (recovery.fraction, recovery.resolved) == ((0.4, 0.5), (100, 125))
+    assert (recovery.range, recovery.resolved) == ((0.4, 0.5), (100, 125))
     assert all(one.power_equivalent is None for one in flat_steps(planned.steps))
 
 
@@ -171,7 +171,7 @@ def test_a_key_session_at_lthr_carries_its_power_equivalent() -> None:
     (step,) = flat_steps(planned.steps)
 
     # 160 x 0.7 = 112 and 160 x 0.8 = 128.
-    assert (step.anchor, step.fraction, step.resolved) == ("lthr", (0.7, 0.8), (112, 128))
+    assert (step.anchor, step.range, step.resolved) == ("lthr", (0.7, 0.8), (112, 128))
     assert step.power_equivalent == (0.55, 0.65)
     # 1 h at the middle of [0.55, 0.65], 0.60: 1 x 0.36 x 100 = 36.0.
     assert planned.load == pytest.approx(36.0, rel=TOLERANCE)
@@ -233,7 +233,7 @@ def test_a_fill_session_is_one_work_step_at_its_templates_target(
         kind="work",
         seconds=3_600,
         anchor="ftp",
-        fraction=(0.5, 0.7),
+        range=(0.5, 0.7),
         power_equivalent=None,
         resolved=(125, 175),
     )
@@ -334,7 +334,7 @@ def test_the_shipped_outdoor_ride_of_two_hours(polarized: LoadedMethodology) -> 
 
     # 0.69 x 160 = 110.4, down to 110; 0.83 x 160 = 132.8, up to 133.
     assert plain(step).resolved == (110, 133)
-    assert (plain(step).anchor, plain(step).fraction) == ("lthr", (0.69, 0.83))
+    assert (plain(step).anchor, plain(step).range) == ("lthr", (0.69, 0.83))
     assert plain(step).power_equivalent == (0.56, 0.75)
     assert (planned.environment, planned.seconds) == ("outdoor", 7_200)
     # 2 h at the middle of [0.56, 0.75], 0.655: 2 x 0.655^2 x 100 = 2 x 42.9025 = 85.805.

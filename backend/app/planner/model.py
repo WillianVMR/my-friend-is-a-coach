@@ -89,7 +89,7 @@ class PlannedStep:
     kind: StepKind
     seconds: int
     anchor: Anchor
-    fraction: Fractions
+    range: Fractions
     power_equivalent: Fractions | None
     resolved: Resolved
 
@@ -100,7 +100,7 @@ class PlannedStep:
             raise ValueError("a step lasts a whole number of seconds, at least one second")
         if self.anchor not in get_args(Anchor):
             raise ValueError("a step's anchor is ftp or lthr")
-        _fractions(self.fraction, "fraction")
+        _fractions(self.range, "range")
         if self.anchor == "lthr" and self.power_equivalent is None:
             raise ValueError("a step at lthr has a power_equivalent")
         if self.anchor == "ftp" and self.power_equivalent is not None:

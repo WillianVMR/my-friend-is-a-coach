@@ -60,7 +60,7 @@ def percents(step: PlannedStep) -> tuple[int, int]:
     beats per minute, so it asks this function rather than round again (a
     ruling of step 12).
     """
-    low, high = step.fraction
+    low, high = step.range
     return nearest_whole(low * PERCENT), nearest_whole(high * PERCENT)
 
 

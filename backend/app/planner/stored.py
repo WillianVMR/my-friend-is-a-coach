@@ -83,7 +83,7 @@ def _step_to_json(one: PlannedStep) -> dict[str, Any]:
         "kind": one.kind,
         "seconds": one.seconds,
         "anchor": one.anchor,
-        "fraction": list(one.fraction),
+        "fraction": list(one.range),
         "power_equivalent": None if one.power_equivalent is None else list(one.power_equivalent),
         "resolved": list(one.resolved),
     }
@@ -119,7 +119,7 @@ def _step_from_json(data: Any) -> PlannedStep:
         kind=_KINDS[kind],
         seconds=_whole(stored["seconds"], "a step's seconds"),
         anchor=_ANCHORS[anchor],
-        fraction=_fractions(stored["fraction"], "a step's fraction"),
+        range=_fractions(stored["fraction"], "a step's fraction"),
         power_equivalent=None
         if equivalent is None
         else _fractions(equivalent, "a step's power equivalent"),
