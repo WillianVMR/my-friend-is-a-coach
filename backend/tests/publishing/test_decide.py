@@ -252,7 +252,9 @@ def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
     days = [today + timedelta(days=offset) for offset in range(-10, 25)]
     found: list[StoredSession] = []
     for number in range(draw(st.integers(0, 10))):
-        session = draw(sessions(days))
+        # A ride: the workout text, and so the event, is a ride's alone so far.
+        # Piece 4 of step 6 of stage 3 widens this.
+        session = draw(sessions(days, sports=("bike",)))
         title = f"Made-up ride {number}"
         state = draw(st.sampled_from(("not published", "same", "stale")))
         event = event_for(an_id(number), title, session)

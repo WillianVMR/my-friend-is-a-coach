@@ -70,7 +70,7 @@ class Athlete:
 def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
     """An athlete: a methodology (`week_methodologies`), a weekly template
     (`weekly_templates`), limits, preferences and levels, drawn by the strategies
-    `week_inputs` uses, and a snapshot of one of two choices: both thresholds, or each
+    `week_inputs` uses, and a snapshot of one of two choices: every threshold, or each
     there or not (`snapshots`).
 
     With `one_easy_ride`, an athlete who rides easy on the trainer and has an FTP and no

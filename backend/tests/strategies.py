@@ -29,7 +29,15 @@ from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import EasyRides, Preferences
 from app.athlete.week import Week, week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.schema import PHASE_NAMES, Category, Environment, PhaseName, Sport
+from app.methodology.schema import (
+    ANCHORS,
+    ENVIRONMENTS,
+    PHASE_NAMES,
+    Category,
+    Environment,
+    PhaseName,
+    Sport,
+)
 from app.planner.model import (
     Anchor,
     Item,
@@ -42,7 +50,7 @@ from app.planner.model import (
 )
 from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
 from app.planner.sessions import can_resolve, key_session
-from app.planner.targets import resolve
+from app.planner.targets import resolve, seconds_by_distance
 from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
@@ -388,13 +396,21 @@ def outline_inputs(draw: st.DrawFn) -> OutlineInputs:
 # --- a planned week ---------------------------------------------------------------------
 
 STEP_KINDS: tuple[StepKind, ...] = get_args(StepKind)
-# A planned session's environment must be one of its sport's, and its steps
-# against its sport's anchors (`app.planner.model`): the sessions drawn here are
-# rides, on the trainer or outdoors, with steps against FTP or LTHR. Piece 3 of
-# step 6 of stage 3 widens this.
-BIKE: Sport = "bike"
-BIKE_ENVIRONMENTS: tuple[Environment, ...] = ("trainer", "outdoor")
+SPORTS: tuple[Sport, ...] = get_args(Sport)
+# A planned session's environment is one of its sport's, and its steps are
+# against its sport's anchors (`app.planner.model`), as the schema has them. The
+# schema's are sets; sorted here, so that a derandomized draw is the same on
+# every run whatever the order of a set.
+SPORT_ENVIRONMENTS: dict[Sport, tuple[Environment, ...]] = {
+    sport: tuple(sorted(ENVIRONMENTS[sport])) for sport in SPORTS
+}
+SPORT_ANCHORS: dict[Sport, tuple[Anchor, ...]] = {
+    sport: tuple(anchor for anchor in sorted(get_args(Anchor)) if anchor in ANCHORS[sport])
+    for sport in SPORTS
+}
 CATEGORIES: tuple[Category, ...] = get_args(Category)
+# A swim step by distance is so many metres, as a person writes a set.
+METRES: tuple[int, ...] = (25, 50, 100, 200, 400, 800, 1_500)
 
 
 def _range(low: int, high: int) -> st.SearchStrategy[tuple[float, float]]:
@@ -404,34 +420,101 @@ def _range(low: int, high: int) -> st.SearchStrategy[tuple[float, float]]:
     )
 
 
+def _offsets(low: int, high: int) -> st.SearchStrategy[tuple[float, float]]:
+    # A target against CSS as offsets in whole seconds per 100 m, low end first.
+    return st.tuples(st.integers(low, high), st.integers(low, high)).map(
+        lambda ends: (float(min(ends)), float(max(ends)))
+    )
+
+
 def snapshots(*, every: bool = False) -> st.SearchStrategy[Snapshot]:
-    """Thresholds as a confirmed one may be: whole numbers within the bounds of
-    `app.athlete.thresholds`, each there or not unless `every`."""
+    """Thresholds as a confirmed one may be, each there or not unless `every`.
+
+    The FTP and the LTHR are whole numbers within the bounds of
+    `app.athlete.thresholds`. The threshold pace, whole seconds per kilometre
+    from 150 (2:30/km) to 600 (10:00/km), and the CSS, whole seconds per 100 m
+    from 50 (0:50) to 200 (3:20), are this file's own grids: what a confirmed
+    threshold pace or CSS can be is step 3.2's to bound.
+    """
     ftp = st.integers(50, 600).map(float)
     lthr = st.integers(80, 220).map(float)
+    threshold_pace = st.integers(150, 600).map(float)
+    css = st.integers(50, 200).map(float)
     if every:
-        return st.builds(Snapshot, ftp=ftp, lthr=lthr)
-    return st.builds(Snapshot, ftp=st.none() | ftp, lthr=st.none() | lthr)
+        return st.builds(Snapshot, ftp=ftp, lthr=lthr, threshold_pace=threshold_pace, css=css)
+    return st.builds(
+        Snapshot,
+        ftp=st.none() | ftp,
+        lthr=st.none() | lthr,
+        threshold_pace=st.none() | threshold_pace,
+        css=st.none() | css,
+    )
+
+
+def _threshold(anchor: Anchor, snapshot: Snapshot) -> float | None:
+    return {
+        "ftp": snapshot.ftp,
+        "lthr": snapshot.lthr,
+        "threshold_pace": snapshot.threshold_pace,
+        "css": snapshot.css,
+    }[anchor]
+
+
+def _target(anchor: Anchor, exact: bool) -> st.SearchStrategy[tuple[float, float]]:
+    """A target range by anchor, with `exact` inside the sane bounds of S-TARGET
+    (`app.validation.week`) against any threshold `snapshots` draws.
+
+    - FTP, hundredths from 30% to 160%: from 50 x 0.30 = 15 W to 600 x 1.60 =
+      960 W, inside the sane bounds of 1 to 2,000 W.
+    - LTHR, hundredths from 50%, 80 x 0.50 = 40 bpm, above the 30 bpm bound; to
+      120%, whose 220 x 1.20 = 264 bpm passes the 250 bpm bound, or, with
+      `exact`, to 113%, whose 220 x 1.13 = 248.6 resolves to 249 bpm, inside it.
+    - Threshold pace, hundredths of threshold speed from 30% to 160%: from
+      150 / 1.60 = 93.75 -> 94 s/km, faster than the 120 bound, to
+      600 / 0.30 = 2,000 s/km, slower than the 1,200 bound; with `exact`
+      from 50% to 125%, 150 / 1.25 = 120 and 600 / 0.50 = 1,200, both on the
+      bounds.
+    - CSS, whole seconds of offset from -15 to 40: from 50 - 15 = 35 s/100 m,
+      faster than the 40 bound, to 200 + 40 = 240; with `exact` from -10,
+      50 - 10 = 40, on the bound. No draw reaches the 600 bound.
+    """
+    if anchor == "ftp":
+        return _range(30, 160)
+    if anchor == "lthr":
+        return _range(50, 113 if exact else 120)
+    if anchor == "threshold_pace":
+        return _range(50, 125) if exact else _range(30, 160)
+    return _offsets(-10 if exact else -15, 40)
+
+
+def _one_off(draw: st.DrawFn, exact: bool, value: int) -> int:
+    # Unless `exact`, a number one off some of the time.
+    if exact:
+        return value
+    return value + draw(st.sampled_from((0, -1, 1)))
 
 
 @st.composite
-def steps(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> PlannedStep:
-    """A step whose `resolved` is what `resolve` gives, or, unless `exact`, one off.
+def steps(
+    draw: st.DrawFn, snapshot: Snapshot, *, sport: Sport = "bike", exact: bool = False
+) -> PlannedStep:
+    """A step against one of the sport's anchors whose `resolved` is what `resolve`
+    gives, or, unless `exact`, one off.
 
     With `exact`, every target is inside the sane bounds of S-TARGET too.
 
     Where the snapshot lacks the anchor's threshold, the step is resolved
     against a made-up one, as if it had been resolved against another day's.
+
+    A step against CSS is by distance some of the time: metres of `METRES`, and
+    the seconds `seconds_by_distance` gives against the snapshot it was
+    resolved against, or, unless `exact`, one off some of the time, never
+    below 1. A step by time lasts 1 to 1,800 seconds.
     """
-    anchor: Anchor = draw(st.sampled_from(("ftp", "lthr")))
-    # Hundredths of FTP, from 30% to 160%: from 50 x 0.30 = 15 W to
-    # 600 x 1.60 = 960 W, inside the sane bounds of 1 to 2,000 W. Hundredths of
-    # LTHR from 50%, 80 x 0.50 = 40 bpm, above the 30 bpm bound; to 120%, whose
-    # 220 x 1.20 = 264 bpm passes the 250 bpm bound, or, with `exact`, to 113%,
-    # whose 220 x 1.13 = 248.6 resolves to 249 bpm, inside it.
-    bounds = draw(_range(30, 160) if anchor == "ftp" else _range(50, 113 if exact else 120))
+    anchor: Anchor = draw(st.sampled_from(SPORT_ANCHORS[sport]))
+    bounds = draw(_target(anchor, exact))
     against = snapshot
-    if (anchor == "ftp" and snapshot.ftp is None) or (anchor == "lthr" and snapshot.lthr is None):
+    if _threshold(anchor, snapshot) is None:
         against = draw(snapshots(every=True))
     derived = resolve(anchor, bounds, against)
     assert derived is not None
@@ -443,21 +526,34 @@ def steps(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Planne
             low += by
         elif off == "high" and high + by >= low:
             high += by
+    metres: int | None = None
+    if anchor == "css" and draw(st.booleans()):
+        metres = draw(st.sampled_from(METRES))
+        assert against.css is not None
+        # At least 25 m at 35 s/100 m: 25 x 35 / 100 = 8.75 -> 9 s, so one off is
+        # at least 8; the floor of 1 only keeps the model's rule in sight.
+        taken = seconds_by_distance(metres, bounds, against.css)
+        seconds = max(1, _one_off(draw, exact, taken))
+    else:
+        seconds = draw(st.integers(1, 1_800))
     return PlannedStep(
         kind=draw(st.sampled_from(STEP_KINDS)),
-        seconds=draw(st.integers(1, 1_800)),
+        seconds=seconds,
         anchor=anchor,
         range=bounds,
         power_equivalent=draw(_range(30, 160)) if anchor == "lthr" else None,
         resolved=(low, high),
+        metres=metres,
     )
 
 
 @st.composite
-def items(draw: st.DrawFn, snapshot: Snapshot, *, exact: bool = False) -> Item:
+def items(
+    draw: st.DrawFn, snapshot: Snapshot, *, sport: Sport = "bike", exact: bool = False
+) -> Item:
     if draw(st.booleans()):
-        return draw(steps(snapshot, exact=exact))
-    inner = draw(st.lists(steps(snapshot, exact=exact), min_size=1, max_size=3))
+        return draw(steps(snapshot, sport=sport, exact=exact))
+    inner = draw(st.lists(steps(snapshot, sport=sport, exact=exact), min_size=1, max_size=3))
     return PlannedRepeat(count=draw(st.integers(1, 5)), steps=tuple(inner))
 
 
@@ -474,10 +570,13 @@ def sessions(
     exact: bool = False,
     every: bool = False,
     key: bool | None = None,
+    sports: Sequence[Sport] = SPORTS,
 ) -> PlannedSession:
-    """A session on one of `days`, starting on a quarter hour, or at the start of one of
-    its day's `windows`, so that some sessions lie inside a window. `key` makes it a key
-    session or not; None draws it."""
+    """A session of one of `sports` on one of `days`, starting on a quarter hour, or at
+    the start of one of its day's `windows`, so that some sessions lie inside a window.
+    Its environment is one of its sport's and its steps are against its sport's
+    anchors. `key` makes it a key session or not; None draws it."""
+    sport: Sport = draw(st.sampled_from(tuple(sports)))
     snapshot = draw(snapshots(every=every))
     day = draw(st.sampled_from(days))
     in_reach: Sequence[Window] = windows.get(day, ()) if windows is not None else ()
@@ -489,8 +588,8 @@ def sessions(
     return PlannedSession(
         day=day,
         start=start,
-        sport=BIKE,
-        environment=draw(st.sampled_from(BIKE_ENVIRONMENTS)),
+        sport=sport,
+        environment=draw(st.sampled_from(SPORT_ENVIRONMENTS[sport])),
         # Some of the time a fill template of the made-up file, whose sessions S-LENGTH
         # holds to the template's least and most.
         template_id=draw(st.sampled_from(("made_up_a", "made_up_b", "made_up_c", *FILL_IDS))),
@@ -501,7 +600,9 @@ def sessions(
         # checks draws; none depends on particular examples.
         reason="key" if keyed else draw(st.sampled_from(("fill", "long"))),
         category=draw(st.sampled_from(CATEGORIES)),
-        steps=tuple(draw(st.lists(items(snapshot, exact=exact), min_size=1, max_size=4))),
+        steps=tuple(
+            draw(st.lists(items(snapshot, sport=sport, exact=exact), min_size=1, max_size=4))
+        ),
         load=draw(LOADS),
         snapshot=snapshot,
     )
@@ -537,12 +638,18 @@ class CheckedWeek:
 
 
 @st.composite
-def checked_weeks(draw: st.DrawFn, *, exact: bool = False, every: bool = False) -> CheckedWeek:
-    """A planned week of up to ten sessions and a context for it, which plans
-    all seven days or fewer.
+def checked_weeks(
+    draw: st.DrawFn,
+    *,
+    exact: bool = False,
+    every: bool = False,
+    sports: Sequence[Sport] = SPORTS,
+) -> CheckedWeek:
+    """A planned week of up to ten sessions of `sports` and a context for it, which
+    plans all seven days or fewer.
 
     `exact` draws every step resolved as `resolve` gives it; `every`, every
-    snapshot with both thresholds.
+    snapshot with every threshold.
     """
     methodology = draw(methodologies())
     week: Week = week_of(draw(mondays()))
@@ -550,13 +657,18 @@ def checked_weeks(draw: st.DrawFn, *, exact: bool = False, every: bool = False) 
     before_days = [day - timedelta(days=7) for day in days]
     windows = {day: draw(day_windows()) for day in days}
     drawn = draw(
-        st.lists(sessions(days, windows, exact=exact, every=every), min_size=0, max_size=10)
+        st.lists(
+            sessions(days, windows, exact=exact, every=every, sports=sports),
+            min_size=0,
+            max_size=10,
+        )
     )
     # One week in ten also has a key session on every day, which W-CROSS refuses
     # and which sessions drawn one by one almost never make.
     if draw(st.integers(0, 9)) == 0:
         drawn += [
-            draw(sessions([day], windows, exact=exact, every=every, key=True)) for day in days
+            draw(sessions([day], windows, exact=exact, every=every, key=True, sports=sports))
+            for day in days
         ]
     planned = PlannedWeek(
         week=week, phase=draw(st.sampled_from(PHASE_NAMES)), sessions=tuple(drawn)
@@ -569,7 +681,7 @@ def checked_weeks(draw: st.DrawFn, *, exact: bool = False, every: bool = False) 
             weekly_minutes_max=draw(st.none() | st.integers(2, 80).map(lambda half: half * 30)),
         ),
         fitness_before=draw(hundredths(0, 15_000)),
-        before=tuple(draw(st.lists(sessions(before_days), min_size=0, max_size=4))),
+        before=tuple(draw(st.lists(sessions(before_days, sports=sports), min_size=0, max_size=4))),
         # Most often all seven; fewer in the week of an event (spec 10.2). Drawn
         # last, so that every value drawn before it is drawn as it was.
         planned_days=draw(st.just(7) | st.integers(0, 6)),
@@ -831,8 +943,11 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         kept = 7 - draw(st.integers(0, 7))
         days = sorted(draw(st.permutations(week.days))[:kept])
         windows = {day: tuple(draw(windows_of_a_day())) for day in days}
-    # Both thresholds drawn here; the lines below take one or both away.
-    snapshot = draw(snapshots(every=True))
+    # The bike's two thresholds drawn here; the lines below take one or both away.
+    # The week builder plans the bike alone, and the stored form of a plan, which
+    # `tests.planner.test_stored` makes of what it builds, refuses a snapshot with a
+    # threshold pace or a CSS, so neither is kept. Piece 4 of step 6 of stage 3 widens this.
+    snapshot = replace(draw(snapshots(every=True)), threshold_pace=None, css=None)
     # Of the 8 choices, 4 keep both, 2 take the LTHR away, 1 the FTP and 1 both: a
     # missing threshold refuses the week before anything else is tried. Without an
     # LTHR is the first choice after "none", since it refuses only some weeks.
