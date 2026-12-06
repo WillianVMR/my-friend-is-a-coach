@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from hypothesis import given
 
-from app.planner.model import PlannedRepeat, Snapshot
+from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
     parameters,
@@ -28,7 +28,7 @@ from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.zones import TimeInZones
 from tests.planner.plans import lthr_step, step
 from tests.planner.test_plan import BUILD_MONDAY, EARLIER_PLAN, reference_inputs
-from tests.strategies import week_inputs
+from tests.strategies import sessions, week_inputs
 
 
 def through_json(value: Any) -> Any:
@@ -41,15 +41,15 @@ def through_json(value: Any) -> Any:
 # A warm-up by power, a repeat of a work step by power and an easy one by heart
 # rate, and a cool-down: every shape a session's steps take.
 ITEMS = (
-    step(600, kind="warmup", fraction=(0.5, 0.6), resolved=(125, 150)),
+    step(600, kind="warmup", range=(0.5, 0.6), resolved=(125, 150)),
     PlannedRepeat(
         count=3,
         steps=(
-            step(180, fraction=(1.05, 1.2), resolved=(263, 300)),
-            lthr_step(120, fraction=(0.7, 0.8), power_equivalent=(0.55, 0.65), resolved=(112, 128)),
+            step(180, range=(1.05, 1.2), resolved=(263, 300)),
+            lthr_step(120, range=(0.7, 0.8), power_equivalent=(0.55, 0.65), resolved=(112, 128)),
         ),
     ),
-    step(300, kind="cooldown", fraction=(0.5, 0.6), resolved=(125, 150)),
+    step(300, kind="cooldown", range=(0.5, 0.6), resolved=(125, 150)),
 )
 
 STORED_ITEMS = [
@@ -99,6 +99,30 @@ def test_steps_go_to_json_as_written() -> None:
 
 def test_steps_come_back_from_json() -> None:
     assert steps_from_json(through_json(STORED_ITEMS)) == ITEMS
+
+
+# `ITEMS` and a ride's snapshot as the JSON text they were stored as before step 6 of stage
+# 3 gave the stored form a run and a swim, keys sorted: a ride's stored form must stay
+# byte for byte what it was, whole numbers as whole numbers.
+ITEMS_TEXT = (
+    '[{"anchor": "ftp", "fraction": [0.5, 0.6], "kind": "warmup", "power_equivalent": null, '
+    '"resolved": [125, 150], "seconds": 600}, '
+    '{"repeat": 3, "steps": [{"anchor": "ftp", "fraction": [1.05, 1.2], "kind": "work", '
+    '"power_equivalent": null, "resolved": [263, 300], "seconds": 180}, '
+    '{"anchor": "lthr", "fraction": [0.7, 0.8], "kind": "work", '
+    '"power_equivalent": [0.55, 0.65], "resolved": [112, 128], "seconds": 120}]}, '
+    '{"anchor": "ftp", "fraction": [0.5, 0.6], "kind": "cooldown", "power_equivalent": null, '
+    '"resolved": [125, 150], "seconds": 300}]'
+)
+RIDE_SNAPSHOT_TEXT = '{"ftp": 250.0, "lthr": 160.0}'
+
+
+def test_a_rides_stored_form_is_the_text_it_was_before_a_run_and_a_swim() -> None:
+    assert json.dumps(steps_to_json(ITEMS), sort_keys=True) == ITEMS_TEXT
+    assert (
+        json.dumps(snapshot_to_json(Snapshot(ftp=250.0, lthr=160.0)), sort_keys=True)
+        == RIDE_SNAPSHOT_TEXT
+    )
 
 
 def a_step(**changed: Any) -> dict[str, Any]:
@@ -365,3 +389,245 @@ def test_a_copy_with_one_day_of_windows_changed_is_not_the_same() -> None:
     assert not same_inputs(one, other)
     assert same_inputs(one, through_json(one))
     assert date.fromisoformat(one["week_start"]) == BUILD_MONDAY
+
+
+# --- a run's and a swim's steps and thresholds (a ruling of step 6 of stage 3) ---------------
+
+# A made-up run step against threshold pace: an hour at 0.80-0.88 of threshold
+# speed with a threshold pace of 270 s/km, 270 / 0.88 = 306.8 -> 307 and
+# 270 / 0.80 = 337.5 -> 338 s/km.
+RUN_STEP = PlannedStep(
+    kind="work",
+    seconds=3_600,
+    anchor="threshold_pace",
+    range=(0.80, 0.88),
+    power_equivalent=None,
+    resolved=(307, 338),
+)
+# A made-up swim step by distance against CSS: 400 m at CSS + 4 to + 8 s/100 m with a
+# CSS of 100 s/100 m, 104 to 108 s/100 m, so 400 m at 106 s/100 m takes 424 s.
+SWIM_STEP = PlannedStep(
+    kind="work",
+    seconds=424,
+    anchor="css",
+    range=(4.0, 8.0),
+    power_equivalent=None,
+    resolved=(104, 108),
+    metres=400,
+)
+# The same by time: five minutes, CSS - 2 to + 3 s/100 m, 98 to 103 s/100 m.
+SWIM_BY_TIME = PlannedStep(
+    kind="recovery",
+    seconds=300,
+    anchor="css",
+    range=(-2.0, 3.0),
+    power_equivalent=None,
+    resolved=(98, 103),
+)
+
+STORED_RUN_STEP = {
+    "kind": "work",
+    "seconds": 3_600,
+    "anchor": "threshold_pace",
+    "fraction": [0.80, 0.88],
+    "power_equivalent": None,
+    "resolved": [307, 338],
+}
+STORED_SWIM_STEP = {
+    "kind": "work",
+    "seconds": 424,
+    "anchor": "css",
+    "offset": [4.0, 8.0],
+    "power_equivalent": None,
+    "resolved": [104, 108],
+    "metres": 400,
+}
+STORED_SWIM_BY_TIME = {
+    "kind": "recovery",
+    "seconds": 300,
+    "anchor": "css",
+    "offset": [-2.0, 3.0],
+    "power_equivalent": None,
+    "resolved": [98, 103],
+}
+
+
+@pytest.mark.parametrize(
+    ("one", "stored", "text"),
+    [
+        (
+            RUN_STEP,
+            STORED_RUN_STEP,
+            '{"anchor": "threshold_pace", "fraction": [0.8, 0.88], "kind": "work", '
+            '"power_equivalent": null, "resolved": [307, 338], "seconds": 3600}',
+        ),
+        (
+            SWIM_BY_TIME,
+            STORED_SWIM_BY_TIME,
+            '{"anchor": "css", "kind": "recovery", "offset": [-2.0, 3.0], '
+            '"power_equivalent": null, "resolved": [98, 103], "seconds": 300}',
+        ),
+        (
+            SWIM_STEP,
+            STORED_SWIM_STEP,
+            '{"anchor": "css", "kind": "work", "metres": 400, "offset": [4.0, 8.0], '
+            '"power_equivalent": null, "resolved": [104, 108], "seconds": 424}',
+        ),
+    ],
+    ids=["run", "swim by time", "swim by distance"],
+)
+def test_a_step_of_a_run_or_a_swim_goes_there_and_back(
+    one: PlannedStep, stored: dict[str, Any], text: str
+) -> None:
+    (written,) = steps_to_json((one,))
+
+    assert written == stored
+    assert json.dumps(written, sort_keys=True) == text
+    assert steps_from_json(through_json([stored])) == (one,)
+
+
+def test_a_repeat_of_swim_steps_goes_there_and_back() -> None:
+    items = (PlannedRepeat(count=4, steps=(SWIM_STEP, SWIM_BY_TIME)),)
+
+    written = steps_to_json(items)
+
+    assert written == [{"repeat": 4, "steps": [STORED_SWIM_STEP, STORED_SWIM_BY_TIME]}]
+    assert steps_from_json(through_json(written)) == items
+
+
+def stored_like(base: dict[str, Any], **changed: Any) -> dict[str, Any]:
+    stored = dict(base)
+    stored.update(changed)
+    return {key: value for key, value in stored.items() if value != "left out"}
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # A step against CSS holds an offset, never a fraction.
+        stored_like(STORED_SWIM_BY_TIME, offset="left out", fraction=[0.9, 1.0]),
+        stored_like(STORED_SWIM_BY_TIME, fraction=[0.9, 1.0]),
+        # Any other step holds a fraction, never an offset or metres.
+        stored_like(STORED_RUN_STEP, fraction="left out", offset=[4.0, 8.0]),
+        stored_like(STORED_RUN_STEP, offset=[4.0, 8.0]),
+        stored_like(STORED_RUN_STEP, metres=400),
+        stored_like(STORED_ITEMS[0], metres=400),
+        # Metres are a whole number from 1 when they are there, and never null.
+        stored_like(STORED_SWIM_STEP, metres=None),
+        stored_like(STORED_SWIM_STEP, metres=400.0),
+        stored_like(STORED_SWIM_STEP, metres="400"),
+        stored_like(STORED_SWIM_STEP, metres=True),
+        stored_like(STORED_SWIM_STEP, metres=0),
+        # An offset is two finite numbers, low end first; and no power equivalent.
+        stored_like(STORED_SWIM_STEP, offset=[8.0, 4.0]),
+        stored_like(STORED_SWIM_STEP, offset=[4.0]),
+        stored_like(STORED_SWIM_STEP, offset=[4.0, True]),
+        stored_like(STORED_SWIM_STEP, power_equivalent=[0.5, 0.6]),
+        stored_like(STORED_SWIM_STEP, power_equivalent="left out"),
+        stored_like(STORED_SWIM_STEP, extra=1),
+        # A threshold pace's fraction is above zero, as an FTP's is.
+        stored_like(STORED_RUN_STEP, fraction=[0.0, 0.88]),
+    ],
+)
+def test_a_shape_of_a_run_or_swim_step_not_known_is_refused(stored: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="step"):
+        steps_from_json([stored])
+
+
+def test_a_bad_anchor_is_refused_with_the_four_named() -> None:
+    with pytest.raises(ValueError, match="ftp, lthr, threshold_pace or css"):
+        steps_from_json([a_step(anchor="pace")])
+
+
+def test_a_row_of_stage_2_reads_back_as_before() -> None:
+    # Six keys a step and a snapshot of `ftp` and `lthr`, as every row stored so far.
+    assert steps_from_json(through_json(STORED_ITEMS)) == ITEMS
+    assert snapshot_from_json({"ftp": 250.0, "lthr": 160.0}) == Snapshot(ftp=250.0, lthr=160.0)
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "stored", "text"),
+    [
+        (
+            Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+            {"ftp": 250.0, "lthr": 160.0, "threshold_pace": 270.0},
+            '{"ftp": 250.0, "lthr": 160.0, "threshold_pace": 270.0}',
+        ),
+        (
+            Snapshot(ftp=250.0, lthr=None, css=97.5),
+            {"ftp": 250.0, "lthr": None, "css": 97.5},
+            '{"css": 97.5, "ftp": 250.0, "lthr": null}',
+        ),
+        (
+            Snapshot(ftp=None, lthr=None, threshold_pace=270.0, css=97.5),
+            {"ftp": None, "lthr": None, "threshold_pace": 270.0, "css": 97.5},
+            '{"css": 97.5, "ftp": null, "lthr": null, "threshold_pace": 270.0}',
+        ),
+    ],
+    ids=["threshold pace", "css", "both"],
+)
+def test_a_snapshot_with_a_pace_or_a_css_goes_there_and_back(
+    snapshot: Snapshot, stored: dict[str, Any], text: str
+) -> None:
+    assert snapshot_to_json(snapshot) == stored
+    assert json.dumps(snapshot_to_json(snapshot), sort_keys=True) == text
+    assert snapshot_from_json(through_json(stored)) == snapshot
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None},
+        {"ftp": 250.0, "lthr": 160.0, "css": None},
+        {"ftp": 250.0, "lthr": 160.0, "threshold_pace": "270"},
+        {"ftp": 250.0, "lthr": 160.0, "css": True},
+        {"ftp": 250.0, "lthr": 160.0, "css": -97.5},
+        {"ftp": 250.0, "threshold_pace": 270.0},
+        {"lthr": 160.0, "css": 97.5},
+        {"ftp": 250.0, "lthr": 160.0, "css": 97.5, "max_hr": 190.0},
+    ],
+)
+def test_a_snapshot_with_a_pace_or_a_css_of_a_shape_not_known_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match="snapshot"):
+        snapshot_from_json(stored)
+
+
+@given(sessions([date(2027, 2, 8)]))
+def test_every_drawn_sessions_steps_and_snapshot_come_back_from_json(
+    session: PlannedSession,
+) -> None:
+    # Sessions of the three sports, against every anchor, swim steps by distance too.
+    assert steps_from_json(through_json(steps_to_json(session.steps))) == session.steps
+    assert snapshot_from_json(through_json(snapshot_to_json(session.snapshot))) == (
+        session.snapshot
+    )
+
+
+def with_snapshot(snapshot: Snapshot) -> dict[str, Any]:
+    """The parameters of the reference week made with `snapshot`."""
+    answer = make_plan(replace(reference_inputs(BUILD_MONDAY), snapshot=snapshot))
+    assert isinstance(answer, MadePlan)
+    return parameters(answer)
+
+
+def test_copies_that_differ_only_by_a_threshold_pace_or_a_css_are_not_the_same() -> None:
+    ride = Snapshot(ftp=250.0, lthr=160.0)
+    one = with_snapshot(ride)
+    paced = with_snapshot(replace(ride, threshold_pace=270.0))
+    other_pace = with_snapshot(replace(ride, threshold_pace=275.0))
+    swum = with_snapshot(replace(ride, css=97.5))
+
+    assert one["snapshot"] == {"ftp": 250.0, "lthr": 160.0}
+    assert paced["snapshot"] == {"ftp": 250.0, "lthr": 160.0, "threshold_pace": 270.0}
+    for first, second in [(one, paced), (one, swum), (paced, other_pace), (paced, swum)]:
+        assert not same_inputs(first, second)
+        assert not same_inputs(second, first)
+
+
+def test_a_copy_with_a_pace_and_a_css_is_the_same_as_itself_read_back() -> None:
+    copy = with_snapshot(Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=97.5))
+
+    assert same_inputs(copy, through_json(copy))
+    assert snapshot_from_json(through_json(copy)["snapshot"]) == Snapshot(
+        ftp=250.0, lthr=160.0, threshold_pace=270.0, css=97.5
+    )

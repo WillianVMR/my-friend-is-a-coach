@@ -16,7 +16,7 @@ import math
 import uuid
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
@@ -196,12 +196,21 @@ class PlanWeeks(BaseModel):
     weeks: list[PlannedWeek]
 
 
+# The page of a planned session shows a ride's steps, as the frontend's type
+# `Anchor` has it. The step that stores a run and a swim (step 10 of stage 3)
+# widens this model, its example and the frontend's type together.
+ShownAnchor = Literal["ftp", "lthr"]
+SHOWN_ANCHORS: dict[Anchor, ShownAnchor] = {"ftp": "ftp", "lthr": "lthr"}
+# No stored session reaches it yet: the plan's tables hold rides only.
+NOT_A_RIDES_STEP = "the page of a planned session shows a ride's steps only so far"
+
+
 class SessionStep(BaseModel):
     """A stretch of a planned session at one target."""
 
     kind: StepKind
     seconds: int
-    anchor: Anchor
+    anchor: ShownAnchor
     # Whole watts against FTP, whole beats per minute against LTHR, low end
     # first: the numbers stored when the session was planned.
     target: tuple[int, int]
@@ -543,10 +552,14 @@ def _limited_by(case: LimitedBy) -> WeekLimitedBy:
 
 
 def _session_step(step: PlannedStep) -> SessionStep:
+    """A ride's step as the page shows it; a ValueError for a step against another anchor."""
+    anchor = SHOWN_ANCHORS.get(step.anchor)
+    if anchor is None:
+        raise ValueError(NOT_A_RIDES_STEP)
     return SessionStep(
         kind=step.kind,
         seconds=step.seconds,
-        anchor=step.anchor,
+        anchor=anchor,
         target=step.resolved,
         percent=percents(step),
     )

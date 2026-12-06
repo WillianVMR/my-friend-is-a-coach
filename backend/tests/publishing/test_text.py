@@ -9,6 +9,7 @@ percentages of its anchor, a half going up, written once when both ends round
 alike; ` LTHR` after a step against LTHR.
 """
 
+import dataclasses
 import re
 from datetime import date, time
 
@@ -28,6 +29,7 @@ from app.planner.model import (
 )
 from app.planner.sessions import fill_session, key_session
 from app.publishing.text import percents, workout_text
+from tests.methodology.documents import three_sports, write
 
 FTP = 250.0
 LTHR = 160.0
@@ -135,7 +137,7 @@ def test_a_fill_template_at_a_made_up_length(
 
 def step(
     seconds: int,
-    fraction: Fractions = (0.56, 0.75),
+    range: Fractions = (0.56, 0.75),
     *,
     anchor: Anchor = "ftp",
     kind: StepKind = "work",
@@ -145,7 +147,7 @@ def step(
         kind=kind,
         seconds=seconds,
         anchor=anchor,
-        fraction=fraction,
+        range=range,
         power_equivalent=(0.56, 0.75) if anchor == "lthr" else None,
         resolved=(100, 120),
     )
@@ -260,3 +262,178 @@ def test_two_kinds_inside_a_repeat_are_refused_too() -> None:
     with pytest.raises(ValueError, match=re.escape(TWO_KINDS)) as refused:
         workout_text(session(repeat))
     assert str(refused.value) == TWO_KINDS
+
+
+# --- a run and a swim (rulings of step 6 of stage 3, after spec 14.3's table) ---------------
+
+# A threshold pace of 270 s/km and a CSS of 100 s/100 m, made up, with the bike's too.
+RUN_AND_SWIM = Snapshot(ftp=FTP, lthr=LTHR, threshold_pace=270.0, css=100.0)
+
+
+@pytest.fixture(scope="module")
+def three(tmp_path_factory: pytest.TempPathFactory) -> LoadedMethodology:
+    return load_file(write(tmp_path_factory.mktemp("three_sports"), three_sports()))
+
+
+def pace_step(
+    seconds: int,
+    resolved: tuple[int, int],
+    *,
+    anchor: Anchor = "threshold_pace",
+    metres: int | None = None,
+    kind: StepKind = "work",
+) -> PlannedStep:
+    # The range is never written into a run's or a swim's text, only `resolved`.
+    return PlannedStep(
+        kind=kind,
+        seconds=seconds,
+        anchor=anchor,
+        range=(0.9, 1.0) if anchor == "threshold_pace" else (-4.0, 6.0),
+        power_equivalent=None,
+        resolved=resolved,
+        metres=metres,
+    )
+
+
+def run(*items: Item) -> PlannedSession:
+    return dataclasses.replace(
+        session(step(600)), sport="run", environment="outdoor", steps=items, snapshot=RUN_AND_SWIM
+    )
+
+
+def swim(*items: Item) -> PlannedSession:
+    return dataclasses.replace(
+        session(step(600)), sport="swim", environment="pool", steps=items, snapshot=RUN_AND_SWIM
+    )
+
+
+def test_the_examples_of_spec_14_3() -> None:
+    # 180 s is 3m; 234 s/km is 3:54/km and 245 s/km is 4:05/km.
+    assert workout_text(run(pace_step(180, (234, 245)))) == "- 3m 3:54/km-4:05/km Pace"
+    # 400 m by distance; 93 s/100 m is 1:33/100m and 98 is 1:38/100m.
+    assert (
+        workout_text(swim(pace_step(424, (93, 98), anchor="css", metres=400)))
+        == "- 400mtr 1:33/100m-1:38/100m Pace"
+    )
+    # The same by time: 300 s is 5m.
+    assert (
+        workout_text(swim(pace_step(300, (93, 98), anchor="css")))
+        == "- 5m 1:33/100m-1:38/100m Pace"
+    )
+    # Both ends 234 s/km: written once.
+    assert workout_text(run(pace_step(180, (234, 234)))) == "- 3m 3:54/km Pace"
+
+
+@pytest.mark.parametrize(
+    ("pace", "written"),
+    [
+        (59, "0:59"),  # 0 minutes and 59 seconds
+        (60, "1:00"),  # 1 minute, the seconds two digits
+        (3_700, "61:40"),  # 61 x 60 + 40: minutes pass 59 and are not padded
+    ],
+)
+def test_a_pace_is_minutes_and_two_digits_of_seconds(pace: int, written: str) -> None:
+    assert workout_text(run(pace_step(60, (pace, pace)))) == f"- 1m {written}/km Pace"
+    assert (
+        workout_text(swim(pace_step(60, (pace, pace), anchor="css"))) == f"- 1m {written}/100m Pace"
+    )
+
+
+def test_a_whole_run_session(three: LoadedMethodology) -> None:
+    planned = key_session(
+        key_template(three, "run_made_up_repeats"), 0, day=DAY, start=START, snapshot=RUN_AND_SWIM
+    )
+
+    # At a threshold pace of 270 s/km, the faster end 270 / high, the slower 270 / low:
+    # warm-up and cool-down (0.7, 0.8): 337.5 -> 338 = 5:38 and 385.71 -> 386 = 6:26;
+    # work (1.0, 1.05): 257.14 -> 257 = 4:17 and 270 = 4:30;
+    # recovery (0.6, 0.7): 386 = 6:26 and 450 = 7:30.
+    # 900 s is 15m, 180 s 3m, 120 s 2m, 600 s 10m; level 0 is 4 reps.
+    assert workout_text(planned) == lines(
+        "Warm-up",
+        "- 15m 5:38/km-6:26/km Pace",
+        "",
+        "4x",
+        "- 3m 4:17/km-4:30/km Pace",
+        "- 2m 6:26/km-7:30/km Pace",
+        "",
+        "Cool-down",
+        "- 10m 5:38/km-6:26/km Pace",
+    )
+
+
+def test_a_whole_swim_session(three: LoadedMethodology) -> None:
+    planned = key_session(
+        key_template(three, "swim_made_up_sets"), None, day=DAY, start=START, snapshot=RUN_AND_SWIM
+    )
+
+    # At a CSS of 100 s/100 m, CSS + each offset:
+    # warm-up 400 m at (6, 10): 106 = 1:46 and 110 = 1:50;
+    # work 200 m at (-2, 2): 98 = 1:38 and 102 = 1:42;
+    # recovery 30 s at (10, 15): 110 = 1:50 and 115 = 1:55;
+    # cool-down 300 s = 5m at (8, 12): 108 = 1:48 and 112 = 1:52. 4 reps.
+    assert workout_text(planned) == lines(
+        "Warm-up",
+        "- 400mtr 1:46/100m-1:50/100m Pace",
+        "",
+        "4x",
+        "- 200mtr 1:38/100m-1:42/100m Pace",
+        "- 30s 1:50/100m-1:55/100m Pace",
+        "",
+        "Cool-down",
+        "- 5m 1:48/100m-1:52/100m Pace",
+    )
+
+
+def test_an_easy_run_and_an_easy_swim(three: LoadedMethodology) -> None:
+    easy_run = fill_session(
+        fill_template(three, "run_made_up_easy"),
+        1_800,
+        day=DAY,
+        start=START,
+        snapshot=RUN_AND_SWIM,
+    )
+    easy_swim = fill_session(
+        fill_template(three, "swim_made_up_easy"),
+        1_800,
+        day=DAY,
+        start=START,
+        snapshot=RUN_AND_SWIM,
+    )
+
+    # 1,800 s is 30m. The run at (0.65, 0.75): 270 / 0.75 = 360 = 6:00 and
+    # 270 / 0.65 = 415.38 -> 415 = 6:55. The swim at (5, 10): 105 = 1:45 and 110 = 1:50.
+    assert workout_text(easy_run) == "- 30m 6:00/km-6:55/km Pace"
+    assert workout_text(easy_swim) == "- 30m 1:45/100m-1:50/100m Pace"
+
+
+# The refusal's fixed sentence, written out here rather than taken from the module.
+NO_PACE = "a pace is written only when it is above zero"
+
+
+@pytest.mark.parametrize("resolved", [(-4, 6), (0, 5)])
+def test_a_pace_not_above_zero_is_refused(resolved: tuple[int, int]) -> None:
+    planned = swim(pace_step(300, (100, 105), anchor="css"), pace_step(60, resolved, anchor="css"))
+
+    with pytest.raises(ValueError, match=re.escape(NO_PACE)) as refused:
+        workout_text(planned)
+    assert str(refused.value) == NO_PACE
+
+
+def test_a_pace_not_above_zero_inside_a_repeat_is_refused_too() -> None:
+    planned = swim(PlannedRepeat(count=2, steps=(pace_step(60, (-4, 6), anchor="css"),)))
+
+    with pytest.raises(ValueError, match=re.escape(NO_PACE)):
+        workout_text(planned)
+
+
+def test_an_offset_from_the_css_is_not_a_percentage() -> None:
+    with pytest.raises(ValueError, match="an offset from the CSS is not a percentage"):
+        percents(pace_step(300, (100, 105), anchor="css"))
+
+
+def test_a_fraction_of_threshold_speed_is_a_percentage() -> None:
+    # 0.80 and 0.88 of threshold speed are 80% and 88%; 0.875 x 100 = 87.5, up to 88.
+    run_step = dataclasses.replace(pace_step(3_600, (307, 338)), range=(0.80, 0.88))
+    assert percents(run_step) == (80, 88)
+    assert percents(dataclasses.replace(run_step, range=(0.80, 0.875))) == (80, 88)

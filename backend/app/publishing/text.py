@@ -21,10 +21,39 @@ stage 2, and ruled on by its planner where marked:
 - A step against LTHR ends in ` LTHR`, with its fraction of LTHR and never the
   power it stands for (as spec 14.3's table has it).
 - A session whose steps have both anchors is refused, as spec 14.3's "one
-  target kind per workout" has it.
+  target kind per workout" has it. The check is the same for every sport: a
+  run and a swim have one anchor each, so only a ride can fail it.
+
+A run's and a swim's text, after spec 14.3's table:
+
+- The headings, the repeats and the blank lines are a ride's (a ruling of
+  step 6 of stage 3).
+- A step's length is its duration as a ride's is, or, for a swim step by
+  distance, its metres followed by `mtr`, as `400mtr`: always `mtr`, never
+  `km`, and never `m`, which is minutes in this format (a ruling of step 6 of
+  stage 3).
+- The target is the step's resolved pace, never its range and never the
+  snapshot: against threshold pace each end as `m:ss/km`, against CSS each
+  end as `m:ss/100m`; the faster end first, a hyphen, the slower end, then
+  ` Pace`, the unit written on both ends, as `3:54/km-4:05/km Pace`. Two ends
+  that are the same number are written once. Minutes are not padded and may
+  pass 59, `61:40/km`; seconds are always two digits (a ruling of step 6 of
+  stage 3).
+- A resolved pace that is not above zero, which the plan's model accepts
+  against CSS, cannot be written: the session is refused, and so has no event,
+  like a session of two target kinds (a ruling of step 6 of stage 3).
+- Whether Intervals.icu and the watch read a pace range written so is still
+  to verify (spec 14.3, R4).
 """
 
-from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, StepKind, flat_steps
+from app.planner.model import (
+    Anchor,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    StepKind,
+    flat_steps,
+)
 from app.planner.targets import nearest_whole
 
 # The line above a step standing alone, by its kind; a work or recovery step has none.
@@ -35,10 +64,22 @@ HEADINGS: dict[StepKind, str | None] = {
     "cooldown": "Cool-down",
 }
 
+# A pace's unit after each end, by its anchor (a ruling of step 6 of stage 3).
+PACE_UNITS: dict[Anchor, str] = {"threshold_pace": "/km", "css": "/100m"}
+# A swim step by distance: its metres and this, never `m`, which is minutes.
+METRES = "mtr"
+
 # Spec 14.3: one target kind per workout. A fixed sentence, with no number.
 TWO_TARGET_KINDS = (
     "a workout has one target kind: its steps are all against FTP or all against LTHR"
 )
+
+# A pace that is not above zero cannot be written. A fixed sentence, with no number.
+NO_SUCH_PACE = "a pace is written only when it is above zero"
+
+# The page of a planned session shows a step's percentages, which a step against
+# CSS has none of. A fixed sentence, with no number.
+NOT_A_PERCENTAGE = "an offset from the CSS is not a percentage"
 
 SECONDS_IN_AN_HOUR = 3_600
 SECONDS_IN_A_MINUTE = 60
@@ -58,9 +99,13 @@ def percents(step: PlannedStep) -> tuple[int, int]:
 
     The page of a planned session shows the same numbers beside the watts or
     beats per minute, so it asks this function rather than round again (a
-    ruling of step 12).
+    ruling of step 12). Against threshold pace the fraction is of threshold speed.
+    Raises ValueError for a step against CSS, whose range is an offset in
+    seconds per 100 m and no percentage.
     """
-    low, high = step.fraction
+    if step.anchor == "css":
+        raise ValueError(NOT_A_PERCENTAGE)
+    low, high = step.range
     return nearest_whole(low * PERCENT), nearest_whole(high * PERCENT)
 
 
@@ -71,15 +116,36 @@ def target_text(step: PlannedStep) -> str:
     return f"{percent} LTHR" if step.anchor == "lthr" else percent
 
 
+def pace_text(seconds: int, unit: str) -> str:
+    """Whole seconds of a pace as `m:ss` and its unit: minutes not padded, seconds two digits."""
+    minutes, rest = divmod(seconds, SECONDS_IN_A_MINUTE)
+    return f"{minutes}:{rest:02d}{unit}"
+
+
+def _pace_target(step: PlannedStep, unit: str) -> str:
+    # The resolved pace, the faster end (the smaller number) first.
+    faster, slower = step.resolved
+    if faster <= 0:
+        raise ValueError(NO_SUCH_PACE)
+    if faster == slower:
+        return f"{pace_text(faster, unit)} Pace"
+    return f"{pace_text(faster, unit)}-{pace_text(slower, unit)} Pace"
+
+
 def _line(step: PlannedStep) -> str:
-    return f"- {duration_text(step.seconds)} {target_text(step)}"
+    unit = PACE_UNITS.get(step.anchor)
+    if unit is None:
+        return f"- {duration_text(step.seconds)} {target_text(step)}"
+    length = duration_text(step.seconds) if step.metres is None else f"{step.metres}{METRES}"
+    return f"- {length} {_pace_target(step, unit)}"
 
 
 def workout_text(session: PlannedSession) -> str:
     """The session's steps as Intervals.icu's plain-text workout.
 
     Raises ValueError, with a fixed sentence, for a session whose steps are
-    against both FTP and LTHR.
+    against both FTP and LTHR, and for a step whose resolved pace is not above
+    zero.
     """
     if len({step.anchor for step in flat_steps(session.steps)}) > 1:
         raise ValueError(TWO_TARGET_KINDS)

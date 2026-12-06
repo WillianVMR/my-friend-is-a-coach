@@ -9,7 +9,15 @@ sent.
 
 A session whose steps have both target kinds has no workout text, and so no
 event: nothing is sent for it (decided by the athlete on 2026-12-04, step 13 of
-stage 2; spec R46).
+stage 2; spec R46). Nor has a session with a pace not above zero.
+
+A run's and a swim's event is a ride's but for two fields: `type` is `Run` on
+the road or on the treadmill, `Swim` in the pool and `OpenWaterSwim` in open
+water; `indoor` is true on the trainer and on the treadmill, and false
+outdoors, in the pool and in open water. That is a ruling of step 6 of stage 3
+that the athlete approved with the step's plan on 2026-12-06, and it stays to
+verify until the athlete walks the destinations after the step that stores a
+run and a swim (spec 14.5, R4). A ride's event is unchanged.
 """
 
 import hashlib
@@ -18,12 +26,28 @@ import uuid
 from datetime import datetime
 
 from app.ingestion.schemas import EventToSend
+from app.methodology.schema import Environment, Sport
 from app.planner.model import PlannedSession
 from app.publishing.text import workout_text
 
-# The only sport a plan holds so far is the bike, and Intervals.icu's name for a
-# ride is Ride, on the trainer or outdoors: `indoor` tells the two apart.
+# Intervals.icu's name for a ride is Ride, on the trainer or outdoors: `indoor`
+# tells the two apart. A run is Run on the road or on the treadmill; a swim is
+# Swim in the pool and OpenWaterSwim in open water (a ruling of step 6 of stage
+# 3, to verify: spec 14.5, R4).
 RIDE = "Ride"
+RUN = "Run"
+SWIM = "Swim"
+OPEN_WATER_SWIM = "OpenWaterSwim"
+TYPES: dict[tuple[Sport, Environment], str] = {
+    ("bike", "trainer"): RIDE,
+    ("bike", "outdoor"): RIDE,
+    ("run", "outdoor"): RUN,
+    ("run", "treadmill"): RUN,
+    ("swim", "pool"): SWIM,
+    ("swim", "open_water"): OPEN_WATER_SWIM,
+}
+# The environments indoors: the trainer and the treadmill. The pool is not one.
+INDOORS: frozenset[Environment] = frozenset({"trainer", "treadmill"})
 
 
 def event_for(session_id: uuid.UUID, title: str, session: PlannedSession) -> EventToSend | None:
@@ -39,10 +63,10 @@ def event_for(session_id: uuid.UUID, title: str, session: PlannedSession) -> Eve
     return EventToSend(
         category="WORKOUT",
         start_date_local=datetime.combine(session.day, session.start),
-        type=RIDE,
+        type=TYPES[(session.sport, session.environment)],
         name=title,
         description=text,
-        indoor=session.environment == "trainer",
+        indoor=session.environment in INDOORS,
         external_id=str(session_id),
     )
 

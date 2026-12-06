@@ -428,7 +428,7 @@ def test_the_planned_session_example_is_what_its_steps_give() -> None:
             kind=shown["kind"],
             seconds=shown["seconds"],
             anchor=shown["anchor"],
-            fraction=(low / 100, high / 100),
+            range=(low / 100, high / 100),
             power_equivalent=None,
             resolved=(watts_low, watts_high),
         )
@@ -443,8 +443,8 @@ def test_the_planned_session_example_is_what_its_steps_give() -> None:
 
     assert ftp == 250.0
     for one in steps:
-        assert percents(one) == tuple(round(end * 100) for end in one.fraction)
-        assert one.resolved == tuple(nearest_whole(end * ftp) for end in one.fraction)
+        assert percents(one) == tuple(round(end * 100) for end in one.range)
+        assert one.resolved == tuple(nearest_whole(end * ftp) for end in one.range)
     assert example["seconds"] == sum(one.seconds for one in steps) == 3_780
     session = PlannedSession(
         day=date.fromisoformat(example["day"]),

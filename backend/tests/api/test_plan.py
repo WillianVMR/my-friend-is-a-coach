@@ -21,6 +21,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.plan import _session_step
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
 from app.db.base import Base
@@ -40,7 +41,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
-from app.planner.model import REASONS, Snapshot
+from app.planner.model import REASONS, PlannedStep, Snapshot
 from app.planner.plan import MadePlan, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
@@ -1406,3 +1407,52 @@ def test_reading_a_planned_session_writes_nothing(
     a_planned_session(api, str(one))
 
     assert every_table(engine) == stored
+
+
+# A made-up run step at 0.80-0.88 of a threshold pace of 270 s/km, 307 to 338 s/km;
+# and a made-up swim step of 400 m at CSS + 4 to + 8 against a CSS of 100, 104 to 108.
+@pytest.mark.parametrize(
+    "step",
+    [
+        PlannedStep(
+            kind="work",
+            seconds=3_600,
+            anchor="threshold_pace",
+            range=(0.80, 0.88),
+            power_equivalent=None,
+            resolved=(307, 338),
+        ),
+        PlannedStep(
+            kind="work",
+            seconds=424,
+            anchor="css",
+            range=(4.0, 8.0),
+            power_equivalent=None,
+            resolved=(104, 108),
+            metres=400,
+        ),
+    ],
+    ids=["run", "swim"],
+)
+def test_the_page_of_a_session_shows_a_rides_steps_only_so_far(step: PlannedStep) -> None:
+    # No stored session reaches this yet: the plan's tables hold rides only.
+    with pytest.raises(
+        ValueError, match="the page of a planned session shows a ride's steps only so far"
+    ):
+        _session_step(step)
+
+
+def test_the_page_of_a_session_shows_a_rides_step() -> None:
+    # Made up: 0.56-0.75 of an FTP of 250 W, 140 to 188 W; 56% to 75%.
+    shown = _session_step(
+        PlannedStep(
+            kind="work",
+            seconds=600,
+            anchor="ftp",
+            range=(0.56, 0.75),
+            power_equivalent=None,
+            resolved=(140, 188),
+        )
+    )
+
+    assert (shown.anchor, shown.target, shown.percent) == ("ftp", (140, 188), (56, 75))

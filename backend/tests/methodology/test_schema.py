@@ -302,7 +302,8 @@ EXPLAINED: list[tuple[str, Change, str]] = [
     (
         "a target against no known anchor",
         lambda data: key(data, 1)["steps"][1].update(target={"anchor": "hr", "range": [1, 2]}),
-        "key_sessions.templates[1].steps[1].target: a target's anchor is ftp or lthr",
+        "key_sessions.templates[1].steps[1].target: "
+        "a target's anchor is ftp, lthr, threshold_pace or css",
     ),
     (
         "a target whose range runs downwards",
@@ -430,7 +431,7 @@ WORDED: list[tuple[str, Change, str]] = [
     ("schema version 2", lambda data: data.update(schema_version=2), "schema_version"),
     ("version 0", lambda data: data.update(version=0), "version"),
     ("a version as text", lambda data: data.update(version="1"), "version"),
-    ("a sport not built yet", lambda data: data.update(sports=["run"]), "sports[0]"),
+    ("a sport no file can have", lambda data: data.update(sports=["rowing"]), "sports[0]"),
     ("a year as text", lambda data: data["sources"][0].update(year="2001"), "sources[0].year"),
     (
         "a basis not built yet",
@@ -458,13 +459,13 @@ WORDED: list[tuple[str, Change, str]] = [
         "key_sessions.per_sport_max.bike",
     ),
     (
-        "a most for a sport not built yet",
-        lambda data: data["key_sessions"].update(per_sport_max={"bike": 2, "run": 1}),
-        "key_sessions.per_sport_max.run",
+        "a most for a sport no file can have",
+        lambda data: data["key_sessions"].update(per_sport_max={"bike": 2, "rowing": 1}),
+        "key_sessions.per_sport_max.rowing",
     ),
     (
-        "an environment not built yet",
-        lambda data: key(data).update(environment="pool"),
+        "an environment no sport has",
+        lambda data: key(data).update(environment="any"),
         "key_sessions.templates[0].environment",
     ),
     (

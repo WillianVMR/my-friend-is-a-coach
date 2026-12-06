@@ -48,6 +48,26 @@ def test_a_snapshot_refuses_an_lthr_that_is_not_a_positive_number(value: float) 
         Snapshot(ftp=250.0, lthr=value)
 
 
+def test_a_snapshot_holds_no_pace_and_no_css_unless_given() -> None:
+    assert Snapshot(ftp=250.0, lthr=160.0) == Snapshot(
+        ftp=250.0, lthr=160.0, threshold_pace=None, css=None
+    )
+    both = Snapshot(ftp=None, lthr=None, threshold_pace=270.0, css=97.5)
+    assert (both.threshold_pace, both.css) == (270.0, 97.5)
+
+
+@pytest.mark.parametrize("value", [0.0, -270.0, float("nan"), float("inf"), True])
+def test_a_snapshot_refuses_a_threshold_pace_that_is_not_a_positive_number(value: float) -> None:
+    with pytest.raises(ValueError, match="threshold_pace"):
+        Snapshot(ftp=250.0, lthr=160.0, threshold_pace=value)
+
+
+@pytest.mark.parametrize("value", [0.0, -97.5, float("nan"), float("inf"), True])
+def test_a_snapshot_refuses_a_css_that_is_not_a_positive_number(value: float) -> None:
+    with pytest.raises(ValueError, match="css"):
+        Snapshot(ftp=250.0, lthr=160.0, css=value)
+
+
 # --- a step -----------------------------------------------------------------------------------
 
 
@@ -75,33 +95,33 @@ def test_a_step_refuses_seconds_that_are_not_a_whole_number(seconds: Any) -> Non
 
 def test_a_step_refuses_an_anchor_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="anchor"):
-        step(anchor="css")  # type: ignore[arg-type]
+        step(anchor="pace")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("fraction", [(0.0, 0.5), (-0.1, 0.5)])
 def test_a_step_refuses_a_target_whose_low_end_is_not_above_zero(
     fraction: tuple[float, float],
 ) -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=fraction)
+    with pytest.raises(ValueError, match="range"):
+        step(range=fraction)
 
 
 def test_a_step_refuses_a_target_whose_low_end_is_above_its_high_end() -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=(0.80, 0.70))
+    with pytest.raises(ValueError, match="range"):
+        step(range=(0.80, 0.70))
 
 
 @pytest.mark.parametrize("fraction", [(0.5, float("inf")), (float("nan"), 0.5)])
 def test_a_step_refuses_a_target_that_is_not_a_finite_number(
     fraction: tuple[float, float],
 ) -> None:
-    with pytest.raises(ValueError, match="fraction"):
-        step(fraction=fraction)
+    with pytest.raises(ValueError, match="range"):
+        step(range=fraction)
 
 
 def test_a_step_at_lthr_refuses_to_go_without_its_power_equivalent() -> None:
     with pytest.raises(ValueError, match="power_equivalent"):
-        step(anchor="lthr", fraction=(0.70, 0.80), power_equivalent=None)
+        step(anchor="lthr", range=(0.70, 0.80), power_equivalent=None)
 
 
 def test_a_step_at_ftp_refuses_a_power_equivalent() -> None:
@@ -158,7 +178,7 @@ def test_a_repeat_refuses_to_hold_a_repeat() -> None:
 # --- a session --------------------------------------------------------------------------------
 
 WARMUP = step(600, kind="warmup")
-WORK = step(240, fraction=(1.06, 1.20), resolved=(265, 300))
+WORK = step(240, range=(1.06, 1.20), resolved=(265, 300))
 RECOVERY = step(180, kind="recovery")
 COOLDOWN = step(600, kind="cooldown")
 
@@ -244,12 +264,12 @@ def test_a_session_refuses_a_start_with_a_fraction_of_a_second() -> None:
 
 def test_a_session_refuses_a_sport_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="sport"):
-        replace(session(), sport="run")  # type: ignore[arg-type]
+        replace(session(), sport="rowing")  # type: ignore[arg-type]
 
 
 def test_a_session_refuses_an_environment_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="environment"):
-        replace(session(), environment="pool")  # type: ignore[arg-type]
+        replace(session(), environment="any")  # type: ignore[arg-type]
 
 
 def test_a_session_refuses_a_category_it_does_not_know() -> None:
@@ -361,3 +381,143 @@ def test_a_session_is_frozen() -> None:
 
     with pytest.raises(AttributeError):
         planned.load = 0.0  # type: ignore[misc]
+
+
+# --- a run's and a swim's steps and sessions --------------------------------------------------
+
+# A made-up run of an hour at 80% to 88% of threshold speed, against a threshold
+# pace of 270 s/km: 270 / 0.88 = 306.8 and 270 / 0.80 = 337.5, so 307 to 338 s/km.
+RUN_STEP = PlannedStep(
+    kind="work",
+    seconds=3_600,
+    anchor="threshold_pace",
+    range=(0.80, 0.88),
+    power_equivalent=None,
+    resolved=(307, 338),
+)
+# A made-up 400 m swim at CSS + 4 to + 8 s/100 m, against a CSS of 100 s/100 m:
+# 104 to 108 s/100 m, and 400 m at the middle, 106 s/100 m, is 424 s.
+SWIM_STEP = PlannedStep(
+    kind="work",
+    seconds=424,
+    anchor="css",
+    range=(4.0, 8.0),
+    power_equivalent=None,
+    resolved=(104, 108),
+    metres=400,
+)
+
+
+def a_session(sport: Any, environment: Any, *steps: Any) -> PlannedSession:
+    return replace(session(), sport=sport, environment=environment, steps=steps)
+
+
+def test_a_step_is_measured_by_time_unless_given_metres() -> None:
+    assert step().metres is None
+    assert RUN_STEP.metres is None
+    assert SWIM_STEP.metres == 400
+
+
+@pytest.mark.parametrize("bounds", [(-3.0, 0.0), (0.0, 0.0), (-10.0, -5.0), (2.0, 6.0)])
+def test_a_step_at_css_takes_an_offset_that_may_be_zero_or_below(
+    bounds: tuple[float, float],
+) -> None:
+    assert replace(SWIM_STEP, range=bounds).range == bounds
+
+
+@pytest.mark.parametrize("bounds", [(6.0, 2.0), (2.0, float("inf")), (float("nan"), 0.0)])
+def test_a_step_at_css_refuses_an_offset_that_is_not_a_finite_range(
+    bounds: tuple[float, float],
+) -> None:
+    with pytest.raises(ValueError, match="range"):
+        replace(SWIM_STEP, range=bounds)
+
+
+@pytest.mark.parametrize("bounds", [(0.0, 0.88), (-0.1, 0.88), (0.88, 0.80), (0.8, float("inf"))])
+def test_a_step_at_threshold_pace_keeps_a_range_of_fractions(bounds: tuple[float, float]) -> None:
+    with pytest.raises(ValueError, match="range"):
+        replace(RUN_STEP, range=bounds)
+
+
+@pytest.mark.parametrize("one", [RUN_STEP, SWIM_STEP])
+def test_a_step_of_a_run_or_a_swim_refuses_a_power_equivalent(one: PlannedStep) -> None:
+    with pytest.raises(ValueError, match="power_equivalent"):
+        replace(one, power_equivalent=(0.55, 0.65))
+
+
+@pytest.mark.parametrize("metres", [0, -100, True, 100.0])
+def test_a_step_refuses_metres_that_are_not_a_whole_number_from_one(metres: Any) -> None:
+    with pytest.raises(ValueError, match="metres"):
+        replace(SWIM_STEP, metres=metres)
+
+
+def test_a_step_of_one_metre_is_a_length() -> None:
+    assert replace(SWIM_STEP, metres=1).metres == 1
+
+
+@pytest.mark.parametrize("one", [step(), lthr_step(), RUN_STEP])
+def test_only_a_step_at_css_is_measured_in_metres(one: PlannedStep) -> None:
+    with pytest.raises(ValueError, match="metres"):
+        replace(one, metres=400)
+
+
+@pytest.mark.parametrize(
+    ("sport", "environment", "one"),
+    [
+        ("bike", "trainer", step()),
+        ("bike", "outdoor", lthr_step()),
+        ("run", "outdoor", RUN_STEP),
+        ("run", "treadmill", RUN_STEP),
+        ("swim", "pool", SWIM_STEP),
+        ("swim", "open_water", SWIM_STEP),
+    ],
+)
+def test_a_session_of_each_sport_in_each_of_its_environments(
+    sport: str, environment: str, one: PlannedStep
+) -> None:
+    planned = a_session(sport, environment, one)
+    assert (planned.sport, planned.environment) == (sport, environment)
+
+
+@pytest.mark.parametrize(
+    ("sport", "environment", "one"),
+    [
+        ("bike", "pool", step()),
+        ("bike", "treadmill", step()),
+        ("run", "trainer", RUN_STEP),
+        ("run", "open_water", RUN_STEP),
+        ("swim", "outdoor", SWIM_STEP),
+        ("swim", "trainer", SWIM_STEP),
+    ],
+)
+def test_a_session_refuses_an_environment_that_is_not_its_sports(
+    sport: str, environment: str, one: PlannedStep
+) -> None:
+    with pytest.raises(ValueError, match="environment"):
+        a_session(sport, environment, one)
+
+
+@pytest.mark.parametrize(
+    ("sport", "environment", "one"),
+    [
+        ("bike", "trainer", RUN_STEP),
+        ("bike", "trainer", SWIM_STEP),
+        ("run", "outdoor", step()),
+        ("run", "outdoor", lthr_step()),
+        ("run", "outdoor", SWIM_STEP),
+        ("swim", "pool", RUN_STEP),
+        ("swim", "pool", step()),
+    ],
+)
+def test_a_session_refuses_a_step_that_is_not_against_its_sports_anchors(
+    sport: str, environment: str, one: PlannedStep
+) -> None:
+    with pytest.raises(ValueError, match="anchors"):
+        a_session(sport, environment, one)
+
+
+def test_a_session_refuses_a_step_against_another_sports_anchor_inside_a_repeat() -> None:
+    with pytest.raises(ValueError, match="anchors"):
+        a_session("swim", "pool", SWIM_STEP, repeat(4, SWIM_STEP, RUN_STEP))
+    with pytest.raises(ValueError, match="anchors"):
+        a_session("bike", "trainer", step(), repeat(3, step(), SWIM_STEP))

@@ -87,7 +87,61 @@ def test_the_units_are_those_the_cases_count_in() -> None:
         "load",
         "watts",
         "beats per minute",
+        "seconds per kilometre",
+        "seconds per 100 m",
+        "seconds",
     )
+
+
+def test_a_target_fails_by_its_anchor_in_its_own_unit() -> None:
+    # The cases of S-TARGET in their order: the threshold missing, then by
+    # anchor what the snapshot gives, then the sane bounds, then the time of a
+    # swim step by distance.
+    assert [(one.name, one.unit) for one in CASES if one.invariant == "S-TARGET"] == [
+        ("threshold_missing", None),
+        ("low_watts_not_derived", "watts"),
+        ("high_watts_not_derived", "watts"),
+        ("low_beats_not_derived", "beats per minute"),
+        ("high_beats_not_derived", "beats per minute"),
+        ("watts_below_min", "watts"),
+        ("watts_above_max", "watts"),
+        ("beats_below_min", "beats per minute"),
+        ("beats_above_max", "beats per minute"),
+        ("low_run_pace_not_derived", "seconds per kilometre"),
+        ("high_run_pace_not_derived", "seconds per kilometre"),
+        ("low_swim_pace_not_derived", "seconds per 100 m"),
+        ("high_swim_pace_not_derived", "seconds per 100 m"),
+        ("run_pace_below_min", "seconds per kilometre"),
+        ("run_pace_above_max", "seconds per kilometre"),
+        ("swim_pace_below_min", "seconds per 100 m"),
+        ("swim_pace_above_max", "seconds per 100 m"),
+        ("seconds_not_derived", "seconds"),
+    ]
+
+
+def test_a_pace_target_speaks_of_its_faster_and_slower_ends() -> None:
+    faster = "The faster end of this step's pace target is not what its snapshot gives."
+    slower = "The slower end of this step's pace target is not what its snapshot gives."
+    too_fast = "This step's pace target is faster than the fastest a target can be."
+    too_slow = "This step's pace target is slower than the slowest a target can be."
+    for sport in ("run", "swim"):
+        assert case_of("S-TARGET", f"low_{sport}_pace_not_derived").sentence == faster
+        assert case_of("S-TARGET", f"high_{sport}_pace_not_derived").sentence == slower
+        assert case_of("S-TARGET", f"{sport}_pace_below_min").sentence == too_fast
+        assert case_of("S-TARGET", f"{sport}_pace_above_max").sentence == too_slow
+    assert case_of("S-TARGET", "seconds_not_derived").sentence == (
+        "The time of this step by distance is not what its distance takes at its pace."
+    )
+
+
+def test_each_sport_has_its_own_case_of_too_many_key_sessions() -> None:
+    assert [one.name for one in CASES if one.invariant == "W-KEYS"] == [
+        "below_min",
+        "above_max",
+        "bike_above_max",
+        "run_above_max",
+        "swim_above_max",
+    ]
 
 
 def test_every_constraint_primitive_bounds_an_invariant_of_the_table() -> None:

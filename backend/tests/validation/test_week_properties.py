@@ -99,10 +99,21 @@ def test_a_week_of_fewer_than_seven_planned_days_is_not_held_to_the_least_of_key
         assert (one.invariant, one.case) != ("W-KEYS", "below_min")
 
 
-@given(checked_weeks(exact=True, both=True))
+@given(checked_weeks(exact=True, every=True))
 def test_steps_resolved_as_resolve_gives_have_no_target_fault(checked: CheckedWeek) -> None:
-    # Every step carries what `resolve` gives, every snapshot holds both
-    # thresholds, and every target is inside the sane bounds (`tests.strategies`).
+    # Every step of the three sports carries what `resolve` gives, every snapshot
+    # holds every threshold, every target is inside the sane bounds, and every
+    # swim step by distance lasts what its metres take (`tests.strategies`).
     found = validate_week(checked.week, checked.context)
 
     assert [one for one in found if one.invariant == "S-TARGET"] == []
+
+
+@given(checked_weeks(exact=True))
+def test_steps_resolved_as_resolve_gives_miss_nothing_but_a_threshold(checked: CheckedWeek) -> None:
+    # The same steps, with snapshots that may lack any threshold: the only fault
+    # of a target left is the threshold missing, since every resolved number is
+    # inside the sane bounds whatever threshold it was resolved against.
+    found = validate_week(checked.week, checked.context)
+
+    assert {one.case for one in found if one.invariant == "S-TARGET"} <= {"threshold_missing"}

@@ -3,8 +3,9 @@
 Every number is invented. The week runs from Monday 23 to Sunday 29 November
 2026; the week before it from Monday 16 to Sunday 22. The steps resolve
 against an FTP of 250 W and an LTHR of 160 bpm (`tests.planner.plans`), and
-each resolved pair is worked out beside it, so a step is right unless a test
-says otherwise.
+a run's and a swim's against a threshold pace of 270 s/km and a CSS of
+100 s/100 m (`PACES`); each resolved pair is worked out beside it, so a step
+is right unless a test says otherwise.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -15,11 +16,11 @@ from typing import Any
 from app.athlete.availability import Limits, Window
 from app.athlete.week import week_of
 from app.methodology.loader import LoadedMethodology, load_file
-from app.methodology.schema import Category, Environment, PhaseName
+from app.methodology.schema import Category, Environment, PhaseName, Sport
 from app.planner.model import Item, PlannedSession, PlannedStep, PlannedWeek, Reason, Snapshot
 from app.validation.violation import Violation
 from app.validation.week import WeekContext, validate_week
-from tests.methodology.documents import document, write
+from tests.methodology.documents import document, three_sports, write
 from tests.planner.plans import SNAPSHOT, lthr_step, step
 
 MONDAY = date(2026, 11, 23)
@@ -42,22 +43,141 @@ ALL_DAY = Window(start=time(5, 0), end=time(23, 0), sports=None)
 
 def low(seconds: int = HOUR) -> PlannedStep:
     # 0.55 and 0.65 of 250 W: 137.5 -> 138 and 162.5 -> 163. Middle 0.60: low.
-    return step(seconds, fraction=(0.55, 0.65), resolved=(138, 163))
+    return step(seconds, range=(0.55, 0.65), resolved=(138, 163))
 
 
 def moderate(seconds: int = HOUR) -> PlannedStep:
     # 0.85 and 0.95 of 250 W: 212.5 -> 213 and 237.5 -> 238. Middle 0.90: moderate.
-    return step(seconds, fraction=(0.85, 0.95), resolved=(213, 238))
+    return step(seconds, range=(0.85, 0.95), resolved=(213, 238))
 
 
 def high(seconds: int = HOUR) -> PlannedStep:
     # 1.05 and 1.15 of 250 W: 262.5 -> 263 and 287.5 -> 288. Middle 1.10: high.
-    return step(seconds, fraction=(1.05, 1.15), resolved=(263, 288))
+    return step(seconds, range=(1.05, 1.15), resolved=(263, 288))
 
 
 def by_heart_rate(seconds: int = HOUR) -> PlannedStep:
     # 0.70 and 0.80 of 160 bpm: 112 and 128. Middle 0.75: low.
     return lthr_step(seconds)
+
+
+# The bike's thresholds of `tests.planner.plans`, a threshold pace of 270 s/km
+# and a CSS of 100 s/100 m.
+PACES = Snapshot(ftp=SNAPSHOT.ftp, lthr=SNAPSHOT.lthr, threshold_pace=270.0, css=100.0)
+
+
+def run_step(
+    seconds: int = HOUR,
+    *,
+    range: tuple[float, float] = (0.70, 0.80),
+    resolved: tuple[int, int] = (338, 386),
+) -> PlannedStep:
+    """A step against threshold pace; by default an easy one.
+
+    270 / 0.80 = 337.5, a half, up to 338 s/km; 270 / 0.70 = 385.71 -> 386 s/km.
+    Middle 0.75 of threshold speed: low.
+    """
+    return PlannedStep(
+        kind="work",
+        seconds=seconds,
+        anchor="threshold_pace",
+        range=range,
+        power_equivalent=None,
+        resolved=resolved,
+    )
+
+
+def swim_step(
+    seconds: int = HOUR,
+    *,
+    range: tuple[float, float] = (8.0, 12.0),
+    resolved: tuple[int, int] = (108, 112),
+    metres: int | None = None,
+) -> PlannedStep:
+    """A step against CSS, by time unless `metres`; by default an easy one.
+
+    100 + 8 = 108 and 100 + 12 = 112 s/100 m. Middle offset 10, above 6: low.
+    """
+    return PlannedStep(
+        kind="work",
+        seconds=seconds,
+        anchor="css",
+        range=range,
+        power_equivalent=None,
+        resolved=resolved,
+        metres=metres,
+    )
+
+
+def _session(
+    sport: Sport,
+    environment: Environment,
+    steps: tuple[Item, ...],
+    *,
+    day: date,
+    start: time,
+    key: bool,
+    category: Category,
+    snapshot: Snapshot,
+) -> PlannedSession:
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport=sport,
+        environment=environment,
+        template_id=f"made_up_{sport}",
+        level=None,
+        key=key,
+        reason="key" if key else "fill",
+        category=category,
+        steps=steps,
+        load=40.0,
+        snapshot=snapshot,
+    )
+
+
+def run(
+    *steps: Item,
+    day: date = WEDNESDAY,
+    start: time = time(6, 0),
+    key: bool = False,
+    category: Category = "low",
+    environment: Environment = "outdoor",
+    snapshot: Snapshot = PACES,
+) -> PlannedSession:
+    """A run of one easy hour outdoors unless told otherwise."""
+    return _session(
+        "run",
+        environment,
+        steps or (run_step(),),
+        day=day,
+        start=start,
+        key=key,
+        category=category,
+        snapshot=snapshot,
+    )
+
+
+def swim(
+    *steps: Item,
+    day: date = WEDNESDAY,
+    start: time = time(6, 0),
+    key: bool = False,
+    category: Category = "low",
+    environment: Environment = "pool",
+    snapshot: Snapshot = PACES,
+) -> PlannedSession:
+    """A swim of one easy hour in the pool unless told otherwise."""
+    return _session(
+        "swim",
+        environment,
+        steps or (swim_step(),),
+        day=day,
+        start=start,
+        key=key,
+        category=category,
+        snapshot=snapshot,
+    )
 
 
 def ride(
@@ -106,6 +226,17 @@ def methodology(
 ) -> LoadedMethodology:
     """The made-up file of `tests.methodology.documents`, changed, loaded."""
     data = document()
+    if change is not None:
+        change(data)
+    return load_file(write(tmp_path, data))
+
+
+def three_sport_methodology(
+    tmp_path: Path, change: Callable[[dict[str, Any]], None] | None = None
+) -> LoadedMethodology:
+    """The made-up file of three sports of `tests.methodology.documents`, changed, loaded:
+    at most 2 key sessions a week, 2 on the bike, 1 run and 1 swim."""
+    data = three_sports()
     if change is not None:
         change(data)
     return load_file(write(tmp_path, data))

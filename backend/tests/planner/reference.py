@@ -249,7 +249,7 @@ def _step_data(item: Item) -> dict[str, Any]:
         "kind": item.kind,
         "seconds": item.seconds,
         "anchor": item.anchor,
-        "fraction": list(item.fraction),
+        "fraction": list(item.range),
         "power_equivalent": (
             None if item.power_equivalent is None else list(item.power_equivalent)
         ),

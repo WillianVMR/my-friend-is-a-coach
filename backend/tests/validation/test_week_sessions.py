@@ -296,7 +296,7 @@ def test_a_key_session_above_low_outdoors_by_heart_rate_is_not_on_the_trainer_no
     tmp_path: Path,
 ) -> None:
     # Moderate, by heart rate: 0.92 to 0.96 of 160 bpm is 147.2 -> 147 and 153.6 -> 154.
-    threshold = lthr_step(fraction=(0.92, 0.96), power_equivalent=(0.85, 0.9), resolved=(147, 154))
+    threshold = lthr_step(range=(0.92, 0.96), power_equivalent=(0.85, 0.9), resolved=(147, 154))
     week = planned(
         ride(threshold, day=TUESDAY, key=True, category="moderate", environment="outdoor")
     )
@@ -345,7 +345,7 @@ def test_a_phase_that_does_not_name_the_rule_checks_only_the_outdoor_half(
     loaded = methodology(
         tmp_path, lambda data: set_rule(data, "key_bike_power_sessions_on_trainer")
     )
-    threshold = lthr_step(fraction=(0.92, 0.96), power_equivalent=(0.85, 0.9), resolved=(147, 154))
+    threshold = lthr_step(range=(0.92, 0.96), power_equivalent=(0.85, 0.9), resolved=(147, 154))
     week = planned(
         ride(threshold, day=TUESDAY, key=True, category="moderate", environment="outdoor")
     )
@@ -375,8 +375,8 @@ def test_a_snapshot_without_the_anchors_threshold_fails_at_the_step(tmp_path: Pa
 
 def test_a_resolved_number_off_by_one_fails_with_what_the_snapshot_gives(tmp_path: Path) -> None:
     # 0.65 of 250 W is 162.5 -> 163, not 164; 0.70 of 160 bpm is 112, not 113.
-    watts = step(fraction=(0.55, 0.65), resolved=(138, 164))
-    beats = lthr_step(fraction=(0.70, 0.80), resolved=(113, 128))
+    watts = step(range=(0.55, 0.65), resolved=(138, 164))
+    beats = lthr_step(range=(0.70, 0.80), resolved=(113, 128))
     week = planned(ride(watts, beats, day=TUESDAY))
 
     found = only(validate_week(week, context(methodology(tmp_path))), "S-TARGET")
@@ -390,8 +390,8 @@ def test_a_resolved_number_off_by_one_fails_with_what_the_snapshot_gives(tmp_pat
 def test_power_up_to_2000_watts_passes_and_2001_fails(tmp_path: Path) -> None:
     # Against an FTP of 1,000 W: 1.9 and 2.0 are 1,900 and 2,000; 2.001 is 2,001.
     strong = Snapshot(ftp=1_000.0, lthr=160.0)
-    inside = step(fraction=(1.9, 2.0), resolved=(1_900, 2_000))
-    outside = step(fraction=(1.9, 2.001), resolved=(1_900, 2_001))
+    inside = step(range=(1.9, 2.0), resolved=(1_900, 2_000))
+    outside = step(range=(1.9, 2.001), resolved=(1_900, 2_001))
     loaded = methodology(tmp_path)
 
     found = only(
@@ -408,7 +408,7 @@ def test_power_up_to_2000_watts_passes_and_2001_fails(tmp_path: Path) -> None:
 
 def test_power_under_1_watt_fails(tmp_path: Path) -> None:
     # 0.001 of 250 W is 0.25 -> 0, under 1; 0.004 is 1.0 -> 1.
-    tiny = step(fraction=(0.001, 0.004), resolved=(0, 1))
+    tiny = step(range=(0.001, 0.004), resolved=(0, 1))
     week = planned(ride(tiny, day=TUESDAY))
 
     assert [
@@ -420,8 +420,8 @@ def test_power_under_1_watt_fails(tmp_path: Path) -> None:
 def test_heart_rate_from_30_bpm_passes_and_29_fails(tmp_path: Path) -> None:
     # Against an LTHR of 100 bpm: 0.30 and 0.40 are 30 and 40; 0.29 is 29.
     low_heart = Snapshot(ftp=250.0, lthr=100.0)
-    inside = lthr_step(fraction=(0.30, 0.40), power_equivalent=(0.3, 0.4), resolved=(30, 40))
-    outside = lthr_step(fraction=(0.29, 0.40), power_equivalent=(0.3, 0.4), resolved=(29, 40))
+    inside = lthr_step(range=(0.30, 0.40), power_equivalent=(0.3, 0.4), resolved=(30, 40))
+    outside = lthr_step(range=(0.29, 0.40), power_equivalent=(0.3, 0.4), resolved=(29, 40))
     week = planned(ride(inside, outside, day=TUESDAY, snapshot=low_heart))
 
     found = only(validate_week(week, context(methodology(tmp_path))), "S-TARGET")
@@ -434,7 +434,7 @@ def test_heart_rate_from_30_bpm_passes_and_29_fails(tmp_path: Path) -> None:
 def test_heart_rate_over_250_bpm_fails(tmp_path: Path) -> None:
     # Against an LTHR of 200 bpm: 1.20 and 1.26 are 240 and 252, over 250.
     high_heart = Snapshot(ftp=250.0, lthr=200.0)
-    over = lthr_step(fraction=(1.20, 1.26), power_equivalent=(1.0, 1.1), resolved=(240, 252))
+    over = lthr_step(range=(1.20, 1.26), power_equivalent=(1.0, 1.1), resolved=(240, 252))
     week = planned(ride(over, day=TUESDAY, snapshot=high_heart))
 
     assert [
@@ -446,7 +446,7 @@ def test_heart_rate_over_250_bpm_fails(tmp_path: Path) -> None:
 def test_a_step_inside_a_repeat_is_named_by_its_place_and_checked_once(tmp_path: Path) -> None:
     # Item 1 is the repeat; its inner item 1, a recovery at 0.40 to 0.50 of 250 W,
     # resolves to 100 and 125, and holds 100 and 126.
-    wrong = step(300, kind="recovery", fraction=(0.40, 0.50), resolved=(100, 126))
+    wrong = step(300, kind="recovery", range=(0.40, 0.50), resolved=(100, 126))
     week = planned(ride(low(), repeat(4, high(300), wrong), low(), day=TUESDAY))
 
     found = only(validate_week(week, context(methodology(tmp_path))), "S-TARGET")
@@ -458,9 +458,7 @@ def test_a_step_inside_a_repeat_is_named_by_its_place_and_checked_once(tmp_path:
 
 def test_a_step_without_its_threshold_is_still_held_to_the_bounds(tmp_path: Path) -> None:
     no_ftp = Snapshot(ftp=None, lthr=160.0)
-    week = planned(
-        ride(step(fraction=(0.5, 0.6), resolved=(0, 3_000)), day=TUESDAY, snapshot=no_ftp)
-    )
+    week = planned(ride(step(range=(0.5, 0.6), resolved=(0, 3_000)), day=TUESDAY, snapshot=no_ftp))
 
     found = only(validate_week(week, context(methodology(tmp_path))), "S-TARGET")
 

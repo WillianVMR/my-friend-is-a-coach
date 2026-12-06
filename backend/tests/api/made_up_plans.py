@@ -32,14 +32,14 @@ SNAPSHOT = Snapshot(ftp=FTP, lthr=LTHR)
 
 
 def ftp_step(
-    kind: StepKind, seconds: int, fraction: tuple[float, float], resolved: tuple[int, int]
+    kind: StepKind, seconds: int, range: tuple[float, float], resolved: tuple[int, int]
 ) -> PlannedStep:
     """A step against FTP; `resolved` is given by the test, worked out by hand."""
     return PlannedStep(
         kind=kind,
         seconds=seconds,
         anchor="ftp",
-        fraction=fraction,
+        range=range,
         power_equivalent=None,
         resolved=resolved,
     )
@@ -48,7 +48,7 @@ def ftp_step(
 def lthr_step(
     kind: StepKind,
     seconds: int,
-    fraction: tuple[float, float],
+    range: tuple[float, float],
     resolved: tuple[int, int],
     power_equivalent: tuple[float, float] = (0.56, 0.75),
 ) -> PlannedStep:
@@ -57,7 +57,7 @@ def lthr_step(
         kind=kind,
         seconds=seconds,
         anchor="lthr",
-        fraction=fraction,
+        range=range,
         power_equivalent=power_equivalent,
         resolved=resolved,
     )

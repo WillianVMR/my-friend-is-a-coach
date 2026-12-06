@@ -1,14 +1,20 @@
 """A session of a week made from a template of a methodology file (spec 9.2, 10.2).
 
 Pure functions. A key template becomes a key session at one of its levels; a
-fill template becomes one easy step of the length the caller chose. Every
-target is resolved against the snapshot of the session's day by
-`app.planner.targets.resolve` (spec 10.2 item 7), the one function the
-validator's `S-TARGET` also uses, and the session's planned load is worked out
-from its steps (`app.planner.load`, spec 8.5).
+fill template becomes one easy step of the length the caller chose. A ride, a
+run or a swim alike. Every target is resolved against the snapshot of the
+session's day by `app.planner.targets.resolve` (spec 10.2 item 7), the one
+function the validator's `S-TARGET` also uses, and the session's planned load
+is worked out from its steps by its sport (`app.planner.load`, spec 8.5).
 
-A snapshot without the threshold of one of the template's anchors cannot make
-the session: the functions raise ValueError exactly when `can_resolve` is false
+A swim step measured by distance keeps its metres, and its seconds are the time
+it takes at the middle of its offsets from the CSS
+(`app.planner.targets.seconds_by_distance`).
+
+A snapshot that cannot make the session is refused: one without the threshold
+of one of the template's anchors, a target against CSS whose pace at the middle
+of its range is not above zero, or a step by distance that would last less than
+a second. The functions raise ValueError exactly when `can_resolve` is false
 (for a key template given a level it has). Whether a fill session's length is
 within its template's bounds is the validator's, not checked here.
 """
@@ -17,8 +23,9 @@ from collections.abc import Iterator, Sequence
 from datetime import date, time
 
 from app.methodology.schema import (
+    AnyTarget,
+    CssTarget,
     FillTemplate,
-    FtpTarget,
     KeyTemplate,
     LevelRef,
     LthrTarget,
@@ -35,12 +42,10 @@ from app.planner.model import (
     Snapshot,
     StepKind,
 )
-from app.planner.targets import resolve
-
-Target = FtpTarget | LthrTarget
+from app.planner.targets import resolve, seconds_by_distance
 
 
-def _targets(steps: Sequence[Step | Repeat]) -> Iterator[Target]:
+def _targets(steps: Sequence[Step | Repeat]) -> Iterator[AnyTarget]:
     for step in steps:
         if isinstance(step, Repeat):
             yield from _targets(step.steps)
@@ -48,11 +53,20 @@ def _targets(steps: Sequence[Step | Repeat]) -> Iterator[Target]:
             yield step.target
 
 
-def _template_targets(template: KeyTemplate | FillTemplate) -> Iterator[Target]:
+def _template_targets(template: KeyTemplate | FillTemplate) -> Iterator[AnyTarget]:
     if isinstance(template, KeyTemplate):
         yield from _targets(template.steps)
     else:
         yield template.target
+
+
+def _by_distance(steps: Sequence[Step | Repeat]) -> Iterator[tuple[int, AnyTarget]]:
+    """The metres and the target of every step measured by distance."""
+    for step in steps:
+        if isinstance(step, Repeat):
+            yield from _by_distance(step.steps)
+        elif step.distance_m is not None:
+            yield step.distance_m, step.target
 
 
 def anchors(template: KeyTemplate | FillTemplate) -> frozenset[Anchor]:
@@ -60,29 +74,68 @@ def anchors(template: KeyTemplate | FillTemplate) -> frozenset[Anchor]:
     return frozenset(target.anchor for target in _template_targets(template))
 
 
-def _missing(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | None:
-    """The first anchor of the template's targets the snapshot has no threshold for."""
+def _middle(target: AnyTarget) -> float:
+    low, high = target.range
+    return (low + high) / 2
+
+
+def _why_not(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> str | None:
+    """Why the snapshot cannot make a session of the template, or None when it can.
+
+    Target by target, in the template's order: the first whose anchor has no
+    threshold in the snapshot, or, against CSS, whose pace at the middle of
+    its range is not above zero; then the first step by distance that would
+    last less than a second.
+    """
     for target in _template_targets(template):
         if resolve(target.anchor, target.range, snapshot) is None:
-            return target.anchor
+            return (
+                f"the template {template.id} has a target against {target.anchor}, "
+                f"and the snapshot holds no {target.anchor}"
+            )
+        if (
+            isinstance(target, CssTarget)
+            and snapshot.css is not None
+            and not snapshot.css + _middle(target) > 0
+        ):
+            return (
+                f"the template {template.id} has a target against css "
+                "with no pace above zero at the middle of its range"
+            )
+    if isinstance(template, KeyTemplate) and snapshot.css is not None:
+        for metres, target in _by_distance(template.steps):
+            if seconds_by_distance(metres, target.range, snapshot.css) < 1:
+                return (
+                    f"the template {template.id} has a step by distance "
+                    "that would last less than a second"
+                )
     return None
 
 
 def can_resolve(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> bool:
-    """Whether the snapshot holds the threshold of every anchor the template's targets use."""
-    return _missing(template, snapshot) is None
+    """Whether the snapshot can make a session of the template.
+
+    True exactly when every target's anchor has its threshold in the snapshot;
+    every target against CSS has a pace above zero at the middle of its range,
+    CSS + the middle of its offsets; and every step by distance lasts at least
+    one second at that pace.
+    """
+    return _why_not(template, snapshot) is None
 
 
 def _refuse_unresolvable(template: KeyTemplate | FillTemplate, snapshot: Snapshot) -> None:
-    anchor = _missing(template, snapshot)
-    if anchor is not None:
-        raise ValueError(
-            f"the template {template.id} has a target against {anchor}, "
-            f"and the snapshot holds no {anchor}"
-        )
+    reason = _why_not(template, snapshot)
+    if reason is not None:
+        raise ValueError(reason)
 
 
-def _step(kind: StepKind, seconds: int, target: Target, snapshot: Snapshot) -> PlannedStep:
+def _step(
+    kind: StepKind,
+    seconds: int,
+    target: AnyTarget,
+    snapshot: Snapshot,
+    metres: int | None = None,
+) -> PlannedStep:
     resolved = resolve(target.anchor, target.range, snapshot)
     if resolved is None:
         # Cannot happen: the callers refuse such a snapshot first.
@@ -91,9 +144,10 @@ def _step(kind: StepKind, seconds: int, target: Target, snapshot: Snapshot) -> P
         kind=kind,
         seconds=seconds,
         anchor=target.anchor,
-        fraction=target.range,
+        range=target.range,
         power_equivalent=target.power_equivalent if isinstance(target, LthrTarget) else None,
         resolved=resolved,
+        metres=metres,
     )
 
 
@@ -102,6 +156,16 @@ def _value(value: int | LevelRef, values: dict[str, int]) -> int:
 
 
 def _plain(step: Step, values: dict[str, int], snapshot: Snapshot) -> PlannedStep:
+    if step.distance_m is not None:
+        if snapshot.css is None:
+            # Cannot happen: only a swim step is by distance, against CSS, and the
+            # callers refuse a snapshot without one first.
+            raise ValueError("the snapshot holds no css")
+        seconds = seconds_by_distance(step.distance_m, step.target.range, snapshot.css)
+        return _step(step.type, seconds, step.target, snapshot, metres=step.distance_m)
+    if step.duration is None:
+        # Cannot happen: a step of a file has a duration or a distance_m.
+        raise ValueError("a step has a duration or a distance_m")
     return _step(step.type, _value(step.duration, values), step.target, snapshot)
 
 
@@ -142,10 +206,11 @@ def key_session(
     """A key session of the template at `level`, the index of one of its levels.
 
     The steps are the template's, a repeat staying a repeat; a duration or a
-    count that names a level takes that level's value. `level` is None exactly
-    for a template without levels. Raises ValueError for a level the template
-    does not have, and for a snapshot without the threshold of one of the
-    template's anchors.
+    count that names a level takes that level's value; a step by distance
+    keeps its metres and takes the seconds of its distance at its pace.
+    `level` is None exactly for a template without levels. Raises ValueError
+    for a level the template does not have, and for a snapshot that cannot
+    make the session (`can_resolve`).
     """
     values = _level_values(template, level)
     _refuse_unresolvable(template, snapshot)
@@ -161,7 +226,7 @@ def key_session(
         reason="key",
         category=template.category,
         steps=steps,
-        load=planned_load(steps),
+        load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
     )
 
@@ -177,10 +242,11 @@ def fill_session(
 ) -> PlannedSession:
     """An easy session of the template: one work step of `seconds` at its target.
 
-    `long` makes it the week's long ride, which is its reason; otherwise it is
-    fill. The length is not checked against the template's bounds, which is
-    the validator's. Raises ValueError for a snapshot without the target's
-    threshold, and for what the model refuses, such as a step of no time.
+    A ride, a run or a swim alike. `long` makes it the week's long session,
+    which is its reason; otherwise it is fill. The length is not checked
+    against the template's bounds, which is the validator's. Raises ValueError
+    for a snapshot that cannot make the session (`can_resolve`), and for what
+    the model refuses, such as a step of no time.
     """
     _refuse_unresolvable(template, snapshot)
     steps: tuple[Item, ...] = (_step("work", seconds, template.target, snapshot),)
@@ -195,6 +261,6 @@ def fill_session(
         reason="long" if long else "fill",
         category="low",
         steps=steps,
-        load=planned_load(steps),
+        load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
     )
