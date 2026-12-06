@@ -77,6 +77,7 @@ def confirm(
         thresholds.confirm(
             session,
             athlete,
+            sport="bike",
             kind=kind,
             value=value,
             valid_from=valid_from,

@@ -1125,6 +1125,7 @@ def test_confirming_again_finishes_a_first_attempt_cut_before_the_rebuilds(
         thresholds.confirm(
             session,
             session.get_one(Athlete, athlete.id),
+            sport="bike",
             kind="ftp",
             value=200,
             valid_from=date(2026, 11, 20),

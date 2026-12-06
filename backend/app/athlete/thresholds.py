@@ -6,9 +6,14 @@ value that holds on a day follows from the rows: the one with the latest first
 day not after it, and among several for the same day the one confirmed last.
 So nothing is ever edited, and a correction is one more confirmation.
 
-In this stage the thresholds are the bike's: the FTP, which is the trainer's,
-because power is only prescribed there (decision D3), and the two heart rates
-that outdoor rides are prescribed by.
+There are seven thresholds (`THRESHOLDS`), each a sport and a kind: the
+bike's FTP, which is the trainer's, because power is only prescribed there
+(decision D3), and its LTHR and maximum heart rate; the run's threshold pace,
+LTHR and maximum heart rate; and the swim's CSS, for the swim uses pace only
+(spec 8.4). Each sport's values are its own: the run's heart rates are held
+against each other, never against the bike's. A pace is kept in whole
+seconds, per kilometre for the run and per 100 m for the swim, where it may
+stand on a half second (`app.athlete.pace`).
 
 The rules are pure functions. The functions at the end read and add rows. A
 value confirmed as the model's estimate is held, as it is added, against the
@@ -26,17 +31,43 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete.availability import Sport
 from app.athlete.ftp import estimate, evidence
+from app.athlete.pace import (
+    CSS_HIGHEST,
+    CSS_LOWEST,
+    THRESHOLD_PACE_HIGHEST,
+    THRESHOLD_PACE_LOWEST,
+    write_pace,
+)
+
+# A value that cannot be confirmed raises the exception of `app.athlete.pace`,
+# so a text that is no pace and a value that cannot be are refused alike. It
+# is named here too, where it has always been imported from.
+from app.athlete.pace import Refused as Refused
 from app.db.models import Athlete, Threshold
 from app.ingestion.schemas import SportSettings
 
-Kind = Literal["ftp", "lthr", "max_hr"]
+Kind = Literal["ftp", "threshold_pace", "css", "lthr", "max_hr"]
+# The bike's kinds. The routes take and answer only these until a later piece
+# of step 2 of stage 3 widens them.
+BikeKind = Literal["ftp", "lthr", "max_hr"]
 Source = Literal["manual", "imported", "estimated"]
 
-# The sport whose thresholds are kept so far, and its kinds in the order a
-# screen lists them.
-BIKE = "bike"
-KINDS: tuple[Kind, ...] = ("ftp", "lthr", "max_hr")
+BIKE: Sport = "bike"
+BIKE_KINDS: tuple[BikeKind, ...] = ("ftp", "lthr", "max_hr")
+# Each sport's kinds, in the order a screen lists them; the sports in the
+# order bike, run, swim (decided by the athlete on 2026-12-06, step 2 of
+# stage 3). Nothing else is a threshold: the swim has no heart rates, the run
+# no FTP.
+KINDS: dict[Sport, tuple[Kind, ...]] = {
+    "bike": BIKE_KINDS,
+    "run": ("threshold_pace", "lthr", "max_hr"),
+    "swim": ("css",),
+}
+THRESHOLDS: tuple[tuple[Sport, Kind], ...] = tuple(
+    (sport, kind) for sport, kinds in KINDS.items() for kind in kinds
+)
 
 
 @dataclass(frozen=True)
@@ -46,15 +77,40 @@ class Bounds:
 
 
 # What a value may be at all. Defaults (spec 8), wide on purpose: they catch a
-# slip of the finger, like a missing digit, and judge nobody's fitness.
-BOUNDS: dict[Kind, Bounds] = {
-    "ftp": Bounds(50, 600),
-    "lthr": Bounds(80, 220),
-    "max_hr": Bounds(100, 240),
+# slip of the finger, like a missing digit, and judge nobody's fitness. The
+# run's and the swim's were decided by the athlete on 2026-12-06, step 2 of
+# stage 3: the run's heart rates as the bike's, a threshold pace from 2:30 to
+# 10:00 per kilometre and a CSS from 0:50 to 5:00 per 100 m, in seconds.
+BOUNDS: dict[tuple[Sport, Kind], Bounds] = {
+    ("bike", "ftp"): Bounds(50, 600),
+    ("bike", "lthr"): Bounds(80, 220),
+    ("bike", "max_hr"): Bounds(100, 240),
+    ("run", "threshold_pace"): Bounds(THRESHOLD_PACE_LOWEST, THRESHOLD_PACE_HIGHEST),
+    ("run", "lthr"): Bounds(80, 220),
+    ("run", "max_hr"): Bounds(100, 240),
+    ("swim", "css"): Bounds(CSS_LOWEST, CSS_HIGHEST),
 }
 
-_NAMES: dict[Kind, str] = {"ftp": "An FTP", "lthr": "An LTHR", "max_hr": "A maximum heart rate"}
-_UNITS: dict[Kind, str] = {"ftp": "watts", "lthr": "beats per minute", "max_hr": "beats per minute"}
+
+@dataclass(frozen=True)
+class _Words:
+    """How the fixed sentences of `check` name a kind and its unit."""
+
+    name: str
+    unit: str
+    # A pace, whose bounds are written as paces (`2:30`), not as numbers.
+    pace: bool = False
+    # Whether a value may stand on a half: only a CSS, which test times give so.
+    half: bool = False
+
+
+_WORDS: dict[Kind, _Words] = {
+    "ftp": _Words("An FTP", "watts"),
+    "lthr": _Words("An LTHR", "beats per minute"),
+    "max_hr": _Words("A maximum heart rate", "beats per minute"),
+    "threshold_pace": _Words("A threshold pace", "per kilometre", pace=True),
+    "css": _Words("A CSS", "per 100 m", pace=True, half=True),
+}
 
 
 @dataclass(frozen=True)
@@ -92,15 +148,8 @@ def timeline(confirmed: Iterable[Confirmed]) -> list[Confirmed]:
     return [last_for_its_day[day] for day in sorted(last_for_its_day, reverse=True)]
 
 
-class Refused(Exception):
-    """A value that cannot be confirmed. `sentence` says why, in words for a screen."""
-
-    def __init__(self, sentence: str) -> None:
-        super().__init__(sentence)
-        self.sentence = sentence
-
-
 # Fixed sentences, like those of `check`: they hold no value of the athlete's.
+NOT_A_THRESHOLD = "That sport has no such threshold"
 ONLY_THE_FTP = "Only the FTP has an estimate of ours"
 NOT_OUR_ESTIMATE = "That is not our estimate any more. Look at what your rides show again"
 
@@ -118,6 +167,7 @@ class NotOurEstimate(Exception):
 
 
 def check(
+    sport: Sport,
     kind: Kind,
     value: float,
     *,
@@ -126,20 +176,32 @@ def check(
     lthr: float | None = None,
     max_hr: float | None = None,
 ) -> None:
-    """Raise Refused unless `value` can be confirmed for `kind` from `valid_from` on.
+    """Raise Refused unless `value` can be confirmed for `sport` and `kind` from `valid_from` on.
 
     `today` is today on the athlete's calendar. `lthr` and `max_hr` are the
-    heart rates that hold on `valid_from`, where there are any: the two are
-    held against each other, because a threshold above the maximum would turn
-    every heart-rate target into nonsense.
+    heart rates of the same sport that hold on `valid_from`, where there are
+    any: the two are held against each other, because a threshold above the
+    maximum would turn every heart-rate target into nonsense. Another sport's
+    are never given.
 
-    The sentences hold no value of the athlete's: they are fixed.
+    In this order: a pair that is not one of `THRESHOLDS`, the form of the
+    number, the bounds, a day still to come, the two heart rates against each
+    other. The sentences hold no value of the athlete's: they are fixed.
     """
-    name, unit, bounds = _NAMES[kind], _UNITS[kind], BOUNDS[kind]
-    if value != int(value):
-        raise Refused(f"{name} is a whole number of {unit}")
+    if (sport, kind) not in THRESHOLDS:
+        # A ruling of step 2 of stage 3: refused like any value that cannot be.
+        raise Refused(NOT_A_THRESHOLD)
+    words, bounds = _WORDS[kind], BOUNDS[(sport, kind)]
+    if words.half and value * 2 != int(value * 2):
+        raise Refused(f"{words.name} is a whole or a half number of seconds {words.unit}")
+    if not words.half and value != int(value):
+        unit = f"seconds {words.unit}" if words.pace else words.unit
+        raise Refused(f"{words.name} is a whole number of {unit}")
     if not bounds.lowest <= value <= bounds.highest:
-        raise Refused(f"{name} is between {bounds.lowest} and {bounds.highest} {unit}")
+        if words.pace:
+            lowest, highest = write_pace(bounds.lowest), write_pace(bounds.highest)
+            raise Refused(f"{words.name} is between {lowest} and {highest} {words.unit}")
+        raise Refused(f"{words.name} is between {bounds.lowest} and {bounds.highest} {words.unit}")
     if valid_from > today:
         raise Refused("A threshold cannot hold from a day that is still to come")
     if kind == "lthr" and max_hr is not None and value >= max_hr:
@@ -152,7 +214,7 @@ def check(
 class HeldAtIntervals:
     """The bike's thresholds as Intervals.icu holds them now. Candidates, nothing more."""
 
-    values: dict[Kind, int]
+    values: dict[BikeKind, int]
     # Intervals.icu keeps an FTP for the trainer apart from the one for the
     # road. True when the FTP here is that one.
     indoor_ftp: bool
@@ -176,7 +238,7 @@ def held_at_intervals(settings: Sequence[SportSettings]) -> HeldAtIntervals:
     if group is None:
         return HeldAtIntervals(values={}, indoor_ftp=False)
     indoor = bool(group.indoor_ftp)
-    held: dict[Kind, int | None] = {
+    held: dict[BikeKind, int | None] = {
         "ftp": group.indoor_ftp if indoor else group.ftp,
         "lthr": group.lthr,
         "max_hr": group.max_hr,
@@ -189,15 +251,19 @@ def held_at_intervals(settings: Sequence[SportSettings]) -> HeldAtIntervals:
 # --- stored ---------------------------------------------------------------------------------
 
 
-def confirmed(session: Session, athlete_id: object) -> dict[Kind, list[Confirmed]]:
-    """Everything the athlete confirmed for the bike, by kind, in the order it was confirmed."""
+def confirmed(session: Session, athlete_id: object, sport: Sport) -> dict[Kind, list[Confirmed]]:
+    """Everything the athlete confirmed for `sport`, by kind, in the order it was confirmed.
+
+    Only the sport's own kinds (`KINDS`): another sport's values are never read
+    as this one's.
+    """
     by_kind: dict[Kind, list[Confirmed]] = defaultdict(list)
     for row in session.scalars(
         select(Threshold)
         .where(
             Threshold.athlete_id == athlete_id,
-            Threshold.sport == BIKE,
-            Threshold.kind.in_(KINDS),
+            Threshold.sport == sport,
+            Threshold.kind.in_(KINDS[sport]),
         )
         # Ids are UUIDv7, which follow the clock: they tell apart two rows
         # confirmed at the same moment.
@@ -219,6 +285,7 @@ def confirm(
     session: Session,
     athlete: Athlete,
     *,
+    sport: Sport,
     kind: Kind,
     value: float,
     valid_from: date | None,
@@ -227,9 +294,11 @@ def confirm(
 ) -> bool:
     """Add a value the athlete confirmed. False when it already holds, and nothing was written.
 
-    Without `valid_from` it holds from today on the athlete's calendar. Raises
-    Refused, having written nothing, for a value that cannot be confirmed. A
-    value confirmed as `estimated` has to be the bike's FTP and the model's
+    The value is stored for `sport`, and held against that sport's own heart
+    rates. Without `valid_from` it holds from today on the athlete's calendar.
+    Raises Refused, having written nothing, for a value that cannot be
+    confirmed, a pair that is not a threshold among them. A value confirmed as
+    `estimated` has to be the bike's FTP and the model's
     estimate at this moment (`app.athlete.ftp`), or it raises Refused for any
     other threshold and NotOurEstimate for any other value, again having
     written nothing. A value that already holds on its first day would change
@@ -240,10 +309,14 @@ def confirm(
     """
     today = today_of(athlete, now)
     first_day = valid_from or today
-    stored = confirmed(session, athlete.id)
-    holding = {one: in_force(stored[one], first_day) for one in KINDS}
-    lthr, max_hr = holding["lthr"], holding["max_hr"]
+    # The sport's own values alone: its heart rates are held against each
+    # other, never against another sport's. A pair that is not a threshold is
+    # refused by `check` before `holding` is asked for it.
+    stored = confirmed(session, athlete.id, sport)
+    holding = {one: in_force(stored[one], first_day) for one in KINDS[sport]}
+    lthr, max_hr = holding.get("lthr"), holding.get("max_hr")
     check(
+        sport,
         kind,
         value,
         valid_from=first_day,
@@ -252,14 +325,14 @@ def confirm(
         max_hr=max_hr.value if max_hr else None,
     )
     if source == "estimated":
-        _hold_to_the_estimate(session, athlete, kind, value, today)
+        _hold_to_the_estimate(session, athlete, sport, kind, value, today)
     held = holding[kind]
     if held is not None and held.value == value:
         return False
     session.add(
         Threshold(
             athlete_id=athlete.id,
-            sport=BIKE,
+            sport=sport,
             kind=kind,
             value=value,
             source=source,
@@ -271,7 +344,7 @@ def confirm(
 
 
 def _hold_to_the_estimate(
-    session: Session, athlete: Athlete, kind: Kind, value: float, today: date
+    session: Session, athlete: Athlete, sport: Sport, kind: Kind, value: float, today: date
 ) -> None:
     """Raise unless `value` is the bike's FTP the athlete model estimates now.
 
@@ -280,7 +353,9 @@ def _hold_to_the_estimate(
     verdict nor the rides still waiting play a part: an estimate below the FTP
     in force, or without the cross-check's support, is still ours to take.
     """
-    if kind != "ftp":
+    # Decided by the athlete on 2026-12-06, step 2 of stage 3: no proposals for
+    # the run or the swim, so `estimated` stays the bike's FTP's alone.
+    if (sport, kind) != (BIKE, "ftp"):
         raise Refused(ONLY_THE_FTP)
     found = estimate(evidence(session, athlete.id, today).efforts)
     if found is None or found.value != value:

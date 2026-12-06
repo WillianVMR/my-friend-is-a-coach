@@ -10,7 +10,9 @@ and nothing is ever edited (`app.athlete.thresholds`). What Intervals.icu
 holds, and what the athlete model estimates from the rides, are only shown,
 as something the athlete may confirm.
 
-In this stage the thresholds are the bike's: FTP, LTHR and maximum heart rate.
+The routes take and answer the bike's thresholds so far: FTP, LTHR and
+maximum heart rate. The run's and the swim's are kept by the same rules
+(`app.athlete.thresholds`) and are not yet asked for here.
 """
 
 import uuid
@@ -41,10 +43,10 @@ from app.athlete.ftp import (
 from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import (
     BIKE,
+    BIKE_KINDS,
     BOUNDS,
-    KINDS,
+    BikeKind,
     Confirmed,
-    Kind,
     NotOurEstimate,
     Refused,
     Source,
@@ -110,7 +112,7 @@ class ThresholdOf(BaseModel):
     """One threshold: what holds today, and what held before."""
 
     sport: Literal["bike"]
-    kind: Kind
+    kind: BikeKind
     # What a value may be at all. A confirmation outside them is refused.
     lowest: int
     highest: int
@@ -141,7 +143,7 @@ class Confirmation(BaseModel):
     """A value the athlete confirms."""
 
     sport: Literal["bike"]
-    kind: Kind
+    kind: BikeKind
     value: float = Field(allow_inf_nan=False)
     # The first day it holds: today on the athlete's calendar when left out,
     # and never a day to come.
@@ -154,7 +156,7 @@ class Confirmation(BaseModel):
 
 class IntervalsThreshold(BaseModel):
     sport: Literal["bike"]
-    kind: Kind
+    kind: BikeKind
     value: float
 
 
@@ -332,6 +334,7 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
             confirm(
                 session,
                 athlete,
+                sport=said.sport,
                 kind=said.kind,
                 value=said.value,
                 valid_from=said.valid_from,
@@ -375,7 +378,7 @@ def get_threshold_proposals(
         return ThresholdProposals(today=None, proposals=[])
 
     today = today_of(athlete, request.app.state.clock())
-    held = in_force(confirmed(session, athlete.id)["ftp"], today)
+    held = in_force(confirmed(session, athlete.id, BIKE)["ftp"], today)
     found = evidence(session, athlete.id, today)
     # A confirmed FTP is always a whole number of watts (`thresholds.check`).
     assessment = assess(found.efforts, int(held.value) if held is not None else None)
@@ -410,7 +413,7 @@ def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
         indoor_ftp=held.indoor_ftp,
         thresholds=[
             IntervalsThreshold(sport=BIKE, kind=kind, value=held.values[kind])
-            for kind in KINDS
+            for kind in BIKE_KINDS
             if kind in held.values
         ],
     )
@@ -418,16 +421,16 @@ def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
 
 def _thresholds(session: Session, now: datetime) -> Thresholds:
     athlete = session.scalars(select(Athlete)).first()
-    stored = confirmed(session, athlete.id) if athlete is not None else {}
+    stored = confirmed(session, athlete.id, BIKE) if athlete is not None else {}
     thresholds = []
-    for kind in KINDS:
+    for kind in BIKE_KINDS:
         holding = timeline(stored.get(kind, []))
         thresholds.append(
             ThresholdOf(
                 sport=BIKE,
                 kind=kind,
-                lowest=BOUNDS[kind].lowest,
-                highest=BOUNDS[kind].highest,
+                lowest=BOUNDS[(BIKE, kind)].lowest,
+                highest=BOUNDS[(BIKE, kind)].highest,
                 in_force=_value(holding[0]) if holding else None,
                 earlier=[_value(one) for one in holding[1:]],
             )

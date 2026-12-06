@@ -502,7 +502,8 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
     reverse, counts. Nothing changes the week by itself.
     """
     snapshot = copy["snapshot"]
-    held = stored_thresholds.confirmed(session, plan.athlete_id)
+    # The bike's, which the snapshot holds.
+    held = stored_thresholds.confirmed(session, plan.athlete_id, stored_thresholds.BIKE)
     now_held = [
         (kind, stored_thresholds.in_force(held.get(kind, []), day))
         for day in week_of(plan.week_start).days

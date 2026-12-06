@@ -78,6 +78,7 @@ def claim(
         return confirm(
             session,
             athlete,
+            sport="bike",
             kind=kind,
             value=value,
             valid_from=valid_from,
@@ -99,6 +100,7 @@ def refusal(
         confirm(
             session,
             athlete,
+            sport="bike",
             kind=said.get("kind", "ftp"),
             value=value,
             valid_from=said.get("valid_from"),
