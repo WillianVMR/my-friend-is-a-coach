@@ -455,7 +455,8 @@ def week_reading(
     athlete_id = athlete.id
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    held = stored_thresholds.confirmed(session, athlete_id)
+    # The bike's: the planner plans the bike alone until step 9 of stage 3.
+    held = stored_thresholds.confirmed(session, athlete_id, stored_thresholds.BIKE)
     ftp = stored_thresholds.in_force(held.get("ftp", []), week.first_day)
     lthr = stored_thresholds.in_force(held.get("lthr", []), week.first_day)
     snapshot = Snapshot(

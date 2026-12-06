@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { formatKilometres, formatRange, formatShareChange } from './format'
+import {
+  formatKilometres,
+  formatPace,
+  formatRange,
+  formatShareChange,
+} from './format'
 
 describe('a share with its direction', () => {
   it('writes a plus sign above zero', () => {
@@ -49,5 +54,30 @@ describe('a range of whole numbers, as the server gives it', () => {
 
   it('groups the thousands', () => {
     expect(formatRange(1000, 1200, ' W')).toBe('1,000–1,200 W')
+  })
+})
+
+describe('a pace, as the server gives it in seconds', () => {
+  // Written as the server writes one back (`write_pace` in the backend's
+  // pace.py): the whole minutes, a colon, two digits of seconds, and `.5` on
+  // a half second. 245 is 4 × 60 + 5, so 4:05.
+  it('writes whole seconds as minutes and two digits of seconds', () => {
+    expect(formatPace(245)).toBe('4:05')
+    expect(formatPace(100)).toBe('1:40')
+  })
+
+  it('writes a half second after the seconds', () => {
+    // 100.5 is 1 × 60 + 40 and a half.
+    expect(formatPace(100.5)).toBe('1:40.5')
+    expect(formatPace(98.5)).toBe('1:38.5')
+  })
+
+  it('writes ten minutes and more with two digits of minutes', () => {
+    expect(formatPace(600)).toBe('10:00')
+  })
+
+  it('writes no minute as a zero before the colon', () => {
+    expect(formatPace(50)).toBe('0:50')
+    expect(formatPace(9.5)).toBe('0:09.5')
   })
 })

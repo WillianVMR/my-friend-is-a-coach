@@ -173,9 +173,12 @@ describe('what the rides show', () => {
   it('stands after the thresholds and before what Intervals.icu holds', async () => {
     const { section, block } = await open()
 
-    const maximum = within(section).getByRole('group', {
+    // The bike's: the run, practiced in the example, has a maximum heart rate too.
+    const bike = within(section).getByRole('group', { name: 'Bike' })
+    const maximum = within(bike).getByRole('group', {
       name: 'Maximum heart rate',
     })
+    expect(bike).toContainElement(block)
     const intervals = within(section).getByRole('group', {
       name: 'What Intervals.icu holds',
     })

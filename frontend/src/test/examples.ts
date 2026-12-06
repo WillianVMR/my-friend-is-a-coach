@@ -4,6 +4,7 @@ import type {
   AvailabilityOverrides,
   Backfill,
   Calendar,
+  CssFromTest,
   DataCheck,
   DeletionsRefused,
   Goals,
@@ -31,6 +32,7 @@ import activity from './examples/activity.json'
 import profile from './examples/athlete.json'
 import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
+import cssFromTest from './examples/athlete-thresholds-css-from-test.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
 import availabilityOverrides from './examples/availability-overrides.json'
@@ -95,6 +97,7 @@ const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
   thresholdsConfirmed
 const checkedIntervalsThresholds: AsJson<IntervalsThresholds> =
   intervalsThresholds
+const checkedCssFromTest: AsJson<CssFromTest> = cssFromTest
 const checkedThresholdProposals: AsJson<ThresholdProposals> = thresholdProposals
 const checkedGoals: AsJson<Goals> = goals
 const checkedAvailability: AsJson<Availability> = availability
@@ -126,6 +129,7 @@ export const thresholdsConfirmedExample =
   checkedThresholdsConfirmed as ThresholdsConfirmed
 export const intervalsThresholdsExample =
   checkedIntervalsThresholds as IntervalsThresholds
+export const cssFromTestExample = checkedCssFromTest as CssFromTest
 export const thresholdProposalsExample =
   checkedThresholdProposals as ThresholdProposals
 export const goalsExample = checkedGoals as Goals

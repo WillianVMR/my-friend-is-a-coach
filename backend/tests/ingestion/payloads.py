@@ -224,5 +224,17 @@ SPORT_SETTINGS: list[dict[str, Any]] = [
         "max_hr": 192,
         "threshold_pace": 4.1,
         "pace_units": "MINS_KM",
+        # A field the schema does not read, for the names the check prints.
+        "pace_zones": [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999],
+    },
+    {
+        "id": 13,
+        "types": ["Swim"],
+        "ftp": None,
+        "lthr": None,
+        "threshold_pace": 1.18,
+        "pace_units": "SECS_100M",
+        # A field the schema does not read, for the names the check prints.
+        "warmup_time": 600,
     },
 ]

@@ -10,15 +10,19 @@ and nothing is ever edited (`app.athlete.thresholds`). What Intervals.icu
 holds, and what the athlete model estimates from the rides, are only shown,
 as something the athlete may confirm.
 
-In this stage the thresholds are the bike's: FTP, LTHR and maximum heart rate.
+The thresholds are seven (`app.athlete.thresholds.THRESHOLDS`): the bike's
+FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum
+heart rate, and the swim's CSS. A watt or a heart rate is sent as a number, a
+pace as text, which the server reads (`app.athlete.pace`): the screen formats
+and computes nothing (decided by the athlete on 2026-12-06, step 2 of stage 3).
 """
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -39,10 +43,11 @@ from app.athlete.ftp import (
     evidence,
 )
 from app.athlete.inputs import the_athlete
+from app.athlete.pace import css_from_test_times, read_pace, read_time
 from app.athlete.thresholds import (
     BIKE,
     BOUNDS,
-    KINDS,
+    THRESHOLDS,
     Confirmed,
     Kind,
     NotOurEstimate,
@@ -97,7 +102,9 @@ class ProfileSent(BaseModel):
 class ThresholdValue(BaseModel):
     """One value the athlete confirmed."""
 
-    # In the unit of its kind: watts for an FTP, beats per minute for a heart rate.
+    # In the unit of its kind: watts for an FTP, beats per minute for a heart
+    # rate, whole seconds per kilometre for a threshold pace (245 is 4:05), and
+    # seconds per 100 m for a CSS, whole or half (100.5 is 1:40.5).
     value: float
     # The first day it holds, on the athlete's calendar.
     valid_from: date
@@ -109,9 +116,10 @@ class ThresholdValue(BaseModel):
 class ThresholdOf(BaseModel):
     """One threshold: what holds today, and what held before."""
 
-    sport: Literal["bike"]
+    sport: Sport
     kind: Kind
-    # What a value may be at all. A confirmation outside them is refused.
+    # What a value may be at all, in the unit of `ThresholdValue.value`. A
+    # confirmation outside them is refused.
     lowest: int
     highest: int
     # Null while nothing was confirmed.
@@ -124,7 +132,9 @@ class Thresholds(BaseModel):
     # Today on the athlete's calendar: the last day a value may hold from.
     # Null before the first sync, when there is no athlete to hold a threshold.
     today: date | None
-    # The bike's FTP, LTHR and maximum heart rate, always in that order.
+    # Always all seven, in this order: the bike's FTP, LTHR and maximum heart
+    # rate, the run's threshold pace, LTHR and maximum heart rate, the swim's
+    # CSS (decided by the athlete on 2026-12-06, step 2 of stage 3).
     thresholds: list[ThresholdOf]
 
 
@@ -132,17 +142,36 @@ class ThresholdsConfirmed(Thresholds):
     """The thresholds as they are after a confirmation, and what it changed at once."""
 
     # How many activities had their load worked out again by this confirmation:
-    # those an FTP reaches whose load, or the FTP behind it, changed. Zero for
-    # a heart rate, which no load is worked out with.
+    # those the bike's FTP reaches whose load, or the FTP behind it, changed.
+    # Zero for any other threshold: no load is worked out with a heart rate,
+    # and the run's and the swim's loads are not yet (step 3 of stage 3).
     loads_changed: int
 
 
-class Confirmation(BaseModel):
-    """A value the athlete confirms."""
+# The kinds that are paces, sent as text in `Confirmation.pace`.
+PACES: frozenset[Kind] = frozenset({"threshold_pace", "css"})
 
-    sport: Literal["bike"]
+
+class Confirmation(BaseModel):
+    """A value the athlete confirms.
+
+    One of the seven thresholds, and a pair that is not one is refused here,
+    with the framework's own 422. A watt or a heart rate comes as `value`, a
+    number; a pace as `pace`, text; the other field is left out. A pace sent as
+    a number, or a number as text, is refused here too. Whether the text is a
+    pace is the rules' to say, in a fixed sentence (`app.athlete.pace`).
+    """
+
+    sport: Sport
     kind: Kind
-    value: float = Field(allow_inf_nan=False)
+    # An FTP in watts, or an LTHR or a maximum heart rate in beats per minute.
+    # A number, never text: strict (a ruling of step 2 of stage 3).
+    value: float | None = Field(default=None, strict=True, allow_inf_nan=False)
+    # A pace, as the athlete writes it: the run's threshold pace per kilometre
+    # (`4:05`), the swim's CSS per 100 m (`1:40`, or `1:40.5` on a half second).
+    # Text, never a number (decided by the athlete on 2026-12-06, step 2 of
+    # stage 3; the name is a ruling of step 2 of stage 3).
+    pace: str | None = None
     # The first day it holds: today on the athlete's calendar when left out,
     # and never a day to come.
     valid_from: date | None = None
@@ -151,10 +180,42 @@ class Confirmation(BaseModel):
     # give at this moment; the claim is held to that before anything is written.
     source: Source
 
+    @model_validator(mode="after")
+    def _a_threshold_in_its_own_form(self) -> Self:
+        if (self.sport, self.kind) not in THRESHOLDS:
+            raise ValueError("that sport has no such threshold")
+        if self.kind in PACES:
+            if self.pace is None or self.value is not None:
+                raise ValueError("a pace is sent as text, in `pace`, and without `value`")
+        elif self.value is None or self.pace is not None:
+            raise ValueError("this threshold is sent as a number, in `value`, and without `pace`")
+        return self
+
+
+class CssTestTimes(BaseModel):
+    """A 400 m and a 200 m test time, as the athlete writes them. Nothing else is taken."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Minutes and two digits of seconds, like `6:40` and `3:10`: whole seconds,
+    # read by the server. The names are a ruling of step 2 of stage 3.
+    time_400m: str
+    time_200m: str
+
+
+class CssFromTest(BaseModel):
+    """The CSS two test times give. Nothing holds until the athlete confirms it."""
+
+    # Seconds per 100 m, whole or half: (T400 - T200) / 2 (spec 8.4).
+    css: float
+
 
 class IntervalsThreshold(BaseModel):
-    sport: Literal["bike"]
+    sport: Sport
     kind: Kind
+    # In the unit of `ThresholdValue.value`: a pace in whole seconds per
+    # kilometre or per 100 m, worked out from Intervals.icu's threshold pace read
+    # as a speed (a Verify of spec 7.1).
     value: float
 
 
@@ -162,9 +223,11 @@ class IntervalsThresholds(BaseModel):
     """What Intervals.icu holds now. Nothing here holds in this application until confirmed."""
 
     # Intervals.icu keeps an FTP for the trainer apart from the one for the
-    # road. True when the FTP below is that one: ours is the trainer's (D3).
+    # road. True when the bike's FTP below is that one: ours is the trainer's (D3).
     indoor_ftp: bool
-    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`.
+    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
+    # never the swim's heart rates, which the swim has not here, and never a
+    # pace outside the bounds of its threshold.
     thresholds: list[IntervalsThreshold]
 
 
@@ -319,7 +382,12 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     every activity is worked out again with the FTP of its day, then the daily
     series, and the answer says how many loads changed. This happens also when
     the value already held, so sending it again finishes a first attempt that
-    was cut after the value was stored. A heart rate changes no load.
+    was cut after the value was stored. Only the bike's FTP: a heart rate, and
+    the run's and the swim's thresholds, change no load.
+
+    A pace comes as text and is read here, a pace badly written answering 422
+    with a fixed sentence, after the athlete is found, like any value that
+    cannot be (a ruling of step 2 of stage 3).
     """
     engine: Engine = request.app.state.engine
     now = request.app.state.clock()
@@ -332,8 +400,9 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
             confirm(
                 session,
                 athlete,
+                sport=said.sport,
                 kind=said.kind,
-                value=said.value,
+                value=_value_of(said),
                 valid_from=said.valid_from,
                 source=said.source,
                 now=now,
@@ -343,7 +412,10 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         except NotOurEstimate as not_ours:
             raise HTTPException(status.HTTP_409_CONFLICT, not_ours.sentence) from None
     loads_changed = 0
-    if said.kind == "ftp":
+    # Only the bike's FTP brings the loads (decided by the athlete on
+    # 2026-12-06, step 2 of stage 3): the run's and the swim's loads are step 3
+    # of stage 3, and no load is worked out with a heart rate.
+    if (said.sport, said.kind) == (BIKE, "ftp"):
         # Without the sync lock, so a sync that is running refuses nothing: a
         # sync writes nothing that depends on a threshold but these two
         # rebuilds, and they read committed rows. What matters is that neither
@@ -355,6 +427,27 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     return ThresholdsConfirmed(
         today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
     )
+
+
+@router.post(
+    "/thresholds/css-from-test",
+    responses={422: {"description": "The test times give no CSS; the sentence says why"}},
+)
+def work_out_css(said: CssTestTimes) -> CssFromTest:
+    """The CSS a 400 m and a 200 m test time give, in seconds per 100 m (spec 8.4).
+
+    Worked out by the rules (`app.athlete.pace`), whole or on a half second.
+    It reads no table, needs no athlete and writes nothing, so it is safe to
+    send twice: the test times are not kept, and the CSS holds only once the
+    athlete confirms it through `POST /athlete/thresholds`, with its day, like
+    any other value (decided by the athlete on 2026-12-06, step 2 of stage 3).
+    Test times that give no CSS answer 422 with a fixed sentence.
+    """
+    try:
+        css = css_from_test_times(read_time(said.time_400m), read_time(said.time_200m))
+    except Refused as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+    return CssFromTest(css=css)
 
 
 @router.get("/threshold-proposals")
@@ -375,7 +468,7 @@ def get_threshold_proposals(
         return ThresholdProposals(today=None, proposals=[])
 
     today = today_of(athlete, request.app.state.clock())
-    held = in_force(confirmed(session, athlete.id)["ftp"], today)
+    held = in_force(confirmed(session, athlete.id, BIKE)["ftp"], today)
     found = evidence(session, athlete.id, today)
     # A confirmed FTP is always a whole number of watts (`thresholds.check`).
     assessment = assess(found.efforts, int(held.value) if held is not None else None)
@@ -399,35 +492,52 @@ def get_threshold_proposals(
 
 @router.get("/thresholds/intervals", responses=CANNOT_ASK)
 def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
-    """What Intervals.icu holds for the bike now, asked at this moment.
+    """What Intervals.icu holds for the bike, the run and the swim now, asked at this moment.
 
     Something to confirm, not a threshold: nothing here is stored. For the FTP
-    it is the one for the trainer where Intervals.icu keeps one apart.
+    it is the one for the trainer where Intervals.icu keeps one apart. A
+    threshold pace comes as the seconds the rules work out from Intervals.icu's
+    value read as a speed, and only within its bounds (`held_at_intervals`).
     """
     with intervals_client(request) as client:
         held = held_at_intervals(client.list_sport_settings())
     return IntervalsThresholds(
         indoor_ftp=held.indoor_ftp,
         thresholds=[
-            IntervalsThreshold(sport=BIKE, kind=kind, value=held.values[kind])
-            for kind in KINDS
-            if kind in held.values
+            IntervalsThreshold(sport=sport, kind=kind, value=value)
+            for (sport, kind), value in held.values.items()
         ],
     )
 
 
+def _value_of(said: Confirmation) -> float:
+    """The number a confirmation stands for: its `value`, or its `pace` read into seconds.
+
+    Raises Refused, with the rules' fixed sentence, for a pace badly written.
+    The request model has made sure the right one of the two is there.
+    """
+    if said.value is not None:
+        return said.value
+    # Only a CSS may stand on a half second.
+    return read_pace(said.pace or "", half=said.kind == "css")
+
+
 def _thresholds(session: Session, now: datetime) -> Thresholds:
     athlete = session.scalars(select(Athlete)).first()
-    stored = confirmed(session, athlete.id) if athlete is not None else {}
+    sports = dict.fromkeys(sport for sport, _ in THRESHOLDS)
+    stored = {
+        sport: confirmed(session, athlete.id, sport) if athlete is not None else {}
+        for sport in sports
+    }
     thresholds = []
-    for kind in KINDS:
-        holding = timeline(stored.get(kind, []))
+    for sport, kind in THRESHOLDS:
+        holding = timeline(stored[sport].get(kind, []))
         thresholds.append(
             ThresholdOf(
-                sport=BIKE,
+                sport=sport,
                 kind=kind,
-                lowest=BOUNDS[kind].lowest,
-                highest=BOUNDS[kind].highest,
+                lowest=BOUNDS[(sport, kind)].lowest,
+                highest=BOUNDS[(sport, kind)].highest,
                 in_force=_value(holding[0]) if holding else None,
                 earlier=[_value(one) for one in holding[1:]],
             )

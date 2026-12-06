@@ -281,6 +281,46 @@
   color: var(--ink-soft);
 }
 
+/*
+ * The CSS from test times, inside the CSS's form: a row of its own under the
+ * field. The two times share a line where there is room and stack on a phone.
+ */
+.testTimes {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.testTimes legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.testTimes .hint {
+  margin-bottom: 0.5rem;
+}
+
+.testTimeFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+/* What Intervals.icu holds for one sport, under its name. */
+.heldFor + .heldFor {
+  margin-top: 0.75rem;
+}
+
+.heldSport {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 /* Inside the announcement of "Confirmed.", on a line of its own, as a reminder looks. */
 .loadsWorkedOut {
   display: block;

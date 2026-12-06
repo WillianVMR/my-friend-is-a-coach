@@ -1,7 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
-import type { ThresholdOf, Thresholds, ThresholdsConfirmed } from '../api/types'
+import { afterEach, describe, expect, it } from 'vitest'
+import type {
+  Profile,
+  ThresholdOf,
+  Thresholds,
+  ThresholdsConfirmed,
+} from '../api/types'
+import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
@@ -9,6 +15,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
+  cssFromTestExample,
   curveCheckExample,
   dataCheckExample,
   goalsExample,
@@ -35,6 +42,8 @@ const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const CONFIRM = 'POST /api/v1/athlete/thresholds'
 const AT_INTERVALS = 'GET /api/v1/athlete/thresholds/intervals'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
+const CSS_FROM_TEST = 'POST /api/v1/athlete/thresholds/css-from-test'
+const SAVE_PROFILE = 'PUT /api/v1/athlete'
 // The Goal section asks for the goals when the screen opens.
 const GOALS = 'GET /api/v1/goals'
 // The Availability section asks for the week when the screen opens.
@@ -47,14 +56,26 @@ const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
 
-/** The example with one threshold changed. */
+/** The profile of an athlete who practices the bike alone. */
+const BIKE_ALONE: Profile = { ...profileExample, sports: ['bike'] }
+
+/** The profile of an athlete who practices all three. */
+const ALL_THREE: Profile = {
+  ...profileExample,
+  sports: ['bike', 'run', 'swim'],
+}
+
+/** The example with one threshold changed: the bike's, unless another sport is named. */
 function withThreshold(
   changed: Partial<ThresholdOf> & Pick<ThresholdOf, 'kind'>,
 ) {
+  const sport = changed.sport ?? 'bike'
   return {
     ...thresholdsExample,
     thresholds: thresholdsExample.thresholds.map((one) =>
-      one.kind === changed.kind ? { ...one, ...changed } : one,
+      one.kind === changed.kind && one.sport === sport
+        ? { ...one, ...changed }
+        : one,
     ),
   } satisfies Thresholds
 }
@@ -72,7 +93,9 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
-    [PROFILE]: json(profileExample),
+    // The bike alone unless a test says otherwise: the run's and the swim's
+    // thresholds show only for a sport practiced.
+    [PROFILE]: json(BIKE_ALONE),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
@@ -96,6 +119,16 @@ async function open(routes = {}) {
 const group = (section: HTMLElement, name: string) =>
   within(within(section).getByRole('group', { name }))
 
+/** The thresholds of one sport, under its sub-heading. */
+const sportOf = (section: HTMLElement, name: 'Bike' | 'Run' | 'Swim') =>
+  within(section).getByRole('group', { name })
+
+const defaultTiming = { ...timing }
+
+afterEach(() => {
+  Object.assign(timing, defaultTiming)
+})
+
 const confirmations = (calls: RecordedCall[]) =>
   calls
     .filter(
@@ -110,12 +143,12 @@ describe('the thresholds', () => {
 
     expect(
       within(section).getByText(
-        'The bike’s thresholds. The FTP is the trainer’s: power is only prescribed there. A value changes only when you confirm one here.',
+        'Your thresholds, for each sport you practice. The bike’s FTP is the trainer’s: power is only prescribed there. A value changes only when you confirm one here.',
       ),
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. The plan generated on Planning reads the FTP and the LTHR. Nothing reads the maximum heart rate yet.',
+        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. The plan generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum heart rate yet, nor the run’s and the swim’s thresholds: their loads and sessions come later, with the triathlon weeks.',
       ),
     ).toBeInTheDocument()
   })
@@ -647,6 +680,47 @@ describe('what Intervals.icu holds', () => {
     expect(asked()).toBe(1)
   })
 
+  it('lists the bike’s alone, though the server answers the run’s and the swim’s too', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+    })
+
+    await user.click(within(section).getByRole('button', { name: lookUp }))
+
+    await held(section).findByText('245 W, its FTP for the trainer')
+    expect(held(section).getAllByRole('button', { name: /^Use this/ })).toEqual(
+      [
+        held(section).getByRole('button', { name: 'Use this as FTP' }),
+        held(section).getByRole('button', { name: 'Use this as LTHR' }),
+        held(section).getByRole('button', {
+          name: 'Use this as Maximum heart rate',
+        }),
+      ],
+    )
+    // The run's heart rates in the example.
+    expect(held(section).queryByText('172 bpm')).toBeNull()
+    expect(held(section).queryByText('192 bpm')).toBeNull()
+  })
+
+  it('says it holds none of these when Intervals.icu holds only the run’s and the swim’s', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [AT_INTERVALS]: json({
+        indoor_ftp: false,
+        thresholds: intervalsThresholdsExample.thresholds.filter(
+          (one) => one.sport !== 'bike',
+        ),
+      }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: lookUp }))
+
+    expect(
+      await held(section).findByText('Intervals.icu holds none of these.'),
+    ).toBeInTheDocument()
+  })
+
   it('does not call an FTP the trainer’s when Intervals.icu keeps none apart', async () => {
     const user = userEvent.setup()
     const { section } = await open({
@@ -904,5 +978,563 @@ describe('the other screens after a confirmation', () => {
 
   it('leaves the page of an activity as it was after a heart rate', async () => {
     expect(await activityAfter('LTHR', newLthr)).toBe(1)
+  })
+})
+
+describe('the thresholds of each sport', () => {
+  const ELSEWHERE_BOTH =
+    'The run’s and the swim’s thresholds show here once you tick Run or Swim under Profile above.'
+  const ELSEWHERE_SWIM =
+    'The swim’s CSS shows here once you tick Swim under Profile above.'
+
+  /** The names of a sport's thresholds, in the order they stand. */
+  const namesIn = (sport: HTMLElement) =>
+    within(sport)
+      .getAllByRole('heading', { level: 4 })
+      .map((heading) => heading.textContent)
+
+  it('shows the bike’s alone for an athlete of the bike, and says where the others are', async () => {
+    const { section } = await open()
+
+    expect(
+      within(section)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Bike', 'What Intervals.icu holds'])
+    expect(namesIn(sportOf(section, 'Bike'))).toEqual([
+      'FTP',
+      'LTHR',
+      'Maximum heart rate',
+      'What your rides show',
+    ])
+    expect(within(section).queryByRole('group', { name: 'Run' })).toBeNull()
+    expect(within(section).queryByRole('group', { name: 'Swim' })).toBeNull()
+    expect(within(section).getByText(ELSEWHERE_BOTH)).toBeInTheDocument()
+  })
+
+  it('shows three groups in order, seven thresholds, for an athlete of all three', async () => {
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+    await within(section).findByRole('group', { name: 'Run' })
+
+    expect(
+      within(section)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Bike', 'Run', 'Swim', 'What Intervals.icu holds'])
+    expect(namesIn(sportOf(section, 'Run'))).toEqual([
+      'Threshold pace',
+      'LTHR',
+      'Maximum heart rate',
+    ])
+    expect(namesIn(sportOf(section, 'Swim'))).toEqual(['CSS'])
+    // Three of the bike's, three of the run's, the swim's one.
+    expect(
+      within(section).getAllByRole('group', {
+        name: /^(FTP|LTHR|Maximum heart rate|Threshold pace|CSS)$/,
+      }),
+    ).toHaveLength(7)
+    expect(within(section).queryByText(/show here once you tick/)).toBeNull()
+  })
+
+  it('says where the swim’s is when the run alone is practiced besides the bike', async () => {
+    const { section } = await open({ [PROFILE]: json(profileExample) })
+    await within(section).findByRole('group', { name: 'Run' })
+
+    expect(within(section).queryByRole('group', { name: 'Swim' })).toBeNull()
+    expect(within(section).getByText(ELSEWHERE_SWIM)).toBeInTheDocument()
+  })
+
+  it('shows a pace as a pace: the run’s per kilometre, the swim’s per 100 m, a half second too', async () => {
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [THRESHOLDS]: json(
+        withThreshold({
+          sport: 'swim',
+          kind: 'css',
+          in_force: {
+            value: 100.5,
+            valid_from: '2026-11-20',
+            source: 'manual',
+            confirmed_at: '2026-11-20T07:45:00Z',
+          },
+        }),
+      ),
+    })
+    const run = within(
+      await within(section).findByRole('group', { name: 'Run' }),
+    )
+    const pace = within(run.getByRole('group', { name: 'Threshold pace' }))
+
+    // 245 seconds a kilometre.
+    expect(pace.getByText('4:05/km')).toBeInTheDocument()
+    expect(
+      pace.getByText('since 17 Nov 2026, typed by hand'),
+    ).toBeInTheDocument()
+    // 252 seconds.
+    expect(
+      pace.getByText('4:12/km from 15 Sept 2026, typed by hand'),
+    ).toBeInTheDocument()
+    expect(
+      within(sportOf(section, 'Swim')).getByText('1:40.5/100 m'),
+    ).toBeInTheDocument()
+    // The run's heart rates are its own.
+    expect(
+      within(run.getByRole('group', { name: 'LTHR' })).getByText('171 bpm'),
+    ).toBeInTheDocument()
+    expect(
+      within(run.getByRole('group', { name: 'Maximum heart rate' })).getByText(
+        'Not set',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says how a pace is written, between bounds written as paces, and starts from the one that holds', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Change the run’s threshold pace',
+      }),
+    )
+    const run = within(sportOf(section, 'Run'))
+    const field = run.getByLabelText('Threshold pace, per kilometre')
+    expect(field).toHaveValue('4:05')
+    // 150 and 600 seconds.
+    expect(field).toHaveAccessibleDescription(
+      'Minutes and two digits of seconds, like 4:05, from 2:30 to 10:00.',
+    )
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Change the swim’s CSS' }),
+    )
+    const swim = within(sportOf(section, 'Swim'))
+    const css = swim.getByLabelText('CSS, per 100 m')
+    expect(css).toHaveValue('1:38.5')
+    // 50 and 300 seconds.
+    expect(css).toHaveAccessibleDescription(
+      'Minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5, from 0:50 to 5:00.',
+    )
+  })
+
+  it('sends a pace as the text typed, once, for the run’s threshold pace, and shows what the server answers', async () => {
+    const user = userEvent.setup()
+    const notSet = withThreshold({
+      sport: 'run',
+      kind: 'threshold_pace',
+      in_force: null,
+      earlier: [],
+    })
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [THRESHOLDS]: json(notSet),
+      [CONFIRM]: json(answer(thresholdsExample, 0)),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Set the run’s threshold pace',
+      }),
+    )
+    const pace = within(
+      within(sportOf(section, 'Run')).getByRole('group', {
+        name: 'Threshold pace',
+      }),
+    )
+    await user.type(
+      pace.getByLabelText('Threshold pace, per kilometre'),
+      '4:05',
+    )
+    await user.click(pace.getByRole('button', { name: 'Confirm' }))
+
+    expect(await pace.findByText('4:05/km')).toBeInTheDocument()
+    expect(pace.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    expect(pace.queryByRole('form')).toBeNull()
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'run',
+        kind: 'threshold_pace',
+        pace: '4:05',
+        valid_from: '2026-12-01',
+        source: 'manual',
+      },
+    ])
+  })
+
+  it('says a pace refused in the server’s own words, and keeps what was typed', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: () =>
+        Response.json(
+          {
+            detail:
+              'A pace is written as minutes and two digits of seconds, like 4:05',
+          },
+          { status: 422 },
+        ),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Change the run’s threshold pace',
+      }),
+    )
+    const run = within(sportOf(section, 'Run'))
+    const field = run.getByLabelText('Threshold pace, per kilometre')
+    await user.clear(field)
+    await user.type(field, '4.05')
+    await user.click(run.getByRole('button', { name: 'Confirm' }))
+
+    expect(await run.findByRole('alert')).toHaveTextContent(
+      'A pace is written as minutes and two digits of seconds, like 4:05.',
+    )
+    expect(field).toHaveValue('4.05')
+    expect(run.getByText('4:05/km')).toBeInTheDocument()
+  })
+
+  it('keeps the run’s LTHR and the bike’s apart: two rows, one form, the run sent', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(
+        answer(
+          withThreshold({
+            sport: 'run',
+            kind: 'lthr',
+            in_force: {
+              value: 174,
+              valid_from: '2026-12-01',
+              source: 'manual',
+              confirmed_at: '2026-12-01T15:00:00Z',
+            },
+          }),
+          0,
+        ),
+      ),
+    })
+    await within(section).findByRole('group', { name: 'Run' })
+    const bikeLthr = within(
+      within(sportOf(section, 'Bike')).getByRole('group', { name: 'LTHR' }),
+    )
+    const runLthr = within(
+      within(sportOf(section, 'Run')).getByRole('group', { name: 'LTHR' }),
+    )
+    expect(bikeLthr.getByText('165 bpm')).toBeInTheDocument()
+    expect(runLthr.getByText('171 bpm')).toBeInTheDocument()
+
+    await user.click(bikeLthr.getByRole('button', { name: 'Change LTHR' }))
+    await user.click(
+      runLthr.getByRole('button', { name: 'Change the run’s LTHR' }),
+    )
+
+    expect(within(section).getAllByRole('form')).toHaveLength(1)
+    expect(runLthr.getByRole('form')).toBeInTheDocument()
+
+    await user.clear(runLthr.getByLabelText('LTHR, in beats per minute'))
+    await user.type(runLthr.getByLabelText('LTHR, in beats per minute'), '174')
+    await user.click(runLthr.getByRole('button', { name: 'Confirm' }))
+
+    expect(await runLthr.findByText('174 bpm')).toBeInTheDocument()
+    expect(runLthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    // The bike's says nothing: the confirmation was the run's.
+    expect(bikeLthr.queryByRole('status')).toBeNull()
+    expect(bikeLthr.getByText('165 bpm')).toBeInTheDocument()
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'run',
+        kind: 'lthr',
+        value: 174,
+        valid_from: '2026-12-01',
+        source: 'manual',
+      },
+    ])
+  })
+
+  it('shows the run’s group once the run is ticked under Profile and saved, without a reload', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [SAVE_PROFILE]: json({ ...profileExample, sports: ['bike', 'run'] }),
+    })
+    expect(within(section).queryByRole('group', { name: 'Run' })).toBeNull()
+
+    const profile = screen.getByRole('region', { name: 'Profile' })
+    await user.click(within(profile).getByRole('checkbox', { name: 'Run' }))
+    await user.click(within(profile).getByRole('button', { name: 'Save' }))
+
+    expect(
+      await within(section).findByRole('group', { name: 'Run' }),
+    ).toBeInTheDocument()
+    expect(within(section).getByText(ELSEWHERE_SWIM)).toBeInTheDocument()
+  })
+
+  it('still shows the bike’s when the profile cannot be read, and says so with a way to ask again', async () => {
+    const user = userEvent.setup()
+    let readable = false
+    const { section } = await open({
+      [PROFILE]: () =>
+        readable
+          ? Response.json(ALL_THREE)
+          : Response.json({ detail: 'Internal Server Error' }, { status: 500 }),
+      [HEALTH]: json({ status: 'ok' }),
+    })
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'The server answered with an error.',
+    )
+    expect(
+      within(sportOf(section, 'Bike')).getByRole('group', { name: 'FTP' }),
+    ).toBeInTheDocument()
+    expect(within(section).queryByText(/show here once you tick/)).toBeNull()
+
+    readable = true
+    await user.click(within(section).getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await within(section).findByRole('group', { name: 'Swim' }),
+    ).toBeInTheDocument()
+  })
+
+  it('before anything has come in shows no group and says nothing of the profile', async () => {
+    backend({
+      [PROFILE]: json({ timezone: null, sports: [] }),
+      [THRESHOLDS]: json({
+        today: null,
+        thresholds: thresholdsExample.thresholds.map((one) => ({
+          ...one,
+          in_force: null,
+          earlier: [],
+        })),
+      }),
+    })
+
+    renderApp('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Thresholds' })
+    await within(section).findByText(/^Import the history first/)
+    expect(within(section).queryAllByRole('group')).toEqual([])
+    expect(within(section).queryByText(/show here once you tick/)).toBeNull()
+  })
+})
+
+describe('the CSS from test times', () => {
+  /** Open the CSS's form and type the two test times. */
+  async function typeTimes(
+    routes: Record<string, () => Response | Promise<Response>>,
+  ) {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      ...routes,
+    })
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Change the swim’s CSS',
+      }),
+    )
+    const swim = within(sportOf(section, 'Swim'))
+    await user.type(swim.getByLabelText('400 m time'), '6:40')
+    await user.type(swim.getByLabelText('200 m time'), '3:10')
+    return { user, section, calls, swim }
+  }
+
+  const asked = (calls: RecordedCall[]) =>
+    calls
+      .filter(
+        (call) =>
+          call.method === 'POST' &&
+          call.path === '/api/v1/athlete/thresholds/css-from-test',
+      )
+      .map((call) => call.body)
+
+  it('says what the two times are', async () => {
+    const { swim } = await typeTimes({})
+
+    expect(
+      swim.getByText(
+        'An all-out 400 m and an all-out 200 m, timed on the same day.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('sends the times as typed and puts the answer into the CSS field as a pace, confirming nothing', async () => {
+    const { user, swim, calls } = await typeTimes({
+      [CSS_FROM_TEST]: json(cssFromTestExample),
+      [CONFIRM]: json(answer(thresholdsExample, 0)),
+    })
+
+    await user.click(swim.getByRole('button', { name: 'Work out the CSS' }))
+
+    // 98.5 seconds per 100 m, as the example answers.
+    expect(swim.getByLabelText('CSS, per 100 m')).toHaveValue('1:38.5')
+    expect(swim.getByLabelText('CSS, per 100 m')).toHaveFocus()
+    expect(asked(calls)).toEqual([{ time_400m: '6:40', time_200m: '3:10' }])
+    expect(confirmations(calls)).toEqual([])
+
+    await user.click(swim.getByRole('button', { name: 'Confirm' }))
+
+    expect(await swim.findByText('Confirmed.')).toHaveRole('status')
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'swim',
+        kind: 'css',
+        pace: '1:38.5',
+        valid_from: '2026-12-01',
+        source: 'manual',
+      },
+    ])
+  })
+
+  it('works it out on Enter in a time, and confirms nothing', async () => {
+    const { user, swim, calls } = await typeTimes({
+      [CSS_FROM_TEST]: json({ css: 105 }),
+    })
+
+    await user.type(swim.getByLabelText('200 m time'), '{Enter}')
+
+    expect(await swim.findByDisplayValue('1:45')).toBe(
+      swim.getByLabelText('CSS, per 100 m'),
+    )
+    expect(asked(calls)).toHaveLength(1)
+    expect(confirmations(calls)).toEqual([])
+  })
+
+  it('says a refusal in the server’s own words, and leaves the CSS as it was', async () => {
+    const { user, swim } = await typeTimes({
+      [CSS_FROM_TEST]: () =>
+        Response.json(
+          { detail: 'The 400 m time has to be slower than the 200 m time' },
+          { status: 422 },
+        ),
+    })
+
+    await user.click(swim.getByRole('button', { name: 'Work out the CSS' }))
+
+    expect(await swim.findByRole('alert')).toHaveTextContent(
+      'The 400 m time has to be slower than the 200 m time.',
+    )
+    expect(swim.getByLabelText('CSS, per 100 m')).toHaveValue('1:38.5')
+  })
+
+  it('waits for a sleeping server, then puts the answer in', async () => {
+    timing.pollMs = 5
+    let up = false
+    const { user, swim, calls } = await typeTimes({
+      [CSS_FROM_TEST]: () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return Response.json({ css: 105 })
+      },
+      [HEALTH]: () => {
+        up = true
+        return Response.json({ status: 'ok' })
+      },
+    })
+
+    await user.click(swim.getByRole('button', { name: 'Work out the CSS' }))
+
+    expect(await swim.findByDisplayValue('1:45')).toBe(
+      swim.getByLabelText('CSS, per 100 m'),
+    )
+    expect(asked(calls)).toHaveLength(2)
+  })
+})
+
+describe('what Intervals.icu holds for the run and the swim', () => {
+  const held = (section: HTMLElement) =>
+    within(
+      within(section).getByRole('group', { name: 'What Intervals.icu holds' }),
+    )
+
+  it('lists each in its unit, under its sport', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Look it up at Intervals.icu',
+      }),
+    )
+    await held(section).findByText('245 W, its FTP for the trainer')
+
+    const run = within(held(section).getByRole('list', { name: 'Run' }))
+    // 248 seconds a kilometre.
+    expect(run.getByText('4:08/km')).toBeInTheDocument()
+    expect(run.getByText('172 bpm')).toBeInTheDocument()
+    expect(run.getByText('192 bpm')).toBeInTheDocument()
+    // 97 seconds per 100 m.
+    expect(
+      within(held(section).getByRole('list', { name: 'Swim' })).getByText(
+        '1:37/100 m',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('puts a pace into its threshold’s form as a pace, and sends it back as that text', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+      [CONFIRM]: json(answer(thresholdsExample, 0)),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Look it up at Intervals.icu',
+      }),
+    )
+    await user.click(
+      await held(section).findByRole('button', {
+        name: 'Use this as the swim’s CSS',
+      }),
+    )
+    const swim = within(sportOf(section, 'Swim'))
+    expect(swim.getByLabelText('CSS, per 100 m')).toHaveValue('1:37')
+
+    await user.click(
+      held(section).getByRole('button', {
+        name: 'Use this as the run’s threshold pace',
+      }),
+    )
+    const run = within(sportOf(section, 'Run'))
+    expect(within(section).getAllByRole('form')).toHaveLength(1)
+    expect(run.getByLabelText('Threshold pace, per kilometre')).toHaveValue(
+      '4:08',
+    )
+    expect(confirmations(calls)).toEqual([])
+
+    await user.click(run.getByRole('button', { name: 'Confirm' }))
+
+    await run.findByText('Confirmed.')
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'run',
+        kind: 'threshold_pace',
+        pace: '4:08',
+        valid_from: '2026-12-01',
+        source: 'imported',
+      },
+    ])
+  })
+
+  it('lists nothing for a sport not practiced', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [PROFILE]: json(profileExample),
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Look it up at Intervals.icu',
+      }),
+    )
+    await held(section).findByText('245 W, its FTP for the trainer')
+
+    expect(held(section).getByRole('list', { name: 'Run' })).toBeInTheDocument()
+    expect(held(section).queryByRole('list', { name: 'Swim' })).toBeNull()
+    expect(held(section).queryByText('1:37/100 m')).toBeNull()
   })
 })

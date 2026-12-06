@@ -58,9 +58,9 @@ import type {
   SyncCounts,
   SyncRun,
   SyncStatus,
-  ThresholdConfirmation,
   ProposalCrossCheck,
   ProposalVerdict,
+  ThresholdKind,
   ThresholdOf,
   ThresholdProposal,
   ThresholdProposals,
@@ -1223,6 +1223,37 @@ function sceneOf(referer: string | undefined): Scene {
   return SCENES.find((scene) => scene === asked) ?? 'proposed'
 }
 
+/**
+ * Scenes of the run's and the swim's thresholds, so that their groups can be
+ * looked at without ticking a sport first. Open Settings with one in the
+ * address, `/settings?sports=all`; it is read like `rides=` and goes with any
+ * scene of `rides=`, `history=` and `inputs=`.
+ *
+ *   (none)      the athlete practices the bike alone; the run's and the
+ *               swim's thresholds are kept, and not set
+ *   all         the athlete practices the bike, the run and the swim; the
+ *               run's and the swim's thresholds are not set
+ *   confirmed   as with all, and the run's threshold pace, LTHR and maximum
+ *               heart rate and the swim's CSS (on a half second) are
+ *               confirmed, two of them with what held before
+ *
+ * Each scene keeps the sports saved under Profile, and the run's and the
+ * swim's thresholds, while this server runs. The bike's go by `rides=`.
+ */
+const SPORT_SCENES = ['bike', 'all', 'confirmed'] as const
+type SportScene = (typeof SPORT_SCENES)[number]
+
+function sportSceneOf(referer: string | undefined): SportScene {
+  if (referer === undefined) return 'bike'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('sports')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return SPORT_SCENES.find((one) => one === asked) ?? 'bike'
+}
+
 /** The invented athlete's thresholds before anything is confirmed on the screen. */
 const freshThresholds = (scene: Scene): ThresholdOf[] => [
   {
@@ -1272,11 +1303,79 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
   },
 ]
 
+/** One value confirmed some days ago, by hand unless said otherwise. */
+const confirmedBefore = (
+  value: number,
+  daysBack: number,
+  source: ThresholdValue['source'] = 'manual',
+): ThresholdValue => ({
+  value,
+  valid_from: dayBefore(daysBack),
+  source,
+  confirmed_at: `${dayBefore(daysBack)}T19:02:00Z`,
+})
+
+/**
+ * The run's and the swim's thresholds before anything is confirmed on the
+ * screen, with the server's bounds: a threshold pace in whole seconds per
+ * kilometre from 2:30 to 10:00, a CSS in seconds per 100 m from 0:50 to 5:00.
+ */
+function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
+  const set = sports === 'confirmed'
+  return [
+    {
+      sport: 'run',
+      kind: 'threshold_pace',
+      lowest: 150,
+      highest: 600,
+      // 4:22/km, and 4:30/km before it.
+      in_force: set ? confirmedBefore(262, 14) : null,
+      earlier: set ? [confirmedBefore(270, 80, 'imported')] : [],
+    },
+    {
+      sport: 'run',
+      kind: 'lthr',
+      lowest: 80,
+      highest: 220,
+      in_force: set ? confirmedBefore(172, 14, 'imported') : null,
+      earlier: [],
+    },
+    {
+      sport: 'run',
+      kind: 'max_hr',
+      lowest: 100,
+      highest: 240,
+      in_force: set ? confirmedBefore(193, 60) : null,
+      earlier: [],
+    },
+    {
+      sport: 'swim',
+      kind: 'css',
+      lowest: 50,
+      highest: 300,
+      // 1:44.5/100 m, from test times, and 1:48/100 m before it.
+      in_force: set ? confirmedBefore(104.5, 10) : null,
+      earlier: set ? [confirmedBefore(108, 70)] : [],
+    },
+  ]
+}
+
 /**
  * The thresholds of one scene, as they stand while this server runs: a
  * confirmation on the screen changes them, and a restart forgets it.
  */
 const held = new Map<Scene, ThresholdOf[]>()
+const heldOther = new Map<SportScene, ThresholdOf[]>()
+
+/** The run's and the swim's thresholds of one scene of the sports. */
+function otherThresholdsOf(sports: SportScene): ThresholdOf[] {
+  let found = heldOther.get(sports)
+  if (found === undefined) {
+    found = freshOtherThresholds(sports)
+    heldOther.set(sports, found)
+  }
+  return found
+}
 
 function thresholdsOf(scene: Scene): ThresholdOf[] {
   let found = held.get(scene)
@@ -1306,17 +1405,27 @@ function loadsChangedFrom(validFrom: string): number {
   return rides
 }
 
-const athleteThresholds = (scene: Scene): Thresholds => ({
+/** All seven, in the server's order: the bike's, the run's, the swim's. */
+const allThresholdsOf = (scene: Scene, sports: SportScene): ThresholdOf[] => [
+  ...thresholdsOf(scene),
+  ...otherThresholdsOf(sports),
+]
+
+const athleteThresholds = (scene: Scene, sports: SportScene): Thresholds => ({
   today: dayBefore(0),
-  thresholds: thresholdsOf(scene),
+  thresholds: allThresholdsOf(scene, sports),
 })
 
 /** The thresholds as the server answers before anything has come in: no athlete, no day. */
-function thresholdsBefore(scene: Scene, history: History): Thresholds {
-  if (anythingIn(syncOf(history))) return athleteThresholds(scene)
+function thresholdsBefore(
+  scene: Scene,
+  sports: SportScene,
+  history: History,
+): Thresholds {
+  if (anythingIn(syncOf(history))) return athleteThresholds(scene, sports)
   return {
     today: null,
-    thresholds: thresholdsOf(scene).map((one) => ({
+    thresholds: allThresholdsOf(scene, sports).map((one) => ({
       ...one,
       in_force: null,
       earlier: [],
@@ -1324,54 +1433,192 @@ function thresholdsBefore(scene: Scene, history: History): Thresholds {
   }
 }
 
-/** What the invented account holds at Intervals.icu: not quite what holds here. */
+/**
+ * What the invented account holds at Intervals.icu: not quite what holds
+ * here. A threshold pace as the server answers it, in whole seconds per
+ * kilometre or per 100 m; the swim has no heart rates.
+ */
 const thresholdsAtIntervals: IntervalsThresholds = {
   indoor_ftp: true,
   thresholds: [
     { sport: 'bike', kind: 'ftp', value: 255 },
     { sport: 'bike', kind: 'lthr', value: 165 },
     { sport: 'bike', kind: 'max_hr', value: 186 },
+    // 4:18/km.
+    { sport: 'run', kind: 'threshold_pace', value: 258 },
+    { sport: 'run', kind: 'lthr', value: 170 },
+    { sport: 'run', kind: 'max_hr', value: 191 },
+    // 1:42/100 m.
+    { sport: 'swim', kind: 'css', value: 102 },
   ],
 }
 
-const THRESHOLD_NAMES = {
-  ftp: ['An FTP', 'watts'],
-  lthr: ['An LTHR', 'beats per minute'],
-  max_hr: ['A maximum heart rate', 'beats per minute'],
-} as const
+/**
+ * How the server's sentences name each kind and its unit (`_WORDS` in the
+ * backend's thresholds.py): a pace is read from text, and only a CSS may
+ * stand on a half second.
+ */
+const THRESHOLD_WORDS: Record<
+  ThresholdKind,
+  { name: string; unit: string; pace?: boolean; half?: boolean }
+> = {
+  ftp: { name: 'An FTP', unit: 'watts' },
+  lthr: { name: 'An LTHR', unit: 'beats per minute' },
+  max_hr: { name: 'A maximum heart rate', unit: 'beats per minute' },
+  threshold_pace: {
+    name: 'A threshold pace',
+    unit: 'per kilometre',
+    pace: true,
+  },
+  css: { name: 'A CSS', unit: 'per 100 m', pace: true, half: true },
+}
+
+// The server's fixed sentences, word for word (the backend's pace.py and
+// thresholds.py).
+const PACE_FORM =
+  'A pace is written as minutes and two digits of seconds, like 4:05'
+const CSS_FORM =
+  'A CSS is written as minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5'
+const TIME_FORM =
+  'A test time is written as minutes and two digits of seconds, like 6:40'
+const TIME_ABOVE_ZERO = 'A test time has to be above zero'
+const SLOWER_400 = 'The 400 m time has to be slower than the 200 m time'
+const CSS_OUT_OF_BOUNDS =
+  'Those test times give a CSS outside 0:50 to 5:00 per 100 m'
+const ONLY_THE_FTP = 'Only the FTP has an estimate of ours'
+
+/** Minutes, a colon, two digits of seconds, and `.5` where a half is taken. */
+const WRITTEN_PACE = /^([0-9]{1,2}):([0-5][0-9])(\.5)?$/
+
+/**
+ * The seconds a text stands for, read as the server reads a pace or a test
+ * time (`read_pace` and `read_time`): spaces around it are left out, a half
+ * second only with `half`. Null for a text the server refuses.
+ */
+function readPace(text: string, half: boolean): number | null {
+  const written = WRITTEN_PACE.exec(text.replace(/^ +| +$/g, ''))
+  if (written === null || (written[3] !== undefined && !half)) return null
+  return (
+    Number(written[1]) * 60 +
+    Number(written[2]) +
+    (written[3] === undefined ? 0 : 0.5)
+  )
+}
+
+/** A pace written back as the server writes one (`write_pace`): 245 as 4:05. */
+function writePace(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds - minutes * 60
+  const written = `${minutes}:${String(Math.floor(rest)).padStart(2, '0')}`
+  return rest === Math.floor(rest) ? written : `${written}.5`
+}
+
+/** The value of a threshold that holds on a day, or null when none did yet. */
+function holdingOn(one: ThresholdOf | undefined, day: string): number | null {
+  let found: ThresholdValue | null = null
+  for (const value of [one?.in_force ?? null, ...(one?.earlier ?? [])]) {
+    if (
+      value !== null &&
+      value.valid_from <= day &&
+      (found === null || value.valid_from > found.valid_from)
+    ) {
+      found = value
+    }
+  }
+  return found?.value ?? null
+}
 
 /**
  * Confirm a value, roughly as the server would: enough to see the screen
- * take a value, refuse one, and move what held before out of the way.
+ * take a value, refuse one, and move what held before out of the way. A
+ * threshold is found by its sport and its kind; a pace comes as text in
+ * `pace` and a number in `value`, never both, and anything else is refused
+ * as the framework refuses a body it cannot read. Then the server's checks,
+ * in its order and in its sentences.
  */
 function confirmThreshold(
   body: unknown,
   scene: Scene,
+  sports: SportScene,
 ): { status: number; body: unknown } {
-  const said = body as Partial<ThresholdConfirmation> | null
-  const one = thresholdsOf(scene).find((each) => each.kind === said?.kind)
-  const value = said?.value
-  if (!one || typeof value !== 'number') {
-    // The framework's own answer to a body it cannot read: a list, no sentence.
-    return { status: 422, body: { detail: [{ msg: 'Not a confirmation' }] } }
+  const said = body as {
+    sport?: unknown
+    kind?: unknown
+    value?: unknown
+    pace?: unknown
+    valid_from?: string
+    source?: ThresholdValue['source']
+  } | null
+  const all = allThresholdsOf(scene, sports)
+  const one = all.find(
+    (each) => each.sport === said?.sport && each.kind === said?.kind,
+  )
+  // The framework's own answer to a body it cannot read: a list, no sentence.
+  const unreadable = {
+    status: 422,
+    body: { detail: [{ msg: 'Not a confirmation' }] },
+  }
+  if (!one || said === null) return unreadable
+  const words = THRESHOLD_WORDS[one.kind]
+  const absent = (field: unknown) => field === undefined || field === null
+  if (
+    words.pace
+      ? typeof said.pace !== 'string' || !absent(said.value)
+      : typeof said.value !== 'number' || !absent(said.pace)
+  ) {
+    return unreadable
   }
   const refuse = (detail: string) => ({ status: 422, body: { detail } })
-  const [name, unit] = THRESHOLD_NAMES[one.kind]
+  let value: number
+  if (typeof said.pace === 'string') {
+    const read = readPace(said.pace, words.half === true)
+    if (read === null) return refuse(words.half ? CSS_FORM : PACE_FORM)
+    value = read
+  } else {
+    value = said.value as number
+  }
   const today = dayBefore(0)
-  const validFrom = said?.valid_from ?? today
-  if (!Number.isInteger(value)) {
-    return refuse(`${name} is a whole number of ${unit}`)
+  const validFrom = said.valid_from ?? today
+  if (words.half && value * 2 !== Math.trunc(value * 2)) {
+    return refuse(
+      `${words.name} is a whole or a half number of seconds ${words.unit}`,
+    )
+  }
+  if (!words.half && !Number.isInteger(value)) {
+    const unit = words.pace ? `seconds ${words.unit}` : words.unit
+    return refuse(`${words.name} is a whole number of ${unit}`)
   }
   if (value < one.lowest || value > one.highest) {
-    return refuse(`${name} is between ${one.lowest} and ${one.highest} ${unit}`)
+    return refuse(
+      words.pace
+        ? `${words.name} is between ${writePace(one.lowest)} and ${writePace(one.highest)} ${words.unit}`
+        : `${words.name} is between ${one.lowest} and ${one.highest} ${words.unit}`,
+    )
   }
   if (validFrom > today) {
     return refuse('A threshold cannot hold from a day that is still to come')
   }
-  if (
-    said?.source === 'estimated' &&
-    (one.kind !== 'ftp' || value !== estimateOf(scene)?.value)
-  ) {
+  // The sport's own heart rates alone, as they hold on the first day.
+  const ofTheSport = (kind: ThresholdKind) =>
+    holdingOn(
+      all.find((each) => each.sport === one.sport && each.kind === kind),
+      validFrom,
+    )
+  const lthr = ofTheSport('lthr')
+  const maxHr = ofTheSport('max_hr')
+  if (one.kind === 'lthr' && maxHr !== null && value >= maxHr) {
+    return refuse(
+      'The LTHR has to be below the maximum heart rate that holds on that day',
+    )
+  }
+  if (one.kind === 'max_hr' && lthr !== null && value <= lthr) {
+    return refuse(
+      'The maximum heart rate has to be above the LTHR that holds on that day',
+    )
+  }
+  const ftp = one.sport === 'bike' && one.kind === 'ftp'
+  if (said.source === 'estimated' && !ftp) return refuse(ONLY_THE_FTP)
+  if (said.source === 'estimated' && value !== estimateOf(scene)?.value) {
     return {
       status: 409,
       body: {
@@ -1383,15 +1630,15 @@ function confirmThreshold(
   const confirmed: ThresholdValue = {
     value,
     valid_from: validFrom,
-    source: said?.source ?? 'manual',
+    source: said.source ?? 'manual',
     confirmed_at: new Date().toISOString(),
   }
-  const held = one.in_force
-  const again = held?.value === value && held.valid_from === validFrom
-  if (held === null || validFrom >= held.valid_from) {
-    if (held?.value !== value) {
+  const before = one.in_force
+  const again = before?.value === value && before.valid_from === validFrom
+  if (before === null || validFrom >= before.valid_from) {
+    if (before?.value !== value) {
       // A later day: what held moves among the earlier ones. The same day: it is corrected.
-      if (held && validFrom > held.valid_from) one.earlier.unshift(held)
+      if (before && validFrom > before.valid_from) one.earlier.unshift(before)
       one.in_force = confirmed
     }
   } else {
@@ -1401,12 +1648,44 @@ function confirmThreshold(
     ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
   }
   const answered: ThresholdsConfirmed = {
-    ...athleteThresholds(scene),
-    // No load is worked out with a heart rate.
-    loads_changed:
-      one.kind !== 'ftp' || again ? 0 : loadsChangedFrom(validFrom),
+    ...athleteThresholds(scene, sports),
+    // Only the bike's FTP brings loads: no load is worked out with a heart
+    // rate, and the run's and the swim's loads come later.
+    loads_changed: !ftp || again ? 0 : loadsChangedFrom(validFrom),
   }
   return { status: 200, body: answered }
+}
+
+/**
+ * The CSS from a 400 m and a 200 m test time, as the server works it out
+ * (spec 8.4): (T400 − T200) / 2 seconds per 100 m, whole or on a half second.
+ * It needs no athlete, writes nothing and keeps no time. The checks are the
+ * server's, in its order and in its sentences.
+ */
+function cssFromTest(body: unknown): { status: number; body: unknown } {
+  const sent = body as Record<string, unknown> | null
+  if (
+    sent === null ||
+    typeof sent !== 'object' ||
+    Object.keys(sent).some(
+      (key) => key !== 'time_400m' && key !== 'time_200m',
+    ) ||
+    typeof sent.time_400m !== 'string' ||
+    typeof sent.time_200m !== 'string'
+  ) {
+    // The framework's own answer to a body it cannot read: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not test times' }] } }
+  }
+  const refuse = (detail: string) => ({ status: 422, body: { detail } })
+  const long = readPace(sent.time_400m, false)
+  if (long === null) return refuse(TIME_FORM)
+  const short = readPace(sent.time_200m, false)
+  if (short === null) return refuse(TIME_FORM)
+  if (long <= 0 || short <= 0) return refuse(TIME_ABOVE_ZERO)
+  if (long <= short) return refuse(SLOWER_400)
+  const css = (long - short) / 2
+  if (css < 50 || css > 300) return refuse(CSS_OUT_OF_BOUNDS)
+  return { status: 200, body: { css } }
 }
 
 // --- what the rides show -----------------------------------------------------------------------
@@ -2365,7 +2644,8 @@ function savePreferences(
 
 /**
  * The athlete's profile, under the same scenes: the invented athlete
- * practices the bike, in the time zone of the week's windows; with no athlete
+ * practices the bike, or all three under `sports=all` and `sports=confirmed`
+ * (see the thresholds), in the time zone of the week's windows; with no athlete
  * (`inputs=none`, or `history=first` before an import) there is no time zone,
  * no sport, and a save is refused in the server's sentence.
  *
@@ -2376,19 +2656,28 @@ function savePreferences(
  * take is refused for want of an athlete.
  */
 
-const storedSports = new Map<Inputs, PracticedSport[]>()
+// By the scene of the inputs and that of the sports (`sports=`), whose
+// athlete practices all three with `all` and `confirmed`.
+const storedSports = new Map<string, PracticedSport[]>()
 
-function profile(inputs: Inputs, history: History): Profile {
+function profile(
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): Profile {
   if (!hasAthlete(inputs, history)) return { timezone: null, sports: [] }
   return {
     timezone: 'Europe/Lisbon',
-    sports: storedSports.get(inputs) ?? ['bike'],
+    sports:
+      storedSports.get(`${inputs} ${sportScene}`) ??
+      (sportScene === 'bike' ? ['bike'] : ['bike', 'run', 'swim']),
   }
 }
 
 function saveProfile(
   body: unknown,
   inputs: Inputs,
+  sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
   const sent = body as { sports?: unknown } | null
@@ -2407,10 +2696,10 @@ function saveProfile(
   }
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
   storedSports.set(
-    inputs,
+    `${inputs} ${sportScene}`,
     WINDOW_SPORTS.filter((one) => sports.includes(one)),
   )
-  return { status: 200, body: profile(inputs, history) }
+  return { status: 200, body: profile(inputs, sportScene, history) }
 }
 
 // --- methodologies -----------------------------------------------------------------------------
@@ -4013,6 +4302,7 @@ function answer(
   methodology: MethodologyScene,
   planScene: PlanScene,
   publishScene: PublishScene,
+  sportScene: SportScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -4085,13 +4375,18 @@ function answer(
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete':
-      return { status: 200, body: profile(inputs, history) }
+      return { status: 200, body: profile(inputs, sportScene, history) }
     case 'PUT /api/v1/athlete':
-      return saveProfile(sent, inputs, history)
+      return saveProfile(sent, inputs, sportScene, history)
     case 'GET /api/v1/athlete/thresholds':
-      return { status: 200, body: thresholdsBefore(scene, history) }
+      return {
+        status: 200,
+        body: thresholdsBefore(scene, sportScene, history),
+      }
     case 'POST /api/v1/athlete/thresholds':
-      return confirmThreshold(sent, scene)
+      return confirmThreshold(sent, scene, sportScene)
+    case 'POST /api/v1/athlete/thresholds/css-from-test':
+      return cssFromTest(sent)
     case 'GET /api/v1/athlete/threshold-proposals':
       return { status: 200, body: thresholdProposals(scene) }
     case 'GET /api/v1/athlete/thresholds/intervals':
@@ -4152,14 +4447,15 @@ export function mockBackend(): Plugin {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
         // The page that asked, for the scenes of what the rides show, of the
-        // history, of the athlete's inputs, of the methodology, of the plan
-        // and of publishing.
+        // history, of the athlete's inputs, of the methodology, of the plan,
+        // of publishing and of the sports practiced.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
         const inputs = inputsOf(request.headers.referer)
         const methodology = methodologySceneOf(request.headers.referer)
         const planScene = planSceneOf(request.headers.referer)
         const publishScene = publishSceneOf(request.headers.referer)
+        const sportScene = sportSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
           const found = answer(
             method,
@@ -4171,6 +4467,7 @@ export function mockBackend(): Plugin {
             methodology,
             planScene,
             publishScene,
+            sportScene,
           )
           if (found === undefined) {
             next()

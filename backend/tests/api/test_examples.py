@@ -75,6 +75,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "athlete-thresholds.json": athlete.Thresholds,
     "athlete-thresholds-confirmed.json": athlete.ThresholdsConfirmed,
     "athlete-thresholds-intervals.json": athlete.IntervalsThresholds,
+    "athlete-thresholds-css-from-test.json": athlete.CssFromTest,
     "athlete-threshold-proposals.json": athlete.ThresholdProposals,
     "goals.json": goals.Goals,
     "availability.json": availability.Availability,

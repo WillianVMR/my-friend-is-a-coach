@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
 import type {
+  CssFromTest,
+  CssTestTimes,
   IntervalsThresholds,
   ThresholdConfirmation,
   ThresholdProposals,
@@ -16,8 +18,12 @@ import { whenAwake } from './wake'
 
 export type {
   BestTwentyMinutes,
+  BikeThresholdKind,
+  CssFromTest,
+  CssTestTimes,
   IntervalsThreshold,
   IntervalsThresholds,
+  PaceThresholdKind,
   ProposalCrossCheck,
   ProposalEffort,
   ProposalEstimate,
@@ -58,6 +64,21 @@ export function confirmThreshold(
 ): Promise<ThresholdsConfirmed> {
   return whenAwake(() =>
     postJson<ThresholdsConfirmed>('/api/v1/athlete/thresholds', said),
+  )
+}
+
+/**
+ * The CSS a 400 m and a 200 m test time give (spec 8.4), worked out by the
+ * server from the times as the athlete typed them.
+ *
+ * It writes nothing and keeps no time: the answer is put into the CSS's form,
+ * where the athlete confirms it with its day like any other value (decided by
+ * the athlete on 2026-12-06, step 2 of stage 3). So it is safe to send again,
+ * and a sleeping server is waited for like for a read (spec 5.4).
+ */
+export function cssFromTestTimes(times: CssTestTimes): Promise<CssFromTest> {
+  return whenAwake(() =>
+    postJson<CssFromTest>('/api/v1/athlete/thresholds/css-from-test', times),
   )
 }
 

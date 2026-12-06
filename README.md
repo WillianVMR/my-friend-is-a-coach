@@ -25,7 +25,9 @@ to Zwift, the watch and Google Calendar. Since step 14, a scheduled workflow als
 publishes once a day what Publish would. The athlete accepted stage 2 on
 2026-12-05; spec 14.5 records what was seen of the sessions sent, and spec 17
 lists what stays open. Stage 3 (full triathlon) has begun: since its step 1,
-Settings also holds your profile, the sports you practice and your time zone.
+Settings also holds your profile, the sports you practice and your time zone, and
+since its step 2 the run's threshold pace, LTHR and maximum heart rate and the
+swim's CSS, for the sports you practice.
 
 ## Run it locally
 
@@ -143,7 +145,8 @@ Each scene keeps its own state until the stand-in restarts.
 The goal, the availability and the preferences on **Settings** have scenes of their
 own, chosen with `inputs=`, which combines with the other two, as in
 `/settings?inputs=first&rides=below`. Without one, an event is in force. The profile
-goes by the same scenes: with an athlete, the bike alone in an invented time zone.
+goes by the same scenes: with an athlete, the bike alone in an invented time zone,
+unless `sports=` (below) says otherwise.
 
 | Scene         | What it shows                                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -153,6 +156,21 @@ goes by the same scenes: with an athlete, the bike alone in an invented time zon
 | `none`        | No athlete yet: each of the four sections says to import the history first                                 |
 
 Each scene keeps what is saved on the screen until the stand-in restarts.
+
+The run's and the swim's thresholds on **Settings** have scenes of their own, chosen
+with `sports=`: <http://localhost:5174/settings?sports=all>. It combines with
+`rides=`, `history=` and `inputs=`, as in `/settings?sports=confirmed&rides=first`;
+the bike's thresholds go by `rides=`. Without one, the athlete practices the bike
+alone. In every scene Intervals.icu holds a value for each of the seven.
+
+| Scene       | What it shows                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| (none)      | The bike alone: the bike's group, and a sentence on where the run's and the swim's are    |
+| `all`       | Bike, run and swim practiced; the run's and the swim's thresholds not set                 |
+| `confirmed` | As `all`, with the run's three and the swim's CSS confirmed, the CSS on a half second     |
+
+Each scene keeps the sports saved under Profile, and the run's and the swim's
+thresholds, until the stand-in restarts.
 
 The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
 which combines with all the others, as in `/settings?methodology=chosen#methodology`.
@@ -366,12 +384,25 @@ athlete, and the section says to import the history first.
 
 ### Thresholds
 
-The **Settings** screen keeps the bike's FTP, LTHR and maximum heart rate. A value
-holds only once you confirm it there, from today or from an earlier day you name,
-and what held before stays on record. You can type a value, or look up what
+The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,
+LTHR and maximum heart rate, always; the run's threshold pace, LTHR and maximum
+heart rate, once Run is ticked under Profile; the swim's CSS, once Swim is. A sport
+you untick keeps its values, and they show again when you tick it. A value holds
+only once you confirm it there, from today or from an earlier day you name, and
+what held before stays on record. You can type a value, or look up what
 Intervals.icu holds and confirm that; nothing is taken over from Intervals.icu by
 itself. The FTP is the trainer's, because power is only prescribed there: where
 Intervals.icu keeps an indoor FTP apart, that is the one it is asked for.
+
+A pace is typed as minutes and seconds, `4:05` for a threshold pace per kilometre
+and `1:40` for a CSS per 100 m, which may end in a half second, `1:40.5`; the
+server reads it, and says how it is written when it cannot. Units are metric. The
+CSS's form can also work it out from an all-out 400 m and 200 m timed on the same
+day: **Work out the CSS** puts the answer into the form, where you confirm it like
+any value, and the times are not kept. The run's LTHR and maximum heart rate are
+its own, apart from the bike's; the swim has no heart rates. Nothing reads the
+run's or the swim's thresholds yet: their loads and sessions come later in stage
+3. There is no estimate of ours for them, and confirming one changes no load.
 
 Under the thresholds, **What your rides show** gives the application's own estimate
 of the FTP: 95% of the best 20 minutes of the last 90 days, with the ride it comes

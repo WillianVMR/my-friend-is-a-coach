@@ -209,3 +209,16 @@ class SportSettings(_ApiModel):
     max_hr: int | None = None
     threshold_pace: float | None = None
     pace_units: str | None = None
+    # The names of every field the group came with whose value is not null,
+    # sorted, those the schema does not read included; their values are still
+    # dropped. Only the check prints it, to learn what a group holds that we do
+    # not read, such as a swim's (a ruling of step 2 of stage 3).
+    fields_with_a_value: tuple[str, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_the_fields(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            names = tuple(sorted(str(key) for key, held in value.items() if held is not None))
+            return {**value, "fields_with_a_value": names}
+        return value

@@ -106,7 +106,10 @@ class Threshold(Base):
     athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
     sport: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
-    # In the unit of its kind: watts for an FTP, beats per minute for a heart rate.
+    # In the unit of its kind: watts for an FTP, beats per minute for a heart rate,
+    # whole seconds per kilometre for a threshold pace (245 is 4:05), and seconds
+    # per 100 m for a CSS, whole or half (100.5 is 1:40.5). Metric only (decided
+    # by the athlete on 2026-12-06, step 2 of stage 3).
     value: Mapped[float]
     # Where the value came from: typed by the athlete, taken from Intervals.icu,
     # or proposed by the athlete model. Whichever it was, the athlete confirmed it.

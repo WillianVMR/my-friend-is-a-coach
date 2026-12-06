@@ -41,6 +41,60 @@
       "highest": 240,
       "in_force": null,
       "earlier": []
+    },
+    {
+      "sport": "run",
+      "kind": "threshold_pace",
+      "lowest": 150,
+      "highest": 600,
+      "in_force": {
+        "value": 245,
+        "valid_from": "2026-11-17",
+        "source": "manual",
+        "confirmed_at": "2026-11-17T19:02:00Z"
+      },
+      "earlier": [
+        {
+          "value": 252,
+          "valid_from": "2026-09-15",
+          "source": "manual",
+          "confirmed_at": "2026-09-15T20:40:00Z"
+        }
+      ]
+    },
+    {
+      "sport": "run",
+      "kind": "lthr",
+      "lowest": 80,
+      "highest": 220,
+      "in_force": {
+        "value": 171,
+        "valid_from": "2026-11-17",
+        "source": "imported",
+        "confirmed_at": "2026-11-17T19:03:00Z"
+      },
+      "earlier": []
+    },
+    {
+      "sport": "run",
+      "kind": "max_hr",
+      "lowest": 100,
+      "highest": 240,
+      "in_force": null,
+      "earlier": []
+    },
+    {
+      "sport": "swim",
+      "kind": "css",
+      "lowest": 50,
+      "highest": 300,
+      "in_force": {
+        "value": 98.5,
+        "valid_from": "2026-11-20",
+        "source": "manual",
+        "confirmed_at": "2026-11-20T07:45:00Z"
+      },
+      "earlier": []
     }
   ]
 }

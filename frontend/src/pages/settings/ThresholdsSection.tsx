@@ -1,14 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { useProfile, type PracticedSport } from '../../api/athlete'
 import { explain } from '../../api/explain'
 import { askPlanAgain } from '../../api/plan'
 import {
   confirmThreshold,
+  cssFromTestTimes,
   thresholdProposalsKey,
   thresholdsKey,
   useThresholdProposals,
   useThresholds,
   useThresholdsAtIntervals,
+  type PaceThresholdKind,
+  type ThresholdConfirmation,
   type ThresholdKind,
   type ThresholdOf,
   type Thresholds,
@@ -16,21 +27,60 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDay, formatHeartRate, formatWatts } from '../../format'
+import {
+  countOf,
+  formatDay,
+  formatHeartRate,
+  formatPace,
+  formatWatts,
+} from '../../format'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
+/** The sports, in the order their groups stand (decided, point 7), and their names. */
+const SPORTS: Record<PracticedSport, string> = {
+  bike: 'Bike',
+  run: 'Run',
+  swim: 'Swim',
+}
+const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
+
+/** A threshold's name, as its row is headed. */
 const NAMES: Record<ThresholdKind, string> = {
   ftp: 'FTP',
   lthr: 'LTHR',
   max_hr: 'Maximum heart rate',
+  threshold_pace: 'Threshold pace',
+  css: 'CSS',
 }
 
+/** A threshold's name inside a sentence, after the sport whose it is. */
+const SPOKEN: Record<ThresholdKind, string> = {
+  ftp: 'FTP',
+  lthr: 'LTHR',
+  max_hr: 'maximum heart rate',
+  threshold_pace: 'threshold pace',
+  css: 'CSS',
+}
+
+/** The unit a value is typed in, as its field's label says it. */
 const UNITS: Record<ThresholdKind, string> = {
-  ftp: 'watts',
-  lthr: 'beats per minute',
-  max_hr: 'beats per minute',
+  ftp: 'in watts',
+  lthr: 'in beats per minute',
+  max_hr: 'in beats per minute',
+  threshold_pace: 'per kilometre',
+  css: 'per 100 m',
+}
+
+/**
+ * How a pace is written, as the hint under its field says: the server's own
+ * forms (`PACE_FORM` and `CSS_FORM` in the backend's pace.py), only a CSS
+ * taking a half second.
+ */
+const PACE_FORMS: Record<PaceThresholdKind, string> = {
+  threshold_pace: 'Minutes and two digits of seconds, like 4:05',
+  css: 'Minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5',
 }
 
 const SOURCES: Record<ThresholdSource, string> = {
@@ -39,20 +89,61 @@ const SOURCES: Record<ThresholdSource, string> = {
   estimated: 'from our estimate',
 }
 
+const isPace = (kind: ThresholdKind): kind is PaceThresholdKind =>
+  kind === 'threshold_pace' || kind === 'css'
+
+/**
+ * A value as it is shown: watts, beats per minute, or a pace per kilometre
+ * or per 100 m. The pace's seconds are the server's; they are only written.
+ */
 function written(kind: ThresholdKind, value: number): string {
-  return kind === 'ftp' ? formatWatts(value) : formatHeartRate(value)
+  switch (kind) {
+    case 'ftp':
+      return formatWatts(value)
+    case 'threshold_pace':
+      return `${formatPace(value)}/km`
+    case 'css':
+      return `${formatPace(value)}/100 m`
+    default:
+      return formatHeartRate(value)
+  }
 }
 
-/** What the server said of the last confirmation, for the threshold it was. */
-interface Confirmed {
+/**
+ * A value as it stands in a form: a pace written as the athlete writes one
+ * (1:45), to be sent back as that text, and any other value as its number.
+ */
+function inTheField(kind: ThresholdKind, value: number): string {
+  return isPace(kind) ? formatPace(value) : String(value)
+}
+
+/**
+ * Which threshold a short button is about, for a screen reader. The bike's
+ * keep the names they had when they were the only ones; another sport's say
+ * whose they are, since the run has an LTHR too (a ruling of step 2 of stage 3).
+ */
+function whoseName(sport: PracticedSport, kind: ThresholdKind): string {
+  return sport === 'bike' ? NAMES[kind] : `the ${sport}’s ${SPOKEN[kind]}`
+}
+
+/** Which threshold: two LTHRs are on the page, so the sport tells them apart. */
+interface Which {
+  sport: PracticedSport
   kind: ThresholdKind
+}
+
+const isThe = (one: Which | null, other: Which) =>
+  one !== null && one.sport === other.sport && one.kind === other.kind
+
+/** What the server said of the last confirmation, for the threshold it was. */
+interface Confirmed extends Which {
   /** How many activities had their load worked out again. */
   loadsChanged: number
 }
 
 /** A value on its way to being confirmed: what stands in the form. */
-interface Draft {
-  kind: ThresholdKind
+interface Draft extends Which {
+  /** As typed, or as put in: a number, or a pace written like 4:05. */
   value: string
   validFrom: string
   /**
@@ -65,8 +156,20 @@ interface Draft {
 }
 
 /**
+ * What is sent for a draft. A pace goes as the text that stands in the form,
+ * which the server reads; any other value as a number (decided by the
+ * athlete on 2026-12-06, step 2 of stage 3).
+ */
+function confirmationOf(draft: Draft): ThresholdConfirmation {
+  const { sport, kind, value, validFrom, source } = draft
+  return isPace(kind)
+    ? { sport, kind, pace: value, valid_from: validFrom, source }
+    : { sport, kind, value: Number(value), valid_from: validFrom, source }
+}
+
+/**
  * The athlete's thresholds: what holds, since when, and a way to confirm a
- * new value (spec 3.1 and 4.4).
+ * new value (spec 3.1 and 4.4), a group for each sport.
  *
  * A threshold never changes without the athlete confirming it. So every
  * change here goes through the same form, whether the value is typed or
@@ -87,14 +190,17 @@ export function ThresholdsSection() {
         Thresholds
       </h2>
       <p className={styles.lede}>
-        The bike&rsquo;s thresholds. The FTP is the trainer&rsquo;s: power is
-        only prescribed there. A value changes only when you confirm one here.
+        Your thresholds, for each sport you practice. The bike&rsquo;s FTP is
+        the trainer&rsquo;s: power is only prescribed there. A value changes
+        only when you confirm one here.
       </p>
       <p className={styles.ledeNote}>
         The load of a ride is worked out with the FTP that holds on its day, and
         with the one Intervals.icu recorded on the days before your first. The
-        plan generated on Planning reads the FTP and the LTHR. Nothing reads the
-        maximum heart rate yet.
+        plan generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing
+        reads its maximum heart rate yet, nor the run&rsquo;s and the
+        swim&rsquo;s thresholds: their loads and sessions come later, with the
+        triathlon weeks.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -110,13 +216,13 @@ export function ThresholdsSection() {
           belongs to an athlete, and there is none before anything has come in.
         </p>
       ) : (
-        <Bike thresholds={asked.data} today={asked.data.today} />
+        <BySport thresholds={asked.data} today={asked.data.today} />
       )}
     </section>
   )
 }
 
-function Bike({
+function BySport({
   thresholds,
   today,
 }: {
@@ -125,6 +231,7 @@ function Bike({
   today: string
 }) {
   const client = useQueryClient()
+  const profile = useProfile()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -135,14 +242,21 @@ function Bike({
     (one) => one.kind === 'ftp' && one.verdict === 'proposed',
   )?.estimate
 
-  const start = (
-    kind: ThresholdKind,
-    value: number | null,
-    source: Draft['source'],
-  ) => {
+  // The bike's always: the planner plans the bike. The run's and the swim's
+  // only for a sport practiced, and a sport not practiced keeps its values
+  // (decided by the athlete on 2026-12-06, step 2 of stage 3). Until the
+  // profile is read, or when it cannot be, the bike's alone.
+  const practiced = profile.data?.sports ?? []
+  const shown = SPORT_ORDER.filter(
+    (sport) => sport === 'bike' || practiced.includes(sport),
+  )
+  const notShown = SPORT_ORDER.filter((sport) => !shown.includes(sport))
+
+  const start = (which: Which, value: string, source: Draft['source']) => {
     setDraft((before) => ({
-      kind,
-      value: value === null ? '' : String(value),
+      sport: which.sport,
+      kind: which.kind,
+      value,
       validFrom: today,
       source,
       opened: (before?.opened ?? 0) + 1,
@@ -162,23 +276,20 @@ function Bike({
     setSending(true)
     setFailure(null)
     try {
-      const { loads_changed: loadsChanged, ...now } = await confirmThreshold({
-        sport: 'bike',
-        kind: draft.kind,
-        value: Number(draft.value),
-        valid_from: draft.validFrom,
-        source: draft.source,
-      })
+      const { loads_changed: loadsChanged, ...now } = await confirmThreshold(
+        confirmationOf(draft),
+      )
       client.setQueryData<Thresholds>(thresholdsKey, now)
       // An FTP or an LTHR may be what a week was still missing.
       askPlanAgain(client)
-      setConfirmed({ kind: draft.kind, loadsChanged })
+      setConfirmed({ sport: draft.sport, kind: draft.kind, loadsChanged })
       setDraft(null)
-      if (draft.kind === 'ftp') {
+      if (draft.sport === 'bike' && draft.kind === 'ftp') {
         // The server worked the loads out again, and the daily series after
         // them, before it answered: every number the Statistics screen shows,
         // each activity on the Calendar and the page of any one of them may
-        // have changed. A heart rate changes none of them.
+        // have changed. A heart rate changes none of them, nor, until their
+        // loads come, the run's and the swim's thresholds.
         void client.invalidateQueries({ queryKey: ['stats'] })
         void client.invalidateQueries({ queryKey: ['calendar'] })
         void client.invalidateQueries({ queryKey: ['activities'] })
@@ -195,33 +306,114 @@ function Bike({
 
   return (
     <>
-      <div className={styles.thresholds}>
-        {thresholds.thresholds.map((one) => (
-          <Threshold
-            key={one.kind}
-            threshold={one}
-            today={today}
-            draft={draft?.kind === one.kind ? draft : null}
-            sending={sending}
-            failure={draft?.kind === one.kind ? failure : null}
-            confirmed={
-              confirmed?.kind === one.kind ? confirmed.loadsChanged : null
-            }
-            proposed={one.kind === 'ftp' ? (proposed?.value ?? null) : null}
-            onStart={() =>
-              start(one.kind, one.in_force?.value ?? null, 'manual')
-            }
-            onType={(changes) =>
-              setDraft((before) => before && { ...before, ...changes })
-            }
-            onCancel={cancel}
-            onConfirm={(event) => void confirm(event)}
+      {shown.map((sport) => (
+        <SportGroup key={sport} sport={sport}>
+          <div>
+            {thresholds.thresholds
+              .filter((one) => one.sport === sport)
+              .map((one) => (
+                <Threshold
+                  key={one.kind}
+                  threshold={one}
+                  today={today}
+                  draft={isThe(draft, one) ? draft : null}
+                  sending={sending}
+                  failure={isThe(draft, one) ? failure : null}
+                  confirmed={
+                    confirmed !== null && isThe(confirmed, one)
+                      ? confirmed.loadsChanged
+                      : null
+                  }
+                  proposed={
+                    sport === 'bike' && one.kind === 'ftp'
+                      ? (proposed?.value ?? null)
+                      : null
+                  }
+                  onStart={() =>
+                    start(
+                      one,
+                      one.in_force === null
+                        ? ''
+                        : inTheField(one.kind, one.in_force.value),
+                      'manual',
+                    )
+                  }
+                  onType={(changes) =>
+                    setDraft((before) => before && { ...before, ...changes })
+                  }
+                  onCancel={cancel}
+                  onConfirm={(event) => void confirm(event)}
+                />
+              ))}
+          </div>
+          {sport === 'bike' && (
+            <WhatRidesShow
+              onUse={(value) =>
+                start(
+                  { sport: 'bike', kind: 'ftp' },
+                  String(value),
+                  'estimated',
+                )
+              }
+            />
+          )}
+        </SportGroup>
+      ))}
+      <AtIntervals
+        shown={shown}
+        onUse={(which, value) =>
+          start(which, inTheField(which.kind, value), 'imported')
+        }
+      />
+      {profile.isError ? (
+        <div className={styles.block}>
+          <Problem
+            error={profile.error}
+            retrying={profile.isFetching}
+            onRetry={() => void profile.refetch()}
           />
-        ))}
-      </div>
-      <WhatRidesShow onUse={(value) => start('ftp', value, 'estimated')} />
-      <AtIntervals onUse={(kind, value) => start(kind, value, 'imported')} />
+        </div>
+      ) : profile.isSuccess && notShown.length > 0 ? (
+        <p className={styles.note}>{elsewhere(notShown)}</p>
+      ) : null}
     </>
+  )
+}
+
+/**
+ * Where the thresholds of a sport not practiced are: they show once it is
+ * ticked under Profile, and were kept meanwhile.
+ */
+function elsewhere(notShown: PracticedSport[]): string {
+  if (notShown.includes('run') && notShown.includes('swim')) {
+    return 'The run’s and the swim’s thresholds show here once you tick Run or Swim under Profile above.'
+  }
+  if (notShown.includes('run')) {
+    return 'The run’s thresholds show here once you tick Run under Profile above.'
+  }
+  return 'The swim’s CSS shows here once you tick Swim under Profile above.'
+}
+
+/** One sport's thresholds, under its own sub-heading. */
+function SportGroup({
+  sport,
+  children,
+}: {
+  sport: PracticedSport
+  children: ReactNode
+}) {
+  const headingId = useId()
+  return (
+    <div
+      role="group"
+      aria-labelledby={headingId}
+      className={sport === 'bike' ? undefined : styles.block}
+    >
+      <h3 id={headingId} className={styles.subheading}>
+        {SPORTS[sport]}
+      </h3>
+      {children}
+    </div>
   )
 }
 
@@ -261,15 +453,18 @@ function Threshold({
   const hintId = useId()
   const dayId = useId()
   const dayHintId = useId()
-  const { kind, in_force: held, earlier } = threshold
+  const field = useRef<HTMLInputElement>(null)
+  const { sport, kind, in_force: held, earlier } = threshold
   const name = NAMES[kind]
+  // Only the bike's FTP brings loads, and only it is kept in Zwift too.
+  const ftp = sport === 'bike' && kind === 'ftp'
 
   return (
     <div role="group" aria-labelledby={nameId} className={styles.threshold}>
       <div className={styles.holding}>
-        <h3 id={nameId} className={styles.thresholdName}>
+        <h4 id={nameId} className={styles.thresholdName}>
           {name}
-        </h3>
+        </h4>
         {held ? (
           <p className={styles.holds}>
             <span className={styles.thresholdValue}>
@@ -298,7 +493,7 @@ function Threshold({
           >
             {/* The space stands outside the hidden part, or the name runs together. */}
             {held ? 'Change ' : 'Set '}
-            <span className={styles.unseen}>{name}</span>
+            <span className={styles.unseen}>{whoseName(sport, kind)}</span>
           </button>
         )}
       </div>
@@ -307,7 +502,7 @@ function Threshold({
         // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
           Confirmed.
-          {kind === 'ftp' && (
+          {ftp && (
             <>
               {' '}
               <span className={styles.loadsWorkedOut}>
@@ -317,7 +512,7 @@ function Threshold({
           )}
         </p>
       )}
-      {confirmed !== null && kind === 'ftp' && (
+      {confirmed !== null && ftp && (
         <p className={styles.reminder}>
           Zwift and Intervals.icu each keep an FTP of their own, and this
           application changes neither: set the same value there.
@@ -335,27 +530,57 @@ function Threshold({
         >
           <div className={styles.field}>
             <label htmlFor={valueId}>
-              {name}, in {UNITS[kind]}
+              {name}, {UNITS[kind]}
             </label>
-            <input
-              id={valueId}
-              className={styles.input}
-              type="number"
-              inputMode="numeric"
-              min={threshold.lowest}
-              max={threshold.highest}
-              step={1}
-              autoFocus
-              value={draft.value}
-              aria-describedby={hintId}
-              onChange={(event) =>
-                onType({ value: event.target.value, source: 'manual' })
-              }
-            />
+            {isPace(kind) ? (
+              // Text, sent as typed: the server reads a pace (decided by the
+              // athlete on 2026-12-06, step 2 of stage 3).
+              <input
+                ref={field}
+                id={valueId}
+                className={styles.input}
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                value={draft.value}
+                aria-describedby={hintId}
+                onChange={(event) =>
+                  onType({ value: event.target.value, source: 'manual' })
+                }
+              />
+            ) : (
+              <input
+                id={valueId}
+                className={styles.input}
+                type="number"
+                inputMode="numeric"
+                min={threshold.lowest}
+                max={threshold.highest}
+                step={1}
+                autoFocus
+                value={draft.value}
+                aria-describedby={hintId}
+                onChange={(event) =>
+                  onType({ value: event.target.value, source: 'manual' })
+                }
+              />
+            )}
             <p id={hintId} className={styles.hint}>
-              A whole number from {threshold.lowest} to {threshold.highest}.
+              {isPace(kind)
+                ? `${PACE_FORMS[kind]}, from ${formatPace(threshold.lowest)} to ${formatPace(threshold.highest)}.`
+                : `A whole number from ${threshold.lowest} to ${threshold.highest}.`}
             </p>
           </div>
+          {kind === 'css' && (
+            <FromTestTimes
+              onWorkedOut={(css) => {
+                // Worked out from what the athlete typed: their own value.
+                onType({ value: formatPace(css), source: 'manual' })
+                field.current?.focus()
+              }}
+            />
+          )}
           <div className={styles.field}>
             <label htmlFor={dayId}>Holds from</label>
             <input
@@ -364,10 +589,10 @@ function Threshold({
               type="date"
               max={today}
               value={draft.validFrom}
-              aria-describedby={kind === 'ftp' ? dayHintId : undefined}
+              aria-describedby={ftp ? dayHintId : undefined}
               onChange={(event) => onType({ validFrom: event.target.value })}
             />
-            {kind === 'ftp' && (
+            {ftp && (
               <p id={dayHintId} className={styles.hint}>
                 The load of every ride from this day on is worked out again with
                 this FTP.
@@ -418,6 +643,112 @@ function Threshold({
   )
 }
 
+/**
+ * The CSS from a 400 m and a 200 m test time (spec 8.4), inside the CSS's
+ * form. The server works it out from the times as typed; the answer is put
+ * into the CSS field as a pace, and holds only once it is confirmed there
+ * with its day (decided by the athlete on 2026-12-06, step 2 of stage 3).
+ * The times are not kept, here or on the server.
+ *
+ * Its fields stand inside the CSS's form, where a form of its own cannot, so
+ * Enter in one of them works the CSS out rather than confirming it.
+ */
+function FromTestTimes({
+  onWorkedOut,
+}: {
+  /** Put the CSS the server answered into the form, in seconds per 100 m. */
+  onWorkedOut: (css: number) => void
+}) {
+  const legendId = useId()
+  const sayId = useId()
+  const longId = useId()
+  const shortId = useId()
+  const [long, setLong] = useState('')
+  const [short, setShort] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [failure, setFailure] = useState<unknown>(null)
+  const blank = long.trim() === '' || short.trim() === ''
+
+  async function workOut() {
+    // The button stays where it is while the server answers, so the focus
+    // stays on it; a second press meanwhile sends nothing.
+    if (asking || blank) return
+    setAsking(true)
+    setFailure(null)
+    try {
+      const { css } = await cssFromTestTimes({
+        time_400m: long,
+        time_200m: short,
+      })
+      onWorkedOut(css)
+    } catch (error) {
+      setFailure(error)
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  const onEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    void workOut()
+  }
+
+  return (
+    <fieldset
+      className={styles.testTimes}
+      aria-labelledby={legendId}
+      aria-describedby={sayId}
+    >
+      <legend id={legendId}>Or work it out from test times</legend>
+      <p id={sayId} className={styles.hint}>
+        An all-out 400 m and an all-out 200 m, timed on the same day.
+      </p>
+      <div className={styles.testTimeFields}>
+        <div className={styles.field}>
+          <label htmlFor={longId}>400 m time</label>
+          <input
+            id={longId}
+            className={styles.input}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={long}
+            onChange={(event) => setLong(event.target.value)}
+            onKeyDown={onEnter}
+          />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={shortId}>200 m time</label>
+          <input
+            id={shortId}
+            className={styles.input}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={short}
+            onChange={(event) => setShort(event.target.value)}
+            onKeyDown={onEnter}
+          />
+        </div>
+      </div>
+      <button
+        type="button"
+        className={styles.quiet}
+        disabled={blank}
+        onClick={() => void workOut()}
+      >
+        Work out the CSS
+      </button>
+      {failure !== null && (
+        <p role="alert" className={styles.failure}>
+          {explain(failure)}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
 /** How many loads a confirmed FTP worked out again, as the server counted them. */
 function loadsWorkedOut(count: number): string {
   if (count === 0) return 'No ride’s load changed.'
@@ -425,20 +756,31 @@ function loadsWorkedOut(count: number): string {
 }
 
 /**
- * What Intervals.icu holds for the same thresholds, to confirm here.
+ * What Intervals.icu holds for the same thresholds, to confirm here: for
+ * each sport whose group is shown, and none for another.
  *
  * Asked only when the athlete wants to see it: answering, the server asks
  * Intervals.icu. A value from there is not taken over. It is put into the
  * form, where it is confirmed like one typed by hand.
  */
 function AtIntervals({
+  shown,
   onUse,
 }: {
-  onUse: (kind: ThresholdKind, value: number) => void
+  /** The sports whose groups are shown, in their order. */
+  shown: PracticedSport[]
+  onUse: (which: Which, value: number) => void
 }) {
   const headingId = useId()
+  const sportId = useId()
   const [asked, setAsked] = useState(false)
   const held = useThresholdsAtIntervals(asked)
+  const listed = shown
+    .map((sport) => ({
+      sport,
+      values: held.data?.thresholds.filter((one) => one.sport === sport) ?? [],
+    }))
+    .filter((group) => group.values.length > 0)
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.block}>
@@ -467,30 +809,48 @@ function AtIntervals({
           retrying={held.isFetching}
           onRetry={() => void held.refetch()}
         />
-      ) : held.data.thresholds.length === 0 ? (
+      ) : listed.length === 0 ? (
         <p className={styles.aside}>Intervals.icu holds none of these.</p>
       ) : (
-        <ul className={styles.candidates}>
-          {held.data.thresholds.map((one) => (
-            <li key={one.kind} className={styles.candidate}>
-              <span className={styles.thresholdName}>{NAMES[one.kind]}</span>
-              <span className={styles.holds}>
-                {written(one.kind, one.value)}
-                {one.kind === 'ftp' && held.data.indoor_ftp
-                  ? ', its FTP for the trainer'
-                  : ''}
-              </span>
-              <button
-                type="button"
-                className={`${styles.quiet} ${styles.act}`}
-                onClick={() => onUse(one.kind, one.value)}
-              >
-                {'Use this '}
-                <span className={styles.unseen}>as {NAMES[one.kind]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        listed.map(({ sport, values }) => (
+          // A list named for its sport, not a group: the sport's own group
+          // of thresholds already bears the name.
+          <div key={sport} className={styles.heldFor}>
+            <h4 id={`${sportId}-${sport}`} className={styles.heldSport}>
+              {SPORTS[sport]}
+            </h4>
+            <ul
+              aria-labelledby={`${sportId}-${sport}`}
+              className={styles.candidates}
+            >
+              {values.map((one) => (
+                <li key={one.kind} className={styles.candidate}>
+                  <span className={styles.thresholdName}>
+                    {NAMES[one.kind]}
+                  </span>
+                  <span className={styles.holds}>
+                    {written(one.kind, one.value)}
+                    {sport === 'bike' &&
+                    one.kind === 'ftp' &&
+                    held.data.indoor_ftp
+                      ? ', its FTP for the trainer'
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className={`${styles.quiet} ${styles.act}`}
+                    onClick={() => onUse(one, one.value)}
+                  >
+                    {'Use this '}
+                    <span className={styles.unseen}>
+                      as {whoseName(sport, one.kind)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
       )}
     </div>
   )

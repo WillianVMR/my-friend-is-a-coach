@@ -4,12 +4,18 @@
 
 Needs INTERVALS_API_KEY. It reports what each endpoint returned as counts and
 names of things, never a person's name or a measurement, so the output can be
-pasted into a chat or an issue.
+pasted into a chat or an issue. Of the sport settings it says which fields
+each group holds and, of a threshold pace, only yes or no facts about its form
+(`pace_form`), so the unit Intervals.icu stores it in can be told apart without
+the number ever being printed.
 """
 
+import math
+import re
 import sys
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TextIO
 
@@ -18,6 +24,12 @@ from app.settings import get_settings
 
 DAYS = 14
 NAMED_STREAMS = ("watts", "heartrate")
+
+# How close to a whole number counts as whole, in the form of a threshold pace.
+WHOLE_WITHIN = 0.01
+# A name from a response is printed only when it is made of these, so that
+# nothing odd it holds reaches a terminal.
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_]+")
 
 
 def run_check(client: IntervalsClient, *, today: date, out: TextIO) -> None:
@@ -30,10 +42,16 @@ def run_check(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     print(f"Sport settings: {len(groups)} groups", file=out)
     for group in groups:
         print(
-            f"  {', '.join(group.types)}: FTP {_is_set(group.ftp)}, LTHR {_is_set(group.lthr)}, "
-            f"threshold pace {_is_set(group.threshold_pace)}",
+            f"  {', '.join(group.types)}: FTP {_is_set(group.ftp)}, "
+            f"indoor FTP {_is_set(group.indoor_ftp)}, LTHR {_is_set(group.lthr)}, "
+            f"maximum HR {_is_set(group.max_hr)}, "
+            f"threshold pace {_is_set(group.threshold_pace)}, "
+            f"pace units {_unit(group.pace_units)}",
             file=out,
         )
+        print(f"    fields with a value: {_names(group.fields_with_a_value)}", file=out)
+        if group.threshold_pace is not None:
+            print(f"    threshold pace: {_describe(pace_form(group.threshold_pace))}", file=out)
 
     activities = client.list_activities(oldest=oldest, newest=today)
     with_data = [activity for activity in activities if not activity.is_stub]
@@ -83,6 +101,79 @@ def run_check(client: IntervalsClient, *, today: date, out: TextIO) -> None:
             f"15-minute window, {limit.daily_remaining} of {limit.daily_limit} today",
             file=out,
         )
+
+
+@dataclass(frozen=True)
+class PaceForm:
+    """Yes or no facts about a threshold pace, from which its unit can be told.
+
+    Intervals.icu's threshold pace could be a speed in metres per second, a pace
+    in minutes or one in seconds; the number itself is never printed.
+    """
+
+    # Below 30: a speed in m/s or a pace in minutes, not one in seconds.
+    below_30: bool
+    # 1000 / it is a whole number: a speed in m/s made from a whole number of
+    # seconds per kilometre.
+    per_km_whole: bool
+    # 100 / it is a whole number: the same for seconds per 100 m.
+    per_100m_whole: bool
+    # It x 60 is a whole number: minutes per kilometre written to the second.
+    minutes_whole: bool
+
+
+def pace_form(value: float) -> PaceForm | None:
+    """The form of a threshold pace, or None when it is not a positive number.
+
+    Whole means within `WHOLE_WITHIN` of a whole number. Something that is not
+    finite counts as not a positive number too (a ruling of step 2 of stage 3).
+    """
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return PaceForm(
+        below_30=value < 30,
+        per_km_whole=_whole(1000 / value),
+        per_100m_whole=_whole(100 / value),
+        minutes_whole=_whole(value * 60),
+    )
+
+
+def _whole(number: float) -> bool:
+    return abs(number - round(number)) <= WHOLE_WITHIN
+
+
+def _describe(form: PaceForm | None) -> str:
+    if form is None:
+        return "not a positive number"
+    return (
+        f"below 30 {_yes(form.below_30)}; 1000 / pace whole {_yes(form.per_km_whole)}; "
+        f"100 / pace whole {_yes(form.per_100m_whole)}; "
+        f"pace x 60 whole {_yes(form.minutes_whole)}"
+    )
+
+
+def _yes(fact: bool) -> str:
+    return "yes" if fact else "no"
+
+
+def _unit(name: str | None) -> str:
+    """The name of a unit as Intervals.icu gives it, printed only if it is a plain name."""
+    if name is None:
+        return "not set"
+    return name if _PLAIN_NAME.fullmatch(name) else "set, not a plain name"
+
+
+def _names(names: Iterable[str]) -> str:
+    """Field names, sorted: the plain ones printed, the others only counted."""
+    every = list(names)
+    plain = sorted(name for name in every if _PLAIN_NAME.fullmatch(name))
+    said = ", ".join(plain) if plain else "none"
+    odd = len(every) - len(plain)
+    if odd == 1:
+        return f"{said}; 1 more not a plain name, not printed"
+    if odd:
+        return f"{said}; {odd} more not plain names, not printed"
+    return said
 
 
 def _is_set(value: object) -> str:

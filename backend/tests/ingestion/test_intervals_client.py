@@ -269,14 +269,65 @@ def test_stream_that_is_not_a_plain_number_series_is_listed_without_data(
 def test_sport_settings(client: IntervalsClient, server: FakeIntervals) -> None:
     server.reply(payloads.SPORT_SETTINGS)
 
-    ride, run = client.list_sport_settings()
+    ride, run, swim = client.list_sport_settings()
 
     assert ride.types == ["Ride", "VirtualRide"]
     assert (ride.ftp, ride.indoor_ftp, ride.lthr, ride.max_hr) == (250, 245, 165, 188)
     assert ride.threshold_pace is None
     assert run.types == ["Run"]
     assert run.ftp is None
-    assert (run.lthr, run.threshold_pace) == (172, 4.1)
+    assert (run.lthr, run.threshold_pace, run.pace_units) == (172, 4.1, "MINS_KM")
+    assert swim.types == ["Swim"]
+    assert (swim.lthr, swim.threshold_pace, swim.pace_units) == (None, 1.18, "SECS_100M")
+
+
+def test_sport_settings_keep_the_names_of_the_fields_that_came_with_a_value(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # So the check can say which fields a group holds that the schema does not read.
+    server.reply(payloads.SPORT_SETTINGS)
+
+    ride, run, swim = client.list_sport_settings()
+
+    assert ride.fields_with_a_value == (
+        "ftp",
+        "hr_zones",
+        "id",
+        "indoor_ftp",
+        "lthr",
+        "max_hr",
+        "power_zones",
+        "types",
+    )
+    assert run.fields_with_a_value == (
+        "id",
+        "lthr",
+        "max_hr",
+        "pace_units",
+        "pace_zones",
+        "threshold_pace",
+        "types",
+    )
+    assert swim.fields_with_a_value == (
+        "id",
+        "pace_units",
+        "threshold_pace",
+        "types",
+        "warmup_time",
+    )
+
+
+def test_the_value_of_a_field_the_schema_does_not_read_is_not_kept(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.SPORT_SETTINGS)
+
+    _, run, _ = client.list_sport_settings()
+
+    assert "pace_zones" in run.fields_with_a_value
+    assert not hasattr(run, "pace_zones")
+    assert run.model_extra is None
+    assert "pace_zones" not in run.model_dump()
 
 
 # --- rate limits (spec 7.1) -------------------------------------------------------------

@@ -232,9 +232,23 @@ both sides on every push.
   with 422, both having written nothing. What Intervals.icu holds is a candidate
   to confirm and is never stored or taken over. "Today" is today on the athlete's
   calendar. A refusal is a fixed sentence with no value of the athlete's in it.
-  The thresholds are the bike's so far. The FTP is read by the loads (spec 8.5),
-  and the FTP and the LTHR by Generate, as they hold on the Monday of the week it
-  makes; nothing reads the maximum heart rate before stage 3.
+  There are seven, keyed by sport and kind (`THRESHOLDS`): the bike's FTP, LTHR
+  and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate,
+  and the swim's CSS. Whatever reads "the FTP" or "the LTHR" names the bike
+  (`BIKE`) when it calls `confirmed`, and tests hold that a plan and a ride's load
+  read nothing of another sport's. The FTP is read by the loads (spec 8.5), and
+  the bike's FTP and LTHR by Generate, as they hold on the Monday of the week it
+  makes; nothing reads the maximum heart rate, nor the run's and the swim's, yet.
+- A pace is text on the way in (`4:05`) and seconds when stored and answered:
+  whole seconds per kilometre for a threshold pace, seconds per 100 m for a CSS,
+  whole or half. Reading a text into seconds is `app/athlete/pace.py`'s alone;
+  the frontend formats seconds into a pace (`formatPace`) and never reads a text
+  into a number (D1, D2). `held_at_intervals` reads Intervals.icu's threshold pace
+  as a speed in metres per second, a unit still **Verify** for both sports (spec
+  7.1), leaves out a pace outside its bounds, and offers no swim heart rates.
+  `POST /athlete/thresholds/css-from-test` writes nothing and is safe to send
+  twice. Settings shows the run's or the swim's group only when the profile
+  names the sport; the bike's always.
 - `POST /athlete/thresholds` (`confirm_threshold`) rebuilds the loads and then the
   daily series after an FTP, before it answers, and says how many loads changed
   (`loads_changed`). It does so also when the value already held, so a retry
@@ -242,8 +256,9 @@ both sides on every push.
   never refuses it: a sync writes nothing that depends on a threshold but these
   two rebuilds, which read committed rows. So both rebuilds wait for one that is
   running (`rebuild_daily_load(..., wait=True)`) rather than skip, or a rebuild
-  that read before the confirmation would leave its FTP out. A heart rate
-  rebuilds nothing.
+  that read before the confirmation would leave its FTP out. Only the bike's FTP
+  rebuilds: a heart rate, and the run's and the swim's thresholds, rebuild
+  nothing.
 - The FTP estimate (`app/athlete/ftp.py`, spec 8.2): the rules are pure functions
   behind `assess`, and each choice stands next to its constant with the count that
   settled it. `evidence` reads what they stand on from the stored curves of the

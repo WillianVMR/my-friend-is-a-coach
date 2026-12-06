@@ -48,7 +48,7 @@ def rebuild_activity_loads(engine: Engine) -> int:
 
 def _rebuild(session: Session, athlete: Athlete) -> int:
     """Write the activities of one athlete whose load differs. How many were written."""
-    confirmed = thresholds.confirmed(session, athlete.id)["ftp"]
+    confirmed = thresholds.confirmed(session, athlete.id, thresholds.BIKE)["ftp"]
     activities = session.scalars(
         select(Activity)
         .where(Activity.athlete_id == athlete.id)

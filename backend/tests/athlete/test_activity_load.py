@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete import thresholds
 from app.athlete.activity_load import rebuild_activity_loads
+from app.athlete.availability import Sport
 from app.athlete.power import load
 from app.athlete.thresholds import Kind
 from app.db.models import Activity, Athlete, Threshold
@@ -70,6 +71,7 @@ def confirm(
     value: float,
     valid_from: date,
     *,
+    sport: Sport = "bike",
     kind: Kind = "ftp",
     now: datetime = NOW,
 ) -> None:
@@ -77,6 +79,7 @@ def confirm(
         thresholds.confirm(
             session,
             athlete,
+            sport=sport,
             kind=kind,
             value=value,
             valid_from=valid_from,
@@ -310,6 +313,49 @@ def test_a_confirmed_heart_rate_changes_no_load(engine: Engine, athlete: Athlete
     assert rebuild_activity_loads(engine) == 0
     assert updated(engine) == before
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
+
+
+def test_the_runs_and_the_swims_thresholds_change_no_load(engine: Engine, athlete: Athlete) -> None:
+    ride = add(engine, athlete, 20)
+    rebuild_activity_loads(engine)
+    before = updated(engine)
+
+    confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
+    confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
+    confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+
+    assert rebuild_activity_loads(engine) == 0
+    assert updated(engine) == before
+    assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
+
+
+def test_a_rides_load_reads_the_bikes_ftp_and_no_other_sports(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # An FTP for the run is no threshold the application stores; written here
+    # by hand, from before the bike's, it must still not reach a ride.
+    with Session(engine) as session, session.begin():
+        session.add(
+            Threshold(
+                athlete_id=athlete.id,
+                sport="run",
+                kind="ftp",
+                value=160.0,
+                source="manual",
+                valid_from=november(1),
+                confirmed_at=NOW,
+            )
+        )
+    confirm(engine, athlete, 200, november(20))
+    before = add(engine, athlete, 19)
+    on_the_day = add(engine, athlete, 20)
+
+    assert rebuild_activity_loads(engine) == 2
+
+    # Before the bike's FTP, Intervals.icu's: 1 h x (200 / 250)^2 x 100 = 64.
+    assert stored(engine, before) == (pytest.approx(64.0), 250, "intervals")
+    # From it, the bike's: 1 h x (200 / 200)^2 x 100 = 100.
+    assert stored(engine, on_the_day) == (pytest.approx(100.0), 200, "ours")
 
 
 # --- one at a time -----------------------------------------------------------------------------
