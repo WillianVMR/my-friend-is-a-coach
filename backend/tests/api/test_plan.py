@@ -142,12 +142,18 @@ def an_athlete(session: Session) -> Athlete:
 
 
 def a_threshold(
-    session: Session, athlete_id: uuid.UUID, kind: str, value: float, valid_from: date
+    session: Session,
+    athlete_id: uuid.UUID,
+    kind: str,
+    value: float,
+    valid_from: date,
+    *,
+    sport: str = "bike",
 ) -> None:
     session.add(
         Threshold(
             athlete_id=athlete_id,
-            sport="bike",
+            sport=sport,
             kind=kind,
             value=value,
             source="manual",
@@ -691,6 +697,18 @@ def test_an_lthr_where_the_plan_had_none_changes_its_thresholds(
         a_threshold(session, athlete_id, "lthr", 165.0, TODAY)
 
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_the_runs_heart_rates_leave_the_plans_thresholds_unchanged(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # The run's, which the plan does not read: its snapshot is the bike's.
+        a_threshold(session, ready, "lthr", 170.0, TODAY, sport="run")
+        a_threshold(session, ready, "max_hr", 190.0, TODAY, sport="run")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
 
 
 def test_a_new_lthr_alone_changes_the_thresholds_too(

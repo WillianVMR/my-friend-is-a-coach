@@ -100,12 +100,18 @@ def an_athlete(session: Session) -> Athlete:
 
 
 def a_threshold(
-    session: Session, athlete: Athlete, kind: str, value: float, valid_from: date
+    session: Session,
+    athlete: Athlete,
+    kind: str,
+    value: float,
+    valid_from: date,
+    *,
+    sport: str = "bike",
 ) -> None:
     session.add(
         Threshold(
             athlete_id=athlete.id,
-            sport="bike",
+            sport=sport,
             kind=kind,
             value=value,
             source="manual",
@@ -731,6 +737,54 @@ def test_the_thresholds_are_those_in_force_on_the_weeks_monday(engine: Engine) -
         athlete_id = athlete.id
 
     assert inputs_of(engine, athlete_id).snapshot == Snapshot(ftp=255.0, lthr=165.0)
+
+
+def test_the_runs_heart_rates_are_not_the_lthr_a_week_misses(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
+        # The run's LTHR and maximum heart rate, and no LTHR for the bike.
+        a_threshold(session, athlete, "lthr", 170.0, THRESHOLDS_FROM, sport="run")
+        a_threshold(session, athlete, "max_hr", 190.0, THRESHOLDS_FROM, sport="run")
+        the_template(session, athlete)
+        the_settings(session, athlete)
+        synced(session, athlete)
+        athlete_id = athlete.id
+
+    found = reading(engine, athlete_id)
+
+    assert found.missing == ("no_lthr",)
+    assert found.inputs is None
+
+
+def test_the_runs_lthr_is_not_in_the_plans_snapshot(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
+        a_threshold(session, athlete, "lthr", 170.0, THRESHOLDS_FROM, sport="run")
+        a_threshold(session, athlete, "max_hr", 190.0, THRESHOLDS_FROM, sport="run")
+        the_template(session, athlete)
+        # Easy rides on the trainer: the week needs no LTHR, so it is read without one.
+        the_settings(
+            session,
+            athlete,
+            preferences=Preferences(long_ride_day="sat", rest_day="mon", easy_rides="trainer"),
+        )
+        synced(session, athlete)
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).snapshot == Snapshot(ftp=250.0, lthr=None)
+
+
+def test_with_the_bikes_and_the_runs_lthr_the_snapshot_holds_the_bikes(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        # The bike's LTHR of 160, and the run's of 170 with its maximum.
+        athlete = a_ready_athlete(session)
+        a_threshold(session, athlete, "lthr", 170.0, THRESHOLDS_FROM, sport="run")
+        a_threshold(session, athlete, "max_hr", 190.0, THRESHOLDS_FROM, sport="run")
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).snapshot == Snapshot(ftp=250.0, lthr=160.0)
 
 
 @pytest.mark.parametrize(
