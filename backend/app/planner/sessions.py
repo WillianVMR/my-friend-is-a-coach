@@ -198,7 +198,7 @@ def key_session(
         reason="key",
         category=template.category,
         steps=steps,
-        load=planned_load(steps),
+        load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
     )
 
@@ -235,6 +235,6 @@ def fill_session(
         reason="long" if long else "fill",
         category="low",
         steps=steps,
-        load=planned_load(steps),
+        load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
     )

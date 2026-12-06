@@ -162,7 +162,7 @@ def test_a_key_sessions_load_is_the_planned_load_of_its_steps(made_up: LoadedMet
     # The planned load itself is worked out by hand in test_load.
     planned = key(key_template(made_up, "bike_made_up_tempo"), None)
 
-    assert planned.load == planned_load(planned.steps)
+    assert planned.load == planned_load(planned.sport, planned.steps, planned.snapshot)
     assert planned.load > 0
 
 
