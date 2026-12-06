@@ -101,6 +101,30 @@ def test_steps_come_back_from_json() -> None:
     assert steps_from_json(through_json(STORED_ITEMS)) == ITEMS
 
 
+# `ITEMS` and a ride's snapshot as the JSON text they were stored as before step 6 of stage
+# 3 gave the stored form a run and a swim, keys sorted: a ride's stored form must stay
+# byte for byte what it was, whole numbers as whole numbers.
+ITEMS_TEXT = (
+    '[{"anchor": "ftp", "fraction": [0.5, 0.6], "kind": "warmup", "power_equivalent": null, '
+    '"resolved": [125, 150], "seconds": 600}, '
+    '{"repeat": 3, "steps": [{"anchor": "ftp", "fraction": [1.05, 1.2], "kind": "work", '
+    '"power_equivalent": null, "resolved": [263, 300], "seconds": 180}, '
+    '{"anchor": "lthr", "fraction": [0.7, 0.8], "kind": "work", '
+    '"power_equivalent": [0.55, 0.65], "resolved": [112, 128], "seconds": 120}]}, '
+    '{"anchor": "ftp", "fraction": [0.5, 0.6], "kind": "cooldown", "power_equivalent": null, '
+    '"resolved": [125, 150], "seconds": 300}]'
+)
+RIDE_SNAPSHOT_TEXT = '{"ftp": 250.0, "lthr": 160.0}'
+
+
+def test_a_rides_stored_form_is_the_text_it_was_before_a_run_and_a_swim() -> None:
+    assert json.dumps(steps_to_json(ITEMS), sort_keys=True) == ITEMS_TEXT
+    assert (
+        json.dumps(snapshot_to_json(Snapshot(ftp=250.0, lthr=160.0)), sort_keys=True)
+        == RIDE_SNAPSHOT_TEXT
+    )
+
+
 def a_step(**changed: Any) -> dict[str, Any]:
     stored = dict(STORED_ITEMS[0])
     stored.update(changed)

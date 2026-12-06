@@ -190,6 +190,24 @@ def test_any_field_that_changes_changes_the_hash() -> None:
     assert len(set(hashes.values())) == len(hashes)
 
 
+# The hashes of the two made-up rides above under SESSION_ID and TITLE, computed by the code
+# of step 14 of stage 2 before step 6 of stage 3 gave a run and a swim a text and an event.
+# A ride's event must stay byte for byte what it was: a hash that moved would make the next
+# publish send every published session again.
+ON_THE_TRAINER_HASH = "73801f30c59f8e33666d68d9a7c92520dd463950781e5a01060ccfc8e302f07c"
+OUTDOORS_HASH = "fa738ad0fb1f0e6e40e87192fb0c4024e08a940e07e48a1b213777a08f054f54"
+
+
+def test_a_rides_event_has_the_hash_it_had_before_a_run_and_a_swim() -> None:
+    trainer = event_for(SESSION_ID, TITLE, on_the_trainer())
+    outdoor = event_for(SESSION_ID, TITLE, outdoors())
+
+    assert trainer is not None
+    assert outdoor is not None
+    assert sent_hash(trainer) == ON_THE_TRAINER_HASH
+    assert sent_hash(outdoor) == OUTDOORS_HASH
+
+
 def test_a_run_has_no_event_until_its_text_is_written() -> None:
     # Piece 4 of step 6 of stage 3 replaces this: `workout_text` refuses a run,
     # and `event_for` answers None on its ValueError.
