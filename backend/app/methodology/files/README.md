@@ -4,3 +4,28 @@ One YAML file per methodology, named after the id it holds (`polarized_80_20.yam
 holds `id: polarized_80_20`). The application reads and checks every file here when
 it starts (spec 9), and a file that fails stops the start with a message naming the
 file and the field at fault.
+
+A file names its sports, from `bike`, `run` and `swim`. Each template, key or fill,
+is of one of them, and its environment and its targets are that sport's own:
+
+| Sport | Environments | Anchors |
+|---|---|---|
+| `bike` | `trainer`, `outdoor` | `ftp`, `lthr` |
+| `run` | `outdoor`, `treadmill` | `threshold_pace` |
+| `swim` | `pool`, `open_water` | `css` |
+
+A template whose steps are against two anchors is refused, so a bike template is all
+`ftp` or all `lthr`.
+
+A target against `ftp` or `threshold_pace` is a range of fractions, the low end first:
+`{anchor: threshold_pace, range: [0.95, 1.0]}` is 95 to 100 percent of threshold speed.
+A target against `lthr` is a range of fractions of LTHR, with the range of FTP it
+stands for as `power_equivalent`. A target against `css` is an offset from the CSS
+pace in seconds per 100 m, the smaller number first: `{anchor: css, range: [2, 6]}`
+is from CSS + 2 s to CSS + 6 s per 100 m. An end may be 0, CSS itself, or below 0,
+faster than CSS, as in `[-3, 0]`.
+
+A step has a `duration`, written with units as `15m` or `1h30m`. A step of a swim may
+instead have a `distance_m`, a whole number of metres such as `400`; a step has one of
+the two, never both. A fill template has a `duration` from `min` to `max` in every
+sport.
