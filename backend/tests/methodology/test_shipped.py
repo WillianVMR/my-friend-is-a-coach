@@ -36,8 +36,10 @@ def plain_steps(steps: tuple[Step | Repeat, ...]) -> list[Step]:
 # The SHA-256 of `polarized_80_20.yaml`. Step 6 of stage 3 widened the schema
 # for runs and swims and left the file alone; step 7 of stage 3 changed it on
 # purpose, adding its run and swim templates (version 3), and this constant with
-# it. A later step that changes the file on purpose changes this constant.
-POLARIZED_SHA256 = "3775a47b292cec5f0ecab00c689cf6e73962228d1f98373d82a6ef7d45e03cb9"
+# it. The record of the athlete's review of those templates, in the file's
+# header on 2026-12-06, changed it once more, and no number with it. A later
+# step that changes the file on purpose changes this constant.
+POLARIZED_SHA256 = "fd158f3e3f148e3ede8190c33c1d03ed703b63a6d4becb048caf96c4098ba161"
 
 
 def test_the_polarized_file_is_the_one_pinned(
