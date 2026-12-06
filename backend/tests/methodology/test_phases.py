@@ -325,8 +325,7 @@ def test_a_merged_phase_is_held_to_the_rule_of_power_sessions_on_the_trainer(
         "(key_bike_power_sessions_on_trainer)",
         # Its other steps are by power: two target kinds in one workout (spec 14.3, R46).
         f"{FILE_NAME}: phases.peak(merged).key_sessions.templates[0]: "
-        "one target kind per workout: its steps are all against ftp or all against lthr "
-        "(spec 14.3)",
+        "one target kind per workout: its steps are all against one anchor (spec 14.3)",
     ]
 
 

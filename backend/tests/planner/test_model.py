@@ -244,12 +244,12 @@ def test_a_session_refuses_a_start_with_a_fraction_of_a_second() -> None:
 
 def test_a_session_refuses_a_sport_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="sport"):
-        replace(session(), sport="run")  # type: ignore[arg-type]
+        replace(session(), sport="rowing")  # type: ignore[arg-type]
 
 
 def test_a_session_refuses_an_environment_it_does_not_know() -> None:
     with pytest.raises(ValueError, match="environment"):
-        replace(session(), environment="pool")  # type: ignore[arg-type]
+        replace(session(), environment="any")  # type: ignore[arg-type]
 
 
 def test_a_session_refuses_a_category_it_does_not_know() -> None:

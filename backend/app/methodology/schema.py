@@ -1,14 +1,16 @@
 """What a methodology file holds, and the rules it must keep (spec 9.2).
 
-The models are as wide as stage 2 reads: one sport, the bike; two anchors, FTP
-and LTHR; two environments, the trainer and outdoors; steps measured by time.
-Runs, swims, pools and their anchors come with their sports in stage 3. A
-field the models do not know is refused, so a file cannot say something that
-nothing reads.
+Three sports, each with its own environments and anchors, which `cross_checks`
+holds a template to: the bike, on the trainer or outdoors, against FTP or
+LTHR; the run, outdoors or on a treadmill, against threshold pace; the swim, in
+a pool or open water, against CSS. A step is measured by time, or, in a swim
+only, by distance in metres. A field the models do not know is refused, so a
+file cannot say something that nothing reads.
 
 A duration is text with units in the file and whole seconds in the model
-(`app.methodology.duration`). Shares and target ranges are fractions: of the
-week's time, and of the anchor.
+(`app.methodology.duration`). Shares are fractions of the week's time; a
+target range is a fraction of its anchor, FTP, LTHR or threshold speed, but
+for CSS, whose range is an offset in seconds per 100 m from the CSS pace.
 
 What one field or one block can check on its own is checked by its model; what
 needs the whole file, such as whether a template's levels match its steps, is
@@ -115,8 +117,8 @@ Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Fraction = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 LevelValue = Annotated[int | str, BeforeValidator(_level_value)]
 
-Sport = Literal["bike"]
-Environment = Literal["trainer", "outdoor"]
+Sport = Literal["bike", "run", "swim"]
+Environment = Literal["trainer", "outdoor", "treadmill", "pool", "open_water"]
 Category = Literal["low", "moderate", "high"]
 
 
@@ -197,6 +199,9 @@ def _low_to_high(bounds: tuple[float, float]) -> tuple[float, float]:
 
 
 Range = Annotated[tuple[Fraction, Fraction], AfterValidator(_low_to_high)]
+# Seconds per 100 m from the CSS pace: zero, more (slower) or less (faster).
+Offset = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+OffsetRange = Annotated[tuple[Offset, Offset], AfterValidator(_low_to_high)]
 
 
 class FtpTarget(_Model):
@@ -218,21 +223,48 @@ class LthrTarget(_Model):
     power_equivalent: Range
 
 
+class ThresholdPaceTarget(_Model):
+    """A fraction range of threshold speed: the target of a run."""
+
+    anchor: Literal["threshold_pace"]
+    range: Range
+
+
+class CssTarget(_Model):
+    """An offset range from the CSS pace, in seconds per 100 m: the target of a swim.
+
+    The smaller number first: `[2, 6]` is from CSS + 2 s to CSS + 6 s per
+    100 m, and an end below zero is faster than CSS.
+    """
+
+    anchor: Literal["css"]
+    range: OffsetRange
+
+
+AnyTarget = FtpTarget | LthrTarget | ThresholdPaceTarget | CssTarget
+
+_ANCHOR_TAGS = {
+    "ftp": "target:ftp",
+    "lthr": "target:lthr",
+    "threshold_pace": "target:threshold_pace",
+    "css": "target:css",
+}
+
+
 def _anchor(value: Any) -> str | None:
     anchor = value.get("anchor") if isinstance(value, dict) else getattr(value, "anchor", None)
-    return (
-        {"ftp": "target:ftp", "lthr": "target:lthr"}.get(anchor)
-        if isinstance(anchor, str)
-        else None
-    )
+    return _ANCHOR_TAGS.get(anchor) if isinstance(anchor, str) else None
 
 
 Target = Annotated[
-    Annotated[FtpTarget, Tag("target:ftp")] | Annotated[LthrTarget, Tag("target:lthr")],
+    Annotated[FtpTarget, Tag("target:ftp")]
+    | Annotated[LthrTarget, Tag("target:lthr")]
+    | Annotated[ThresholdPaceTarget, Tag("target:threshold_pace")]
+    | Annotated[CssTarget, Tag("target:css")],
     Discriminator(
         _anchor,
         custom_error_type="anchor",
-        custom_error_message="a target's anchor is ftp or lthr",
+        custom_error_message="a target's anchor is ftp, lthr, threshold_pace or css",
     ),
 ]
 
@@ -260,12 +292,38 @@ CountOrLevel = Annotated[
 ]
 
 
+BOTH_LENGTHS = "a step has a duration or a distance_m, never both"
+NO_LENGTH = "a step has a duration, or in a swim a distance_m"
+
+
 class Step(_Model):
-    """A stretch of a session at one target."""
+    """A stretch of a session at one target, measured by time or by distance.
+
+    Exactly one of `duration` and `distance_m`, a whole number of metres from
+    1. Only a swim step may be measured by distance, which `cross_checks`
+    makes sure of; a swim step may still be measured by time.
+    """
 
     type: Literal["warmup", "work", "recovery", "cooldown"]
-    duration: DurationOrLevel
+    duration: DurationOrLevel | None = None
+    distance_m: Count | None = None
     target: Target
+
+    @field_validator("duration", "distance_m", mode="before")
+    @classmethod
+    def _written_with_a_value(cls, value: object) -> object:
+        # Absent is how a step leaves one of the two out; `null` says nothing.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        return value
+
+    @model_validator(mode="after")
+    def _one_length(self) -> Step:
+        if self.duration is not None and self.distance_m is not None:
+            raise _refuse("step_length", BOTH_LENGTHS)
+        if self.duration is None and self.distance_m is None:
+            raise _refuse("step_length", NO_LENGTH)
+        return self
 
 
 def _not_a_repeat(value: object) -> object:
@@ -305,8 +363,7 @@ AnyStep = Annotated[
 # it; a reader of the file never wrote one, so the path leaves them out.
 _TAGS = PRIMITIVE_TAGS | frozenset(
     {
-        "target:ftp",
-        "target:lthr",
+        *_ANCHOR_TAGS.values(),
         "duration:value",
         "duration:level",
         "count:value",
@@ -321,7 +378,11 @@ _TAGS = PRIMITIVE_TAGS | frozenset(
 
 
 class KeyTemplate(_Model):
-    """A quality session: the steps, and the levels it climbs through, if any."""
+    """A quality session: the steps, and the levels it climbs through, if any.
+
+    Of any of the three sports; its environment and its targets are its sport's
+    own, which `cross_checks` makes sure of.
+    """
 
     id: Id
     name: Text
@@ -359,7 +420,10 @@ class DurationRange(_Model):
 
 
 class FillTemplate(_Model):
-    """An easy session: a length within bounds, at one target."""
+    """An easy session of any sport: a length within bounds, at one target.
+
+    Its environment and its target are its sport's own (`cross_checks`).
+    """
 
     id: Id
     name: Text
@@ -446,7 +510,7 @@ _Rule = TypeVar("_Rule", bound=Primitive)
 
 
 class Methodology(_Model):
-    """A whole methodology file, as stage 2 reads it."""
+    """A whole methodology file."""
 
     schema_version: Literal[1]
     id: Id
@@ -536,9 +600,7 @@ def _level_refs(
             yield (*here, "duration"), "duration", step.duration
 
 
-def _targets(
-    steps: Sequence[Step | Repeat], at: Path
-) -> Iterator[tuple[Path, FtpTarget | LthrTarget]]:
+def _targets(steps: Sequence[Step | Repeat], at: Path) -> Iterator[tuple[Path, AnyTarget]]:
     for index, step in enumerate(steps):
         here = (*at, "steps", index)
         if isinstance(step, Repeat):
@@ -593,8 +655,64 @@ def _check_levels(template: KeyTemplate, at: Path) -> Iterator[Problem]:
                     yield Problem(where, wrong.message())
 
 
+# Each sport's environments and anchors, and the sentences that hold a
+# template to them.
+ENVIRONMENTS: dict[Sport, frozenset[Environment]] = {
+    "bike": frozenset({"trainer", "outdoor"}),
+    "run": frozenset({"outdoor", "treadmill"}),
+    "swim": frozenset({"pool", "open_water"}),
+}
+ANCHORS: dict[Sport, frozenset[str]] = {
+    "bike": frozenset({"ftp", "lthr"}),
+    "run": frozenset({"threshold_pace"}),
+    "swim": frozenset({"css"}),
+}
+NOT_ITS_ENVIRONMENT: dict[Sport, str] = {
+    "bike": "a bike template's environment is trainer or outdoor",
+    "run": "a run template's environment is outdoor or treadmill",
+    "swim": "a swim template's environment is pool or open_water",
+}
+NOT_ITS_ANCHOR: dict[Sport, str] = {
+    "bike": "a bike template's targets are against ftp or lthr",
+    "run": "a run template's targets are against threshold_pace",
+    "swim": "a swim template's targets are against css",
+}
+DISTANCE_NOT_A_SWIM = (
+    "only a swim step is measured by distance: a step of another sport has a duration"
+)
+
+
+def _check_environment(template: KeyTemplate | FillTemplate, at: Path) -> Iterator[Problem]:
+    if template.environment not in ENVIRONMENTS[template.sport]:
+        yield Problem(dotted((*at, "environment")), NOT_ITS_ENVIRONMENT[template.sport])
+
+
+def _check_anchors(
+    template: KeyTemplate | FillTemplate, targets: list[tuple[Path, AnyTarget]]
+) -> Iterator[Problem]:
+    for path, target in targets:
+        if target.anchor not in ANCHORS[template.sport]:
+            yield Problem(dotted(path), NOT_ITS_ANCHOR[template.sport])
+
+
+def _distances(steps: Sequence[Step | Repeat], at: Path) -> Iterator[Path]:
+    for index, step in enumerate(steps):
+        here = (*at, "steps", index)
+        if isinstance(step, Repeat):
+            yield from _distances(step.steps, here)
+        elif step.distance_m is not None:
+            yield (*here, "distance_m")
+
+
+def _check_distance(template: KeyTemplate, at: Path) -> Iterator[Problem]:
+    if template.sport == "swim":
+        return
+    for path in _distances(template.steps, at):
+        yield Problem(dotted(path), DISTANCE_NOT_A_SWIM)
+
+
 def _check_outdoor(
-    template: KeyTemplate | FillTemplate, at: Path, targets: list[tuple[Path, Any]]
+    template: KeyTemplate | FillTemplate, at: Path, targets: list[tuple[Path, AnyTarget]]
 ) -> Iterator[Problem]:
     # Spec 10.5 and D3: power targets are for the trainer; outside, an easy
     # ride by heart rate.
@@ -610,7 +728,7 @@ def _check_outdoor(
 
 
 def _check_on_trainer(
-    template: KeyTemplate, at: Path, targets: list[tuple[Path, Any]]
+    template: KeyTemplate, at: Path, targets: list[tuple[Path, AnyTarget]]
 ) -> Iterator[Problem]:
     # Named in a file, key_bike_power_sessions_on_trainer (S-ENV, D3): a bike
     # key session above low intensity is ridden on the trainer, by power.
@@ -630,14 +748,12 @@ def _check_on_trainer(
             )
 
 
-ONE_TARGET_KIND = (
-    "one target kind per workout: its steps are all against ftp or all against lthr (spec 14.3)"
-)
+ONE_TARGET_KIND = "one target kind per workout: its steps are all against one anchor (spec 14.3)"
 
 
-def _check_one_target_kind(at: Path, targets: list[tuple[Path, Any]]) -> Iterator[Problem]:
+def _check_one_target_kind(at: Path, targets: list[tuple[Path, AnyTarget]]) -> Iterator[Problem]:
     # Spec 14.3 and R46: a workout is sent with one target kind, so a session of
-    # both would have no workout text to publish. Every template, whatever its
+    # two would have no workout text to publish. Every template, whatever its
     # sport, environment or category; once a template, at the template itself.
     if len({target.anchor for _, target in targets}) > 1:
         yield Problem(dotted(at), ONE_TARGET_KIND)
@@ -713,11 +829,17 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
 
     - Every sport named is a sport of the file, and no two templates share an id.
     - A key template's levels, progression and the steps that use them agree.
+    - Every template, key or fill, is in an environment of its sport and has
+      its targets against an anchor of its sport: a bike template on the
+      trainer or outdoors, against FTP or LTHR; a run outdoors or on a
+      treadmill, against threshold pace; a swim in a pool or open water,
+      against CSS. Only a swim step is measured by distance.
     - An outdoor bike template is low and by heart rate (spec 10.5, D3); with
       `key_bike_power_sessions_on_trainer`, a bike key template above low is
       on the trainer and by power.
-    - Every template's steps are against one anchor, FTP or LTHR (spec 14.3,
-      R46): one target kind per workout.
+    - Every template's steps are against one anchor (spec 14.3, R46): one
+      target kind per workout. Only a bike template, with two anchors of its
+      own, can break this without breaking the anchors of its sport.
     - With `recovery_week_every` and a `step_cycle`, the cycle has fewer build
       weeks than the rule's value; and each rule is named at most once.
     - A build or a peak phase says how many weeks it lasts; a base or a taper
@@ -760,11 +882,16 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
         seen.add(template.id)
         if template.sport not in sports:
             problems.append(Problem(dotted((*at, "sport")), "is not a sport of this file"))
+        targets: list[tuple[Path, AnyTarget]]
         if isinstance(template, KeyTemplate):
             problems.extend(_check_levels(template, at))
             targets = list(_targets(template.steps, at))
         else:
             targets = [((*at, "target"), template.target)]
+        problems.extend(_check_environment(template, at))
+        problems.extend(_check_anchors(template, targets))
+        if isinstance(template, KeyTemplate):
+            problems.extend(_check_distance(template, at))
         problems.extend(_check_outdoor(template, at, targets))
         if on_trainer and isinstance(template, KeyTemplate):
             problems.extend(_check_on_trainer(template, at, targets))

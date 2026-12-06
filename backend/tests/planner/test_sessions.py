@@ -14,7 +14,7 @@ from app.methodology.schema import FillTemplate, KeyTemplate
 from app.planner.load import planned_load
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot, flat_steps
 from app.planner.sessions import anchors, can_resolve, fill_session, key_session
-from tests.methodology.documents import document, write
+from tests.methodology.documents import document, three_sports, write
 
 FTP = 250.0
 LTHR = 160.0
@@ -32,6 +32,11 @@ TOLERANCE = 1e-9  # as in test_load: the load carries the float error of a rolli
 @pytest.fixture(scope="module")
 def made_up(tmp_path_factory: pytest.TempPathFactory) -> LoadedMethodology:
     return load_file(write(tmp_path_factory.mktemp("made_up"), document()))
+
+
+@pytest.fixture(scope="module")
+def three(tmp_path_factory: pytest.TempPathFactory) -> LoadedMethodology:
+    return load_file(write(tmp_path_factory.mktemp("three_sports"), three_sports()))
 
 
 @pytest.fixture(scope="module")
@@ -426,3 +431,55 @@ def test_the_sessions_raise_exactly_when_a_snapshot_cannot_resolve(
             else:
                 raised = False
             assert raised is not can_resolve(template, snapshot), (template.id, snapshot)
+
+
+# --- a run or a swim, which the plan's model holds no session of yet ------------------------
+# Piece 2 of step 6 of stage 3 replaces what these tests hold.
+
+
+@pytest.mark.parametrize("template_id", ["run_made_up_repeats", "swim_made_up_sets"])
+def test_a_key_session_of_a_run_or_a_swim_is_refused(
+    three: LoadedMethodology, template_id: str
+) -> None:
+    # With every threshold the bike has and a level the template holds.
+    template = key_template(three, template_id)
+    level = None if template.levels is None else 0
+
+    with pytest.raises(ValueError, match="the plan's model holds no run or swim session yet"):
+        key(template, level, BOTH)
+
+
+@pytest.mark.parametrize("template_id", ["run_made_up_easy", "swim_made_up_easy"])
+def test_a_fill_session_of_a_run_or_a_swim_is_refused(
+    three: LoadedMethodology, template_id: str
+) -> None:
+    with pytest.raises(ValueError, match="the plan's model holds no run or swim session yet"):
+        fill(fill_template(three, template_id), 1_800, BOTH)
+
+
+def test_no_snapshot_resolves_a_run_or_a_swim(three: LoadedMethodology) -> None:
+    for template in (
+        key_template(three, "run_made_up_repeats"),
+        key_template(three, "swim_made_up_sets"),
+        fill_template(three, "run_made_up_easy"),
+        fill_template(three, "swim_made_up_easy"),
+    ):
+        for snapshot in (BOTH, NO_FTP, NO_LTHR, NEITHER):
+            assert can_resolve(template, snapshot) is False, (template.id, snapshot)
+
+
+def test_the_anchors_of_a_run_and_a_swim_are_their_own(three: LoadedMethodology) -> None:
+    assert anchors(key_template(three, "run_made_up_repeats")) == {"threshold_pace"}
+    assert anchors(fill_template(three, "run_made_up_easy")) == {"threshold_pace"}
+    assert anchors(key_template(three, "swim_made_up_sets")) == {"css"}
+    assert anchors(fill_template(three, "swim_made_up_easy")) == {"css"}
+
+
+def test_the_bike_templates_of_a_file_of_three_sports_still_make_sessions(
+    three: LoadedMethodology,
+) -> None:
+    # 10 min at [0.5, 0.6] of 250 W: 125 to 150 W, as in the bike-only file.
+    session = key(key_template(three, "bike_made_up_intervals"), 0)
+
+    assert session.sport == "bike"
+    assert plain(session.steps[0]).resolved == (125, 150)

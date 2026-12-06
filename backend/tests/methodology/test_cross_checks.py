@@ -21,9 +21,7 @@ LADDER = {"strategy": "ladder", "params": {"advance_after": 2, "hold_on_miss": T
 ON_TRAINER = "key_bike_power_sessions_on_trainer"
 POWER = "a key bike session above low intensity has power targets, against ftp (" + ON_TRAINER + ")"
 # Spec 14.3 and R46, written out here rather than taken from the module.
-ONE_KIND = (
-    "one target kind per workout: its steps are all against ftp or all against lthr (spec 14.3)"
-)
+ONE_KIND = "one target kind per workout: its steps are all against one anchor (spec 14.3)"
 
 
 def without(data: dict[str, Any], rule: str) -> list[dict[str, Any]]:
