@@ -88,6 +88,10 @@ both sides on every push.
 - Database tests use a real PostgreSQL, never SQLite. They drop and recreate the
   database in `TEST_DATABASE_URL`, whose name must end in `_test`.
   `tests/db/test_migrations.py` fails when models and migrations drift apart.
+- When two sessions build in parallel, each runs its tests on a database of its
+  own, named on the command line by `TEST_DATABASE_URL` (the name must end in
+  `_test`), because a run of the suite drops and recreates its database. Never set
+  it in `.env`.
 - Host-side commands that touch a database (`uv run alembic ...`, scripts) use
   `DATABASE_URL` from `.env`. Check which host it names before running one, or run
   it through Compose, which pins the local database. Production changes only by a
@@ -248,6 +252,18 @@ both sides on every push.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
+- The athlete's profile (spec 3.1): the routes are `GET/PUT /athlete` in
+  `app/api/athlete.py`, and the rule is `app/athlete/profile.py`. The sports
+  practiced are any of bike, run and swim, at least one, the bike alone to start
+  with; they are stored and answered in the order bike, run, swim (`in_order`), and
+  `save_sports` takes `lock_athlete` and writes them only where they differ, so the
+  same set twice writes nothing. The time zone is the sync's to write, copied from
+  Intervals.icu's profile; no route sets it, and `PUT` refuses a body that names
+  it. Units are metric and are not collected. Nothing plans by the sports until
+  the triathlon week builder (step 9 of stage 3): do not read them in the planner
+  or the base before then. On Settings the Profile section
+  (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
+  the one thing the form checks; everything else is the server's to refuse.
 - The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
   `availability.py` and `preferences.py`, with what they share in `inputs.py`:
   `the_athlete`, `lock_athlete`, which every write takes first, and `Refused`
@@ -541,9 +557,9 @@ both sides on every push.
 - A read from the API goes through `whenAwake` (`src/api/wake.ts`), which waits for
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync, a choice about copies, a history import, with or
-  without a count, Generate, which names its week, or a publish, which one lock
-  and the stored hashes make send nothing the second time; nothing else may be
-  sent again by itself.
+  without a count, a save of the sports practiced, Generate, which names its
+  week, or a publish, which one lock and the stored hashes make send nothing the
+  second time; nothing else may be sent again by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a

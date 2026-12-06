@@ -11,6 +11,7 @@ import {
   methodologiesExample,
   planExample,
   preferencesExample,
+  profileExample,
   syncStatusExample,
   thresholdProposalsExample,
   thresholdsExample,
@@ -21,6 +22,7 @@ import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
 const STATUS = 'GET /api/v1/sync/status'
+const PROFILE = 'GET /api/v1/athlete'
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const PROPOSALS = 'GET /api/v1/athlete/threshold-proposals'
 const GOALS = 'GET /api/v1/goals'
@@ -52,6 +54,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
+    [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),

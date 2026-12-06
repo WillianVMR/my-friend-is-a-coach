@@ -17,6 +17,7 @@ import type {
   PowerCurve,
   PowerCurveCheck,
   Preferences,
+  Profile,
   PublishRun,
   PublishStatus,
   StreamsBatch,
@@ -27,6 +28,7 @@ import type {
   ThresholdsConfirmed,
 } from '../api/types'
 import activity from './examples/activity.json'
+import profile from './examples/athlete.json'
 import thresholdProposals from './examples/athlete-threshold-proposals.json'
 import thresholdsConfirmed from './examples/athlete-thresholds-confirmed.json'
 import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
@@ -87,6 +89,7 @@ const checkedSyncBackfill: AsJson<Backfill> = syncBackfill
 const checkedSyncRefused: AsJson<DeletionsRefused> = syncRefused
 const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
+const checkedProfile: AsJson<Profile> = profile
 const checkedThresholds: AsJson<Thresholds> = thresholds
 const checkedThresholdsConfirmed: AsJson<ThresholdsConfirmed> =
   thresholdsConfirmed
@@ -117,6 +120,7 @@ export const syncBackfillExample = checkedSyncBackfill as Backfill
 export const syncRefusedExample = checkedSyncRefused as DeletionsRefused
 export const calendarExample = checkedCalendar as Calendar
 export const activityExample = checkedActivity as ActivityDetail
+export const profileExample = checkedProfile as Profile
 export const thresholdsExample = checkedThresholds as Thresholds
 export const thresholdsConfirmedExample =
   checkedThresholdsConfirmed as ThresholdsConfirmed

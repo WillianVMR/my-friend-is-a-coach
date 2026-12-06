@@ -19,6 +19,7 @@ import {
   planExample,
   powerCurveExample,
   preferencesExample,
+  profileExample,
   syncRunExample,
   syncStatusExample,
   syncStreamsExample,
@@ -31,6 +32,8 @@ import { renderApp } from '../test/render'
 const ME = 'GET /api/v1/auth/me'
 const STATUS = 'GET /api/v1/sync/status'
 const RUN = 'POST /api/v1/sync/run'
+// The Profile section asks for the profile when the screen opens.
+const PROFILE = 'GET /api/v1/athlete'
 const STREAMS = 'POST /api/v1/sync/streams'
 // The section below the connection asks for these when the screen opens.
 const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
@@ -52,6 +55,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
+    [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
@@ -107,6 +111,7 @@ describe('the links to the sections', () => {
 
     expect(links.map((link) => link.textContent)).toEqual([
       'Intervals.icu',
+      'Profile',
       'Thresholds',
       'Goal',
       'Availability',
@@ -124,6 +129,7 @@ describe('the links to the sections', () => {
     }
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '#intervals',
+      '#profile',
       '#thresholds',
       '#goal',
       '#availability',

@@ -530,6 +530,26 @@ export interface ThresholdValue {
   confirmed_at: string
 }
 
+/** A sport the athlete may practice: the same three a window can be for. */
+export type PracticedSport = WindowSport
+
+/** The athlete's profile (GET /athlete). Units are metric and are not collected. */
+export interface Profile {
+  /**
+   * The athlete's time zone, as the last sync copied it from Intervals.icu's
+   * profile; it is changed there. Null before the first sync.
+   */
+  timezone: string | null
+  /** Always in the order bike, run, swim. Empty before the first sync, when there is no athlete. */
+  sports: PracticedSport[]
+}
+
+/** The sports practiced, and nothing else (PUT /athlete). The server checks them. */
+export interface ProfileSent {
+  /** One to three of bike, run and swim, each once. */
+  sports: PracticedSport[]
+}
+
 /** One threshold: what holds today, and what held before. */
 export interface ThresholdOf {
   sport: 'bike'

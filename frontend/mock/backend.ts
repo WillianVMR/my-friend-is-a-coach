@@ -44,8 +44,10 @@ import type {
   StoredPlan,
   PowerCurve,
   PowerCurveCheck,
+  PracticedSport,
   Preferences,
   PreferencesSent,
+  Profile,
   PublishRun,
   PublishStatus,
   RideCheck,
@@ -1555,7 +1557,7 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
 
 /**
  * Scenes of the athlete's inputs, so that each state of the Goal section, and
- * of the Availability and Preferences sections below, can be looked at
+ * of the Profile, Availability and Preferences sections, can be looked at
  * without a restart. Open
  * Settings with one in the address, `/settings?inputs=earlier`; it is read
  * like `rides=` and `history=` and goes with any of their scenes.
@@ -1571,8 +1573,9 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  * setting aside and taking back can be played through. The rules are roughly
  * the server's, with its sentences, so that a refusal can be looked at.
  *
- * The week, the single days that differ from it and the preferences go by the
- * same scenes; what each scene holds of them is said where they are made.
+ * The week, the single days that differ from it, the preferences and the
+ * sports practiced go by the same scenes; what each scene holds of them is
+ * said where they are made.
  */
 const INPUTS = ['set', 'first', 'earlier', 'none'] as const
 type Inputs = (typeof INPUTS)[number]
@@ -2356,6 +2359,58 @@ function savePreferences(
     easy_rides: said.easy_rides,
   })
   return { status: 200, body: preferences(inputs, history) }
+}
+
+// --- profile -----------------------------------------------------------------------------------
+
+/**
+ * The athlete's profile, under the same scenes: the invented athlete
+ * practices the bike, in the time zone of the week's windows; with no athlete
+ * (`inputs=none`, or `history=first` before an import) there is no time zone,
+ * no sport, and a save is refused in the server's sentence.
+ *
+ * Each scene keeps the sports saved while this server runs. A save is held to
+ * what the server takes: exactly `sports`, one to three of bike, run and swim,
+ * each once; it is stored, and answered, in the order bike, run, swim. As on
+ * the server, a body it cannot take is refused first, and only a body it could
+ * take is refused for want of an athlete.
+ */
+
+const storedSports = new Map<Inputs, PracticedSport[]>()
+
+function profile(inputs: Inputs, history: History): Profile {
+  if (!hasAthlete(inputs, history)) return { timezone: null, sports: [] }
+  return {
+    timezone: 'Europe/Lisbon',
+    sports: storedSports.get(inputs) ?? ['bike'],
+  }
+}
+
+function saveProfile(
+  body: unknown,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  const sent = body as { sports?: unknown } | null
+  const sports = sent?.sports
+  if (
+    sent === null ||
+    typeof sent !== 'object' ||
+    Object.keys(sent).length !== 1 ||
+    !Array.isArray(sports) ||
+    sports.length === 0 ||
+    !sports.every((one) => WINDOW_SPORTS.includes(one as WindowSport)) ||
+    new Set(sports).size !== sports.length
+  ) {
+    // The framework's own answer to a body it cannot take: a list, no sentence.
+    return { status: 422, body: { detail: [{ msg: 'Not sports' }] } }
+  }
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  storedSports.set(
+    inputs,
+    WINDOW_SPORTS.filter((one) => sports.includes(one)),
+  )
+  return { status: 200, body: profile(inputs, history) }
 }
 
 // --- methodologies -----------------------------------------------------------------------------
@@ -3984,6 +4039,10 @@ function answer(
       return { status: 200, body: dataCheck(scene) }
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
+    case 'GET /api/v1/athlete':
+      return { status: 200, body: profile(inputs, history) }
+    case 'PUT /api/v1/athlete':
+      return saveProfile(sent, inputs, history)
     case 'GET /api/v1/athlete/thresholds':
       return { status: 200, body: thresholdsBefore(scene, history) }
     case 'POST /api/v1/athlete/thresholds':

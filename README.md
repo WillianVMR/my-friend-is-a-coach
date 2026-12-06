@@ -24,7 +24,8 @@ your Intervals.icu calendar, and Settings ends with the setup that carries them 
 to Zwift, the watch and Google Calendar. Since step 14, a scheduled workflow also
 publishes once a day what Publish would. The athlete accepted stage 2 on
 2026-12-05; spec 14.5 records what was seen of the sessions sent, and spec 17
-lists what stays open.
+lists what stays open. Stage 3 (full triathlon) has begun: since its step 1,
+Settings also holds your profile, the sports you practice and your time zone.
 
 ## Run it locally
 
@@ -141,14 +142,15 @@ Each scene keeps its own state until the stand-in restarts.
 
 The goal, the availability and the preferences on **Settings** have scenes of their
 own, chosen with `inputs=`, which combines with the other two, as in
-`/settings?inputs=first&rides=below`. Without one, an event is in force.
+`/settings?inputs=first&rides=below`. Without one, an event is in force. The profile
+goes by the same scenes: with an athlete, the bike alone in an invented time zone.
 
 | Scene         | What it shows                                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------------------------- |
 | (none), `set` | An event in force, one past and one set aside; a week with limits; three days that differ; preferences set |
 | `first`       | An athlete and nothing set: the base, an empty week, no day that differs, the defaults                     |
 | `earlier`     | No event in force, one past and one set aside that can be taken back; one day that differs                 |
-| `none`        | No athlete yet: each of the three sections says to import the history first                                |
+| `none`        | No athlete yet: each of the four sections says to import the history first                                 |
 
 Each scene keeps what is saved on the screen until the stand-in restarts.
 
@@ -351,6 +353,16 @@ far apart the two sides are, and the days and rides outside a tolerance. Unlike 
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the screen,
 so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
+
+### Profile
+
+The second section of **Settings**, under the connection, is your profile. Tick the
+sports you practice, any of bike, run and swim, at least one, and press Save; the
+bike alone is ticked until you change it. Plans still train the bike alone: run and
+swim sessions come later in stage 3, with the triathlon weeks, and the section says
+so. Your time zone is shown and not set here: it comes from Intervals.icu at each
+sync, so change it there. Units are metric. Before anything has come in there is no
+athlete, and the section says to import the history first.
 
 ### Thresholds
 

@@ -7,6 +7,7 @@ import type { MissingCase } from '../../api/types'
  */
 export const SECTIONS = [
   { id: 'intervals', name: 'Intervals.icu' },
+  { id: 'profile', name: 'Profile' },
   { id: 'thresholds', name: 'Thresholds' },
   { id: 'goal', name: 'Goal' },
   { id: 'availability', name: 'Availability' },

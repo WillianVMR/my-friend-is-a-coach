@@ -37,11 +37,30 @@ DEFAULT_TIMEZONE = "America/Sao_Paulo"  # spec 3.1
 # The days of the week as the planning inputs name them (spec 3).
 WEEKDAYS = "('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')"
 
+# The sports an athlete may practise, as an array for a check (spec 3.1).
+ATHLETE_SPORTS = "array['bike', 'run', 'swim']::text[]"
+
 
 class Athlete(Base):
     """The person every other record belongs to. One row in v1 (decision D5)."""
 
     __tablename__ = "athlete"
+    __table_args__ = (
+        # The sports practiced are a set of bike, run and swim, at least one
+        # (decided by the athlete on 2026-12-05, step 1 of stage 3). A check
+        # cannot hold a subquery, so "no entry twice" counts where each of the
+        # three stands; with every entry one of them, that is no entry twice
+        # (a ruling of step 1 of stage 3).
+        CheckConstraint(f"sports <@ {ATHLETE_SPORTS}", name="sports_known"),
+        CheckConstraint("cardinality(sports) >= 1", name="sports_not_empty"),
+        CheckConstraint(
+            " and ".join(
+                f"cardinality(array_positions(sports, '{sport}')) <= 1"
+                for sport in ("bike", "run", "swim")
+            ),
+            name="sports_once",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     name: Mapped[str] = mapped_column(Text)
@@ -51,6 +70,11 @@ class Athlete(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # The sports practiced, stored in the order bike, run, swim (spec 3.1). The
+    # bike alone until the athlete says otherwise, for one a sync creates too.
+    # Nothing plans by them yet: until the triathlon week builder the planner
+    # plans the bike alone (decided by the athlete on 2026-12-05, step 1 of stage 3).
+    sports: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{bike}'"))
 
 
 class Threshold(Base):
