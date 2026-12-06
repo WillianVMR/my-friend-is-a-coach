@@ -1,6 +1,7 @@
 """The workout text of a planned session (spec 14.3, `app/publishing/text.py`).
 
-Every threshold is made up: an FTP of 250 W and an LTHR of 160 bpm. The texts
+Every threshold is made up: an FTP of 250 W, an LTHR of 160 bpm, and for a run
+and a swim a threshold pace of 270 s/km and a CSS of 100 s/100 m. The texts
 are written out by hand from the rules of step 12: the steps only, no title; a
 block per item, one blank line between; `Warm-up`, `Cool-down` or `<count>x`
 above a block, nothing above a work or recovery step standing alone; a
@@ -34,6 +35,8 @@ from tests.methodology.documents import three_sports, write
 FTP = 250.0
 LTHR = 160.0
 SNAPSHOT = Snapshot(ftp=FTP, lthr=LTHR)
+# A threshold pace of 270 s/km and a CSS of 100 s/100 m, made up, with the bike's too.
+RUN_AND_SWIM = Snapshot(ftp=FTP, lthr=LTHR, threshold_pace=270.0, css=100.0)
 DAY = date(2026, 11, 25)
 START = time(18, 0)
 
@@ -60,6 +63,27 @@ def fill_template(loaded: LoadedMethodology, template_id: str) -> FillTemplate:
 # outdoor ride's LTHR range 0.69-0.83 is 69-83% (its power_equivalent is never
 # written). Level 0 of the short intervals is 4 reps of 4m work and 3m rest;
 # level 0 of the long intervals is 3 reps of 8m work and 2m rest.
+#
+# A run's range is fractions of threshold speed: at 270 s/km the faster end is
+# 270 / high and the slower 270 / low, each to whole seconds, a half going up.
+#   (0.78, 0.88), warm-ups, cool-downs and easy runs: 270 / 0.88 = 306.82 -> 307 = 5:07
+#     and 270 / 0.78 = 346.15 -> 346 = 5:46;
+#   (0.65, 0.78), recoveries: 270 / 0.78 -> 346 = 5:46 and 270 / 0.65 = 415.38 -> 415 = 6:55;
+#   (1.04, 1.10), the short intervals' work: 270 / 1.10 = 245.45 -> 245 = 4:05 and
+#     270 / 1.04 = 259.62 -> 260 = 4:20;
+#   (1.00, 1.03), the long intervals' work: 270 / 1.03 = 262.14 -> 262 = 4:22 and
+#     270 / 1.00 = 270 = 4:30.
+# Level 0 of the run's short intervals is 4 reps of 4m and 3m, of its long ones 3
+# reps of 8m and 2m; the warm-up is 900 s, 15m, and the cool-down 600 s, 10m.
+#
+# A swim's range is an offset from the CSS: at 100 s/100 m, 100 + each end.
+#   (8, 14), warm-ups, recoveries and cool-downs: 108 = 1:48 and 114 = 1:54;
+#   (-4, -1), the short intervals' work: 96 = 1:36 and 99 = 1:39;
+#   (-2, 0), the long intervals' work: 98 = 1:38 and 100 = 1:40;
+#   (8, 15), easy swims: 108 = 1:48 and 115 = 1:55.
+# Every step of a swim key session is by distance, written as its metres and mtr:
+# a 400 m warm-up, a 200 m cool-down, the rest between repeats 50 m. Level 0 of the
+# short intervals is 6 reps of 100 m, of the long ones 4 reps of 200 m.
 
 
 def lines(*written: str) -> str:
@@ -94,9 +118,76 @@ EXPECTED: dict[str, str] = {
     "bike_endurance_trainer": "- 1h30m 56-75%",
     # A made-up length of 7,200 s: two hours.
     "bike_endurance_outdoor": "- 2h 69-83% LTHR",
+    "run_short_intervals": lines(
+        "Warm-up",
+        "- 15m 5:07/km-5:46/km Pace",
+        "",
+        "4x",
+        "- 4m 4:05/km-4:20/km Pace",
+        "- 3m 5:46/km-6:55/km Pace",
+        "",
+        "Cool-down",
+        "- 10m 5:07/km-5:46/km Pace",
+    ),
+    "run_long_intervals": lines(
+        "Warm-up",
+        "- 15m 5:07/km-5:46/km Pace",
+        "",
+        "3x",
+        "- 8m 4:22/km-4:30/km Pace",
+        "- 2m 5:46/km-6:55/km Pace",
+        "",
+        "Cool-down",
+        "- 10m 5:07/km-5:46/km Pace",
+    ),
+    "swim_short_intervals": lines(
+        "Warm-up",
+        "- 400mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "6x",
+        "- 100mtr 1:36/100m-1:39/100m Pace",
+        "- 50mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "Cool-down",
+        "- 200mtr 1:48/100m-1:54/100m Pace",
+    ),
+    "swim_long_intervals": lines(
+        "Warm-up",
+        "- 400mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "4x",
+        "- 200mtr 1:38/100m-1:40/100m Pace",
+        "- 50mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "Cool-down",
+        "- 200mtr 1:48/100m-1:54/100m Pace",
+    ),
+    # A made-up length of 4,500 s: one hour and 900 s, fifteen minutes.
+    "run_endurance_outdoor": "- 1h15m 5:07/km-5:46/km Pace",
+    # A made-up length of 2,700 s: forty-five minutes.
+    "run_endurance_treadmill": "- 45m 5:07/km-5:46/km Pace",
+    # A made-up length of 3,000 s: fifty minutes.
+    "swim_endurance_pool": "- 50m 1:48/100m-1:55/100m Pace",
+    # A made-up length of 1,800 s: thirty minutes.
+    "swim_endurance_open_water": "- 30m 1:48/100m-1:55/100m Pace",
 }
 
-FILL_SECONDS = {"bike_endurance_trainer": 5_400, "bike_endurance_outdoor": 7_200}
+FILL_SECONDS = {
+    "bike_endurance_trainer": 5_400,
+    "bike_endurance_outdoor": 7_200,
+    "run_endurance_outdoor": 4_500,
+    "run_endurance_treadmill": 2_700,
+    "swim_endurance_pool": 3_000,
+    "swim_endurance_open_water": 1_800,
+}
+KEY_TEMPLATES = [
+    "bike_short_intervals",
+    "bike_long_intervals",
+    "run_short_intervals",
+    "run_long_intervals",
+    "swim_short_intervals",
+    "swim_long_intervals",
+]
 
 
 def test_every_template_of_the_shipped_file_has_its_text_here(
@@ -110,15 +201,15 @@ def test_every_template_of_the_shipped_file_has_its_text_here(
     assert shipped == set(EXPECTED)
 
 
-@pytest.mark.parametrize("template_id", ["bike_short_intervals", "bike_long_intervals"])
+@pytest.mark.parametrize("template_id", KEY_TEMPLATES)
 def test_a_key_template_at_its_first_level(polarized: LoadedMethodology, template_id: str) -> None:
     session = key_session(
-        key_template(polarized, template_id), 0, day=DAY, start=START, snapshot=SNAPSHOT
+        key_template(polarized, template_id), 0, day=DAY, start=START, snapshot=RUN_AND_SWIM
     )
     assert workout_text(session) == EXPECTED[template_id]
 
 
-@pytest.mark.parametrize("template_id", ["bike_endurance_trainer", "bike_endurance_outdoor"])
+@pytest.mark.parametrize("template_id", list(FILL_SECONDS))
 def test_a_fill_template_at_a_made_up_length(
     polarized: LoadedMethodology, template_id: str
 ) -> None:
@@ -127,7 +218,7 @@ def test_a_fill_template_at_a_made_up_length(
         FILL_SECONDS[template_id],
         day=DAY,
         start=START,
-        snapshot=SNAPSHOT,
+        snapshot=RUN_AND_SWIM,
     )
     assert workout_text(session) == EXPECTED[template_id]
 
@@ -265,9 +356,6 @@ def test_two_kinds_inside_a_repeat_are_refused_too() -> None:
 
 
 # --- a run and a swim (rulings of step 6 of stage 3, after spec 14.3's table) ---------------
-
-# A threshold pace of 270 s/km and a CSS of 100 s/100 m, made up, with the bike's too.
-RUN_AND_SWIM = Snapshot(ftp=FTP, lthr=LTHR, threshold_pace=270.0, css=100.0)
 
 
 @pytest.fixture(scope="module")
