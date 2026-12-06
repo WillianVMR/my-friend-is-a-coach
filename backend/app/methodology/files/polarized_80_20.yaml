@@ -5,8 +5,8 @@
 # on 2026-12-03 from the sources below. The athlete reviewed it and accepted it
 # the same day, and that the file has no peak phase (R9).
 # The run and swim templates, and key_sessions.per_sport_max for the run and the
-# swim, were added on 2026-12-06 (step 7 of stage 3) from the sources below. They
-# are defaults the athlete has not yet reviewed (R9).
+# swim, were added on 2026-12-06 (step 7 of stage 3) from the sources below. The
+# athlete reviewed them and accepted them the same day (R9).
 # The zone shares count time by intensity (spec 8.1): only steps above 100% of
 # FTP count as high, so warm-ups, recoveries and cool-downs are low time. So it
 # is for a run, where only steps faster than threshold speed count as high, and for

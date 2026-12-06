@@ -3008,11 +3008,11 @@ stage 3 added its run and swim templates, and changed that pinned hash on purpos
 (below).
 
 **The athlete reviewed every number and accepted it (R9):** those of version 1 on
-2026-12-02, and the one added since, the length of the build, on 2026-12-03. Each
-is proposed from the published sources the file lists, and a number that no
-published source gives says so in a comment beside it. The file says at its top
-that the athlete accepted them. A number added or changed later is a default until
-the athlete reviews it: so are the run and swim numbers of version 3 (below).
+2026-12-02, the length of the build on 2026-12-03, and the run and swim numbers of
+version 3 on 2026-12-06 (below). Each is proposed from the published sources the
+file lists, and a number that no published source gives says so in a comment
+beside it. The file says at its top that the athlete accepted them. A number added
+or changed later is a default until the athlete reviews it.
 
 **The length of the build** (step 9 of stage 2, 2026-12-03). The file is version 2:
 `build: {weeks: 7}` is its one new number, and it has no peak phase. Both come from
@@ -3046,10 +3046,13 @@ of its range (8.1, 11.1).
 
 **The run and the swim** (step 7 of stage 3, 2026-12-06). The file is version 3:
 it names `sports: [bike, run, swim]`, its summary no longer says bike only, and
-everything of the bike is as it was. Every number of the run and the swim is a
-ruling of step 7 of stage 3, not approved by the athlete, who waived approval of
-the step's plan (17), and a default the athlete has not reviewed (R9); the header
-of the file says so, and that they were added on 2026-12-06.
+everything of the bike is as it was. Every number of the run and the swim was a
+ruling of step 7 of stage 3, not approved with a plan, because the athlete waived
+approval of the step's plan (17). The athlete then reviewed the numbers and
+accepted them on 2026-12-06, after the step's pull request was opened ("reviewed
+and merged"; R9). The header of the file says that they were added and accepted
+on 2026-12-06. The review did not check the papers that could not be read (below):
+the comments beside their numbers still say so.
 
 - **Key sessions.** `per_week` stays one to two; `per_sport_max` is two on the
   bike, one run and one swim. Each key template climbs by the `ladder`, moving up
@@ -6344,10 +6347,11 @@ point is ruled on in the plan of the step that needs it.
   key run and one key swim a week at most, and a long run of at most 30% of the
   week (9.3). The user waived approval of the step's plan on 2026-12-06 ("no need
   for my approval on the plan"), so every choice of the step is a ruling of step 7
-  of stage 3 that the athlete has not approved, and every number awaits the
-  athlete's review (R9): the file's header says so, each number stands beside the
-  source it is drawn from or a comment that no source read gives it, and 9.3 lists
-  both. Of the sources, Friel's page was read in full on 2026-12-06 and of
+  of stage 3 that the athlete did not approve with a plan. The athlete then
+  reviewed the run and swim numbers and accepted them on 2026-12-06, after the
+  step's pull request was opened ("reviewed and merged"; R9): the file's header
+  says so, each number stands beside the source it is drawn from or a comment that
+  no source read gives it, and 9.3 lists both. Of the sources, Friel's page was read in full on 2026-12-06 and of
   Wakayoshi 1992 only its listing; Helgerud 2007, Seiler and others 2013 and
   Seiler and Hetlelid 2005 could not be read that day, so their use for the run
   was not checked against the papers, which the file says beside each (9.3). Also rulings of step 7: the rest between swim repeats is an easy
@@ -6367,8 +6371,15 @@ point is ruled on in the plan of the step that needs it.
     response models already named the three sports and their environments; the
     frontend's types now do too, but for a planned session, which stays a ride
     until step 10.
-  - **What is left:** the athlete's review of the run and swim numbers (R9); step
-    8, the cross-sport rules; step 9, the triathlon week builder, which plans from
+  - **The review recorded:** a follow-up changed the file's header to say that the
+    athlete reviewed and accepted the run and swim numbers on 2026-12-06, and
+    nothing else: no number, key, source or other comment, and the file stays
+    version 3. Its SHA-256 changed once more, on purpose, with the test that pins
+    it. So a week generated between the two merges was made with another file too,
+    and the Calendar shows its intensity without the target, with the sentence that
+    the methodology file has changed since the week was planned (`changed`, 16),
+    until the week is generated anew.
+  - **What is left:** step 8, the cross-sport rules; step 9, the triathlon week builder, which plans from
     these templates and reads the sports practiced, and whose list of the
     templates a week needs (`needed_templates`) must then keep to the sports it
     plans; step 10, which stores and publishes runs and swims, after which the
@@ -6411,7 +6422,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), defaults the athlete has not reviewed: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
