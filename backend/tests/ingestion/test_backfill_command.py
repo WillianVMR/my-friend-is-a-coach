@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import Engine, func, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityStream, DailyLoad
@@ -280,7 +281,8 @@ def test_the_command_says_which_database_it_works_on_before_anything_else(
     exit_code = main([], settings=settings)
 
     printed = capsys.readouterr()
-    assert printed.out.splitlines()[0] == "Database: coach_test on localhost"
+    url = make_url(migrated_database)
+    assert printed.out.splitlines()[0] == f"Database: {url.database} on {url.host}"
     assert "coach:coach" not in printed.out + printed.err
     assert exit_code == 1
     assert "INTERVALS_API_KEY is not set" in printed.err
