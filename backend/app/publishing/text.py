@@ -35,6 +35,10 @@ HEADINGS: dict[StepKind, str | None] = {
     "cooldown": "Cool-down",
 }
 
+# The workout text of a run or a swim is not written yet: a fixed sentence, with
+# no number. Piece 4 of step 6 of stage 3 replaces this.
+NOT_A_RIDE = "the workout text is written for a ride only so far"
+
 # Spec 14.3: one target kind per workout. A fixed sentence, with no number.
 TWO_TARGET_KINDS = (
     "a workout has one target kind: its steps are all against FTP or all against LTHR"
@@ -79,8 +83,12 @@ def workout_text(session: PlannedSession) -> str:
     """The session's steps as Intervals.icu's plain-text workout.
 
     Raises ValueError, with a fixed sentence, for a session whose steps are
-    against both FTP and LTHR.
+    against both FTP and LTHR; and for a session that is not a ride, whose text
+    is not written yet (piece 4 of step 6 of stage 3 replaces that).
     """
+    # Piece 4 of step 6 of stage 3 replaces this.
+    if session.sport != "bike":
+        raise ValueError(NOT_A_RIDE)
     if len({step.anchor for step in flat_steps(session.steps)}) > 1:
         raise ValueError(TWO_TARGET_KINDS)
     blocks: list[str] = []

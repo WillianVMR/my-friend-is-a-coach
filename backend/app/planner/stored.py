@@ -46,7 +46,11 @@ _ZONE_KEYS = frozenset(ZONES)
 
 # Text read back, to the names it stands for.
 _KINDS: dict[str, StepKind] = {one: one for one in get_args(StepKind)}
-_ANCHORS: dict[str, Anchor] = {one: one for one in get_args(Anchor)}
+# The anchors the stored form holds so far: the bike's. A run's and a swim's
+# step, and a snapshot with a threshold pace or a CSS, are refused on the way in
+# rather than dropped. Piece 4 of step 6 of stage 3 replaces this.
+_ANCHORS: dict[str, Anchor] = {"ftp": "ftp", "lthr": "lthr"}
+NOT_STORED_YET = "the stored form of a plan holds only the bike's steps and thresholds so far"
 
 
 def _shaped(data: Any, keys: frozenset[str], what: str) -> Mapping[str, Any]:
@@ -79,6 +83,9 @@ def _pair(value: Any, what: str) -> list[Any]:
 
 
 def _step_to_json(one: PlannedStep) -> dict[str, Any]:
+    # Piece 4 of step 6 of stage 3 replaces this.
+    if one.anchor not in _ANCHORS or one.metres is not None:
+        raise ValueError(NOT_STORED_YET)
     return {
         "kind": one.kind,
         "seconds": one.seconds,
@@ -92,7 +99,11 @@ def _step_to_json(one: PlannedStep) -> dict[str, Any]:
 def steps_to_json(items: Iterable[Item]) -> list[dict[str, Any]]:
     """A session's steps as stored: a step as `{"kind", "seconds", "anchor", "fraction",
     "power_equivalent", "resolved"}`, each range a list of its low and high end and
-    `power_equivalent` null at an FTP, and a repeat as `{"repeat": count, "steps": [...]}`."""
+    `power_equivalent` null at an FTP, and a repeat as `{"repeat": count, "steps": [...]}`.
+
+    Raises ValueError for a step against threshold pace or CSS, or measured in
+    metres, which the stored form does not hold yet (piece 4 of step 6 of stage
+    3 replaces that)."""
     return [
         {"repeat": one.count, "steps": [_step_to_json(each) for each in one.steps]}
         if isinstance(one, PlannedRepeat)
@@ -158,7 +169,14 @@ def steps_from_json(data: Any) -> tuple[Item, ...]:
 
 def snapshot_to_json(snapshot: Snapshot) -> dict[str, Any]:
     """The thresholds a session was resolved against: `{"ftp": ..., "lthr": ...}`, null
-    for one there was none of."""
+    for one there was none of.
+
+    Raises ValueError for a snapshot that holds a threshold pace or a CSS, which
+    the stored form does not hold yet (piece 4 of step 6 of stage 3 replaces
+    that)."""
+    # Piece 4 of step 6 of stage 3 replaces this.
+    if snapshot.threshold_pace is not None or snapshot.css is not None:
+        raise ValueError(NOT_STORED_YET)
     return {"ftp": snapshot.ftp, "lthr": snapshot.lthr}
 
 

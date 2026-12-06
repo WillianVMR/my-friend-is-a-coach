@@ -9,13 +9,14 @@ percentages of its anchor, a half going up, written once when both ends round
 alike; ` LTHR` after a step against LTHR.
 """
 
+import dataclasses
 import re
 from datetime import date, time
 
 import pytest
 
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.schema import FillTemplate, KeyTemplate
+from app.methodology.schema import Environment, FillTemplate, KeyTemplate, Sport
 from app.planner.model import (
     Anchor,
     Fractions,
@@ -27,7 +28,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.sessions import fill_session, key_session
-from app.publishing.text import percents, workout_text
+from app.publishing.text import NOT_A_RIDE, percents, workout_text
 
 FTP = 250.0
 LTHR = 160.0
@@ -260,3 +261,47 @@ def test_two_kinds_inside_a_repeat_are_refused_too() -> None:
     with pytest.raises(ValueError, match=re.escape(TWO_KINDS)) as refused:
         workout_text(session(repeat))
     assert str(refused.value) == TWO_KINDS
+
+
+# --- a run or a swim (piece 4 of step 6 of stage 3 replaces this) ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("sport", "environment", "one"),
+    [
+        (
+            "run",
+            "outdoor",
+            PlannedStep(
+                kind="work",
+                seconds=3_600,
+                anchor="threshold_pace",
+                range=(0.80, 0.88),
+                power_equivalent=None,
+                resolved=(307, 338),
+            ),
+        ),
+        (
+            "swim",
+            "pool",
+            PlannedStep(
+                kind="work",
+                seconds=424,
+                anchor="css",
+                range=(4.0, 8.0),
+                power_equivalent=None,
+                resolved=(104, 108),
+                metres=400,
+            ),
+        ),
+    ],
+)
+def test_the_text_of_a_run_or_a_swim_is_refused_with_a_fixed_sentence(
+    sport: Sport, environment: Environment, one: PlannedStep
+) -> None:
+    planned = dataclasses.replace(
+        session(step(600)), sport=sport, environment=environment, steps=(one,)
+    )
+
+    with pytest.raises(ValueError, match=re.escape(NOT_A_RIDE)):
+        workout_text(planned)

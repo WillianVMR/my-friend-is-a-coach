@@ -388,8 +388,12 @@ def outline_inputs(draw: st.DrawFn) -> OutlineInputs:
 # --- a planned week ---------------------------------------------------------------------
 
 STEP_KINDS: tuple[StepKind, ...] = get_args(StepKind)
-SPORTS: tuple[Sport, ...] = get_args(Sport)
-ENVIRONMENTS: tuple[Environment, ...] = get_args(Environment)
+# A planned session's environment must be one of its sport's, and its steps
+# against its sport's anchors (`app.planner.model`): the sessions drawn here are
+# rides, on the trainer or outdoors, with steps against FTP or LTHR. Piece 3 of
+# step 6 of stage 3 widens this.
+BIKE: Sport = "bike"
+BIKE_ENVIRONMENTS: tuple[Environment, ...] = ("trainer", "outdoor")
 CATEGORIES: tuple[Category, ...] = get_args(Category)
 
 
@@ -485,8 +489,8 @@ def sessions(
     return PlannedSession(
         day=day,
         start=start,
-        sport=draw(st.sampled_from(SPORTS)),
-        environment=draw(st.sampled_from(ENVIRONMENTS)),
+        sport=BIKE,
+        environment=draw(st.sampled_from(BIKE_ENVIRONMENTS)),
         # Some of the time a fill template of the made-up file, whose sessions S-LENGTH
         # holds to the template's least and most.
         template_id=draw(st.sampled_from(("made_up_a", "made_up_b", "made_up_c", *FILL_IDS))),

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from hypothesis import given
 
-from app.planner.model import PlannedRepeat, Snapshot
+from app.planner.model import PlannedRepeat, PlannedStep, Snapshot
 from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
     parameters,
@@ -365,3 +365,63 @@ def test_a_copy_with_one_day_of_windows_changed_is_not_the_same() -> None:
     assert not same_inputs(one, other)
     assert same_inputs(one, through_json(one))
     assert date.fromisoformat(one["week_start"]) == BUILD_MONDAY
+
+
+# --- what the stored form does not hold yet (piece 4 of step 6 of stage 3 replaces this) -----
+
+# A made-up run step against threshold pace, and a made-up swim step by distance
+# against CSS: 400 m at CSS + 4 to + 8 s/100 m with a CSS of 100 s/100 m.
+RUN_STEP = PlannedStep(
+    kind="work",
+    seconds=3_600,
+    anchor="threshold_pace",
+    range=(0.80, 0.88),
+    power_equivalent=None,
+    resolved=(307, 338),
+)
+SWIM_STEP = PlannedStep(
+    kind="work",
+    seconds=424,
+    anchor="css",
+    range=(4.0, 8.0),
+    power_equivalent=None,
+    resolved=(104, 108),
+    metres=400,
+)
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        (RUN_STEP,),
+        (replace(SWIM_STEP, metres=None),),
+        (SWIM_STEP,),
+        (step(600), PlannedRepeat(count=2, steps=(RUN_STEP,))),
+    ],
+)
+def test_a_step_of_a_run_or_a_swim_is_refused_rather_than_stored_without_its_anchor(
+    items: tuple[Any, ...],
+) -> None:
+    with pytest.raises(ValueError, match="only the bike"):
+        steps_to_json(items)
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+        Snapshot(ftp=250.0, lthr=160.0, css=97.5),
+        Snapshot(ftp=None, lthr=None, threshold_pace=270.0, css=97.5),
+    ],
+)
+def test_a_snapshot_with_a_pace_or_a_css_is_refused_rather_than_stored_without_it(
+    snapshot: Snapshot,
+) -> None:
+    with pytest.raises(ValueError, match="only the bike"):
+        snapshot_to_json(snapshot)
+
+
+@pytest.mark.parametrize("anchor", ["threshold_pace", "css"])
+def test_a_stored_step_against_a_run_or_swim_anchor_is_not_read_yet(anchor: str) -> None:
+    with pytest.raises(ValueError, match="anchor"):
+        steps_from_json([a_step(anchor=anchor, power_equivalent=None)])
