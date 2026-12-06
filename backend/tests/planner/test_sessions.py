@@ -433,39 +433,257 @@ def test_the_sessions_raise_exactly_when_a_snapshot_cannot_resolve(
             assert raised is not can_resolve(template, snapshot), (template.id, snapshot)
 
 
-# --- a run or a swim, which the plan's model holds no session of yet ------------------------
-# Piece 2 of step 6 of stage 3 replaces what these tests hold.
+# --- a run and a swim ---------------------------------------------------------------------------
+
+# A threshold pace of 270 s/km and a CSS of 100 s/100 m, made up, with the bike's too.
+RUN_AND_SWIM = Snapshot(ftp=FTP, lthr=LTHR, threshold_pace=270.0, css=100.0)
+NO_PACE = Snapshot(ftp=FTP, lthr=LTHR, css=100.0)
+NO_CSS = Snapshot(ftp=FTP, lthr=LTHR, threshold_pace=270.0)
 
 
-@pytest.mark.parametrize("template_id", ["run_made_up_repeats", "swim_made_up_sets"])
-def test_a_key_session_of_a_run_or_a_swim_is_refused(
-    three: LoadedMethodology, template_id: str
+def test_a_run_key_session_at_its_first_level(three: LoadedMethodology) -> None:
+    planned = key(key_template(three, "run_made_up_repeats"), 0, RUN_AND_SWIM)
+    warmup, repeated, cooldown = planned.steps
+    work, recovery = a_repeat(repeated).steps
+
+    assert (planned.sport, planned.environment, planned.category) == ("run", "outdoor", "high")
+    assert (planned.key, planned.reason, planned.level) == (True, "key", 0)
+    # 15 min, 4 x (3 min + 2 min), 10 min: the repeat stays a repeat of 4.
+    assert a_repeat(repeated).count == 4
+    assert [plain(warmup).seconds, work.seconds, recovery.seconds, plain(cooldown).seconds] == [
+        900,
+        180,
+        120,
+        600,
+    ]
+    # 900 + 4 x 300 + 600 = 2,700 s.
+    assert planned.seconds == 2_700
+    # Paces in s/km, the faster end first, threshold pace / fraction:
+    # warm-up and cool-down (0.7, 0.8): 270 / 0.8 = 337.5, up to 338; 270 / 0.7 = 385.71, to 386.
+    # work (1.0, 1.05): 270 / 1.05 = 257.14, to 257; 270 / 1.0 = 270.
+    # recovery (0.6, 0.7): 270 / 0.7 = 385.71, to 386; 270 / 0.6 = 450.
+    assert (plain(warmup).anchor, plain(warmup).range, plain(warmup).resolved) == (
+        "threshold_pace",
+        (0.7, 0.8),
+        (338, 386),
+    )
+    assert (work.range, work.resolved) == ((1.0, 1.05), (257, 270))
+    assert (recovery.range, recovery.resolved) == ((0.6, 0.7), (386, 450))
+    assert plain(cooldown).resolved == (338, 386)
+    assert all(
+        one.power_equivalent is None and one.metres is None for one in flat_steps(planned.steps)
+    )
+    # Seconds x middle: 900 x 0.75 + 4 x 180 x 1.025 + 4 x 120 x 0.65 + 600 x 0.75
+    # = 675 + 738 + 312 + 450 = 2,175; mean = 2,175 / 2,700 = 29 / 36 = 0.80555...
+    # Load = 2,700 / 3,600 x (29 / 36)^2 x 100 = 0.75 x 841 / 1,296 x 100
+    #      = 21,025 / 432 = 48.6689814...
+    assert planned.load == pytest.approx(21_025 / 432, rel=TOLERANCE)
+
+
+def test_a_run_key_session_at_its_second_level(three: LoadedMethodology) -> None:
+    planned = key(key_template(three, "run_made_up_repeats"), 1, RUN_AND_SWIM)
+
+    # Level 1: reps 5. 900 + 5 x 300 + 600 = 3,000 s.
+    assert a_repeat(planned.steps[1]).count == 5
+    assert planned.seconds == 3_000
+    # Seconds x middle: 675 + 5 x 184.5 + 5 x 78 + 450 = 675 + 922.5 + 390 + 450 = 2,437.5;
+    # mean = 2,437.5 / 3,000 = 0.8125 = 13 / 16.
+    # Load = 3,000 / 3,600 x 169 / 256 x 100 = 5/6 x 66.015625 = 55.0130208...
+    assert planned.load == pytest.approx(5 / 6 * 169 / 256 * 100, rel=TOLERANCE)
+
+
+def test_a_swim_key_session_of_steps_by_distance_and_by_time(three: LoadedMethodology) -> None:
+    planned = key(key_template(three, "swim_made_up_sets"), None, RUN_AND_SWIM)
+    warmup, repeated, cooldown = planned.steps
+    work, recovery = a_repeat(repeated).steps
+
+    assert (planned.sport, planned.environment, planned.category) == ("swim", "pool", "moderate")
+    assert (planned.level, a_repeat(repeated).count) == (None, 4)
+    # By distance: 400 m at CSS + (6, 10), middle 8: 400 x 108 / 100 = 432 s;
+    # 200 m at CSS + (-2, 2), middle 0: 200 x 100 / 100 = 200 s.
+    assert (plain(warmup).metres, plain(warmup).seconds) == (400, 432)
+    assert (work.metres, work.seconds) == (200, 200)
+    # By time: 30 s and 5 min = 300 s, no metres.
+    assert (recovery.metres, recovery.seconds) == (None, 30)
+    assert (plain(cooldown).metres, plain(cooldown).seconds) == (None, 300)
+    # 432 + 4 x (200 + 30) + 300 = 1,652 s.
+    assert planned.seconds == 1_652
+    # Paces in s/100 m, CSS + each offset: 106-110, 98-102, 110-115, 108-112.
+    assert (plain(warmup).anchor, plain(warmup).range, plain(warmup).resolved) == (
+        "css",
+        (6, 10),
+        (106, 110),
+    )
+    assert (work.range, work.resolved) == ((-2, 2), (98, 102))
+    assert (recovery.range, recovery.resolved) == ((10, 15), (110, 115))
+    assert (plain(cooldown).range, plain(cooldown).resolved) == ((8, 12), (108, 112))
+    # Metres: 400 + 4 x 200 + 4 x (100 x 30 / 112.5) + 100 x 300 / 110
+    #       = 1,200 + 320 / 3 + 3,000 / 11 = 52,120 / 33 = 1,579.3939... in 1,652 s.
+    # Ratio = 52,120 / 33 / 1,652 x 100 / 100 = 0.9560496...; cubed 0.8738588...
+    # Load = 1,652 / 3,600 x 0.8738588... x 100 = 40.1004101...
+    expected = 1_652 / 3_600 * (52_120 / 33 / 1_652) ** 3 * 100
+    assert planned.load == pytest.approx(expected, rel=TOLERANCE)
+    assert expected == pytest.approx(40.1004101, rel=1e-8)
+
+
+def test_a_run_fill_session(three: LoadedMethodology) -> None:
+    planned = fill(fill_template(three, "run_made_up_easy"), 1_800, RUN_AND_SWIM)
+    (step,) = planned.steps
+
+    # 270 / 0.75 = 360; 270 / 0.65 = 415.38, to 415.
+    assert step == PlannedStep(
+        kind="work",
+        seconds=1_800,
+        anchor="threshold_pace",
+        range=(0.65, 0.75),
+        power_equivalent=None,
+        resolved=(360, 415),
+    )
+    assert (planned.sport, planned.environment, planned.reason) == ("run", "treadmill", "fill")
+    # Half an hour at the middle 0.70: 0.5 x 0.49 x 100 = 24.5.
+    assert planned.load == pytest.approx(24.5, rel=TOLERANCE)
+
+
+def test_a_swim_fill_session(three: LoadedMethodology) -> None:
+    planned = fill(fill_template(three, "swim_made_up_easy"), 1_800, RUN_AND_SWIM, long=True)
+    (step,) = planned.steps
+
+    # 100 + 5 = 105; 100 + 10 = 110. By time, so no metres.
+    assert step == PlannedStep(
+        kind="work",
+        seconds=1_800,
+        anchor="css",
+        range=(5, 10),
+        power_equivalent=None,
+        resolved=(105, 110),
+    )
+    assert (planned.sport, planned.environment, planned.reason) == ("swim", "open_water", "long")
+    # Pace 100 + 7.5 = 107.5: ratio = 100 / 107.5 = 40 / 43; cubed 64,000 / 79,507.
+    # Load = 0.5 x 64,000 / 79,507 x 100 = 3,200,000 / 79,507 = 40.2480284...
+    assert planned.load == pytest.approx(3_200_000 / 79_507, rel=TOLERANCE)
+
+
+# Made up: a swim whose target leaves no pace above zero against a CSS of 50,
+# (-60, -50), middle -55; and one of a single metre, which at a CSS of 0.5
+# takes 1 x 0.5 / 100 = 0.005 s, to 0.
+TOO_FAST_KEY = KeyTemplate.model_validate(
+    {
+        "id": "swim_made_up_too_fast",
+        "name": "Made-up swim too fast",
+        "description": "An invented swim faster than any pace.",
+        "sport": "swim",
+        "environment": "pool",
+        "category": "high",
+        "steps": [
+            {"type": "work", "duration": "1m", "target": {"anchor": "css", "range": [-60, -50]}}
+        ],
+    }
+)
+TOO_FAST_FILL = FillTemplate.model_validate(
+    {
+        "id": "swim_made_up_too_fast_easy",
+        "name": "Made-up easy swim too fast",
+        "description": "An invented easy swim faster than any pace.",
+        "sport": "swim",
+        "environment": "pool",
+        "category": "low",
+        "duration": {"min": "20m", "max": "45m"},
+        "target": {"anchor": "css", "range": [-60, -50]},
+    }
+)
+ONE_METRE = KeyTemplate.model_validate(
+    {
+        "id": "swim_made_up_one_metre",
+        "name": "Made-up swim of one metre",
+        "description": "An invented swim of a single metre.",
+        "sport": "swim",
+        "environment": "pool",
+        "category": "low",
+        "steps": [{"type": "work", "distance_m": 1, "target": {"anchor": "css", "range": [0, 0]}}],
+    }
+)
+SLOW_CSS = Snapshot(ftp=None, lthr=None, css=50.0)
+TINY_CSS = Snapshot(ftp=None, lthr=None, css=0.5)
+
+
+@pytest.mark.parametrize("snapshot", [NO_PACE, BOTH, NEITHER])
+def test_a_run_refuses_a_snapshot_without_a_threshold_pace(
+    three: LoadedMethodology, snapshot: Snapshot
 ) -> None:
-    # With every threshold the bike has and a level the template holds.
-    template = key_template(three, template_id)
-    level = None if template.levels is None else 0
+    assert can_resolve(key_template(three, "run_made_up_repeats"), snapshot) is False
+    with pytest.raises(ValueError, match="threshold_pace"):
+        key(key_template(three, "run_made_up_repeats"), 0, snapshot)
+    with pytest.raises(ValueError, match="threshold_pace"):
+        fill(fill_template(three, "run_made_up_easy"), 1_800, snapshot)
 
-    with pytest.raises(ValueError, match="the plan's model holds no run or swim session yet"):
-        key(template, level, BOTH)
 
-
-@pytest.mark.parametrize("template_id", ["run_made_up_easy", "swim_made_up_easy"])
-def test_a_fill_session_of_a_run_or_a_swim_is_refused(
-    three: LoadedMethodology, template_id: str
+@pytest.mark.parametrize("snapshot", [NO_CSS, BOTH, NEITHER])
+def test_a_swim_refuses_a_snapshot_without_a_css(
+    three: LoadedMethodology, snapshot: Snapshot
 ) -> None:
-    with pytest.raises(ValueError, match="the plan's model holds no run or swim session yet"):
-        fill(fill_template(three, template_id), 1_800, BOTH)
+    assert can_resolve(key_template(three, "swim_made_up_sets"), snapshot) is False
+    with pytest.raises(ValueError, match="css"):
+        key(key_template(three, "swim_made_up_sets"), None, snapshot)
+    with pytest.raises(ValueError, match="css"):
+        fill(fill_template(three, "swim_made_up_easy"), 1_800, snapshot)
 
 
-def test_no_snapshot_resolves_a_run_or_a_swim(three: LoadedMethodology) -> None:
-    for template in (
-        key_template(three, "run_made_up_repeats"),
-        key_template(three, "swim_made_up_sets"),
-        fill_template(three, "run_made_up_easy"),
-        fill_template(three, "swim_made_up_easy"),
-    ):
-        for snapshot in (BOTH, NO_FTP, NO_LTHR, NEITHER):
-            assert can_resolve(template, snapshot) is False, (template.id, snapshot)
+@pytest.mark.parametrize("css", [50.0, 55.0])
+def test_a_swim_refuses_an_offset_that_leaves_no_pace_above_zero(css: float) -> None:
+    # Middle of (-60, -50) is -55: a pace of 50 - 55 = -5, or 55 - 55 = 0, s/100 m.
+    snapshot = Snapshot(ftp=None, lthr=None, css=css)
+
+    assert can_resolve(TOO_FAST_KEY, snapshot) is False
+    assert can_resolve(TOO_FAST_FILL, snapshot) is False
+    with pytest.raises(ValueError, match="no pace above zero"):
+        key(TOO_FAST_KEY, None, snapshot)
+    with pytest.raises(ValueError, match="no pace above zero"):
+        fill(TOO_FAST_FILL, 1_800, snapshot)
+
+
+def test_a_swim_with_a_pace_just_above_zero_is_made() -> None:
+    # CSS 56: 56 - 55 = 1 s/100 m. Resolved 56 - 60 = -4 to 56 - 50 = 6; 60 s by time.
+    planned = key(TOO_FAST_KEY, None, Snapshot(ftp=None, lthr=None, css=56.0))
+
+    assert plain(planned.steps[0]).resolved == (-4, 6)
+    assert planned.seconds == 60
+
+
+def test_a_swim_refuses_a_step_by_distance_that_would_last_no_second() -> None:
+    assert can_resolve(ONE_METRE, TINY_CSS) is False
+    with pytest.raises(ValueError, match="less than a second"):
+        key(ONE_METRE, None, TINY_CSS)
+    # At a CSS of 50, one metre takes 1 x 50 / 100 = 0.5 s, a half, up to 1 s.
+    planned = key(ONE_METRE, None, SLOW_CSS)
+    assert (plain(planned.steps[0]).metres, planned.seconds) == (1, 1)
+
+
+def test_run_and_swim_sessions_raise_exactly_when_a_snapshot_cannot_resolve(
+    three: LoadedMethodology,
+) -> None:
+    templates: list[tuple[KeyTemplate | FillTemplate, int | None]] = [
+        (key_template(three, "run_made_up_repeats"), 0),
+        (key_template(three, "run_made_up_repeats"), 1),
+        (key_template(three, "swim_made_up_sets"), None),
+        (key_template(three, "bike_made_up_intervals"), 0),
+        (TOO_FAST_KEY, None),
+        (ONE_METRE, None),
+        (TOO_FAST_FILL, None),
+        *((t, None) for t in three.methodology.fill_sessions.templates),
+    ]
+    snapshots = (RUN_AND_SWIM, NO_PACE, NO_CSS, BOTH, NEITHER, SLOW_CSS, TINY_CSS)
+    for template, level in templates:
+        for snapshot in snapshots:
+            try:
+                if isinstance(template, KeyTemplate):
+                    key(template, level, snapshot)
+                else:
+                    fill(template, 1_800, snapshot)
+            except ValueError:
+                raised = True
+            else:
+                raised = False
+            assert raised is not can_resolve(template, snapshot), (template.id, snapshot)
 
 
 def test_the_anchors_of_a_run_and_a_swim_are_their_own(three: LoadedMethodology) -> None:
