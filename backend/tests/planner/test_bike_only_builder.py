@@ -1,12 +1,13 @@
-"""The week builder keeps to the bike in a file of three sports (step 6 of stage 3).
+"""The week builder keeps to the bike in a file of three sports (steps 6 and 7 of stage 3).
 
-The methodology file may now hold runs and swims (spec 9.2), and the plan's
-model holds no session of theirs yet. Until it does, a file of three sports
-must plan the same weeks as its bike alone: the reference cyclist (spec 11.3,
-`tests.planner.reference`) on the Polarized file widened with a run and a swim
-key template, a run and a swim fill template, and `per_sport_max` naming the
-three sports with `per_week` unchanged, gets every week of the plan the
-Polarized file gives. Every number of the run and the swim is invented.
+The shipped Polarized file holds runs and swims since step 7 of stage 3 (spec
+9.3), and the week builder plans the bike alone until the triathlon week builder
+(step 9). Until then a file of three sports must plan the same weeks as its bike
+alone: the reference cyclist (spec 11.3, `tests.planner.reference`) on the
+shipped file, with its run and swim templates and `per_sport_max` naming the
+three sports, gets every week of the plan that the same file narrowed to the
+bike gives. Its run fill is outdoors, as the cyclist's easy rides are, so the
+builder meets it.
 """
 
 from pathlib import Path
@@ -16,106 +17,51 @@ import pytest
 import yaml
 
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from tests.methodology.documents import css, threshold_pace, write
+from tests.methodology.documents import write
 from tests.planner import reference
 
 FILE = "polarized_80_20.yaml"
 
 
-def widened() -> dict[str, Any]:
-    """The Polarized file's document with a run and a swim beside the bike."""
+def bike_alone() -> dict[str, Any]:
+    """The shipped file's document with its runs and swims taken out."""
     data: dict[str, Any] = yaml.safe_load((INSTALLED_DIR / FILE).read_text(encoding="utf-8"))
-    data["sports"] = ["bike", "run", "swim"]
-    data["key_sessions"]["per_sport_max"] = {"bike": 2, "run": 1, "swim": 1}
-    data["key_sessions"]["templates"].extend(
-        [
-            {
-                "id": "run_made_up_tempo",
-                "name": "Made-up tempo run",
-                "description": "An invented steady run.",
-                "sport": "run",
-                "environment": "outdoor",
-                "category": "moderate",
-                "steps": [
-                    {"type": "warmup", "duration": "10m", "target": threshold_pace(0.7, 0.8)},
-                    {"type": "work", "duration": "20m", "target": threshold_pace(0.9, 0.95)},
-                    {"type": "cooldown", "duration": "10m", "target": threshold_pace(0.7, 0.8)},
-                ],
-            },
-            {
-                "id": "swim_made_up_sets",
-                "name": "Made-up swim sets",
-                "description": "Invented sets in the pool, by distance.",
-                "sport": "swim",
-                "environment": "pool",
-                "category": "high",
-                "steps": [
-                    {"type": "warmup", "distance_m": 400, "target": css(6, 10)},
-                    {
-                        "type": "repeat",
-                        "count": 8,
-                        "steps": [
-                            {"type": "work", "distance_m": 100, "target": css(-3, 0)},
-                            {"type": "recovery", "duration": "20s", "target": css(10, 15)},
-                        ],
-                    },
-                    {"type": "cooldown", "distance_m": 200, "target": css(8, 12)},
-                ],
-            },
-        ]
-    )
-    data["fill_sessions"]["templates"].extend(
-        [
-            {
-                # Outdoors, as the cyclist's easy rides are, so the builder meets it.
-                "id": "run_made_up_easy",
-                "name": "Made-up easy run",
-                "description": "An invented easy run outside.",
-                "sport": "run",
-                "environment": "outdoor",
-                "category": "low",
-                "duration": {"min": "30m", "max": "1h"},
-                "target": threshold_pace(0.65, 0.75),
-            },
-            {
-                "id": "swim_made_up_easy",
-                "name": "Made-up easy swim",
-                "description": "An invented easy swim in the pool.",
-                "sport": "swim",
-                "environment": "pool",
-                "category": "low",
-                "duration": {"min": "20m", "max": "45m"},
-                "target": css(5, 10),
-            },
-        ]
-    )
+    data["sports"] = ["bike"]
+    data["key_sessions"]["per_sport_max"] = {"bike": data["key_sessions"]["per_sport_max"]["bike"]}
+    for block in ("key_sessions", "fill_sessions"):
+        data[block]["templates"] = [t for t in data[block]["templates"] if t["sport"] == "bike"]
+    data["fill_sessions"]["long_session"] = {"bike": data["fill_sessions"]["long_session"]["bike"]}
     return data
 
 
-def test_a_file_of_three_sports_plans_the_reference_cyclists_weeks_as_the_bike_alone(
+def test_the_shipped_file_of_three_sports_plans_the_reference_cyclists_weeks_as_its_bike_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    loaded = load_file(write(tmp_path, widened(), FILE))
-    assert loaded.methodology.sports == ("bike", "run", "swim")
-    assert loaded.methodology.key_sessions.per_week == (
-        reference.polarized().methodology.key_sessions.per_week
-    )
-    bike_alone = [reference._week_data(one) for one in reference.plan()]
+    shipped = reference.polarized().methodology
+    assert shipped.sports == ("bike", "run", "swim")
+    assert {t.sport for t in shipped.key_sessions.templates} == {"bike", "run", "swim"}
+    assert {t.sport for t in shipped.fill_sessions.templates} == {"bike", "run", "swim"}
+    assert set(shipped.key_sessions.per_sport_max) == {"bike", "run", "swim"}
+    three_sports = [reference._week_data(one) for one in reference.plan()]
 
-    def three_sports() -> LoadedMethodology:
-        return loaded
+    narrowed = load_file(write(tmp_path, bike_alone(), FILE))
+    assert narrowed.methodology.sports == ("bike",)
+    assert narrowed.methodology.key_sessions.per_week == shipped.key_sessions.per_week
+
+    def the_bike_alone() -> LoadedMethodology:
+        return narrowed
 
     # Every step of the reference plan reads the file through `polarized`;
     # the plan is built anew, past its cache.
-    monkeypatch.setattr(reference, "polarized", three_sports)
+    monkeypatch.setattr(reference, "polarized", the_bike_alone)
     planned = reference.plan.__wrapped__()
 
-    assert all(one.inputs.methodology is loaded for one in planned)
+    assert all(one.inputs.methodology is narrowed for one in planned)
     # Sessions, loads, what limited the easy riding, the targets and the
     # ceilings: every week alike.
-    assert [reference._week_data(one) for one in planned] == bike_alone
+    assert [reference._week_data(one) for one in planned] == three_sports
     assert all(
         session.sport == "bike"
-        for one in planned
+        for one in reference.plan()
         for session in reference._built(one).week.sessions
     )

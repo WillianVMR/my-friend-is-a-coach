@@ -2527,7 +2527,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     version: 3,
     summary:
       'An invented methodology: most of the week easy, a little of it hard, and almost nothing in between.',
-    sports: ['bike'],
+    sports: ['bike', 'run', 'swim'],
     sha256: 'b2'.repeat(32),
     sources: [
       {
@@ -2563,7 +2563,11 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     key_sessions: {
       per_week_min: 1,
       per_week_max: 2,
-      per_sport_max: [{ sport: 'bike', max: 2 }],
+      per_sport_max: [
+        { sport: 'bike', max: 2 },
+        { sport: 'run', max: 1 },
+        { sport: 'swim', max: 1 },
+      ],
     },
     templates: [
       {
@@ -2587,6 +2591,26 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         category: 'high',
       },
       {
+        id: 'run_made_up_intervals',
+        name: 'Made-up run intervals',
+        description:
+          'Invented repeats faster than threshold pace outside, one more at each level.',
+        kind: 'key',
+        sport: 'run',
+        environment: 'outdoor',
+        category: 'high',
+      },
+      {
+        id: 'swim_made_up_sets',
+        name: 'Made-up swim sets',
+        description:
+          'Invented repeats faster than CSS in the pool, with easy swimming between.',
+        kind: 'key',
+        sport: 'swim',
+        environment: 'pool',
+        category: 'high',
+      },
+      {
         id: 'bike_made_up_easy_trainer',
         name: 'Made-up easy ride indoors',
         description: 'An invented easy ride on the trainer, by power.',
@@ -2604,8 +2628,29 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         environment: 'outdoor',
         category: 'low',
       },
+      {
+        id: 'run_made_up_easy_outdoor',
+        name: 'Made-up easy run outdoors',
+        description: 'An invented easy run outside, by pace.',
+        kind: 'fill',
+        sport: 'run',
+        environment: 'outdoor',
+        category: 'low',
+      },
+      {
+        id: 'swim_made_up_easy_pool',
+        name: 'Made-up easy swim in the pool',
+        description: 'An invented easy swim in the pool, by pace.',
+        kind: 'fill',
+        sport: 'swim',
+        environment: 'pool',
+        category: 'low',
+      },
     ],
-    long_session: [{ sport: 'bike', max_share_of_week: 0.35 }],
+    long_session: [
+      { sport: 'bike', max_share_of_week: 0.35 },
+      { sport: 'run', max_share_of_week: 0.25 },
+    ],
     progression:
       'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
     rules: [

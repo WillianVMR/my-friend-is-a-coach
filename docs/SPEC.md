@@ -1089,7 +1089,11 @@ methodology (since step 11 of stage 2).
   sessions and the easy rides by name, each with its description; the progression
   and the rules, in the server's sentences; each phase the file has, with its
   shares, its key sessions and its progression; and the sources, with what each
-  backs. Every number is the server's, only formatted (D1, D2).
+  backs. Every number is the server's, only formatted (D1, D2). Since step 7 of
+  stage 3 each template is listed with its sport, Bike, Run or Swim, under its
+  name; the easy ones are headed "Easy sessions"; and a long run or a long swim the
+  file names is said beside the long ride, as "The long run: at most 30% of the
+  week." (rulings of step 7 of stage 3).
 - **A phase's length** (step 9 of stage 2, 2026-12-03). A build or a peak phase
   says how long it lasts, as "Length: 7 weeks." ("1 week" for one). The base and
   the taper say none: the base takes the weeks that remain, and the taper's length
@@ -2957,19 +2961,23 @@ who writes a file.
      a swim step is measured by distance: a step of another sport has a
      duration").
 - **`schema_version` stays 1**: a file written for stage 2 loads unchanged. The
-  shipped file is unchanged (9.3).
+  shipped file is unchanged in step 6; step 7 of stage 3 added its run and swim
+  templates (9.3).
 - **What the week builder reads** is unchanged: it plans the bike alone, from the
-  bike's templates, until step 9 of stage 3 (10.2). A test holds that the
+  bike's templates, until step 9 of stage 3 (10.2). In step 6 a test held that the
   Polarized file widened with a made-up run and swim, and with `per_sport_max`
   naming the three sports, plans the reference cyclist's weeks as the file alone
-  does (`backend/tests/planner/test_bike_only_builder.py`).
+  does. Since step 7 the shipped file holds the run and the swim itself, and the
+  test holds that it plans the reference cyclist's weeks as the same file narrowed
+  to the bike does (`backend/tests/planner/test_bike_only_builder.py`).
 
 ### 9.3 The Polarized 80/20 file
 
 The file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is the
 example of the format now. It replaced, in step 8 of stage 2, the example for three
-sports that stood here, whose numbers only illustrated the format. It is for the
-bike only, and holds:
+sports that stood here, whose numbers only illustrated the format. It was for the
+bike only until step 7 of stage 3, which added the run and the swim (below). It
+holds:
 
 - its sources, each with the numbers it backs;
 - the distribution by time in zone over the week: low aims at 93%, between 85% and
@@ -2982,6 +2990,11 @@ bike only, and holds:
 - two fill templates, an endurance ride indoors by power and one outdoors by heart
   rate with its `power_equivalent` (8.5), and a long ride of at most 40% of the
   week;
+- since step 7 of stage 3, at most one key run and one key swim a week, from two
+  run templates outdoors by threshold pace and two swim templates in the pool by
+  CSS; four fill templates, an easy run outdoors and one on the treadmill, an easy
+  swim in the pool and one in open water; and a long run of at most 30% of the
+  week, with no long swim (below);
 - a `step_cycle` of three build weeks and one recovery week;
 - three phases: `base`, with less high time; `build`, of 7 weeks, whose blocks are
   the base's; and `taper`, with a higher high share and a `taper` of two weeks, at
@@ -2989,17 +3002,17 @@ bike only, and holds:
   intensity. There is no `peak` phase, so a plan has no peak weeks;
 - the six constraints of 9.4.
 
-Step 6 of stage 3 left the file as it was: its bytes and its SHA-256 are those it
-had, which a test pins (`backend/tests/methodology/test_shipped.py`), and it is
-still a file of the bike alone. Step 7 of stage 3 adds its run and swim templates,
-each number reviewed by the athlete (R9).
+Step 6 of stage 3 left the file as it was: its bytes and its SHA-256 were those it
+had, which a test pins (`backend/tests/methodology/test_shipped.py`). Step 7 of
+stage 3 added its run and swim templates, and changed that pinned hash on purpose
+(below).
 
 **The athlete reviewed every number and accepted it (R9):** those of version 1 on
 2026-12-02, and the one added since, the length of the build, on 2026-12-03. Each
 is proposed from the published sources the file lists, and a number that no
 published source gives says so in a comment beside it. The file says at its top
 that the athlete accepted them. A number added or changed later is a default until
-the athlete reviews it.
+the athlete reviews it: so are the run and swim numbers of version 3 (below).
 
 **The length of the build** (step 9 of stage 2, 2026-12-03). The file is version 2:
 `build: {weeks: 7}` is its one new number, and it has no peak phase. Both come from
@@ -3030,6 +3043,76 @@ session alone is more than 20% of any week under about 5 hours. Hence 3% to 15%,
 aiming at 7%. The athlete accepted this counting with the numbers. The counting
 itself is applied by the validator built in step 9, which zones a step by the middle
 of its range (8.1, 11.1).
+
+**The run and the swim** (step 7 of stage 3, 2026-12-06). The file is version 3:
+it names `sports: [bike, run, swim]`, its summary no longer says bike only, and
+everything of the bike is as it was. Every number of the run and the swim is a
+ruling of step 7 of stage 3, not approved by the athlete, who waived approval of
+the step's plan (17), and a default the athlete has not reviewed (R9); the header
+of the file says so, and that they were added on 2026-12-06.
+
+- **Key sessions.** `per_week` stays one to two; `per_sport_max` is two on the
+  bike, one run and one swim. Each key template climbs by the `ladder`, moving up
+  after two weeks at a level, like the bike's.
+  - Short run intervals, outdoors: a 15-minute warm-up at 78–88% of threshold
+    speed; repeats of 4 minutes at 104–110% with 3 minutes at 65–78% between; a
+    10-minute cool-down at 78–88%. Three levels, 4, 5 and 6 repeats.
+  - Long run intervals, outdoors: the same warm-up and cool-down; repeats of 8
+    minutes at 100–103% with 2 minutes at 65–78% between. Three levels, 3, 4 and 5
+    repeats.
+  - Short swim intervals, in the pool, every step by distance: a 400 m warm-up at
+    CSS + 8 to CSS + 14 s per 100 m; repeats of 100 m at CSS − 4 to CSS − 1 s with
+    50 m at CSS + 8 to + 14 between; a 200 m cool-down at CSS + 8 to + 14. Four
+    levels, 6, 8, 10 and 12 repeats.
+  - Long swim intervals, in the pool: the same warm-up and cool-down; repeats of
+    200 m at CSS − 2 s to CSS with 50 m at CSS + 8 to + 14 between. Three levels,
+    4, 5 and 6 repeats.
+- **Fill templates**, by time: an easy run outdoors of 30 minutes to 2 hours 30
+  and one on the treadmill of 30 minutes to an hour, both at 78–88% of threshold
+  speed; an easy swim in the pool of 30 minutes to 1 hour 15 and one in open water
+  of 20 minutes to 1 hour 30, both at CSS + 8 to CSS + 15 s per 100 m.
+- **Long sessions.** A long run is at most 30% of the week's running time. There
+  is no long swim, which the schema allows: `long_session` names only the sports
+  whose long session is bounded.
+- **The rest at the wall.** The rest between swim repeats is easy swimming, a step
+  by distance with a target, not a pause without one: the schema, the plan in
+  memory and the workout text have no step without a target (a ruling of step 7
+  of stage 3; step 6 had left the question to this step).
+- **Zones.** By the rule of 8.1, every warm-up, recovery, cool-down and fill of the
+  run and the swim is low, and every work step high, which a test holds
+  (`backend/tests/methodology/test_shipped.py`). So a run's or a swim's key
+  session, like a ride's, holds high time only in its work.
+- **Sources.** Three already listed are named for more numbers: Helgerud 2007 for
+  the short run intervals' 4 minutes of work and 3 of recovery; Seiler, Jøranson,
+  Olesen and Hetlelid 2013 for the long run intervals' 8-minute bouts; and Seiler
+  and Hetlelid 2005 for their 2 minutes of recovery. Their pages could not be read
+  on 2026-12-06, so their use for the run rests on what is known of the studies,
+  not on a reading that day; whether the subjects of Seiler and others 2013 ran or
+  cycled was not confirmed. The file says so in a comment beside each (R9). Two
+  are new: Friel's quick guide to setting zones (2012), read in full on
+  2026-12-06, backs every run range, zone 2 (78–88% of threshold speed) for the
+  warm-ups, cool-downs and easy runs, zone 1 (below 78%) for the recoveries, zone
+  5a (100–103%) for the long intervals and zone 5b (104–111%) for the short ones;
+  and Wakayoshi and others (1992), of which only the listing was read (title,
+  authors, journal and year, not the abstract), is named for the CSS, critical
+  velocity, as the anchor of every swim target.
+- **What no source read gives**, each said in a comment beside it: the swim's
+  offsets from CSS and its distances, warm-up, repeats, rests and cool-down; the
+  levels of the swim, and the run's levels beyond the first; the run's warm-up of
+  15 minutes and cool-down of 10; the lengths of the run and swim fill templates;
+  the long run's 30%; the run's and the swim's `per_sport_max`; and the two weeks
+  at a level before the ladder moves up, as for the bike.
+- **What it changes.** Nothing plans a run or a swim yet: the week builder plans
+  the bike alone until step 9 of stage 3, and a test holds that the file plans the
+  reference cyclist's weeks as its bike alone does; the reference weeks of 11.3 are
+  byte for byte what they were. The workout text of each new template is written
+  out in `backend/tests/publishing/test_text.py`. A change to the file changes its
+  hash, so a week generated before step 7 was made with another file: on the
+  Calendar its intensity shows the shares alone with the sentence that the
+  methodology file has changed since the week was planned (`no_target` of case
+  `changed`, 16), and Planning says the same beside the plan's methodology (4.2).
+  Its target is shown again once the week is generated anew, which a Generate may
+  do because the hash is part of what "the same plan" compares (10.2).
 
 ### 9.4 Primitive catalog
 
@@ -6253,6 +6336,43 @@ point is ruled on in the plan of the step that needs it.
     for a run and a swim (14.2) and the text of a pace (14.3), with the risk
     recorded under R4. The pace bounds of `S-TARGET` and the zone boundaries of a
     pace are defaults the athlete has not reviewed (R9). Open: R48.
+- The Polarized file's run and swim templates (step 7; 4.4, 9.2, 9.3, 18), on
+  2026-12-06. The shipped file is version 3 and names the bike, the run and the
+  swim: short and long run intervals outdoors by threshold pace, short and long
+  swim intervals in the pool by CSS with every step by distance, an easy run
+  outdoors and on the treadmill, an easy swim in the pool and in open water, one
+  key run and one key swim a week at most, and a long run of at most 30% of the
+  week (9.3). The user waived approval of the step's plan on 2026-12-06 ("no need
+  for my approval on the plan"), so every choice of the step is a ruling of step 7
+  of stage 3 that the athlete has not approved, and every number awaits the
+  athlete's review (R9): the file's header says so, each number stands beside the
+  source it is drawn from or a comment that no source read gives it, and 9.3 lists
+  both. Of the sources, Friel's page was read in full on 2026-12-06 and of
+  Wakayoshi 1992 only its listing; Helgerud 2007, Seiler and others 2013 and
+  Seiler and Hetlelid 2005 could not be read that day, so their use for the run
+  was not checked against the papers, which the file says beside each (9.3). Also rulings of step 7: the rest between swim repeats is an easy
+  swim with a target, so no step without a target was added (9.3); there is no
+  long swim; and on Settings a methodology's templates are listed with their sport,
+  the easy ones under "Easy sessions", with the long run and the long swim in
+  words beside the long ride (4.4).
+  - **What it changed:** the file's bytes, and so its SHA-256, which a test pins
+    and which changed on purpose. A week generated before this step was made with
+    another file, so the Calendar shows its intensity without the target, with the
+    sentence that the methodology file has changed since the week was planned
+    (`changed`, 16), until the week is generated anew. No number of a ride changed,
+    and the week builder still plans the bike alone: the reference weeks of 11.3
+    are byte for byte what they were, and a test holds that the file plans the
+    reference cyclist's weeks as the same file narrowed to the bike does. No
+    table, column, migration, primitive or route was added. The methodology's
+    response models already named the three sports and their environments; the
+    frontend's types now do too, but for a planned session, which stays a ride
+    until step 10.
+  - **What is left:** the athlete's review of the run and swim numbers (R9); step
+    8, the cross-sport rules; step 9, the triathlon week builder, which plans from
+    these templates and reads the sports practiced, and whose list of the
+    templates a week needs (`needed_templates`) must then keep to the sports it
+    plans; step 10, which stores and publishes runs and swims, after which the
+    athlete walks the run and swim rows of the test matrix (14.5).
 
 ### Stage 4 — Adaptation and conversation
 
@@ -6291,7 +6411,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), defaults the athlete has not reviewed: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |

@@ -536,7 +536,13 @@ def test_the_shipped_methodology_has_a_detail_of_the_same_shape(
         "rules",
         "phases",
     }
-    assert detail["sports"] == ["bike"]
+    assert detail["sports"] == ["bike", "run", "swim"]
+    assert {template["sport"] for template in detail["templates"]} == {"bike", "run", "swim"}
+    assert [(one["sport"], one["max"]) for one in detail["key_sessions"]["per_sport_max"]] == [
+        ("bike", 2),
+        ("run", 1),
+        ("swim", 1),
+    ]
     assert [(phase["name"], phase["weeks"]) for phase in detail["phases"]] == [
         ("base", None),
         ("build", 7),

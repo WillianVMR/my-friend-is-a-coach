@@ -853,8 +853,12 @@ export interface PreferencesSent {
   easy_rides: EasyRides
 }
 
-/** The one sport a methodology names in stage 2. */
-export type MethodologySport = 'bike'
+/** The sports a methodology may name (spec 9.2). */
+export type MethodologySport = 'bike' | 'run' | 'swim'
+
+/** Where a session of a methodology is done, each sport its own (spec 9.2). */
+export type MethodologyEnvironment =
+  'trainer' | 'outdoor' | 'treadmill' | 'pool' | 'open_water'
 
 /** A methodology installed, in a few words. */
 export interface MethodologySummary {
@@ -927,7 +931,7 @@ export interface MethodologyTemplate {
   /** A key session, or an easy one that fills the week. */
   kind: 'key' | 'fill'
   sport: MethodologySport
-  environment: 'trainer' | 'outdoor'
+  environment: MethodologyEnvironment
   category: 'low' | 'moderate' | 'high'
 }
 
@@ -1117,6 +1121,14 @@ export interface SessionReason {
   sentence: string
 }
 
+/**
+ * A planned session is a ride until step 10 of stage 3 stores runs and swims,
+ * and widens these with the page of a planned session. The server's model
+ * already names the three sports and their environments.
+ */
+export type PlannedSport = 'bike'
+export type PlannedEnvironment = 'trainer' | 'outdoor'
+
 /** One planned session of a generated week. */
 export interface PlanSession {
   id: string
@@ -1125,8 +1137,8 @@ export interface PlanSession {
   start: string
   seconds: number
   title: string
-  sport: MethodologySport
-  environment: 'trainer' | 'outdoor'
+  sport: PlannedSport
+  environment: PlannedEnvironment
   key: boolean
   /** The index of its template's level from 0; null for a template without levels. */
   level: number | null

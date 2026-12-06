@@ -4,16 +4,21 @@
 # One number came later: the length of the build, phases.build.weeks, was added
 # on 2026-12-03 from the sources below. The athlete reviewed it and accepted it
 # the same day, and that the file has no peak phase (R9).
+# The run and swim templates, and key_sessions.per_sport_max for the run and the
+# swim, were added on 2026-12-06 (step 7 of stage 3) from the sources below. They
+# are defaults the athlete has not yet reviewed (R9).
 # The zone shares count time by intensity (spec 8.1): only steps above 100% of
-# FTP count as high, so warm-ups, recoveries and cool-downs are low time.
+# FTP count as high, so warm-ups, recoveries and cool-downs are low time. So it
+# is for a run, where only steps faster than threshold speed count as high, and for
+# a swim, where only steps faster than CSS do.
 schema_version: 1
 id: polarized_80_20
 name: Polarized 80/20
-version: 2
+version: 3
 summary: >
   Most training time at low intensity, a small share at high intensity,
-  and as little as possible in between. Bike only.
-sports: [bike]
+  and as little as possible in between. For the bike, the run and the swim.
+sports: [bike, run, swim]
 
 sources:
   - title: What is best practice for training intensity and duration distribution in endurance athletes?
@@ -50,7 +55,7 @@ sources:
     author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
     year: 2013
     url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
-    supports: key_sessions.per_week; the long intervals' work and levels; phases.build.weeks
+    supports: key_sessions.per_week; the long intervals' work and levels; phases.build.weeks; run_long_intervals (its 8-minute bouts)  # the run's use not checked against the paper on 2026-12-06, nor whether its subjects ran or cycled (R9)
   - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
     author: Stöggl T, Sperlich B
     year: 2014
@@ -60,7 +65,7 @@ sources:
     author: Helgerud J et al.
     year: 2007
     url: https://doi.org/10.1249/mss.0b013e3180304570
-    supports: the short intervals' recovery and first level
+    supports: the short intervals' recovery and first level; run_short_intervals (its 4 minutes of work and 3 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
   - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
     author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
     year: 2020
@@ -75,7 +80,7 @@ sources:
     author: Seiler S, Hetlelid KJ
     year: 2005
     url: https://doi.org/10.1249/01.mss.0000177560.18014.d8
-    supports: the long intervals' recovery
+    supports: the long intervals' recovery; run_long_intervals (its 2 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
   # Read as abstracts, on 2026-12-03, for the length of the build.
   - title: Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists
     author: Rønnestad, Hansen, Ellefsen
@@ -134,6 +139,19 @@ sources:
     year: 2023
     url: https://doi.org/10.1371/journal.pone.0282838
     supports: phases.taper keep_intensity
+  # For the run and the swim, on 2026-12-06: Friel's page was read in full;
+  # of Wakayoshi 1992 only its listing (title, authors, journal, year), not the
+  # abstract.
+  - title: Joe Friel's Quick Guide to Setting Zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: every run range (zone 2, 0.78 to 0.88 of threshold speed, for the warm-ups, the cool-downs and the fills; zone 1, below 0.78, for the recoveries; zone 5a, 1.00 to 1.03, for the long intervals; zone 5b, 1.04 to 1.11, for the short intervals)
+  - title: Determination and validity of critical velocity as an index of swimming performance in the competitive swimmer
+    author: Wakayoshi K, Ikuta K, Yoshida T, Udo M, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.1007/BF00717953
+    supports: the anchor css of every swim target
 
 intensity_distribution:
   basis: time_in_zone
@@ -148,7 +166,7 @@ intensity_distribution:
 
 key_sessions:
   per_week: {min: 1, max: 2}
-  per_sport_max: {bike: 2}
+  per_sport_max: {bike: 2, run: 1, swim: 1}  # run and swim: no published source (R9)
   templates:
     - id: bike_short_intervals
       name: Short intervals
@@ -200,6 +218,104 @@ key_sessions:
         strategy: ladder
         params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
 
+    - id: run_short_intervals
+      name: Short run intervals
+      description: >
+        Repeats of four minutes faster than threshold pace with easy running
+        between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+            - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      levels:  # 5 and 6 reps: no published source (R9)
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: run_long_intervals
+      name: Long run intervals
+      description: >
+        Repeats of eight minutes just faster than threshold pace with two easy
+        minutes between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 8m, target: {anchor: threshold_pace, range: [1.00, 1.03]}}
+            - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      levels:  # no published source (R9)
+        - {reps: 3}
+        - {reps: 4}
+        - {reps: 5}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The swim's offsets from CSS and its distances: no published source (R9).
+    - id: swim_short_intervals
+      name: Short swim intervals
+      description: >
+        Repeats of one hundred metres faster than CSS pace with easy swimming
+        between, after a long warm-up. Two more repeats at each level.
+      sport: swim
+      environment: pool
+      category: high
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+            - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      levels:  # no published source (R9)
+        - {reps: 6}
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: swim_long_intervals
+      name: Long swim intervals
+      description: >
+        Repeats of two hundred metres just faster than CSS pace with easy
+        swimming between, after a long warm-up. One more repeat at each level.
+      sport: swim
+      environment: pool
+      category: high
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 200, target: {anchor: css, range: [-2, 0]}}
+            - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      levels:  # no published source (R9)
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
 fill_sessions:
   templates:
     - id: bike_endurance_trainer
@@ -218,8 +334,41 @@ fill_sessions:
       category: low
       duration: {min: 1h, max: 5h}  # no published source (R9)
       target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
+    - id: run_endurance_outdoor
+      name: Endurance run outdoors
+      description: A steady easy run outside, by pace.
+      sport: run
+      environment: outdoor
+      category: low
+      duration: {min: 30m, max: 2h30m}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: run_endurance_treadmill
+      name: Endurance run on the treadmill
+      description: A steady easy run on the treadmill, by pace.
+      sport: run
+      environment: treadmill
+      category: low
+      duration: {min: 30m, max: 1h}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: swim_endurance_pool
+      name: Endurance swim in the pool
+      description: A steady easy swim in the pool, by pace.
+      sport: swim
+      environment: pool
+      category: low
+      duration: {min: 30m, max: 1h15m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+    - id: swim_endurance_open_water
+      name: Endurance swim in open water
+      description: A steady easy swim in open water, by pace.
+      sport: swim
+      environment: open_water
+      category: low
+      duration: {min: 20m, max: 1h30m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
   long_session:
     bike: {max_share_of_week: 0.40}  # no published source (R9)
+    run: {max_share_of_week: 0.30}  # no published source (R9)
 
 progression:
   weekly_load:

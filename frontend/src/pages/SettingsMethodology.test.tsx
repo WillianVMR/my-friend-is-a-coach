@@ -59,7 +59,7 @@ const detail = (changes: Partial<MethodologyDetail>): MethodologyDetail => ({
 const POLARIZED = 'Made-up polarized'
 const THRESHOLD = 'Made-up threshold'
 const POLARIZED_SUMMARY =
-  'An invented methodology: mostly easy riding and a little hard riding.'
+  'An invented methodology: mostly easy training and a little hard training.'
 const THRESHOLD_SUMMARY =
   'Another invented methodology, with more riding near threshold.'
 
@@ -575,7 +575,7 @@ describe('what the chosen methodology holds', () => {
     expect(asked(calls, DETAIL_PATH)).toHaveLength(1)
   })
 
-  it('shows the shares of the week, the rule of a short week, the key sessions a week and the long ride’s most', async () => {
+  it('shows the shares of the week, the rule of a short week, the key sessions a week and each long session’s most', async () => {
     const { inside } = await openDisclosure()
 
     expect(
@@ -597,6 +597,9 @@ describe('what the chosen methodology holds', () => {
     expect(
       inside.getByText('The long ride: at most 35% of the week.'),
     ).toBeInTheDocument()
+    expect(
+      inside.getByText('The long run: at most 25% of the week.'),
+    ).toBeInTheDocument()
   })
 
   it('says the key sessions a week as one number when the least and the most are the same', async () => {
@@ -616,25 +619,29 @@ describe('what the chosen methodology holds', () => {
     expect(inside.getByText('Key sessions: 2 a week.')).toBeInTheDocument()
   })
 
-  it('lists the templates by name with their description, key sessions apart from easy rides', async () => {
+  it('lists the templates by name with their sport and description, key sessions apart from easy ones', async () => {
     const { inside } = await openDisclosure()
 
     const key = inside.getByRole('list', { name: 'Key sessions' })
-    const easy = inside.getByRole('list', { name: 'Easy rides' })
+    const easy = inside.getByRole('list', { name: 'Easy sessions' })
     expect(
       within(key)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Made-up intervalsInvented repeats above FTP, more of them at each level.',
+      'Made-up intervalsBikeInvented repeats above FTP, more of them at each level.',
+      'Made-up run intervalsRunInvented repeats faster than threshold pace, more of them at each level.',
+      'Made-up swim setsSwimInvented repeats faster than CSS in the pool, more of them at each level.',
     ])
     expect(
       within(easy)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Made-up easy ride indoorsAn invented easy ride on the trainer, by power.',
-      'Made-up easy ride outdoorsAn invented easy ride outside, by heart rate.',
+      'Made-up easy ride indoorsBikeAn invented easy ride on the trainer, by power.',
+      'Made-up easy ride outdoorsBikeAn invented easy ride outside, by heart rate.',
+      'Made-up easy run on the treadmillRunAn invented easy run on the treadmill, by pace.',
+      'Made-up easy swim in open waterSwimAn invented easy swim in open water, by pace.',
     ])
   })
 

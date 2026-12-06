@@ -14,6 +14,7 @@ import pytest
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.planner.model import Snapshot
+from app.planner.sessions import anchors
 from app.planner.week import Refusal, build_week, needed_templates
 from tests.methodology.documents import lthr
 from tests.planner.week_inputs import (
@@ -119,11 +120,25 @@ def test_the_templates_a_week_needs_are_its_key_ones_and_its_easy_rides_where_pr
     # ride of the environment the athlete prefers.
     phase = polarized().phase("build")
 
-    outdoors = [one.id for one in needed_templates(phase, USUAL_WISHES)]
-    indoors = [one.id for one in needed_templates(phase, INDOOR_WISHES)]
+    outdoors = needed_templates(phase, USUAL_WISHES)
+    indoors = needed_templates(phase, INDOOR_WISHES)
 
-    assert outdoors == [SHORT, LONG, OUTDOORS]
-    assert indoors == [SHORT, LONG, INDOORS]
+    assert [one.id for one in outdoors if one.sport == "bike"] == [SHORT, LONG, OUTDOORS]
+    assert [one.id for one in indoors if one.sport == "bike"] == [SHORT, LONG, INDOORS]
+    # Since step 7 of stage 3 the file holds runs and swims, and the list takes
+    # their templates of the phase too: every key one, and the run outdoors
+    # beside the outdoor ride. None has a target by heart rate, so what the list
+    # is read for, whether a week needs an LTHR (`needs_lthr`), is as it was
+    # until the triathlon week builder (step 9) reads the sports.
+    others = [one for one in (*outdoors, *indoors) if one.sport != "bike"]
+    assert [one.id for one in outdoors if one.sport != "bike"] == [
+        "run_short_intervals",
+        "run_long_intervals",
+        "swim_short_intervals",
+        "swim_long_intervals",
+        "run_endurance_outdoor",
+    ]
+    assert all("lthr" not in anchors(one) for one in others)
 
 
 def test_no_lthr_with_easy_rides_indoors_builds_the_week_on_the_trainer() -> None:
