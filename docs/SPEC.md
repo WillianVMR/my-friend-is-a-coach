@@ -1596,18 +1596,21 @@ quarter of an hour more. It adds a few minutes a day of runners.
   comments, and a test says so. Off, a publish is
   refused before anything is read or sent (14.2). The command of 14.2 does not
   read it: it can write only when it is given `--send`.
-  - **Verify**: whether Render applies a variable added to `render.yaml` to the
-    service that already exists. Render asks for a `sync: false` value only when
-    it first creates a service (`render.yaml`, README); a variable with a
-    `value`, as this one has, is a different case, not yet tried here. After the
-    deploy of step 13,
+  - **Confirmed on 2026-12-05** (it was marked **Verify**): Render applies a
+    variable added to `render.yaml` to the service that already exists. Render
+    asks for a `sync: false` value only when it first creates a service
+    (`render.yaml`, README); a variable with a `value`, as this one has, is a
+    different case. After the deploy of step 13,
     Planning's Publish block says whether writes are on (`writes_allowed` of
-    `GET /publish/status`, 4.2, 16). If it says "Publishing is turned off on this
+    `GET /publish/status`, 4.2, 16). On 2026-12-05 the athlete looked: writes
+    were on in production, its Publish block does not say that publishing is
+    turned off, and no value was typed into Render's Environment page by hand.
+    If a service ever says "Publishing is turned off on this
     service.", the variable did not reach the service, and the athlete types
     `ALLOW_INTERVALS_WRITES` with the value `true` into the service's Environment
     page on Render, which restarts it. That is outside the repository, and the
-    test above still holds. Until then every run of the scheduled publish fails
-    with its `409` (5.5).
+    test above still holds. Until it is typed, every run of the scheduled publish
+    there fails with its `409` (5.5).
 
 ---
 
@@ -4336,8 +4339,9 @@ before the athlete says so:
    2026-12-04 (step 13 of stage 2). Since step 13, `render.yaml` sets it to true
    for the production service, and nothing else in the repository names it, not
    the Dockerfile, Compose, a workflow or a line of `.env.example` that is not a
-   comment, which a test holds. Whether the service that already exists takes it
-   from `render.yaml` is still **Verify**, with what to do if it does not (5.6).
+   comment, which a test holds. The service that already existed took it from
+   `render.yaml`, as the athlete saw on 2026-12-05; what to do if a service does
+   not take it is in 5.6.
    Nothing in the repository turns it on anywhere else, and
    `.env.example` says never to set it on a developer's machine, where a publish
    is then refused (16).
@@ -4422,7 +4426,7 @@ before the athlete says so:
    days ahead. That stays with the test matrix of 14.5.
 5. The test matrix of 14.5 is the athlete's own walk, with one trainer session,
    after step 13 of stage 2 is deployed (decided by the athlete on 2026-12-04,
-   step 13 of stage 2). Its results are to be recorded in 14.5 in a later change.
+   step 13 of stage 2). It was walked on 2026-12-05, and its results are in 14.5.
 
 **The publisher as built** (step 13 of stage 2, 2026-12-04). Planning's Publish
 (4.2) sends the planned sessions to the athlete's Intervals.icu calendar as events.
@@ -4611,8 +4615,11 @@ Every other point below is a ruling of step 12.
   every form of duration included. The run of 14.2 on 2026-12-04 sent texts of
   three steps each, in whole minutes by percentage of FTP, after a line of prose
   and with no heading or repeat, and Intervals.icu answered each event's length as
-  the text's own. Hours, seconds, repeats, headings and steps by LTHR
-  are still unseen. Since step 13 the publisher stores the length Intervals.icu
+  the text's own. On 2026-12-05 the three sessions published for the week of 7
+  December 2026 showed their workout charts in Intervals.icu (14.5), so the forms
+  they used were read into steps: a warm-up, a repeat and a cool-down, and a single
+  long step in hours and minutes, such as `1h20m` and `1h5m`. Seconds and steps by
+  LTHR are still unseen. Since step 13 the publisher stores the length Intervals.icu
   answers for every event it sends, and the page of a planned session says when
   it differs from the session's (4.1): a duration read otherwise shows there. The
   targets Intervals.icu read are not compared.
@@ -4660,13 +4667,44 @@ stored (4.4).
 | Any session | Appears in Google Calendar on the right day |
 
 The matrix is the athlete's own walk after step 13 of stage 2 is deployed (decided
-by the athlete on 2026-12-04, step 13 of stage 2), and its results are to be
-recorded here in a later change. The row "edited and republished" cannot be
+by the athlete on 2026-12-04, step 13 of stage 2), and its results are recorded
+below, from the walk of 2026-12-05. The row "edited and republished" cannot be
 walked in stage 2 as written,
 because nothing in stage 2 changes a stored session: replacing a week walks a
 removal and a creation instead (10.2), and the update in place was tried by the
 run of 14.2 (its steps 4 to 6) and is tested against the stand-in. That is the
 checker's reading of step 13, told to the athlete on 2026-12-04, not a decision.
+
+**Walked on 2026-12-05**, after step 14 was deployed: the athlete looked and told
+the checker what was seen. The week walked is the generated week of Monday 7
+December 2026, three bike sessions, all on the trainer: a key session on Tuesday
+the 8th and two easy rides, Saturday the 12th and Sunday the 13th. On the
+athlete's Intervals.icu calendar all three are there as workouts whose steps
+Intervals.icu read: each shows its workout chart, and each is marked indoor.
+
+- Trainer ride with power targets: Tuesday's session appears in Zwift, under
+  Intervals.icu, with its title and its four intervals. Its targets were not
+  reported on. Saturday's and Sunday's did not appear in Zwift that day.
+- The watch, seen with the same trainer sessions: Tuesday's session appears in
+  the Garmin Connect calendar; the watch itself was not looked at. Saturday's and
+  Sunday's did not appear in the Garmin Connect calendar that day.
+- Outdoor ride with HR targets: not walked. The plan has no outdoor session; the
+  athlete's easy rides are on the trainer.
+- Run with pace targets, and pool swim: stage 3's rows (17).
+- Any session edited and republished: not walked, as said above.
+- Any session deleted: not walked; nothing was deleted.
+- Any session in Google Calendar on the right day: not looked at.
+
+Open: why Saturday's and Sunday's sessions did not appear in Zwift or in Garmin
+Connect that day is not known. They were 7 and 8 days ahead, Tuesday's 3. The
+table above gives Garmin's upload as about one week ahead; whether Zwift has a
+window too is not known. The athlete is to look again on Monday 7 December 2026.
+
+The athlete accepted stage 2 on 2026-12-05 with the matrix as it stands, in the
+athlete's words "we are good to close stage 2". That is the athlete's decision,
+and it overrides "each row must pass before stage 2 is accepted" for stage 2
+only: the rows of an outdoor ride, an edit, a deletion and Google Calendar were
+not walked, and of the trainer row only Tuesday's session was seen in Zwift (17).
 
 ### 14.6 Later: own Google Calendar integration (stage 5)
 
@@ -5565,11 +5603,13 @@ Moved here from stage 1 on 2026-12-01:
     function, `publish_once`, as the sync job shares `sync_once` (5.5). Built in
     step 14 (below). **Left to
     the athlete:** the test matrix of 14.5, walked after the deploy, its results to
-    be recorded in 14.5. **Left to stage 3:** the drift check (14.4). Still
+    be recorded in 14.5. It was walked on 2026-12-05 and is recorded there.
+    **Left to stage 3:** the drift check (14.4). Still
     **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5); whether
     Intervals.icu reads every form of the workout text as meant (14.3); and
     whether the service that already exists takes `ALLOW_INTERVALS_WRITES` from
     `render.yaml`, which Planning's Publish block shows after the deploy (5.6).
+    That last one was confirmed on 2026-12-05 (5.6).
     Open: whether the bulk delete ignores an id it does not find, on which the
     removal of an event already deleted in Intervals.icu relies (R47).
 - The publish job (5.5, 14.2, 16), step 14, built on 2026-12-05. The athlete
@@ -5603,9 +5643,11 @@ Moved here from stage 1 on 2026-12-01:
     say which.", and for a job of any other name "The service cannot run the
     `<job>` job as things stand (409)." (5.5); and no screen changed (4.2).
   - **Left to the athlete:** the test matrix of 14.5, walked after the deploy, its
-    results to be recorded in 14.5. Still **Verify**: whether the service that
+    results to be recorded in 14.5. It was walked on 2026-12-05 and is recorded
+    there. Still **Verify**: whether the service that
     already exists takes `ALLOW_INTERVALS_WRITES` from `render.yaml` (5.6); until
-    it does, every run of the scheduled publish fails with its `409`. Still
+    it does, every run of the scheduled publish fails with its `409`. It did, as
+    the athlete saw on 2026-12-05, with no value typed by hand (5.6). Still
     **Verify** from step 13: whether the Garmin filter follows `indoor` (14.2,
     14.5), and whether Intervals.icu reads every form of the workout text as meant
     (14.3). Open: R47. If the bulk delete refused an id it does not find, every
@@ -5626,7 +5668,11 @@ Moved here from stage 1 on 2026-12-01:
 - The test matrix rows for bike in 14.5 pass, including edit and delete. Where it
   stands after step 13: the matrix is the athlete's walk after the deploy, and
   14.5 says how the row of an edit can be walked in stage 2. After step 14 it is
-  still to be walked and recorded.
+  still to be walked and recorded. At the close, on 2026-12-05: it was walked that
+  day and is recorded in 14.5. The rows of an outdoor ride, an edit, a deletion and
+  Google Calendar were not walked, and of the trainer row only Tuesday's session
+  was seen in Zwift, so this line does not stand as written. The athlete accepted
+  stage 2 with the matrix as it stands (below).
 - Publishing twice creates no duplicate event. Where it stands after step 13: a
   second publish sends nothing (11.2, 14.2), and in the run of 14.2 the same event
   sent three times left one event. After step 14 the daily job runs the same
@@ -5687,12 +5733,29 @@ planned, on 2026-12-01:
 14. The publish job (5.5).
 
 Since step 14, on 2026-12-05, every step of the order is built. Stage 2 is accepted
-when the lines of "Done when" stand, and the test matrix of 14.5 is still to be
-walked and recorded.
+when the lines of "Done when" stand, and the test matrix of 14.5 was walked on
+2026-12-05 and is recorded there.
 
 The drift check (14.4) is not among them: it comes in stage 3 (5.5). What the plan
 found unclear in sections 3, 9, 10, 11 and 14 is not settled here either. Each such
 point is ruled on in the plan of the step that needs it.
+
+**Closed on 2026-12-05.** The athlete accepted stage 2 that day with the test matrix
+of 14.5 as it stands, in the athlete's words "we are good to close stage 2", and
+said to move to stage 3. That is the athlete's decision: for stage 2 only it
+overrides "each row must pass before stage 2 is accepted" (14.5), and the third
+line of "Done when" does not stand as written. What stays open goes to its own
+place:
+
+- Why Saturday's and Sunday's sessions of the week of 7 December 2026 did not
+  appear in Zwift or in Garmin Connect on 2026-12-05 (14.5). The athlete is to
+  look again on Monday 7 December.
+- R47: whether the bulk delete ignores an id it does not find (18).
+- **Verify**: whether the Garmin filter follows `indoor` (14.2, 14.5).
+- **Verify**: whether Intervals.icu reads every form of the workout text as meant
+  (14.3). The forms the three sessions used were read on 2026-12-05: a warm-up, a
+  repeat and a cool-down, and a single long step such as `1h20m` and `1h5m`.
+  Seconds and steps by LTHR are still unseen.
 
 ### Stage 3 — Full triathlon
 
