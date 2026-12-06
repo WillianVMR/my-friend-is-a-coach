@@ -205,6 +205,51 @@ and closed R27 and R28.
   (step 9 of stage 3, 17) the planner plans the bike alone and the base keeps
   saying bike (3.2). Settings says so under the boxes of the sports.
 
+**Built in step 2 of stage 3** (2026-12-06): the run's and the swim's thresholds,
+confirmed like the bike's, by the same rules as above: from a day, never edited, a
+source on each, a fixed sentence for a refusal. Read and confirmed with the routes
+of 16 and shown on Settings (4.4). The points below were decided by the athlete on
+2026-12-06 (step 2 of stage 3) unless they say they are a ruling of step 2 of
+stage 3.
+
+- **Seven thresholds,** each a sport and a kind, in this order: the bike's FTP,
+  LTHR and maximum heart rate; the run's threshold pace, LTHR and maximum heart
+  rate; the swim's CSS. Nothing else is a threshold: the run has no FTP, and the
+  swim has no heart rates, because a swim is prescribed by pace only (8.4).
+- **Units.** The run's threshold pace is stored in whole seconds per kilometre
+  (4:05/km is 245), the swim's CSS in seconds per 100 m, whole or on a half second
+  (1:40.5/100 m is 100.5), because test times can give a half (8.4). Metric only.
+  These are the units of the plan's snapshot (10.2), so the plan of step 10 reads
+  them as they are stored.
+- **A pace is typed as text,** like `4:05`, and read by the server, never by the
+  screen. Minutes, a colon and two digits of seconds; a CSS may end in `.5`. A
+  leading zero on the minutes is taken (`04:05`), spaces around the text are left
+  out, and anything else is refused in a fixed sentence that says how a pace is
+  written (rulings of step 2 of stage 3, 16).
+- **What a value can be.** A threshold pace from 2:30 to 10:00 per kilometre (150
+  to 600 seconds), a CSS from 0:50 to 5:00 per 100 m (50 to 300), the run's LTHR
+  from 80 to 220 beats per minute and its maximum heart rate from 100 to 240, as
+  the bike's. Wide, like the bike's bounds: they catch a slip of the finger.
+- **The run's heart rates are its own.** They start empty, and the run's LTHR has
+  to be below the run's maximum heart rate as the two hold on that day; neither is
+  held against the bike's. The bike's are untouched, and everything that reads
+  "the LTHR" or "the FTP", the plan and the loads, still reads the bike's. A test
+  holds that a plan and a ride's load read nothing confirmed for another sport.
+- **Where a run or swim value comes from.** It is typed, taken from what
+  Intervals.icu's sport settings hold (7.1), or, for the CSS, worked out from a
+  400 m and a 200 m test time (8.4). The CSS of test times is put into the form
+  and confirmed with its day like a value typed, and is stored with the source
+  `manual` (a ruling of step 2 of stage 3). The test times are not kept. There is
+  no estimate of ours for the run or the swim: the source `estimated` stays the
+  bike's FTP's alone, and the proposal from critical speed (8.3) is not built.
+- **A sport not practiced keeps its values.** Settings shows the run's and the
+  swim's thresholds only for a sport the profile names; the bike's always,
+  because the planner plans the bike until step 9 of stage 3 (17).
+- **Nothing reads them yet.** A run or swim confirmation rebuilds no load
+  (`loads_changed` is 0): their loads are step 3 of stage 3, and reading them
+  into a plan is step 10. Only the bike's FTP rebuilds the loads, as before.
+- **No migration.** The `threshold` table already took these sports and kinds (6).
+
 ### 3.2 Goals
 
 | Type | Fields | Example |
@@ -1185,6 +1230,74 @@ its place and its sentences are rulings of step 1 of stage 3.
   and the section says: "Import the history first, under Intervals.icu above: the
   profile belongs to an athlete, and there is none before anything has come in."
 
+**Built in step 2 of stage 3** (2026-12-06): the Thresholds section holds a group
+per sport (3.1). That the bike's group shows always and the run's and the swim's
+only for a sport practiced, that a pace is typed as text and the screen formats
+and computes nothing, and that the CSS from test times fills the form to be
+confirmed, were decided by the athlete on 2026-12-06 (step 2 of stage 3). The
+section's sentences, the hidden names of its buttons and the rest of its layout
+are rulings of step 2 of stage 3. What it said in stage 2 stands unless changed
+below.
+
+- Under the heading: "Your thresholds, for each sport you practice. The bike’s
+  FTP is the trainer’s: power is only prescribed there. A value changes only when
+  you confirm one here." Then: "The load of a ride is worked out with the FTP that
+  holds on its day, and with the one Intervals.icu recorded on the days before
+  your first. The plan generated on Planning reads the bike’s FTP and LTHR.
+  Nothing reads its maximum heart rate yet, nor the run’s and the swim’s
+  thresholds: their loads and sessions come later, with the triathlon weeks."
+- **A group per sport,** in the order Bike, Run, Swim, each under a sub-heading
+  with its sport's name and its thresholds under it: the bike's FTP, LTHR and
+  maximum heart rate as before, the run's threshold pace, LTHR and maximum heart
+  rate, the swim's CSS. The bike's group shows always; the run's and the swim's
+  only when the profile (`GET /athlete`) names the sport, and a box ticked and
+  saved under Profile shows its group at once. **What your rides show** is part of
+  the bike's group, under its thresholds.
+- **Where the others are.** At the end of the section, for a sport not practiced:
+  "The run’s and the swim’s thresholds show here once you tick Run or Swim under
+  Profile above.", "The run’s thresholds show here once you tick Run under Profile
+  above." or "The swim’s CSS shows here once you tick Swim under Profile above."
+  When the profile cannot be read the bike's group still shows, and the section
+  ends with the page's problem and "Try again" in place of that sentence. Before
+  anything has come in the section shows no group, and says to import the history
+  first, as before.
+- **A pace** is shown as the athlete writes one, with its unit: 4:05/km for a
+  threshold pace, 1:40/100 m or 1:40.5/100 m for a CSS. In the form it is a text
+  field, "Threshold pace, per kilometre" or "CSS, per 100 m", that starts from the
+  value that holds written as a pace and is sent as typed. Its hint says how it is
+  written and the bounds, written as paces from the server's numbers: "Minutes and
+  two digits of seconds, like 4:05, from 2:30 to 10:00." and "Minutes and two
+  digits of seconds, like 1:40, or with a half second, like 1:40.5, from 0:50 to
+  5:00." A pace refused is said in the server's sentence, and the form keeps what
+  was typed. A watt or a heart rate is still a number field.
+- **The CSS from test times,** inside the CSS's form, under "Or work it out from
+  test times": "An all-out 400 m and an all-out 200 m, timed on the same day.",
+  two text fields, "400 m time" and "200 m time", and a button, "Work out the
+  CSS", disabled only while a time is blank. Enter in a time field works the CSS
+  out instead of confirming the form. The server works it out
+  (`POST /athlete/thresholds/css-from-test`, 16); the answer is put into the CSS
+  field as a pace, the focus moves to that field, and nothing holds until the
+  athlete confirms it with its day. A refusal is the server's sentence, as an
+  alert under the button, and the CSS field is left as it was. The call writes
+  nothing, so a sleeping server is waited for and the call sent once more, as
+  for a read (5.4).
+- **What Intervals.icu holds** lists, for each sport whose group is shown, its
+  values under a sub-heading with the sport's name: the bike's as before, the
+  run's threshold pace, LTHR and maximum heart rate, the swim's CSS, each in its
+  unit, with "Use this", which puts it into its threshold's form, a pace as a
+  pace. Nothing is listed for a sport not shown. With nothing listed it says
+  "Intervals.icu holds none of these."
+- **The hidden names of the buttons** say whose threshold it is for the run and
+  the swim, as "Change the run’s LTHR" or "Use this as the run’s threshold pace";
+  the bike's keep the names they had. One form is open at a time across the three
+  groups, told apart by sport and kind, since the bike and the run each have an
+  LTHR.
+- **After a confirmation** of a run or swim value the section says "Confirmed."
+  alone, like after a heart rate: no count of loads and no reminder of Zwift. As
+  after a heart rate, the plan and what the rides show are asked for again, and
+  the Calendar, Statistics and the pages of activities are not: only the bike's
+  FTP rebuilds the loads (16).
+
 ### 4.5 Main flows
 
 1. **First run:** log in → import the history → confirm the thresholds → set a goal,
@@ -1676,7 +1789,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | Entity | Key fields | Notes |
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`) | One row in v1. The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's |
-| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say, so far the bike's FTP, LTHR and maximum heart rate |
+| `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
@@ -1801,13 +1914,55 @@ account, so that case stays marked **Verify**.
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
-| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, zones. A new account already has four groups (rides, runs, swims, other) with default values |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is kept as a speed in metres per second, whatever `pace_units` names: confirmed for the swim on 2026-12-06, **Verify** for the run (below) |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
 | Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen; read again, a single day at a time, by the run of 2026-12-04. The publisher never reads it |
 
 `uv run python -m app.ingestion.check` makes these calls with the configured key and
 reports what came back as counts and names of things, with no personal values. It
-reads no events.
+reads no events. Of each group of sport settings it says whether the FTP, the
+indoor FTP, the LTHR, the maximum heart rate and the threshold pace are set, the
+name of `pace_units`, and the names of every field that came with a value; of a
+threshold pace only yes or no facts about its form, from which its unit can be
+told without the number being printed (step 2 of stage 3).
+
+**The sport settings, read on 2026-12-06** with the real key, by that command, on
+the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were seen:
+
+- Four groups, by their `types`: `Ride, VirtualRide, MountainBikeRide,
+  GravelRide, TrackRide, Cyclocross`; `Run, VirtualRun, TrailRun`;
+  `Swim, OpenWaterSwim`; and `Other`.
+- `pace_units` is not set for the rides, `MINS_KM` for the runs and `SECS_100M`
+  for the swims. The API's description lists `SECS_100M`, `SECS_100Y`, `MINS_KM`,
+  `MINS_MILE`, `SECS_500M`, `SECS_400M`, `SECS_250M` and `NONE`, and gives
+  `threshold_pace` as a number with no unit.
+- No field is named for a CSS in any group: the swim's threshold is its
+  `threshold_pace`. Every group holds an LTHR and a maximum heart rate, the swims'
+  too. The runs' threshold pace was not set in the account; the swims' was.
+- The swims' threshold pace is below 30, and 100 over it and 1000 over it are
+  whole numbers. So it is not in the unit `pace_units` names, seconds per 100 m:
+  **a threshold pace is kept as a speed in metres per second, whatever
+  `pace_units` names**, made from a whole number of seconds per 100 m.
+  `pace_units` says how Intervals.icu shows a pace, not how it stores it.
+  Confirmed for the swim.
+- **Verify:** that the run's threshold pace is kept the same way. It was not seen,
+  because the account holds none; it is read as a speed in metres per second by
+  the swim's evidence (R49). What guards the case where it is not: a pace outside
+  its threshold's bounds (3.1) is not offered. That leaves out a number kept in
+  seconds per kilometre, but not one kept in minutes per kilometre, which read as
+  a speed can land inside the bounds (R49). What is offered is only a candidate
+  the athlete confirms.
+
+Which group is read for each sport (`held_at_intervals`): for the bike, as in stage
+2, the group virtual rides belong to, and without one the group of road rides, and
+of it the indoor FTP where one is set, else the FTP; for the run the group of `Run`, then of `VirtualRun`, then of
+`TrailRun`, for its threshold pace, LTHR and maximum heart rate; for the swim the
+group of `Swim`, then of `OpenWaterSwim`, for its threshold pace as the CSS and no
+heart rate, because the swim has none here (3.1). A threshold pace becomes
+1000 or 100 over the speed, in whole seconds per kilometre or per 100 m, to the
+nearest whole second, a half going up. The order of the run's and the swim's
+groups, the rounding, and leaving out a pace outside its bounds are rulings of
+step 2 of stage 3.
 
 ### 7.2 Triggers
 
@@ -2277,6 +2432,14 @@ are defaults the athlete has not reviewed (R9).
   flagged as flat enough.
 - **LTHR.** Entered by the athlete (for example, average HR of the last 20 minutes of
   a 30-minute time trial).
+
+Built in step 2 of stage 3 (2026-12-06): the threshold pace is confirmed by the
+athlete, typed or taken from Intervals.icu, in whole seconds per kilometre from
+2:30 to 10:00 (3.1). The proposal from critical speed is not built: there is no
+estimate of ours for the run (decided by the athlete on 2026-12-06), and which
+step builds it is left to the plan of step 3 of stage 3. The run's LTHR and
+maximum heart rate are its own, held against each other and never against the
+bike's.
 - Pace is used as recorded. Grade-adjusted pace is a later improvement (R12).
 
 ### 8.4 Swim
@@ -2290,6 +2453,17 @@ are defaults the athlete has not reviewed (R9).
 - Test times are entered by hand in v1. Detection from pool-swim lap data comes with
   automatic threshold detection in stage 5.
 - Swim prescription and load use pace only.
+
+Built in step 2 of stage 3 (2026-12-06): `POST /athlete/thresholds/css-from-test`
+(16) works the pace per 100 m out from the two test times as `(T400 − T200) / 2`
+seconds, which is the formula above written for seconds:
+100 × (T400 − T200) / 200. It is worked out in that exact form, never through a
+rounded speed. The test times are whole seconds, so a CSS is whole or on a half
+second, and it is stored so. Test times are refused when one is not above zero,
+when the 400 m time is not slower than the 200 m time, and when they give a CSS
+outside 0:50 to 5:00 per 100 m, the bounds of a CSS (3.1). Nothing is stored: the
+CSS holds only once the athlete confirms it with its day, and the test times are
+not kept (decided by the athlete on 2026-12-06, step 2 of stage 3).
 
 ### 8.5 Load per session
 
@@ -5163,7 +5337,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). All are built: `GET/PUT /athlete`, the profile, in step 1 of stage 3 |
+| Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `POST /athlete/thresholds/css-from-test` (the CSS of two test times; writes nothing), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). All are built: `GET/PUT /athlete`, the profile, in step 1 of stage 3; the run's and the swim's thresholds and `POST /athlete/thresholds/css-from-test` in step 2 of stage 3 |
 | Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal |
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
@@ -5254,24 +5428,46 @@ it writes and reads the sports again under that lock (a ruling of step 1 of stag
 writes nothing, so it is safe to send again. It takes no sync lock: a sync copies
 the time zone and never writes the sports.
 
-**`GET /athlete/thresholds`** answers with the bike's FTP, LTHR and maximum heart
-rate, always those three in that order: for each the value that holds today, its
-first day, its source and when it was confirmed, then the values that held before
-it, and the lowest and highest a value may be (3.1). It also says which day today
-is for the athlete, the last day a value may hold from. Before the first sync that
-day is null and nothing holds.
+**`GET /athlete/thresholds`** answers with the seven thresholds of 3.1, always all
+seven in this order (decided by the athlete on 2026-12-06, step 2 of stage 3): the
+bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum
+heart rate, and the swim's CSS, each named by `sport` and `kind`, whether the
+sport is practiced or not. For each, the value that holds today, its first day,
+its source and when it was confirmed, then the values that held before it, and
+the lowest and highest a value may be (3.1), in the unit of its kind: a threshold
+pace in whole seconds per kilometre, a CSS in seconds per 100 m, whole or half. It
+also says which day today is for the athlete, the last day a value may hold from.
+Before the first sync that day is null and nothing holds.
 
-**`POST /athlete/thresholds`** takes `{"sport": "bike", "kind": "ftp" | "lthr" |
-"max_hr", "value": ..., "valid_from": ..., "source": "manual" | "imported" |
-"estimated"}`: typed, taken from Intervals.icu, or our estimate. The day may be
-left out and is then today. It answers with the thresholds as they are afterwards.
-It adds a row and edits none; a value that already holds on that day adds none and
-keeps its source, so it is safe to send again. A value that cannot be answers 422
-with a fixed sentence the frontend repeats, and before the first sync it answers
-409.
+**`POST /athlete/thresholds`** takes `{"sport": ..., "kind": ..., "value": ...,
+"pace": ..., "valid_from": ..., "source": "manual" | "imported" | "estimated"}`:
+typed, taken from Intervals.icu, or our estimate. The pair of `sport` and `kind`
+is one of the seven. An FTP or a heart rate comes as `value`, a number, never text
+(`value` is strict, a ruling of step 2 of stage 3); a threshold pace or a CSS
+comes as `pace`, text as the athlete writes it, `4:05` or `1:40.5`, which the
+server reads (decided by the athlete on 2026-12-06, step 2 of stage 3; the name
+`pace` is a ruling of the step). The other field is left out. The day may be left
+out and is then today. It answers with the thresholds as they are afterwards. It
+adds a row and edits none; a value that already holds on that day adds none and
+keeps its source, so it is safe to send again.
 
-- **The source `estimated`** is for the bike's FTP only; for another threshold it
-  answers 422. The server works the estimate out again in the same transaction
+- **What it refuses, in this order.** A body it cannot take, a pair that is not a
+  threshold (the run's FTP, the swim's LTHR), a pace sent as a number or a number
+  as text, both fields or neither, is refused by the framework with its own 422,
+  a list with no sentence of ours, before anything else (a ruling of step 2 of
+  stage 3). Before the first sync it then answers 409 "There is no athlete yet.
+  Sync with Intervals.icu first", a pace badly written included, having written
+  nothing. A pace badly written answers 422 with a fixed sentence: "A pace is
+  written as minutes and two digits of seconds, like 4:05", or for a CSS "A CSS is
+  written as minutes and two digits of seconds, like 1:40, or with a half second,
+  like 1:40.5". A value that cannot be answers 422 with a fixed sentence the
+  frontend repeats, as before; for a pace the bounds are written as paces, as in
+  "A threshold pace is between 2:30 and 10:00 per kilometre" and "A CSS is
+  between 0:50 and 5:00 per 100 m". The run's LTHR and maximum heart rate are
+  held against each other in the bike's sentences, and never against the bike's.
+- **The source `estimated`** is for the bike's FTP only; for another threshold, the
+  run's and the swim's included, it answers 422 "Only the FTP has an estimate of
+  ours" (decided by the athlete on 2026-12-06, step 2 of stage 3). The server works the estimate out again in the same transaction
   (8.2), and unless the value is its own whole-watt estimate at that moment it
   answers 409 with a fixed sentence, having written nothing: the rides may make
   the value ours again. The verdict plays no part, and rides that still wait do
@@ -5280,8 +5476,10 @@ with a fixed sentence the frontend repeats, and before the first sync it answers
   before the answer (8.5), which adds `loads_changed`: how many activities had
   their load, or the FTP behind it, worked out again. It rebuilds also when the
   value already held, so sending it again finishes a first attempt that was cut
-  after the value was stored. A refusal rebuilds nothing, and neither does a
-  heart rate, whose `loads_changed` is 0.
+  after the value was stored. Only the bike's FTP: a refusal rebuilds nothing,
+  and neither does a heart rate, nor any of the run's and the swim's thresholds,
+  whose loads are step 3 of stage 3 (decided by the athlete on 2026-12-06, step 2
+  of stage 3); their `loads_changed` is 0.
 - It takes no sync lock, so it is never refused because a sync is running: a
   sync writes nothing that depends on a threshold but these two rebuilds, and
   they read committed rows. Instead, both rebuilds wait for one that is running.
@@ -5289,9 +5487,30 @@ with a fixed sentence the frontend repeats, and before the first sync it answers
   `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
   confirming is this route.
 
+**`POST /athlete/thresholds/css-from-test`** (step 2 of stage 3) takes
+`{"time_400m": ..., "time_200m": ...}`, the two test times as the athlete writes
+them, minutes and two digits of seconds like `6:40`, and nothing else; the names
+are a ruling of step 2 of stage 3. It answers `{"css": ...}`, the CSS in seconds
+per 100 m, whole or on a half second, worked out by the rules (8.4). It reads no
+table, needs no athlete and writes nothing: the test times are not kept, and the
+CSS holds only once it is confirmed through `POST /athlete/thresholds` with its
+day, like any other value (decided by the athlete on 2026-12-06, step 2 of stage
+3). So it is safe to send twice, and it answers the same before the first sync. A
+body it cannot take, such as a field missing or another field, is refused by the
+framework with its own 422. Test times that give no CSS answer 422 with a fixed
+sentence: "A test time is written as minutes and two digits of seconds, like
+6:40", "A test time has to be above zero", "The 400 m time has to be slower than
+the 200 m time", or "Those test times give a CSS outside 0:50 to 5:00 per 100 m".
+
 **`GET /athlete/thresholds/intervals`** asks Intervals.icu's sport settings (7.1)
-and answers with what they hold for the bike, leaving out what is not set there,
-and with whether the FTP is the one kept for the trainer. It stores nothing.
+and answers with what they hold for the bike, the run and the swim, in the order
+of `GET /athlete/thresholds`, leaving out what is not set there, and with whether
+the bike's FTP is the one kept for the trainer. Since step 2 of stage 3 it answers
+the run's threshold pace, LTHR and maximum heart rate and the swim's CSS too, read
+from the groups 7.1 names: a threshold pace in whole seconds per kilometre or per
+100 m, worked out from the speed Intervals.icu keeps, and left out when it falls
+outside its threshold's bounds; never the swim's heart rates, which the swim has
+not here. It stores nothing.
 
 **`GET /athlete/threshold-proposals`** answers with what the rides show for each
 threshold the athlete model estimates, so far only the bike's FTP (8.2). It works
@@ -6287,6 +6506,45 @@ point is ruled on in the plan of the step that needs it.
   triathlon week builder, step 9, and until then the planner plans the bike alone
   and the base says bike (3.2). Of the line for Settings under "Done when", the
   step meets the first half, "sets the sports practiced and shows the time zone".
+- The run and swim thresholds on Settings (step 2; 3.1, 4.4, 6, 7.1, 8.3, 8.4,
+  16), on 2026-12-06. `GET /athlete/thresholds` answers seven thresholds, the
+  bike's three, the run's threshold pace, LTHR and maximum heart rate, and the
+  swim's CSS; `POST /athlete/thresholds` confirms any of them, a pace sent as text
+  and read by the server; `POST /athlete/thresholds/css-from-test` works the CSS
+  out from a 400 m and a 200 m test time and writes nothing; and
+  `GET /athlete/thresholds/intervals` answers what Intervals.icu holds for the run
+  and the swim too. Settings shows a group per sport, the run's and the swim's
+  only for a sport practiced, a pace as 4:05/km or 1:40.5/100 m, and the CSS from
+  test times inside the CSS's form. Decided by the athlete on 2026-12-06, in the
+  plan of the step: a threshold pace stored in whole seconds per kilometre and a
+  CSS in seconds per 100 m, metric only, the units of the plan's snapshot (10.2);
+  the CSS from test times by a route that writes nothing, its answer confirmed
+  like any value, on a half second when the times give one, and the test times
+  not kept; a pace typed as text and read by the server, a pace badly written
+  refused in a fixed sentence; the run's own LTHR and maximum heart rate, empty to
+  start with and held against each other, the swim with no heart rates, and
+  everything that reads the LTHR still reading the bike's; the bounds of 3.1; no
+  proposal for the run or the swim; the seven always answered, in the order bike,
+  run, swim, and the run's and the swim's groups shown only for a sport practiced,
+  which keeps its values otherwise; a run or swim confirmation rebuilding no load;
+  no migration; and one real read of Intervals.icu's sport settings by the
+  checker, which printed names and yes or no facts only (7.1). Rulings of step 2
+  of stage 3: the fixed sentences and the form of a pace (3.1, 16); the fields
+  `pace`, `time_400m`, `time_200m` and `css`, `value` strict, the framework's 422
+  for a pair that is no threshold, and a pace badly written before the first sync
+  answering 409 (16); which group of Intervals.icu's is read for the run and the
+  swim, a pace from a speed to the nearest whole second, a half going up, and a
+  pace outside its bounds not offered (7.1); the CSS of test times stored as
+  `manual` (3.1); what the check command prints of the sport settings (7.1); and
+  the section's sentences and layout on Settings (4.4). What it changed for the
+  bike: nothing a ride or a plan reads. The bike's sentences, bounds and answer
+  are as they were, and a test holds that a plan and a ride's load read nothing
+  confirmed for another sport. What is left: the run's unit at Intervals.icu stays
+  **Verify** (7.1, R49); no proposal for the run, from critical speed (8.3), whose
+  place comes back with the plan of step 3; their loads, in step 3, and reading
+  them into a plan's snapshot, in step 10. Of the line for Settings under "Done
+  when", the step meets "The run and swim thresholds are confirmed like the
+  bike's."
 - The methodology widened for run and swim (step 6; 6, 8.1, 8.5, 9.2, 9.3, 10.2,
   11.1, 14.2, 14.3, 16), on 2026-12-06. A methodology file may name the bike, the
   run and the swim, each template held to its sport's environments and anchors,
@@ -6462,6 +6720,7 @@ of it: it is stage 2.
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 | R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
+| R49 | The unit of the run's threshold pace at Intervals.icu was not seen. The read of 2026-12-06 showed the swim's kept as a speed in metres per second, whatever `pace_units` names, but the account holds no run threshold pace (7.1). Found in step 2 of stage 3 | If the run's were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Open, marked **Verify** in 7.1. The run's is read as a speed in metres per second, by the swim's evidence, and a pace outside its bounds, 2:30 to 10:00 per kilometre, is not offered (a ruling of step 2 of stage 3). That catches a pace kept in seconds per kilometre, which read as a speed comes out at a few seconds, far below 2:30; it does not catch one kept in minutes per kilometre, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. To be looked at with the check command once a run threshold pace is set in Intervals.icu |
 
 ---
 
