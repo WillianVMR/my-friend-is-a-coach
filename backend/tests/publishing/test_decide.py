@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from app.planner.model import Item, PlannedSession
 from app.publishing.decide import Publish, StoredSession, ToSend, what_to_publish
 from app.publishing.events import event_for, sent_hash
+from app.publishing.text import workout_text
 from tests.planner.plans import SNAPSHOT, lthr_step, step
 from tests.strategies import sessions
 
@@ -246,15 +247,14 @@ def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
     Each is on a day from ten days before today to 24 after, so some are gone
     by, some in the window and some after it; of the newest plan of its week or
     not; and not published, published with its own event's hash, or published
-    with another hash. Some have steps of both target kinds, and so no event.
+    with another hash. A ride, a run or a swim. Some rides have steps of both
+    target kinds, and so no event.
     """
     today = draw(st.dates(date(2026, 1, 1), date(2028, 12, 31)))
     days = [today + timedelta(days=offset) for offset in range(-10, 25)]
     found: list[StoredSession] = []
     for number in range(draw(st.integers(0, 10))):
-        # A ride: the workout text, and so the event, is a ride's alone so far.
-        # Piece 4 of step 6 of stage 3 widens this.
-        session = draw(sessions(days, sports=("bike",)))
+        session = draw(sessions(days))
         title = f"Made-up ride {number}"
         state = draw(st.sampled_from(("not published", "same", "stale")))
         event = event_for(an_id(number), title, session)
@@ -301,3 +301,21 @@ def test_once_a_publish_is_applied_asking_again_gives_nothing_to_send_or_remove(
     again = what_to_publish(today, applied(what_to_publish(today, sessions), sessions))
 
     assert (again.create, again.update, again.remove) == ((), (), ())
+
+
+@given(sessions([TODAY]))
+def test_an_event_is_none_exactly_when_the_workout_text_is_refused(
+    session: PlannedSession,
+) -> None:
+    # A ride, a run or a swim, against any of its sport's anchors: `event_for` never
+    # raises, and has no event exactly when the text is refused.
+    try:
+        workout_text(session)
+    except ValueError:
+        refused = True
+    else:
+        refused = False
+
+    event = event_for(an_id(1), "Made-up session", session)
+
+    assert (event is None) is refused

@@ -13,9 +13,9 @@ from datetime import date, datetime, time
 import pytest
 
 from app.ingestion.schemas import EventToSend
-from app.methodology.schema import Environment
-from app.planner.model import Item, PlannedSession
-from app.publishing.events import event_for, sent_hash
+from app.methodology.schema import ENVIRONMENTS, Environment, Sport
+from app.planner.model import Item, PlannedSession, PlannedStep, Snapshot
+from app.publishing.events import TYPES, event_for, sent_hash
 from tests.planner.plans import SNAPSHOT, lthr_step, repeat, step
 
 SESSION_ID = uuid.UUID("01900000-0000-7000-8000-00000000000a")
@@ -206,3 +206,103 @@ def test_a_rides_event_has_the_hash_it_had_before_a_run_and_a_swim() -> None:
     assert outdoor is not None
     assert sent_hash(trainer) == ON_THE_TRAINER_HASH
     assert sent_hash(outdoor) == OUTDOORS_HASH
+
+
+# --- a run and a swim (a ruling of step 6 of stage 3, to verify: spec 14.5, R4) -------------
+
+# A threshold pace of 270 s/km and a CSS of 100 s/100 m, made up, with the bike's too.
+EVERY = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=100.0)
+
+# Made up: an hour at 0.80-0.88 of threshold speed, 270 / 0.88 = 306.8 -> 307 = 5:07 and
+# 270 / 0.80 = 337.5 -> 338 = 5:38 s/km.
+RUN_STEP = PlannedStep(
+    kind="work",
+    seconds=3_600,
+    anchor="threshold_pace",
+    range=(0.80, 0.88),
+    power_equivalent=None,
+    resolved=(307, 338),
+)
+# Made up: 400 m at CSS + 4 to + 8, 104 = 1:44 and 108 = 1:48 s/100 m, taking 424 s.
+SWIM_STEP = PlannedStep(
+    kind="work",
+    seconds=424,
+    anchor="css",
+    range=(4.0, 8.0),
+    power_equivalent=None,
+    resolved=(104, 108),
+    metres=400,
+)
+RUN_TEXT = "- 1h 5:07/km-5:38/km Pace"
+SWIM_TEXT = "- 400mtr 1:44/100m-1:48/100m Pace"
+
+
+def of_sport(sport: Sport, environment: Environment, *items: Item) -> PlannedSession:
+    return dataclasses.replace(
+        a_session(step(600)), sport=sport, environment=environment, steps=items, snapshot=EVERY
+    )
+
+
+@pytest.mark.parametrize(
+    ("planned", "kind", "indoor"),
+    [
+        (on_the_trainer(), "Ride", True),
+        (outdoors(), "Ride", False),
+        (of_sport("run", "outdoor", RUN_STEP), "Run", False),
+        (of_sport("run", "treadmill", RUN_STEP), "Run", True),
+        (of_sport("swim", "pool", SWIM_STEP), "Swim", False),
+        (of_sport("swim", "open_water", SWIM_STEP), "OpenWaterSwim", False),
+    ],
+    ids=[
+        "ride on the trainer",
+        "ride outdoors",
+        "run outdoors",
+        "run on the treadmill",
+        "swim in the pool",
+        "swim in open water",
+    ],
+)
+def test_the_type_and_indoor_by_sport_and_environment(
+    planned: PlannedSession, kind: str, indoor: bool
+) -> None:
+    event = event_for(SESSION_ID, TITLE, planned)
+
+    assert event is not None
+    assert event.type == kind
+    assert event.indoor is indoor
+
+
+def test_every_sport_and_environment_has_its_type() -> None:
+    assert set(TYPES) == {
+        (sport, environment)
+        for sport, environments in ENVIRONMENTS.items()
+        for environment in environments
+    }
+
+
+def test_a_runs_event_carries_its_text() -> None:
+    event = event_for(SESSION_ID, "Made-up easy run", of_sport("run", "outdoor", RUN_STEP))
+
+    assert event == EventToSend(
+        category="WORKOUT",
+        start_date_local=datetime(2026, 11, 25, 18, 0),
+        type="Run",
+        name="Made-up easy run",
+        description=RUN_TEXT,
+        indoor=False,
+        external_id="01900000-0000-7000-8000-00000000000a",
+    )
+
+
+def test_a_swims_event_carries_its_text() -> None:
+    event = event_for(SESSION_ID, "Made-up swim", of_sport("swim", "pool", SWIM_STEP))
+
+    assert event is not None
+    assert (event.type, event.indoor, event.description) == ("Swim", False, SWIM_TEXT)
+
+
+def test_a_swim_with_a_pace_not_above_zero_has_no_event() -> None:
+    # Made up: CSS - 104 to - 94 against a CSS of 100, -4 to 6 s/100 m.
+    too_fast = dataclasses.replace(SWIM_STEP, range=(-104.0, -94.0), resolved=(-4, 6), metres=None)
+
+    assert event_for(SESSION_ID, TITLE, of_sport("swim", "pool", SWIM_STEP, too_fast)) is None
