@@ -1684,10 +1684,10 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
 | `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ. Saving the week writes the two limits, saving the preferences the next three, and choosing a methodology its id, each leaving the rest as it is. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series, the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`) |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series, the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06) |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
-| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot; what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). The table holds the bike as the only sport, the two environments, a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). The unit that will be edited (12.1) and that is published |
+| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot; what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim is stored before step 10 of stage 3: the table holds the bike as the only sport, the two environments, a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). The unit that will be edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
@@ -2137,6 +2137,22 @@ boundaries of its own anchor, so all of a step's time goes to one zone:
 These boundaries are the defaults of the table above, still not reviewed by the
 athlete (R9). None of the Polarized file's steps straddles one.
 
+**Built in step 6 of stage 3** (2026-12-06): a planned step of a run and of a swim
+is zoned by the same rule, the middle of its range against its own anchor
+(`zone_of` in `app/planner/zones.py`; a ruling of step 6 of stage 3, approved by the
+athlete with the step's plan on 2026-12-06):
+
+- `threshold_pace`: the range is fractions of threshold speed (9.2). Low when the
+  middle is at most 0.88; moderate when it is above that and at most 1.00; high
+  above 1.00.
+- `css`: the range is an offset in seconds per 100 m from the CSS pace, a larger
+  number being slower (9.2). Low when the middle is above 6 s; moderate from 6 s
+  down to 0, both included; high below 0.
+- A middle within 1e-9 of a boundary counts as on it, as for the bike.
+
+These are the boundaries of the table above as written, and like the bike's they
+are defaults the athlete has not reviewed (R9).
+
 ### 8.2 Bike
 
 - **Power curve.** For each ride with trainer power, compute the best average power
@@ -2325,11 +2341,32 @@ scores 100.
     being the session's planned time. So an hour of one step whose middle is m
     scores 100 × m².
   - It reads no resolved watts or beats, so it does not depend on the FTP's value:
-    the same session has the same planned load for any athlete.
+    the same session has the same planned load for any athlete. Since step 6 of
+    stage 3 that holds for a ride and a run, and not for a swim, whose planned load
+    reads the CSS (below).
   - A session shorter than 30 seconds has no normalized power (8.2), and its
     planned load is 0 (a ruling).
   - An easy ride is one `work` step (a ruling), so every second of it counts the
     same and its planned load grows in proportion to its length.
+  - **A run and a swim** (built in step 6 of stage 3, 2026-12-06;
+    `planned_load(sport, items, snapshot)` in `app/planner/load.py`). Both follow
+    the table above as written; they are rulings of step 6 of stage 3, approved by
+    the athlete with the step's plan on 2026-12-06, and the signature and the load
+    of no steps are rulings of step 6 of stage 3 made after that approval.
+    - A run: hours × m² × 100, m being the mean of its steps' middles, each a
+      fraction of threshold speed (9.2), weighted by their seconds. It reads no
+      threshold, so the same run has the same planned load for any athlete. There
+      is no 30-second rule.
+    - A swim: hours × (average speed / CSS speed)³ × 100, so an hour at CSS scores
+      100. A step by distance covers its metres, and a step by time covers
+      100 × seconds / (CSS + the middle of its offsets) metres. It reads the CSS of
+      the session's snapshot: the one planned load that follows a threshold,
+      because an offset in seconds is a different share of a fast and of a slow
+      CSS.
+    - A session of no steps has no load, in every sport.
+    - Should step 3 of stage 3 fix the completed load of a run or a swim on
+      another variant, by matching Intervals.icu (8.8, below), the planned load is
+      to follow it, so that planned and completed load share a formula.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
@@ -2697,7 +2734,9 @@ code is `backend/app/methodology/`.
 | `constraints` | List of named rules with values |
 
 A **session template** has an id, a name, a description, a sport, an environment
-(trainer, outdoor, pool, any), a zone category, a list of steps, and optionally a list
+(trainer, outdoor, pool, any; since step 6 of stage 3 the environments built are
+`trainer`, `outdoor`, `treadmill`, `pool` and `open_water`, each sport its own, and
+there is no `any`, below), a zone category, a list of steps, and optionally a list
 of **levels** with a progression strategy. A **step** has a type (warm-up, work,
 recovery, cool-down, repeat), a duration or distance, and a target expressed against
 an anchor:
@@ -2717,6 +2756,9 @@ that nothing reads.
   `trainer` and `outdoor`; steps measured by time, never by distance. The basis is
   `time_in_zone` and the scope `week`. Runs, swims, pools, `any`, distances,
   `threshold_pace`, `css` and `session_count` come with the files that need them.
+  Since step 6 of stage 3 the run and the swim, their environments and anchors and
+  steps by distance are in the schema (below, "Built in step 6 of stage 3"); `any`
+  and `session_count` still wait for a file that needs them.
 - **Fields the format lacked**, added in step 8:
   - `sources`, in the header: at least one published work, each with its title,
     author and `supports` (which numbers of the file it backs), and a year and an
@@ -2734,7 +2776,8 @@ that nothing reads.
   sentence that a duration is written with units, and so is `1:30`, which YAML
   reads as the number 90; a fraction, a space and a total of zero are refused as
   well. The model holds a duration as whole seconds. Shares and target ranges are
-  fractions: of the week's time, and of the anchor.
+  fractions: of the week's time, and of the anchor. Since step 6 of stage 3 a target
+  against `css` is the one exception: an offset in seconds per 100 m (below).
 - **Strict loading.** The YAML is read as plain data only, by a loader built on
   PyYAML's `SafeLoader`: mappings, lists, text, numbers and booleans. Refused, each
   with its line: a tag of any kind; anchors, aliases and the merge key `<<`, so
@@ -2757,10 +2800,14 @@ that nothing reads.
     `low`, with a `duration` from `min` to `max` and one target.
   - A step is a warm-up, work, recovery or cool-down with a duration and a target,
     or a `repeat` with a `count` from 1 and its steps; a repeat holds no repeat. A
-    duration or a count may instead name a level, `{level: <name>}`.
+    duration or a count may instead name a level, `{level: <name>}`. Since step 6
+    of stage 3 a swim step may have a `distance_m` in place of its duration (below).
   - A target range keeps 0 < low ≤ high. No upper bound is set here: the bounds
     are on a target once resolved, in watts or beats per minute, and are the
-    validator's (`S-TARGET`, 11.1).
+    validator's (`S-TARGET`, 11.1). Since step 6 of stage 3 that holds for `ftp`,
+    `lthr` and `threshold_pace`; a `css` range keeps low ≤ high, either end
+    possibly 0 or below, and the bounds of a resolved pace are the validator's
+    too.
   - `long_session.<sport>.max_share_of_week` is above 0 and at most 1.
   - `constraints` is a list, which may be empty, of rules each named at most once.
 - **Cross-checks**, which need the whole file, each refused at the field at fault:
@@ -2786,7 +2833,11 @@ that nothing reads.
     are of both kinds and that breaks one of the two checks above is refused by
     both. That the loader refuses such a template was decided by the athlete
     on 2026-12-04 (step 13 of stage 2); the sentence and where it is refused are
-    rulings of step 13.
+    rulings of step 13. Since step 6 of stage 3 the rule is one anchor whatever
+    the sport, and the sentence is "one target kind per workout: its steps are all
+    against one anchor (spec 14.3)" (a ruling of step 6 of stage 3, made after the
+    athlete approved the step's plan). Only a bike template, with two anchors of
+    its own, can break it without breaking the anchors of its sport (below).
   - When the file names `recovery_week_every` and its load progression is a
     `step_cycle`, the cycle has fewer build weeks than the rule's value.
   - Added in step 9 of stage 2 (2026-12-03), for the outline (10.2): the file's own
@@ -2860,6 +2911,59 @@ that nothing reads.
     which `W-LONG` checks in a week of enough sessions (11.1). The builder keeps
     every easy ride within it where `W-LONG` checks it (10.2).
 
+**Built in step 6 of stage 3** (2026-12-06): the run and the swim in the schema
+(`app/methodology/schema.py`). The athlete approved the step's plan on 2026-12-06;
+each point below is a ruling of step 6 of stage 3 approved with it, unless it says
+otherwise. `backend/app/methodology/files/README.md` says the same for a person
+who writes a file.
+
+- **Sports, environments and anchors.** `sports` names any of `bike`, `run` and
+  `swim`. Each template, key or fill, is of one of them, and its environment and
+  its targets are its sport's own. There is no `any`. `ENVIRONMENTS` and `ANCHORS`
+  in `app/methodology/schema.py` are the one place that says which a sport has, and
+  the plan's model reads them too (10.2):
+
+  | Sport | Environments | Anchors |
+  |---|---|---|
+  | `bike` | `trainer`, `outdoor` | `ftp`, `lthr` |
+  | `run` | `outdoor`, `treadmill` | `threshold_pace` |
+  | `swim` | `pool`, `open_water` | `css` |
+
+- **A run by pace only.** In step 6 a run is prescribed by pace alone: there is no
+  run by heart rate, so a plan reads no run LTHR (the athlete's answer to a
+  question of the step's plan, 2026-12-06).
+- **A target's range.** The key is `range` for every anchor, the smaller number
+  first. Against `threshold_pace` it is fractions of threshold speed, read like
+  FTP's: `{anchor: threshold_pace, range: [0.95, 1.0]}` is 95 to 100% of threshold
+  speed, so the high fraction is the faster pace. Against `css` it is an offset in
+  seconds per 100 m from the CSS pace: `{anchor: css, range: [2, 6]}` is CSS + 2 s
+  to CSS + 6 s, an end of 0 is CSS itself, and a negative offset is faster than
+  CSS, as in `[-3, 0]`. That a `css` target's key is `range`, and not another name,
+  is a ruling of step 6 of stage 3 made after the athlete approved the step's plan.
+- **Steps by distance.** A swim step may have `distance_m`, a whole number of
+  metres from 1 such as `400`, in place of `duration`: a step has one of the two,
+  never both ("a step has a duration or a distance_m, never both") and never
+  neither ("a step has a duration, or in a swim a distance_m"). No level stands for
+  a distance. Fill templates stay by time, with a `duration` from `min` to `max` in
+  every sport. A written `null` for `duration` or `distance_m` is refused with "is
+  empty" (a ruling of step 6 of stage 3, made while building, after the approval).
+- **Cross-checks added**, each at the field at fault, checked for every template
+  after its levels and before the outdoor rule above:
+  1. its environment is one of its sport's ("a run template's environment is
+     outdoor or treadmill", and one such sentence for each sport);
+  2. each of its targets is against an anchor of its sport ("a swim template's
+     targets are against css", and so on);
+  3. a key template of another sport than the swim has no step by distance ("only
+     a swim step is measured by distance: a step of another sport has a
+     duration").
+- **`schema_version` stays 1**: a file written for stage 2 loads unchanged. The
+  shipped file is unchanged (9.3).
+- **What the week builder reads** is unchanged: it plans the bike alone, from the
+  bike's templates, until step 9 of stage 3 (10.2). A test holds that the
+  Polarized file widened with a made-up run and swim, and with `per_sport_max`
+  naming the three sports, plans the reference cyclist's weeks as the file alone
+  does (`backend/tests/planner/test_bike_only_builder.py`).
+
 ### 9.3 The Polarized 80/20 file
 
 The file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is the
@@ -2884,6 +2988,11 @@ bike only, and holds:
   65% and then 45% of the load of the last week before it, that keeps the
   intensity. There is no `peak` phase, so a plan has no peak weeks;
 - the six constraints of 9.4.
+
+Step 6 of stage 3 left the file as it was: its bytes and its SHA-256 are those it
+had, which a test pins (`backend/tests/methodology/test_shipped.py`), and it is
+still a file of the bike alone. Step 7 of stage 3 adds its run and swim templates,
+each number reviewed by the athlete (R9).
 
 **The athlete reviewed every number and accepted it (R9):** those of version 1 on
 2026-12-02, and the one added since, the length of the build, on 2026-12-03. Each
@@ -3189,7 +3298,18 @@ session, under its numbers (4.1, 4.2).
    snapshot and keeps it on each session (step 10), and since step 11 the snapshot
    is stored with each session (`planned_session.snapshot`, 6). The snapshot is
    the FTP and the LTHR that hold on the week's Monday (a ruling of step 11, to
-   review).
+   review). Since step 6 of stage 3 it resolves a pace too, to whole seconds, a
+   half going up (`nearest_whole`, which now takes any finite value: −2.5 gives
+   −2). Against `threshold_pace` each end is the threshold pace in seconds per
+   kilometre divided by its fraction, so the high fraction gives the faster end;
+   against `css` each end is the CSS in seconds per 100 m plus its offset. A
+   resolved pair has the smaller number first, which for a pace is the faster
+   end. The snapshot holds the run's threshold pace in seconds per kilometre and
+   the CSS in seconds per 100 m (`Snapshot.threshold_pace`, `Snapshot.css`), each
+   above zero or none. These are rulings of step 6 of stage 3, approved by the
+   athlete with the step's plan on 2026-12-06. Step 2 of stage 3 stores those
+   thresholds, either in these units or in its own, named for step 10 to convert
+   when it reads them into a plan's snapshot.
 8. **Validate** (section 11). A plan that fails a hard invariant is not saved. The
    week builder answers only a week that passes every check of 11.1 (step 10).
 
@@ -3297,7 +3417,10 @@ inputs give an equal answer.
   No file the loader accepts reaches that in stage 2: `per_sport_max` can name only
   the bike, and `per_week.max` is at most what it adds up to (9.2), so the most is
   `per_week.max`, never under `per_week.min`, and a file whose `per_sport_max` does
-  not name the bike has 0 for both. Which count is kept is below.
+  not name the bike has 0 for both. Since step 6 of stage 3 `per_sport_max` may
+  name the run and the swim too, so the bike's most can be under `per_week.max`
+  and under the least; only the most is then tried, as above. Which count is kept
+  is below.
 - **The templates and their levels.** A count of k takes k of the phase's key
   templates of the bike in the file's order, going on from the template after the
   one of the week before's last key session, by day and start, and wrapping round
@@ -3614,6 +3737,42 @@ screen in 4.2, the tables in 6.
   0.085 s against the test database, measured once by the builder of the step on
   made-up data. **Verify** on the deployed service.
 
+**Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
+swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
+the step's plan on 2026-12-06, unless it says otherwise.
+
+- **The model** (`app/planner/model.py`). A session is a ride, a run or a swim,
+  and its constructor refuses one whose environment is not its sport's or one of
+  whose steps, inside a repeat too, is against an anchor not its sport's
+  (`ENVIRONMENTS`, `ANCHORS`, 9.2). A step's target is its `range`, as the file
+  names it: fractions with 0 < low ≤ high against `ftp`, `lthr` and
+  `threshold_pace`, and against `css` an offset with low ≤ high, either end
+  possibly 0 or below. A step has a `power_equivalent` only at `lthr`, and may have
+  `metres`, a whole number from 1, only against `css`; every step has its
+  `seconds`. The snapshot holds four thresholds, each above zero or none: `ftp` in
+  watts, `lthr` in beats per minute, `threshold_pace` in seconds per kilometre and
+  `css` in seconds per 100 m. That the field was renamed from `fraction` to
+  `range`, its stored key staying `fraction` (6), is a ruling of step 6 of stage 3
+  made after the approval.
+- **How long a step by distance lasts**: metres / 100 × (CSS + the middle of its
+  offsets), to the nearest whole second, a half going up (`seconds_by_distance` in
+  `app/planner/targets.py`, the one place a distance becomes time; the validator
+  calls it, 11.1). So a swim's length follows the CSS. A planned step keeps its
+  `metres` beside its `seconds`.
+- **Making a session** (`key_session` and `fill_session` in
+  `app/planner/sessions.py`): a ride, a run or a swim alike, its planned load by
+  its sport (8.5). `can_resolve` is true exactly when every target's anchor has its
+  threshold in the snapshot, every target against `css` has a pace above zero at
+  the middle of its range, and every step by distance lasts at least one second;
+  both functions raise exactly when it is false (a ruling of step 6 of stage 3
+  made after the approval).
+- **What does not change.** The week builder plans the bike alone, from the bike's
+  templates, and reads no sport practiced until step 9 of stage 3. Generate's
+  snapshot holds the FTP and the LTHR alone: reading the stored run and swim
+  thresholds into it is step 10's. No run or swim is stored before step 10
+  (`planned_session`, 6). The reference weeks of 11.3 are byte for byte what they
+  were.
+
 ### 10.3 Scheduling
 
 Placing sessions in windows is a constraint problem solved by ordered search with
@@ -3815,7 +3974,8 @@ cases. A check whose rule the week's phase does not name is skipped.
   and per sport at most `per_sport_max`; a sport that `per_sport_max` does not name
   may have none (a ruling). Measured is the count, and the bound the min, the max or
   the sport's most. Unit: sessions. Placed at the week. Cases: `below_min`,
-  `above_max`, and one per sport, `bike_above_max` in stage 2. Since step 10 a week
+  `above_max`, and one per sport, `bike_above_max` in stage 2 and, since step 6 of
+  stage 3, `run_above_max` and `swim_above_max` beside it. Since step 10 a week
   that plans fewer than seven days, the event's week, is not held to the min
   (decided by the athlete on 2026-12-03): an event on a Monday makes a week of no
   session, and that is no fault. The max and the sport's most hold in every week.
@@ -3883,7 +4043,12 @@ cases. A check whose rule the week's phase does not name is skipped.
   on the trainer (`key_not_on_trainer`), and every step of it is by FTP
   (`key_not_by_power`). Always, every step of an outdoor session is by LTHR
   (`outdoor_not_by_heart_rate`; 10.5, D3). It does not check that an outdoor ride is
-  low: `W-DIST` counts its time. No number. Placed at the session.
+  low: `W-DIST` counts its time. No number. Placed at the session. Since step 6 of
+  stage 3 it is still the bike's rule alone. What no plan can hold is refused
+  before it: the plan's constructors refuse a session whose environment or whose
+  steps' anchors are not its sport's, `metres` on a step that is not against `css`
+  and a power equivalent on a step that is not at `lthr` (10.2), and the loader
+  refuses the same in a file (9.2).
 - **`S-LENGTH`**, on each session whose template is a fill template of the week's
   phase (added in step 10 of stage 2, decided by the athlete on 2026-12-03; that
   only those are looked at is a ruling). It lasts at least the template's
@@ -3907,6 +4072,26 @@ cases. A check whose rule the week's phase does not name is skipped.
   (7.4) for a power and a heart rate no rider produces; 1 W and 250 are new in this
   step and come from no published source. The athlete approved the four limits on
   2026-12-03, with the plan of step 9.
+
+  Since step 6 of stage 3 (2026-12-06) a step is judged by its own anchor, and the
+  sane bounds by anchor are one table (`_TARGET_BOUNDS` in
+  `app/validation/week.py`). A run's resolved pace lies within 120 to 1,200 seconds
+  per kilometre (2:00/km to 20:00/km) and a swim's within 40 to 600 seconds per
+  100 m, both ends included: new numbers with no source, defaults the athlete has
+  not reviewed (R9). Eight cases: `low_run_pace_not_derived`,
+  `high_run_pace_not_derived`, `low_swim_pace_not_derived`,
+  `high_swim_pace_not_derived`, `run_pace_below_min`, `run_pace_above_max`,
+  `swim_pace_below_min` and `swim_pace_above_max`. "Low" names the smaller
+  resolved number, which for a pace is the faster end, so `run_pace_below_min` is
+  a pace faster than the fastest a target can be. Units: seconds per kilometre and
+  seconds per 100 m. The bounds and these cases are rulings of step 6 of stage 3,
+  approved by the athlete with the step's plan on 2026-12-06. Two rulings of step 6
+  of stage 3 were made after that approval: a ninth case, `seconds_not_derived`
+  (unit: seconds), a swim step by distance whose seconds are not what
+  `seconds_by_distance` gives against the snapshot's CSS (10.2), measured the
+  step's seconds and bound what its metres take, not checked without a CSS, where
+  `threshold_missing` says all there is; and a swim target that resolves below
+  zero, which the model accepts, is left to `swim_pace_below_min` to catch.
 - **`B-RECOVERY`**, on an outline, with `recovery_week_every`, N, in the phase of
   the week at fault. No N build weeks in a row. A recovery week or a taper week ends
   a run: a taper week is not a build week (a ruling). A run is reported once, at its
@@ -4309,7 +4494,9 @@ in the athlete's zone), `type` (sport), `name`, `description` (workout text, 14.
 on it. The command of point 4 creates its events with `type` `Ride` and `indoor`
 true, as for a trainer ride, and sends `indoor` false in its changes, to see whether
 an update moves it. The publisher sends `type` `Ride` for every session, `indoor`
-true on the trainer and false outdoors, and no `uid` (below).
+true on the trainer and false outdoors, and no `uid` (below). Since step 6 of stage 3
+the event of a run and of a swim is written too, though none is stored before step
+10 of stage 3 (below, "What an event says").
 
 - **Idempotent.** Each session stores a hash of what was last sent. A publish run
   sends only sessions whose hash changed, so running it twice sends nothing new.
@@ -4512,7 +4699,15 @@ below; only what the job answers differs (5.5).
     of two kinds and so no workout text (14.3, R46). Nothing is sent for it. A
     session published before and with no event now would be one too, and its
     event would not be removed (a ruling of step 13); nothing in stage 2 changes
-    a stored session, so that cannot arise yet;
+    a stored session, so that cannot arise yet. Since step 6 of stage 3 a session
+    with a resolved pace that is not above zero has no text either, and so no
+    event (`NO_SUCH_PACE` in `app/publishing/text.py`, where the faster end, the
+    first of `resolved`, is 0 or below). The status's sentence about targets of
+    two kinds is left as it is: no such session can be in a stored plan, because
+    `S-TARGET` (`swim_pace_below_min`, 11.1) refuses its week, and no run or swim
+    is stored before step 10 of stage 3; whether the sentence needs a second case
+    is step 10's to settle (a ruling of step 6 of stage 3, made after the
+    athlete approved the step's plan);
   - to remove: published and not of the newest plan of its week, whatever its
     day: a replaced week (10.2, R41). An earlier plan's session never published
     has nothing to remove.
@@ -4521,7 +4716,16 @@ below; only what the job answers differs (5.5).
   its workout text (14.3); `start_date_local` its day and start on the athlete's
   clock, with no zone; `external_id` the session's id. No `uid` is sent. The title
   is passed to `event_for` beside the planner's session, which does not carry it
-  (a ruling of step 13).
+  (a ruling of step 13). Since step 6 of stage 3 (a ruling of step 6 of stage 3,
+  approved by the athlete with the step's plan on 2026-12-06): `type` is `Ride`
+  for a ride, as before, `Run` for a run outdoors or on the treadmill, `Swim` for
+  a swim in the pool and `OpenWaterSwim` for one in open water; `indoor` is true
+  only on the trainer and the treadmill, and false in the pool. `event_for` reads
+  the type from `TYPES`, by sport and environment, and `indoor` from `INDOORS`
+  (`app/publishing/events.py`). A ride's event and
+  its hash are as they were, which a test pins. **Verify**: whether Intervals.icu
+  and the watch take these types and this `indoor` as meant, until the athlete
+  walks the run and swim rows of the test matrix after step 10 of stage 3 (14.5).
 - **The hash** is the SHA-256, in lowercase hex, of the event's payload written as
   JSON with its keys sorted, no spare whitespace, characters outside ASCII as they
   are, in UTF-8 (a ruling of step 13). Any field that changes changes it. So a
@@ -4671,6 +4875,36 @@ Every other point below is a ruling of step 12.
   answers for every event it sends, and the page of a planned session says when
   it differs from the session's (4.1): a duration read otherwise shows there. The
   targets Intervals.icu read are not compared.
+
+**Built in step 6 of stage 3** (2026-12-06): the text of a run and of a swim, after
+the table above. Each point is a ruling of step 6 of stage 3, approved by the
+athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
+
+- A run's step is `- 3m 3:54/km-4:05/km Pace`. A swim's is
+  `- 400mtr 1:33/100m-1:38/100m Pace` by distance, or `- 5m 1:33/100m-1:38/100m Pace`
+  by time.
+- The pace is the step's resolved pace (10.2), the faster end first and the unit on
+  both ends, written once when both ends are the same second. Minutes are not
+  padded and may pass 59, as in `61:40/km`; seconds have two digits. A distance is
+  always in `mtr`, never `km`, and never `m`, which is minutes.
+- A resolved pace whose faster end, the first of `resolved`, is 0 or below has no
+  text: the session is refused with a fixed sentence (`NO_SUCH_PACE`), and so has
+  no event (14.2). A ruling of step 6 of stage 3 made after the approval.
+- Headings and repeats are as for a ride. `percents` refuses a step against `css`
+  with a fixed sentence (`NOT_A_PERCENTAGE`), since an offset is no percentage; a
+  ruling of step 6 of stage 3 made after the approval.
+- What is known of Intervals.icu's format, from its public quick guide, read on
+  2026-12-06: a pace is written `5:00/km Pace`; its example of a range has the unit
+  on both ends and the faster end first (`3:00/100m-4:00/100m Pace`); a percentage
+  of pace exists too (`78-82% Pace`); a distance is `500mtr` or `2km`, and `m` is
+  minutes; a step with no target is not described; a repeat inside a repeat is not
+  supported. Whether the order of a range's ends matters is not stated.
+- **Verify**, all of the above, until the athlete walks the run and swim rows of
+  the test matrix after step 10 of stage 3 (14.5). A risk, not confirmed: a thread
+  on Intervals.icu's forum is titled as saying that pace ranges show "as note
+  only" on a Fenix 7 and other Garmin watches. Only its title was seen, not the
+  thread. If the walk confirms it, the fix would be one pace a step in place of a
+  range (R4).
 
 ### 14.4 Edits made outside the application
 
@@ -5240,7 +5474,13 @@ the framework with its own 422.
 It reads stored columns: the watts and beats are the stored ones, and the
 percentages and the text are worked out when read from the stored steps. It
 writes nothing, needs the session like the plan's other routes, and carries
-`Cache-Control: no-store`, as every answer under `/api` does.
+`Cache-Control: no-store`, as every answer under `/api` does. Step 6 of stage 3
+left its answer as it was, with a ride's steps only: a step's `anchor` is typed
+`ShownAnchor`, `ftp` or `lthr`, as the frontend's type has it, and `_session_step`
+refuses a step against another anchor with a fixed sentence (`NOT_A_RIDES_STEP`),
+which no stored session reaches. No run or swim is stored before step 10 of stage
+3, which widens the response model, its example and the frontend's type together
+(a ruling of step 6 of stage 3, made after the approval).
 
 **`GET /publish/status`** (step 13 of stage 2) says what a publish would do now
 (14.2), worked out from our database alone: it never asks Intervals.icu and writes
@@ -5961,6 +6201,58 @@ point is ruled on in the plan of the step that needs it.
   triathlon week builder, step 9, and until then the planner plans the bike alone
   and the base says bike (3.2). Of the line for Settings under "Done when", the
   step meets the first half, "sets the sports practiced and shows the time zone".
+- The methodology widened for run and swim (step 6; 6, 8.1, 8.5, 9.2, 9.3, 10.2,
+  11.1, 14.2, 14.3, 16), on 2026-12-06. A methodology file may name the bike, the
+  run and the swim, each template held to its sport's environments and anchors,
+  with targets against `threshold_pace` and `css` and swim steps by `distance_m`
+  (9.2). The plan in memory holds a run and a swim: steps against the two new
+  anchors resolved to whole seconds of pace, a swim step by distance with its
+  metres and the seconds they take, and a snapshot with a threshold pace and a CSS
+  (10.2). A planned step of a run or a swim has its zone (8.1) and a session its
+  planned load (8.5); `S-TARGET` judges a pace and the seconds of a step by
+  distance (11.1); the stored form, the workout text and the event of a run and a
+  swim are written (6, 14.3, 14.2). The athlete approved the step's plan as
+  written on 2026-12-06, with its sixteen picks, and answered its three questions:
+  in step 6 a run is prescribed by pace only, so a plan reads no run LTHR; a rest
+  at the wall with no target is left to step 7's plan; and the note of units goes
+  to lane A, whose step 2 stores the run and swim thresholds in the snapshot's
+  units or names its own for step 10 to convert (10.2). Each pick is a ruling of
+  step 6 of stage 3, approved by the athlete with the step's plan, and is said
+  where it belongs.
+  - **Rulings of step 6 of stage 3 made after the approval** (not part of what the
+    athlete approved; the review lists them for the athlete): the key `range` for
+    a target against `css`, the loader's sentence of one target kind per workout,
+    and a written `null` for `duration` or `distance_m` refused (9.2); a planned
+    step's `fraction` renamed `range`, its stored key unchanged (10.2, 6);
+    `planned_load(sport, items, snapshot)` and no load for no steps (8.5); what
+    `can_resolve` holds (10.2); the bounds by anchor in one table,
+    `_TARGET_BOUNDS`, the case `seconds_not_derived`, and a swim target below zero
+    left to `swim_pace_below_min` (11.1); the stored key `offset` for a step
+    against `css`, with `metres` only when it is by distance (6); `NO_SUCH_PACE`
+    and `percents` refusing a step against `css` (14.3, 14.2); the page of a
+    planned session kept to a ride's steps (`ShownAnchor`, 16); and in the tests,
+    the strategies drawing sessions of the three sports (`sports=`), their keyword
+    `both` renamed `every`, and the two tests that had a test database's name
+    written in them reading it from the test URL.
+  - **What it changed for a ride:** nothing. The shipped Polarized file's bytes and
+    hash are as they were (9.3). No number of a ride, no ride's stored JSON,
+    workout text, event or published hash changed: the first commit of the piece
+    that wrote the stored form, the text and the event pinned a ride's two event
+    hashes and its stored JSON on the code as it was before, and they still hold.
+    The reference weeks of 11.3 are byte for byte what they were. No table, column or
+    migration was added, no primitive (9.4), and no route's answer or screen changed.
+    `schema_version` and the version of the copy of the inputs stay 1.
+  - **What is left:** step 7, the Polarized file's run and swim templates, whose
+    plan settles a rest at the wall with no target; step 8, the cross-sport rules;
+    step 9, the triathlon week builder, until which the planner plans the bike
+    alone and reads no sport practiced; step 10, which reads the stored run and
+    swim thresholds into a plan's snapshot, stores runs and swims
+    (`planned_session` still refuses any sport but the bike), widens the page of a
+    planned session (16), and after which the athlete walks the run and swim rows
+    of the test matrix (14.5). Still **Verify**: the event's `type` and `indoor`
+    for a run and a swim (14.2) and the text of a pace (14.3), with the risk
+    recorded under R4. The pace bounds of `S-TARGET` and the zone boundaries of a
+    pace are defaults the athlete has not reviewed (R9). Open: R48.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -5994,12 +6286,12 @@ of it: it is stage 2.
 | R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted in stage 5. Look again if a webhook for API keys ships |
 | R2 | `external_id` upsert may not match with a personal API key. The API's description, read on 2026-12-01, ties both the upsert and the delete by `external_id` to the OAuth application that created the event (14.2) | Duplicate events; events that cannot be deleted by our id | Closed on 2026-12-04, by the run of the command of 14.2 on a far day, made before the publisher was built, on the athlete's yes for that run: with the personal key the upsert matched on `external_id` for an update, the same event sent three times left one event, and the delete by `external_id` matched. The update and the delete by the event's own id worked too, and a `uid` of ours was not kept (14.2). The publisher creates and updates with the upsert matched on `external_id`, and still stores each event's own id and deletes by it, in a bulk delete by `id` (decided by the athlete on 2026-12-04, step 13 of stage 2; 6, 14.2) |
 | R3 | Garmin upload from Intervals.icu is reported as unreliable at times; swim support untested | Workouts missing on the watch | Test matrix in stage 2; Calendar always has the text version |
-| R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3 |
+| R4 | Pace format compatibility on the Fenix 6 | Wrong or missing targets | Absolute paces by default; test in stage 3. Since step 6 of stage 3 a run's and a swim's step are written as a range of absolute paces (14.3). Not confirmed: a thread on Intervals.icu's forum is titled as saying that pace ranges show "as note only" on a Fenix 7 and other Garmin watches; only its title was seen. If the athlete's walk of the destinations after step 10 of stage 3 confirms it, the fix would be one pace a step in place of a range (14.3, 14.5) |
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -6038,6 +6330,7 @@ of it: it is stage 2.
 | R45 | On Settings a click on a link of "On this page", and so on a link of the block of what is missing (4.4), scrolls to its section but leaves the focus on the page's body: the heading is focused only when an address with a section is opened (`useArrival`). Older than step 11 of stage 2, found while it was checked. The link to Thresholds in Destinations (step 13 of stage 2) is one more link that behaves so | A keyboard or a screen reader stays where it was while the page moves | Open; no step plans the fix yet |
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
+| R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
 
 ---
 

@@ -91,7 +91,8 @@ both sides on every push.
 - When two sessions build in parallel, each runs its tests on a database of its
   own, named on the command line by `TEST_DATABASE_URL` (the name must end in
   `_test`), because a run of the suite drops and recreates its database. Never set
-  it in `.env`.
+  it in `.env`. No test has a test database's name written in it: it reads the
+  name from that URL.
 - Host-side commands that touch a database (`uv run alembic ...`, scripts) use
   `DATABASE_URL` from `.env`. Check which host it names before running one, or run
   it through Compose, which pins the local database. Production changes only by a
@@ -207,7 +208,11 @@ both sides on every push.
   planned session. `percents` is shared with the route of a planned session
   (`GET /plan/sessions/{id}`), so the page and the text never round apart. A
   template added to the shipped file fails `tests/publishing/test_text.py` until
-  its text is written there.
+  its text is written there. A run's step is `- 3m 3:54/km-4:05/km Pace`, a swim's
+  `- 400mtr 1:33/100m-1:38/100m Pace` (or a duration in place of the distance), the
+  faster end first; `percents` refuses a step against `css`. A ride's text must
+  stay as it was. That route answers a ride's steps only until step 10 of stage 3
+  widens its response model, its example and the frontend's type together.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
@@ -303,7 +308,10 @@ both sides on every push.
   `phases.merge` alone, and the merged phase passes the same model and
   cross-checks. A change to a shipped file is reviewed against the sources it
   lists, and a number added or changed in it is a default until the athlete has
-  reviewed it (R9).
+  reviewed it (R9). `Sport`, `ENVIRONMENTS` and `ANCHORS` in `schema.py` are the
+  one place that says which environments and anchors a sport has; the plan's
+  model and the strategies read them. A target against `css` is an offset in
+  seconds per 100 m, not a fraction, and only a swim step may be by `distance_m`.
 - The methodologies' routes (`app/api/methodologies.py`) read
   `request.app.state.methodologies`, never the directory. The choice is
   `planning_setting.methodology_id`, written by `app/athlete/methodology.py` alone,
@@ -323,12 +331,20 @@ both sides on every push.
   no behaviour beyond sums. Their constructors refuse what no plan can hold, with
   a `ValueError` and a test for each refusal, so the validator never meets it: a
   fault a plan can have is an invariant, not a refusal. A session's end is seconds
-  from its day's midnight and is never wrapped.
+  from its day's midnight and is never wrapped. A session is held to its sport's
+  environments and anchors by its constructor. A step's target is `range` (stored
+  as `fraction`, or as `offset` against `css`), and a swim step by distance keeps
+  its `metres` beside its seconds. The snapshot holds four thresholds: `ftp` in
+  watts, `lthr` in beats per minute, `threshold_pace` in seconds per kilometre and
+  `css` in seconds per 100 m.
 - The zone of a step is decided in `app/planner/zones.py` alone, by the middle of
   its range against its own anchor's boundaries of spec 8.1, and a target is
   resolved in `app/planner/targets.py` alone (`resolve`, a half going up). The week
   builder and `S-TARGET` call the same function; do not round a target anywhere
-  else. The boundaries are defaults the athlete has not reviewed (R9).
+  else. A resolved pace has its faster end, the smaller number, first.
+  `seconds_by_distance` (`targets.py`) is the only place a distance becomes time,
+  and the validator calls it too. The boundaries are defaults the athlete has not
+  reviewed (R9).
 - The validators (`app/validation/`, spec 11.1) return every violation and never
   raise on what the constructors accepted; whether one is hard or a warning is the
   caller's. Every case is a row of `CASES` in `violation.py`, with its unit and a
@@ -337,7 +353,9 @@ both sides on every push.
   sorts by the table of 11.1, then by where, then by case; keep every check going
   through it. A float is compared with its bound allowing `ON_THE_BOUND` (1e-9).
   Each week reads the bounds of its own phase, merged, and a rule that phase does
-  not name is not checked.
+  not name is not checked. The sane bounds of `S-TARGET` by anchor are
+  `_TARGET_BOUNDS` (`week.py`): a new anchor needs its row there and its cases in
+  `CASES`.
 - The outline (`app/planner/outline.py`, spec 10.2) is pure: no table, no clock, the
   same inputs give an equal outline. It reads the methodology through its
   primitives (`StepCycle`, `Taper`) and `LoadedMethodology.weeks`, and projects
@@ -357,9 +375,13 @@ both sides on every push.
   `app/validation/week.py` (`sessions_per_day_max`, `long_session_sessions_min`,
   `ON_THE_BOUND`), and `allocate` makes `W-LONG`'s own comparison, share x total
   with that allowance (`_longest_allowed`): change one and you change the other.
+  It plans the bike alone until step 9 of stage 3: do not make `week.py`,
+  `schedule.py` or `fill.py` read a run or a swim before then.
 - The numbers of a planned week come from `planned_load` and the templates of the
-  methodology file, never from the frontend or a model (D1, D2). The load reads
-  fractions, never resolved watts, so it does not follow the FTP's value.
+  methodology file, never from the frontend or a model (D1, D2). The load is by
+  sport (`planned_load(sport, items, snapshot)`) and never reads a resolved
+  target: a ride's and a run's read no threshold, so they do not follow the FTP's
+  value; a swim's reads the snapshot's CSS, and so follows it.
 - The week builder answers a week that passes every check or a `Refusal`, and never
   raises on inputs its constructors accepted, which a property holds. A refusal is
   a case of `SENTENCES` with its fixed sentence, which holds no number and nothing
@@ -377,6 +399,11 @@ both sides on every push.
   from the tables (`week_reading`, for a given week; `what_generate_reads` for the
   week Generate makes now) and stores what is made; it writes none of their rules
   again. Fitness and the reference load come from the bike's series only.
+  The stored form of a ride (`steps_to_json`, `snapshot_to_json`) keeps the six
+  keys and the `{"ftp", "lthr"}` of stage 2, byte for byte, and tests pin that
+  JSON. A step against `css` is stored with `offset` in place of `fraction`, and
+  `metres` only when by distance; `threshold_pace` and `css` are written in a
+  snapshot only when it holds them, so `PARAMETERS_VERSION` stays 1.
 - A Generate request names the Monday of its week (`week_start`), and the server
   makes that week or refuses (`asked_week` in `reads.py`, spec 10.2): so the same
   request means the same week before and after it was carried out. The frontend
@@ -411,7 +438,9 @@ both sides on every push.
   number of a file drawn from a grid a person would write. Draw loads as 0 or at
   least 1, never between, or the 1e-9 allowances fail on noise. A property never
   takes `tmp_path`: one fixture is shared by every example, so a strategy writes
-  its files to a temporary directory of its own.
+  its files to a temporary directory of its own. `sessions` and `checked_weeks`
+  take `sports=` (all three by default) and `every=` (a snapshot with every
+  threshold); draw rides only where a test needs them, and say why beside it.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -510,7 +539,10 @@ both sides on every push.
 - `sent_hash` covers the whole payload of an event. Change what an event says
   (`event_for`, the workout text, or the payload's form) and every published
   session in the window has another hash: the next publish sends them all again.
-  Do that on purpose, and say so in the commit.
+  Do that on purpose, and say so in the commit. A ride's event must stay byte for
+  byte as it was: tests pin two event hashes. The event's `type` (`Ride`, `Run`,
+  `Swim`, `OpenWaterSwim`) and `indoor` (the trainer and the treadmill) by sport
+  and environment are still to verify (spec 14.2).
 - The publisher's routes (`app/api/publish.py`): `GET /publish/status` reads our
   database alone and never asks Intervals.icu; `POST /publish/run` refuses with
   fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
