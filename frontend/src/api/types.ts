@@ -514,15 +514,29 @@ export interface ActivityDetail {
   flags: FlaggedStretch[]
 }
 
-/** The thresholds kept so far: the bike's FTP, LTHR and maximum heart rate (spec 3.1). */
-export type ThresholdKind = 'ftp' | 'lthr' | 'max_hr'
+/**
+ * The kinds of threshold (spec 3.1). Each sport has its own: the bike an FTP,
+ * an LTHR and a maximum heart rate; the run a threshold pace, an LTHR and a
+ * maximum heart rate; the swim a CSS.
+ */
+export type ThresholdKind = 'ftp' | 'threshold_pace' | 'css' | 'lthr' | 'max_hr'
+
+/** The bike's kinds. */
+export type BikeThresholdKind = 'ftp' | 'lthr' | 'max_hr'
+
+/** The kinds that are paces, sent as text. */
+export type PaceThresholdKind = 'threshold_pace' | 'css'
 
 /** Typed by the athlete, taken from Intervals.icu, or proposed by the athlete model. */
 export type ThresholdSource = 'manual' | 'imported' | 'estimated'
 
 /** One value the athlete confirmed. */
 export interface ThresholdValue {
-  /** In the unit of its kind: watts for an FTP, beats per minute for a heart rate. */
+  /**
+   * In the unit of its kind: watts for an FTP, beats per minute for a heart
+   * rate, whole seconds per kilometre for a threshold pace (245 is 4:05), and
+   * seconds per 100 m for a CSS, whole or half (100.5 is 1:40.5).
+   */
   value: number
   /** The first day it holds, on the athlete's calendar, as YYYY-MM-DD. */
   valid_from: string
@@ -552,9 +566,9 @@ export interface ProfileSent {
 
 /** One threshold: what holds today, and what held before. */
 export interface ThresholdOf {
-  sport: 'bike'
+  sport: PracticedSport
   kind: ThresholdKind
-  /** What a value may be at all. A confirmation outside them is refused. */
+  /** What a value may be at all, in the unit of its value. A confirmation outside them is refused. */
   lowest: number
   highest: number
   /** Null while nothing was confirmed. */
@@ -569,7 +583,10 @@ export interface Thresholds {
    * before the first sync, when there is no athlete to hold a threshold.
    */
   today: string | null
-  /** FTP, LTHR and maximum heart rate, always in that order. */
+  /**
+   * Always all seven, in this order: the bike's FTP, LTHR and maximum heart
+   * rate, the run's threshold pace, LTHR and maximum heart rate, the swim's CSS.
+   */
   thresholds: ThresholdOf[]
 }
 
@@ -577,29 +594,45 @@ export interface Thresholds {
 export interface ThresholdsConfirmed extends Thresholds {
   /**
    * How many activities had their load worked out again by this confirmation:
-   * those an FTP reaches whose load, or the FTP behind it, changed. Zero for a
-   * heart rate, which no load is worked out with.
+   * those the bike's FTP reaches whose load, or the FTP behind it, changed.
+   * Zero for any other threshold.
    */
   loads_changed: number
 }
 
-/** A value the athlete confirms. */
-export interface ThresholdConfirmation {
-  sport: 'bike'
-  kind: ThresholdKind
-  value: number
+/** What every confirmation holds, whatever its kind. */
+interface ConfirmationOf {
+  sport: PracticedSport
   /** The first day it holds; today on the athlete's calendar when left out. */
   valid_from?: string
   /**
-   * Our estimate only while it is the FTP the rides give: otherwise the
-   * server refuses it with a 409 and writes nothing.
+   * Our estimate only for the bike's FTP, and only while it is the FTP the
+   * rides give: otherwise the server refuses it and writes nothing.
    */
   source: ThresholdSource
 }
 
+/**
+ * A value the athlete confirms. A watt or a heart rate is sent as a number in
+ * `value`; a pace as the athlete wrote it, in `pace` (`4:05`, or `1:40.5` for
+ * a CSS), which the server reads. A pair the sport has not, or the other
+ * field, is refused.
+ */
+export type ThresholdConfirmation =
+  | (ConfirmationOf & {
+      kind: Exclude<ThresholdKind, PaceThresholdKind>
+      value: number
+      pace?: never
+    })
+  | (ConfirmationOf & {
+      kind: PaceThresholdKind
+      pace: string
+      value?: never
+    })
+
 export interface IntervalsThreshold {
   sport: 'bike'
-  kind: ThresholdKind
+  kind: BikeThresholdKind
   value: number
 }
 

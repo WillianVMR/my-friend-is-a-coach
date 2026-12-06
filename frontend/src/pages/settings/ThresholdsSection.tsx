@@ -9,7 +9,7 @@ import {
   useThresholdProposals,
   useThresholds,
   useThresholdsAtIntervals,
-  type ThresholdKind,
+  type BikeThresholdKind,
   type ThresholdOf,
   type Thresholds,
   type ThresholdSource,
@@ -21,13 +21,13 @@ import type { SectionId } from './sections'
 import styles from './settings.module.css'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
-const NAMES: Record<ThresholdKind, string> = {
+const NAMES: Record<BikeThresholdKind, string> = {
   ftp: 'FTP',
   lthr: 'LTHR',
   max_hr: 'Maximum heart rate',
 }
 
-const UNITS: Record<ThresholdKind, string> = {
+const UNITS: Record<BikeThresholdKind, string> = {
   ftp: 'watts',
   lthr: 'beats per minute',
   max_hr: 'beats per minute',
@@ -39,20 +39,31 @@ const SOURCES: Record<ThresholdSource, string> = {
   estimated: 'from our estimate',
 }
 
-function written(kind: ThresholdKind, value: number): string {
+function written(kind: BikeThresholdKind, value: number): string {
   return kind === 'ftp' ? formatWatts(value) : formatHeartRate(value)
+}
+
+/** One of the bike's thresholds. */
+type BikeThreshold = ThresholdOf & { kind: BikeThresholdKind }
+
+/**
+ * Whether a threshold is the bike's: this section shows the bike's alone. The
+ * server answers the run's and the swim's too, which are left out here.
+ */
+function ofTheBike(one: ThresholdOf): one is BikeThreshold {
+  return one.sport === 'bike' && one.kind in NAMES
 }
 
 /** What the server said of the last confirmation, for the threshold it was. */
 interface Confirmed {
-  kind: ThresholdKind
+  kind: BikeThresholdKind
   /** How many activities had their load worked out again. */
   loadsChanged: number
 }
 
 /** A value on its way to being confirmed: what stands in the form. */
 interface Draft {
-  kind: ThresholdKind
+  kind: BikeThresholdKind
   value: string
   validFrom: string
   /**
@@ -136,7 +147,7 @@ function Bike({
   )?.estimate
 
   const start = (
-    kind: ThresholdKind,
+    kind: BikeThresholdKind,
     value: number | null,
     source: Draft['source'],
   ) => {
@@ -196,7 +207,7 @@ function Bike({
   return (
     <>
       <div className={styles.thresholds}>
-        {thresholds.thresholds.map((one) => (
+        {thresholds.thresholds.filter(ofTheBike).map((one) => (
           <Threshold
             key={one.kind}
             threshold={one}
@@ -238,7 +249,7 @@ function Threshold({
   onCancel,
   onConfirm,
 }: {
-  threshold: ThresholdOf
+  threshold: BikeThreshold
   today: string
   /** What stands in this threshold's form; null while it is closed. */
   draft: Draft | null
@@ -434,7 +445,7 @@ function loadsWorkedOut(count: number): string {
 function AtIntervals({
   onUse,
 }: {
-  onUse: (kind: ThresholdKind, value: number) => void
+  onUse: (kind: BikeThresholdKind, value: number) => void
 }) {
   const headingId = useId()
   const [asked, setAsked] = useState(false)

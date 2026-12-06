@@ -1338,6 +1338,11 @@ const THRESHOLD_NAMES = {
   ftp: ['An FTP', 'watts'],
   lthr: ['An LTHR', 'beats per minute'],
   max_hr: ['A maximum heart rate', 'beats per minute'],
+  // Named for the type check alone: a pace comes as text, which
+  // `confirmThreshold` below refuses as the framework would, until this
+  // stand-in takes the run and the swim.
+  threshold_pace: ['A threshold pace', 'per kilometre'],
+  css: ['A CSS', 'per 100 m'],
 } as const
 
 /**

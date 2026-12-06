@@ -16,6 +16,7 @@ import { whenAwake } from './wake'
 
 export type {
   BestTwentyMinutes,
+  BikeThresholdKind,
   IntervalsThreshold,
   IntervalsThresholds,
   ProposalCrossCheck,

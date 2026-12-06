@@ -39,24 +39,29 @@ FIRST_DAY = "2026-09-03"
 # Intervals.icu's ids of the made-up rides, unique within an athlete.
 NUMBERS = itertools.count(1)
 
+
+def nothing_held(sport: str, kind: str, lowest: int, highest: int) -> dict[str, Any]:
+    return {
+        "sport": sport,
+        "kind": kind,
+        "lowest": lowest,
+        "highest": highest,
+        "in_force": None,
+        "earlier": [],
+    }
+
+
+# The seven, always all seven and in this order: the bike's, the run's, the
+# swim's (decided by the athlete on 2026-12-06, step 2 of stage 3). A pace's
+# bounds are in seconds: 2:30 to 10:00 per kilometre, 0:50 to 5:00 per 100 m.
 NOTHING_HOLDS = [
-    {"sport": "bike", "kind": "ftp", "lowest": 50, "highest": 600, "in_force": None, "earlier": []},
-    {
-        "sport": "bike",
-        "kind": "lthr",
-        "lowest": 80,
-        "highest": 220,
-        "in_force": None,
-        "earlier": [],
-    },
-    {
-        "sport": "bike",
-        "kind": "max_hr",
-        "lowest": 100,
-        "highest": 240,
-        "in_force": None,
-        "earlier": [],
-    },
+    nothing_held("bike", "ftp", 50, 600),
+    nothing_held("bike", "lthr", 80, 220),
+    nothing_held("bike", "max_hr", 100, 240),
+    nothing_held("run", "threshold_pace", 150, 600),
+    nothing_held("run", "lthr", 80, 220),
+    nothing_held("run", "max_hr", 100, 240),
+    nothing_held("swim", "css", 50, 300),
 ]
 
 
@@ -125,8 +130,10 @@ def refusal(api: TestClient, **said: Any) -> tuple[int, Any]:
     return response.status_code, response.json()["detail"]
 
 
-def of(thresholds: dict[str, Any], kind: str) -> dict[str, Any]:
-    found: dict[str, Any] = next(one for one in thresholds["thresholds"] if one["kind"] == kind)
+def of(thresholds: dict[str, Any], kind: str, sport: str = "bike") -> dict[str, Any]:
+    found: dict[str, Any] = next(
+        one for one in thresholds["thresholds"] if (one["sport"], one["kind"]) == (sport, kind)
+    )
     return found
 
 
@@ -299,11 +306,277 @@ def test_each_kind_is_confirmed_on_its_own(api: TestClient, athlete: Athlete) ->
     confirm(api, kind="max_hr", value=188)
     after = confirm(api, kind="lthr", value=165)
 
-    assert [(one["kind"], one["in_force"]["value"]) for one in after["thresholds"]] == [
-        ("ftp", 250.0),
-        ("lthr", 165.0),
-        ("max_hr", 188.0),
+    assert [
+        (one["sport"], one["kind"], one["in_force"] and one["in_force"]["value"])
+        for one in after["thresholds"]
+    ] == [
+        ("bike", "ftp", 250.0),
+        ("bike", "lthr", 165.0),
+        ("bike", "max_hr", 188.0),
+        ("run", "threshold_pace", None),
+        ("run", "lthr", None),
+        ("run", "max_hr", None),
+        ("swim", "css", None),
     ]
+
+
+# --- the run's and the swim's -----------------------------------------------------------------
+
+
+def test_a_runs_threshold_pace_is_sent_as_text_and_stored_in_seconds_per_kilometre(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    after = confirm(api, sport="run", kind="threshold_pace", pace="4:05")
+
+    # 4 x 60 + 5 = 245 seconds per kilometre.
+    assert of(after, "threshold_pace", "run") == {
+        "sport": "run",
+        "kind": "threshold_pace",
+        "lowest": 150,
+        "highest": 600,
+        "in_force": {
+            "value": 245.0,
+            "valid_from": TODAY,
+            "source": "manual",
+            "confirmed_at": "2026-12-01T15:00:00Z",
+        },
+        "earlier": [],
+    }
+    assert after["loads_changed"] == 0
+    with Session(engine) as session:
+        stored = session.scalars(select(Threshold)).one()
+        assert (stored.sport, stored.kind, stored.value) == ("run", "threshold_pace", 245.0)
+    assert api.get(THRESHOLDS).json()["thresholds"] == after["thresholds"]
+
+
+def test_a_css_is_sent_as_text_and_may_stand_on_a_half_second(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    after = confirm(api, sport="swim", kind="css", pace="1:40.5", source="imported")
+
+    # 1 x 60 + 40 + 0.5 = 100.5 seconds per 100 m.
+    held = of(after, "css", "swim")
+    assert (held["in_force"]["value"], held["in_force"]["source"]) == (100.5, "imported")
+    with Session(engine) as session:
+        stored = session.scalars(select(Threshold)).one()
+        assert (stored.sport, stored.kind, stored.value) == ("swim", "css", 100.5)
+
+
+def test_the_runs_heart_rates_are_its_own(api: TestClient, athlete: Athlete) -> None:
+    confirm(api, kind="lthr", value=165)
+    confirm(api, sport="run", kind="max_hr", value=192)
+    after = confirm(api, sport="run", kind="lthr", value=172)
+
+    assert of(after, "lthr")["in_force"]["value"] == 165.0
+    assert of(after, "lthr", "run")["in_force"]["value"] == 172.0
+    assert of(after, "max_hr", "run")["in_force"]["value"] == 192.0
+    assert of(after, "max_hr")["in_force"] is None
+
+
+@pytest.mark.parametrize(
+    ("said", "stored"),
+    [
+        ({"sport": "run", "kind": "threshold_pace", "pace": "2:30"}, 150.0),
+        ({"sport": "run", "kind": "threshold_pace", "pace": "10:00"}, 600.0),
+        ({"sport": "swim", "kind": "css", "pace": "0:50"}, 50.0),
+        ({"sport": "swim", "kind": "css", "pace": "5:00"}, 300.0),
+        ({"sport": "run", "kind": "lthr", "value": 80}, 80.0),
+        ({"sport": "run", "kind": "lthr", "value": 220}, 220.0),
+        ({"sport": "run", "kind": "max_hr", "value": 100}, 100.0),
+        ({"sport": "run", "kind": "max_hr", "value": 240}, 240.0),
+    ],
+)
+def test_the_run_and_the_swim_take_a_value_on_each_bound(
+    api: TestClient, athlete: Athlete, said: dict[str, Any], stored: float
+) -> None:
+    after = confirm(api, **said)
+
+    assert of(after, said["kind"], said["sport"])["in_force"]["value"] == stored
+
+
+@pytest.mark.parametrize(
+    ("said", "sentence"),
+    [
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "2:29"},
+            "A threshold pace is between 2:30 and 10:00 per kilometre",
+        ),
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "10:01"},
+            "A threshold pace is between 2:30 and 10:00 per kilometre",
+        ),
+        (
+            {"sport": "swim", "kind": "css", "pace": "0:49.5"},
+            "A CSS is between 0:50 and 5:00 per 100 m",
+        ),
+        (
+            {"sport": "swim", "kind": "css", "pace": "5:00.5"},
+            "A CSS is between 0:50 and 5:00 per 100 m",
+        ),
+        (
+            {"sport": "run", "kind": "lthr", "value": 79},
+            "An LTHR is between 80 and 220 beats per minute",
+        ),
+        (
+            {"sport": "run", "kind": "lthr", "value": 221},
+            "An LTHR is between 80 and 220 beats per minute",
+        ),
+        (
+            {"sport": "run", "kind": "max_hr", "value": 99},
+            "A maximum heart rate is between 100 and 240 beats per minute",
+        ),
+        (
+            {"sport": "run", "kind": "max_hr", "value": 241},
+            "A maximum heart rate is between 100 and 240 beats per minute",
+        ),
+        (
+            {"sport": "run", "kind": "lthr", "value": 172.5},
+            "An LTHR is a whole number of beats per minute",
+        ),
+        # A pace badly written: the rules' fixed sentences.
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "4.05"},
+            "A pace is written as minutes and two digits of seconds, like 4:05",
+        ),
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "4:05.5"},
+            "A pace is written as minutes and two digits of seconds, like 4:05",
+        ),
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": ""},
+            "A pace is written as minutes and two digits of seconds, like 4:05",
+        ),
+        (
+            {"sport": "swim", "kind": "css", "pace": "1:4"},
+            "A CSS is written as minutes and two digits of seconds, like 1:40,"
+            " or with a half second, like 1:40.5",
+        ),
+        (
+            {"sport": "swim", "kind": "css", "pace": "100"},
+            "A CSS is written as minutes and two digits of seconds, like 1:40,"
+            " or with a half second, like 1:40.5",
+        ),
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "valid_from": "2026-12-02"},
+            "A threshold cannot hold from a day that is still to come",
+        ),
+        (
+            {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "source": "estimated"},
+            "Only the FTP has an estimate of ours",
+        ),
+        (
+            {"sport": "swim", "kind": "css", "pace": "1:40", "source": "estimated"},
+            "Only the FTP has an estimate of ours",
+        ),
+        (
+            {"sport": "run", "kind": "lthr", "value": 172, "source": "estimated"},
+            "Only the FTP has an estimate of ours",
+        ),
+    ],
+)
+def test_a_run_or_swim_value_that_cannot_be_is_refused_in_a_sentence(
+    api: TestClient, engine: Engine, athlete: Athlete, said: dict[str, Any], sentence: str
+) -> None:
+    assert refusal(api, **said) == (422, sentence)
+    assert rows(engine) == 0
+
+
+def test_a_pace_badly_written_before_the_first_sync_is_still_the_athletes_absence(
+    api: TestClient, engine: Engine
+) -> None:
+    # A ruling of step 2 of stage 3: the pace is read where a value is held to
+    # the rules, after the athlete is found, as a value out of bounds is.
+    assert refusal(api, sport="run", kind="threshold_pace", pace="4.05") == (
+        409,
+        "There is no athlete yet. Sync with Intervals.icu first",
+    )
+    assert rows(engine) == 0
+
+
+def test_the_runs_lthr_is_held_against_the_runs_maximum_heart_rate(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, sport="run", kind="max_hr", value=192, valid_from="2026-11-10")
+
+    assert refusal(api, sport="run", kind="lthr", value=192) == (
+        422,
+        "The LTHR has to be below the maximum heart rate that holds on that day",
+    )
+    confirm(api, sport="run", kind="lthr", value=172)
+    assert refusal(api, sport="run", kind="max_hr", value=172) == (
+        422,
+        "The maximum heart rate has to be above the LTHR that holds on that day",
+    )
+    assert rows(engine) == 2
+
+
+def test_the_bikes_lthr_is_not_held_against_the_runs_maximum_heart_rate(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    confirm(api, sport="run", kind="max_hr", value=160)
+    confirm(api, sport="run", kind="lthr", value=150)
+
+    # Above the run's maximum, and below the run's LTHR: each sport's are its own.
+    after = confirm(api, kind="lthr", value=170)
+    confirm(api, kind="max_hr", value=145, valid_from="2026-11-01")
+
+    assert of(after, "lthr")["in_force"]["value"] == 170.0
+    assert rows(engine) == 4
+
+
+def test_the_same_pace_twice_leaves_things_as_they_are(
+    api: TestClient, engine: Engine, athlete: Athlete, clock: Clock
+) -> None:
+    first = confirm(api, sport="run", kind="threshold_pace", pace="4:05")
+    clock.now += timedelta(minutes=1)
+    # Written with a leading zero, it is the same 245 seconds.
+    second = confirm(api, sport="run", kind="threshold_pace", pace="04:05")
+    third = confirm(api, sport="swim", kind="css", pace="1:40.5")
+    clock.now += timedelta(minutes=1)
+    fourth = confirm(api, sport="swim", kind="css", pace="1:40.5")
+
+    assert second == first
+    assert fourth == third
+    assert rows(engine) == 2
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # Each pair that is not a threshold: the swim has no heart rates, the run no FTP.
+        {"sport": "swim", "kind": "lthr", "value": 150},
+        {"sport": "swim", "kind": "max_hr", "value": 180},
+        {"sport": "swim", "kind": "ftp", "value": 250},
+        {"sport": "swim", "kind": "threshold_pace", "pace": "1:40"},
+        {"sport": "run", "kind": "ftp", "value": 250},
+        {"sport": "run", "kind": "css", "pace": "1:40"},
+        {"sport": "bike", "kind": "css", "pace": "1:40"},
+        {"sport": "bike", "kind": "threshold_pace", "pace": "4:05"},
+        {"sport": "other", "kind": "lthr", "value": 150},
+        # A pace as a number.
+        {"sport": "run", "kind": "threshold_pace", "value": 245},
+        {"sport": "run", "kind": "threshold_pace", "pace": 245},
+        {"sport": "swim", "kind": "css", "value": 100},
+        {"sport": "swim", "kind": "css", "pace": 100.5},
+        # A watt or a heart rate as text.
+        {"sport": "bike", "kind": "ftp", "value": "250"},
+        {"sport": "bike", "kind": "ftp", "pace": "4:10"},
+        {"sport": "run", "kind": "lthr", "value": "172"},
+        # Both, or neither.
+        {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "value": 245},
+        {"sport": "bike", "kind": "ftp", "value": 250, "pace": "4:10"},
+        {"sport": "run", "kind": "threshold_pace"},
+    ],
+)
+def test_what_is_not_a_run_or_swim_confirmation_is_the_frameworks_refusal(
+    api: TestClient, engine: Engine, athlete: Athlete, said: dict[str, Any]
+) -> None:
+    status, detail = refusal(api, **said)
+
+    assert status == 422
+    # The framework's own answer: a list of what it could not read, no sentence.
+    assert isinstance(detail, list)
+    assert rows(engine) == 0
 
 
 # --- refusing ---------------------------------------------------------------------------------
@@ -1094,6 +1367,35 @@ def test_a_confirmed_heart_rate_rebuilds_nothing(
     before = every_table(engine)
 
     after = confirm(api, kind=kind, value=value)
+
+    assert after["loads_changed"] == 0
+    found = every_table(engine)
+    assert (found["activity"], found["daily_load"]) == (before["activity"], before["daily_load"])
+    assert rows(engine) == 1
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "valid_from": "2026-11-01"},
+        {"sport": "run", "kind": "lthr", "value": 172, "valid_from": "2026-11-01"},
+        {"sport": "run", "kind": "max_hr", "value": 192, "valid_from": "2026-11-01"},
+        {"sport": "swim", "kind": "css", "pace": "1:40.5", "valid_from": "2026-11-01"},
+    ],
+)
+def test_a_run_or_swim_threshold_rebuilds_nothing(
+    api: TestClient, engine: Engine, athlete: Athlete, said: dict[str, Any]
+) -> None:
+    # Decided by the athlete on 2026-12-06, step 2 of stage 3: only the bike's
+    # FTP rebuilds loads; the run's and the swim's loads are step 3 of stage 3.
+    # A rebuild would write both: one ride's load is not what the numbers give
+    # with Intervals.icu's FTP, another's is what a bike FTP from 2026-11-01
+    # would change, and the daily series was never built.
+    paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
+    paced(engine, athlete, "2026-11-25")
+    before = every_table(engine)
+
+    after = confirm(api, **said)
 
     assert after["loads_changed"] == 0
     found = every_table(engine)
