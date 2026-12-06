@@ -647,6 +647,47 @@ describe('what Intervals.icu holds', () => {
     expect(asked()).toBe(1)
   })
 
+  it('lists the bike’s alone, though the server answers the run’s and the swim’s too', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+    })
+
+    await user.click(within(section).getByRole('button', { name: lookUp }))
+
+    await held(section).findByText('245 W, its FTP for the trainer')
+    expect(held(section).getAllByRole('button', { name: /^Use this/ })).toEqual(
+      [
+        held(section).getByRole('button', { name: 'Use this as FTP' }),
+        held(section).getByRole('button', { name: 'Use this as LTHR' }),
+        held(section).getByRole('button', {
+          name: 'Use this as Maximum heart rate',
+        }),
+      ],
+    )
+    // The run's heart rates in the example.
+    expect(held(section).queryByText('172 bpm')).toBeNull()
+    expect(held(section).queryByText('192 bpm')).toBeNull()
+  })
+
+  it('says it holds none of these when Intervals.icu holds only the run’s and the swim’s', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({
+      [AT_INTERVALS]: json({
+        indoor_ftp: false,
+        thresholds: intervalsThresholdsExample.thresholds.filter(
+          (one) => one.sport !== 'bike',
+        ),
+      }),
+    })
+
+    await user.click(within(section).getByRole('button', { name: lookUp }))
+
+    expect(
+      await held(section).findByText('Intervals.icu holds none of these.'),
+    ).toBeInTheDocument()
+  })
+
   it('does not call an FTP the trainer’s when Intervals.icu keeps none apart', async () => {
     const user = userEvent.setup()
     const { section } = await open({

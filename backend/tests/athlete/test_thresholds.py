@@ -357,7 +357,13 @@ def test_the_bikes_thresholds_are_read_from_the_settings_for_rides() -> None:
         ]
     )
 
-    assert held.values == {"ftp": 250, "lthr": 165, "max_hr": 188}
+    assert held.values == {
+        ("bike", "ftp"): 250,
+        ("bike", "lthr"): 165,
+        ("bike", "max_hr"): 188,
+        ("run", "lthr"): 172,
+        ("run", "max_hr"): 192,
+    }
     assert held.indoor_ftp is False
 
 
@@ -365,20 +371,33 @@ def test_the_ftp_for_the_trainer_is_taken_where_intervals_icu_keeps_one() -> Non
     # Power is only prescribed on the trainer (decision D3).
     held = held_at_intervals([settings(ftp=250, indoor_ftp=245)])
 
-    assert held.values == {"ftp": 245}
+    assert held.values == {("bike", "ftp"): 245}
     assert held.indoor_ftp is True
 
 
 @pytest.mark.parametrize("unset", [None, 0])
 def test_what_intervals_icu_does_not_hold_is_left_out(unset: int | None) -> None:
-    held = held_at_intervals([settings(ftp=250, indoor_ftp=unset, lthr=unset, max_hr=unset)])
+    held = held_at_intervals(
+        [
+            settings(ftp=250, indoor_ftp=unset, lthr=unset, max_hr=unset),
+            settings(types=["Run"], threshold_pace=unset, lthr=unset, max_hr=unset),
+            settings(types=["Swim"], threshold_pace=unset),
+        ]
+    )
 
-    assert held.values == {"ftp": 250}
+    assert held.values == {("bike", "ftp"): 250}
     assert held.indoor_ftp is False
 
 
-def test_an_account_with_no_settings_for_rides_holds_nothing() -> None:
+def test_an_account_with_no_settings_for_rides_holds_nothing_for_the_bike() -> None:
     held = held_at_intervals([settings(types=["Run"], lthr=172), settings(types=["Swim"])])
+
+    assert held.values == {("run", "lthr"): 172}
+    assert held.indoor_ftp is False
+
+
+def test_an_account_with_no_settings_at_all_holds_nothing() -> None:
+    held = held_at_intervals([])
 
     assert held.values == {}
     assert held.indoor_ftp is False
@@ -393,7 +412,7 @@ def test_of_several_settings_for_bikes_those_for_the_trainer_are_read() -> None:
         ]
     )
 
-    assert held.values == {"ftp": 245}
+    assert held.values == {("bike", "ftp"): 245}
 
 
 def test_without_settings_for_the_trainer_those_for_the_road_are_read() -> None:
@@ -401,4 +420,127 @@ def test_without_settings_for_the_trainer_those_for_the_road_are_read() -> None:
         [settings(types=["GravelRide"], ftp=230), settings(types=["Ride"], ftp=250)]
     )
 
-    assert held.values == {"ftp": 250}
+    assert held.values == {("bike", "ftp"): 250}
+
+
+def test_the_runs_and_the_swims_are_read_from_their_groups_a_pace_as_a_speed() -> None:
+    held = held_at_intervals(
+        [
+            settings(ftp=250, lthr=165, max_hr=188),
+            # Whatever pace_units names, a threshold pace is a speed in metres
+            # per second: 1000 / 4.1 = 243.90..., 244 seconds per kilometre.
+            settings(
+                types=["Run", "VirtualRun", "TrailRun"],
+                threshold_pace=4.1,
+                pace_units="MINS_KM",
+                lthr=172,
+                max_hr=192,
+            ),
+            # 100 / 1.18 = 84.74..., 85 seconds per 100 m. The swim's heart
+            # rates are not offered: the swim has none here.
+            settings(
+                types=["Swim", "OpenWaterSwim"],
+                threshold_pace=1.18,
+                pace_units="SECS_100M",
+                lthr=150,
+                max_hr=180,
+            ),
+        ]
+    )
+
+    assert held.values == {
+        ("bike", "ftp"): 250,
+        ("bike", "lthr"): 165,
+        ("bike", "max_hr"): 188,
+        ("run", "threshold_pace"): 244,
+        ("run", "lthr"): 172,
+        ("run", "max_hr"): 192,
+        ("swim", "css"): 85,
+    }
+    # In the order of the thresholds, whatever the order of the groups.
+    assert list(held.values) == [
+        ("bike", "ftp"),
+        ("bike", "lthr"),
+        ("bike", "max_hr"),
+        ("run", "threshold_pace"),
+        ("run", "lthr"),
+        ("run", "max_hr"),
+        ("swim", "css"),
+    ]
+
+
+def test_a_pace_on_a_half_second_goes_up() -> None:
+    # 1000 / 4.0733197556008145 = 245.5 exactly: 246. 100 / 1.183431952662722 = 84.5: 85.
+    held = held_at_intervals(
+        [
+            settings(types=["Run"], threshold_pace=4.0733197556008145),
+            settings(types=["Swim"], threshold_pace=1.183431952662722),
+        ]
+    )
+
+    assert held.values == {("run", "threshold_pace"): 246, ("swim", "css"): 85}
+
+
+@pytest.mark.parametrize(
+    ("types", "speed", "kind"),
+    [
+        # 1000 / 6.7 = 149.25..., 149: faster than 2:30 per kilometre.
+        (["Run"], 6.7, "threshold_pace"),
+        # 1000 / 1.66 = 602.4..., 602: slower than 10:00.
+        (["Run"], 1.66, "threshold_pace"),
+        # A pace in minutes per kilometre taken for a speed: 1000 / 245 = 4.08, 4.
+        (["Run"], 245.0, "threshold_pace"),
+        # 100 / 2.05 = 48.78..., 49: faster than 0:50 per 100 m.
+        (["Swim"], 2.05, "css"),
+        # 100 / 0.33 = 303.03..., 303: slower than 5:00.
+        (["Swim"], 0.33, "css"),
+        # Seconds per 100 m taken for a speed: 100 / 100 = 1.
+        (["Swim"], 100.0, "css"),
+        # Below zero, there is no pace at all.
+        (["Run"], -4.1, "threshold_pace"),
+        (["Swim"], -1.18, "css"),
+    ],
+)
+def test_a_pace_outside_its_bounds_is_left_out(types: list[str], speed: float, kind: str) -> None:
+    held = held_at_intervals([settings(types=types, threshold_pace=speed, lthr=170)])
+
+    assert ("run" if "Run" in types else "swim", kind) not in held.values
+
+
+@pytest.mark.parametrize(
+    ("groups", "pace"),
+    [
+        # Without a group for Run, the one for VirtualRun, then TrailRun.
+        ([(["TrailRun"], 4.0), (["VirtualRun"], 4.1)], 244),
+        ([(["TrailRun"], 4.0)], 250),
+        ([(["TrailRun"], 4.0), (["Run"], 4.2), (["VirtualRun"], 4.1)], 238),
+    ],
+)
+def test_without_a_group_for_runs_those_for_virtual_then_trail_runs_are_read(
+    groups: list[tuple[list[str], float]], pace: int
+) -> None:
+    # 1000 / 4 = 250, 1000 / 4.1 = 243.90... (244), 1000 / 4.2 = 238.09... (238).
+    held = held_at_intervals(
+        [settings(types=types, threshold_pace=speed) for types, speed in groups]
+    )
+
+    assert held.values == {("run", "threshold_pace"): pace}
+
+
+@pytest.mark.parametrize(
+    ("groups", "css"),
+    [
+        # Without a group for Swim, the one for OpenWaterSwim. 100 / 1.25 = 80,
+        # 100 / 1.18 = 84.74... (85).
+        ([(["OpenWaterSwim"], 1.25)], 80),
+        ([(["OpenWaterSwim"], 1.25), (["Swim"], 1.18)], 85),
+    ],
+)
+def test_without_a_group_for_swims_the_one_for_open_water_is_read(
+    groups: list[tuple[list[str], float]], css: int
+) -> None:
+    held = held_at_intervals(
+        [settings(types=types, threshold_pace=speed) for types, speed in groups]
+    )
+
+    assert held.values == {("swim", "css"): css}

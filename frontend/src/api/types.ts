@@ -645,16 +645,20 @@ export interface CssFromTest {
 }
 
 export interface IntervalsThreshold {
-  sport: 'bike'
-  kind: BikeThresholdKind
+  sport: PracticedSport
+  kind: ThresholdKind
+  /** In the unit of `ThresholdValue.value`: a pace in whole seconds per kilometre or per 100 m. */
   value: number
 }
 
 /** What Intervals.icu holds now. Nothing here holds in the application until confirmed. */
 export interface IntervalsThresholds {
-  /** True when the FTP is the one Intervals.icu keeps for the trainer. */
+  /** True when the bike's FTP is the one Intervals.icu keeps for the trainer. */
   indoor_ftp: boolean
-  /** Only what Intervals.icu holds. */
+  /**
+   * Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
+   * never the swim's heart rates, and never a pace outside its bounds.
+   */
   thresholds: IntervalsThreshold[]
 }
 

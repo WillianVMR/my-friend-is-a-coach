@@ -1,4 +1,4 @@
-"""A pace as text, and the CSS from two test times (spec 8.3, 8.4).
+"""A pace as text, the CSS from two test times, and a pace from a speed (spec 8.3, 8.4).
 
 Pure functions; every value here is made up. Each expected number is worked
 out by hand beside it: minutes times 60, plus the seconds.
@@ -12,6 +12,7 @@ from app.athlete.pace import (
     TIME_FORM,
     Refused,
     css_from_test_times,
+    pace_of_speed,
     read_pace,
     read_time,
     write_pace,
@@ -206,3 +207,41 @@ def test_test_times_that_give_a_css_outside_its_bounds_are_refused(t400: int, t2
         css_from_test_times(t400, t200)
 
     assert refused.value.sentence == "Those test times give a CSS outside 0:50 to 5:00 per 100 m"
+
+
+# --- a pace from a speed ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("speed", "metres", "seconds"),
+    [
+        # 1000 / 4 = 250 seconds per kilometre.
+        (4.0, 1000, 250),
+        # 100 / 1.25 = 80 seconds per 100 m.
+        (1.25, 100, 80),
+        # 1000 / 4.1 = 243.90...: to the nearest second, 244.
+        (4.1, 1000, 244),
+        # 100 / 1.18 = 84.74...: 85.
+        (1.18, 100, 85),
+        # 1000 / 4.2 = 238.09...: 238, the nearest second below.
+        (4.2, 1000, 238),
+        # A half goes up. 1000 / 16 = 62.5 exactly: 63. 100 / 8 = 12.5 exactly: 13.
+        # Both speeds and both quotients are exact in binary.
+        (16.0, 1000, 63),
+        (8.0, 100, 13),
+        # 4.0733197556008145 is the double nearest 1000 / 245.5, and 1000 divided
+        # by it gives 245.5 again exactly: 246. Its swim's like, nearest 100 / 84.5.
+        (4.0733197556008145, 1000, 246),
+        (1.183431952662722, 100, 85),
+    ],
+)
+def test_a_pace_is_the_seconds_a_speed_takes_over_its_distance(
+    speed: float, metres: int, seconds: int
+) -> None:
+    assert pace_of_speed(speed, metres) == seconds
+
+
+@pytest.mark.parametrize("speed", [0.0, -4.0, float("nan"), float("inf")])
+def test_a_speed_that_covers_no_distance_has_no_pace(speed: float) -> None:
+    with pytest.raises(ValueError, match="a speed above zero"):
+        pace_of_speed(speed, 1000)

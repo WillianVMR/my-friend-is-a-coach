@@ -3,6 +3,10 @@
   "thresholds": [
     { "sport": "bike", "kind": "ftp", "value": 245 },
     { "sport": "bike", "kind": "lthr", "value": 165 },
-    { "sport": "bike", "kind": "max_hr", "value": 188 }
+    { "sport": "bike", "kind": "max_hr", "value": 188 },
+    { "sport": "run", "kind": "threshold_pace", "value": 248 },
+    { "sport": "run", "kind": "lthr", "value": 172 },
+    { "sport": "run", "kind": "max_hr", "value": 192 },
+    { "sport": "swim", "kind": "css", "value": 97 }
   ]
 }

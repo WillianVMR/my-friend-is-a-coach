@@ -663,7 +663,7 @@ def test_what_is_not_a_confirmation_is_refused(
 # --- what Intervals.icu holds -----------------------------------------------------------------
 
 
-def test_what_intervals_icu_holds_for_the_bike_is_read_from_its_sport_settings(
+def test_what_intervals_icu_holds_is_read_from_its_sport_settings(
     api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
 ) -> None:
     server.reply(payloads.SPORT_SETTINGS)
@@ -677,6 +677,13 @@ def test_what_intervals_icu_holds_for_the_bike_is_read_from_its_sport_settings(
             {"sport": "bike", "kind": "ftp", "value": 245.0},
             {"sport": "bike", "kind": "lthr", "value": 165.0},
             {"sport": "bike", "kind": "max_hr", "value": 188.0},
+            # A threshold pace is a speed in metres per second: 1000 / 4.1 =
+            # 243.90..., 244 seconds per kilometre.
+            {"sport": "run", "kind": "threshold_pace", "value": 244.0},
+            {"sport": "run", "kind": "lthr", "value": 172.0},
+            {"sport": "run", "kind": "max_hr", "value": 192.0},
+            # 100 / 1.18 = 84.74..., 85 seconds per 100 m.
+            {"sport": "swim", "kind": "css", "value": 85.0},
         ],
     }
     assert [(request.method, request.url.path) for request in server.requests] == [
@@ -686,7 +693,7 @@ def test_what_intervals_icu_holds_for_the_bike_is_read_from_its_sport_settings(
     assert rows(engine) == 0
 
 
-def test_an_account_whose_settings_hold_no_bike_threshold_has_none_to_offer(
+def test_an_account_whose_settings_hold_no_bike_threshold_offers_the_runs(
     api: TestClient, server: FakeIntervals
 ) -> None:
     server.reply([{"id": 12, "types": ["Run"], "lthr": 172, "max_hr": 192}])
@@ -694,7 +701,105 @@ def test_an_account_whose_settings_hold_no_bike_threshold_has_none_to_offer(
     response = api.get(AT_INTERVALS)
 
     assert response.status_code == 200
-    assert response.json() == {"indoor_ftp": False, "thresholds": []}
+    assert response.json() == {
+        "indoor_ftp": False,
+        "thresholds": [
+            {"sport": "run", "kind": "lthr", "value": 172.0},
+            {"sport": "run", "kind": "max_hr", "value": 192.0},
+        ],
+    }
+
+
+def test_an_account_whose_settings_hold_nothing_of_ours_has_nothing_to_offer(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply([{"id": 14, "types": ["Other"], "lthr": 160, "max_hr": 185}])
+
+    assert api.get(AT_INTERVALS).json() == {"indoor_ftp": False, "thresholds": []}
+
+
+def test_the_bikes_answer_is_what_it_was_whatever_the_run_and_the_swim_hold(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    bike = {"id": 11, "types": ["Ride"], "ftp": 250, "lthr": 165, "max_hr": 188}
+    expected = [
+        {"sport": "bike", "kind": "ftp", "value": 250.0},
+        {"sport": "bike", "kind": "lthr", "value": 165.0},
+        {"sport": "bike", "kind": "max_hr", "value": 188.0},
+    ]
+    server.reply([bike])
+    server.reply(
+        [
+            {"id": 13, "types": ["Swim"], "threshold_pace": 1.25, "lthr": 150, "max_hr": 180},
+            bike,
+            {"id": 12, "types": ["Run"], "threshold_pace": 4.0, "lthr": 172},
+        ]
+    )
+
+    alone = api.get(AT_INTERVALS).json()
+    among = api.get(AT_INTERVALS).json()
+
+    assert alone == {"indoor_ftp": False, "thresholds": expected}
+    # 1000 / 4 = 250 seconds per kilometre, 100 / 1.25 = 80 seconds per 100 m;
+    # the swim's heart rates are not offered: the swim has none here.
+    assert among == {
+        "indoor_ftp": False,
+        "thresholds": [
+            *expected,
+            {"sport": "run", "kind": "threshold_pace", "value": 250.0},
+            {"sport": "run", "kind": "lthr", "value": 172.0},
+            {"sport": "swim", "kind": "css", "value": 80.0},
+        ],
+    }
+
+
+def test_a_pace_on_a_half_second_goes_up_and_one_outside_its_bounds_is_left_out(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply(
+        [
+            # 1000 / 4.0733197556008145 = 245.5 exactly, in doubles: 246.
+            {"id": 12, "types": ["Run"], "threshold_pace": 4.0733197556008145},
+            # 100 / 2.05 = 48.78..., 49: faster than 0:50 per 100 m, left out.
+            {"id": 13, "types": ["Swim"], "threshold_pace": 2.05},
+        ]
+    )
+    server.reply(
+        [
+            # Seconds per kilometre where a speed is meant: 1000 / 245 = 4.08...,
+            # 4 seconds per kilometre, out of bounds: left out.
+            {"id": 12, "types": ["Run"], "threshold_pace": 245.0, "lthr": 172},
+            # 100 / 1.183431952662722 = 84.5 exactly, in doubles: 85.
+            {"id": 13, "types": ["Swim"], "threshold_pace": 1.183431952662722},
+        ]
+    )
+
+    first = api.get(AT_INTERVALS).json()["thresholds"]
+    second = api.get(AT_INTERVALS).json()["thresholds"]
+
+    assert first == [{"sport": "run", "kind": "threshold_pace", "value": 246.0}]
+    assert second == [
+        {"sport": "run", "kind": "lthr", "value": 172.0},
+        {"sport": "swim", "kind": "css", "value": 85.0},
+    ]
+
+
+def test_without_groups_for_runs_and_swims_those_for_trail_runs_and_open_water_are_read(
+    api: TestClient, server: FakeIntervals
+) -> None:
+    server.reply(
+        [
+            {"id": 15, "types": ["TrailRun"], "threshold_pace": 4.2, "max_hr": 190},
+            {"id": 16, "types": ["OpenWaterSwim"], "threshold_pace": 1.18},
+        ]
+    )
+
+    # 1000 / 4.2 = 238.09..., 238; 100 / 1.18 = 84.74..., 85.
+    assert api.get(AT_INTERVALS).json()["thresholds"] == [
+        {"sport": "run", "kind": "threshold_pace", "value": 238.0},
+        {"sport": "run", "kind": "max_hr", "value": 190.0},
+        {"sport": "swim", "kind": "css", "value": 85.0},
+    ]
 
 
 def test_without_an_api_key_there_is_nothing_to_look_up(

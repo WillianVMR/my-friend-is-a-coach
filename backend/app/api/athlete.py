@@ -46,10 +46,8 @@ from app.athlete.inputs import the_athlete
 from app.athlete.pace import css_from_test_times, read_pace, read_time
 from app.athlete.thresholds import (
     BIKE,
-    BIKE_KINDS,
     BOUNDS,
     THRESHOLDS,
-    BikeKind,
     Confirmed,
     Kind,
     NotOurEstimate,
@@ -213,8 +211,10 @@ class CssFromTest(BaseModel):
 
 
 class IntervalsThreshold(BaseModel):
-    sport: Literal["bike"]
-    kind: BikeKind
+    sport: Sport
+    kind: Kind
+    # In the unit of `ThresholdValue.value`: a pace in whole seconds per
+    # kilometre or per 100 m, worked out from the speed Intervals.icu keeps.
     value: float
 
 
@@ -222,9 +222,11 @@ class IntervalsThresholds(BaseModel):
     """What Intervals.icu holds now. Nothing here holds in this application until confirmed."""
 
     # Intervals.icu keeps an FTP for the trainer apart from the one for the
-    # road. True when the FTP below is that one: ours is the trainer's (D3).
+    # road. True when the bike's FTP below is that one: ours is the trainer's (D3).
     indoor_ftp: bool
-    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`.
+    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
+    # never the swim's heart rates, which the swim has not here, and never a
+    # pace outside the bounds of its threshold.
     thresholds: list[IntervalsThreshold]
 
 
@@ -489,19 +491,20 @@ def get_threshold_proposals(
 
 @router.get("/thresholds/intervals", responses=CANNOT_ASK)
 def get_thresholds_at_intervals(request: Request) -> IntervalsThresholds:
-    """What Intervals.icu holds for the bike now, asked at this moment.
+    """What Intervals.icu holds for the bike, the run and the swim now, asked at this moment.
 
     Something to confirm, not a threshold: nothing here is stored. For the FTP
-    it is the one for the trainer where Intervals.icu keeps one apart.
+    it is the one for the trainer where Intervals.icu keeps one apart. A
+    threshold pace comes as the seconds the rules work out from the speed
+    Intervals.icu keeps, and only within its bounds (`held_at_intervals`).
     """
     with intervals_client(request) as client:
         held = held_at_intervals(client.list_sport_settings())
     return IntervalsThresholds(
         indoor_ftp=held.indoor_ftp,
         thresholds=[
-            IntervalsThreshold(sport=BIKE, kind=kind, value=held.values[kind])
-            for kind in BIKE_KINDS
-            if kind in held.values
+            IntervalsThreshold(sport=sport, kind=kind, value=value)
+            for (sport, kind), value in held.values.items()
         ],
     )
 

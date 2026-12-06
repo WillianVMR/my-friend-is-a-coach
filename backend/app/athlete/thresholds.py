@@ -21,6 +21,7 @@ estimate the stored rides give at that moment, so the source a row names is
 always true.
 """
 
+import math
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ from app.athlete.pace import (
     CSS_LOWEST,
     THRESHOLD_PACE_HIGHEST,
     THRESHOLD_PACE_LOWEST,
+    pace_of_speed,
     write_pace,
 )
 
@@ -49,8 +51,7 @@ from app.db.models import Athlete, Threshold
 from app.ingestion.schemas import SportSettings
 
 Kind = Literal["ftp", "threshold_pace", "css", "lthr", "max_hr"]
-# The bike's kinds. The routes take and answer only these until a later piece
-# of step 2 of stage 3 widens them.
+# The bike's kinds.
 BikeKind = Literal["ftp", "lthr", "max_hr"]
 Source = Literal["manual", "imported", "estimated"]
 
@@ -212,39 +213,76 @@ def check(
 
 @dataclass(frozen=True)
 class HeldAtIntervals:
-    """The bike's thresholds as Intervals.icu holds them now. Candidates, nothing more."""
+    """The thresholds as Intervals.icu holds them now. Candidates, nothing more."""
 
-    values: dict[BikeKind, int]
+    # By sport and kind, in the order of `THRESHOLDS`, only what is held. A
+    # pace in the unit we store it in: seconds per kilometre or per 100 m.
+    values: dict[tuple[Sport, Kind], float]
     # Intervals.icu keeps an FTP for the trainer apart from the one for the
-    # road. True when the FTP here is that one.
+    # road. True when the bike's FTP here is that one.
     indoor_ftp: bool
 
 
-# Of several groups of settings for bikes, the one to read, most wanted first.
+# Of several groups of settings for a sport, the one to read, most wanted
+# first. For bikes the trainer's. For runs and swims a ruling of step 2 of
+# stage 3: the group of the plain sport, then the others it may hold.
 _RIDE_TYPES = ("VirtualRide", "Ride")
+_RUN_TYPES = ("Run", "VirtualRun", "TrailRun")
+_SWIM_TYPES = ("Swim", "OpenWaterSwim")
+
+
+def _group(settings: Sequence[SportSettings], wanted: tuple[str, ...]) -> SportSettings | None:
+    return next((entry for one in wanted for entry in settings if one in entry.types), None)
+
+
+def _pace(speed: float | None, metres: int, bounds: Bounds) -> float | None:
+    """A threshold pace Intervals.icu holds, in seconds per `metres`; None when there is none.
+
+    Intervals.icu keeps it as a speed in metres per second, whatever its
+    `pace_units` names (`app.athlete.pace.pace_of_speed`). A speed not set,
+    zero or below, is none. So is a pace outside the bounds of its threshold:
+    a number in another unit than we think would land there, and nothing is
+    offered that could not be confirmed (a ruling of step 2 of stage 3).
+    """
+    if speed is None or not math.isfinite(speed) or speed <= 0:
+        return None
+    pace = pace_of_speed(speed, metres)
+    return pace if bounds.lowest <= pace <= bounds.highest else None
 
 
 def held_at_intervals(settings: Sequence[SportSettings]) -> HeldAtIntervals:
-    """What Intervals.icu's sport settings hold for the bike (spec 7.1).
+    """What Intervals.icu's sport settings hold for the seven thresholds (spec 7.1).
 
-    Intervals.icu keeps one entry per group of sports. The one read is the
-    group virtual rides belong to, because the FTP here is the trainer's, and
-    without one the group of road rides. A value that is not set there, which
-    comes as nothing or as zero, is left out.
+    Intervals.icu keeps one entry per group of sports. For the bike the one
+    read is the group virtual rides belong to, because the FTP here is the
+    trainer's, and without one the group of road rides. For the run, the group
+    of runs, then of virtual runs, then of trail runs: its LTHR, its maximum
+    heart rate and its threshold pace. For the swim, the group of swims, then
+    of open-water swims: its threshold pace as the CSS, and no heart rate,
+    because the swim has none here (decided by the athlete on 2026-12-06, step
+    2 of stage 3). A value that is not set there, which comes as nothing or as
+    zero, is left out, and so is a pace outside its bounds (`_pace`).
     """
-    group = next(
-        (entry for wanted in _RIDE_TYPES for entry in settings if wanted in entry.types), None
-    )
-    if group is None:
-        return HeldAtIntervals(values={}, indoor_ftp=False)
-    indoor = bool(group.indoor_ftp)
-    held: dict[BikeKind, int | None] = {
-        "ftp": group.indoor_ftp if indoor else group.ftp,
-        "lthr": group.lthr,
-        "max_hr": group.max_hr,
-    }
+    held: dict[tuple[Sport, Kind], float | None] = {}
+    bike = _group(settings, _RIDE_TYPES)
+    indoor = bike is not None and bool(bike.indoor_ftp)
+    if bike is not None:
+        held[(BIKE, "ftp")] = bike.indoor_ftp if indoor else bike.ftp
+        held[(BIKE, "lthr")] = bike.lthr
+        held[(BIKE, "max_hr")] = bike.max_hr
+    run = _group(settings, _RUN_TYPES)
+    if run is not None:
+        held[("run", "threshold_pace")] = _pace(
+            run.threshold_pace, 1000, BOUNDS[("run", "threshold_pace")]
+        )
+        held[("run", "lthr")] = run.lthr
+        held[("run", "max_hr")] = run.max_hr
+    swim = _group(settings, _SWIM_TYPES)
+    if swim is not None:
+        held[("swim", "css")] = _pace(swim.threshold_pace, 100, BOUNDS[("swim", "css")])
     return HeldAtIntervals(
-        values={kind: value for kind, value in held.items() if value}, indoor_ftp=indoor
+        values={pair: value for pair in THRESHOLDS if (value := held.get(pair))},
+        indoor_ftp=indoor,
     )
 
 

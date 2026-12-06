@@ -10,6 +10,7 @@ import {
   useThresholds,
   useThresholdsAtIntervals,
   type BikeThresholdKind,
+  type ThresholdKind,
   type ThresholdOf,
   type Thresholds,
   type ThresholdSource,
@@ -47,10 +48,13 @@ function written(kind: BikeThresholdKind, value: number): string {
 type BikeThreshold = ThresholdOf & { kind: BikeThresholdKind }
 
 /**
- * Whether a threshold is the bike's: this section shows the bike's alone. The
- * server answers the run's and the swim's too, which are left out here.
+ * Whether a threshold, or what Intervals.icu holds for one, is the bike's:
+ * this section shows the bike's alone. The server answers the run's and the
+ * swim's too, which are left out here.
  */
-function ofTheBike(one: ThresholdOf): one is BikeThreshold {
+function ofTheBike<One extends { sport: string; kind: ThresholdKind }>(
+  one: One,
+): one is One & { kind: BikeThresholdKind } {
   return one.sport === 'bike' && one.kind in NAMES
 }
 
@@ -450,6 +454,7 @@ function AtIntervals({
   const headingId = useId()
   const [asked, setAsked] = useState(false)
   const held = useThresholdsAtIntervals(asked)
+  const bikes = held.data?.thresholds.filter(ofTheBike) ?? []
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.block}>
@@ -478,11 +483,11 @@ function AtIntervals({
           retrying={held.isFetching}
           onRetry={() => void held.refetch()}
         />
-      ) : held.data.thresholds.length === 0 ? (
+      ) : bikes.length === 0 ? (
         <p className={styles.aside}>Intervals.icu holds none of these.</p>
       ) : (
         <ul className={styles.candidates}>
-          {held.data.thresholds.map((one) => (
+          {bikes.map((one) => (
             <li key={one.kind} className={styles.candidate}>
               <span className={styles.thresholdName}>{NAMES[one.kind]}</span>
               <span className={styles.holds}>

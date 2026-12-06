@@ -1,4 +1,4 @@
-"""A pace as text, and the CSS from two test times (spec 8.3, 8.4).
+"""A pace as text, the CSS from two test times, and a pace from a speed (spec 8.3, 8.4).
 
 A pace is typed as text, `4:05`, and read here, on the server: the screen
 formats and computes nothing (decided by the athlete on 2026-12-06, step 2 of
@@ -12,6 +12,7 @@ confirmed raises (`app.athlete.thresholds`), so a route catches one kind of
 refusal for both.
 """
 
+import math
 import re
 
 
@@ -124,3 +125,23 @@ def css_from_test_times(t400: int, t200: int) -> float:
     if not CSS_LOWEST <= css <= CSS_HIGHEST:
         raise Refused(CSS_OUT_OF_BOUNDS)
     return css
+
+
+def pace_of_speed(speed: float, metres: int) -> int:
+    """The whole seconds `speed`, in metres per second, takes over `metres`, a half going up.
+
+    How a threshold pace Intervals.icu holds is read (spec 7.1): it keeps one
+    as a speed in metres per second, whatever its `pace_units` names
+    (confirmed for the swim on 2026-12-06; not yet seen for the run). So the
+    run's is `pace_of_speed(speed, 1000)` seconds per kilometre and the swim's
+    `pace_of_speed(speed, 100)` seconds per 100 m. To the nearest whole second,
+    a half going up, as a ruling of step 2 of stage 3: Intervals.icu's speeds
+    are made from whole seconds, and the value offered is one the athlete
+    confirms whole.
+
+    Raises ValueError for a speed that is not a finite number above zero,
+    which covers no distance: a mistake of the caller's.
+    """
+    if not (math.isfinite(speed) and speed > 0):
+        raise ValueError("a pace is worked out from a speed above zero")
+    return math.floor(metres / speed + 0.5)
