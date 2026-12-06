@@ -2,8 +2,8 @@
   "id": "made_up_polarized",
   "name": "Made-up polarized",
   "version": 2,
-  "summary": "An invented methodology: mostly easy riding and a little hard riding.",
-  "sports": ["bike"],
+  "summary": "An invented methodology: mostly easy training and a little hard training.",
+  "sports": ["bike", "run", "swim"],
   "sha256": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
   "sources": [
     {
@@ -32,7 +32,11 @@
   "key_sessions": {
     "per_week_min": 1,
     "per_week_max": 2,
-    "per_sport_max": [{ "sport": "bike", "max": 2 }]
+    "per_sport_max": [
+      { "sport": "bike", "max": 2 },
+      { "sport": "run", "max": 1 },
+      { "sport": "swim", "max": 1 }
+    ]
   },
   "templates": [
     {
@@ -42,6 +46,24 @@
       "kind": "key",
       "sport": "bike",
       "environment": "trainer",
+      "category": "high"
+    },
+    {
+      "id": "run_made_up_intervals",
+      "name": "Made-up run intervals",
+      "description": "Invented repeats faster than threshold pace, more of them at each level.",
+      "kind": "key",
+      "sport": "run",
+      "environment": "outdoor",
+      "category": "high"
+    },
+    {
+      "id": "swim_made_up_sets",
+      "name": "Made-up swim sets",
+      "description": "Invented repeats faster than CSS in the pool, more of them at each level.",
+      "kind": "key",
+      "sport": "swim",
+      "environment": "pool",
       "category": "high"
     },
     {
@@ -61,9 +83,30 @@
       "sport": "bike",
       "environment": "outdoor",
       "category": "low"
+    },
+    {
+      "id": "run_made_up_easy_treadmill",
+      "name": "Made-up easy run on the treadmill",
+      "description": "An invented easy run on the treadmill, by pace.",
+      "kind": "fill",
+      "sport": "run",
+      "environment": "treadmill",
+      "category": "low"
+    },
+    {
+      "id": "swim_made_up_easy_open_water",
+      "name": "Made-up easy swim in open water",
+      "description": "An invented easy swim in open water, by pace.",
+      "kind": "fill",
+      "sport": "swim",
+      "environment": "open_water",
+      "category": "low"
     }
   ],
-  "long_session": [{ "sport": "bike", "max_share_of_week": 0.35 }],
+  "long_session": [
+    { "sport": "bike", "max_share_of_week": 0.35 },
+    { "sport": "run", "max_share_of_week": 0.25 }
+  ],
   "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
   "rules": [
     {

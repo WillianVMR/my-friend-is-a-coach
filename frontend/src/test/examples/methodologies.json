@@ -7,8 +7,8 @@
       "id": "made_up_polarized",
       "name": "Made-up polarized",
       "version": 2,
-      "summary": "An invented methodology: mostly easy riding and a little hard riding.",
-      "sports": ["bike"]
+      "summary": "An invented methodology: mostly easy training and a little hard training.",
+      "sports": ["bike", "run", "swim"]
     },
     {
       "id": "made_up_threshold",

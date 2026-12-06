@@ -11,6 +11,7 @@ import {
 import { askPlanAgain } from '../../api/plan'
 import type {
   MethodologyDetail,
+  MethodologySport,
   MethodologySummary,
   MethodologyTemplate,
   PhaseName,
@@ -32,7 +33,18 @@ const PHASE_NAMES: Record<PhaseName, string> = {
 }
 
 /** The long session of each sport, in words. */
-const LONG_SESSION = { bike: 'The long ride' } as const
+const LONG_SESSION: Record<MethodologySport, string> = {
+  bike: 'The long ride',
+  run: 'The long run',
+  swim: 'The long swim',
+}
+
+/** The sport of a template, in words. */
+const SPORT_NAMES: Record<MethodologySport, string> = {
+  bike: 'Bike',
+  run: 'Run',
+  swim: 'Swim',
+}
 
 /**
  * The methodology the plan will follow, chosen from those installed (spec 3.4
@@ -375,7 +387,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
           Sessions
         </h3>
         <Templates id={id('key')} name="Key sessions" templates={key} />
-        <Templates id={id('easy')} name="Easy rides" templates={easy} />
+        <Templates id={id('easy')} name="Easy sessions" templates={easy} />
       </div>
 
       <div role="group" aria-labelledby={id('progression')}>
@@ -464,7 +476,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
   )
 }
 
-/** The templates of one kind, by name, each with its description. */
+/** The templates of one kind, by name, each with its sport and its description. */
 function Templates({
   id,
   name,
@@ -484,6 +496,9 @@ function Templates({
         {templates.map((one) => (
           <li key={one.id}>
             <span className={styles.methodologyItemName}>{one.name}</span>
+            <span className={styles.methodologyItemLine}>
+              {SPORT_NAMES[one.sport]}
+            </span>
             <span className={styles.methodologyItemLine}>
               {one.description}
             </span>
