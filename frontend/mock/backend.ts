@@ -24,6 +24,8 @@ import type {
   GoalPriority,
   Goals,
   GoalState,
+  HeartRateActivityCheck,
+  HeartRateGroup,
   HrWeighting,
   IntervalsThresholds,
   LastBackfill,
@@ -220,7 +222,103 @@ function pacedCheck(index: number, sport: 'run' | 'swim'): PacedActivityCheck {
   }
 }
 
-function dataCheck(scene: Scene): DataCheck {
+/** Each group of the heart-rate check: its names, its day of the week, its loads. */
+const HEART_RATE_GROUPS: Record<
+  HeartRateGroup,
+  { names: string[]; back: number; base: number; spread: number }
+> = {
+  ride_with_power: {
+    names: ['Sweet spot on the trainer', 'Threshold intervals'],
+    back: 1,
+    base: 50,
+    spread: 30,
+  },
+  outdoor_ride: {
+    names: ['Long ride with the Saturday group', 'Coffee ride'],
+    back: 2,
+    base: 90,
+    spread: 70,
+  },
+  run: { names: ['Easy run', 'Long run'], back: 3, base: 40, spread: 50 },
+  swim: { names: ['Squad swim'], back: 5, base: 25, spread: 20 },
+  other: { names: ['Pilates', 'Strength'], back: 4, base: 10, spread: 8 },
+}
+
+/**
+ * Invented activity number `index` of one group in the heart-rate check,
+ * newest first, one a week. One outdoor ride is off, on purpose, and has no
+ * name.
+ */
+function heartRateCheck(
+  index: number,
+  group: HeartRateGroup,
+): HeartRateActivityCheck {
+  const { names, back, base, spread } = HEART_RATE_GROUPS[group]
+  const theirs = base + ((index * 13) % spread)
+  const off = group === 'outdoor_ride' && index === 1
+  const difference = round(off ? -6.2 : 0.5 * Math.sin(index + back))
+  return {
+    day: dayBefore(index * 7 + back),
+    name: off ? null : (names[index % names.length] ?? null),
+    intervals_id: `i${8_700_000 + back * 1000 + index}`,
+    group,
+    load: round(theirs + difference),
+    intervals_hr_load: theirs,
+    load_difference: difference,
+    load_agrees: !off,
+  }
+}
+
+/**
+ * The heart-rate check: nothing is compared until a weighting is chosen, as
+ * on the server. With one, invented activities of every group.
+ */
+function heartRateChecks(weighted: boolean): DataCheck['heart_rate'] {
+  const none = { compared: 0, agreeing: 0 }
+  const tolerance = { load_tolerance_share: 0.03, load_tolerance_points: 2 }
+  if (!weighted) {
+    return {
+      weighting_set: false,
+      ...tolerance,
+      rides_with_power: none,
+      outdoor_rides: none,
+      runs: none,
+      swims: none,
+      others: none,
+      on_other_heart_rates: 0,
+      activities: [],
+    }
+  }
+  const of = (group: HeartRateGroup, many: number) =>
+    Array.from({ length: many }, (_, index) => heartRateCheck(index, group))
+  const groups = {
+    rides_with_power: of('ride_with_power', 4),
+    outdoor_rides: of('outdoor_ride', 5),
+    runs: of('run', 4),
+    swims: of('swim', 3),
+    others: of('other', 3),
+  }
+  const countOf = (compared: HeartRateActivityCheck[]) => ({
+    compared: compared.length,
+    agreeing: compared.filter((one) => one.load_agrees).length,
+  })
+  return {
+    weighting_set: true,
+    ...tolerance,
+    rides_with_power: countOf(groups.rides_with_power),
+    outdoor_rides: countOf(groups.outdoor_rides),
+    runs: countOf(groups.runs),
+    swims: countOf(groups.swims),
+    others: countOf(groups.others),
+    // The outdoor rides are on the athlete's own heart rates on the other screens.
+    on_other_heart_rates: groups.outdoor_rides.length,
+    activities: Object.values(groups)
+      .flat()
+      .sort((a, b) => b.day.localeCompare(a.day)),
+  }
+}
+
+function dataCheck(scene: Scene, weighted: boolean): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
   const rides = Array.from({ length: 120 }, (_, index) => rideCheck(index))
@@ -287,19 +385,7 @@ function dataCheck(scene: Scene): DataCheck {
         b.day.localeCompare(a.day),
       ),
     },
-    // No weighting chosen yet: nothing is compared.
-    heart_rate: {
-      weighting_set: false,
-      load_tolerance_share: 0.03,
-      load_tolerance_points: 2,
-      rides_with_power: { compared: 0, agreeing: 0 },
-      outdoor_rides: { compared: 0, agreeing: 0 },
-      runs: { compared: 0, agreeing: 0 },
-      swims: { compared: 0, agreeing: 0 },
-      others: { compared: 0, agreeing: 0 },
-      on_other_heart_rates: 0,
-      activities: [],
-    },
+    heart_rate: heartRateChecks(weighted),
   }
 }
 
@@ -794,6 +880,18 @@ interface Invented {
    * from ours.
    */
   paced?: { pace: number; whose: LoadSource; theirs: number }
+  /**
+   * A heart-rate load of ours, worked out once a weighting is chosen with
+   * these heart rates and whose they were, `share` of Intervals.icu's load
+   * from heart rate. Brought only on the athlete's own.
+   */
+  heart?: {
+    whose: LoadSource
+    lthr: number
+    maxHr: number
+    rest: number
+    share: number
+  }
 }
 
 /** What is done on each day of a week, Monday first. */
@@ -843,6 +941,14 @@ const WEEKLY: Invented[][] = [
       minutes: 45,
       km: null,
       load: 11,
+      // On the heart rates Intervals.icu recorded: shown, not counted.
+      heart: {
+        whose: 'intervals',
+        lthr: 158,
+        maxHr: 183,
+        rest: 51,
+        share: 1.2,
+      },
     },
   ],
   [
@@ -867,6 +973,8 @@ const WEEKLY: Invented[][] = [
       minutes: 185,
       km: 84.5,
       load: 152,
+      // On the athlete's own heart rates, whatever the scene: brought.
+      heart: { whose: 'ours', lthr: 165, maxHr: 186, rest: 48, share: 0.97 },
     },
   ],
   [
@@ -981,6 +1089,44 @@ interface Done {
   one: Invented
   /** A run's or a swim's loads, when it has one of ours. */
   paced?: PacedLoads
+  /** A heart-rate load of ours, once a weighting is chosen. */
+  heart?: HeartLoads
+}
+
+/** A heart-rate load of ours, the heart rates behind it and whose, and Intervals.icu's. */
+interface HeartLoads {
+  ours: number
+  whose: LoadSource
+  lthr: number
+  maxHr: number
+  rest: number
+  intervalsHrLoad: number
+}
+
+/**
+ * The heart-rate loads of an invented activity whose listed load, Intervals.icu's
+ * own and its load from heart rate, is `base`; none until a weighting is chosen,
+ * which the athlete has under `?sports=confirmed` or once one is saved under
+ * Settings. Then the Saturday ride outdoors brings ours, on the athlete's own
+ * heart rates, and Wednesday's Pilates shows ours on Intervals.icu's, not
+ * counted: `/calendar?sports=confirmed`, and their pages with `?sports=confirmed`
+ * in the address.
+ */
+function heartLoads(
+  one: Invented,
+  base: number | null,
+  weighted: boolean,
+): HeartLoads | undefined {
+  if (one.heart === undefined || base === null || !weighted) return undefined
+  const { whose, lthr, maxHr, rest, share } = one.heart
+  return {
+    ours: round(base * share),
+    whose,
+    lthr,
+    maxHr,
+    rest,
+    intervalsHrLoad: base,
+  }
 }
 
 /**
@@ -1044,7 +1190,11 @@ function pacedLoads(
 }
 
 /** The invented activities of one day; none on a day to come or before the history. */
-function doneOn(day: string, sports: SportScene = 'bike'): Done[] {
+function doneOn(
+  day: string,
+  sports: SportScene = 'bike',
+  weighted = false,
+): Done[] {
   const number = startOf(day) / DAY_MS
   const ago = startOf(dayBefore(0)) / DAY_MS - number
   if (ago < 0 || ago >= DAYS) return []
@@ -1068,16 +1218,20 @@ function doneOn(day: string, sports: SportScene = 'bike'): Done[] {
       group: twice && slot === 0 ? number * 10 : null,
     })
     const paced = pacedLoads(one, day, listed.load, sports)
+    const heart = heartLoads(one, listed.load, weighted)
     return {
       one,
       paced,
+      heart,
       card: paced
         ? {
             ...listed,
             load: paced.whose === 'ours' ? paced.ours : paced.intervalsLoad,
             load_source: paced.whose,
           }
-        : listed,
+        : heart?.whose === 'ours'
+          ? { ...listed, load: heart.ours, load_source: 'ours' }
+          : listed,
     }
   })
   if (twice) {
@@ -1092,8 +1246,8 @@ function doneOn(day: string, sports: SportScene = 'bike'): Done[] {
   return afterChoices(cards)
 }
 
-const activitiesOn = (day: string, sports: SportScene) =>
-  doneOn(day, sports).map((done) => done.card)
+const activitiesOn = (day: string, sports: SportScene, weighted: boolean) =>
+  doneOn(day, sports, weighted).map((done) => done.card)
 
 const inventedId = (serial: number) =>
   `019ab2c0-0000-7000-8000-${String(serial).padStart(12, '0')}`
@@ -1167,6 +1321,7 @@ function calendarWeek(
   monday: number,
   planScene: PlanScene,
   sports: SportScene,
+  weighted: boolean,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
   const days = Array.from({ length: 7 }, (_, offset) => {
@@ -1174,7 +1329,7 @@ function calendarWeek(
     return {
       day,
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
-      activities: activitiesOn(day, sports),
+      activities: activitiesOn(day, sports, weighted),
     }
   })
   const counted = days
@@ -1213,6 +1368,7 @@ function calendar(
   to: string,
   planScene: PlanScene,
   sports: SportScene,
+  weighted: boolean,
 ): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
@@ -1224,7 +1380,7 @@ function calendar(
     monday <= startOf(to);
     monday += 7 * DAY_MS
   ) {
-    weeks.push(calendarWeek(monday, planScene, sports))
+    weeks.push(calendarWeek(monday, planScene, sports, weighted))
   }
   return {
     timezone: 'America/Sao_Paulo',
@@ -1248,15 +1404,16 @@ function activity(
   id: string,
   scene: Scene,
   sports: SportScene = 'bike',
+  weighted = false,
 ): ActivityDetail | undefined {
   const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
   if (Number.isNaN(serial)) return undefined
   // The id holds the day it was invented for.
   const day = dayAt(Math.floor(serial / 10) * DAY_MS)
-  const all = doneOn(day, sports)
+  const all = doneOn(day, sports, weighted)
   const found = all.find((done) => done.card.id === id)
   if (!found) return undefined
-  const { card: listed, one, paced } = found
+  const { card: listed, one, paced, heart } = found
   const seconds = listed.seconds ?? 0
   const watts = one.ours ? 150 + (serial % 60) : null
   // The athlete's FTP from the first day of the one in force, and before it
@@ -1305,9 +1462,11 @@ function activity(
     // For a run or a swim, Intervals.icu's training load is its load from heart rate.
     intervals_load: paced
       ? paced.intervalsLoad
-      : listed.load === null
-        ? null
-        : Math.round(listed.load + (one.ours ? 2 : 0)),
+      : heart
+        ? heart.intervalsHrLoad
+        : listed.load === null
+          ? null
+          : Math.round(listed.load + (one.ours ? 2 : 0)),
     intervals_pace_load: paced?.intervalsPaceLoad ?? null,
     ftp: one.ours ? (yours ? held.value : 250) : null,
     ftp_source: one.ours ? (yours ? 'ours' : 'intervals') : null,
@@ -1315,14 +1474,14 @@ function activity(
     pace_load: paced?.ours ?? null,
     threshold_pace: paced?.pace ?? null,
     threshold_pace_source: paced?.whose ?? null,
-    // No heart-rate load of ours on the invented activities yet.
-    hr_load: null,
-    load_lthr: null,
-    load_max_hr: null,
-    load_rest_hr: null,
-    hr_source: null,
-    hr_load_counts: null,
-    intervals_hr_load: null,
+    // Ours whether it counts or not, with the heart rates it used.
+    hr_load: heart?.ours ?? null,
+    load_lthr: heart?.lthr ?? null,
+    load_max_hr: heart?.maxHr ?? null,
+    load_rest_hr: heart?.rest ?? null,
+    hr_source: heart?.whose ?? null,
+    hr_load_counts: heart ? heart.whose === 'ours' : null,
+    intervals_hr_load: heart?.intervalsHrLoad ?? null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
@@ -2935,6 +3094,13 @@ function profile(
         : null,
   }
 }
+
+/** Whether the athlete of these scenes chose a heart-rate weighting. */
+const weightingSet = (
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+) => profile(inputs, sportScene, history).hr_weighting !== null
 
 function saveProfile(
   body: unknown,
@@ -4947,7 +5113,12 @@ function answer(
   if (!url.pathname.startsWith('/api/')) return undefined
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
-    const found = activity(asked[1] ?? '', scene, sportScene)
+    const found = activity(
+      asked[1] ?? '',
+      scene,
+      sportScene,
+      weightingSet(inputs, sportScene, history),
+    )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
   const aSession = A_PLANNED_SESSION.exec(route)
@@ -4992,7 +5163,16 @@ function answer(
       const from = url.searchParams.get('from') ?? ''
       const to = url.searchParams.get('to') ?? ''
       return A_DAY.test(from) && A_DAY.test(to) && from <= to
-        ? { status: 200, body: calendar(from, to, planScene, sportScene) }
+        ? {
+            status: 200,
+            body: calendar(
+              from,
+              to,
+              planScene,
+              sportScene,
+              weightingSet(inputs, sportScene, history),
+            ),
+          }
         : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
@@ -5009,7 +5189,10 @@ function answer(
     case 'GET /api/v1/stats/power-curve':
       return { status: 200, body: powerCurve() }
     case 'GET /api/v1/stats/data-check':
-      return { status: 200, body: dataCheck(scene) }
+      return {
+        status: 200,
+        body: dataCheck(scene, weightingSet(inputs, sportScene, history)),
+      }
     case 'GET /api/v1/stats/data-check/power-curve':
       return { status: 200, body: powerCurveCheck() }
     case 'GET /api/v1/athlete':
