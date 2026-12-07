@@ -16,9 +16,11 @@ from app.athlete import thresholds
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.daily import rebuild_daily_load
+from app.athlete.heart import WEIGHTINGS
 from app.athlete.power import load
 from app.db.base import Base
-from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, Threshold
+from app.db.models import Activity, ActivityCurve, Athlete, DailyLoad, Threshold, WellnessDay
+from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -1634,20 +1636,89 @@ def test_an_ftp_equal_to_intervals_icus_moves_no_load_but_makes_the_ftp_the_athl
         ("swim", "max_hr", 180),
     ],
 )
-def test_a_confirmed_heart_rate_rebuilds_nothing(
+def test_a_confirmed_heart_rate_rebuilds_the_loads_and_the_series_as_an_ftp_does(
     api: TestClient, engine: Engine, athlete: Athlete, sport: str, kind: str, value: int
 ) -> None:
-    # A rebuild would write both: the load left is not what the numbers give
-    # with Intervals.icu's FTP, and the daily series was never built.
-    paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
-    before = every_table(engine)
+    # The load left is not what the numbers give with Intervals.icu's FTP,
+    # and the daily series was never built: the rebuilds write both.
+    held = paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
 
     after = confirm(api, sport=sport, kind=kind, value=value)
 
-    assert after["loads_changed"] == 0
-    found = every_table(engine)
-    assert (found["activity"], found["daily_load"]) == (before["activity"], before["daily_load"])
+    assert after["loads_changed"] == 1
+    # 1 h x (200 / 250)^2 x 100 = 64.
+    assert loaded(engine, held) == (pytest.approx(64.0), 250, "intervals")
+    assert daily(engine, "2026-11-20") == pytest.approx(64.0)
     assert rows(engine) == 1
+
+
+def an_hour_at_160(engine: Engine, athlete: Athlete, day: str, sport: str) -> uuid.UUID:
+    """An activity on `day` of an hour at 160 beats a minute, with Intervals.icu's load of 40."""
+    seconds = [0.0] * 161
+    seconds[160] = 3600.0
+    when = date.fromisoformat(day)
+    activity_id = uuid.uuid7()
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            id=activity_id,
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(NUMBERS)}",
+            sport=sport,
+            type={"swim": "Swim", "run": "Run", "bike": "Ride"}.get(sport, "Pilates"),
+            start_time=datetime(when.year, when.month, when.day, 7, 0, tzinfo=UTC),
+            local_date=when,
+            raw={},
+            moving_seconds=3600,
+            intervals_load=40,
+            hr_time=encode_hr_time(seconds),
+            model_version=MODEL_VERSION,
+        )
+        session.add(activity)
+        session.add(WellnessDay(athlete_id=athlete.id, local_date=when, resting_hr=50))
+    return activity_id
+
+
+def hr_loaded(engine: Engine, activity_id: uuid.UUID) -> tuple[object, ...]:
+    """An activity's load of ours and the heart rates behind it, and whose."""
+    with Session(engine) as session:
+        activity = session.get_one(Activity, activity_id)
+        return (
+            activity.load,
+            activity.load_lthr,
+            activity.load_max_hr,
+            activity.load_rest_hr,
+            activity.load_hr_source,
+        )
+
+
+@pytest.mark.parametrize("k", WEIGHTINGS)
+def test_a_confirmed_swim_lthr_brings_the_swims_heart_rate_load_before_the_answer(
+    api: TestClient, engine: Engine, athlete: Athlete, k: float
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).hr_weighting = k
+    swim = an_hour_at_160(engine, athlete, "2026-11-20", "swim")
+    rebuild_daily_load(engine, now=NOW)
+    assert daily(engine, "2026-11-20") == pytest.approx(40.0)
+    # The maximum alone is not a pair, and Intervals.icu recorded none.
+    first = confirm(api, sport="swim", kind="max_hr", value=190, valid_from="2026-11-01")
+    assert first["loads_changed"] == 0
+
+    after = confirm(api, sport="swim", kind="lthr", value=160, valid_from="2026-11-01")
+
+    assert after["loads_changed"] == 1
+    # An hour at LTHR scores 100, whatever the weighting.
+    assert hr_loaded(engine, swim) == (pytest.approx(100.0), 160, 190, 50, "ours")
+    assert daily(engine, "2026-11-20") == pytest.approx(100.0)
+    # The Calendar brings the same load as the day holds.
+    calendar = api.get("/api/v1/calendar", params={"from": "2026-11-20", "to": "2026-11-20"})
+    shown = [
+        (activity["id"], activity["load"], activity["load_source"])
+        for week in calendar.json()["weeks"]
+        for day in week["days"]
+        for activity in day["activities"]
+    ]
+    assert shown == [(str(swim), pytest.approx(100.0), "ours")]
 
 
 def run_or_swim(engine: Engine, athlete: Athlete, day: str, sport: str, **values: Any) -> uuid.UUID:
@@ -1782,39 +1853,6 @@ def test_a_css_confirmed_from_an_earlier_day_moves_the_swims_from_that_day_on(
     # Before that day: still ours on Intervals.icu's CSS, and its own 40 counts.
     assert paced_loaded(engine, swims["2026-10-20"]) == (pytest.approx(72.9), 80.0, "intervals")
     assert daily(engine, "2026-10-20") == pytest.approx(40.0)
-
-
-@pytest.mark.parametrize(
-    "said",
-    [
-        {"sport": "run", "kind": "lthr", "value": 172, "valid_from": "2026-11-01"},
-        {"sport": "run", "kind": "max_hr", "value": 192, "valid_from": "2026-11-01"},
-    ],
-)
-def test_a_runs_heart_rate_rebuilds_nothing(
-    api: TestClient, engine: Engine, athlete: Athlete, said: dict[str, Any]
-) -> None:
-    # A rebuild would write both: the run's load is not what its numbers give
-    # with Intervals.icu's threshold, the ride's is not what they give with its
-    # FTP, and the daily series was never built.
-    run_or_swim(
-        engine,
-        athlete,
-        "2026-11-20",
-        "run",
-        moving_seconds=3600,
-        distance_m=14_400.0,
-        intervals_threshold_pace=4.0,
-    )
-    paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
-    before = every_table(engine)
-
-    after = confirm(api, **said)
-
-    assert after["loads_changed"] == 0
-    found = every_table(engine)
-    assert (found["activity"], found["daily_load"]) == (before["activity"], before["daily_load"])
-    assert rows(engine) == 1
 
 
 def test_the_same_ftp_confirmed_twice_changes_the_loads_once(

@@ -76,10 +76,10 @@ NO_ATHLETE = "There is no athlete yet. Sync with Intervals.icu first"
 # A fixed sentence of the framework's refusal of a weighting that is not one.
 NOT_A_WEIGHTING = "the heart-rate weighting is 1.67, 1.92 or none"
 
-# The thresholds a load of ours is worked out with (`app.athlete.activity_load`).
-_LOAD_THRESHOLDS: frozenset[tuple[str, str]] = frozenset(
-    {(BIKE, "ftp"), ("run", "threshold_pace"), ("swim", "css")}
-)
+# The thresholds a load of ours is worked out with (`app.athlete.activity_load`):
+# all nine since the heart-rate load reads every LTHR and maximum heart rate
+# (step 4 of stage 3).
+_LOAD_THRESHOLDS: frozenset[tuple[str, str]] = frozenset(THRESHOLDS)
 
 
 class Profile(BaseModel):
@@ -172,9 +172,10 @@ class ThresholdsConfirmed(Thresholds):
     """The thresholds as they are after a confirmation, and what it changed at once."""
 
     # How many activities had their load worked out again by this confirmation:
-    # those whose load, or the threshold behind it, changed. Only the bike's
-    # FTP, the run's threshold pace and the swim's CSS reach a load; zero for
-    # a heart rate, with which no load is worked out.
+    # those whose load, or the threshold behind it, changed. Every threshold
+    # reaches a load: an FTP the rides' from power, a threshold pace or a CSS
+    # the runs' or the swims' from pace, an LTHR or a maximum heart rate the
+    # heart-rate loads.
     loads_changed: int
 
 
@@ -368,17 +369,27 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
     and this is safe to send again. The time zone is not taken: it is changed
     in Intervals.icu (decided by the athlete on 2026-12-05, step 1 of stage 3).
 
-    A new weighting reaches no load yet: the heart-rate loads it works out are
-    wired in a later piece of step 4 of stage 3.
+    A new weighting reaches the heart-rate loads at once, as a confirmed
+    threshold does: before the answer, the load of every activity is worked
+    out again, then the daily series. This happens on every save, so sending
+    it again finishes a first attempt that was cut after the weighting was
+    stored; a rebuild writes only what differs. The answer says nothing of
+    the loads.
     """
-    with Session(request.app.state.engine) as session:
+    engine: Engine = request.app.state.engine
+    with Session(engine) as session:
         with session.begin():
             athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
             profile.save_hr_weighting(session, athlete, said.hr_weighting)
-        return _profile(athlete)
+        answer = _profile(athlete)
+    # As a confirmed threshold does: both wait for a rebuild that is running,
+    # so neither is skipped.
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=request.app.state.clock(), wait=True)
+    return answer
 
 
 def _profile(athlete: Athlete | None) -> Profile:
@@ -420,12 +431,13 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     estimate at this moment answers 409, also with a fixed sentence and having
     written nothing: the rides may make it ours again.
 
-    A confirmed FTP, run's threshold pace or swim's CSS reaches the loads at
-    once: before the answer, the load of every activity is worked out again
-    with the threshold of its day, then the daily series, and the answer says
-    how many loads changed. This happens also when the value already held, so
-    sending it again finishes a first attempt that was cut after the value was
-    stored. A heart rate changes no load.
+    Any confirmed threshold reaches the loads at once: before the answer, the
+    load of every activity is worked out again with the thresholds of its
+    day, then the daily series, and the answer says how many loads changed.
+    This happens also when the value already held, so sending it again
+    finishes a first attempt that was cut after the value was stored. An
+    LTHR or a maximum heart rate, of any sport, reaches the heart-rate loads
+    (step 4 of stage 3).
 
     A pace comes as text and is read here, a pace badly written answering 422
     with a fixed sentence, after the athlete is found, like any value that
@@ -456,7 +468,7 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     loads_changed = 0
     # The bike's FTP, the run's threshold pace and the swim's CSS bring the
     # loads (the last two decided by the athlete on 2026-12-07, step 3 of
-    # stage 3); no load is worked out with a heart rate.
+    # stage 3), and so does every LTHR and maximum heart rate (step 4).
     if (said.sport, said.kind) in _LOAD_THRESHOLDS:
         # Without the sync lock, so a sync that is running refuses nothing: a
         # sync writes nothing that depends on a threshold but these two

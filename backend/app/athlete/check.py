@@ -590,8 +590,10 @@ def day_comparisons(session: Session) -> list[DayComparison]:
             ours=ours,
             model_version=version,
             intervals=theirs,
-            # No load of ours is passed for a run or a swim, so no threshold either.
+            # No load of ours is passed for a run or a swim, so no threshold
+            # either; and no heart-rate load for any activity yet.
             pace_source=None,
+            hr_source=None,
         )
         if brought is not None:
             activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
@@ -670,14 +672,28 @@ def count_load_sources(session: Session) -> tuple[int, int]:
     """
     ours, either = session.execute(
         select(
-            # The condition of `load_brought`: a ride's load of ours holds
-            # next to the current formulas only, a run's or a swim's only on
-            # the athlete's own threshold.
+            # The condition of `load_brought`: a heart-rate load of ours
+            # holds on the athlete's own heart rates and next to the current
+            # formulas only, a run's or a swim's from pace only on the
+            # athlete's own threshold, a ride's from power next to the
+            # current formulas only.
             func.count().filter(
                 Activity.load.is_not(None),
                 or_(
-                    and_(Activity.sport.in_(PACED), Activity.load_pace_source == "ours"),
-                    and_(Activity.sport.not_in(PACED), Activity.model_version == MODEL_VERSION),
+                    and_(
+                        Activity.load_hr_source == "ours",
+                        Activity.model_version == MODEL_VERSION,
+                    ),
+                    and_(
+                        Activity.load_hr_source.is_(None),
+                        Activity.sport.in_(PACED),
+                        Activity.load_pace_source == "ours",
+                    ),
+                    and_(
+                        Activity.load_hr_source.is_(None),
+                        Activity.sport.not_in(PACED),
+                        Activity.model_version == MODEL_VERSION,
+                    ),
                 ),
             ),
             func.count(),

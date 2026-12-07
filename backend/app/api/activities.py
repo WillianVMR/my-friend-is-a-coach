@@ -230,6 +230,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
             Activity.load_ftp_source,
             Activity.load_pace,
             Activity.load_pace_source,
+            Activity.load_hr_source,
             Activity.is_canonical,
             Activity.dedup_group_id,
             DedupChoice.choice,
@@ -250,16 +251,19 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         model_version=stored["model_version"],
         intervals=stored["intervals_load"],
         pace_source=stored["load_pace_source"],
+        hr_source=stored["load_hr_source"],
     )
     # The FTP goes with a load of ours only. The table keeps the FTP and whose
     # it is together, and the source to one of the two words.
     ours = brought is not None and brought.source == "ours"
     ftp: int | None = stored["load_ftp"] if ours else None
     ftp_source = cast(Source | None, stored["load_ftp_source"]) if ours else None
-    # A run's or a swim's load of ours is shown whether it counts or not,
-    # with the threshold it used; the table never holds one next to an FTP.
+    # A run's or a swim's load of ours from pace is shown whether it counts
+    # or not, with the threshold it used; the table never holds one next to
+    # an FTP or heart rates. Its load may be a heart-rate load instead, which
+    # is not a load from pace.
     paced = stored["sport"] in PACED
-    has_pace_load = paced and stored["load"] is not None
+    has_pace_load = paced and stored["load"] is not None and stored["load_pace"] is not None
     pace_load: float | None = stored["load"] if has_pace_load else None
     threshold_pace: float | None = stored["load_pace"] if has_pace_load else None
     threshold_pace_source = (

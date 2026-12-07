@@ -3,48 +3,99 @@
 A load of ours follows from things already stored. A ride's from its
 normalized power and moving time and the FTP of its day; a run's or a swim's
 from its moving time and distance and the threshold pace of its day, the
-run's threshold pace or the swim's CSS. The threshold is the athlete's own
-where one holds and the one Intervals.icu recorded on the activity otherwise
-(`app.athlete.load`). So, like the daily series (`app.athlete.daily`), it is
-not kept up piece by piece. Each time, the load of every activity is worked
-out again and compared with what is stored, and only the activities that
-differ are written. A new activity, a confirmed threshold, a corrected one and
-a threshold changed at Intervals.icu all reach the loads this way, with
-nothing to track.
+run's threshold pace or the swim's CSS; a heart-rate load from the time at
+each heart rate, the LTHR and maximum heart rate of its day, the resting heart
+rate of its day's wellness record and the athlete's weighting. The threshold
+is the athlete's own where one holds and the one Intervals.icu recorded on
+the activity otherwise (`app.athlete.load`). So, like the daily series
+(`app.athlete.daily`), it is not kept up piece by piece. Each time, the load
+of every activity is worked out again and compared with what is stored, and
+only the activities that differ are written. A new activity, a confirmed threshold, a corrected one,
+a threshold changed at Intervals.icu, a day's resting heart rate and a new
+weighting all reach the loads this way, with nothing to track.
 
 Every activity is looked at, whether it counts or not: a copy set aside or a
 deletion may count again later, and a year is a few hundred rows.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import astuple, dataclass
+from datetime import date
 
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session, load_only
 
 from app.athlete import thresholds
-from app.athlete.load import Source, load_ftp, load_pace
+from app.athlete.availability import Sport
+from app.athlete.compute import MODEL_VERSION
+from app.athlete.heart import hr_load
+from app.athlete.load import Source, heart_rate_sport, load_ftp, load_heart_rates, load_pace
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load
-from app.db.models import Activity, Athlete
+from app.db.models import Activity, Athlete, WellnessDay
+from app.ingestion.encoding import decode_hr_time
 
 _LOCK_NAME = "athlete-activity-load"
 
-# A load of ours, the FTP it was worked out with and whose, and the threshold
-# pace it was worked out with and whose. A ride's sets the first three, a
-# run's or a swim's the load and the last two; without a load, none is set.
-Worked = tuple[float | None, int | None, Source | None, float | None, Source | None]
 
-_NONE: Worked = (None, None, None, None, None)
+@dataclass(frozen=True)
+class Worked:
+    """A load of ours and what it was worked out with, as the activity stores them.
+
+    A ride's from power sets the FTP and whose; a run's or a swim's from pace
+    the threshold pace and whose; a heart-rate load the LTHR, maximum and
+    resting heart rate and whose the first two are. Without a load, none is
+    set. The fields are in the order of `_COLUMNS`.
+    """
+
+    load: float | None = None
+    ftp: int | None = None
+    ftp_source: Source | None = None
+    pace: float | None = None
+    pace_source: Source | None = None
+    lthr: float | None = None
+    max_hr: float | None = None
+    rest_hr: float | None = None
+    hr_source: Source | None = None
+
+    @property
+    def source(self) -> Source | None:
+        """Whose threshold the load was worked out with; None without a load."""
+        return self.ftp_source or self.pace_source or self.hr_source
+
+
+_NONE = Worked()
+
+# The columns a load of ours is stored in, in the order of `Worked`'s fields.
+_COLUMNS = (
+    "load",
+    "load_ftp",
+    "load_ftp_source",
+    "load_pace",
+    "load_pace_source",
+    "load_lthr",
+    "load_max_hr",
+    "load_rest_hr",
+    "load_hr_source",
+)
 
 
 @dataclass(frozen=True)
-class _Thresholds:
-    """The athlete's values a load of ours reads, each in the order it was confirmed."""
+class _Held:
+    """What a load of ours reads besides the activity, for one athlete.
+
+    The athlete's values in the order each was confirmed, the resting heart
+    rate of each day the wellness records hold one, and the weighting of the
+    heart-rate load, or none.
+    """
 
     ftp: Sequence[thresholds.Confirmed]
     threshold_pace: Sequence[thresholds.Confirmed]
     css: Sequence[thresholds.Confirmed]
+    lthr: Mapping[Sport, Sequence[thresholds.Confirmed]]
+    max_hr: Mapping[Sport, Sequence[thresholds.Confirmed]]
+    rest: Mapping[date, int]
+    weighting: float | None
 
 
 def rebuild_activity_loads(engine: Engine) -> int:
@@ -62,13 +113,33 @@ def rebuild_activity_loads(engine: Engine) -> int:
     return written
 
 
+def _held(session: Session, athlete: Athlete) -> _Held:
+    by_sport = {
+        sport: thresholds.confirmed(session, athlete.id, sport) for sport in thresholds.KINDS
+    }
+    rest = {
+        day: value
+        for day, value in session.execute(
+            select(WellnessDay.local_date, WellnessDay.resting_hr).where(
+                WellnessDay.athlete_id == athlete.id, WellnessDay.resting_hr.is_not(None)
+            )
+        )
+        if value is not None
+    }
+    return _Held(
+        ftp=by_sport[thresholds.BIKE]["ftp"],
+        threshold_pace=by_sport["run"]["threshold_pace"],
+        css=by_sport["swim"]["css"],
+        lthr={sport: held["lthr"] for sport, held in by_sport.items()},
+        max_hr={sport: held["max_hr"] for sport, held in by_sport.items()},
+        rest=rest,
+        weighting=athlete.hr_weighting,
+    )
+
+
 def _rebuild(session: Session, athlete: Athlete) -> int:
     """Write the activities of one athlete whose load differs. How many were written."""
-    held = _Thresholds(
-        ftp=thresholds.confirmed(session, athlete.id, thresholds.BIKE)["ftp"],
-        threshold_pace=thresholds.confirmed(session, athlete.id, "run")["threshold_pace"],
-        css=thresholds.confirmed(session, athlete.id, "swim")["css"],
-    )
+    held = _held(session, athlete)
     activities = session.scalars(
         select(Activity)
         .where(Activity.athlete_id == athlete.id)
@@ -78,47 +149,54 @@ def _rebuild(session: Session, athlete: Athlete) -> int:
                 Activity.local_date,
                 Activity.moving_seconds,
                 Activity.distance_m,
+                Activity.measured_power,
                 Activity.normalized_watts,
                 Activity.intervals_ftp,
                 Activity.intervals_threshold_pace,
-                Activity.load,
-                Activity.load_ftp,
-                Activity.load_ftp_source,
-                Activity.load_pace,
-                Activity.load_pace_source,
+                Activity.intervals_lthr,
+                Activity.intervals_max_hr,
+                Activity.hr_time,
+                Activity.model_version,
+                *(getattr(Activity, column) for column in _COLUMNS),
             )
         )
     )
     written = 0
     for activity in activities:
         wanted = _worked_out(held, activity)
-        stored = (
-            activity.load,
-            activity.load_ftp,
-            activity.load_ftp_source,
-            activity.load_pace,
-            activity.load_pace_source,
-        )
+        stored = tuple(getattr(activity, column) for column in _COLUMNS)
         # Compared exactly: the same stored numbers give the same load to the
-        # last bit, so an activity whose threshold did not change is never
+        # last bit, so an activity whose numbers did not change is never
         # written.
-        if stored != wanted:
-            (
-                activity.load,
-                activity.load_ftp,
-                activity.load_ftp_source,
-                activity.load_pace,
-                activity.load_pace_source,
-            ) = wanted
+        values = astuple(wanted)
+        if stored != values:
+            for column, value in zip(_COLUMNS, values, strict=True):
+                setattr(activity, column, value)
             written += 1
     return written
 
 
-def _worked_out(held: _Thresholds, activity: Activity) -> Worked:
-    """An activity's load of ours and the threshold behind it, and whose; or none of them."""
-    if activity.sport in ("run", "swim"):
-        return _paced(held, activity)
-    return _ride(held.ftp, activity)
+def _worked_out(held: _Held, activity: Activity) -> Worked:
+    """An activity's load of ours and what it was worked out with; or none of them.
+
+    A ride with measured power has its load from power or none (decision D3).
+    Any other activity takes, of a load from pace (a run and a swim) and a
+    heart-rate load, in that order, the first worked out with the athlete's
+    own thresholds: that one counts. When neither is, the first that can be
+    worked out with Intervals.icu's, which is stored and not counted.
+    """
+    if activity.sport == "bike" and (
+        activity.measured_power is True or activity.normalized_watts is not None
+    ):
+        return _ride(held.ftp, activity)
+    candidates = (_paced(held, activity), _heart(held, activity))
+    for worked in candidates:
+        if worked.source == "ours":
+            return worked
+    for worked in candidates:
+        if worked.load is not None:
+            return worked
+    return _NONE
 
 
 def _ride(confirmed: Sequence[thresholds.Confirmed], activity: Activity) -> Worked:
@@ -131,11 +209,13 @@ def _ride(confirmed: Sequence[thresholds.Confirmed], activity: Activity) -> Work
     found = load(activity.moving_seconds, activity.normalized_watts, ftp.ftp)
     if found is None:
         return _NONE
-    return found, ftp.ftp, ftp.source, None, None
+    return Worked(load=found, ftp=ftp.ftp, ftp_source=ftp.source)
 
 
-def _paced(held: _Thresholds, activity: Activity) -> Worked:
+def _paced(held: _Held, activity: Activity) -> Worked:
     """Without a moving time, a distance or a threshold pace from either side, no load of ours."""
+    if activity.sport not in ("run", "swim"):
+        return _NONE
     run = activity.sport == "run"
     pace = load_pace(
         activity.sport,
@@ -149,4 +229,43 @@ def _paced(held: _Thresholds, activity: Activity) -> Worked:
     found = formula(activity.moving_seconds, activity.distance_m, pace.pace)
     if found is None:
         return _NONE
-    return found, None, None, pace.pace, pace.source
+    return Worked(load=found, pace=pace.pace, pace_source=pace.source)
+
+
+def _heart(held: _Held, activity: Activity) -> Worked:
+    """A heart-rate load, from the time at each heart rate of the current formulas.
+
+    None without that time, a weighting, a resting heart rate of the day, or
+    an LTHR and a maximum heart rate from either side that the formula takes.
+    """
+    if activity.hr_time is None or activity.model_version != MODEL_VERSION:
+        return _NONE
+    if held.weighting is None:
+        return _NONE
+    sport = heart_rate_sport(activity.sport)
+    rates = load_heart_rates(
+        held.lthr[sport],
+        held.max_hr[sport],
+        activity.local_date,
+        intervals_lthr=activity.intervals_lthr,
+        intervals_max_hr=activity.intervals_max_hr,
+        rest=held.rest.get(activity.local_date),
+    )
+    if rates is None:
+        return _NONE
+    found = hr_load(
+        decode_hr_time(activity.hr_time),
+        lthr=rates.lthr,
+        max_hr=rates.max_hr,
+        rest=rates.rest,
+        k=held.weighting,
+    )
+    if found is None:
+        return _NONE
+    return Worked(
+        load=found,
+        lthr=rates.lthr,
+        max_hr=rates.max_hr,
+        rest_hr=rates.rest,
+        hr_source=rates.source,
+    )

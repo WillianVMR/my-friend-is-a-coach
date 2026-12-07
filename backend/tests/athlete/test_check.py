@@ -1206,6 +1206,55 @@ def test_load_sources_count_a_run_or_swim_load_of_ours_only_on_the_athletes_own_
         assert count_load_sources(session) == (2, 5)
 
 
+def add_by_heart_rate(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str = "bike",
+    source: str,
+    version: int | None = compute.MODEL_VERSION,
+) -> None:
+    """An activity whose stored load of ours is a heart-rate load on `source`'s heart rates."""
+    local_date = date(2026, 11, 21)
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=intervals_id,
+            sport=sport,
+            type={"bike": "Ride", "run": "Run", "swim": "Swim"}.get(sport, "Pilates"),
+            start_time=datetime.combine(local_date, time(9, 0), tzinfo=UTC),
+            local_date=local_date,
+            raw={},
+            measured_power=False,
+            intervals_load=40,
+            load=50.0,
+            load_lthr=160.0,
+            load_max_hr=190.0,
+            load_rest_hr=50.0,
+            load_hr_source=source,
+            model_version=version,
+        )
+    )
+
+
+def test_load_sources_count_a_heart_rate_load_of_ours_only_when_it_counts(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_by_heart_rate(session, athlete, "outdoor ride", source="ours")
+        add_by_heart_rate(session, athlete, "Pilates", sport="other", source="ours")
+        # A run's or a swim's counts as a heart-rate load, whatever its pace.
+        add_by_heart_rate(session, athlete, "run", sport="run", source="ours")
+        add_by_heart_rate(session, athlete, "on their heart rates", source="intervals")
+        add_by_heart_rate(
+            session, athlete, "swim of older formulas", sport="swim", source="ours", version=None
+        )
+
+    with Session(engine) as session:
+        assert count_load_sources(session) == (3, 5)
+
+
 # --- the command -------------------------------------------------------------------------------
 
 

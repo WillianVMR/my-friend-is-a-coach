@@ -7,11 +7,16 @@ brought only when it was worked out with the athlete's own threshold: on the
 threshold Intervals.icu holds it is stored and compared, never counted (the
 athlete's decision of 2026-12-07).
 
+A heart-rate load of ours is brought on the same terms: only when it was
+worked out with the athlete's own LTHR and maximum heart rate, and from a time
+at each heart rate of the current formulas (step 4 of stage 3).
+
 A load of ours is worked out with a threshold: a ride's with an FTP, a run's
-with a threshold pace and a swim's with a CSS. The athlete's own, as it holds
-on the activity's day, and the one Intervals.icu recorded on the activity on a
-day where none of the athlete's holds (spec 8.5). Whatever works out a load
-must take the same one.
+with a threshold pace and a swim's with a CSS, and a heart-rate load with an
+LTHR, a maximum and a resting heart rate. The athlete's own, as it holds on the
+activity's day, and the one Intervals.icu recorded on the activity on a day
+where none of the athlete's holds (spec 8.5). Whatever works out a load must
+take the same one.
 
 So these choices are made here and nowhere else.
 """
@@ -23,6 +28,7 @@ from datetime import date
 from typing import Literal
 
 from app.athlete import thresholds
+from app.athlete.availability import Sport
 from app.athlete.compute import MODEL_VERSION
 
 Source = Literal["ours", "intervals"]
@@ -47,20 +53,34 @@ def load_brought(
     model_version: int | None,
     intervals: float | None,
     pace_source: Source | None,
+    hr_source: Source | None,
 ) -> Brought | None:
     """Ours where there is one that holds, Intervals.icu's otherwise.
 
-    A ride's load of ours holds next to the current formulas only: one from
-    older formulas is waiting for its streams to be computed again, and is not
-    used meanwhile. A run's or a swim's needs no streams, so `model_version`
-    does not matter; it holds only when it was worked out with the athlete's
-    own threshold, the run's threshold pace or the swim's CSS as it holds on
-    the activity's day (`pace_source` is `ours`, the stored
-    `load_pace_source`). One worked out with Intervals.icu's threshold is
-    stored and compared but not brought. None when the activity has no load
-    from either side.
+    `pace_source` and `hr_source` are the stored `load_pace_source` and
+    `load_hr_source`: which of them is set says what the load of ours is. The
+    table never holds both.
+
+    - A heart-rate load of ours (`hr_source` set) holds only when it was
+      worked out with the athlete's own LTHR and maximum heart rate as they
+      hold on the activity's day (`hr_source` is `ours`), and from a time at
+      each heart rate of the current formulas.
+    - A run's or a swim's load from pace needs no streams, so `model_version`
+      does not matter; it holds only on the athlete's own threshold, the run's
+      threshold pace or the swim's CSS (`pace_source` is `ours`).
+    - A ride's load from power holds next to the current formulas only: one
+      from older formulas is waiting for its streams to be computed again, and
+      is not used meanwhile.
+
+    One worked out on Intervals.icu's numbers is stored and compared but not
+    brought. None when the activity has no load from either side.
     """
-    current = pace_source == "ours" if sport in PACED else model_version == MODEL_VERSION
+    if hr_source is not None:
+        current = hr_source == "ours" and model_version == MODEL_VERSION
+    elif sport in PACED:
+        current = pace_source == "ours"
+    else:
+        current = model_version == MODEL_VERSION
     if ours is not None and current:
         return Brought(load=ours, source="ours")
     if intervals is not None:
@@ -141,3 +161,73 @@ def load_pace(
     if intervals is not None and math.isfinite(intervals) and intervals > 0:
         return LoadPace(pace=metres / intervals, source="intervals")
     return None
+
+
+@dataclass(frozen=True)
+class LoadHeartRates:
+    # In beats per minute.
+    lthr: float
+    max_hr: float
+    rest: float
+    # Whose LTHR and maximum heart rate they are: the athlete's, confirmed
+    # here, or the ones Intervals.icu recorded on the activity. The resting
+    # heart rate is always the wellness record's of the day.
+    source: Source
+
+
+def heart_rate_sport(sport: str) -> Sport:
+    """Whose heart rates a heart-rate load reads: a run the run's, a swim the swim's.
+
+    A ride without measured power and any activity of another sport read the
+    bike's (step 4 of stage 3, decision 3).
+    """
+    if sport == "run":
+        return "run"
+    if sport == "swim":
+        return "swim"
+    return thresholds.BIKE
+
+
+def load_heart_rates(
+    lthr: Iterable[thresholds.Confirmed],
+    max_hr: Iterable[thresholds.Confirmed],
+    day: date,
+    *,
+    intervals_lthr: float | None,
+    intervals_max_hr: float | None,
+    rest: float | None,
+) -> LoadHeartRates | None:
+    """The heart rates a heart-rate load is worked out with, and whose they are.
+
+    `lthr` and `max_hr` hold the athlete's values of the sport's LTHR and
+    maximum heart rate (`heart_rate_sport`), in the order they were confirmed,
+    and `day` is the activity's, on the athlete's calendar. The athlete's two
+    in force on that day where both hold. Otherwise the LTHR and maximum heart
+    rate Intervals.icu recorded on the activity, where both are numbers above
+    zero. Never one of each: with only one of the athlete's holding,
+    Intervals.icu's pair is used. `rest` is the resting heart rate of the
+    wellness record of the activity's day. None without one, or when neither
+    pair is complete, and then the activity has no heart-rate load of ours.
+    """
+    if rest is None:
+        return None
+    held_lthr = thresholds.in_force(lthr, day)
+    held_max = thresholds.in_force(max_hr, day)
+    if held_lthr is not None and held_max is not None:
+        return LoadHeartRates(
+            lthr=held_lthr.value, max_hr=held_max.value, rest=float(rest), source="ours"
+        )
+    if (
+        intervals_lthr is not None
+        and intervals_max_hr is not None
+        and _above_zero(intervals_lthr)
+        and _above_zero(intervals_max_hr)
+    ):
+        return LoadHeartRates(
+            lthr=intervals_lthr, max_hr=intervals_max_hr, rest=float(rest), source="intervals"
+        )
+    return None
+
+
+def _above_zero(value: float) -> bool:
+    return math.isfinite(value) and value > 0

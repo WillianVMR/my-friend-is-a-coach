@@ -1,10 +1,11 @@
-"""The athlete's profile: the time zone shown, the sports practiced (spec 3.1 and 16).
+"""The athlete's profile: the time zone shown, the sports practiced, the weighting (spec 3.1, 16).
 
 Every athlete here is made up.
 """
 
+import math
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -13,8 +14,11 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE, NOT_A_WEIGHTING
+from app.athlete.compute import MODEL_VERSION
+from app.athlete.heart import WEIGHTINGS
 from app.db.base import Base
-from app.db.models import Athlete
+from app.db.models import Activity, Athlete, DailyLoad, Threshold, WellnessDay
+from app.ingestion.encoding import encode_hr_time
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -299,15 +303,98 @@ def test_a_weighting_refused_says_so_in_a_fixed_sentence(
     assert every_table(engine) == before
 
 
-def test_a_weighting_changes_no_activity_and_no_day_yet(
+def an_outdoor_ride(engine: Engine, athlete: Athlete) -> None:
+    """Half an hour at 175 beats a minute on 1 December, outdoors, with Intervals.icu's load of 40.
+
+    The athlete's LTHR of 160 and maximum of 190 hold, and the day's resting
+    heart rate is 50.
+    """
+    seconds = [0.0] * 176
+    seconds[175] = 1800.0
+    day = date(2026, 12, 1)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Activity(
+                athlete_id=athlete.id,
+                intervals_id="i1",
+                sport="bike",
+                type="Ride",
+                start_time=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+                local_date=day,
+                raw={},
+                moving_seconds=1800,
+                measured_power=False,
+                intervals_load=40,
+                hr_time=encode_hr_time(seconds),
+                model_version=MODEL_VERSION,
+            )
+        )
+        session.add(WellnessDay(athlete_id=athlete.id, local_date=day, resting_hr=50))
+        for kind, value in (("lthr", 160), ("max_hr", 190)):
+            session.add(
+                Threshold(
+                    athlete_id=athlete.id,
+                    sport="bike",
+                    kind=kind,
+                    value=value,
+                    source="manual",
+                    valid_from=date(2026, 11, 1),
+                    confirmed_at=datetime(2026, 11, 1, tzinfo=UTC),
+                )
+            )
+
+
+def ride_and_day(engine: Engine) -> tuple[Any, Any]:
+    """The ride's load of ours, and the stored load of all sports on its day."""
+    with Session(engine) as session:
+        ours = session.scalars(select(Activity.load)).one()
+        day = session.scalars(
+            select(DailyLoad.load).where(
+                DailyLoad.sport == "all", DailyLoad.local_date == date(2026, 12, 1)
+            )
+        ).one_or_none()
+        return ours, day
+
+
+def half_an_hour_at_175(k: float) -> float:
+    """x = 125 / 140 and xL = 110 / 140: 100 x 1800 x x e^(k x) / (3600 x xL e^(k xL))."""
+    x, lthr = 125 / 140, 110 / 140
+    return 100 * 1800 * x * math.exp(k * x) / (3600 * lthr * math.exp(k * lthr))
+
+
+def test_a_new_weighting_brings_the_heart_rate_loads_and_the_series_before_the_answer(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    # The heart-rate loads are wired in a later piece of step 4 of stage 3.
-    before = every_table(engine)
+    an_outdoor_ride(engine, athlete)
 
-    put(api, {"sports": ["bike"], "hr_weighting": 1.67})
+    for k in WEIGHTINGS:
+        answer = put(api, {"sports": ["bike"], "hr_weighting": k})
 
-    after = every_table(engine)
-    assert {name: rows for name, rows in after.items() if name != "athlete"} == {
-        name: rows for name, rows in before.items() if name != "athlete"
-    }
+        assert answer["hr_weighting"] == k
+        # The answer is the profile and says nothing of the loads.
+        assert "loads_changed" not in answer
+        assert ride_and_day(engine) == (
+            pytest.approx(half_an_hour_at_175(k)),
+            pytest.approx(half_an_hour_at_175(k)),
+        )
+
+    # Without a weighting, Intervals.icu's load is the day's again.
+    put(api, {"sports": ["bike"], "hr_weighting": None})
+
+    assert ride_and_day(engine) == (None, pytest.approx(40.0))
+
+
+def test_saving_again_finishes_a_first_save_cut_before_the_rebuilds(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    an_outdoor_ride(engine, athlete)
+    # The weighting was committed, and the loads are still those of before.
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).hr_weighting = WEIGHTINGS[0]
+
+    put(api, {"sports": ["bike"], "hr_weighting": WEIGHTINGS[0]})
+
+    assert ride_and_day(engine) == (
+        pytest.approx(half_an_hour_at_175(WEIGHTINGS[0])),
+        pytest.approx(half_an_hour_at_175(WEIGHTINGS[0])),
+    )

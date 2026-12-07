@@ -430,6 +430,56 @@ def test_a_run_whose_load_is_intervals_icus_gives_no_threshold_pace(
     assert body["intervals_pace_load"] is None
 
 
+def test_a_runs_heart_rate_load_counts_and_is_no_load_from_pace(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Worked out on the run's own heart rates, where no threshold pace of the
+    # athlete's held: it counts, and is not shown as a load from pace.
+    run = add(
+        engine,
+        athlete,
+        sport="run",
+        type="Run",
+        intervals_load=55,
+        intervals_threshold_pace=3.5,
+        load=80.0,
+        load_lthr=160.0,
+        load_max_hr=190.0,
+        load_rest_hr=50.0,
+        load_hr_source="ours",
+        model_version=MODEL_VERSION,
+    )
+
+    body = detail(api, run)
+
+    assert (body["load"], body["load_source"]) == (80.0, "ours")
+    assert body["pace_load"] is None
+    assert (body["threshold_pace"], body["threshold_pace_source"]) == (None, None)
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_heart_rate_load_on_intervals_icus_heart_rates_does_not_count(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride = add(
+        engine,
+        athlete,
+        type="Ride",
+        measured_power=False,
+        intervals_load=55,
+        load=80.0,
+        load_lthr=150.0,
+        load_max_hr=190.0,
+        load_rest_hr=50.0,
+        load_hr_source="intervals",
+        model_version=MODEL_VERSION,
+    )
+
+    body = detail(api, ride)
+
+    assert (body["load"], body["load_source"]) == (55, "intervals")
+
+
 def test_intervals_icus_pace_load_is_given_only_for_a_run_or_a_swim(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
