@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import Athlete, Plan, PlannedSession, PlanPhase, PlanWeek
+from app.db.models import Athlete, Plan, PlanChange, PlannedSession, PlanPhase, PlanWeek
 from app.planner.model import Snapshot
 from app.planner.stored import snapshot_to_json, steps_to_json, zones_to_json
 from app.planner.zones import TimeInZones
@@ -297,7 +297,7 @@ def test_every_row_has_an_application_made_key_and_a_creation_time(engine: Engin
         assert row.created_at is not None
 
 
-PLAN_TABLES = ("plan", "plan_phase", "plan_week", "planned_session")
+PLAN_TABLES = ("plan", "plan_phase", "plan_week", "planned_session", "plan_change")
 
 
 def test_the_migrated_tables_hold_the_checks_the_models_name(engine: Engine) -> None:
@@ -314,7 +314,8 @@ def test_the_migrated_tables_hold_the_checks_the_models_name(engine: Engine) -> 
 
 
 def test_no_table_of_a_stored_plan_has_a_time_of_change() -> None:
-    # A stored plan is never changed in place.
+    # Generate never changes a stored plan; an edit of a session is recorded,
+    # with its time, in `plan_change` (step 11 of stage 3).
     for name in PLAN_TABLES:
         assert "updated_at" not in Base.metadata.tables[name].columns
 
@@ -576,3 +577,182 @@ def test_what_was_not_published_is_refused(
         session.add(a_session(a_stored_week(session), **values))
 
         assert_check(refused(session), constraint)
+
+
+# --- a session's origin, lock and status (migration 0023, step 11 of stage 3) ----------------
+
+
+def test_a_session_stored_without_them_is_the_engines_not_locked_and_planned(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session)))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+    assert (stored.origin, stored.locked, stored.status) == ("engine", False, "planned")
+
+
+@pytest.mark.parametrize(
+    ("origin", "locked", "status"),
+    [("manual", True, "planned"), ("manual", False, "skipped"), ("engine", True, "deleted")],
+)
+def test_every_origin_and_status_is_stored(
+    engine: Engine, origin: str, locked: bool, status: str
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session), origin=origin, locked=locked, status=status))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+    assert (stored.origin, stored.locked, stored.status) == (origin, locked, status)
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"origin": "chat"}, "ck_planned_session_origin"),
+        ({"origin": "Engine"}, "ck_planned_session_origin"),
+        ({"status": "done"}, "ck_planned_session_status"),
+        ({"status": "Planned"}, "ck_planned_session_status"),
+    ],
+)
+def test_what_is_not_an_origin_or_a_status_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(a_session(a_stored_week(session), **values))
+
+        assert_check(refused(session), constraint)
+
+
+@pytest.mark.parametrize(
+    ("status", "stands", "listed"),
+    [("planned", True, True), ("skipped", False, True), ("deleted", False, False)],
+)
+def test_a_session_stands_when_planned_and_is_listed_unless_deleted(
+    engine: Engine, status: str, stands: bool, listed: bool
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_session(a_stored_week(session), status=status))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlannedSession)).one()
+
+        # On the row, and in a query.
+        assert (stored.stands, stored.listed) == (stands, listed)
+        assert session.scalar(
+            select(func.count()).select_from(PlannedSession).where(PlannedSession.stands)
+        ) == int(stands)
+        assert session.scalar(
+            select(func.count()).select_from(PlannedSession).where(PlannedSession.listed)
+        ) == int(listed)
+
+
+def test_a_query_finds_the_sessions_that_stand_and_those_listed(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        week = a_stored_week(session)
+        session.add_all(
+            [
+                a_session(week, title="Planned", status="planned"),
+                a_session(week, title="Skipped", status="skipped"),
+                a_session(week, title="Deleted", status="deleted"),
+            ]
+        )
+
+    with Session(engine) as session:
+        standing = session.scalars(select(PlannedSession.title).where(PlannedSession.stands))
+        listed = session.scalars(select(PlannedSession.title).where(PlannedSession.listed))
+
+        assert set(standing) == {"Planned"}
+        assert set(listed) == {"Planned", "Skipped"}
+
+
+# --- the history of changes (`plan_change`, migration 0023, step 11 of stage 3) --------------
+
+TOKEN = "fedcba9876543210" * 4
+CHANGED_AT = datetime(2027, 2, 2, 7, 0, tzinfo=UTC)
+
+
+def a_change(plan: Plan, **values: Any) -> PlanChange:
+    values.setdefault("made_at", CHANGED_AT)
+    values.setdefault("actor", "athlete")
+    values.setdefault("commands", [{"command": "made_up"}])
+    values.setdefault("before", [])
+    values.setdefault("after", [])
+    values.setdefault("violations", [])
+    values.setdefault("token", TOKEN)
+    return PlanChange(athlete_id=plan.athlete_id, plan_id=plan.id, **values)
+
+
+def test_a_change_is_stored_and_read_back_as_it_was_written(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        plan = a_stored_plan(session)
+        session.add(
+            a_change(
+                plan,
+                commands=[{"command": "made_up", "session": "a"}],
+                before=[{"id": "a", "day": "2027-02-03"}],
+                after=[{"id": "a", "day": "2027-02-04"}],
+                violations=[{"id": "W-MADE-UP"}],
+            )
+        )
+
+    with Session(engine) as session:
+        stored = session.scalars(select(PlanChange)).one()
+
+    assert stored.id.version == 7
+    assert stored.created_at is not None
+    assert (
+        stored.made_at,
+        stored.actor,
+        stored.commands,
+        stored.before,
+        stored.after,
+        stored.violations,
+        stored.token,
+    ) == (
+        CHANGED_AT,
+        "athlete",
+        [{"command": "made_up", "session": "a"}],
+        [{"id": "a", "day": "2027-02-03"}],
+        [{"id": "a", "day": "2027-02-04"}],
+        [{"id": "W-MADE-UP"}],
+        TOKEN,
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"actor": "engine"}, "ck_plan_change_actor"),
+        ({"actor": "chat"}, "ck_plan_change_actor"),
+        ({"token": TOKEN[:63]}, "ck_plan_change_token"),
+        ({"token": TOKEN + "0"}, "ck_plan_change_token"),
+        ({"token": "g" * 64}, "ck_plan_change_token"),
+        ({"token": TOKEN.upper()}, "ck_plan_change_token"),
+    ],
+)
+def test_what_is_not_a_change_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(a_change(a_stored_plan(session), **values))
+
+        assert_check(refused(session), constraint)
+
+
+@pytest.mark.parametrize("model", [Athlete, Plan])
+def test_removing_the_athlete_or_the_plan_removes_its_changes(
+    engine: Engine, model: type[Athlete] | type[Plan]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_change(a_stored_plan(session)))
+
+    with Session(engine) as session, session.begin():
+        session.execute(delete(model))
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(PlanChange)) == 0

@@ -1348,6 +1348,9 @@ export interface SessionBrick {
   legs: number
 }
 
+/** Who made a planned session as it is: Generate, or the athlete by a command. */
+export type SessionOrigin = 'engine' | 'manual'
+
 /** One planned session of a generated week. */
 export interface PlanSession {
   id: string
@@ -1365,6 +1368,11 @@ export interface PlanSession {
   reason: SessionReason
   /** Null for a session that is no leg of a brick. */
   brick: SessionBrick | null
+  /** Who made it as it is: Generate, or the athlete by hand. */
+  origin: SessionOrigin
+  locked: boolean
+  /** True for a session kept and marked, which adds nothing to its week. */
+  skipped: boolean
 }
 
 /** What one of the plan's sports adds up to in a generated week. */

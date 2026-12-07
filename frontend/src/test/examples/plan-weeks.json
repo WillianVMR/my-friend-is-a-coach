@@ -34,7 +34,10 @@
             "case": "key",
             "sentence": "One of the week's key sessions."
           },
-          "brick": null
+          "brick": null,
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000002",
@@ -51,7 +54,10 @@
             "case": "fill",
             "sentence": "Easy riding that brings the week to its load."
           },
-          "brick": null
+          "brick": null,
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000003",
@@ -68,7 +74,10 @@
             "case": "long",
             "sentence": "The week's long ride."
           },
-          "brick": null
+          "brick": null,
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         }
       ],
       "left_out": []
@@ -118,7 +127,10 @@
             "case": "fill",
             "sentence": "Easy riding that brings the week to its load."
           },
-          "brick": null
+          "brick": null,
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000012",
@@ -139,7 +151,10 @@
             "kind": "bike_run",
             "leg": 1,
             "legs": 2
-          }
+          },
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000013",
@@ -160,7 +175,10 @@
             "kind": "bike_run",
             "leg": 2,
             "legs": 2
-          }
+          },
+          "origin": "engine",
+          "locked": false,
+          "skipped": false
         }
       ],
       "left_out": [

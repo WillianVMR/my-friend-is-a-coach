@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     and_,
+    false,
     func,
     text,
     true,
@@ -443,12 +444,15 @@ class PlanWeek(Base):
 
 
 class PlannedSession(Base):
-    """One session of the week a plan generated (spec 10). Never changed in place.
+    """One session of the week a plan generated (spec 10 and 12).
 
-    The session itself is never changed: what it is, from its day to its
-    snapshot, stays as Generate stored it. The five columns of what was
-    published (migration 0015) are the publisher's, and only the publisher
-    writes them (spec 14.2; step 13 of stage 2).
+    Generate stores it and never changes it. Since step 11 of stage 3 the
+    commands of `app.editing` change a session of the newest plan of its week
+    in place, keeping its id, and record it as it was before and after in a
+    `plan_change` row (spec 12); a session of an earlier plan is never changed.
+    The five columns of what was published (migration 0015) stay the
+    publisher's, and only the publisher writes them (spec 14.2; step 13 of
+    stage 2). No row is ever deleted: a deleted session is a status.
 
     Its `id` is published to Intervals.icu as the event's `external_id` (spec
     14.2). The athlete is reached through the week and the plan.
@@ -480,6 +484,8 @@ class PlannedSession(Base):
         CheckConstraint("remote_seconds >= 0", name="remote_seconds"),
         CheckConstraint("remote_load >= 0", name="remote_load"),
         CheckConstraint("brick_leg is null or brick_leg between 1 and 3", name="brick_leg"),
+        CheckConstraint("origin in ('engine', 'manual')", name="origin"),
+        CheckConstraint("status in ('planned', 'skipped', 'deleted')", name="status"),
         Index("ix_planned_session_plan_week_id", "plan_week_id"),
     )
 
@@ -515,6 +521,15 @@ class PlannedSession(Base):
     # that is no leg (migration 0022, the brick step of stage 3). Generate writes
     # it with the row; it is not one of the publisher's five.
     brick_leg: Mapped[int | None] = mapped_column(SmallInteger)
+    # Who made it as it is (migration 0023, step 11 of stage 3): "engine" for
+    # every session Generate stores, "manual" once a command changed it by hand.
+    origin: Mapped[str] = mapped_column(Text, default="engine", server_default="engine")
+    # A session changed by hand is locked; Generate refuses a week that holds
+    # one until it is unlocked (spec 12.1).
+    locked: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # "planned", "skipped" (kept and marked, adding nothing) or "deleted" (shown
+    # nowhere, its row kept). Ask `stands` and `listed`, never the column.
+    status: Mapped[str] = mapped_column(Text, default="planned", server_default="planned")
     # What was published of it (spec 14.2), written by the publisher alone. A
     # session never published has all five null. Published, it has Intervals.icu's
     # own id of the event, the hash of what was last sent and when, all three
@@ -526,6 +541,69 @@ class PlannedSession(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     remote_seconds: Mapped[int | None]
     remote_load: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @hybrid_property
+    def stands(self) -> bool:
+        """Whether this session stands: its status is planned, neither skipped nor deleted.
+
+        Whatever sums, checks, projects or publishes planned sessions asks this,
+        in a query or on a row, instead of spelling the status out.
+        """
+        return self.status == "planned"
+
+    @stands.inplace.expression
+    @classmethod
+    def _stands_expression(cls) -> ColumnElement[bool]:
+        return cls.status == "planned"
+
+    @hybrid_property
+    def listed(self) -> bool:
+        """Whether this session is listed: its status is not deleted, a skipped one included.
+
+        Whatever shows planned sessions asks this, in a query or on a row, and
+        marks a skipped one.
+        """
+        return self.status != "deleted"
+
+    @listed.inplace.expression
+    @classmethod
+    def _listed_expression(cls) -> ColumnElement[bool]:
+        return cls.status != "deleted"
+
+
+class PlanChange(Base):
+    """One change applied to the sessions of a generated week (spec 12.2; step 11 of stage 3).
+
+    The history: one row for each change, which is a list of commands applied
+    in order to the sessions of the newest plan of a week. It keeps what was
+    asked, every touched session before and after, the violations after the
+    change and the token of the preview it was applied from. The shapes of the
+    four JSON columns are `app.editing`'s. The table holds only the actor this
+    step writes, the athlete; the engine and the chat come with their stages.
+    """
+
+    __tablename__ = "plan_change"
+    __table_args__ = (
+        CheckConstraint("actor in ('athlete')", name="actor"),
+        CheckConstraint("token ~ '^[0-9a-f]{64}$'", name="token"),
+        # A plan's changes in the order they were made.
+        Index("ix_plan_change_plan_id_made_at", "plan_id", "made_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The plan whose generated week it changed.
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"))
+    # When it was applied, from the application's clock, so a test can set it.
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor: Mapped[str] = mapped_column(Text)
+    commands: Mapped[Any] = mapped_column(JSONB)
+    before: Mapped[Any] = mapped_column(JSONB)
+    after: Mapped[Any] = mapped_column(JSONB)
+    violations: Mapped[Any] = mapped_column(JSONB)
+    # The preview's token, 64 lowercase hex characters.
+    token: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

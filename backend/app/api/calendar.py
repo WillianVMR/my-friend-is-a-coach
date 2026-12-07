@@ -370,7 +370,7 @@ def _week(
     installed: Mapping[str, LoadedMethodology],
 ) -> CalendarWeek:
     days = {day: [one for one in stored if one.day == day] for day in week.days}
-    # By day, then start, as the store reads them.
+    # The listed sessions, by day, then start, as the store reads them.
     rows = () if generated is None else generated.rows
     summary = summarize(
         week,
@@ -417,7 +417,9 @@ def _planned(
     made with, when that file is installed and has the same hash; otherwise the
     shares alone, with the reason (decision 5 of step 12).
     """
-    rows = generated.rows
+    # The sessions that stand: a skipped one is listed and adds nothing (step 11
+    # of stage 3).
+    rows = generated.standing
     # The seconds of the week's sessions in each zone, as each was stored.
     each = [zones_from_json(row.time_in_zones) for row in rows]
     summed = {zone: sum(one.seconds(zone) for one in each) for zone in ZONES}

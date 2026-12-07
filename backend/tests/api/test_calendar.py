@@ -17,7 +17,7 @@ from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.main import create_app
 from app.methodology.loader import Installed
 from app.planner.model import PlannedStep, Snapshot
-from tests.api.made_up_plans import ANOTHER_HASH, Made, ftp_step, repeat, store_plan
+from tests.api.made_up_plans import ANOTHER_HASH, Made, edited, ftp_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -683,6 +683,9 @@ def card(
         "load": made.load,
         "reason": reason,
         "brick": None,
+        "origin": "engine",
+        "locked": False,
+        "skipped": False,
     }
 
 
@@ -996,3 +999,48 @@ def test_the_legs_of_a_brick_say_their_brick_on_their_day(
         {"kind": "bike_run", "leg": 1, "legs": 2},
         {"kind": "bike_run", "leg": 2, "legs": 2},
     ]
+
+
+# --- sessions edited (step 11 of stage 3) ----------------------------------------------------
+
+
+def test_a_week_shows_a_skipped_session_marked_and_adds_up_only_the_sessions_that_stand(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    intervals, tempo, easy, long_ride = store(engine, athlete, MONDAY, BUILD_WEEK)
+    # Set on the rows directly, as the commands will.
+    edited(engine, tempo, status="skipped", origin="manual", locked=True)
+    edited(engine, easy, status="deleted", origin="manual")
+
+    week = the_week(api)
+
+    # Thursday shows the skipped tempo, marked, and not the deleted easy ride.
+    assert planned_on(week, THURSDAY) == [
+        {
+            **card(tempo, TEMPO, start="18:00", seconds=3_600, reason=KEY),
+            "origin": "manual",
+            "locked": True,
+            "skipped": True,
+        }
+    ]
+    assert [one["id"] for one in planned_on(week, TUESDAY)] == [intervals]
+    assert [one["id"] for one in planned_on(week, SATURDAY)] == [long_ride]
+    # The intervals and the long ride stand: 3,300 + 10,800 = 14,100 s;
+    # 70.0 + 150.0 = 220.0. Low 2,400 + 10,800 = 13,200 s; moderate 0 s; high 900 s.
+    # 14,100 s is under 14,400 s: a zone may miss a bound by 900 s. Low:
+    # 0.85 x 14,100 - 900 = 11,085 <= 13,200 <= 0.97 x 14,100 + 900 = 14,577.
+    # Moderate: 0 <= 0.05 x 14,100 + 900 = 1,605. High: 0.03 x 14,100 - 900 = -477
+    # <= 900 <= 0.15 x 14,100 + 900 = 3,015. All within.
+    assert week["planned"] == {
+        "sessions": 2,
+        "seconds": 14_100,
+        "load": 220.0,
+        "intensity": {
+            "zones": [
+                zone("low", 13_200, 13_200 / 14_100, (0.93, 0.85, 0.97), "within"),
+                zone("moderate", 0, 0.0, (0.0, 0.0, 0.05), "within"),
+                zone("high", 900, 900 / 14_100, (0.07, 0.03, 0.15), "within"),
+            ],
+            "no_target": None,
+        },
+    }

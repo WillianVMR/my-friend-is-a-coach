@@ -51,7 +51,7 @@ from app.planner.store import (
     what_generate_reads,
 )
 from app.planner.week import SENTENCES
-from tests.api.made_up_plans import Made, ftp_step, lthr_step, repeat, store_plan
+from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
 from tests.validation.weeks import methodology as made_up_methodology
@@ -1019,6 +1019,10 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 "reason": {"case": one.reason, "sentence": REASONS[one.reason]},
                 # A plan of the bike alone has no brick.
                 "brick": None,
+                # Generate stores a session as the engine's, not locked and planned.
+                "origin": "engine",
+                "locked": False,
+                "skipped": False,
             }
             for id, one in zip(ids, sessions, strict=True)
         ],
@@ -1203,6 +1207,9 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "load": 70.0,
         "reason": {"case": "key", "sentence": "One of the week's key sessions."},
         "brick": None,
+        "origin": "engine",
+        "locked": False,
+        "skipped": False,
         "week_start": "2027-01-18",
         "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
         "steps": [
@@ -2002,3 +2009,149 @@ def test_a_day_whose_legs_make_no_kind_answers_no_brick(
     assert [one["brick"] for one in week["sessions"]] == [None, None]
     assert a_planned_session(api, str(run))["brick"] is None
     assert a_planned_session(api, str(ride))["brick"] is None
+
+
+# --- sessions edited (step 11 of stage 3) ----------------------------------------------------
+#
+# Nothing writes `origin`, `locked` or `status` but their defaults yet: these
+# tests set them on the rows directly (`edited`), as the commands will.
+
+# Thursday 21 January at 06:00, an easy ride of 2,700 s at 0.56-0.75 of FTP:
+# 0.56 x 250 = 140 W, 0.75 x 250 = 187.5, 188 W.
+EASY = Made(
+    date(2027, 1, 21),
+    time(6, 0),
+    "Easy ride",
+    30.5,
+    ftp_step("work", 2_700, (0.56, 0.75), (140, 188)),
+    reason="fill",
+    level=None,
+)
+
+
+def test_a_week_lists_a_skipped_session_marked_adds_up_only_what_stands_and_hides_a_deleted_one(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    intervals, easy, outdoors = store_plan(
+        engine, athlete_id, MONDAY, [INTERVALS, EASY, OUTDOORS], made_at=NOW
+    )
+    edited(engine, outdoors, status="skipped", origin="manual", locked=True)
+    edited(engine, easy, status="deleted", origin="manual")
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    # Only the intervals stand: 3,300 s and a load of 70.0, all of it the bike's.
+    assert (week["seconds"], week["load"]) == (3_300, 70.0)
+    assert week["by_sport"] == [{"sport": "bike", "seconds": 3_300, "load": 70.0, "share": 1.0}]
+    assert [
+        (one["id"], one["origin"], one["locked"], one["skipped"]) for one in week["sessions"]
+    ] == [(str(intervals), "engine", False, False), (str(outdoors), "manual", True, True)]
+
+
+def test_an_edited_week_leaves_no_brick_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    intervals, _, _ = store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters=WITH_BRICKS,
+    )
+    # Unedited, the week leaves Wednesday's brick out
+    # (`test_a_weeks_legs_say_their_brick_and_a_brick_it_does_not_hold_is_left_out`).
+    edited(engine, intervals, origin="manual", locked=True)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == []
+
+
+@pytest.mark.parametrize("status", ["skipped", "deleted"])
+def test_a_week_with_a_session_not_planned_leaves_no_brick_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID, status: str
+) -> None:
+    intervals, _, _ = store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters=WITH_BRICKS,
+    )
+    edited(engine, intervals, status=status)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == []
+
+
+def test_a_deleted_session_is_not_found_and_a_skipped_one_is_answered(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    intervals, outdoors = store_plan(engine, athlete_id, MONDAY, [INTERVALS, OUTDOORS], made_at=NOW)
+    edited(engine, intervals, status="deleted", origin="manual")
+    edited(engine, outdoors, status="skipped", origin="manual", locked=True)
+
+    not_found(api, str(intervals))
+    answer = a_planned_session(api, str(outdoors))
+    assert (answer["origin"], answer["locked"], answer["skipped"]) == ("manual", True, True)
+    assert answer["title"] == "Endurance outdoors"
+
+
+def test_a_skipped_leg_is_still_a_leg_of_its_brick(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    ride, run = store_plan(
+        engine, athlete_id, MONDAY, [RIDE_LEG, RUN_LEG], made_at=NOW, parameters=WITH_BRICKS
+    )
+    edited(engine, ride, status="skipped")
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert [one["brick"] for one in week["sessions"]] == [
+        {"kind": "bike_run", "leg": 1, "legs": 2},
+        {"kind": "bike_run", "leg": 2, "legs": 2},
+    ]
+    assert a_planned_session(api, str(run))["brick"] == {"kind": "bike_run", "leg": 2, "legs": 2}
+
+
+@pytest.mark.parametrize(
+    ("deleted", "left"),
+    [
+        # The run deleted: the ride is a single leg, 1 of 1, which is no kind.
+        ("run", "ride"),
+        # The ride deleted: the run is leg 2 with no leg 1, a gap in the places.
+        ("ride", "run"),
+    ],
+)
+def test_a_leg_left_alone_by_a_deletion_answers_no_brick(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID, deleted: str, left: str
+) -> None:
+    ride, run = store_plan(
+        engine, athlete_id, MONDAY, [RIDE_LEG, RUN_LEG], made_at=NOW, parameters=WITH_BRICKS
+    )
+    ids = {"ride": ride, "run": run}
+    edited(engine, ids[deleted], status="deleted", origin="manual")
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert [one["brick"] for one in week["sessions"]] == [None]
+    assert a_planned_session(api, str(ids[left]))["brick"] is None
+
+
+def test_two_legs_with_one_place_answer_no_brick(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    ride, run = store_plan(
+        engine, athlete_id, MONDAY, [RIDE_LEG, RUN_LEG], made_at=NOW, parameters=WITH_BRICKS
+    )
+    # As an edit could leave them: both legs in place 1.
+    edited(engine, run, brick_leg=1, origin="manual")
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert [one["brick"] for one in week["sessions"]] == [None, None]
+    assert a_planned_session(api, str(ride))["brick"] is None
+    assert a_planned_session(api, str(run))["brick"] is None

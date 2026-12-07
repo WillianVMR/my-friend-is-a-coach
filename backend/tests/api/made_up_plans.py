@@ -180,3 +180,12 @@ def _seconds(items: Sequence[Item]) -> int:
         else item.seconds
         for item in items
     )
+
+
+def edited(engine: Engine, session_id: uuid.UUID | str, **columns: Any) -> None:
+    """Set `origin`, `locked` or `status` of a stored session by hand, as a command of
+    step 11 of stage 3 would; nothing else writes them yet."""
+    with Session(engine) as session, session.begin():
+        row = session.get_one(PlannedSessionRow, uuid.UUID(str(session_id)))
+        for name, value in columns.items():
+            setattr(row, name, value)
