@@ -24,6 +24,7 @@ import type {
   GoalPriority,
   Goals,
   GoalState,
+  HrWeighting,
   IntervalsThresholds,
   LastBackfill,
   LoadDay,
@@ -1394,8 +1395,8 @@ function sceneOf(referer: string | undefined): Scene {
  *   all         the athlete practices the bike, the run and the swim; the
  *               run's and the swim's thresholds are not set
  *   confirmed   as with all, and the run's threshold pace, LTHR and maximum
- *               heart rate and the swim's CSS (on a half second) are
- *               confirmed, two of them with what held before
+ *               heart rate and the swim's CSS (on a half second) and LTHR
+ *               are confirmed, two of them with what held before
  *
  * Each scene keeps the sports saved under Profile, and the run's and the
  * swim's thresholds, while this server runs. The bike's go by `rides=`.
@@ -1478,7 +1479,8 @@ const confirmedBefore = (
 /**
  * The run's and the swim's thresholds before anything is confirmed on the
  * screen, with the server's bounds: a threshold pace in whole seconds per
- * kilometre from 2:30 to 10:00, a CSS in seconds per 100 m from 0:50 to 5:00.
+ * kilometre from 2:30 to 10:00, a CSS in seconds per 100 m from 0:50 to 5:00,
+ * and the run's and the swim's heart rates as the bike's.
  */
 function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
   const set = sports === 'confirmed'
@@ -1516,6 +1518,22 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       // 1:44.5/100 m, from test times, and 1:48/100 m before it.
       in_force: set ? confirmedBefore(104.5, 10) : null,
       earlier: set ? [confirmedBefore(108, 70)] : [],
+    },
+    {
+      sport: 'swim',
+      kind: 'lthr',
+      lowest: 80,
+      highest: 220,
+      in_force: set ? confirmedBefore(154, 10) : null,
+      earlier: [],
+    },
+    {
+      sport: 'swim',
+      kind: 'max_hr',
+      lowest: 100,
+      highest: 240,
+      in_force: null,
+      earlier: [],
     },
   ]
 }
@@ -1568,7 +1586,7 @@ function loadsChangedFrom(validFrom: string, sport: Sport): number {
   return reached
 }
 
-/** All seven, in the server's order: the bike's, the run's, the swim's. */
+/** All nine, in the server's order: the bike's, the run's, the swim's. */
 const allThresholdsOf = (scene: Scene, sports: SportScene): ThresholdOf[] => [
   ...thresholdsOf(scene),
   ...otherThresholdsOf(sports),
@@ -1599,7 +1617,7 @@ function thresholdsBefore(
 /**
  * What the invented account holds at Intervals.icu: not quite what holds
  * here. A threshold pace as the server answers it, in whole seconds per
- * kilometre or per 100 m; the swim has no heart rates.
+ * kilometre or per 100 m.
  */
 const thresholdsAtIntervals: IntervalsThresholds = {
   indoor_ftp: true,
@@ -1613,6 +1631,8 @@ const thresholdsAtIntervals: IntervalsThresholds = {
     { sport: 'run', kind: 'max_hr', value: 191 },
     // 1:42/100 m.
     { sport: 'swim', kind: 'css', value: 102 },
+    { sport: 'swim', kind: 'lthr', value: 151 },
+    { sport: 'swim', kind: 'max_hr', value: 177 },
   ],
 }
 
@@ -2855,11 +2875,14 @@ function savePreferences(
  * practices the bike, or all three under `sports=all` and `sports=confirmed`
  * (see the thresholds), in the time zone of the week's windows; with no athlete
  * (`inputs=none`, or `history=first` before an import) there is no time zone,
- * no sport, and a save is refused in the server's sentence.
+ * no sport, and a save is refused in the server's sentence. The invented
+ * athlete's heart-rate weighting is 1.92 under `sports=confirmed` and none
+ * otherwise.
  *
- * Each scene keeps the sports saved while this server runs. A save is held to
- * what the server takes: exactly `sports`, one to three of bike, run and swim,
- * each once; it is stored, and answered, in the order bike, run, swim. As on
+ * Each scene keeps the sports and the weighting saved while this server runs.
+ * A save is held to what the server takes: exactly `sports`, one to three of
+ * bike, run and swim, each once, and `hr_weighting`, 1.67, 1.92 or null; the
+ * sports are stored, and answered, in the order bike, run, swim. As on
  * the server, a body it cannot take is refused first, and only a body it could
  * take is refused for want of an athlete.
  */
@@ -2867,18 +2890,28 @@ function savePreferences(
 // By the scene of the inputs and that of the sports (`sports=`), whose
 // athlete practices all three with `all` and `confirmed`.
 const storedSports = new Map<string, PracticedSport[]>()
+const storedWeightings = new Map<string, HrWeighting | null>()
+const HR_WEIGHTINGS: (HrWeighting | null)[] = [1.67, 1.92, null]
 
 function profile(
   inputs: Inputs,
   sportScene: SportScene,
   history: History,
 ): Profile {
-  if (!hasAthlete(inputs, history)) return { timezone: null, sports: [] }
+  if (!hasAthlete(inputs, history)) {
+    return { timezone: null, sports: [], hr_weighting: null }
+  }
+  const key = `${inputs} ${sportScene}`
   return {
     timezone: 'Europe/Lisbon',
     sports:
-      storedSports.get(`${inputs} ${sportScene}`) ??
+      storedSports.get(key) ??
       (sportScene === 'bike' ? ['bike'] : ['bike', 'run', 'swim']),
+    hr_weighting: storedWeightings.has(key)
+      ? (storedWeightings.get(key) ?? null)
+      : sportScene === 'confirmed'
+        ? 1.92
+        : null,
   }
 }
 
@@ -2888,12 +2921,14 @@ function saveProfile(
   sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
-  const sent = body as { sports?: unknown } | null
+  const sent = body as { sports?: unknown; hr_weighting?: unknown } | null
   const sports = sent?.sports
+  const weighting = sent?.hr_weighting
   if (
     sent === null ||
     typeof sent !== 'object' ||
-    Object.keys(sent).length !== 1 ||
+    Object.keys(sent).length !== 2 ||
+    !HR_WEIGHTINGS.includes(weighting as HrWeighting | null) ||
     !Array.isArray(sports) ||
     sports.length === 0 ||
     !sports.every((one) => WINDOW_SPORTS.includes(one as WindowSport)) ||
@@ -2906,6 +2941,10 @@ function saveProfile(
   storedSports.set(
     `${inputs} ${sportScene}`,
     WINDOW_SPORTS.filter((one) => sports.includes(one)),
+  )
+  storedWeightings.set(
+    `${inputs} ${sportScene}`,
+    weighting as HrWeighting | null,
   )
   return { status: 200, body: profile(inputs, sportScene, history) }
 }

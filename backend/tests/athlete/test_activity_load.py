@@ -326,6 +326,8 @@ def test_the_runs_and_the_swims_thresholds_change_no_rides_load(
     confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
     confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
     confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    confirm(engine, athlete, 150, november(1), sport="swim", kind="lthr")
+    confirm(engine, athlete, 180, november(1), sport="swim", kind="max_hr")
 
     assert rebuild_activity_loads(engine) == 0
     assert updated(engine) == before
@@ -455,9 +457,12 @@ def test_a_swim_goes_by_the_athletes_css(engine: Engine, athlete: Athlete) -> No
 def test_a_run_without_a_threshold_from_either_side_has_no_load_of_ours(
     engine: Engine, athlete: Athlete
 ) -> None:
-    # A heart rate of the run, and a swim's CSS, are no threshold for its load.
+    # A heart rate of the run, and a swim's CSS and heart rates, are no threshold
+    # for its load.
     confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
     confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    confirm(engine, athlete, 150, november(1), sport="swim", kind="lthr")
+    confirm(engine, athlete, 180, november(1), sport="swim", kind="max_hr")
     never = add_paced(engine, athlete, 20, "run", distance_m=10_000.0)
     zero = add_paced(engine, athlete, 21, "run", distance_m=10_000.0, intervals_threshold_pace=0.0)
 

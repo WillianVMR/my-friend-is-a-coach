@@ -148,7 +148,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace and the swim’s CSS, for the sports it plans. Nothing reads a maximum heart rate yet, nor the run’s LTHR.',
+        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace and the swim’s CSS, for the sports it plans. Nothing reads a maximum heart rate yet, nor the run’s or the swim’s LTHR.',
       ),
     ).toBeInTheDocument()
   })
@@ -583,6 +583,24 @@ describe('confirming a threshold', () => {
     expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription('')
   })
 
+  it('says nothing of loads at the day of a swim’s heart rate', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Set the swim’s maximum heart rate',
+      }),
+    )
+
+    const maximum = within(
+      within(sportOf(section, 'Swim')).getByRole('group', {
+        name: 'Maximum heart rate',
+      }),
+    )
+    expect(maximum.getByLabelText('Holds from')).toHaveAccessibleDescription('')
+  })
+
   it('after a run’s threshold pace is confirmed, says how many runs had their load worked out again, and nothing of Zwift', async () => {
     const { section } = await open({
       [PROFILE]: json(ALL_THREE),
@@ -1011,6 +1029,11 @@ describe('the other screens after a confirmation', () => {
     name: 'LTHR',
     button: 'Change the run’s LTHR',
   }
+  const SWIM_LTHR: Target = {
+    sport: 'Swim',
+    name: 'LTHR',
+    button: 'Change the swim’s LTHR',
+  }
 
   /** What the server answers to a run's or a swim's threshold: the loads it worked out again. */
   const pacedAnswer = answer(thresholdsExample, 3)
@@ -1156,13 +1179,27 @@ describe('the other screens after a confirmation', () => {
   it('leaves the page of an activity as it was after a run’s heart rate', async () => {
     expect(await activityAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(1)
   })
+
+  it('leaves the Statistics screen as it was after a swim’s heart rate', async () => {
+    expect(await statisticsAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(
+      1,
+    )
+  })
+
+  it('leaves the Calendar as it was after a swim’s heart rate', async () => {
+    expect(await calendarAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  })
+
+  it('leaves the page of an activity as it was after a swim’s heart rate', async () => {
+    expect(await activityAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  })
 })
 
 describe('the thresholds of each sport', () => {
   const ELSEWHERE_BOTH =
     'The run’s and the swim’s thresholds show here once you tick Run or Swim under Profile above.'
   const ELSEWHERE_SWIM =
-    'The swim’s CSS shows here once you tick Swim under Profile above.'
+    'The swim’s thresholds show here once you tick Swim under Profile above.'
 
   /** The names of a sport's thresholds, in the order they stand. */
   const namesIn = (sport: HTMLElement) =>
@@ -1189,7 +1226,7 @@ describe('the thresholds of each sport', () => {
     expect(within(section).getByText(ELSEWHERE_BOTH)).toBeInTheDocument()
   })
 
-  it('shows three groups in order, seven thresholds, for an athlete of all three', async () => {
+  it('shows three groups in order, nine thresholds, for an athlete of all three', async () => {
     const { section } = await open({ [PROFILE]: json(ALL_THREE) })
     await within(section).findByRole('group', { name: 'Run' })
 
@@ -1203,13 +1240,17 @@ describe('the thresholds of each sport', () => {
       'LTHR',
       'Maximum heart rate',
     ])
-    expect(namesIn(sportOf(section, 'Swim'))).toEqual(['CSS'])
-    // Three of the bike's, three of the run's, the swim's one.
+    expect(namesIn(sportOf(section, 'Swim'))).toEqual([
+      'CSS',
+      'LTHR',
+      'Maximum heart rate',
+    ])
+    // Three of each sport's.
     expect(
       within(section).getAllByRole('group', {
         name: /^(FTP|LTHR|Maximum heart rate|Threshold pace|CSS)$/,
       }),
-    ).toHaveLength(7)
+    ).toHaveLength(9)
     expect(within(section).queryByText(/show here once you tick/)).toBeNull()
   })
 
@@ -1430,6 +1471,68 @@ describe('the thresholds of each sport', () => {
     ])
   })
 
+  it('keeps the swim’s LTHR apart from the bike’s and the run’s: one form, the swim sent', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(
+        answer(
+          withThreshold({
+            sport: 'swim',
+            kind: 'lthr',
+            in_force: {
+              value: 155,
+              valid_from: '2026-12-01',
+              source: 'manual',
+              confirmed_at: '2026-12-01T15:00:00Z',
+            },
+          }),
+          0,
+        ),
+      ),
+    })
+    await within(section).findByRole('group', { name: 'Swim' })
+    const lthrOf = (sport: 'Bike' | 'Run' | 'Swim') =>
+      within(
+        within(sportOf(section, sport)).getByRole('group', { name: 'LTHR' }),
+      )
+    const swimLthr = lthrOf('Swim')
+    expect(lthrOf('Bike').getByText('165 bpm')).toBeInTheDocument()
+    expect(lthrOf('Run').getByText('171 bpm')).toBeInTheDocument()
+    expect(swimLthr.getByText('152 bpm')).toBeInTheDocument()
+    expect(
+      within(
+        within(sportOf(section, 'Swim')).getByRole('group', {
+          name: 'Maximum heart rate',
+        }),
+      ).getByText('Not set'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      swimLthr.getByRole('button', { name: 'Change the swim’s LTHR' }),
+    )
+    const field = swimLthr.getByLabelText('LTHR, in beats per minute')
+    // A heart rate is a number field, starting from the one that holds.
+    expect(field).toHaveValue(152)
+    await user.clear(field)
+    await user.type(field, '155')
+    await user.click(swimLthr.getByRole('button', { name: 'Confirm' }))
+
+    expect(await swimLthr.findByText('155 bpm')).toBeInTheDocument()
+    expect(swimLthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    expect(lthrOf('Run').queryByRole('status')).toBeNull()
+    expect(lthrOf('Bike').queryByRole('status')).toBeNull()
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'swim',
+        kind: 'lthr',
+        value: 155,
+        valid_from: '2026-12-01',
+        source: 'manual',
+      },
+    ])
+  })
+
   it('shows the run’s group once the run is ticked under Profile and saved, without a reload', async () => {
     const user = userEvent.setup()
     const { section } = await open({
@@ -1643,12 +1746,60 @@ describe('what Intervals.icu holds for the run and the swim', () => {
     expect(run.getByText('4:08/km')).toBeInTheDocument()
     expect(run.getByText('172 bpm')).toBeInTheDocument()
     expect(run.getByText('192 bpm')).toBeInTheDocument()
-    // 97 seconds per 100 m.
+    // 97 seconds per 100 m, and the swim's heart rates.
+    const swim = within(held(section).getByRole('list', { name: 'Swim' }))
+    expect(swim.getByText('1:37/100 m')).toBeInTheDocument()
+    expect(swim.getByText('150 bpm')).toBeInTheDocument()
+    expect(swim.getByText('178 bpm')).toBeInTheDocument()
     expect(
-      within(held(section).getByRole('list', { name: 'Swim' })).getByText(
-        '1:37/100 m',
-      ),
-    ).toBeInTheDocument()
+      swim
+        .getAllByRole('button', { name: /^Use this/ })
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Use this as the swim’s CSS',
+      'Use this as the swim’s LTHR',
+      'Use this as the swim’s maximum heart rate',
+    ])
+  })
+
+  it('puts the swim’s heart rate into its form as a number, and confirms it as taken from there', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [AT_INTERVALS]: json(intervalsThresholdsExample),
+      [CONFIRM]: json(answer(thresholdsExample, 0)),
+    })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Look it up at Intervals.icu',
+      }),
+    )
+    await user.click(
+      await held(section).findByRole('button', {
+        name: 'Use this as the swim’s maximum heart rate',
+      }),
+    )
+    const maximum = within(
+      within(sportOf(section, 'Swim')).getByRole('group', {
+        name: 'Maximum heart rate',
+      }),
+    )
+    expect(
+      maximum.getByLabelText('Maximum heart rate, in beats per minute'),
+    ).toHaveValue(178)
+    await user.click(maximum.getByRole('button', { name: 'Confirm' }))
+
+    await maximum.findByText('Confirmed.')
+    expect(confirmations(calls)).toEqual([
+      {
+        sport: 'swim',
+        kind: 'max_hr',
+        value: 178,
+        valid_from: '2026-12-01',
+        source: 'imported',
+      },
+    ])
   })
 
   it('puts a pace into its threshold’s form as a pace, and sends it back as that text', async () => {

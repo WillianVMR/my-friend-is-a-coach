@@ -566,7 +566,7 @@ export interface ActivityDetail {
 /**
  * The kinds of threshold (spec 3.1). Each sport has its own: the bike an FTP,
  * an LTHR and a maximum heart rate; the run a threshold pace, an LTHR and a
- * maximum heart rate; the swim a CSS.
+ * maximum heart rate; the swim a CSS, an LTHR and a maximum heart rate.
  */
 export type ThresholdKind = 'ftp' | 'threshold_pace' | 'css' | 'lthr' | 'max_hr'
 
@@ -605,12 +605,26 @@ export interface Profile {
   timezone: string | null
   /** Always in the order bike, run, swim. Empty before the first sync, when there is no athlete. */
   sports: PracticedSport[]
+  /**
+   * The weighting of the heart-rate load: one of the two published constants,
+   * or null, as it starts. Until it is set no heart-rate load of ours is
+   * worked out.
+   */
+  hr_weighting: HrWeighting | null
 }
 
-/** The sports practiced, and nothing else (PUT /athlete). The server checks them. */
+/** The two published constants of the heart-rate load (Banister's TRIMP). */
+export type HrWeighting = 1.67 | 1.92
+
+/**
+ * The sports practiced and the heart-rate weighting, both always sent, and
+ * nothing else (PUT /athlete). The server checks them.
+ */
 export interface ProfileSent {
   /** One to three of bike, run and swim, each once. */
   sports: PracticedSport[]
+  /** Null for none. */
+  hr_weighting: HrWeighting | null
 }
 
 /** One threshold: what holds today, and what held before. */
@@ -633,8 +647,9 @@ export interface Thresholds {
    */
   today: string | null
   /**
-   * Always all seven, in this order: the bike's FTP, LTHR and maximum heart
-   * rate, the run's threshold pace, LTHR and maximum heart rate, the swim's CSS.
+   * Always all nine, in this order: the bike's FTP, LTHR and maximum heart
+   * rate, the run's threshold pace, LTHR and maximum heart rate, the swim's
+   * CSS, LTHR and maximum heart rate.
    */
   thresholds: ThresholdOf[]
 }
@@ -705,8 +720,8 @@ export interface IntervalsThresholds {
   /** True when the bike's FTP is the one Intervals.icu keeps for the trainer. */
   indoor_ftp: boolean
   /**
-   * Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
-   * never the swim's heart rates, and never a pace outside its bounds.
+   * Only what Intervals.icu holds, in the order of `Thresholds.thresholds`,
+   * and never a pace outside its bounds.
    */
   thresholds: IntervalsThreshold[]
 }

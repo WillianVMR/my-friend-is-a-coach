@@ -120,13 +120,14 @@ function inTheField(kind: ThresholdKind, value: number): string {
 /**
  * Which threshold a short button is about, for a screen reader. The bike's
  * keep the names they had when they were the only ones; another sport's say
- * whose they are, since the run has an LTHR too (a ruling of step 2 of stage 3).
+ * whose they are, since the run and the swim have an LTHR too (a ruling of
+ * step 2 of stage 3).
  */
 function whoseName(sport: PracticedSport, kind: ThresholdKind): string {
   return sport === 'bike' ? NAMES[kind] : `the ${sport}’s ${SPOKEN[kind]}`
 }
 
-/** Which threshold: two LTHRs are on the page, so the sport tells them apart. */
+/** Which threshold: three LTHRs are on the page, so the sport tells them apart. */
 interface Which {
   sport: PracticedSport
   kind: ThresholdKind
@@ -220,7 +221,8 @@ export function ThresholdsSection() {
         day of yours on: before it, Intervals.icu&rsquo;s own load counts. The
         plan generated on Planning reads the bike&rsquo;s FTP and LTHR, the
         run&rsquo;s threshold pace and the swim&rsquo;s CSS, for the sports it
-        plans. Nothing reads a maximum heart rate yet, nor the run&rsquo;s LTHR.
+        plans. Nothing reads a maximum heart rate yet, nor the run&rsquo;s or
+        the swim&rsquo;s LTHR.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -410,7 +412,7 @@ function elsewhere(notShown: PracticedSport[]): string {
   if (notShown.includes('run')) {
     return 'The run’s thresholds show here once you tick Run under Profile above.'
   }
-  return 'The swim’s CSS shows here once you tick Swim under Profile above.'
+  return 'The swim’s thresholds show here once you tick Swim under Profile above.'
 }
 
 /** One sport's thresholds, under its own sub-heading. */

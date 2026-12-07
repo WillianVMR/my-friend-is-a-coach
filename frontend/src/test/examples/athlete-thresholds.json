@@ -95,6 +95,27 @@
         "confirmed_at": "2026-11-20T07:45:00Z"
       },
       "earlier": []
+    },
+    {
+      "sport": "swim",
+      "kind": "lthr",
+      "lowest": 80,
+      "highest": 220,
+      "in_force": {
+        "value": 152,
+        "valid_from": "2026-11-20",
+        "source": "manual",
+        "confirmed_at": "2026-11-20T07:46:00Z"
+      },
+      "earlier": []
+    },
+    {
+      "sport": "swim",
+      "kind": "max_hr",
+      "lowest": 100,
+      "highest": 240,
+      "in_force": null,
+      "earlier": []
     }
   ]
 }

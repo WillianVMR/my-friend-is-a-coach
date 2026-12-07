@@ -1,7 +1,8 @@
 """The athlete's profile and thresholds (spec 3.1, 16).
 
 The profile is the time zone, shown as the sync copied it from Intervals.icu,
-and the sports practiced, which the athlete sets here (`app.athlete.profile`).
+and the sports practiced and the weighting of the heart-rate load, which the
+athlete sets here (`app.athlete.profile`).
 
 The thresholds: what holds, confirming one, what Intervals.icu holds. A
 threshold never changes without the athlete confirming it. So there is one
@@ -10,11 +11,12 @@ and nothing is ever edited (`app.athlete.thresholds`). What Intervals.icu
 holds, and what the athlete model estimates from the rides, are only shown,
 as something the athlete may confirm.
 
-The thresholds are seven (`app.athlete.thresholds.THRESHOLDS`): the bike's
+The thresholds are nine (`app.athlete.thresholds.THRESHOLDS`): the bike's
 FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum
-heart rate, and the swim's CSS. A watt or a heart rate is sent as a number, a
-pace as text, which the server reads (`app.athlete.pace`): the screen formats
-and computes nothing (decided by the athlete on 2026-12-06, step 2 of stage 3).
+heart rate, and the swim's CSS, LTHR and maximum heart rate. A watt or a heart
+rate is sent as a number, a pace as text, which the server reads
+(`app.athlete.pace`): the screen formats and computes nothing (decided by the
+athlete on 2026-12-06, step 2 of stage 3).
 """
 
 import uuid
@@ -42,6 +44,7 @@ from app.athlete.ftp import (
     assess,
     evidence,
 )
+from app.athlete.heart import WEIGHTINGS
 from app.athlete.inputs import the_athlete
 from app.athlete.pace import css_from_test_times, read_pace, read_time
 from app.athlete.thresholds import (
@@ -70,6 +73,8 @@ router = APIRouter(
 
 # A fixed sentence: the frontend repeats it to the athlete.
 NO_ATHLETE = "There is no athlete yet. Sync with Intervals.icu first"
+# A fixed sentence of the framework's refusal of a weighting that is not one.
+NOT_A_WEIGHTING = "the heart-rate weighting is 1.67, 1.92 or none"
 
 # The thresholds a load of ours is worked out with (`app.athlete.activity_load`).
 _LOAD_THRESHOLDS: frozenset[tuple[str, str]] = frozenset(
@@ -86,15 +91,27 @@ class Profile(BaseModel):
     # The sports practiced, always in the order bike, run, swim. Empty before
     # the first sync, when there is no athlete.
     sports: list[Sport]
+    # The weighting of the heart-rate load: one of the two published constants,
+    # 1.67 and 1.92, or null, as it starts, and always before the first sync.
+    # Until it is set no heart-rate load of ours is worked out (spec 8.5).
+    hr_weighting: float | None
 
 
 class ProfileSent(BaseModel):
-    """The sports practiced, and nothing else: a time zone or any other field is refused."""
+    """The sports practiced and the heart-rate weighting, both always sent.
+
+    A time zone or any other field is refused. A save is the whole of what the
+    athlete sets here, as the sports always were: leaving the weighting out is
+    refused, and null is the choice of none.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     # One to three of bike, run and swim, each once, in any order.
     sports: list[Sport] = Field(min_length=1)
+    # One of the two published constants, or null for none. A number, never
+    # text: strict.
+    hr_weighting: float | None = Field(strict=True, allow_inf_nan=False)
 
     @field_validator("sports")
     @classmethod
@@ -102,6 +119,13 @@ class ProfileSent(BaseModel):
         if len(set(sports)) != len(sports):
             raise ValueError("each sport is named at most once")
         return sports
+
+    @field_validator("hr_weighting")
+    @classmethod
+    def _a_published_weighting(cls, weighting: float | None) -> float | None:
+        if weighting is not None and weighting not in WEIGHTINGS:
+            raise ValueError(NOT_A_WEIGHTING)
+        return weighting
 
 
 class ThresholdValue(BaseModel):
@@ -137,9 +161,10 @@ class Thresholds(BaseModel):
     # Today on the athlete's calendar: the last day a value may hold from.
     # Null before the first sync, when there is no athlete to hold a threshold.
     today: date | None
-    # Always all seven, in this order: the bike's FTP, LTHR and maximum heart
+    # Always all nine, in this order: the bike's FTP, LTHR and maximum heart
     # rate, the run's threshold pace, LTHR and maximum heart rate, the swim's
-    # CSS (decided by the athlete on 2026-12-06, step 2 of stage 3).
+    # CSS, LTHR and maximum heart rate (decided by the athlete on 2026-12-06,
+    # step 2 of stage 3; the swim's heart rates on 2026-12-07, step 4 of stage 3).
     thresholds: list[ThresholdOf]
 
 
@@ -160,7 +185,7 @@ PACES: frozenset[Kind] = frozenset({"threshold_pace", "css"})
 class Confirmation(BaseModel):
     """A value the athlete confirms.
 
-    One of the seven thresholds, and a pair that is not one is refused here,
+    One of the nine thresholds, and a pair that is not one is refused here,
     with the framework's own 422. A watt or a heart rate comes as `value`, a
     number; a pace as `pace`, text; the other field is left out. A pace sent as
     a number, or a number as text, is refused here too. Whether the text is a
@@ -230,9 +255,8 @@ class IntervalsThresholds(BaseModel):
     # Intervals.icu keeps an FTP for the trainer apart from the one for the
     # road. True when the bike's FTP below is that one: ours is the trainer's (D3).
     indoor_ftp: bool
-    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
-    # never the swim's heart rates, which the swim has not here, and never a
-    # pace outside the bounds of its threshold.
+    # Only what Intervals.icu holds, in the order of `Thresholds.thresholds`,
+    # and never a pace outside the bounds of its threshold.
     thresholds: list[IntervalsThreshold]
 
 
@@ -327,17 +351,25 @@ def get_profile(session: Session = Depends(get_session)) -> Profile:  # noqa: B0
     "",
     responses={
         409: {"description": "There is no athlete yet: nothing was synced"},
-        422: {"description": "The sports are not one to three of bike, run and swim, each once"},
+        422: {
+            "description": (
+                "The sports are not one to three of bike, run and swim, each once, or the"
+                " weighting is not 1.67, 1.92 or null"
+            )
+        },
     },
 )
 def save_profile(said: ProfileSent, request: Request) -> Profile:
-    """Store the sports practiced. Answers with the profile as it then stands.
+    """Store the sports practiced and the heart-rate weighting. Answers with the profile.
 
-    A save is just the new set, stored in the order bike, run, swim, and takes
-    effect at once. Only what differs is written, so the same set twice, in
-    any order, writes nothing and this is safe to send again. The time zone is
-    not taken: it is changed in Intervals.icu (decided by the athlete on
-    2026-12-05, step 1 of stage 3).
+    A save is just the new set of sports, stored in the order bike, run, swim,
+    and the weighting sent, and takes effect at once. Only what differs is
+    written, so the same profile twice, the sports in any order, writes nothing
+    and this is safe to send again. The time zone is not taken: it is changed
+    in Intervals.icu (decided by the athlete on 2026-12-05, step 1 of stage 3).
+
+    A new weighting reaches no load yet: the heart-rate loads it works out are
+    wired in a later piece of step 4 of stage 3.
     """
     with Session(request.app.state.engine) as session:
         with session.begin():
@@ -345,13 +377,18 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
+            profile.save_hr_weighting(session, athlete, said.hr_weighting)
         return _profile(athlete)
 
 
 def _profile(athlete: Athlete | None) -> Profile:
     if athlete is None:
-        return Profile(timezone=None, sports=[])
-    return Profile(timezone=athlete.timezone, sports=profile.sports_of(athlete))
+        return Profile(timezone=None, sports=[], hr_weighting=None)
+    return Profile(
+        timezone=athlete.timezone,
+        sports=profile.sports_of(athlete),
+        hr_weighting=athlete.hr_weighting,
+    )
 
 
 @router.get("/thresholds")
