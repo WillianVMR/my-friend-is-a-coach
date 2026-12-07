@@ -1578,7 +1578,8 @@ function sceneOf(referer: string | undefined): Scene {
  *               run's and the swim's thresholds are not set
  *   confirmed   as with all, and the run's threshold pace, LTHR and maximum
  *               heart rate and the swim's CSS (on a half second) and LTHR
- *               are confirmed, two of them with what held before
+ *               are confirmed, the threshold pace, the run's LTHR and the CSS
+ *               with what held before, for the chart on Statistics
  *
  * Each scene keeps the sports saved under Profile, and the run's and the
  * swim's thresholds, while this server runs. The bike's go by `rides=`.
@@ -1613,6 +1614,9 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
             source: 'imported',
             confirmed_at: `${dayBefore(21)}T21:14:00Z`,
           },
+          // A year worth a chart on Statistics, the latest first: one from
+          // our estimate, one from Intervals.icu, some typed, and one that
+          // repeats the number before it on a later day.
           earlier: [
             {
               value: 240,
@@ -1620,6 +1624,9 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
               source: 'manual',
               confirmed_at: `${dayBefore(91)}T10:30:00Z`,
             },
+            confirmedBefore(240, 150, 'estimated'),
+            confirmedBefore(232, 230),
+            confirmedBefore(225, 330, 'imported'),
           ],
         }),
   },
@@ -1672,9 +1679,11 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       kind: 'threshold_pace',
       lowest: 150,
       highest: 600,
-      // 4:22/km, and 4:30/km before it.
+      // 4:22/km, and 4:30/km and 4:38/km before it.
       in_force: set ? confirmedBefore(262, 14) : null,
-      earlier: set ? [confirmedBefore(270, 80, 'imported')] : [],
+      earlier: set
+        ? [confirmedBefore(270, 80, 'imported'), confirmedBefore(278, 200)]
+        : [],
     },
     {
       sport: 'run',
@@ -1682,7 +1691,7 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       lowest: 80,
       highest: 220,
       in_force: set ? confirmedBefore(172, 14, 'imported') : null,
-      earlier: [],
+      earlier: set ? [confirmedBefore(168, 120)] : [],
     },
     {
       sport: 'run',
@@ -1697,9 +1706,11 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       kind: 'css',
       lowest: 50,
       highest: 300,
-      // 1:44.5/100 m, from test times, and 1:48/100 m before it.
+      // 1:44.5/100 m, from test times, and 1:48/100 m and 1:51/100 m before it.
       in_force: set ? confirmedBefore(104.5, 10) : null,
-      earlier: set ? [confirmedBefore(108, 70)] : [],
+      earlier: set
+        ? [confirmedBefore(108, 70), confirmedBefore(111, 180, 'imported')]
+        : [],
     },
     {
       sport: 'swim',
