@@ -306,6 +306,13 @@ both sides on every push.
 - `planning_setting` holds the limits of the week and the preferences: two routes
   share the row, each writes only its own columns through `set_planning`, and no
   row is made while what is sent is the defaults.
+- The long run's day (`long_run_day`, spec 3.4) is a preference since step 8 of
+  stage 3. Its refusals stand in `check` (`preferences.py`) after the long ride's,
+  in the order of spec 3.4. `PUT /preferences` takes it as optional, absent being
+  none, so the Preferences section always sends it: the stored day when the line
+  is hidden, which it is unless the profile names the run. Nothing plans by it
+  before step 9: the planner does not read it, and it is not in `parameters`
+  until step 9 adds it there.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -370,7 +377,11 @@ both sides on every push.
   Each week reads the bounds of its own phase, merged, and a rule that phase does
   not name is not checked. The sane bounds of `S-TARGET` by anchor are
   `_TARGET_BOUNDS` (`week.py`): a new anchor needs its row there and its cases in
-  `CASES`.
+  `CASES`. `W-CROSS` is checked on every week with the defaults of spec 10.4 in
+  code (`KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN`), not read from a file, and looks back
+  on the week before like `W-SPACING` and `W-HARDROW`, reporting only the week's
+  sessions. There is no brick yet (spec R50), so no exception: a day with a ride
+  and a run is always reported.
 - The outline (`app/planner/outline.py`, spec 10.2) is pure: no table, no clock, the
   same inputs give an equal outline. It reads the methodology through its
   primitives (`StepCycle`, `Taper`) and `LoadedMethodology.weeks`, and projects

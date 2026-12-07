@@ -170,7 +170,10 @@ alone. In every scene Intervals.icu holds a value for each of the seven.
 | `confirmed` | As `all`, with the run's three and the swim's CSS confirmed, the CSS on a half second     |
 
 Each scene keeps the sports saved under Profile, and the run's and the swim's
-thresholds, until the stand-in restarts.
+thresholds, until the stand-in restarts. With the run practiced, `all` or
+`confirmed`, the Preferences section shows the day of the long run too: Thursday
+with `inputs=set` or none, none with `inputs=earlier` or `inputs=first`, as in
+`/settings?sports=all&inputs=first#preferences`.
 
 The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
 which combines with all the others, as in `/settings?methodology=chosen#methodology`.
@@ -453,7 +456,10 @@ says that the plan generated on **Planning** reads it.
   and, if you want, a most of hours in a week. Under the week, a single day from
   today to 365 days ahead can have other windows, or none.
 - **Preferences.** The day of the long ride, a rest day, which the plan keeps when
-  the week allows, and whether easy rides go on the trainer or outdoors.
+  the week allows, and whether easy rides go on the trainer or outdoors. If you run
+  (ticked under Profile), also the day of the long run, which cannot be the rest
+  day, the long ride's day or the day after it; plans train the bike alone for now,
+  so nothing plans by it yet.
 - **Methodology.** One of the methodologies installed, chosen by name. Under the one
   chosen, what it holds opens on request: the shares of the week, the sessions, the
   progression, the rules, the phases with the length of a build or a peak, and the
