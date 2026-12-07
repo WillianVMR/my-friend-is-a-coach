@@ -22,6 +22,7 @@ from app.planner.stored import (
     same_inputs,
     snapshot_from_json,
     snapshot_to_json,
+    sports_planned,
     steps_from_json,
     steps_to_json,
     zones_from_json,
@@ -748,3 +749,23 @@ def test_a_week_without_the_run_is_the_same_whatever_the_long_run_day(
     )
 
     assert one == other
+
+
+@pytest.mark.parametrize("sports", SETS_OF_SPORTS)
+def test_the_sports_of_a_stored_plan_are_read_back_from_its_copy(sports: tuple[Sport, ...]) -> None:
+    # The bike alone is written as no key at all, and read back as the bike alone.
+    assert sports_planned(through_json(copy_for(sports))) == sports
+
+
+def test_a_copy_without_sports_is_of_the_bike_alone() -> None:
+    assert sports_planned({"today": "2027-01-13"}) == ("bike",)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [[], ["run", "bike"], ["bike", "bike"], ["ski"], "bike", None, [1]],
+    ids=["none", "out of order", "twice", "unknown", "not a list", "null", "not text"],
+)
+def test_sports_stored_in_another_shape_are_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match="a plan's sports are one or more of bike, run and swim"):
+        sports_planned({"sports": stored})

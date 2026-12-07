@@ -81,6 +81,7 @@ class Made:
         environment: str = "trainer",
         level: int | None = 0,
         snapshot: Snapshot = SNAPSHOT,
+        sport: str = "bike",
     ) -> None:
         self.day = day
         self.start = start
@@ -91,6 +92,7 @@ class Made:
         self.environment = environment
         self.level = level
         self.snapshot = snapshot
+        self.sport = sport
 
 
 def store_plan(
@@ -143,7 +145,7 @@ def store_plan(
                 plan_week_id=week.id,
                 local_date=one.day,
                 start_time=one.start,
-                sport="bike",
+                sport=one.sport,
                 environment=one.environment,
                 template_id="made_up",
                 level=one.level,

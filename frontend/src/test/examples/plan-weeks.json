@@ -10,6 +10,9 @@
       "target_load": 380.0,
       "load": 274.0,
       "seconds": 18000,
+      "by_sport": [
+        { "sport": "bike", "seconds": 18000, "load": 274.0, "share": 1.0 }
+      ],
       "limited_by": {
         "case": "windows",
         "sentence": "The easy riding stops at what the windows hold."

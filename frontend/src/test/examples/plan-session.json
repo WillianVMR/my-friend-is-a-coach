@@ -14,14 +14,20 @@
     "sentence": "One of the week's key sessions."
   },
   "week_start": "2026-11-23",
-  "snapshot": { "ftp": 250.0, "lthr": 160.0 },
+  "snapshot": {
+    "ftp": 250.0,
+    "lthr": 160.0,
+    "threshold_pace": null,
+    "css": null
+  },
   "steps": [
     {
       "kind": "warmup",
       "seconds": 1200,
       "anchor": "ftp",
       "target": [140, 188],
-      "percent": [56, 75]
+      "percent": [56, 75],
+      "metres": null
     },
     {
       "count": 4,
@@ -31,14 +37,16 @@
           "seconds": 240,
           "anchor": "ftp",
           "target": [265, 288],
-          "percent": [106, 115]
+          "percent": [106, 115],
+          "metres": null
         },
         {
           "kind": "recovery",
           "seconds": 180,
           "anchor": "ftp",
           "target": [113, 138],
-          "percent": [45, 55]
+          "percent": [45, 55],
+          "metres": null
         }
       ]
     },
@@ -47,7 +55,8 @@
       "seconds": 900,
       "anchor": "ftp",
       "target": [113, 163],
-      "percent": [45, 65]
+      "percent": [45, 65],
+      "metres": null
     }
   ],
   "text": "Warm-up\n- 20m 56-75%\n\n4x\n- 4m 106-115%\n- 3m 45-55%\n\nCool-down\n- 15m 45-65%",

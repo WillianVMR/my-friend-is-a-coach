@@ -21,7 +21,7 @@ export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const figures = [
     { name: 'Made on', value: formatDay(plan.made_on) },
     { name: 'Methodology', value: methodologyInWords(plan.methodology) },
-    { name: 'FTP', value: formatWatts(from.ftp) },
+    { name: 'FTP', value: from.ftp === null ? 'None' : formatWatts(from.ftp) },
     {
       name: 'LTHR',
       value: from.lthr === null ? 'None' : formatHeartRate(from.lthr),

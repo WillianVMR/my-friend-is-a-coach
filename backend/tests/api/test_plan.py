@@ -501,6 +501,9 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
         "made_from": {
             "ftp": inputs.snapshot.ftp,
             "lthr": inputs.snapshot.lthr,
+            # A plan of the bike alone holds neither.
+            "threshold_pace": None,
+            "css": None,
             "reference_load": inputs.reference_load,
             "fitness": inputs.fitness,
             "series_last_day": None
@@ -990,6 +993,15 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
         "target_load": week.target_load,
         "load": math.fsum(one.load for one in sessions),
         "seconds": sum(one.seconds for one in sessions),
+        # The reference cyclist's plan is of the bike alone.
+        "by_sport": [
+            {
+                "sport": "bike",
+                "seconds": sum(one.seconds for one in sessions),
+                "load": math.fsum(one.load for one in sessions),
+                "share": 1.0,
+            }
+        ],
         "limited_by": {"case": built.limited_by, "sentence": LIMITED_BY[built.limited_by]},
         "above_target": built.above_target,
         "sessions": [
@@ -1188,7 +1200,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "load": 70.0,
         "reason": {"case": "key", "sentence": "One of the week's key sessions."},
         "week_start": "2027-01-18",
-        "snapshot": {"ftp": 250.0, "lthr": 160.0},
+        "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
         "steps": [
             {
                 "kind": "warmup",
@@ -1196,6 +1208,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "anchor": "ftp",
                 "target": [141, 188],
                 "percent": [57, 75],
+                "metres": None,
             },
             {
                 "count": 5,
@@ -1206,6 +1219,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "anchor": "ftp",
                         "target": [265, 300],
                         "percent": [106, 120],
+                        "metres": None,
                     },
                     {
                         "kind": "recovery",
@@ -1213,6 +1227,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "anchor": "ftp",
                         "target": [100, 138],
                         "percent": [40, 55],
+                        "metres": None,
                     },
                 ],
             },
@@ -1222,6 +1237,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "anchor": "ftp",
                 "target": [100, 138],
                 "percent": [40, 55],
+                "metres": None,
             },
         ],
         # 900 s is 15m, 180 s 3m, 600 s 10m.
@@ -1315,6 +1331,7 @@ def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_l
             "anchor": "lthr",
             "target": [110, 133],
             "percent": [69, 83],
+            "metres": None,
         }
     ]
     # 5,400 s is 1h30m.
@@ -1341,7 +1358,7 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
 
     answer = a_planned_session(api, str(one))
 
-    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None}
+    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None, "threshold_pace": None, "css": None}
     assert answer["steps"] == [
         {
             "kind": "work",
@@ -1349,6 +1366,7 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
             "anchor": "ftp",
             "target": [140, 188],
             "percent": [56, 75],
+            "metres": None,
         }
     ]
     assert answer["text"] == "- 1h30m 56-75%"
@@ -1430,11 +1448,11 @@ def test_reading_a_planned_session_writes_nothing(
     assert every_table(engine) == stored
 
 
-# A made-up run step at 0.80-0.88 of a threshold pace of 270 s/km, 307 to 338 s/km;
-# and a made-up swim step of 400 m at CSS + 4 to + 8 against a CSS of 100, 104 to 108.
-@pytest.mark.parametrize(
-    "step",
-    [
+def test_the_page_of_a_session_shows_a_runs_step_by_pace_with_its_percentages() -> None:
+    # Made up: 0.80-0.88 of the threshold speed at a threshold pace of 270 s/km:
+    # 270 / 0.88 = 306.8, 307 s/km, the faster end first; 270 / 0.80 = 337.5, 338.
+    # 80% and 88% of the threshold speed.
+    shown = _session_step(
         PlannedStep(
             kind="work",
             seconds=3_600,
@@ -1442,7 +1460,20 @@ def test_reading_a_planned_session_writes_nothing(
             range=(0.80, 0.88),
             power_equivalent=None,
             resolved=(307, 338),
-        ),
+        )
+    )
+
+    assert (shown.anchor, shown.target, shown.percent, shown.metres) == (
+        "threshold_pace",
+        (307, 338),
+        (80, 88),
+        None,
+    )
+
+
+def test_the_page_of_a_session_shows_a_swims_step_by_distance_with_no_percentage() -> None:
+    # Made up: 400 m at CSS + 4 to + 8 s/100 m against a CSS of 100, 104 to 108.
+    shown = _session_step(
         PlannedStep(
             kind="work",
             seconds=424,
@@ -1451,16 +1482,15 @@ def test_reading_a_planned_session_writes_nothing(
             power_equivalent=None,
             resolved=(104, 108),
             metres=400,
-        ),
-    ],
-    ids=["run", "swim"],
-)
-def test_the_page_of_a_session_shows_a_rides_steps_only_so_far(step: PlannedStep) -> None:
-    # No stored session reaches this yet: the plan's tables hold rides only.
-    with pytest.raises(
-        ValueError, match="the page of a planned session shows a ride's steps only so far"
-    ):
-        _session_step(step)
+        )
+    )
+
+    assert (shown.anchor, shown.target, shown.percent, shown.metres) == (
+        "css",
+        (104, 108),
+        None,
+        400,
+    )
 
 
 def test_the_page_of_a_session_shows_a_rides_step() -> None:
@@ -1476,4 +1506,338 @@ def test_the_page_of_a_session_shows_a_rides_step() -> None:
         )
     )
 
-    assert (shown.anchor, shown.target, shown.percent) == ("ftp", (140, 188), (56, 75))
+    assert (shown.anchor, shown.target, shown.percent, shown.metres) == (
+        "ftp",
+        (140, 188),
+        (56, 75),
+        None,
+    )
+
+
+# --- the sports of the profile (step 10 of stage 3) ----------------------------------------
+#
+# The reference triathlete of `tests.planner.reference`, made up: the bike's FTP
+# of 250 W and LTHR of 160, a threshold pace of 270 s/km and a CSS of 105 s/100 m,
+# all from 1 December, the triathlete's template, limits and preferences.
+
+# The fixed sentences of why a session is in its week, by sport, as the athlete reads them.
+REASON_SENTENCES = {
+    ("bike", "key"): "One of the week's key sessions.",
+    ("bike", "long"): "The week's long ride.",
+    ("bike", "fill"): "Easy riding that brings the week to its load.",
+    ("run", "key"): "One of the week's key sessions.",
+    ("run", "long"): "The week's long run.",
+    ("run", "fill"): "Easy running that brings the week to its load.",
+    ("swim", "key"): "One of the week's key sessions.",
+    ("swim", "long"): "The week's long swim.",
+    ("swim", "fill"): "Easy swimming that brings the week to its load.",
+}
+
+# What limited a week of several sports, said of the easy sessions.
+LIMITED_BY_OF_SEVERAL = {
+    "target": "The easy sessions stop at the week's target load.",
+    "hours": "The easy sessions stop at the weekly hours.",
+    "windows": "The easy sessions stop at what the windows hold.",
+    "distribution": (
+        "The easy sessions stop where the methodology's shares of time in each zone allow no more."
+    ),
+    "ramp": "The easy sessions stop at the most fitness may rise in a week.",
+}
+
+
+def a_ready_triathlete(
+    session: Session, sports: tuple[str, ...] = ("bike", "run", "swim")
+) -> Athlete:
+    athlete = an_athlete(session)
+    athlete.sports = list(sports)
+    a_threshold(session, athlete.id, "ftp", 250.0, THRESHOLDS_FROM)
+    a_threshold(session, athlete.id, "lthr", 160.0, THRESHOLDS_FROM)
+    a_threshold(session, athlete.id, "threshold_pace", 270.0, THRESHOLDS_FROM, sport="run")
+    a_threshold(session, athlete.id, "css", 105.0, THRESHOLDS_FROM, sport="swim")
+    the_template(session, athlete, reference.TRIATHLON_TEMPLATE)
+    preferences = reference.TRIATHLON_PREFERENCES
+    session.add(
+        PlanningSetting(
+            athlete_id=athlete.id,
+            max_sessions_per_day=reference.TRIATHLON_LIMITS.max_sessions_per_day,
+            weekly_minutes_max=reference.TRIATHLON_LIMITS.weekly_minutes_max,
+            long_ride_day=preferences.long_ride_day,
+            rest_day=preferences.rest_day,
+            easy_rides=preferences.easy_rides,
+            long_run_day=preferences.long_run_day,
+            methodology_id=POLARIZED,
+        )
+    )
+    synced(session, athlete.id, datetime(2027, 1, 13, 10, 0, tzinfo=UTC))
+    return athlete
+
+
+def a_day_of_the_sports(
+    session: Session, athlete: Athlete, day: date, loads: dict[str, tuple[float, float]]
+) -> None:
+    """A day of each sport's series, `loads` holding its load and fitness, and the same day
+    of the series of all sports, their sums, as the stored series holds it."""
+    every = (
+        "all",
+        math.fsum(load for load, _ in loads.values()),
+        math.fsum(f for _, f in loads.values()),
+    )
+    for sport, load, fitness in [(sport, *one) for sport, one in loads.items()] + [every]:
+        session.add(
+            DailyLoad(
+                athlete_id=athlete.id,
+                local_date=day,
+                sport=sport,
+                load=load,
+                fitness_load=load,
+                fitness=fitness,
+                fatigue=0.0,
+                form=fitness,
+            )
+        )
+    session.flush()
+
+
+@pytest.fixture
+def triathlete(engine: Engine) -> uuid.UUID:
+    """The ready triathlete with a series of the three sports to today, as the reference
+    triathlete's: 450 a week over the weeks before the 18th (250 of the bike, 130 of the
+    run, 70 of the swim) and a fitness of 35 + 17 + 8 = 60 today (all made up)."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session)
+        for monday in (date(2026, 12, 21), date(2026, 12, 28), date(2027, 1, 4)):
+            a_day_of_the_sports(
+                session, athlete, monday + timedelta(days=1), {"bike": (250.0, 30.0)}
+            )
+            a_day_of_the_sports(
+                session, athlete, monday + timedelta(days=2), {"run": (130.0, 15.0)}
+            )
+            a_day_of_the_sports(session, athlete, monday + timedelta(days=3), {"swim": (70.0, 7.0)})
+        a_day_of_the_sports(session, athlete, date(2027, 1, 12), {"bike": (250.0, 34.0)})
+        a_day_of_the_sports(
+            session,
+            athlete,
+            TODAY,
+            {"bike": (0.0, 35.0), "run": (130.0, 17.0), "swim": (0.0, 8.0)},
+        )
+        return athlete.id
+
+
+def stored_rows(engine: Engine, athlete_id: uuid.UUID) -> list[PlannedSessionRow]:
+    """The stored sessions of the week of the 18th, by day and start, from `store`."""
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, MONDAY, MONDAY)
+        session.expunge_all()
+        return list(week.rows)
+
+
+def flat(steps: list[Any]) -> list[Any]:
+    """Stored steps or steps of a page, each repeat's steps once."""
+    return [
+        one
+        for item in steps
+        for one in (item["steps"] if "repeat" in item or "count" in item else [item])
+    ]
+
+
+def test_a_triathletes_plan_was_made_from_every_threshold_of_its_sports(
+    api: TestClient, triathlete: uuid.UUID
+) -> None:
+    made_from = generate(api)["plan"]["made_from"]
+
+    assert {key: made_from[key] for key in ("ftp", "lthr", "threshold_pace", "css")} == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": 270.0,
+        "css": 105.0,
+    }
+    assert made_from["thresholds_changed"] is False
+
+
+def test_a_plan_without_the_bike_has_no_ftp(api: TestClient, engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = a_ready_triathlete(session, sports=("run", "swim")).id
+
+    made_from = generate(api)["plan"]["made_from"]
+
+    assert (made_from["ftp"], made_from["lthr"]) == (None, None)
+    assert (made_from["threshold_pace"], made_from["css"]) == (270.0, 105.0)
+    # The bike's FTP is not among what the plan is made with: a new one changes nothing.
+    with Session(engine) as session, session.begin():
+        a_threshold(session, athlete_id, "ftp", 260.0, TODAY)
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert [one["sport"] for one in week["by_sport"]] == ["run", "swim"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "sport", "value"),
+    [("threshold_pace", "run", 265.0), ("css", "swim", 102.5)],
+)
+def test_a_new_pace_for_a_day_of_the_week_changes_a_triathletes_thresholds(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID, kind: str, sport: str, value: float
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # Written by hand from the week's Wednesday: the application stores no value
+        # from a day to come.
+        a_threshold(session, triathlete, kind, value, date(2027, 1, 20), sport=sport)
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_the_same_paces_again_and_the_runs_heart_rate_leave_the_thresholds_unchanged(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    generate(api)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, triathlete, "threshold_pace", 270.0, TODAY, sport="run")
+        a_threshold(session, triathlete, "css", 105.0, TODAY, sport="swim")
+        a_threshold(session, triathlete, "lthr", 170.0, TODAY, sport="run")
+        # From the Monday after the plan's week: no day of it.
+        a_threshold(session, triathlete, "css", 99.0, NEXT_MONDAY, sport="swim")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+
+def test_a_triathletes_week_says_its_sentences_by_sport_and_adds_up_each_sport(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    generate(api)
+    rows = stored_rows(engine, triathlete)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert {one["sport"] for one in week["sessions"]} == {"bike", "run", "swim"}
+    for one in week["sessions"]:
+        assert one["reason"]["sentence"] == REASON_SENTENCES[(one["sport"], one["reason"]["case"])]
+    assert week["limited_by"]["sentence"] == LIMITED_BY_OF_SEVERAL[week["limited_by"]["case"]]
+    total = sum(row.seconds for row in rows)
+    assert total > 0
+    assert week["seconds"] == total
+    assert week["by_sport"] == [
+        {
+            "sport": sport,
+            "seconds": sum(row.seconds for row in rows if row.sport == sport),
+            "load": math.fsum(row.planned_load for row in rows if row.sport == sport),
+            "share": sum(row.seconds for row in rows if row.sport == sport) / total,
+        }
+        for sport in ("bike", "run", "swim")
+    ]
+    # The Calendar lists the same sessions in the same words.
+    calendar = api.get("/api/v1/calendar", params={"from": "2027-01-18", "to": "2027-01-24"})
+    assert calendar.status_code == 200, calendar.text
+    on_the_calendar = [one for day in calendar.json()["weeks"][0]["days"] for one in day["planned"]]
+    assert on_the_calendar == week["sessions"]
+
+
+def test_the_page_of_a_triathletes_run_has_its_paces_and_percentages(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    generate(api)
+    run = next(row for row in stored_rows(engine, triathlete) if row.sport == "run")
+
+    answer = a_planned_session(api, str(run.id))
+
+    assert answer["reason"]["sentence"] == REASON_SENTENCES[("run", run.reason)]
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": 270.0,
+        "css": 105.0,
+    }
+    shown, stored = flat(answer["steps"]), flat(run.steps)
+    assert len(shown) == len(stored) > 0
+    for one, its in zip(shown, stored, strict=True):
+        assert one["anchor"] == its["anchor"] == "threshold_pace"
+        # Seconds per kilometre as stored, the faster end first.
+        assert one["target"] == its["resolved"]
+        assert one["target"][0] <= one["target"][1]
+        # Whole percentages of the threshold speed, a half going up.
+        assert one["percent"] == [math.floor(end * 100 + 0.5) for end in its["fraction"]]
+        assert one["metres"] is None
+
+
+def test_the_page_of_a_triathletes_swim_has_its_css_targets_and_distances(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    generate(api)
+    swims = [row for row in stored_rows(engine, triathlete) if row.sport == "swim"]
+    assert swims
+
+    for swim in swims:
+        answer = a_planned_session(api, str(swim.id))
+        assert answer["reason"]["sentence"] == REASON_SENTENCES[("swim", swim.reason)]
+        shown, stored = flat(answer["steps"]), flat(swim.steps)
+        assert len(shown) == len(stored) > 0
+        for one, its in zip(shown, stored, strict=True):
+            assert one["anchor"] == its["anchor"] == "css"
+            assert one["target"] == its["resolved"]
+            assert one["target"][0] <= one["target"][1]
+            # An offset has no percentage.
+            assert one["percent"] is None
+            assert one["metres"] == its.get("metres")
+
+
+def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # Made up, against a CSS of 105 s/100 m: a warm-up of 400 m at CSS + 8 to + 14,
+    # 113 to 119 s/100 m, at the middle 116 s/100 m: 400 x 116 / 100 = 464 s; then
+    # 600 s at CSS - 2 to + 0, 103 to 105 s/100 m. 464 + 600 = 1,064 s.
+    swim = Made(
+        date(2027, 1, 21),
+        time(7, 0),
+        "Easy swim",
+        25.0,
+        PlannedStep(
+            kind="warmup",
+            seconds=464,
+            anchor="css",
+            range=(8.0, 14.0),
+            power_equivalent=None,
+            resolved=(113, 119),
+            metres=400,
+        ),
+        PlannedStep(
+            kind="work",
+            seconds=600,
+            anchor="css",
+            range=(-2.0, 0.0),
+            power_equivalent=None,
+            resolved=(103, 105),
+        ),
+        environment="pool",
+        level=None,
+        snapshot=Snapshot(ftp=None, lthr=None, css=105.0),
+        sport="swim",
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [swim], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert (answer["sport"], answer["environment"], answer["seconds"]) == ("swim", "pool", 1_064)
+    assert answer["reason"] == {
+        "case": "fill",
+        "sentence": "Easy swimming that brings the week to its load.",
+    }
+    assert answer["snapshot"] == {"ftp": None, "lthr": None, "threshold_pace": None, "css": 105.0}
+    assert answer["steps"] == [
+        {
+            "kind": "warmup",
+            "seconds": 464,
+            "anchor": "css",
+            "target": [113, 119],
+            "percent": None,
+            "metres": 400,
+        },
+        {
+            "kind": "work",
+            "seconds": 600,
+            "anchor": "css",
+            "target": [103, 105],
+            "percent": None,
+            "metres": None,
+        },
+    ]
+    assert answer["text"] is not None

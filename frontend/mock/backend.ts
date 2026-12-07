@@ -3545,6 +3545,8 @@ function plannedWeek(
       64.5,
     ),
   ]
+  const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
+  const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
   return {
     week_start: monday,
     week_end: daysAfter(monday, 6),
@@ -3553,8 +3555,10 @@ function plannedWeek(
     kind: 'build',
     planned_days: 7,
     target_load: above ? 360 : 380,
-    load: round(sessions.reduce((sum, one) => sum + one.load, 0)),
-    seconds: sessions.reduce((sum, one) => sum + one.seconds, 0),
+    load,
+    seconds,
+    // A plan of the bike alone: the bike holds the whole week.
+    by_sport: [{ sport: 'bike', seconds, load, share: 1 }],
     limited_by: {
       case: above ? 'target' : 'windows',
       sentence: above ? LIMITED_BY_TARGET : LIMITED_BY_WINDOWS,
@@ -3642,6 +3646,8 @@ function planTowardsEvent(
     made_from: {
       ftp: 250,
       lthr: 165,
+      threshold_pace: null,
+      css: null,
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
@@ -4058,7 +4064,7 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
  * heart rate. Reach it from `/calendar?plan=marked` or `/planning?plan=marked`.
  * The Over-unders of this week, under every scene, has one kind.
  */
-const SNAPSHOT = { ftp: 250, lthr: 165 }
+const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
 
 const by = (
   kind: SessionStep['kind'],
@@ -4066,22 +4072,32 @@ const by = (
   anchor: SessionStep['anchor'],
   target: [number, number],
   percent: [number, number],
-): SessionStep => ({ kind, seconds: minutes * 60, anchor, target, percent })
+): SessionStep => ({
+  kind,
+  seconds: minutes * 60,
+  anchor,
+  target,
+  percent,
+  metres: null,
+})
+
+/** A ride's target and its percentages. */
+type ByPower = { target: [number, number]; percent: [number, number] }
 
 /** An easy step by power: 250 × 0.56 = 140 W; 250 × 0.75 = 187.5, a half up, 188 W. */
-const EASY_BY_POWER: Pick<SessionStep, 'target' | 'percent'> = {
+const EASY_BY_POWER: ByPower = {
   target: [140, 188],
   percent: [56, 75],
 }
 
 /** A recovery: 250 × 0.45 = 112.5, a half up, 113 W; 250 × 0.55 = 137.5, 138 W. */
-const RECOVERY: Pick<SessionStep, 'target' | 'percent'> = {
+const RECOVERY: ByPower = {
   target: [113, 138],
   percent: [45, 55],
 }
 
 /** A cool-down: 113 W as above; 250 × 0.65 = 162.5, a half up, 163 W. */
-const COOL_DOWN: Pick<SessionStep, 'target' | 'percent'> = {
+const COOL_DOWN: ByPower = {
   target: [113, 163],
   percent: [45, 65],
 }

@@ -53,6 +53,7 @@ const OUTDOORS: Partial<PlannedSessionDetail> = {
       // 160 × 0.70 = 112 and 160 × 0.83 = 132.8, which is 133.
       target: [112, 133],
       percent: [70, 83],
+      metres: null,
     },
   ],
   text: '- 1h30m 70-83% LTHR',
@@ -108,7 +109,9 @@ describe('the page of a planned session', () => {
 
   it('says None for a threshold it was made without', async () => {
     backend({
-      [SESSION]: session({ snapshot: { ftp: 250, lthr: null } }),
+      [SESSION]: session({
+        snapshot: { ftp: 250, lthr: null, threshold_pace: null, css: null },
+      }),
     })
 
     renderApp(PAGE)
@@ -171,6 +174,7 @@ describe('the page of a planned session', () => {
             anchor: 'ftp',
             target: [250, 250],
             percent: [100, 100],
+            metres: null,
           },
         ],
       }),
@@ -180,6 +184,40 @@ describe('the page of a planned session', () => {
 
     expect(lines(await screen.findByRole('list', { name: 'Steps' }))).toEqual([
       'Work · 10 min · 250 W · 100% of FTP',
+    ])
+  })
+
+  it('gives a run step its paces and share of threshold speed, and a swim step by distance its paces alone', async () => {
+    backend({
+      [SESSION]: session({
+        steps: [
+          {
+            kind: 'work',
+            seconds: 600,
+            anchor: 'threshold_pace',
+            // Made up: seconds per kilometre, the faster end first.
+            target: [307, 338],
+            percent: [80, 88],
+            metres: null,
+          },
+          {
+            kind: 'work',
+            seconds: 464,
+            anchor: 'css',
+            // Made up: seconds per 100 m; against CSS there is no percentage.
+            target: [113, 119],
+            percent: null,
+            metres: 400,
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(lines(await screen.findByRole('list', { name: 'Steps' }))).toEqual([
+      'Work · 10 min · 5:07–5:38 /km · 80–88% of threshold speed',
+      'Work · 400 m · 1:53–1:59 /100 m',
     ])
   })
 
