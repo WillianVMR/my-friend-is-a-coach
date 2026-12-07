@@ -213,6 +213,11 @@ both sides on every push.
   cannot import `app/api/plan.py` back. A Generate changes the Calendar, so
   `showGenerated` (`src/api/plan.ts`) asks for every period of it again, for
   every planned session, and for what a publish would do.
+- A leg of a brick on the screens (spec 4.1, 4.2): the card says "Brick 1 of 2",
+  a generated week on Planning holds a brick's legs under one line naming it and
+  says each brick left out with the server's sentence, and a leg's page says its
+  place. Each reads the server's `brick` and `left_out` alone, never a start or a
+  sport, and numbers nothing itself.
 - A week's shares of time in the zones are judged in `app/planner/shares.py` alone:
   `W-DIST` and the Calendar both ask `shares_against`, so the validator and the
   screen cannot disagree. Change the rule there.
@@ -337,6 +342,19 @@ both sides on every push.
   reads it only for a week planned with the run (the key sessions' first pass
   leaves it free, and the long run's slot goes there), and `parameters` writes it
   only then, so a bike plan's copy is unchanged.
+- The brick days (`Preferences.bricks`, spec 3.4) are a preference since the
+  brick step of stage 3: weekday and kind pairs in weekday order, a day at most
+  once, kept as `planning_setting.bricks` (a JSONB object, migration 0020) and
+  written only where they differ. Their three refusals stand in `check` after the
+  long run's four, in this order, each rule on every brick before the next: on the
+  rest day, on the long ride's day with no ride, on the long run's day unless swim
+  then run. `check` does not read the sports practiced. `PUT /preferences` takes
+  them as optional, absent being none, so the Preferences section always sends
+  them: the stored ones when the part is hidden, which it is unless the profile
+  names two sports or more. The form offers for each weekday the kinds whose
+  sports are all practiced, plus the kind stored for that day; it checks nothing.
+  The kinds in words are `BRICK_NAMES` (`src/pages/planning/words.ts`), read by
+  Settings and the plan's screens.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -404,10 +422,24 @@ both sides on every push.
   `CASES`. `W-CROSS` is checked on every week with the defaults of spec 10.4 in
   code (`KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN`), not read from a file, and looks back
   on the week before like `W-SPACING` and `W-HARDROW`, reporting only the week's
-  sessions. There is no brick yet (spec R50), so no exception: a day with a ride
-  and a run is always reported. The week builder reads two of its rules from
+  sessions. A day with a ride and a run is reported unless all of them are legs
+  of its brick; `long_run_after_long_ride` reads only a run whose reason is
+  `long` and has no brick exception. The week builder reads two of its rules from
   `app/validation/week.py`, `NEVER_ON_ONE_DAY` and `after_a_long_ride`: change
   them there, for both.
+- Bricks (spec 3.4, 10.2 "Bricks as built", 11.1): the four kinds in race order
+  (`BRICKS`), the main leg (`main_leg`: the bike when there is one, else the run)
+  and `kind_of` live in `app/athlete/bricks.py` alone. A session's place among its
+  day's brick's legs is `PlannedSession.brick`, from 1 to 3, None for no leg, the
+  last field and None by default. `S-BRICK` (after `S-WINDOW`, six cases) judges
+  a day's legs: numbered 1 to n with n at least two, of a kind, back to back with
+  no transition, no key leg, in one window, alone on the day. Three checks make
+  room for a brick and for nothing else: `S-WINDOW`'s `window_shared` lets a leg
+  after only legs share its window, `W-CROSS`'s `ride_and_run_same_day` passes a
+  day whose rides and runs are all legs, and `S-DAYMAX` counts a day's brick as
+  one session. A week with no leg is judged exactly as before. A brick missing its
+  main leg is `legs_misnumbered`, and the week builder relies on that refusal to
+  keep a held brick whole: do not loosen it.
 - The outline (`app/planner/outline.py`, spec 10.2) is pure: no table, no clock, the
   same inputs give an equal outline. It reads the methodology through its
   primitives (`StepCycle`, `Taper`) and `LoadedMethodology.weeks`, and projects
@@ -434,13 +466,37 @@ both sides on every push.
   athlete has not reviewed (R9); the easy slots of every sport in
   `slots_by_sport` alone (`fill_slots` is its bike); the key templates a week
   takes in `key_cycle`, `_first_after` and `_choose` (`week.py`); the states of
-  the easy training in the walk of `_Easy`. A ride and a run never share a day.
-  Sentences by sport are `reason_sentence` (`model.py`) and
+  the easy training in the walk of `_Easy`. A ride and a run never share a day
+  but as legs of one brick. Sentences by sport are `reason_sentence` (`model.py`) and
   `limited_by_sentence` (`week.py`), and the API says every reason and every
   week's limit through them, the plan's sports read from its stored copy
   (`sports_planned` in `stored.py`, the bike alone when it names none);
   `REASONS` and `LIMITED_BY` stay the bike's. Open water is never planned (spec
   R51): a swim goes to the pool alone.
+- Where a week's bricks go is `app/planner/bricks.py`: `asked` (a brick on a
+  planned day that is not the rest day, every sport of its kind planned; any
+  other is not looked at, so a brick of a sport not practiced is kept and not
+  planned), `brick_slots` (the window of its day where the main leg may last
+  most, by `_fit`, the other legs their sport's first easy template's least),
+  `legs` (the legs that are not the main one, back to back around it) and
+  `left_out` with its one sentence `LEFT_OUT`. The main leg is a `Slot` with
+  `after` (seconds after its window's start) and `brick` (its place); every other
+  slot has 0 and None. In `slots_by_sport` a held brick's day is closed to every
+  other session, its main slot is a candidate of the main sport alone, taken by
+  the long ride's or the long run's rule when it is on that day, else right after
+  them, and its other legs are time of their sport (`_Taking`) but not sessions of
+  the day. `_Easy` keeps those legs outside the states, like key sessions that are
+  not key, and asks `allocate` for at least the slots that reach the main slot
+  (`at_least`), so a held brick is whole in every week built. The brick days are
+  wishes to the key sessions in four passes (`_passes`: the long days give way
+  before a brick day does); a brick whose day took a key session is left out of
+  that count's week; and when no count has a week, `weeks_by_count` drops the
+  earliest brick and works the week again, the last try being the week without
+  bricks, so Generate never refuses because of a brick. A week with no brick
+  asked must stay byte for byte what it was: checked on 3,000 drawn weeks
+  (`week_inputs` and `sports_week_inputs`, `build_week` and `ceiling.heaviest`)
+  against `main` before the step, and held by a property in
+  `test_week_bricks_properties.py`.
 - The numbers of a planned week come from `planned_load` and the templates of the
   methodology file, never from the frontend or a model (D1, D2). The load is by
   sport (`planned_load(sport, items, snapshot)`) and never reads a resolved
@@ -453,15 +509,19 @@ both sides on every push.
   in the order `no_ftp`, `no_lthr` (both only when the bike is planned),
   `no_threshold_pace` (runs), `no_css` (swims), each only for a template the week
   needs (`needed_templates`, by sport).
-- The reference weeks (`tests/planner/reference.py`, spec 11.3) are two fixtures
+- The reference weeks (`tests/planner/reference.py`, spec 11.3) are three fixtures
   that tests compare with the plans built anew: the made-up cyclist's,
-  `tests/planner/reference_weeks.json`, and the made-up triathlete's,
-  `tests/planner/reference_triathlon_weeks.json`. Change them only on purpose,
-  made anew with `uv run python -m tests.planner.reference --write` from
-  `backend/`, which writes both, and give the reason in the commit message; the cyclist's must come
-  out unchanged unless the bike alone is meant to change. A change to what the
-  builder answers for either athlete means the athlete reviews those weeks again
-  (`--show`, which prints both).
+  `tests/planner/reference_weeks.json`, the made-up triathlete's,
+  `tests/planner/reference_triathlon_weeks.json`, and the triathlete with a brick
+  of bike then run on Saturday's, `tests/planner/reference_brick_weeks.json`, where
+  a leg writes its place (`brick`) and a session that is no leg writes nothing of
+  it. Change them only on purpose, made anew with
+  `uv run python -m tests.planner.reference --write` from `backend/`, which writes
+  all three, and give the reason in the commit message; the cyclist's must come
+  out unchanged unless the bike alone is meant to change, and the triathlete's
+  unless her weeks without a brick are. A change to what the builder answers for
+  any of them means the athlete reviews those weeks again (`--show`, which prints
+  all three).
 - The plan stored (spec 10.2, "The plan as built"): the rules of what Generate
   reads (`app/planner/reads.py`), what it still misses (`ready.py`), the plan made
   from them (`make_plan` in `plan.py`) and its stored form (`stored.py`) are pure
@@ -480,9 +540,16 @@ both sides on every push.
   snapshot only when it holds them, so `PARAMETERS_VERSION` stays 1. `parameters`
   writes `sports` only when they are not the bike alone, and the long run's day
   only when the run is planned, the only plan that reads it, for the same
-  reason: a bike plan's copy stays byte for byte as it was. `planned_session`
+  reason: a bike plan's copy stays byte for byte as it was. So does `bricks` in
+  its `preferences`: `[weekday, kind]` pairs in weekday order, only the bricks
+  whose sports are all planned and only when there is one, read back by
+  `bricks_planned`. `planned_session`
   holds the bike, the run and the swim in the five environments (migration
-  0019, whose downgrade the database refuses while a run or swim is stored).
+  0019, whose downgrade the database refuses while a run or swim is stored),
+  and a leg's place in `brick_leg` (migration 0021, null or 1 to 3), which
+  Generate writes with the row and `session_values` reads back as
+  `PlannedSession.brick`, so the week before's legs reach the next week's checks
+  as legs; it is not one of the publisher's five.
 - A Generate request names the Monday of its week (`week_start`), and the server
   makes that week or refuses (`asked_week` in `reads.py`, spec 10.2): so the same
   request means the same week before and after it was carried out. The frontend
@@ -501,7 +568,12 @@ both sides on every push.
 - What a generated week adds up to (`load`, `seconds` and `by_sport` of
   `GET /plan/weeks`) is worked out when read from its stored sessions, and is not
   stored. `thresholds_changed` compares every threshold the plan is made with, by
-  its sports.
+  its sports. So are a week's bricks left out (`left_out`, by the planner's
+  `left_out` over the copy's `bricks_planned` and the stored sessions, each with
+  `LEFT_OUT`) and a session's `brick` (kind, leg, legs): `brick_of`
+  (`app/api/planned.py`) works it out from the legs of its day in its plan week,
+  which is why `session_fields` and `plan_session` take the rows that hold the
+  session's day, and `GET /plan/sessions/{id}` reads its day's other legs.
 - A refusal of the plan is a fixed sentence beside the code that refuses: what is
   missing in `MISSING` (`ready.py`), the week builder's `SENTENCES` and
   `LIMITED_BY` (`week.py`), `NOTHING_FITS_SENTENCE` (`plan.py`), and
@@ -528,7 +600,11 @@ both sides on every push.
   `week_inputs` draws a week of the bike alone, as before; `sports_week_inputs`
   draws it first, so its examples are drawn as they were, and then one of
   `SETS_OF_SPORTS` (the bike alone first), windows naming sports, every
-  threshold and a long run's day.
+  threshold and a long run's day. `sessions` and `checked_weeks` take `bricks=`
+  too (off by default), which draws a place in a brick last, and `checked_weeks`
+  then may add a whole brick (`a_brick`); without it every value is drawn as
+  before. `bricks_week_inputs` draws `sports_week_inputs` first, then one or two
+  brick days the preferences accept.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -630,7 +706,8 @@ both sides on every push.
   Do that on purpose, and say so in the commit. A ride's event must stay byte for
   byte as it was: tests pin two event hashes. The event's `type` (`Ride`, `Run`,
   `Swim`, `OpenWaterSwim`) and `indoor` (the trainer and the treadmill) by sport
-  and environment are still to verify (spec 14.2).
+  and environment are still to verify (spec 14.2). A brick's legs are published as
+  any session, one event a leg, and nothing in an event says it is a leg.
 - The publisher's routes (`app/api/publish.py`): `GET /publish/status` reads our
   database alone and never asks Intervals.icu; `POST /publish/run` refuses with
   fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
@@ -752,8 +829,9 @@ both sides on every push.
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
   list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
   on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned
-  session's page; `?plan=triathlon` is a plan of rides, runs and swims (the list
-  is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
+  session's page; `?plan=triathlon` is a plan of rides, runs and swims, and
+  `?plan=brick` the same plan with a ride then run brick on Saturday and a swim
+  then run brick left out (the list is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Publishing goes by `?publish=off|replaced|other-length`
   on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the

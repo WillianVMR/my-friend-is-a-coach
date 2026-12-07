@@ -389,7 +389,9 @@ the weekly hours have a most and no least.
 - An override with an empty list marks the day as unavailable.
 - A window holds one session (decided on 2026-12-02). So two sessions on one day
   need two windows, and how many sessions a day holds is also bound by the limits
-  below.
+  below. The one exception is the legs of one brick, which share their window back
+  to back (3.4, 10.3; the brick step of stage 3, as the athlete decided on
+  2026-12-07).
 - `weekly_hours` is optional. Without it, the sum of the windows is the upper limit.
 
 **Built so far** (stage 2, decided and built on 2026-12-02): the weekly template, its
@@ -438,7 +440,8 @@ limits and the single days.
     included, has nothing to give back: it changes nothing and is no fault, so
     giving a day back twice is safe.
 - **For the planner** (decided on 2026-12-02, for steps 9 and 10 of stage 2):
-  - A window holds one session (above).
+  - A window holds one session (above), but for the legs of one brick (since the
+    brick step of stage 3).
   - Of the three limits on the sessions of a day, the athlete's here, the
     methodology's (`max_sessions_per_day`, 9.3) and the default of 10.4, the
     lowest holds.
@@ -463,11 +466,11 @@ limits and the single days.
 
 - One methodology per plan, chosen from the installed files (section 9).
 - Preferences: preferred day for the long ride and the long run, preferred rest day,
-  whether easy rides default to the trainer or outdoors.
+  whether easy rides default to the trainer or outdoors, and the days of the bricks.
 
 **Built so far** (stage 2, decided and built on 2026-12-02): three preferences,
 and the methodology chosen (below). Step 8 of stage 3 added a fourth, the day of
-the long run.
+the long run, and the brick step of stage 3 a fifth, the brick days.
 
 - The day of the long ride and the rest day, each a weekday or no preference, which
   is how both start. The two cannot be the same day, which is refused with the
@@ -488,6 +491,30 @@ the long run.
   Settings shows and changes it only when the profile names the run, and its form
   always sends it, the stored day when the line is not shown, so a save never
   clears it (4.4).
+- **The brick days** (the brick step of stage 3, built on 2026-12-07; the athlete
+  approved the step's plan as written that day, "Approve as written"). A brick is
+  two or three sessions of different sports back to back in one window, in race
+  order, of one of four kinds: bike then run (`bike_run`), swim then bike
+  (`swim_bike`), swim then run (`swim_run`), and swim then bike then run
+  (`swim_bike_run`) (`app/athlete/bricks.py`). As the athlete decided: the athlete
+  picks a kind for a weekday, at most one brick a day, every week, never on the
+  rest day; a brick's day holds the brick alone; and a brick that cannot be held is
+  left out and the week says so, Generate never refusing because of it (10.2,
+  "Bricks as built"). The brick days start empty and are kept as
+  `planning_setting.bricks`, a JSON object of weekday to kind (6), in weekday order
+  with Monday first. They are checked after the long run's four rules, in this
+  order, each rule on every brick before the next rule, and the first that fails is
+  refused with its fixed sentence: a brick on the rest day, "A brick cannot be on
+  the rest day"; a brick on the long ride's day with no ride in it, "A brick on the
+  long ride's day must have a ride in it"; and a brick on the long run's day that is
+  not swim then run, "A brick on the long run's day must be a swim and then a run".
+  The last two are rulings approved with the plan. The rules do not read the sports
+  practiced (a ruling): a brick of a sport not ticked is kept, and not planned
+  (`asked`, 10.2). `PUT /preferences` takes `bricks` as optional, a body without it
+  meaning none, and `GET` and `PUT` answer it (16). Settings offers a kind for each
+  weekday, only to an athlete of two sports or more, of the kinds whose sports are
+  all practiced, plus the kind stored for that day even when it is not among them;
+  its form always sends the stored bricks, so a save never clears them (4.4).
 - **The rest day is a wish** (decided on 2026-12-02): the plan keeps it when the
   week allows, and it is not an invariant (10.3, 11.1). The screen says so.
 - **Where they are kept.** The preferences and the limits on the week (3.3) share
@@ -526,7 +553,10 @@ the long run.
   run is among the plan's sports, the only plan that reads it, so a bike plan's
   copy is byte for byte as before and changing the day alone makes no new bike
   plan. Since step 10 of stage 3 Generate plans the profile's sports, so a plan
-  of an athlete who practices the run reads it.
+  of an athlete who practices the run reads it. Since the brick step of stage 3
+  the week builder reads the brick days whose kind's sports are all planned (10.2,
+  "Bricks as built"), and the copy of a plan's inputs holds those, only when there
+  is one, so a bike plan's copy is byte for byte as before.
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -663,6 +693,11 @@ ruling of step 12" is the planner's.
   on the session's page, not on the card (decided by the athlete on 2026-12-07,
   in place of the line of 17 that had the Calendar show the paces). The week's
   planned figures and intensity add up every sport of the week.
+- **Bricks** (the brick step of stage 3, 2026-12-07; the words are rulings of the
+  step). A planned card that is a leg of a brick says "Brick 1 of 2" (its place
+  and the brick's number of legs, as the server numbers them, `brick`, 16) beside
+  "Planned ride" and "Key session", in the month and in the week. Each leg is a
+  card of its own, as it is a session of its own.
 
 **The page of an activity** (`/calendar/activity/{id}`) is the session detail of
 a completed activity: the activity alone, with no structure, no targets and no
@@ -764,6 +799,11 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   percentage of threshold speed beside it, as the workout text works it out
   (`percents`, 14.3); a swim's step has none, since its target is an offset from
   the CSS. A swim's step by distance gives its metres in place of its length.
+- **A leg of a brick** (the brick step of stage 3; the words are a ruling of the
+  step). Under the line under the title the page says the leg's place and the
+  brick's kind, from the server's `brick`, as in "Leg 1 of 2 of a brick: bike, then
+  run. Each leg starts when the one before it ends." Everything else on the page is
+  as for any session of its sport: a leg has its own steps, load and workout text.
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
   published" between the heading and the text. A session the publisher has sent
   (14.2) says "Published on" and the time it was last sent instead (decided by the
@@ -919,6 +959,20 @@ history stay stage 3's (17); the screen edits nothing.
   the plan's sports, in place of "Bike series up to" when the plan holds a
   threshold pace or a CSS (rulings of step 10). The mock's plan scene `triathlon`
   shows such a plan, and was looked at on 2026-12-07 at desktop and phone width.
+- **Bricks** (the brick step of stage 3, 2026-12-07; the words and the layout are
+  rulings of the step). In a generated week a brick's legs are held together
+  under one line naming the brick, "Brick: bike, then run" (the kinds in words are
+  "Bike, then run", "Swim, then bike", "Swim, then run" and "Swim, bike, then
+  run", one list that Settings and the plan's screens read, `BRICK_NAMES`), and
+  each leg says its place, "Brick, leg 1 of 2", beside its start, length and load.
+  The screen finds a leg by the server's `brick` alone, never by its start or its
+  sport. Each brick the week left out (`left_out`, 16) is said under the week's
+  other sentences, its day and kind in words and then the server's sentence:
+  "Saturday’s brick (bike, then run) is not in this week." followed by "This brick
+  was left out: no window of its day allows all its sports with room for them, a
+  key session took the day, or the week had no room for it." The mock's plan scene
+  `brick` shows a ride then run brick on Saturday and a swim then run brick left
+  out, and was looked at in the mock at desktop and phone width.
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -1192,6 +1246,23 @@ thresholds.
     It checks nothing, and the server's three refusals of the long run (3.4) stand
     under the form like the first. Where it stands and the sentences are rulings
     of step 8 of stage 3.
+  - **The bricks** (the brick step of stage 3, 2026-12-07) are shown and changed
+    only to an athlete whose profile names two sports or more; until the profile
+    is read, or when it cannot be, they are not shown. Shown, the opening sentence
+    names "the days of the bricks" last; the section lists the stored bricks under
+    "Your bricks", each weekday with its kind in words ("Bike, then run"), or says
+    "No day has a brick.", then "A brick is two or three sessions back to back in
+    one window, in race order." In the form a group "Bricks" gives each weekday a
+    choice of None or a kind, with three hints: "A brick is two or three sessions
+    back to back in one window, in race order.", "A brick’s day holds the brick
+    alone." and "A brick is planned when one window of its day allows all its
+    sports and has room for them. Otherwise it is left out, and the week says so."
+    The kinds offered for a day are those whose sports are all practiced, and the
+    kind stored for that day even when it is not among them, so nothing stored is
+    lost. The form always sends the bricks, the stored ones unchanged when they are
+    not shown, so a save never clears them. It checks nothing, and the server's
+    three refusals of a brick (3.4) stand under the form like the others. Where they
+    stand and every sentence are rulings of the brick step.
 - **A form checks nothing itself.** The server says what cannot be, in its fixed
   sentence, which stands under the form, and what was typed stays. The one
   exception: Save stays disabled while the event's day, the date of a day being
@@ -1954,11 +2025,11 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), status (active, set aside) | Section 3.2. The application writes only cycling events so far, and no target. The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
-| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go and the long run day, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports") |
+| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0020 (`0020_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built") |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
-| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot; what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). The unit that will be edited (12.1) and that is published |
+| `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0021 (`0021_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. The unit that will be edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | actor, command, before and after snapshots, violations, reverted-by | The history |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
@@ -3640,7 +3711,7 @@ the comments beside their numbers still say so.
 | | `max_sessions_per_day` | value | Bounds `S-DAYMAX` | Yes |
 | | `no_key_run_after_key_bike_within_hours` | value | Would tighten the 24 hours of `W-CROSS` (10.4) | No: since step 8 of stage 3 `W-CROSS` checks 10.4's default |
 | | `key_bike_power_sessions_on_trainer` | – | Enforces D3; bounds `S-ENV` | Yes |
-| | `long_run_not_after_long_ride` | – | Unless the template is a brick | No: since step 8 of stage 3 `W-CROSS` checks 10.4's rule, with no brick (R50) |
+| | `long_run_not_after_long_ride` | – | Unless the template is a brick | No: since step 8 of stage 3 `W-CROSS` checks 10.4's rule; since the brick step of stage 3 a brick of bike then run never holds the long run, so the rule needs no exception (10.4) |
 | | `recovery_week_every` | weeks | Bounds `B-RECOVERY` | Yes |
 
 Each primitive has a typed parameter model, a docstring that states its behavior, and
@@ -3811,7 +3882,10 @@ what its caller gives it (`WeekInputs`), and reads no table:
 - `limits`, the athlete's sessions a day and most of weekly hours (3.3);
 - `preferences`, the long ride's day, the rest day and where easy rides are done
   (3.4), and the long run's day, stored since step 8 of stage 3 and read since
-  step 9 only for a week planned with the run;
+  step 9 only for a week planned with the run, and since the brick step of stage 3
+  the brick days (`bricks`, a weekday and a kind each, in weekday order, none by
+  default), read only for a brick whose kind's sports are all planned (10.2,
+  "Bricks as built");
 - `snapshot`, the thresholds that hold on every day of the week: one snapshot for
   the whole week (decided by the athlete on 2026-12-03);
 - `levels`, by key template id, the index of the level the template stands at. A
@@ -3857,6 +3931,15 @@ week's long swim." and "Easy swimming that brings the week to its load.", though
 week has a long swim. A ride's stay `REASONS`. Since step 10 of stage 3 the API
 says every session's reason through `reason_sentence`, by its sport, on Planning
 and on the page of a planned session alike (16).
+
+Since the brick step of stage 3 a planned session also holds its place among the
+legs of its day's brick (`brick` on `PlannedSession`, from 1, or none for a session
+that is no leg, none by default); a place that is not a whole number from 1 to 3 is
+refused with a `ValueError`. Whether the legs of a day make a brick is the
+validator's (`S-BRICK`, 11.1). A leg has the reason of any easy session of its
+sport, `long` or `fill`, never `key`. A built week may hold fewer bricks than were
+asked; which were left out is worked out when read, and stored nowhere (`left_out`,
+10.2, "Bricks as built").
 
 ### 10.2 Pipeline
 
@@ -4254,7 +4337,8 @@ rules of `W-CROSS` that the builder shares with the validator.
 - **Where the easy sessions go** (`slots_by_sport`, a ruling). A day is a ride day
   or a run day, never both, and only a swim shares a day with either (`W-CROSS`;
   `NEVER_ON_ONE_DAY` in `app/validation/week.py`, read by the validator and the
-  builder). A window is taken once, and a day holds at most its most of sessions,
+  builder); since the brick step of stage 3 the legs of a brick are the exception
+  ("Bricks as built", below). A window is taken once, and a day holds at most its most of sessions,
   key sessions and easy sessions of every sport counted (3.3). The slots are
   handed out one at a time:
   1. the long ride's slot, by the rule above;
@@ -4555,6 +4639,103 @@ the step's planner's, approved with the plan. The code is the same as above.
   swim's `Swim`, and `indoor` on the treadmill (14.2). That stays to verify until
   the athlete walks the run and swim rows of 14.5 after the step is deployed.
 
+**Bricks as built** (the brick step of stage 3, 2026-12-07). The athlete approved
+the step's plan as written on 2026-12-07 ("Approve as written") with five picks,
+marked "decided by the athlete on 2026-12-07"; a point marked "a ruling approved
+with the plan" was approved with it, and one marked "a ruling" was made while
+building, told to the athlete as it was made and not objected to, and stays a
+ruling. The kinds and the main leg are `app/athlete/bricks.py`'s; where a brick
+goes and its legs are `app/planner/bricks.py`'s (`asked`, `brick_slots`, `legs`,
+`left_out`, `LEFT_OUT`); the builder's other parts (`fill.py`, `schedule.py`,
+`week.py`) take them in, and the validator judges the result (`S-BRICK` and three
+exceptions, 11.1).
+
+- **The kinds** (decided by the athlete on 2026-12-07). Four, in race order: bike
+  then run, swim then bike, swim then run, swim then bike then run (`BRICKS`). The
+  athlete picks a kind for a weekday on Settings, at most one a day, for every
+  week, never on the rest day (3.4).
+- **Which bricks a week looks at** (`asked`). A brick whose weekday is one of the
+  week's planned days, is not the rest day, and whose kind's sports are all among
+  the week's sports. Any other is not looked at: a brick of a sport not practiced
+  is kept in the preferences and not planned (a ruling).
+- **The legs** (decided by the athlete on 2026-12-07). One leg is the main one, the
+  bike when the brick has one, else the run (`main_leg`). It is sized like any easy
+  session of its sport, and is the week's long ride or long run when the brick is
+  on that day. Every other leg lasts the least its sport's first easy template
+  allows, rounded up to five minutes (30 minutes for a run and for a swim in the
+  Polarized file): a run outdoors before the treadmill, a swim in the pool. No new
+  number. A leg that is not the main one is never the long session (a ruling
+  approved with the plan).
+- **Where a brick goes** (`brick_slots`). In the window of its day that allows
+  every sport of its kind and where the main leg may last the most once the other
+  legs are taken out of the window's length, by the rule of any easy session's
+  slot (`_fit`), the earliest start among equals; with no such window, or no easy
+  template for a leg that is not the main one, the brick has no window. The legs
+  are back to back in race order from the window's start, each starting when the
+  one before it ends, with no transition time planned, each an ordinary session of
+  its sport with its own load, zones and workout text (rulings approved with the
+  plan). The main leg is a slot that starts after the legs before it
+  (`Slot.after`) and carries its place (`Slot.brick`); the legs after it start
+  when it ends, which its length in the week decides (`legs`).
+- **The key sessions** (a ruling). The weekdays of the bricks that have a window
+  are wishes to the placement of the key sessions, kept before the long days give
+  way: four passes (`_passes`, 10.3). A brick whose day took a key session is left
+  out of that count's week; the others are held.
+- **A brick's day holds the brick alone** (decided by the athlete on 2026-12-07):
+  one session against the daily limit (`S-DAYMAX`), no key session, no other
+  session. A held brick's day is closed: none of its windows is a candidate of any
+  sport but the brick's main slot, of the main leg's sport alone
+  (`slots_by_sport`). The legs that are not the main one count as time of their
+  sport in the split (`furthest_behind`), and are not sessions of their day.
+- **The main leg's slot** (rulings). On the long ride's day (or the long run's) the
+  brick's main leg is the long ride's slot (or the long run's), by the rule of the
+  long sessions, which runs over the candidates as they are. With no long ride's
+  day, or none that fits, the main leg can be the week's long ride (or long run),
+  being the largest slot. Otherwise, after the long ride's and the long run's
+  slots, each held brick's main slot not taken yet is taken by its sport, bricks
+  in day order: it is the sport's next easy slot after the long one. It always has
+  a length when the sport has easy time: `allocate` tries from the count of slots
+  that reaches the last brick's main slot (`at_least`), so such a week holds at
+  least the long session and the brick's main leg of that sport.
+- **The amounts** (a ruling). The legs that are not the main one stand outside the
+  states of the easy training, like the key sessions but not key: their time and
+  load count wherever the key sessions' do, in the week's hours, the target, the
+  top of the search and `allocate`'s other sessions and seconds. A held brick is
+  whole in every week built, even above the target, as the key sessions are: no
+  rule of the builder says so, but a state that gives the main leg no length
+  leaves the brick with a leg missing, which `S-BRICK` refuses (11.1).
+- **A brick left out** (decided by the athlete on 2026-12-07): a brick that cannot
+  be held is left out and the week says so; Generate never refuses because of it.
+  As built (`weeks_by_count`, a ruling): a brick with no window is left out at
+  once; when no count of key sessions has a week, the earliest brick left is left
+  out and every count is worked again, until a count has a week or no brick is
+  left, the last try being exactly the week without bricks, so the earliest day's
+  brick gives way first. A week with more key sessions within its target is still
+  chosen before one that holds the brick above its target (`_chosen` is
+  unchanged), so a brick can be left out because a key session took its day in the
+  week chosen. Which bricks a built week left out is worked out when read, and
+  stored nowhere (`left_out`: the bricks asked whose day holds no leg, a ruling
+  approved with the plan), with one fixed sentence, `LEFT_OUT`: "This brick was
+  left out: no window of its day allows all its sports with room for them, a key
+  session took the day, or the week had no room for it."
+- **With no brick asked** every week is byte for byte what it was. The cyclist's
+  and the triathlete's reference weeks of 11.3 are unchanged, and 3,000 drawn
+  weeks (1,500 of `week_inputs`, 1,500 of `sports_week_inputs`) were answered by
+  `build_week` and by `ceiling.heaviest` identically before and after the step,
+  compared line by line with `main` at `a247397`.
+- **Stored** (rulings). Generate writes each leg's place with its row
+  (`planned_session.brick_leg`, migration 0021, 6), so the week before's legs reach
+  the next week's checks as legs. The copy of the inputs (`parameters`) writes
+  `"bricks"` in `"preferences"`, a list of `[weekday, kind]` pairs in weekday order,
+  of the athlete's bricks whose kind's sports are all planned, only when there is
+  one; `bricks_planned` reads them back. So a bike plan's copy is byte for byte as
+  before and `PARAMETERS_VERSION` stays 1, and two plans that differ by a brick they
+  read are not the same plan. The routes answer each leg's brick and each week's
+  bricks left out (16).
+- **Published** as any session: one event a leg (a ruling approved with the plan,
+  14.2). The publisher is unchanged, and a ride's event is byte for byte what it
+  was.
+
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
 the step's plan on 2026-12-06, unless it says otherwise.
@@ -4607,7 +4788,8 @@ backtracking:
 Each session gets a start time at the beginning of its window.
 
 The availability bounds the search as decided on 2026-12-02 (3.3, 3.4): a window
-holds one session; the sessions of a day are at most the lowest of the athlete's
+holds one session, but for the legs of one brick, which share their window back to
+back (since the brick step of stage 3, as the athlete decided on 2026-12-07); the sessions of a day are at most the lowest of the athlete's
 limit, the methodology's and the default of 10.4; and the preferred rest day is a
 wish, kept when the week allows, not a constraint the search must meet.
 
@@ -4666,6 +4848,17 @@ place as it does one for a ride.
   count has a week, the week is refused, never with an exception, in one of the
   fixed sentences of 10.2, five for the bike and seven since step 9 of stage 3,
   and `no_week_passes` names the invariants that stood in the way.
+- **Bricks** (the brick step of stage 3, 10.2, "Bricks as built"). A brick's legs
+  start one when the one before it ends, from the start of their window, in race
+  order, with no transition time planned (a ruling approved with the plan). The
+  weekdays of the week's bricks that have a window are wishes to the key sessions:
+  four passes, first without the rest day, the long days and the brick days, then
+  without the rest day and the brick days, since the long days give way before a
+  brick does, then without the rest day, then any planned day (a ruling). With no
+  brick day the second pass is the third, and the passes are the three there were.
+  A brick whose day took a key session is left out of that count's week. A held
+  brick's day is closed to every other session, and a brick counts as one session
+  of its day (`S-DAYMAX`).
 
 ### 10.4 Cross-sport rules for triathlon
 
@@ -4673,7 +4866,9 @@ Defaults; each methodology may tighten them:
 
 - No key run within 24 hours after a key bike session.
 - The long run is not scheduled the day after the long ride, unless the template is a
-  brick (bike then run in one window).
+  brick (bike then run in one window). As built since the brick step of stage 3:
+  a brick of bike then run never holds the long run, so the exception has nothing
+  to apply to, and the rule holds every long run (below).
 - A swim may share a day with a bike or run session.
 - At most two sessions per day. Where the athlete or the methodology sets a lower
   limit, the lowest holds (3.3).
@@ -4694,18 +4889,23 @@ stage 3, 9.4; a ruling of step 8).
   week before count.
 - **The long run not the day after the long ride**: no long run on the calendar
   day after a day with a long ride, a long ride on the Sunday of the week before
-  included. There is no brick yet: a window holds one session (10.3), so no
-  template can be a ride then a run in one window, and the rule has no exception
-  (a ruling; open, R50).
+  included. Step 8 found no brick to excuse (R50). Since the brick step of stage 3
+  the rule is unchanged: it reads only a run whose reason is `long`, and a brick's
+  run is never one unless it is the main leg of a swim then run brick, which is
+  held like any long run; a brick's leg that is not its main one is never the long
+  session (a ruling approved with the plan of the brick step, 2026-12-07).
 - **A swim may share a day with a ride or a run**, read literally (decided by the
   athlete on 2026-12-07): only a swim may, so no day holds both a ride and a run.
-  Bricks aside, which do not exist yet.
+  A brick is the exception, as the athlete approved with the plan of the brick
+  step on 2026-12-07: a day whose rides and runs are all legs of its brick is not
+  reported, and one with a ride or a run that is no leg still is (11.1).
 - **At most two sessions a day** is `S-DAYMAX`, as since stage 2 (3.3).
 - **A day with no key session** is `no_day_without_key`, as since stage 2.
 
 In step 8 the week builder still planned the bike alone, so none of the three new
 rules could fail on a week it built. Since step 9 it plans runs, and they hold on
-every week it builds: a ride and a run never share a day, the long run is never
+every week it builds: a ride and a run never share a day but as legs of one brick
+(since the brick step of stage 3), the long run is never
 on the day after a long ride unless nothing else is left, in which case
 `W-CROSS` refuses the week, and every placement of key sessions is judged by
 `W-CROSS` (10.2, "The week as built across sports"; a property holds it, 11.2). The long run's day of the preferences
@@ -4745,6 +4945,7 @@ and chat edits** the same checks produce warnings (D15).
 | `W-CROSS` | Week | Cross-sport rules hold |
 | `W-LONG` | Week | No session that is not a key session is more than the methodology's share of the week's planned time |
 | `S-WINDOW` | Session | Inside an availability window that allows its sport; no overlap |
+| `S-BRICK` | Day | A brick's legs back to back in one window, in race order |
 | `S-DAYMAX` | Day | Sessions per day at most the maximum |
 | `S-ENV` | Session | Key bike power sessions on the trainer; outdoor rides use HR targets |
 | `S-LENGTH` | Session | A session of a fill template lasts within the template's least and most |
@@ -4754,8 +4955,9 @@ and chat edits** the same checks produce warnings (D15).
 | `P-PHASES` | Plan | Phases are contiguous and end on the goal date |
 
 The maximum of `S-DAYMAX` is the lowest of the three limits on the sessions of a day
-(3.3), and `S-WINDOW` allows one session in a window. The preferred rest day is not an
-invariant: it is a wish (3.4).
+(3.3), a brick counting as one, and `S-WINDOW` allows one session in a window, but
+for the legs of one brick (since the brick step of stage 3). The preferred rest day
+is not an invariant: it is a wish (3.4).
 
 Very short weeks (under about four hours) cannot always meet percentage targets. The
 distribution check then uses an absolute tolerance in minutes defined by the
@@ -4886,10 +5088,15 @@ cases. A check whose rule the week's phase does not name is skipped.
   - `long_run_after_long_ride`: a long run (reason `long`) is not on the calendar
     day after a day with a long ride, a long ride on the Sunday of the week before
     included. No number. Placed at the long run. "This long run is on the day after
-    a long ride." No brick passes, since there is none yet (10.4, R50).
+    a long ride." Step 8 found no brick to excuse (R50); since the brick step of
+    stage 3 the case is unchanged, and a brick's run that is not the week's long
+    run is not held by it, since it reads only a run whose reason is `long` (10.4).
   - `ride_and_run_same_day`: no day of the week holds both a ride and a run. No
     number. Placed at the day, once. "This day has both a ride and a run, and only a
-    swim may share a day with either."
+    swim may share a day with either." Since the brick step of stage 3 a day whose
+    rides and runs are all legs of its brick (`brick` set) is not reported, as the
+    athlete approved with the step's plan on 2026-12-07; a day with a ride or a run
+    that is no leg still is. Whether the legs make a brick is `S-BRICK`'s.
 
   The three cases of step 8 were approved by the athlete with the step's plan,
   start to start and the literal reading of 10.4 included; that no file tightens
@@ -4921,16 +5128,47 @@ cases. A check whose rule the week's phase does not name is skipped.
   - `outside_window`: the day has windows, and none holds the session;
   - `sport_not_allowed`: windows hold it, and none allows its sport;
   - `window_shared`: a session counts in the first window, by start, that holds it
-    and allows its sport, and each session after the first in a window is reported;
+    and allows its sport, and each session after the first in a window is reported,
+    but for a leg of a brick after only legs in its window (since the brick step of
+    stage 3): the legs of a day's brick share a window, while a session that is no
+    leg sharing a window with a leg, or two that are no leg, are still reported;
   - `overlap`: a session that starts before the end of a session before it in time
     order, in windows or out of them, is reported. One that starts as the other
     ends does not overlap.
 
   A session gets at most one of the first three cases.
+- **`S-BRICK`** (the brick step of stage 3, as the athlete approved its plan on
+  2026-12-07), on each day with a leg of a brick, a session whose `brick` is set:
+  its legs are those sessions, in order of their place (`app/athlete/bricks.py`
+  holds the kinds). Six cases, with no number, after `S-WINDOW`'s in the table:
+  - `legs_misnumbered`: the places are not 1 to n, each once, with n at least two.
+    Placed at the day. "The legs of this day's brick are not numbered from the
+    first, each place once, and a brick has at least two." When it is found, the
+    two cases that read the legs' order are not checked on that day; the others
+    are. So a brick whose main leg is missing is refused, which the week builder
+    counts on (10.2, "Bricks as built").
+  - `unknown_kind`: the legs' sports, in order of place, are no kind of brick
+    (`kind_of`). Placed at the day. "The legs of this day's brick are not one of
+    the kinds of brick, in race order."
+  - `not_back_to_back`: a leg after the first does not start exactly when the leg
+    before it ends, on the athlete's clock: no transition time is planned. Placed
+    at that leg. "This leg of a brick does not start when the leg before it ends."
+  - `key_leg`: a leg is a key session. Placed at the leg. "This leg of a brick is a
+    key session, and no leg of a brick is one."
+  - `not_one_window`: no window of the day holds every leg, by `S-WINDOW`'s rule of
+    inside. Placed at the day; a day with no window is `S-WINDOW`'s to report.
+    "The legs of this day's brick do not all lie inside one window of the day."
+  - `not_alone`: the day holds a session that is no leg. Placed at the day, once.
+    "This day holds a session besides its brick, and a brick day holds the brick
+    alone."
+
+  A week with no leg is judged exactly as before.
 - **`S-DAYMAX`**, on each day. The day's sessions are at most the lowest of the
   athlete's limit, the phase's `max_sessions_per_day` when it names one, and the two
   of 10.4. Measured is the count, and the bound that lowest. Unit: sessions. Placed
-  at the day. Case: `above_max`.
+  at the day. Case: `above_max`. Since the brick step of stage 3 a day's brick
+  counts as one session: the count is the day's sessions that are no leg, plus one
+  when it has a leg (as the athlete approved with the step's plan on 2026-12-07).
 - **`S-ENV`**, on each bike session, in two halves (a ruling). With
   `key_bike_power_sessions_on_trainer`, a key session whose category is not low is
   on the trainer (`key_not_on_trainer`), and every step of it is by FTP
@@ -5023,7 +5261,8 @@ cases. A check whose rule the week's phase does not name is skipped.
 The table holds sixteen invariants since step 10 of stage 2: the checks of step 9
 held fourteen, and the long session's share and a fill template's duration bounds,
 which step 9 left out, came back as `W-LONG` and `S-LENGTH` (decided by the athlete
-on 2026-12-03). The preferred rest day is not an invariant: it is a wish (3.4).
+on 2026-12-03). Seventeen since the brick step of stage 3, with `S-BRICK` after
+`S-WINDOW`. The preferred rest day is not an invariant: it is a wish (3.4).
 
 ### 11.2 Property-based tests
 
@@ -5179,6 +5418,26 @@ added up is the sum of each sport's fitness (`fitness_of`), drawn by
 `loads_by_sport`; in `test_stored.py`, that a week without the run is the same
 whatever the long run's day.
 
+**Added in the brick step of stage 3** (2026-12-07). In `backend/tests/strategies.py`,
+`sessions` and `checked_weeks` take `bricks=`, which draws each session's place in
+a brick, none or 1 to 3, after everything else, and `checked_weeks` then may add
+the legs of one whole brick (`a_brick`); without it every value is drawn as
+before. `bricks_week_inputs` draws `sports_week_inputs` first, so that what it
+draws is drawn as it was, then by a drawn boolean the shipped Polarized file and
+all three sports, and one or two brick days of kinds the preferences accept, each
+day by a drawn boolean given one window of 3 to 6 hours that allows the brick's
+sports. Over weeks with legs drawn anyhow
+(`backend/tests/validation/test_week_bricks_properties.py`): the checks give cases
+of the table and never raise, the answer is the same in any order of the sessions,
+`S-BRICK` is reported only on days with a leg, a ride and a run on one day are
+reported unless all are legs, a day counts its sessions that are no leg and its
+brick as one, and a brick alone on its day, numbered, of a kind, back to back and
+with no key leg passes `S-BRICK`. Over `bricks_week_inputs`
+(`backend/tests/planner/test_week_bricks_properties.py`): the answer is a week or a
+refusal, never an exception; a week built passes every check; every brick asked is
+whole on its day or left out, never both; bricks never take a week away; and with
+no brick asked the answer is the one without bricks.
+
 **Added in step 13 of stage 2** (2026-12-04): publishing the same plan twice sends
 nothing the second time. A property in `backend/tests/publishing/test_decide.py`
 draws any today and up to ten made-up stored sessions, from ten days before it to
@@ -5204,10 +5463,10 @@ in the commit message.
 
 **Built so far** (step 10 of stage 2, decided by the athlete on 2026-12-03): one
 made-up cyclist on the Polarized file, with three reference weeks; since step 9 of
-stage 3 a made-up triathlete beside it (below). That stays short of the aim above,
-a few athletes for each methodology. The code is
-`backend/tests/planner/reference.py`, which builds both plans by the same steps and
-code.
+stage 3 a made-up triathlete beside it, and since the brick step of stage 3 the
+triathlete with a brick (below). That stays short of the aim above, a few athletes
+for each methodology. The code is `backend/tests/planner/reference.py`, which
+builds every plan by the same steps and code.
 
 - **The cyclist**, all of it made up: an FTP of 250 W and an LTHR of 160 bpm; windows
   for any sport, none on Monday, 06:00 to 07:30 on Tuesday, Wednesday and Thursday,
@@ -5286,6 +5545,32 @@ was pushed, the athlete reviewed the triathlete's three weeks, as `--show` print
 them, with the four observations of the step's record (17) put to them, and
 accepted them ("Accepted"; R9). A change to what the builder answers for either
 athlete means the athlete reviews that athlete's weeks again.
+
+**The reference triathlete with a brick** (the brick step of stage 3, 2026-12-07; a
+ruling approved with the step's plan). She is the triathlete exactly as she is,
+with one more preference, a brick of bike then run on Saturday, her long ride's
+day, so her calendar and her three reference weeks' Mondays, phases and kinds are
+the triathlete's. Her fixture is `backend/tests/planner/reference_brick_weeks.json`,
+in the triathlete's form, a leg adding `brick`, its place among the legs; a session
+that is no leg writes nothing of it, so the cyclist's and the triathlete's
+fixtures come out of `--write` unchanged, which now writes all three. `--show`
+prints her after the triathlete, says each leg as a leg and each week the bricks
+it left out. `test_reference_brick_weeks.py` holds the fixture against the plan
+built anew, every week against the checks of 11.1, and on each week that holds
+the brick a ride then a run back to back on Saturday, places 1 and 2, the run
+lasting the least of the outdoor easy run rounded up to five minutes; a week
+that does not hold it names it in `left_out`. Every one of her three weeks holds
+the brick: a 30-minute run starting when the ride ends.
+
+**Reviewed by the athlete.** On 2026-12-07 the athlete reviewed her weeks, as
+`--show` prints them, and accepted them ("Accept the weeks"; R9). Put to the
+athlete with the weeks, and not objected to: the brick's 30-minute run comes out
+of the week's other easy running, so each week's load, time and split by sport
+are those of the triathlete without the brick; the Saturday ride is `fill`, not
+`long`, in 11 of her 12 weeks, by the existing rule that a week's only easy ride
+is not called its long one (10.2); and the event's week holds the brick on the
+Saturday, the day before the event. Nothing forbids a brick on the day before an
+A event; that stays open (R54).
 
 ### 11.4 Conformance in the product
 
@@ -5697,6 +5982,13 @@ below; only what the job answers differs (5.5).
   whether Intervals.icu and the watch take these types and this `indoor` as
   meant, until the athlete walks the run and swim rows of the test matrix after
   step 10 of stage 3 is deployed (14.5); not walked yet.
+- **A brick** (the brick step of stage 3, a ruling approved by the athlete with the
+  step's plan on 2026-12-07) is published as its legs, each an event of its own
+  like any session, with its own `external_id`, type, workout text and start, the
+  next leg starting when the one before it ends. Nothing in the payload says that
+  the events make a brick, so the publisher is unchanged and a ride's event is
+  byte for byte what it was. How the destinations show three events back to back,
+  each started by hand on the watch, is not walked yet (14.5, R53).
 - **The hash** is the SHA-256, in lowercase hex, of the event's payload written as
   JSON with its keys sorted, no spare whitespace, characters outside ASCII as they
   are, in UTF-8 (a ruling of step 13). Any field that changes changes it. So a
@@ -5871,7 +6163,9 @@ athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
   minutes; a step with no target is not described; a repeat inside a repeat is not
   supported. Whether the order of a range's ends matters is not stated.
 - **Verify**, all of the above, until the athlete walks the run and swim rows of
-  the test matrix after step 10 of stage 3 is deployed (14.5); not walked yet. A risk, not confirmed: a thread
+  the test matrix after step 10 of stage 3 is deployed (14.5); not walked yet. A
+  leg of a brick has the text of any session of its sport, and nothing in it says
+  it is a leg (the brick step of stage 3). A risk, not confirmed: a thread
   on Intervals.icu's forum is titled as saying that pace ranges show "as note
   only" on a Fenix 7 and other Garmin watches. Only its title was seen, not the
   thread. If the walk confirms it, the fix would be one pace a step in place of a
@@ -5915,6 +6209,7 @@ stored (4.4).
 | Outdoor ride with HR targets | Appears on the watch; not needed in Zwift |
 | Run with pace targets | Appears on the watch with correct paces |
 | Pool swim | Appears on the watch; if not, record the limit and show the swim as text |
+| A brick (added in the brick step of stage 3) | Its legs appear as two or three events in a row on the watch, each started by hand, and on the calendar on the right day |
 | Any session edited and republished | Updates everywhere; no duplicate |
 | Any session deleted | Disappears everywhere |
 | Any session | Appears in Google Calendar on the right day |
@@ -5947,6 +6242,9 @@ Intervals.icu read: each shows its workout chart, and each is marked indoor.
   stage 3 Generate plans runs and swims and the publisher sends them (10.2,
   14.2); the athlete walks these two rows after step 10 is deployed. Not walked
   yet.
+- A brick: a row added in the brick step of stage 3, to walk with the run and swim
+  rows once the step is deployed, with a brick day set on Settings (R53). Not
+  walked yet.
 - Any session edited and republished: not walked, as said above.
 - Any session deleted: not walked; nothing was deleted.
 - Any session in Google Calendar on the right day: not looked at.
@@ -6359,19 +6657,27 @@ twice.
 **`GET /preferences`** answers with `athlete`, whether there is an athlete to hold
 them yet, `long_ride_day` and `rest_day`, each a weekday or null for no preference,
 `easy_rides`, `trainer` or `outdoor`, and, since step 8 of stage 3, `long_run_day`,
-a weekday or null for no preference. Before anything is saved, and before the
-first sync, it answers with the defaults: no days and the trainer. It writes
-nothing.
+a weekday or null for no preference, and, since the brick step of stage 3,
+`bricks`, an object of weekday to kind of brick (`bike_run`, `swim_bike`,
+`swim_run`, `swim_bike_run`) in weekday order, `{}` for none. Before anything is
+saved, and before the first sync, it answers with the defaults: no days, the
+trainer and no brick. It writes nothing.
 
 **`PUT /preferences`** takes `{"long_ride_day": ..., "rest_day": ..., "easy_rides":
-..., "long_run_day": ...}` and answers with the preferences as they then stand.
-`long_run_day` may be left out, which means null, so a body of stage 2 still works
-and clears a stored long run's day; the screen always sends it (4.4). It is
+..., "long_run_day": ..., "bricks": {...}}` and answers with the preferences as they
+then stand. `long_run_day` may be left out, which means null, so a body of stage 2
+still works and clears a stored long run's day; the screen always sends it (4.4).
+`bricks` may be left out too, which means none, and clears the stored bricks; the
+screen always sends them (4.4). A key that is no weekday or a value that is no kind
+is refused by the framework with its own 422. It is
 refused with 409 before the first sync, and with 422 in the first of these fixed
 sentences that applies, in this order (3.4): "The long ride and the rest day cannot
 be the same day", "The long run and the rest day cannot be the same day", "The long
-run and the long ride cannot be the same day" and "The long run cannot be the day
-after the long ride". It leaves the limits on the week as they are. The defaults
+run and the long ride cannot be the same day", "The long run cannot be the day
+after the long ride", and since the brick step of stage 3 "A brick cannot be on the
+rest day", "A brick on the long ride's day must have a ride in it" and "A brick on
+the long run's day must be a swim and then a run", each rule of a brick checked on
+every brick before the next. It leaves the limits on the week as they are. The defaults
 sent while nothing is stored make no row (6).
 
 **The methodologies** (3.4, 9), built in step 8 of stage 2. They are read from the
@@ -6503,6 +6809,18 @@ for a sport with no session (decided by the athlete on 2026-12-07; the form a
 ruling of step 10). A session's steps are not in
 this list: `GET /plan/sessions/{id}` gives them, one session at a time. Before the
 first sync it answers no week. It writes nothing.
+
+Since the brick step of stage 3 (rulings of the step) a session also answers
+`brick`: null for a session that is no leg, and for a leg its day's brick's `kind`,
+its place `leg` from 1 and the number of `legs`, worked out from the stored legs of
+its day in its plan week (`brick_of` in `app/api/planned.py`); a day whose stored
+legs are not numbered 1 to n or make no kind answers null rather than fail. So
+does every list of sessions, `GET /calendar` included, and `GET /plan/sessions/{id}`,
+which reads the other legs of its day. A week also answers `left_out`: the bricks
+the plan's copy of its inputs asks of the week (`bricks_planned`) whose day holds
+no leg, by day, each with its `day`, `kind` and the fixed `sentence` of
+`LEFT_OUT` (10.2, "Bricks as built"), worked out when read by the planner's
+`left_out` and stored nowhere; empty when none was left out.
 
 **`GET /plan/sessions/{id}`** (step 12 of stage 2) takes the id of a planned
 session, as `GET /plan/weeks` and `GET /calendar` list it, and answers the session
@@ -7196,7 +7514,8 @@ Triathlon weeks, published:
     transition sessions on days the athlete chooses (bike then run, swim then
     bike, swim then run, swim, bike and run), are a step of their own right after
     step 10, planned when it comes (R50). It takes no number of its own here, so
-    steps 11 to 21 keep theirs.
+    steps 11 to 21 keep theirs. Built on 2026-12-07 ("Built so far", below,
+    "Bricks").
 
 Editing the plan:
 
@@ -7652,6 +7971,104 @@ point is ruled on in the plan of the step that needs it.
     "Generate makes a triathlon week" on Planning, the Calendar's planned runs and
     swims as reworded, and the page of a planned session's pace targets and
     workout text of a run or a swim. Open: R50 and R51.
+- Bricks (the brick step, after step 10, with no number of its own; 3.3, 3.4, 4.1,
+  4.2, 4.4, 6, 9.4, 10.1, 10.2, 10.3, 10.4, 11.1, 11.2, 11.3, 14.2, 14.3, 14.5, 16,
+  18, Appendix A), on 2026-12-07. The athlete picks a kind of brick for a weekday on
+  Settings; the week builder places it, its legs back to back in one window in race
+  order, or leaves it out and says so; Generate stores each leg's place, the plan's
+  routes answer it and the bricks a week left out, and Planning, the Calendar and a
+  session's page say them; each leg is published as its own event (10.2, "Bricks as
+  built"). Migrations 0020 (`planning_setting.bricks`) and 0021
+  (`planned_session.brick_leg`) (6). Lane A's step 4 also adds a migration 0020 on
+  the same `main`: whichever of the two merges second renumbers its migrations, as
+  the stage's rule for two lanes says.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-07 ("Approve as written"), with five picks, each decided as
+    recommended: four kinds of brick, in race order, bike then run, swim then bike,
+    swim then run, and swim then bike then run; the athlete picks a kind for a
+    weekday on Settings, at most one brick a day, every week, never on the rest
+    day, the kinds offered being those whose sports are practiced; one main leg,
+    the bike when the brick has one, else the run, sized like any easy session and
+    the week's long ride or long run when the brick is on that day, the other legs
+    lasting the shortest their easy template allows (30 minutes for a run and for
+    a swim in the Polarized file), with no new number; a brick's day holds the
+    brick alone, one session against the daily limit, no key session and no other
+    session; and a brick that cannot be held is left out and the week says so,
+    Generate not refusing because of it.
+  - **Rulings approved with the plan:** the legs back to back, each starting when
+    the one before it ends, with no transition time planned; each leg an ordinary
+    session of its sport, with its own load, zones, workout text and one calendar
+    event; on the long ride's day a brick must have a ride, on the long run's day
+    only swim then run, refused on Settings otherwise; a brick's leg that is not
+    the main one never the long session; the bricks left out worked out when read
+    and stored nowhere; both existing reference fixtures unchanged and a third made
+    for the athlete to review.
+  - **Rulings made while building**, told to the athlete as they were made and not
+    objected to; they remain rulings, not the athlete's decisions: a held brick is
+    whole in every week built, even above the target, as the key sessions are, no
+    rule of the builder saying so but `S-BRICK` refusing a state without the main
+    leg; off the long ride's day (or the long run's) the main leg is the sport's
+    next easy slot after the long one, and always has a length when the sport has
+    easy time (`allocate`'s `at_least`), so such a week has at least the long
+    session and the brick's main leg of that sport; with no long ride's day, or
+    none that fits, the main leg can be the week's long ride (or long run), being
+    the largest slot; the brick days are wishes to the placement of the key
+    sessions, kept before the long days give way, in four passes (`_passes`); when
+    no count of key sessions has a week, the earliest brick that has a window is
+    left out and the week worked again, until one has a week or no brick is left,
+    so the earliest day's brick gives way first; a week with more key sessions
+    within its target is still chosen before one that holds the brick above its
+    target (`_chosen` unchanged), so a brick can be left out because a key session
+    took its day in the week chosen; the preferences' rules do not read the sports
+    practiced, so a brick of a sport not ticked is kept and not planned (`asked`),
+    the form offering only the kinds of the sports practiced and listing a stored
+    kind that is not among them; the stored form, `planning_setting.bricks` (a
+    JSONB object, migration 0020) and `planned_session.brick_leg` (migration 0021),
+    the plan's copy writing `bricks` in `preferences` only for the bricks the plan
+    reads and only when there is one, so `PARAMETERS_VERSION` stays 1; the
+    publisher unchanged, a leg published as any session and a ride's event byte for
+    byte what it was; and the screens' words and layout (4.1, 4.2, 4.4), the
+    route's fields and the sentence `LEFT_OUT` (16).
+  - **The pieces**, one commit each: the model and the validator
+    (`app/athlete/bricks.py`, `PlannedSession.brick`, `S-BRICK`; `36060bf`); the
+    brick days as a preference (migration 0020, `check`'s three refusals,
+    `PUT /preferences`, the Bricks part of Settings; `f34e7e7`); the week builder
+    placing bricks (`app/planner/bricks.py`, `fill.py`, `schedule.py`, `week.py`;
+    `71ccf6e`); bricks stored and answered (migration 0021, the plan's copy, `brick`
+    on a planned session, `left_out` on a generated week; `1b801ad`); the third
+    reference athlete (`tests/planner/reference.py`, `reference_brick_weeks.json`;
+    `ec09140`); the screens and the mock's plan scene `brick` (`41dbf29`); and this
+    record, in the spec and `CLAUDE.md`.
+  - **How it was checked:** every piece's diff read, and its lint, format, types
+    and the tests of its areas run again, by the orchestrating session; for the
+    builder, 3,000 drawn weeks (1,500 of `week_inputs`, 1,500 of
+    `sports_week_inputs`) answered by `build_week` and by `ceiling.heaviest`
+    identically before and after, compared line by line with `main` at `a247397`;
+    the screens looked at in the mock at desktop and phone width; and the whole
+    backend suite run once on the step's final code.
+  - **The third reference athlete's weeks, reviewed.** On 2026-12-07 the athlete
+    reviewed the made-up triathlete with a brick's three weeks, as `--show` prints
+    them, and accepted them ("Accept the weeks"; 11.3, R9). Put to the athlete with
+    the weeks, and not objected to: the brick's 30-minute run comes out of the
+    week's other easy running, so the week's load, time and split by sport are
+    those of the triathlete without the brick; the Saturday ride is `fill`, not
+    `long`, in 11 of her 12 weeks, by the existing rule that a week's only easy
+    ride is not called its long one; and the event's week holds the brick on the
+    Saturday, the day before the event. Nothing forbids a brick on the day before
+    an A event: that is open (R54), not a decision.
+  - **What it changed** with no brick asked: nothing. Every week is byte for byte
+    what it was, the cyclist's and the triathlete's reference weeks of 11.3 come
+    out of `--write` unchanged, a bike plan's copy of its inputs is byte for byte
+    as before, and a ride's event and the publisher are unchanged. Two columns, two
+    checks of the table, no row changed (6). No primitive, no methodology file and
+    no new route; the preferences', the plan's and the Calendar's routes answer
+    new fields (16).
+  - **What is left:** the athlete's walk of the brick row of the test matrix, with
+    the run and swim rows (14.5, R53); no transition time is planned; there is no
+    brick template of a methodology's own, which Long distance (step 20, 9.6) may
+    want; a leg that is not the main one lasts its easy template's least, a default
+    the athlete has not reviewed as a number of the file (R9, R54); and a brick on
+    the day before an A event is allowed, open (R54). It closed R50.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -7733,9 +8150,11 @@ of it: it is stage 2.
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 | R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
 | R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Closed for the swim on 2026-12-07 (step 3 of stage 3): of the 65 swims carrying Intervals.icu's threshold pace and load from pace, our swim load with that threshold read as metres per second agreed with the load from pace on 64, and read as minutes or seconds per 100 m on at most 1, so a swim's `threshold_pace` is a speed in metres per second (7.1, 8.5). The sport settings' field of the same name is read in the same unit; the athlete seeing the CSS offered on Settings equal to Intervals.icu's settings page would confirm it for that field. **Open for the run**, still **Verify** in 7.1: no run carries a threshold pace. Since step 3 a run's load of ours on Intervals.icu's threshold reads it as a speed too, and such a load is stored and compared but never counted (8.5), so a wrong unit would show in the data check and move no fitness. As found in step 2: open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
-| R50 | No brick: a window holds one session (3.3, 10.3), so no template can be a ride then a run in one window, and 10.4's exception for a brick has nothing to apply to. Found in step 8 of stage 3 | Since step 8 of stage 3 `W-CROSS` reports every long run on the day after a long ride, and every day with a ride and a run, a brick included once one exists (11.1); a methodology built on bricks, such as Long distance (9.6), cannot pass | Open. A brick needs a template, or a pair of sessions, that one window can hold, and `S-WINDOW`'s one session a window and the two rules of `W-CROSS` given its exception, in the step that builds bricks. Decided by the athlete on 2026-12-07, after step 9 of stage 3 merged: bricks, transition sessions on days the athlete chooses (bike then run, swim then bike, swim then run, swim, bike and run), are a step of their own right after step 10 of stage 3, planned when it comes (17), no longer left to Long distance (step 20). Since step 9 of stage 3 the week builder plans runs, and a ride and a run never share a day in a week it builds (`NEVER_ON_ONE_DAY`, 10.2) |
+| R50 | No brick: a window holds one session (3.3, 10.3), so no template can be a ride then a run in one window, and 10.4's exception for a brick has nothing to apply to. Found in step 8 of stage 3 | Since step 8 of stage 3 `W-CROSS` reports every long run on the day after a long ride, and every day with a ride and a run, a brick included once one exists (11.1); a methodology built on bricks, such as Long distance (9.6), cannot pass | Was open until the brick step of stage 3: a brick needs a template, or a pair of sessions, that one window can hold, and `S-WINDOW`'s one session a window and the two rules of `W-CROSS` given its exception, in the step that builds bricks. Decided by the athlete on 2026-12-07, after step 9 of stage 3 merged: bricks, transition sessions on days the athlete chooses (bike then run, swim then bike, swim then run, swim, bike and run), are a step of their own right after step 10 of stage 3, planned when it comes (17), no longer left to Long distance (step 20). Since step 9 of stage 3 the week builder plans runs, and a ride and a run never share a day in a week it builds (`NEVER_ON_ONE_DAY`, 10.2). Closed on 2026-12-07 by the brick step of stage 3, as the athlete decided with its plan that day: a brick is two or three legs, each a session of its sport, back to back in one window in race order, of four kinds the athlete picks by weekday (3.4, 10.2 "Bricks as built"). `S-WINDOW` lets the legs of one brick share a window, `W-CROSS` does not report a day whose rides and runs are all legs of its brick, `S-DAYMAX` counts a brick as one session, and a new invariant, `S-BRICK`, judges the legs (11.1). The long run's rule needs no exception: a brick of bike then run never holds the long run (10.4). What is left is R53 and R54 |
 | R51 | Open water is never planned: nothing tells the week builder when the athlete swims there. Found in step 9 of stage 3 | The Polarized file's `swim_endurance_open_water` template is unused, and a triathlete's swims are all planned in the pool (10.2) | Open. A preference, or the window's own kind, would be needed to say where and when open water is possible |
 | R52 | The variant of a run's load is not measured. 8.5's table is followed as written, the hours as moving time and the speed as distance ÷ moving time, because that variant agreed on 64 of 65 swims on 2026-12-07; no run in the account carries Intervals.icu's load from pace or threshold pace, so nothing could be compared. Found in step 3 of stage 3 | A run's load of ours could part from Intervals.icu's load from pace by a variant, which on the athlete's own threshold pace would reach fitness and fatigue | Open. The data check compares every run that carries a load from pace and a threshold pace (8.8), counted apart from the swims; once runs are compared, the counts say whether the variant holds. A variant chosen then is recorded next to the formula (`app/athlete/paced.py`), and the planned load of a run follows it (8.5). Grade-adjusted pace stays R12 |
+| R53 | Bricks have not been walked on the watch: a brick is published as two or three events back to back, each started by hand, and how each destination shows them (the watch, Zwift, Google Calendar) is not seen. Found in the brick step of stage 3 | A brick could reach the watch as events it cannot follow in a row, or in another order, or not at all, as the run and swim rows may | Open. The athlete walks the brick row of the test matrix with the run and swim rows, after the step is deployed (14.5) |
+| R54 | A brick has no transition time, and its legs that are not the main one last their easy template's least (30 minutes for a run and for a swim in the Polarized file), defaults not reviewed against a source (R9). Nothing forbids a brick on the day before an A event, as the third reference athlete's event week shows (11.3). Found in the brick step of stage 3 | A brick's legs are planned shorter or closer together than a methodology built on bricks would plan them, and a brick may stand the day before a race | Open. A brick template of a methodology's own, with its transition and its legs' lengths, could come with Long distance (step 20, 9.6); whether a brick may stand before an A event is the athlete's to decide |
 
 ---
 
@@ -7756,7 +8175,7 @@ of it: it is stage 2.
 | **Three-zone model** | Low, moderate and high intensity, split at the two physiological thresholds |
 | **Key session** | A session whose main set is in the moderate or high zone |
 | **Fill session** | A low-intensity session that completes the week's volume |
-| **Brick** | A bike session followed immediately by a run |
+| **Brick** | Two or three sessions of different sports done back to back, each leg starting when the one before it ends, in race order: bike then run, swim then bike, swim then run, or swim then bike then run (3.4) |
 | **Template** | A parametrized session defined in a methodology file |
 | **Level** | A step on a template's progression ladder |
 | **Primitive** | A named, tested Python function that a methodology file can refer to |
