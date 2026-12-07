@@ -468,8 +468,8 @@ def a_stored_week(session: Session) -> PlanWeek:
 @pytest.mark.parametrize(
     ("values", "constraint"),
     [
-        ({"sport": "run"}, "ck_planned_session_sport"),
-        ({"environment": "pool"}, "ck_planned_session_environment"),
+        ({"sport": "ski"}, "ck_planned_session_sport"),
+        ({"environment": "track"}, "ck_planned_session_environment"),
         ({"level": -1}, "ck_planned_session_level"),
         ({"reason": "rest"}, "ck_planned_session_reason"),
         ({"is_key": True, "reason": "fill"}, "ck_planned_session_key_reason"),
