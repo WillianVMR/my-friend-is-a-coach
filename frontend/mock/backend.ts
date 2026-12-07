@@ -287,6 +287,19 @@ function dataCheck(scene: Scene): DataCheck {
         b.day.localeCompare(a.day),
       ),
     },
+    // No weighting chosen yet: nothing is compared.
+    heart_rate: {
+      weighting_set: false,
+      load_tolerance_share: 0.03,
+      load_tolerance_points: 2,
+      rides_with_power: { compared: 0, agreeing: 0 },
+      outdoor_rides: { compared: 0, agreeing: 0 },
+      runs: { compared: 0, agreeing: 0 },
+      swims: { compared: 0, agreeing: 0 },
+      others: { compared: 0, agreeing: 0 },
+      on_other_heart_rates: 0,
+      activities: [],
+    },
   }
 }
 
@@ -1302,6 +1315,14 @@ function activity(
     pace_load: paced?.ours ?? null,
     threshold_pace: paced?.pace ?? null,
     threshold_pace_source: paced?.whose ?? null,
+    // No heart-rate load of ours on the invented activities yet.
+    hr_load: null,
+    load_lthr: null,
+    load_max_hr: null,
+    load_rest_hr: null,
+    hr_source: null,
+    hr_load_counts: null,
+    intervals_hr_load: null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,

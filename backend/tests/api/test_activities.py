@@ -171,6 +171,14 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "pace_load": None,
         "threshold_pace": None,
         "threshold_pace_source": None,
+        # A ride with power has no heart-rate load of ours.
+        "hr_load": None,
+        "load_lthr": None,
+        "load_max_hr": None,
+        "load_rest_hr": None,
+        "hr_source": None,
+        "hr_load_counts": None,
+        "intervals_hr_load": None,
         "counts": True,
         "duplicate_group": None,
         "choice": None,
@@ -448,11 +456,16 @@ def test_a_runs_heart_rate_load_counts_and_is_no_load_from_pace(
         load_rest_hr=50.0,
         load_hr_source="ours",
         model_version=MODEL_VERSION,
+        intervals_hr_load=78.5,
     )
 
     body = detail(api, run)
 
     assert (body["load"], body["load_source"]) == (80.0, "ours")
+    assert body["hr_load"] == 80.0
+    assert (body["load_lthr"], body["load_max_hr"], body["load_rest_hr"]) == (160.0, 190.0, 50.0)
+    assert (body["hr_source"], body["hr_load_counts"]) == ("ours", True)
+    assert body["intervals_hr_load"] == 78.5
     assert body["pace_load"] is None
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (None, None)
     assert (body["ftp"], body["ftp_source"]) == (None, None)
@@ -473,11 +486,98 @@ def test_a_heart_rate_load_on_intervals_icus_heart_rates_does_not_count(
         load_rest_hr=50.0,
         load_hr_source="intervals",
         model_version=MODEL_VERSION,
+        intervals_hr_load=81.0,
     )
 
     body = detail(api, ride)
 
     assert (body["load"], body["load_source"]) == (55, "intervals")
+    # Shown with the heart rates it used, and not counted.
+    assert body["hr_load"] == 80.0
+    assert (body["load_lthr"], body["load_max_hr"], body["load_rest_hr"]) == (150.0, 190.0, 50.0)
+    assert (body["hr_source"], body["hr_load_counts"]) == ("intervals", False)
+    assert body["intervals_hr_load"] == 81.0
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_heart_rate_load_of_older_formulas_does_not_count(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # On the athlete's own heart rates, but from a time at each heart rate of
+    # older formulas: `load_brought` does not bring it.
+    ride = add(
+        engine,
+        athlete,
+        type="Ride",
+        measured_power=False,
+        intervals_load=55,
+        load=80.0,
+        load_lthr=160.0,
+        load_max_hr=190.0,
+        load_rest_hr=50.0,
+        load_hr_source="ours",
+        model_version=MODEL_VERSION - 1,
+        intervals_hr_load=81.0,
+    )
+
+    body = detail(api, ride)
+
+    assert (body["load"], body["load_source"]) == (55, "intervals")
+    assert (body["hr_load"], body["hr_source"], body["hr_load_counts"]) == (80.0, "ours", False)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        # A ride with power and its load from power.
+        {
+            "type": "VirtualRide",
+            "measured_power": True,
+            "normalized_watts": 200.0,
+            "load": 64.0,
+            "load_ftp": 250,
+            "load_ftp_source": "intervals",
+            "model_version": MODEL_VERSION,
+        },
+        # A run whose load of ours is from pace.
+        {
+            "sport": "run",
+            "type": "Run",
+            "load": 70.0,
+            "load_pace": 320.0,
+            "load_pace_source": "ours",
+        },
+        # An outdoor ride with no load of ours.
+        {"type": "Ride", "measured_power": False},
+    ],
+    ids=["a ride with power", "a load from pace", "no load of ours"],
+)
+def test_with_no_heart_rate_load_of_ours_none_of_its_numbers_is_given(
+    api: TestClient, engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    activity = add(
+        engine,
+        athlete,
+        intervals_load=55,
+        intervals_hr_load=81.0,
+        intervals_lthr=160.0,
+        intervals_max_hr=190.0,
+        intervals_resting_hr=50.0,
+        **values,
+    )
+
+    body = detail(api, activity)
+
+    for field in (
+        "hr_load",
+        "load_lthr",
+        "load_max_hr",
+        "load_rest_hr",
+        "hr_source",
+        "hr_load_counts",
+        "intervals_hr_load",
+    ):
+        assert body[field] is None, field
 
 
 def test_intervals_icus_pace_load_is_given_only_for_a_run_or_a_swim(

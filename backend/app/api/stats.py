@@ -32,20 +32,25 @@ from app.athlete.check import (
     LOAD_SHARE,
     NORMALIZED_POWER_WATTS,
     WARM_UP_DAYS,
+    HeartRateGroup,
     PacedSport,
     RideCurves,
     best_of_each_side,
     count_agreeing_curves,
     count_agreeing_days,
+    count_agreeing_heart_rate,
     count_agreeing_paced,
     count_agreeing_rides,
     count_load_sources,
+    count_on_other_heart_rates,
     count_paced_on_another_threshold,
     count_rides_on_another_ftp,
     curve_is_met,
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    heart_rate_comparisons,
+    hr_weighting_set,
     not_set_aside,
     paced_comparisons,
     ride_comparisons,
@@ -253,8 +258,9 @@ class DailyCheck(BaseModel):
     """Fitness and fatigue of all sports together against Intervals.icu's daily values.
 
     Ours come from a series built when the check is read, with each ride's
-    load worked out with the FTP Intervals.icu used, so that the formulas are
-    what is tested. It is not the stored series the other screens show, which
+    load worked out with the FTP Intervals.icu used, and the heart-rate load
+    of an outdoor ride or another sport with the heart rates it recorded, so
+    that the formulas are what is tested. It is not the stored series the other screens show, which
     uses the athlete's own FTP where one holds.
     """
 
@@ -349,6 +355,52 @@ class RunsAndSwimsCheck(BaseModel):
     activities: list[PacedActivityCheck]
 
 
+class HeartRateActivityCheck(BaseModel):
+    day: date
+    name: str | None
+    # The activity's id at Intervals.icu, to find it there.
+    intervals_id: str
+    # ride_with_power, outdoor_ride, run, swim or other.
+    group: HeartRateGroup
+    # Our formula's heart-rate load worked out with the LTHR, maximum and
+    # resting heart rate Intervals.icu recorded on the activity and the
+    # athlete's weighting, not the stored load, which may use the athlete's
+    # own heart rates, or be a load from power or pace.
+    load: float
+    intervals_hr_load: float
+    # Ours minus theirs.
+    load_difference: float
+    load_agrees: bool
+
+
+class HeartRateCheck(BaseModel):
+    """The heart-rate load of every activity that has one of Intervals.icu's, against it.
+
+    Reported only: spec 8.8 asks for no share of them, so there is no `met`.
+    """
+
+    # Whether the athlete chose a weighting of the heart-rate load. Without
+    # one nothing is compared: the counts are none and the list is empty.
+    # Which weighting it is, is in the profile, not here.
+    weighting_set: bool
+    # Load agrees within this share of Intervals.icu's or this many points,
+    # whichever is more: the rides' rule.
+    load_tolerance_share: float
+    load_tolerance_points: float
+    rides_with_power: Count
+    outdoor_rides: Count
+    runs: Count
+    swims: Count
+    others: Count
+    # Of the activities compared, how many have a stored heart-rate load
+    # worked out with the athlete's own LTHR or maximum heart rate where it
+    # is not Intervals.icu's. Reported only: it measures how far the two part,
+    # which the comparison above leaves out.
+    on_other_heart_rates: int
+    # Every activity compared, newest first.
+    activities: list[HeartRateActivityCheck]
+
+
 class DataCheck(BaseModel):
     """Our numbers next to Intervals.icu's (spec 8.8)."""
 
@@ -358,13 +410,15 @@ class DataCheck(BaseModel):
     daily: DailyCheck
     rides: RidesCheck
     runs_and_swims: RunsAndSwimsCheck
+    heart_rate: HeartRateCheck
 
 
 @router.get("/data-check")
 def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
     """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
 
-    And the load of each run and swim, reported against nothing.
+    And the load of each run and swim, and the heart-rate load of each activity
+    that has one of Intervals.icu's, reported against nothing.
 
     Everything here is compared from what is stored. The power curve needs
     Intervals.icu itself and has a route of its own.
@@ -376,6 +430,8 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
     normalized_power, load = count_agreeing_rides(rides)
     paced = paced_comparisons(session)
     paced_counted = count_agreeing_paced(paced)
+    by_heart_rate = heart_rate_comparisons(session)
+    heart_rate_counted = count_agreeing_heart_rate(by_heart_rate)
     return DataCheck(
         model_version=MODEL_VERSION,
         load_sources=LoadSources(ours=ours, total=total),
@@ -447,6 +503,30 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                     load_agrees=one.load_agrees,
                 )
                 for one in paced
+            ],
+        ),
+        heart_rate=HeartRateCheck(
+            weighting_set=hr_weighting_set(session),
+            load_tolerance_share=LOAD_SHARE,
+            load_tolerance_points=LOAD_POINTS,
+            rides_with_power=_count(heart_rate_counted["ride_with_power"]),
+            outdoor_rides=_count(heart_rate_counted["outdoor_ride"]),
+            runs=_count(heart_rate_counted["run"]),
+            swims=_count(heart_rate_counted["swim"]),
+            others=_count(heart_rate_counted["other"]),
+            on_other_heart_rates=count_on_other_heart_rates(by_heart_rate),
+            activities=[
+                HeartRateActivityCheck(
+                    day=one.day,
+                    name=one.name,
+                    intervals_id=one.intervals_id,
+                    group=one.group,
+                    load=one.load,
+                    intervals_hr_load=one.intervals_hr_load,
+                    load_difference=one.load_difference,
+                    load_agrees=one.load_agrees,
+                )
+                for one in by_heart_rate
             ],
         ),
     )

@@ -176,6 +176,18 @@ def _rebuild(session: Session, athlete: Athlete) -> int:
     return written
 
 
+def a_ride_with_power(
+    sport: str, measured_power: bool | None, normalized_watts: float | None
+) -> bool:
+    """A ride whose load of ours is from power or none (decision D3).
+
+    A ride with measured power, or with a normalized power of ours. Any other
+    ride, an outdoor ride, has a heart-rate load instead. Whatever groups
+    activities by the load they can have asks this.
+    """
+    return sport == "bike" and (measured_power is True or normalized_watts is not None)
+
+
 def _worked_out(held: _Held, activity: Activity) -> Worked:
     """An activity's load of ours and what it was worked out with; or none of them.
 
@@ -185,9 +197,7 @@ def _worked_out(held: _Held, activity: Activity) -> Worked:
     own thresholds: that one counts. When neither is, the first that can be
     worked out with Intervals.icu's, which is stored and not counted.
     """
-    if activity.sport == "bike" and (
-        activity.measured_power is True or activity.normalized_watts is not None
-    ):
+    if a_ride_with_power(activity.sport, activity.measured_power, activity.normalized_watts):
         return _ride(held.ftp, activity)
     candidates = (_paced(held, activity), _heart(held, activity))
     for worked in candidates:
