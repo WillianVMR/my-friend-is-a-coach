@@ -27,6 +27,7 @@ def test_upgrade_creates_the_athlete_table(engine: Engine) -> None:
         "created_at": ("TIMESTAMP WITH TIME ZONE", False),
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
         "sports": ("TEXT[]", False),
+        "hr_weighting": ("DOUBLE PRECISION", True),
     }
 
 
@@ -823,6 +824,115 @@ def test_downgrade_from_0019_is_refused_while_a_run_is_stored(
         command.downgrade(alembic_config(migrated_database), "0018")
 
     assert _planned_session_rows(engine) == before
+
+
+HEART_RATE_COLUMNS = (
+    "intervals_hr_load",
+    "intervals_lthr",
+    "intervals_max_hr",
+    "intervals_resting_hr",
+    "hr_time",
+    "load_lthr",
+    "load_max_hr",
+    "load_rest_hr",
+    "load_hr_source",
+)
+
+
+def _store_activities_at_0019(engine: Engine) -> None:
+    """Activities as revision 0019 holds them, with made-up payloads."""
+    payloads = {
+        "all four": (
+            '{"hr_load": 91.2, "lthr": 161, "athlete_max_hr": 188, "icu_resting_hr": 48.5}'
+        ),
+        "a long tail": (
+            '{"hr_load": 0.30000000000000004, "lthr": 160.0, "athlete_max_hr": 190, '
+            '"icu_resting_hr": 50}'
+        ),
+        "null": '{"hr_load": null, "lthr": null, "athlete_max_hr": null, "icu_resting_hr": null}',
+        "absent": "{}",
+        "text": '{"hr_load": "91", "lthr": "161", "athlete_max_hr": "188", "icu_resting_hr": "48"}',
+        "true or false": (
+            '{"hr_load": true, "lthr": false, "athlete_max_hr": true, "icu_resting_hr": false}'
+        ),
+        "a list or an object": (
+            '{"hr_load": [91], "lthr": {"x": 1}, "athlete_max_hr": [188], '
+            '"icu_resting_hr": {"y": 2}}'
+        ),
+    }
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        for name, payload in payloads.items():
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw, load, load_pace, load_pace_source) values (:id, :athlete, "
+                    ":name, 'run', 'Run', now(), current_date, cast(:raw as jsonb), 52.5, 250, "
+                    "'ours')"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, "name": name, "raw": payload},
+            )
+
+
+def test_migration_0020_takes_intervals_icus_heart_rate_figures_from_the_payload(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0019")
+    _store_activities_at_0019(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0020")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                f"select intervals_id, load, load_pace, load_pace_source, "  # noqa: S608
+                f"{', '.join(HEART_RATE_COLUMNS)} from activity"
+            )
+        ).all()
+        weighting = connection.execute(text("select hr_weighting from athlete")).scalar_one()
+    stored = {row.intervals_id: tuple(row)[1:] for row in rows}
+    # Only JSON numbers, as they were sent. No time at each heart rate before the
+    # pass, no heart-rate load of ours, and every load as it was.
+    kept = (52.5, 250.0, "ours")
+    empty = (None,) * 5
+    assert stored == {
+        "all four": (*kept, 91.2, 161.0, 188.0, 48.5, *empty),
+        "a long tail": (*kept, 0.30000000000000004, 160.0, 190.0, 50.0, *empty),
+        "null": (*kept, None, None, None, None, *empty),
+        "absent": (*kept, None, None, None, None, *empty),
+        "text": (*kept, None, None, None, None, *empty),
+        "true or false": (*kept, None, None, None, None, *empty),
+        "a list or an object": (*kept, None, None, None, None, *empty),
+    }
+    assert weighting is None
+
+
+def test_downgrade_from_0020_leaves_the_tables_as_they_were_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0019")
+    _store_activities_at_0019(engine)
+    before = _activity_table(engine)
+    athletes_before = _athlete_rows(engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("athlete")}
+
+    command.upgrade(alembic_config(migrated_database), "0020")
+    command.downgrade(alembic_config(migrated_database), "0019")
+
+    inspector = inspect(engine)
+    assert _activity_table(engine) == before
+    assert "hr_weighting" not in {column["name"] for column in inspector.get_columns("athlete")}
+    assert {check["name"] for check in inspector.get_check_constraints("athlete")} == checks_before
+    assert _athlete_rows(engine) == athletes_before
+
+    command.upgrade(alembic_config(migrated_database), "0020")
+
+    assert set(HEART_RATE_COLUMNS) <= {
+        column["name"] for column in inspect(engine).get_columns("activity")
+    }
 
 
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:

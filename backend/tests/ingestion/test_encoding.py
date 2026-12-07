@@ -4,7 +4,7 @@ import math
 import struct
 import zlib
 
-from app.ingestion.encoding import decode_samples, encode_samples
+from app.ingestion.encoding import decode_hr_time, decode_samples, encode_hr_time, encode_samples
 
 
 def test_samples_come_back_exactly_as_they_went_in() -> None:
@@ -35,3 +35,15 @@ def test_a_steady_channel_takes_far_less_than_eight_bytes_a_sample() -> None:
 
 def test_no_samples_at_all() -> None:
     assert decode_samples(encode_samples([])) == []
+
+
+def test_the_time_at_each_heart_rate_comes_back_exactly_as_it_went_in() -> None:
+    # Seconds at 0 to 142 beats a minute, as the formula gives them: fractions too.
+    seconds = [0.0] * 140 + [12.5, 0.0, 1800.25]
+
+    assert decode_hr_time(encode_hr_time(seconds)) == seconds
+    assert zlib.decompress(encode_hr_time([1.0, 2.5])) == struct.pack("<2d", 1.0, 2.5)
+
+
+def test_no_time_at_any_heart_rate_is_stored_as_no_samples() -> None:
+    assert decode_hr_time(encode_hr_time([])) == []
