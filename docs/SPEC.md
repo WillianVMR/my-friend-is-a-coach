@@ -4951,11 +4951,11 @@ key cycle of the three sports taken in turn with no place skipped or repeated, t
 build week's slots worked out by hand, and what the rules guarantee of days,
 windows, sports and hours.
 
-**Not reviewed yet.** The athlete has not yet reviewed the triathlete's three
-weeks: the fixture holds what the code builds until the athlete does (R9). What a
-person reading them will notice is listed in the step's record (17). A change to
-what the builder answers for either athlete means the athlete reviews that
-athlete's weeks again.
+**Reviewed by the athlete.** On 2026-12-07, after the step was built and before it
+was pushed, the athlete reviewed the triathlete's three weeks, as `--show` prints
+them, with the four observations of the step's record (17) put to them, and
+accepted them ("Accepted"; R9). A change to what the builder answers for either
+athlete means the athlete reviews that athlete's weeks again.
 
 ### 11.4 Conformance in the product
 
@@ -7117,9 +7117,11 @@ point is ruled on in the plan of the step that needs it.
   - **How long it takes**, measured on 2026-12-07 on the development machine: the
     ceilings of the reference triathlete about 0.2 s and its whole plan of 12 weeks
     about 0.3 s, against about 0.01 s and 0.03 s for the cyclist.
-  - **The triathlete's weeks are not reviewed yet.** The athlete has not reviewed
-    the made-up triathlete's three reference weeks (11.3, R9). What a person
-    reading them will notice, recorded for that review and not as faults fixed:
+  - **The triathlete's weeks, reviewed.** On 2026-12-07, after the step was built
+    and before it was pushed, the athlete reviewed the made-up triathlete's three
+    reference weeks, as `--show` prints them, and accepted them ("Accepted"; 11.3,
+    R9). These four observations were put to the athlete with the weeks, and stand
+    as accepted behaviour of this step, not as open faults:
     - with two key sessions a week taken in turn over three sports, some weeks hold
       no key ride: the recovery week and the event's week of the triathlete have
       none;
@@ -7135,8 +7137,8 @@ point is ruled on in the plan of the step that needs it.
     missing by sport (`ready.missing`), stores, shows and publishes triathlon
     weeks with their sentences by sport, after which the athlete walks the run and
     swim rows of the test matrix (14.5); the event's split and the athlete's
-    weights in place of `SHARES` (10.2 item 3), a later step of stage 3; and the
-    athlete's review of the triathlete's weeks. Open: R50 and R51.
+    weights in place of `SHARES` (10.2 item 3), a later step of stage 3. Open: R50
+    and R51.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -7175,7 +7177,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. Also open since step 9: the made-up triathlete's three reference weeks await the athlete's review (11.3, 17) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |

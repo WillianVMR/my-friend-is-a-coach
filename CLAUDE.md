@@ -434,10 +434,9 @@ both sides on every push.
 - The reference weeks (`tests/planner/reference.py`, spec 11.3) are two fixtures
   that tests compare with the plans built anew: the made-up cyclist's,
   `tests/planner/reference_weeks.json`, and the made-up triathlete's,
-  `tests/planner/reference_triathlon_weeks.json`, which the athlete has not
-  reviewed yet. Change them only on purpose, made anew with
-  `uv run python -m tests.planner.reference --write` from `backend/`, which
-  writes both, and give the reason in the commit message; the cyclist's must come
+  `tests/planner/reference_triathlon_weeks.json`. Change them only on purpose,
+  made anew with `uv run python -m tests.planner.reference --write` from
+  `backend/`, which writes both, and give the reason in the commit message; the cyclist's must come
   out unchanged unless the bike alone is meant to change. A change to what the
   builder answers for either athlete means the athlete reviews those weeks again
   (`--show`, which prints both).
