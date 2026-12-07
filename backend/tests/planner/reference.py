@@ -440,6 +440,13 @@ def _length(seconds: int) -> str:
     return f"{minutes} min {rest} s"
 
 
+def _read_minutes(seconds: int) -> str:
+    """Minutes for a person, to one decimal, a whole number of them without one: `587.7`,
+    `544.3`, `60`. The triathlete's lines use it; the cyclist's keep `_minutes` as before."""
+    shown = f"{seconds / MINUTE:.1f}"
+    return shown.removesuffix(".0")
+
+
 def _step_text(step: PlannedStep) -> str:
     low, high = step.resolved
     unit = PACE_UNITS.get(step.anchor)
@@ -488,11 +495,12 @@ def _week_lines(planned: Planned) -> list[str]:
     marked = ", above target" if built.above_target else ""
     bike_alone = _bike_alone(planned)
     stopped = "easy riding" if bike_alone else "easy sessions"
+    week_minutes = _minutes(total) if bike_alone else _read_minutes(total)
     lines = [
         f"{(planned.which or '').capitalize()} week, {_day(week.week.first_day)} to "
         f"{_day(last_planned)} {last_planned.year}: {week.phase} phase, {week.kind} week; "
         f"target {week.target_load:.1f} ({week.set_by}), load {built.load:.1f}{marked}; "
-        f"{stopped} stopped by {built.limited_by}; {_minutes(total)} min; {shares}"
+        f"{stopped} stopped by {built.limited_by}; {week_minutes} min; {shares}"
     ]
     if not bike_alone:
         lines.append(f"  By sport: {_by_sport(planned)}")
@@ -508,7 +516,7 @@ def _week_lines(planned: Planned) -> list[str]:
             lines.append(
                 f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {one.sport:<4}  "
                 f"{names[one.template_id]}{level} ({one.template_id}, {one.environment})"
-                f"  {_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
+                f"  {_read_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
             )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
     return lines
@@ -525,9 +533,8 @@ def _by_sport(planned: Planned) -> str:
     for sport in sports:
         seconds = sum(one.seconds for one in sessions if one.sport == sport)
         share = seconds / total if total else 0.0
-        parts.append(
-            f"{sport} {_minutes(seconds)} min, {share:.1%} (default {SHARES[sport] / shares:.0%})"
-        )
+        default = SHARES[sport] / shares
+        parts.append(f"{sport} {_read_minutes(seconds)} min, {share:.1%} (default {default:.0%})")
     return "; ".join(parts)
 
 
@@ -558,7 +565,7 @@ def _sports_plan_line(planned: Planned) -> str:
     return (
         f"{week.week.first_day}  {week.phase:<5}  {week.kind:<8}  {week.planned_days} days  "
         f"target {week.target_load:.1f} ({week.set_by})  load {built.load:.1f}  "
-        f"{_minutes(sum(one.seconds for one in sessions))} min  "
+        f"{_read_minutes(sum(one.seconds for one in sessions))} min  "
         f"limited by {built.limited_by}{marked}  keys: {keys}"
     )
 
