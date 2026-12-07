@@ -1368,7 +1368,7 @@ describe('the data check of the runs and swims', () => {
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent)
-    expect(headings.slice(-2)).toEqual([
+    expect(headings.slice(-3, -1)).toEqual([
       'Data check: rides',
       'Data check: runs and swims',
     ])
@@ -1550,6 +1550,292 @@ describe('the data check of the runs and swims', () => {
       within(section).queryByRole('button', { name: /^Show all/ }),
     ).toBeNull()
     expect(within(section).queryByText(/another threshold pace/)).toBeNull()
+  })
+})
+
+describe('the data check of the heart-rate loads', () => {
+  async function heartRateSection() {
+    return screen.findByRole('region', {
+      name: 'Data check: heart-rate load',
+    })
+  }
+
+  const GROUP = 'Heart-rate loads that agree with Intervals.icu'
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const headers = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await heartRateSection()
+    await within(section).findByText(/^Each activity with a heart-rate load/)
+    return section
+  }
+
+  const heartRate = dataCheckExample.heart_rate
+  const withHeartRate = (changes: Partial<typeof heartRate>) => ({
+    [DATA_CHECK]: json({
+      ...dataCheckExample,
+      heart_rate: { ...heartRate, ...changes },
+    }),
+  })
+
+  const NONE = { compared: 0, agreeing: 0 }
+
+  it('stands after the data check of the runs and swims', async () => {
+    await open()
+
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+    expect(headings.slice(-2)).toEqual([
+      'Data check: runs and swims',
+      'Data check: heart-rate load',
+    ])
+  })
+
+  it('says what is compared, in the tolerance the backend gives', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        "Each activity with a heart-rate load of Intervals.icu's is compared with ours, our formula worked out with the LTHR, maximum and resting heart rate Intervals.icu recorded on it, so that what is compared is the formula. Load agrees within 3% or 2 points of Intervals.icu's, whichever is more. It is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('counts each group apart, and says so of a group with none compared', async () => {
+    const section = await open()
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      'Rides with power': '1 of 1 within 3% or 2 points',
+      'Outdoor rides': '1 of 2 within 3% or 2 points',
+      Runs: '1 of 1 within 3% or 2 points',
+      Swims: 'No swim compared',
+      'Other activities': '0 of 1 within 3% or 2 points',
+    })
+  })
+
+  it('writes another tolerance as the backend gives it', async () => {
+    const section = await open(
+      withHeartRate({ load_tolerance_share: 0.05, load_tolerance_points: 3 }),
+    )
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP }))[
+        'Outdoor rides'
+      ],
+    ).toBe('1 of 2 within 5% or 3 points')
+  })
+
+  it('compares nothing, and lists nothing, until a weighting is set', async () => {
+    const section = await open(
+      withHeartRate({
+        weighting_set: false,
+        rides_with_power: NONE,
+        outdoor_rides: NONE,
+        runs: NONE,
+        swims: NONE,
+        others: NONE,
+        on_other_heart_rates: 0,
+        activities: [],
+      }),
+    )
+
+    expect(
+      within(section).getByText(
+        'Nothing is compared until the heart-rate weighting is set under Settings.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('group', { name: GROUP })).toBeNull()
+    expect(within(section).queryByRole('table')).toBeNull()
+    expect(within(section).queryByRole('button')).toBeNull()
+    expect(within(section).queryByText(/1\.67|1\.92/)).toBeNull()
+  })
+
+  it('says how many compared use other heart rates of yours', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        '1 activity compared uses another LTHR or maximum heart rate of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says when several compared use other heart rates of yours', async () => {
+    const section = await open(withHeartRate({ on_other_heart_rates: 3 }))
+    expect(
+      within(section).getByText(
+        '3 activities compared use another LTHR or maximum heart rate of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says when none compared uses other heart rates of yours', async () => {
+    const section = await open(withHeartRate({ on_other_heart_rates: 0 }))
+
+    expect(
+      within(section).getByText(
+        'No activity compared uses another LTHR or maximum heart rate of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('lists those outside the tolerance, the difference first and the kind last, with a way to each', async () => {
+    const section = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Heart-rate loads outside the tolerance',
+    })
+    expect(headers(table)).toEqual([
+      'Day',
+      'Activity',
+      'Load difference',
+      'Load',
+      'Intervals.icu, from heart rate',
+      'Kind',
+    ])
+    expect(rows(table)).toEqual([
+      ['29 Nov 2026', 'Yoga', '+3.6', '18.6', '15.0', 'Other'],
+      // One without a name still has a way to it.
+      ['26 Nov 2026', 'Untitled ride', '−5.5', '40.5', '46.0', 'Outdoor ride'],
+    ])
+    expect(within(table).getByText('+3.6').tagName).toBe('STRONG')
+    expect(within(table).getByText('−5.5').tagName).toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Untitled ride' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000007')
+  })
+
+  it('shows every one when asked, newest first', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show all 5 activities' }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'All heart-rate loads compared',
+    })
+    expect(rows(table)).toEqual([
+      [
+        '30 Nov 2026',
+        'Hills before breakfast',
+        '+1.4',
+        '72.4',
+        '71.0',
+        'Outdoor ride',
+      ],
+      ['29 Nov 2026', 'Yoga', '+3.6', '18.6', '15.0', 'Other'],
+      ['28 Nov 2026', 'Easy run by the river', '−0.8', '51.2', '52.0', 'Run'],
+      ['26 Nov 2026', 'Untitled ride', '−5.5', '40.5', '46.0', 'Outdoor ride'],
+      [
+        '24 Nov 2026',
+        'Sweet spot on the trainer',
+        '−0.7',
+        '58.3',
+        '59.0',
+        'Ride with power',
+      ],
+    ])
+    // Which disagree is marked from the server's verdict.
+    expect(within(table).getByText('+1.4').tagName).not.toBe('STRONG')
+    expect(within(table).getByText('+3.6').tagName).toBe('STRONG')
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show only the activities outside the tolerance',
+      }),
+    )
+    expect(
+      within(section).getByRole('table', {
+        name: 'Heart-rate loads outside the tolerance',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('names a swim and another activity without a name for what they are', async () => {
+    const user = userEvent.setup()
+    const section = await open(
+      withHeartRate({
+        activities: heartRate.activities.slice(0, 2).map((one, index) => ({
+          ...one,
+          intervals_id: `i900001${index}`,
+          name: null,
+          group: index === 0 ? 'swim' : 'other',
+        })),
+      }),
+    )
+
+    await user.click(
+      within(section).getByRole('button', { name: 'Show all 2 activities' }),
+    )
+    const table = within(section).getByRole('table', {
+      name: 'All heart-rate loads compared',
+    })
+    expect(rows(table).map((row) => [row[1], row[5]])).toEqual([
+      ['Untitled swim', 'Swim'],
+      ['Untitled activity', 'Other'],
+    ])
+  })
+
+  it('says so when none is outside the tolerance', async () => {
+    const section = await open(
+      withHeartRate({
+        activities: heartRate.activities.filter((one) => one.load_agrees),
+      }),
+    )
+
+    expect(
+      within(section).getByText('No activity is outside the tolerance.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('table')).toBeNull()
+  })
+
+  it('says so when there is nothing to compare', async () => {
+    const section = await open(
+      withHeartRate({
+        rides_with_power: NONE,
+        outdoor_rides: NONE,
+        runs: NONE,
+        swims: NONE,
+        others: NONE,
+        on_other_heart_rates: 0,
+        activities: [],
+      }),
+    )
+
+    expect(
+      within(section).getByText(
+        "No activity with a heart-rate load of Intervals.icu's to compare yet.",
+      ),
+    ).toBeInTheDocument()
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      'Rides with power': 'No ride with power compared',
+      'Outdoor rides': 'No outdoor ride compared',
+      Runs: 'No run compared',
+      Swims: 'No swim compared',
+      'Other activities': 'No other activity compared',
+    })
+    expect(
+      within(section).queryByRole('button', { name: /^Show all/ }),
+    ).toBeNull()
+    expect(within(section).queryByText(/another LTHR/)).toBeNull()
   })
 })
 

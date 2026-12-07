@@ -4,12 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Profile } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { itIs } from '../test/clock'
 import {
+  activityExample,
   availabilityExample,
   availabilityOverridesExample,
+  calendarExample,
+  curveCheckExample,
+  dataCheckExample,
   goalsExample,
+  loadExample,
   methodologiesExample,
   planExample,
+  powerCurveExample,
   preferencesExample,
   profileExample,
   syncRunExample,
@@ -19,6 +26,7 @@ import {
 } from '../test/examples'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
+import { onAPhone } from '../test/viewport'
 
 /** The Profile section of the Settings screen (spec 3.1 and 4.4). Every value is made up. */
 
@@ -44,7 +52,7 @@ const refused = (status: number, detail: string) => () =>
 const BIKE_ALONE: Profile = { ...profileExample, sports: ['bike'] }
 
 /** What the server answers before the first sync: no athlete. */
-const NO_ATHLETE: Profile = { timezone: null, sports: [] }
+const NO_ATHLETE: Profile = { timezone: null, sports: [], hr_weighting: null }
 
 /** A logged-in backend that answers what the Settings screen asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
@@ -294,7 +302,7 @@ describe('saving the sports', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike', 'run', 'swim'] },
+        body: { sports: ['bike', 'run', 'swim'], hr_weighting: null },
       },
     ])
     expect(ticked(section)).toEqual({ Bike: true, Run: true, Swim: true })
@@ -321,7 +329,7 @@ describe('saving the sports', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike', 'run'] },
+        body: { sports: ['bike', 'run'], hr_weighting: null },
       },
     ])
     expect(ticked(section)).toEqual({ Bike: false, Run: true, Swim: false })
@@ -357,7 +365,11 @@ describe('saving the sports', () => {
 
     expect(await within(section).findByText('Saved.')).toBeInTheDocument()
     expect(writes(calls)).toEqual([
-      { method: 'PUT', path: '/api/v1/athlete', body: { sports: ['bike'] } },
+      {
+        method: 'PUT',
+        path: '/api/v1/athlete',
+        body: { sports: ['bike'], hr_weighting: null },
+      },
     ])
   })
 
@@ -444,5 +456,208 @@ describe('saving the sports', () => {
         within(section).getByRole('button', { name: 'Save' }),
       ).toHaveFocus(),
     )
+  })
+})
+
+describe('the heart-rate weighting', () => {
+  const ABOUT =
+    'The constant of the heart-rate load (Banister’s TRIMP). Heart-rate loads of ours are worked out once it is set.'
+
+  const weightingOf = (section: HTMLElement) =>
+    within(section).getByRole('group', { name: 'Heart-rate weighting' })
+
+  /** Which radio is chosen, in the order they stand. */
+  const chosen = (section: HTMLElement) =>
+    Object.fromEntries(
+      within(weightingOf(section))
+        .getAllByRole('radio')
+        .map((radio) => [
+          radio.closest('label')?.textContent,
+          (radio as HTMLInputElement).checked,
+        ]),
+    )
+
+  it('offers the two published constants and none, on equal terms, and says what it is', async () => {
+    const { section } = await open()
+
+    expect(chosen(section)).toEqual({
+      '1.67': false,
+      '1.92': false,
+      None: true,
+    })
+    expect(weightingOf(section)).toHaveAccessibleDescription(ABOUT)
+    // Neither constant is marked: the two labels are the numbers alone.
+    expect(within(section).queryByText(/recommended/i)).toBeNull()
+  })
+
+  it('shows the weighting the server holds', async () => {
+    const { section } = await open({
+      [PROFILE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
+    })
+
+    expect(chosen(section)).toEqual({
+      '1.67': true,
+      '1.92': false,
+      None: false,
+    })
+  })
+
+  it('sends the weighting chosen with the sports, and shows what the server answers', async () => {
+    const { section, calls, user } = await open({
+      [SAVE]: json({ ...BIKE_ALONE, hr_weighting: 1.92 }),
+    })
+
+    await user.click(
+      within(weightingOf(section)).getByRole('radio', { name: '1.92' }),
+    )
+    expect(writes(calls)).toEqual([])
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/athlete',
+        body: { sports: ['bike'], hr_weighting: 1.92 },
+      },
+    ])
+    expect(chosen(section)).toEqual({
+      '1.67': false,
+      '1.92': true,
+      None: false,
+    })
+  })
+
+  it('sends null when none is chosen again', async () => {
+    const { section, calls, user } = await open({
+      [PROFILE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
+      [SAVE]: json(BIKE_ALONE),
+    })
+
+    await user.click(
+      within(weightingOf(section)).getByRole('radio', { name: 'None' }),
+    )
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/athlete',
+        body: { sports: ['bike'], hr_weighting: null },
+      },
+    ])
+    expect(chosen(section)).toEqual({
+      '1.67': false,
+      '1.92': false,
+      None: true,
+    })
+  })
+
+  it('stops saying it is saved once another weighting is chosen', async () => {
+    const { section, user } = await open({ [SAVE]: json(BIKE_ALONE) })
+
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    await user.click(
+      within(weightingOf(section)).getByRole('radio', { name: '1.67' }),
+    )
+
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+
+  it('stands on a phone as it does on a wide screen', async () => {
+    onAPhone()
+    const { section } = await open()
+
+    expect(chosen(section)).toEqual({
+      '1.67': false,
+      '1.92': false,
+      None: true,
+    })
+    expect(weightingOf(section)).toHaveAccessibleDescription(ABOUT)
+  })
+})
+
+describe('the other screens after the profile is saved', () => {
+  const STATS_LOAD = '/api/v1/stats/load?sport=all'
+  const MONTH = '/api/v1/calendar?from=2026-11-01&to=2026-11-30'
+  const RIDE = '/api/v1/activities/019ab2c0-0000-7000-8000-000000000002'
+
+  /** The backend of these tests: the screens the loads feed, and a save. */
+  const screens = () =>
+    backend({
+      [`GET ${STATS_LOAD}`]: json(loadExample),
+      'GET /api/v1/stats/power-curve': json(powerCurveExample),
+      'GET /api/v1/stats/data-check': json(dataCheckExample),
+      'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
+      [`GET ${MONTH}`]: json(calendarExample),
+      [`GET ${RIDE}`]: json(activityExample),
+      [SAVE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
+    })
+
+  /** Go to Settings, choose a weighting and save it. */
+  async function saveAWeighting() {
+    const user = userEvent.setup()
+    const navigation = screen.getByRole('navigation', { name: 'Screens' })
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+    const section = await screen.findByRole('region', { name: 'Profile' })
+    await user.click(
+      await within(section).findByRole('radio', { name: '1.67' }),
+    )
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+    await within(section).findByText('Saved.')
+    return { user, navigation }
+  }
+
+  // The server works the heart-rate loads out again with the weighting, and
+  // the daily series after them, before it answers.
+  it('has the Statistics screen ask for its numbers again', async () => {
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === STATS_LOAD).length
+    renderApp('/statistics')
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(
+      within(navigation).getByRole('link', { name: 'Statistics' }),
+    )
+
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again', async () => {
+    itIs('2026-11-26')
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === MONTH).length
+    renderApp('/calendar')
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(2)
+  })
+
+  it('has the page of an activity ask for it again', async () => {
+    itIs('2026-11-26')
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === RIDE).length
+    renderApp('/calendar/activity/019ab2c0-0000-7000-8000-000000000002')
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(asked()).toBe(2)
   })
 })

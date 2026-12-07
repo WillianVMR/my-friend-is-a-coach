@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
+  askLoadsAgain,
   profileKey,
   saveProfile,
   useProfile,
+  type HrWeighting,
   type PracticedSport,
   type Profile,
 } from '../../api/athlete'
@@ -24,9 +26,22 @@ const SPORTS: Record<PracticedSport, string> = {
 const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
 
 /**
- * The athlete's profile (spec 3.1 and 4.4): the sports practiced, set here,
- * and the time zone, shown as the sync copied it from Intervals.icu and
- * changed there (decided by the athlete on 2026-12-05, step 1 of stage 3).
+ * The heart-rate weightings to choose from: the two published constants, on
+ * equal terms and neither marked, then none (decided by the athlete on
+ * 2026-12-07, step 4 of stage 3). The value of a choice is the radio's own
+ * text; null is none.
+ */
+const WEIGHTINGS: { value: HrWeighting | null; label: string }[] = [
+  { value: 1.67, label: '1.67' },
+  { value: 1.92, label: '1.92' },
+  { value: null, label: 'None' },
+]
+
+/**
+ * The athlete's profile (spec 3.1 and 4.4): the sports practiced and the
+ * heart-rate weighting, set here, and the time zone, shown as the sync copied
+ * it from Intervals.icu and changed there (decided by the athlete on
+ * 2026-12-05, step 1 of stage 3; the weighting on 2026-12-07, step 4).
  *
  * Units are metric and are not collected, so there is nothing to say of them.
  */
@@ -68,7 +83,7 @@ export function ProfileSection() {
   )
 }
 
-/** The sports as stored, in the boxes they are changed in, and the time zone. */
+/** The sports and the weighting as stored, in the fields they are changed in, and the time zone. */
 function Standing({
   profile,
   heading,
@@ -80,8 +95,12 @@ function Standing({
   const client = useQueryClient()
   const saveButton = useRef<HTMLButtonElement>(null)
   const whyId = useId()
+  const weightingId = useId()
   const [readFrom, setReadFrom] = useState(profile)
   const [chosen, setChosen] = useState<PracticedSport[]>(profile.sports)
+  const [weighting, setWeighting] = useState<HrWeighting | null>(
+    profile.hr_weighting,
+  )
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [done, setDone] = useState(false)
@@ -91,6 +110,7 @@ function Standing({
   if (profile !== readFrom) {
     setReadFrom(profile)
     setChosen(profile.sports)
+    setWeighting(profile.hr_weighting)
   }
 
   const none = chosen.length === 0
@@ -111,9 +131,15 @@ function Standing({
     setFailure(null)
     setDone(false)
     try {
-      const now = await saveProfile({ sports: chosen })
+      const now = await saveProfile({
+        sports: chosen,
+        hr_weighting: weighting,
+      })
       // Show what the server answers: the profile as it then stands.
       client.setQueryData<Profile>(profileKey, now)
+      // The server worked the loads out again with the weighting, and the
+      // daily series after them, before it answered.
+      askLoadsAgain(client)
       setDone(true)
     } catch (error) {
       setFailure(error)
@@ -153,6 +179,34 @@ function Standing({
         </fieldset>
         <p className={`${styles.aside} ${styles.whole}`}>
           Generate plans the sports ticked here.
+        </p>
+        <fieldset
+          className={`${styles.priorities} ${styles.whole}`}
+          aria-describedby={weightingId}
+        >
+          <legend>Heart-rate weighting</legend>
+          <div className={styles.choices}>
+            {WEIGHTINGS.map((one) => (
+              <label key={one.label} className={styles.choice}>
+                <input
+                  type="radio"
+                  name="hr_weighting"
+                  value={one.label}
+                  checked={weighting === one.value}
+                  disabled={sending}
+                  onChange={() => {
+                    setWeighting(one.value)
+                    setDone(false)
+                  }}
+                />
+                {one.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p id={weightingId} className={`${styles.aside} ${styles.whole}`}>
+          The constant of the heart-rate load (Banister&rsquo;s TRIMP).
+          Heart-rate loads of ours are worked out once it is set.
         </p>
         <div className={styles.confirmingButtons}>
           <button

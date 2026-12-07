@@ -1,14 +1,16 @@
 """Compute our own numbers for the activities that still lack them (spec 7.4, 8.2 and 8.5).
 
 Normalized power and the power curve of a ride come from its stored streams,
-and so do the flags of the stream checks, for every activity that has
-streams. Like the streams themselves (`app.ingestion.streams`), they are
-worked out one activity at a time, each in its own transaction, in batches
-bounded in number and in time, because the host may cut a long request.
+and so do the flags of the stream checks and the time at each heart rate, for
+every activity that has streams, whatever its sport. Like the streams
+themselves (`app.ingestion.streams`), they are worked out one activity at a
+time, each in its own transaction, in batches bounded in number and in time,
+because the host may cut a long request.
 
 The load is not set here. It follows from numbers already stored, normalized
-power, moving time and the FTP of the ride's day, and is rebuilt whole after
-every batch (`app.athlete.activity_load`).
+power, moving time and the FTP of the ride's day, or the time at each heart
+rate and the heart rates of the day, and is rebuilt whole after every batch
+(`app.athlete.activity_load`).
 
 What is left to do is read from the activities: one whose streams were read
 and whose `model_version` is not the current one. So nothing else has to
@@ -23,20 +25,24 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, Engine, func, select, text
 from sqlalchemy.orm import Session
 
+from app.athlete.heart import time_at_heart_rate
 from app.athlete.power import normalized_power, power_curve, sampled_once_a_second
 from app.athlete.quality import Flag, flags_of, without_spikes
 from app.db.models import Activity, ActivityCurve, ActivityFlag, ActivityStream
-from app.ingestion.encoding import decode_samples
+from app.ingestion.encoding import decode_samples, encode_hr_time
 
-# Raise this whenever normalized power, the power curve (`app.athlete.power`)
-# or a check in `app.athlete.quality` changes what it returns: those come from
+# Raise this whenever normalized power, the power curve (`app.athlete.power`),
+# a check in `app.athlete.quality` or the time at each heart rate
+# (`app.athlete.heart.time_at_heart_rate`) changes what it returns: those come from
 # the streams, and every activity is computed again. A change to the load
 # formula needs nothing of the kind: the loads rebuild after the next batch
 # (`app.athlete.activity_load`) brings every stored load in line.
 #
 # 2: the stream checks of spec 7.4. Every activity with streams gets its flags,
 #    and a power spike counts as no power in the curve.
-MODEL_VERSION = 2
+# 3: the time at each heart rate (`app.athlete.heart`). Every activity with a
+#    heart-rate stream gets it, whatever its sport.
+MODEL_VERSION = 3
 
 BATCH_ACTIVITIES = 200
 BATCH_SECONDS = 8.0
@@ -114,12 +120,16 @@ def to_compute() -> tuple[ColumnElement[bool], ...]:
 def _compute(session: Session, activity: Activity) -> None:
     """Set one activity's flags and numbers from its streams.
 
-    Every activity gets its flags. The numbers, normalized power and the
-    curve, are a trainer ride's; on any other activity they are cleared. The
-    load follows from them at the loads rebuild.
+    Every activity gets its flags, and its time at each heart rate when it has
+    a heart-rate stream. The power numbers, normalized power and the curve,
+    are a trainer ride's; on any other activity they are cleared. The load
+    follows from them at the loads rebuild.
     """
     channels = _channels(session, activity)
     _store_flags(session, activity, _flags(activity, channels))
+    hr_time = _hr_time(channels)
+    if activity.hr_time != hr_time:
+        activity.hr_time = hr_time
 
     recording = _trainer_recording(activity, channels)
     if recording is None:
@@ -168,6 +178,15 @@ def _channels(session: Session, activity: Activity) -> dict[str, list[float]]:
             )
         )
     }
+
+
+def _hr_time(channels: dict[str, list[float]]) -> bytes | None:
+    """The packed time at each heart rate, or None without a time and a heart-rate stream."""
+    if "time" not in channels or "heart_rate" not in channels:
+        return None
+    return encode_hr_time(
+        time_at_heart_rate(channels["time"], channels["heart_rate"], channels.get("distance"))
+    )
 
 
 def _flags(activity: Activity, channels: dict[str, list[float]]) -> list[Flag]:

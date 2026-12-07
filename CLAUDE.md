@@ -140,29 +140,48 @@ both sides on every push.
 - The athlete model (`app/athlete/`, spec 8): formulas are pure functions in plain
   Python (`power.py`), and each choice the spec left open is marked next to the code
   with the measurement that settled it. Change what normalized power, the power
-  curve or a stream check returns and you must raise `MODEL_VERSION` in
-  `compute.py`, which makes every activity due again. The load is not among them:
-  a changed load formula needs no new version, because the rebuild of the loads
-  brings every stored load in line. A run's and a swim's load are pure functions
-  in `paced.py` and read no stream.
+  curve, a stream check or the time at each heart rate
+  (`heart.time_at_heart_rate`) returns and you must raise `MODEL_VERSION` in
+  `compute.py`, which makes every activity due again (it is 3). The load is not
+  among them: a changed load formula needs no new version, because the rebuild of
+  the loads brings every stored load in line. A run's and a swim's load are pure
+  functions in `paced.py` and read no stream. The heart-rate load is
+  `heart.py`: the pass stores the seconds at each whole heart rate
+  (`activity.hr_time`, packed by `encode_hr_time`) for every activity with a time
+  and a heart-rate stream, whatever its sport, and every heart-rate load is worked
+  out from that (`hr_load`), never from the streams again. Its weighting is one of
+  the two published constants (`WEIGHTINGS`), chosen in the profile; no test,
+  comment, commit or document may say which one is the athlete's or that one fits.
   Numbers are computed by a bounded pass like the streams, never inside a request
   for something else. A read may work out what follows at once from stored numbers
   and cannot be stored for good: ramp, a difference, the athlete's power curve
   (`curve.py`), which is the best of the rides' stored curves over periods that end
-  today, and the data check's loads and days on Intervals.icu's FTP and threshold
-  pace.
+  today, and the data check's loads and days on Intervals.icu's FTP, threshold
+  pace and heart rates.
 - The load of an activity (`app/athlete/activity_load.py`, spec 8.5) is derived:
   a ride's from the stored normalized power, the moving time and the FTP of its
   day; a run's or a swim's from the moving time, the distance and the threshold
-  pace of its day, the run's threshold pace or the swim's CSS. It is rebuilt
-  whole, for every activity, and written only where the load, `load_ftp`,
-  `load_ftp_source`, `load_pace` or `load_pace_source` differ; never set anywhere
-  else, and the pass in `compute.py` no longer sets it. A row never holds both
-  `load_ftp` and `load_pace`. Which threshold a load uses is decided in
-  `app/athlete/load.py` (`load_ftp`, `load_pace`) and nowhere else: the athlete's
-  own as it holds on the activity's day, else the one Intervals.icu recorded on
-  the activity (`intervals_ftp`, `intervals_threshold_pace`, a speed in m/s;
-  spec R49 keeps the run's unit **Verify**). The order is
+  pace of its day, the run's threshold pace or the swim's CSS; a heart-rate load
+  from the stored time at each heart rate, the LTHR and maximum heart rate of its
+  day, the resting heart rate of its day's wellness record and the athlete's
+  weighting. One load of ours per activity: a ride with power
+  (`a_ride_with_power`: measured power or a normalized power of ours) has its load
+  from power or none; any other activity takes, of a load from pace and a
+  heart-rate load in that order, the first on the athlete's own thresholds, else
+  the first on Intervals.icu's (`_worked_out`). It is rebuilt whole, for every
+  activity, and written only where one of `_COLUMNS` differs (the load, the FTP,
+  the threshold pace or the three heart rates behind it, and whose); never set
+  anywhere else, and the pass in `compute.py` no longer sets it. A row holds at
+  most one of `load_ftp`, `load_pace` and `load_hr_source`. Which threshold a load
+  uses is decided in `app/athlete/load.py` (`load_ftp`, `load_pace`,
+  `load_heart_rates` with `heart_rate_sport`) and nowhere else: the athlete's own
+  as it holds on the activity's day, else the one Intervals.icu recorded on the
+  activity (`intervals_ftp`, `intervals_threshold_pace`, a speed in m/s, spec R49
+  keeping the run's unit **Verify**; `intervals_lthr` and `intervals_max_hr`, a
+  pair used whole, never one of each). Heart rates are the bike's for an outdoor
+  ride and any other sport, the run's for a run, the swim's for a swim. No
+  weighting, or no resting heart rate that day, means no heart-rate load of ours.
+  The order is
   numbers, loads, daily series. Whatever changes an input of a load runs the
   rebuild, then the daily series; a changed threshold, ours or Intervals.icu's,
   makes no activity due again (`_MODEL_INPUT_FIELDS` in `app/ingestion/sync.py`). The
@@ -175,8 +194,9 @@ both sides on every push.
   - Only a power spike changes a number: it counts as zero watts in the power
     curve (`without_spikes`). Normalized power and load keep the samples as
     recorded, because the load is what spec 8.8 holds against Intervals.icu's.
-  - A heart-rate dropout and a gap only mark. Do not let either change a number
-    before the model that reads its channel exists (stage 3).
+  - A heart-rate dropout and a gap only mark. The heart-rate load leaves out a
+    sample missing or below 30 by its own rule (`heart.py`), flagged or not; do
+    not make a flag change a number.
   - A heart rate that stays on one value is not a dropout: the data cannot tell a
     stuck sensor from a steady heart.
   - What a kind of flag is left out of is said in `LEFT_OUT_OF`, and the screens
@@ -189,9 +209,12 @@ both sides on every push.
   ours whatever the formulas' version, but only when it was worked out with the
   athlete's own threshold (`load_pace_source` is `ours`), and Intervals.icu's
   otherwise: one on Intervals.icu's threshold is stored, compared and shown, never
-  counted (the athlete's decision of 2026-12-07, spec 8.5). That choice is made in
-  `app/athlete/load.py` (`load_brought`) and nowhere else: whatever shows, sums or
-  counts a load asks it (`count_load_sources` repeats its condition in SQL, so
+  counted (the athlete's decision of 2026-12-07, spec 8.5). A heart-rate load of
+  ours is brought only on the athlete's own LTHR and maximum heart rate
+  (`load_hr_source` is `ours`) and from a time at each heart rate of the current
+  `MODEL_VERSION`. That choice is made in `app/athlete/load.py` (`load_brought`,
+  which takes `pace_source` and `hr_source`) and nowhere else: whatever shows, sums
+  or counts a load asks it (`count_load_sources` repeats its condition in SQL, so
   change both), so a week on the Calendar is the days behind its fitness.
 - The Calendar's route (`app/api/calendar.py`, spec 4.1 and 16) reads a few columns
   and writes nothing. It answers a period in whole weeks, and where a week starts
@@ -240,7 +263,11 @@ both sides on every push.
   stored load of ours as `pace_load` with `threshold_pace` and
   `threshold_pace_source`, counted or not, and Intervals.icu's load from pace as
   `intervals_pace_load`; the page never sets Intervals.icu's training load, a
-  heart-rate load for those, beside our load from pace.
+  heart-rate load for those, beside our load from pace. A heart-rate load of ours
+  is `hr_load`, counted or not, with `load_lthr`, `load_max_hr`, `load_rest_hr`,
+  `hr_source` and `hr_load_counts`, and Intervals.icu's heart-rate load
+  (`intervals_hr_load`) only beside it; `pace_load` is given only when the load of
+  ours is from pace.
   An activity gone from Intervals.icu is not found, like one never stored.
 - The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
   one value the athlete confirmed, and rows are only ever added. Which value holds
@@ -254,36 +281,40 @@ both sides on every push.
   with 422, both having written nothing. What Intervals.icu holds is a candidate
   to confirm and is never stored or taken over. "Today" is today on the athlete's
   calendar. A refusal is a fixed sentence with no value of the athlete's in it.
-  There are seven, keyed by sport and kind (`THRESHOLDS`): the bike's FTP, LTHR
+  There are nine, keyed by sport and kind (`THRESHOLDS`): the bike's FTP, LTHR
   and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate,
-  and the swim's CSS. Whatever reads "the FTP" or "the LTHR" names the bike
-  (`BIKE`) when it calls `confirmed`, and tests hold that a plan and a ride's load
-  read nothing of another sport's. The FTP, the run's threshold pace and the
-  swim's CSS are read by the loads (spec 8.5), and by Generate, as they hold on
-  the Monday of the week it makes, the thresholds of the planned sports: the
-  bike's FTP and LTHR, the run's threshold pace, the swim's CSS, each only when
-  its sport is planned (so a bike plan's snapshot is as before); nothing reads
-  the maximum heart rate, nor the run's heart rates, yet.
+  and the swim's CSS, LTHR and maximum heart rate. Whatever reads "the FTP" or
+  "the LTHR" for a plan or a ride's load from power names the bike (`BIKE`) when
+  it calls `confirmed`, and tests hold that a plan and a ride's load read nothing
+  of another sport's. Every threshold is read by the loads (spec 8.5): the FTP,
+  the run's threshold pace and the swim's CSS by the loads from power and pace,
+  every LTHR and maximum heart rate by the heart-rate loads of its sport
+  (`heart_rate_sport`). Generate reads, as they hold on the Monday of the week it
+  makes, the thresholds of the planned sports: the bike's FTP and LTHR, the run's
+  threshold pace, the swim's CSS, each only when its sport is planned (so a bike
+  plan's snapshot is as before); no plan reads a maximum heart rate, nor the run's
+  or the swim's heart rates.
 - A pace is text on the way in (`4:05`) and seconds when stored and answered:
   whole seconds per kilometre for a threshold pace, seconds per 100 m for a CSS,
   whole or half. Reading a text into seconds is `app/athlete/pace.py`'s alone;
   the frontend formats seconds into a pace (`formatPace`) and never reads a text
   into a number (D1, D2). `held_at_intervals` reads Intervals.icu's threshold pace
   as a speed in metres per second, a unit settled for the swim on 2026-12-07 and
-  still **Verify** for the run (spec 7.1, R49), leaves out a pace outside its bounds, and offers no swim heart rates.
+  still **Verify** for the run (spec 7.1, R49), leaves out a pace outside its
+  bounds, and offers the swim's LTHR and maximum heart rate from the swims' group.
   `POST /athlete/thresholds/css-from-test` writes nothing and is safe to send
   twice. Settings shows the run's or the swim's group only when the profile
   names the sport; the bike's always.
 - `POST /athlete/thresholds` (`confirm_threshold`) rebuilds the loads and then the
-  daily series after an FTP, a run's threshold pace or a swim's CSS
-  (`_LOAD_THRESHOLDS`), before it answers, and says how many loads changed
+  daily series after any of the nine (`_LOAD_THRESHOLDS`), before it answers, and says how many loads changed
   (`loads_changed`). It does so also when the value already held, so a retry
   finishes a first attempt that was cut. It takes no sync lock, so a running sync
   never refuses it: a sync writes nothing that depends on a threshold but these
   two rebuilds, which read committed rows. So both rebuilds wait for one that is
   running (`rebuild_daily_load(..., wait=True)`) rather than skip, or a rebuild
-  that read before the confirmation would leave its value out. A heart rate, the
-  run's included, rebuilds nothing.
+  that read before the confirmation would leave its value out. Only a refusal
+  rebuilds nothing. `PUT /athlete` does the same two rebuilds after every save,
+  for the weighting.
 - The FTP estimate (`app/athlete/ftp.py`, spec 8.2): the rules are pure functions
   behind `assess`, and each choice stands next to its constant with the count that
   settled it. `evidence` reads what they stand on from the stored curves of the
@@ -308,7 +339,9 @@ both sides on every push.
   as an input (`WeekInputs.sports`, `PlanInputs.sports`, the bike alone by
   default) and never reads the profile itself; Generate passes the profile's
   sports (`sports_of` in `week_reading`), whatever the event, and the base names
-  them. On
+  them. The profile also holds the heart-rate weighting (`hr_weighting`, 1.67,
+  1.92 or null, `save_hr_weighting`), always sent with the sports; a save rebuilds
+  the loads and the daily series before it answers, on every save. On
   Settings the Profile section
   (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
   the one thing the form checks; everything else is the server's to refuse.
@@ -344,7 +377,7 @@ both sides on every push.
   only then, so a bike plan's copy is unchanged.
 - The brick days (`Preferences.bricks`, spec 3.4) are a preference since the
   brick step of stage 3: weekday and kind pairs in weekday order, a day at most
-  once, kept as `planning_setting.bricks` (a JSONB object, migration 0020) and
+  once, kept as `planning_setting.bricks` (a JSONB object, migration 0021) and
   written only where they differ. Their three refusals stand in `check` after the
   long run's four, in this order, each rule on every brick before the next: on the
   rest day, on the long ride's day with no ride, on the long run's day unless swim
@@ -546,7 +579,7 @@ both sides on every push.
   `bricks_planned`. `planned_session`
   holds the bike, the run and the swim in the five environments (migration
   0019, whose downgrade the database refuses while a run or swim is stored),
-  and a leg's place in `brick_leg` (migration 0021, null or 1 to 3), which
+  and a leg's place in `brick_leg` (migration 0022, null or 1 to 3), which
   Generate writes with the row and `session_values` reads back as
   `PlannedSession.brick`, so the week before's legs reach the next week's checks
   as legs; it is not one of the publisher's five.
@@ -752,6 +785,14 @@ both sides on every push.
     change whether the check is met. How many have a stored load on another
     threshold (half a second or more apart, `SAME_PACE_SECONDS`) is counted. The
     day comparison keeps Intervals.icu's own load for runs and swims.
+  - Every activity with Intervals.icu's heart-rate load (`intervals_hr_load`) is
+    held against ours worked out with the LTHR, maximum and resting heart rate
+    Intervals.icu recorded on it and the athlete's weighting
+    (`hr_comparison_load`), counted in five groups (`HEART_RATE_GROUPS`) and
+    reported. How many have a stored load on other heart rates of the athlete's
+    is counted, compared exactly. In the day comparison an outdoor ride and
+    another sport bring that load. With no weighting nothing is compared, and
+    neither the command nor a route ever says which weighting is set.
 - The frontend's types (`src/api/types.ts`) are written by hand after the response
   models. The made-up answers in `frontend/src/test/examples` hold the two together:
   `backend/tests/api/test_examples.py` checks each against its response model, and
@@ -792,10 +833,10 @@ both sides on every push.
   show, so both ask for it again (`thresholdProposalsKey`), and so does every
   confirmation, refused ones too. Look at each state in the mock with its scene,
   `/settings?rides=...` (the list is in `frontend/mock/backend.ts`).
-- After an FTP, a run's threshold pace or a swim's CSS is confirmed
-  (`src/pages/settings/ThresholdsSection.tsx`, `bringsLoads`) the screens that
-  show loads are asked for again: the Statistics screen, the Calendar and the
-  pages of activities. A heart rate asks for none of them. How
+- After any threshold is confirmed (`src/pages/settings/ThresholdsSection.tsx`),
+  and after the profile is saved (`ProfileSection.tsx`), the screens that show
+  loads are asked for again (`askLoadsAgain` in `src/api/athlete.ts`): the
+  Statistics screen, the Calendar and the pages of activities. How
   many loads changed is the server's `loads_changed`, said inside the
   announcement of "Confirmed."; the screen counts nothing itself.
 - The sections of Settings are listed once, in `src/pages/settings/sections.ts`:

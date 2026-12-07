@@ -144,6 +144,8 @@ def test_the_same_value_for_another_sport_is_a_value_of_its_own(
         ("run", "lthr", 170),
         ("run", "max_hr", 190),
         ("swim", "css", 100),
+        ("swim", "lthr", 150),
+        ("swim", "max_hr", 180),
     ],
 )
 def test_only_the_bikes_ftp_has_an_estimate_of_ours(
@@ -163,6 +165,34 @@ def test_the_runs_lthr_is_held_against_the_runs_maximum_heart_rate(
     assert refusal(engine, athlete, "run", "lthr", 190) == BELOW
     assert add(engine, athlete, "run", "lthr", 175) is True
     assert refusal(engine, athlete, "run", "max_hr", 175) == ABOVE
+
+
+def test_the_swims_lthr_is_held_against_the_swims_maximum_heart_rate(
+    engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, "swim", "max_hr", 180)
+
+    assert refusal(engine, athlete, "swim", "lthr", 180) == BELOW
+    assert add(engine, athlete, "swim", "lthr", 150) is True
+    assert refusal(engine, athlete, "swim", "max_hr", 150) == ABOVE
+    assert read_back(engine, athlete, "swim") == {"max_hr": [180.0], "lthr": [150.0]}
+
+
+def test_the_swims_heart_rates_are_held_against_no_other_sports(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # The bike's and the run's maxima below the swim's LTHR, their LTHRs above
+    # the swim's maximum: each sport's heart rates are its own.
+    add(engine, athlete, "bike", "max_hr", 140)
+    add(engine, athlete, "run", "max_hr", 140)
+    add(engine, athlete, "bike", "lthr", 130)
+    add(engine, athlete, "run", "lthr", 130)
+
+    assert add(engine, athlete, "swim", "lthr", 150) is True
+    assert add(engine, athlete, "swim", "max_hr", 180) is True
+    # And the swim's do not hold the others back.
+    assert add(engine, athlete, "run", "max_hr", 145) is True
+    assert read_back(engine, athlete, "run") == {"max_hr": [140.0, 145.0], "lthr": [130.0]}
 
 
 def test_the_runs_lthr_is_not_held_against_the_bikes_maximum_heart_rate(
@@ -189,7 +219,9 @@ def test_the_bikes_lthr_is_not_held_against_the_runs_maximum_heart_rate(
     assert refusal(engine, athlete, "bike", "lthr", 175) == BELOW
 
 
-@pytest.mark.parametrize(("sport", "kind"), [("swim", "lthr"), ("swim", "max_hr"), ("run", "ftp")])
+@pytest.mark.parametrize(
+    ("sport", "kind"), [("swim", "ftp"), ("swim", "threshold_pace"), ("run", "ftp")]
+)
 def test_a_pair_that_is_not_a_threshold_is_refused_and_nothing_is_written(
     engine: Engine, athlete: Athlete, sport: Sport, kind: Kind
 ) -> None:

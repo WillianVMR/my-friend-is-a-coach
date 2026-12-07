@@ -28,3 +28,20 @@ def decode_samples(data: bytes) -> list[float]:
     """The samples of a stored channel; NaN where one was missing."""
     raw = zlib.decompress(data)
     return list(struct.unpack(f"<{len(raw) // _BYTES_PER_SAMPLE}d", raw))
+
+
+def encode_hr_time(seconds: Sequence[float]) -> bytes:
+    """Pack an activity's time at each heart rate (`activity.hr_time`).
+
+    Item `b` is the seconds spent at `b` beats a minute, from 0 to the highest
+    heart rate with time (`app.athlete.heart.time_at_heart_rate`), packed as a
+    channel is. An activity whose heart-rate stream has no sample that counts
+    stores the empty list: worked out, and no time at any heart rate. That is
+    not NULL, which means not worked out or no heart-rate stream.
+    """
+    return encode_samples(seconds)
+
+
+def decode_hr_time(data: bytes) -> list[float]:
+    """An activity's stored time at each heart rate, as `encode_hr_time` packed it."""
+    return decode_samples(data)

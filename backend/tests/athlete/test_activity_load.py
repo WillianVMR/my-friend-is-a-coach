@@ -2,13 +2,17 @@
 
 Every value is made up. A ride's load is hours x (normalized power / FTP)^2 x
 100, a run's hours x (speed / threshold speed)^2 x 100 and a swim's hours x
-(speed / CSS speed)^3 x 100, worked out by hand next to each test.
+(speed / CSS speed)^3 x 100, worked out by hand next to each test. A
+heart-rate load is 100 x the sum of seconds x x e^(k x) over the time at each
+heart rate, over 3600 x xL e^(k xL), where x = (hr - rest) / (max - rest) and
+xL is x at LTHR: an hour at LTHR scores 100.
 """
 
+import math
 import threading
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import Engine, insert, select, text, update
@@ -17,9 +21,13 @@ from sqlalchemy.orm import Session
 from app.athlete import thresholds
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
+from app.athlete.compute import MODEL_VERSION
+from app.athlete.heart import WEIGHTINGS
+from app.athlete.load import Source, load_brought
 from app.athlete.power import load
 from app.athlete.thresholds import Kind
-from app.db.models import Activity, Athlete, Threshold
+from app.db.models import Activity, Athlete, Threshold, WellnessDay
+from app.ingestion.encoding import encode_hr_time
 
 pytestmark = pytest.mark.db
 
@@ -303,7 +311,9 @@ def test_each_athlete_goes_by_their_own_ftps(engine: Engine, athlete: Athlete) -
     assert stored(engine, theirs) == (pytest.approx(6400 / 81), 225, "ours")
 
 
-def test_a_confirmed_heart_rate_changes_no_load(engine: Engine, athlete: Athlete) -> None:
+def test_a_confirmed_heart_rate_changes_no_load_from_power(
+    engine: Engine, athlete: Athlete
+) -> None:
     ride = add(engine, athlete, 20)
     rebuild_activity_loads(engine)
     before = updated(engine)
@@ -326,6 +336,8 @@ def test_the_runs_and_the_swims_thresholds_change_no_rides_load(
     confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
     confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
     confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    confirm(engine, athlete, 150, november(1), sport="swim", kind="lthr")
+    confirm(engine, athlete, 180, november(1), sport="swim", kind="max_hr")
 
     assert rebuild_activity_loads(engine) == 0
     assert updated(engine) == before
@@ -455,9 +467,12 @@ def test_a_swim_goes_by_the_athletes_css(engine: Engine, athlete: Athlete) -> No
 def test_a_run_without_a_threshold_from_either_side_has_no_load_of_ours(
     engine: Engine, athlete: Athlete
 ) -> None:
-    # A heart rate of the run, and a swim's CSS, are no threshold for its load.
+    # A heart rate of the run, and a swim's CSS and heart rates, are no threshold
+    # for its load.
     confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
     confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    confirm(engine, athlete, 150, november(1), sport="swim", kind="lthr")
+    confirm(engine, athlete, 180, november(1), sport="swim", kind="max_hr")
     never = add_paced(engine, athlete, 20, "run", distance_m=10_000.0)
     zero = add_paced(engine, athlete, 21, "run", distance_m=10_000.0, intervals_threshold_pace=0.0)
 
@@ -626,3 +641,383 @@ def test_it_writes_nothing_but_the_load_columns(engine: Engine, athlete: Athlete
             58,
             None,
         )
+
+
+# --- heart rate ---------------------------------------------------------------------------------
+
+# Made-up heart rates: the athlete's LTHR of 160 and maximum of 190, and
+# Intervals.icu's 150 and 190, with a resting heart rate of 50.
+REST = 50
+
+
+def an_hour_at(beat: int) -> bytes:
+    """A time at each heart rate of one hour at one heart rate, as the pass stores it."""
+    seconds = [0.0] * (beat + 1)
+    seconds[beat] = 3600.0
+    return encode_hr_time(seconds)
+
+
+def on_intervals_rates(k: float) -> float:
+    """An hour at 160 on Intervals.icu's LTHR of 150 and maximum of 190, resting at 50.
+
+    x = 110 / 140 and xL = 100 / 140, so 100 x 1.1 x e^(k x 10 / 140).
+    """
+    return 100 * 1.1 * math.exp(k * 10 / 140)
+
+
+def add_heart(
+    engine: Engine,
+    athlete: Athlete,
+    day: int,
+    sport: str,
+    *,
+    type: str,
+    hr_time: bytes | None = None,
+    model_version: int | None = MODEL_VERSION,
+    **values: Any,
+) -> str:
+    """An activity on a day of November 2026, an hour at 160 unless said otherwise.
+
+    It carries Intervals.icu's LTHR of 150 and maximum of 190, and a load of
+    Intervals.icu's of 70.
+    """
+    name = f"i{uuid.uuid4().hex[:8]}"
+    values = {"intervals_lthr": 150.0, "intervals_max_hr": 190.0, "intervals_load": 70, **values}
+    with Session(engine) as session, session.begin():
+        session.add(
+            Activity(
+                athlete_id=athlete.id,
+                intervals_id=name,
+                sport=sport,
+                type=type,
+                start_time=datetime(2026, 11, day, 9, 0, tzinfo=UTC),
+                local_date=date(2026, 11, day),
+                raw={},
+                moving_seconds=3600,
+                hr_time=an_hour_at(160) if hr_time is None else hr_time,
+                model_version=model_version,
+                **values,
+            )
+        )
+    return name
+
+
+def outdoor_ride(engine: Engine, athlete: Athlete, day: int = 20, **values: Any) -> str:
+    return add_heart(engine, athlete, day, "bike", type="Ride", measured_power=False, **values)
+
+
+def pilates(engine: Engine, athlete: Athlete, day: int = 20, **values: Any) -> str:
+    return add_heart(engine, athlete, day, "other", type="Pilates", **values)
+
+
+def resting(engine: Engine, athlete: Athlete, day: int, value: int | None = REST) -> None:
+    with Session(engine) as session, session.begin():
+        found = session.scalars(
+            select(WellnessDay).where(
+                WellnessDay.athlete_id == athlete.id, WellnessDay.local_date == november(day)
+            )
+        ).one_or_none()
+        if found is None:
+            session.add(
+                WellnessDay(athlete_id=athlete.id, local_date=november(day), resting_hr=value)
+            )
+        else:
+            found.resting_hr = value
+
+
+def weighting(engine: Engine, athlete: Athlete, k: float | None) -> None:
+    with engine.begin() as connection:
+        connection.execute(update(Athlete).where(Athlete.id == athlete.id).values(hr_weighting=k))
+
+
+def own_heart_rates(engine: Engine, athlete: Athlete, sport: Sport = "bike") -> None:
+    confirm(engine, athlete, 160, november(1), sport=sport, kind="lthr")
+    confirm(engine, athlete, 190, november(1), sport=sport, kind="max_hr")
+
+
+def heart(engine: Engine, name: str) -> tuple[object, ...]:
+    """An activity's load of ours, its threshold pace and whose, and its heart rates and whose."""
+    with Session(engine) as session:
+        activity = session.scalars(select(Activity).where(Activity.intervals_id == name)).one()
+        return (
+            activity.load,
+            activity.load_pace,
+            activity.load_pace_source,
+            activity.load_lthr,
+            activity.load_max_hr,
+            activity.load_rest_hr,
+            activity.load_hr_source,
+        )
+
+
+def brought(engine: Engine, name: str) -> tuple[object, object] | None:
+    """The load the activity brings to the daily series and the Calendar, and whose.
+
+    From what is stored, as `load_brought` takes it; as objects, so that a
+    load can be compared with `pytest.approx`.
+    """
+    with Session(engine) as session:
+        activity = session.scalars(select(Activity).where(Activity.intervals_id == name)).one()
+        found = load_brought(
+            sport=activity.sport,
+            ours=activity.load,
+            model_version=activity.model_version,
+            intervals=activity.intervals_load,
+            pace_source=cast(Source | None, activity.load_pace_source),
+            hr_source=cast(Source | None, activity.load_hr_source),
+        )
+        return None if found is None else (found.load, found.source)
+
+
+@pytest.mark.parametrize("k", WEIGHTINGS)
+@pytest.mark.parametrize("make", [outdoor_ride, pilates], ids=["outdoor ride", "Pilates"])
+def test_an_outdoor_ride_and_another_activity_bring_ours_on_the_bikes_own_heart_rates(
+    engine: Engine, athlete: Athlete, make: Any, k: float
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    # The run's and the swim's are not read.
+    confirm(engine, athlete, 140, november(1), sport="run", kind="lthr")
+    confirm(engine, athlete, 200, november(1), sport="swim", kind="max_hr")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, k)
+    activity = make(engine, athlete)
+
+    assert rebuild_activity_loads(engine) == 1
+
+    # An hour at LTHR scores 100, whatever the weighting.
+    assert heart(engine, activity) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
+    assert brought(engine, activity) == (pytest.approx(100.0), "ours")
+
+
+@pytest.mark.parametrize("k", WEIGHTINGS)
+@pytest.mark.parametrize("make", [outdoor_ride, pilates], ids=["outdoor ride", "Pilates"])
+def test_on_intervals_icus_heart_rates_ours_is_stored_and_intervals_icus_brought(
+    engine: Engine, athlete: Athlete, make: Any, k: float
+) -> None:
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, k)
+    activity = make(engine, athlete)
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert heart(engine, activity) == (
+        pytest.approx(on_intervals_rates(k)),
+        None,
+        None,
+        150,
+        190,
+        50,
+        "intervals",
+    )
+    assert brought(engine, activity) == (70.0, "intervals")
+
+
+def test_a_run_with_its_own_heart_rates_and_no_own_threshold_pace_brings_the_heart_rate_load(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "run")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[0])
+    # A load from pace on Intervals.icu's 4 m/s could be worked out; it would
+    # not count, and the heart-rate load does.
+    run = add_heart(
+        engine, athlete, 20, "run", type="Run", distance_m=12000.0, intervals_threshold_pace=4.0
+    )
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, run) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
+    assert brought(engine, run) == (pytest.approx(100.0), "ours")
+
+
+def test_a_swim_with_its_own_css_keeps_the_load_from_pace_beside_its_own_heart_rates(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "swim")
+    confirm(engine, athlete, 100, november(1), sport="swim", kind="css")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[1])
+    # An hour over 3,600 m is 1 m/s, the CSS of 100 s per 100 m: 100.
+    swim = add_heart(engine, athlete, 20, "swim", type="Swim", distance_m=3600.0)
+    # The same, faster: 4,500 m is 1.25 m/s, 1 x 1.25^3 x 100 = 195.3125, so
+    # the load from pace is told apart from the heart-rate load of 100.
+    faster = add_heart(engine, athlete, 20, "swim", type="Swim", distance_m=4500.0)
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, swim) == (pytest.approx(100.0), 100.0, "ours", None, None, None, None)
+    assert heart(engine, faster) == (
+        pytest.approx(195.3125),
+        100.0,
+        "ours",
+        None,
+        None,
+        None,
+        None,
+    )
+    assert brought(engine, faster) == (pytest.approx(195.3125), "ours")
+
+
+def test_a_swim_on_intervals_icus_css_and_its_own_heart_rates_brings_the_heart_rate_load(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # Step 3 of stage 3 stored the load from pace on Intervals.icu's CSS, not
+    # counted; the swim's own heart rates now give one that counts.
+    own_heart_rates(engine, athlete, "swim")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[0])
+    swim = add_heart(
+        engine, athlete, 20, "swim", type="Swim", distance_m=4050.0, intervals_threshold_pace=1.25
+    )
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, swim) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
+    assert brought(engine, swim) == (pytest.approx(100.0), "ours")
+
+
+def test_without_a_weighting_no_heart_rate_load_is_worked_out(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    own_heart_rates(engine, athlete, "run")
+    resting(engine, athlete, 20)
+    ride = outdoor_ride(engine, athlete)
+    # The run falls back on its load from pace on Intervals.icu's threshold:
+    # an hour over 12,000 m at 4 m/s threshold is (3.333 / 4)^2 x 100 = 625 / 9.
+    run = add_heart(
+        engine, athlete, 20, "run", type="Run", distance_m=12000.0, intervals_threshold_pace=4.0
+    )
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (None,) * 7
+    assert heart(engine, run) == (
+        pytest.approx(625 / 9),
+        250.0,
+        "intervals",
+        None,
+        None,
+        None,
+        None,
+    )
+    assert brought(engine, ride) == (70.0, "intervals")
+    assert brought(engine, run) == (70.0, "intervals")
+
+
+def test_without_a_resting_heart_rate_that_day_no_heart_rate_load_is_worked_out(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    weighting(engine, athlete, WEIGHTINGS[0])
+    # One the day before, one recorded empty on the day: neither is that day's.
+    resting(engine, athlete, 19)
+    resting(engine, athlete, 20, None)
+    ride = outdoor_ride(engine, athlete)
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (None,) * 7
+    assert brought(engine, ride) == (70.0, "intervals")
+
+
+@pytest.mark.parametrize("version", [None, MODEL_VERSION - 1])
+def test_a_time_at_heart_rate_of_older_formulas_gives_no_heart_rate_load(
+    engine: Engine, athlete: Athlete, version: int | None
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[1])
+    ride = outdoor_ride(engine, athlete, model_version=version)
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (None,) * 7
+    assert brought(engine, ride) == (70.0, "intervals")
+
+
+def test_only_the_athletes_lthr_holding_takes_intervals_icus_pair_whole(
+    engine: Engine, athlete: Athlete
+) -> None:
+    confirm(engine, athlete, 160, november(1), kind="lthr")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[0])
+    ride = outdoor_ride(engine, athlete)
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (
+        pytest.approx(on_intervals_rates(WEIGHTINGS[0])),
+        None,
+        None,
+        150,
+        190,
+        50,
+        "intervals",
+    )
+    assert brought(engine, ride) == (70.0, "intervals")
+
+
+def test_the_athletes_pair_is_used_where_intervals_icu_recorded_only_one_heart_rate(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[1])
+    ride = outdoor_ride(engine, athlete, intervals_max_hr=None)
+    # Without the athlete's pair, Intervals.icu's lone LTHR gives none.
+    alone = pilates(engine, athlete, intervals_max_hr=None)
+    with engine.begin() as connection:
+        connection.execute(text("delete from threshold where sport = 'bike' and kind = 'max_hr'"))
+    rebuild_activity_loads(engine)
+    assert heart(engine, alone) == (None,) * 7
+
+    own_heart_rates(engine, athlete, "bike")
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (pytest.approx(100.0), None, None, 160, 190, 50, "ours")
+
+
+def test_a_ride_with_measured_power_has_no_heart_rate_load(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[0])
+    # Measured, but no normalized power of ours: recorded at uneven steps.
+    ride = add_heart(engine, athlete, 20, "bike", type="Ride", measured_power=True)
+
+    rebuild_activity_loads(engine)
+
+    assert heart(engine, ride) == (None,) * 7
+    assert brought(engine, ride) == (70.0, "intervals")
+
+
+def test_a_new_resting_heart_rate_or_weighting_moves_the_heart_rate_load(
+    engine: Engine, athlete: Athlete
+) -> None:
+    own_heart_rates(engine, athlete, "bike")
+    resting(engine, athlete, 20)
+    weighting(engine, athlete, WEIGHTINGS[0])
+    # Half an hour at 175: x = 125 / 140 and xL = 110 / 140.
+    seconds = [0.0] * 176
+    seconds[175] = 1800.0
+    ride = outdoor_ride(engine, athlete, hr_time=encode_hr_time(seconds))
+    rebuild_activity_loads(engine)
+    assert rebuild_activity_loads(engine) == 0
+
+    def expected(k: float, rest: int) -> float:
+        span = 190 - rest
+        x, lthr = (175 - rest) / span, (160 - rest) / span
+        return 100 * 1800 * x * math.exp(k * x) / (3600 * lthr * math.exp(k * lthr))
+
+    assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[0], 50))
+
+    resting(engine, athlete, 20, 60)
+    assert rebuild_activity_loads(engine) == 1
+    assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[0], 60))
+    assert heart(engine, ride)[5] == 60
+
+    weighting(engine, athlete, WEIGHTINGS[1])
+    assert rebuild_activity_loads(engine) == 1
+    assert heart(engine, ride)[0] == pytest.approx(expected(WEIGHTINGS[1], 60))

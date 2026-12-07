@@ -265,6 +265,7 @@ def get_calendar(
                 Activity.model_version,
                 Activity.intervals_load,
                 Activity.load_pace_source,
+                Activity.load_hr_source,
                 Activity.counts.label("counts"),
                 Activity.dedup_group_id,
             ).where(*shown)
@@ -326,6 +327,7 @@ def _stored(
     model_version: int | None,
     intervals_load: int | None,
     load_pace_source: Source | None,
+    load_hr_source: Source | None,
     counts: bool,
     dedup_group_id: uuid.UUID | None,
     flags: list[FlagKind],
@@ -336,6 +338,7 @@ def _stored(
         model_version=model_version,
         intervals=intervals_load,
         pace_source=load_pace_source,
+        hr_source=load_hr_source,
     )
     return _Stored(
         day=local_date,

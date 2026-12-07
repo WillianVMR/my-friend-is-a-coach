@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -7,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from app.athlete.heart import WEIGHTINGS
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -865,6 +867,126 @@ def test_the_loads_are_rebuilt_while_another_batch_computes(
     # 1 h x (200 / 200)^2 x 100 = 100.
     assert ride(migrated_database)["load"] == pytest.approx(100.0)
     assert bike_load_on_the_21st(migrated_database) == pytest.approx(100.0)
+
+
+# --- a day's resting heart rate reaches the heart-rate loads -------------------------------
+
+# An outdoor ride on 21 November, with Intervals.icu's LTHR of 150 and maximum
+# of 190 recorded on it.
+A_RIDE_BY_HEART_RATE = {
+    **payloads.OUTDOOR_RIDE,
+    "id": "i300001",
+    "start_date_local": "2026-11-21T08:30:00",
+    "start_date": "2026-11-21T11:30:00Z",
+    "icu_training_load": 70,
+    "lthr": 150,
+    "athlete_max_hr": 190,
+}
+
+# An hour at 160 beats a minute, moving: a sample every 10 seconds.
+AN_HOUR_AT_160 = [
+    {"type": "time", "data": list(range(0, 3601, 10))},
+    {"type": "heartrate", "data": [160] * 361},
+    {"type": "distance", "data": [25.0 * n for n in range(361)]},
+]
+
+
+def serve_a_day_resting_at(server: FakeIntervals, resting: int) -> None:
+    server.reply(payloads.ATHLETE)
+    server.reply([A_RIDE_BY_HEART_RATE])
+    server.reply([{**payloads.WELLNESS_DAY, "restingHR": resting}])
+
+
+def heart_rate_load(database_url: str) -> tuple[Any, ...]:
+    engine = create_engine(database_url)
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "select load, load_lthr, load_max_hr, load_rest_hr, load_hr_source "
+                "from activity where intervals_id = :id"
+            ),
+            {"id": A_RIDE_BY_HEART_RATE["id"]},
+        ).one()
+    engine.dispose()
+    return tuple(row)
+
+
+def test_a_sync_that_changes_a_days_resting_heart_rate_moves_that_days_heart_rate_load(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_day_resting_at(server, 50)
+    server.reply(AN_HOUR_AT_160)
+    api.post(RUN)
+    # No weighting yet: Intervals.icu's load.
+    assert heart_rate_load(migrated_database) == (None, None, None, None, None)
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(70.0)
+    k = WEIGHTINGS[0]
+    engine = create_engine(migrated_database)
+    with engine.begin() as connection:
+        connection.execute(text("update athlete set hr_weighting = :k"), {"k": k})
+    engine.dispose()
+
+    serve_a_day_resting_at(server, 50)
+    api.post(RUN)
+
+    # On Intervals.icu's heart rates, stored and not counted: x = 110 / 140
+    # and xL = 100 / 140, so 100 x 1.1 x e^(k x 10 / 140).
+    assert heart_rate_load(migrated_database) == (
+        pytest.approx(110 * math.exp(k * 10 / 140)),
+        150,
+        190,
+        50,
+        "intervals",
+    )
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(70.0)
+
+    # The watch corrected the morning's resting heart rate.
+    serve_a_day_resting_at(server, 60)
+    response = api.post(RUN)
+
+    assert response.json()["wellness_updated"] == 1
+    assert response.json()["model"] == NO_MODEL
+    # x = 100 / 130 and xL = 90 / 130: 100 x 10 / 9 x e^(k x 10 / 130).
+    assert heart_rate_load(migrated_database) == (
+        pytest.approx(1000 / 9 * math.exp(k * 10 / 130)),
+        150,
+        190,
+        60,
+        "intervals",
+    )
+
+
+def test_a_days_resting_heart_rate_reaches_the_series_on_the_athletes_heart_rates(
+    api: TestClient, server: FakeIntervals, migrated_database: str
+) -> None:
+    serve_a_day_resting_at(server, 50)
+    server.reply(AN_HOUR_AT_160)
+    api.post(RUN)
+    k = WEIGHTINGS[1]
+    engine = create_engine(migrated_database)
+    with engine.begin() as connection:
+        connection.execute(text("update athlete set hr_weighting = :k"), {"k": k})
+        for kind, value in (("lthr", 150), ("max_hr", 190)):
+            connection.execute(
+                text(
+                    "insert into threshold (id, athlete_id, sport, kind, value, source, "
+                    "valid_from, confirmed_at) select gen_random_uuid(), id, 'bike', :kind, "
+                    ":value, 'manual', '2026-11-01', :now from athlete"
+                ),
+                {"kind": kind, "value": value, "now": NOW},
+            )
+    engine.dispose()
+    serve_a_day_resting_at(server, 50)
+    api.post(RUN)
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(110 * math.exp(k * 10 / 140))
+
+    serve_a_day_resting_at(server, 60)
+    api.post(RUN)
+
+    assert heart_rate_load(migrated_database)[3:] == (60, "ours")
+    assert bike_load_on_the_21st(migrated_database) == pytest.approx(
+        1000 / 9 * math.exp(k * 10 / 130)
+    )
 
 
 # --- an import brings fitness up to date ---------------------------------------------------

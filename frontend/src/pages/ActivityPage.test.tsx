@@ -373,6 +373,175 @@ describe('the page of an activity', () => {
     expect(screen.queryByText(/not counted until/)).toBeNull()
   })
 
+  /** An activity with no measured power: its load of ours, if any, from heart rate. */
+  const byHeartRate = (changes: Partial<ActivityDetail>) =>
+    ride({
+      indoor: null,
+      device: 'Garmin fenix 6',
+      average_watts: null,
+      normalized_watts: null,
+      intervals_normalized_watts: null,
+      ftp: null,
+      ftp_source: null,
+      duplicate_group: null,
+      copies: [],
+      ...changes,
+    })
+
+  const HR_NOT_COUNTED =
+    'Our load from heart rate is not counted until your own LTHR and maximum heart rate hold on this day. Set them under Settings.'
+
+  it('counts an outdoor ride’s load from heart rate on your own heart rates, with the heart rates behind it', async () => {
+    backend({
+      [RIDE]: byHeartRate({
+        sport: 'bike',
+        type: 'Ride',
+        indoor: false,
+        load: 72.4,
+        load_source: 'ours',
+        intervals_load: 71,
+        hr_load: 72.4,
+        load_lthr: 162,
+        load_max_hr: 186,
+        load_rest_hr: 48,
+        hr_source: 'ours',
+        hr_load_counts: true,
+        intervals_hr_load: 71,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await numbers()).toEqual({
+      'Moving time': '1 h',
+      'Start to finish': '1 h 2 min',
+      Distance: '31.3 km',
+      'Average heart rate': '141 bpm',
+      // Intervals.icu's load from heart rate stands beside ours on its row.
+      Load: '72.4',
+      'Our load from heart rate':
+        '72.4 (Intervals.icu’s load from heart rate 71.0)',
+      'LTHR used': '162 bpm, yours',
+      'Maximum heart rate used': '186 bpm, yours',
+      'Resting heart rate used': '48 bpm, from the day’s wellness',
+    })
+    expect(screen.queryByText(HR_NOT_COUNTED)).toBeNull()
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it('shows a Pilates session’s load from heart rate on Intervals.icu’s heart rates as not counted', async () => {
+    backend({
+      [RIDE]: byHeartRate({
+        sport: 'other',
+        type: 'Pilates',
+        name: 'Pilates',
+        distance_m: null,
+        // What the session brings: Intervals.icu's own.
+        load: 15,
+        load_source: 'intervals',
+        intervals_load: 15,
+        hr_load: 18.6,
+        load_lthr: 158,
+        load_max_hr: 183,
+        load_rest_hr: 51,
+        hr_source: 'intervals',
+        hr_load_counts: false,
+        intervals_hr_load: 15,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await numbers()).toEqual({
+      'Moving time': '1 h',
+      'Start to finish': '1 h 2 min',
+      'Average heart rate': '141 bpm',
+      Load: '15.0, from Intervals.icu',
+      'Our load from heart rate':
+        '18.6 (Intervals.icu’s load from heart rate 15.0)',
+      'LTHR used': '158 bpm, from Intervals.icu',
+      'Maximum heart rate used': '183 bpm, from Intervals.icu',
+      'Resting heart rate used': '51 bpm, from the day’s wellness',
+    })
+    expect(screen.getByText(HR_NOT_COUNTED)).toBeInTheDocument()
+  })
+
+  it('shows a swim’s load from heart rate on its own heart rates, and nothing of pace', async () => {
+    backend({
+      [RIDE]: byHeartRate({
+        sport: 'swim',
+        type: 'Swim',
+        distance_m: 2400,
+        load: 41.3,
+        load_source: 'ours',
+        intervals_load: 38,
+        // Intervals.icu has a load from pace too: never beside ours from heart rate.
+        intervals_pace_load: 29,
+        hr_load: 41.3,
+        load_lthr: 150,
+        load_max_hr: 172,
+        load_rest_hr: 48,
+        hr_source: 'ours',
+        hr_load_counts: true,
+        intervals_hr_load: 39.5,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('41.3')
+    expect(shown['Our load from heart rate']).toBe(
+      '41.3 (Intervals.icu’s load from heart rate 39.5)',
+    )
+    expect(shown['LTHR used']).toBe('150 bpm, yours')
+    expect(shown['Maximum heart rate used']).toBe('172 bpm, yours')
+    expect(shown).not.toHaveProperty('CSS used')
+    expect(shown).not.toHaveProperty('Our load from pace')
+    expect(screen.queryByText(/load from pace/)).toBeNull()
+    expect(screen.queryByText(HR_NOT_COUNTED)).toBeNull()
+  })
+
+  it('leaves a ride with power as it was, with nothing of heart rate', async () => {
+    backend({ [RIDE]: json(activityExample) })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('61.5 (Intervals.icu 64.0)')
+    expect(shown).not.toHaveProperty('Our load from heart rate')
+    expect(shown).not.toHaveProperty('LTHR used')
+    expect(shown).not.toHaveProperty('Maximum heart rate used')
+    expect(shown).not.toHaveProperty('Resting heart rate used')
+    expect(screen.queryByText(/load from heart rate/)).toBeNull()
+  })
+
+  it('leaves a run with a load from pace as it was, with nothing of heart rate', async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'run',
+        distance_m: 12000,
+        load: 79,
+        load_source: 'ours',
+        pace_load: 79,
+        intervals_load: 55,
+        intervals_pace_load: 74.5,
+        threshold_pace: 300,
+        threshold_pace_source: 'ours',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('79.0 (Intervals.icu’s load from pace 74.5)')
+    expect(shown['Threshold pace used']).toBe('5:00/km, yours')
+    expect(shown).not.toHaveProperty('Our load from heart rate')
+    expect(shown).not.toHaveProperty('LTHR used')
+    expect(screen.queryByText(/load from heart rate/)).toBeNull()
+    expect(screen.queryByText(HR_NOT_COUNTED)).toBeNull()
+  })
+
   it('shows no normalized power that is not ours', async () => {
     // The ride still waits for its numbers: Intervals.icu's stand alone.
     backend({

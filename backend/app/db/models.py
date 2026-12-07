@@ -61,6 +61,7 @@ class Athlete(Base):
             ),
             name="sports_once",
         ),
+        CheckConstraint("hr_weighting in (1.67, 1.92)", name="hr_weighting"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -76,6 +77,11 @@ class Athlete(Base):
     # Generate plans these sports (decided by the athlete on 2026-12-07, step 10
     # of stage 3).
     sports: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{bike}'"))
+    # The weighting of the heart-rate load, one of the two published constants
+    # (`app.athlete.heart.WEIGHTINGS`), chosen in the profile. Empty until the
+    # athlete chooses, and until then no heart-rate load of ours is worked out
+    # (spec 8.5).
+    hr_weighting: Mapped[float | None]
 
 
 class Threshold(Base):
@@ -506,7 +512,7 @@ class PlannedSession(Base):
     # The thresholds its targets were resolved against (`snapshot_to_json`).
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
     # Its place among the legs of its day's brick, from 1, or null for a session
-    # that is no leg (migration 0021, the brick step of stage 3). Generate writes
+    # that is no leg (migration 0022, the brick step of stage 3). Generate writes
     # it with the row; it is not one of the publisher's five.
     brick_leg: Mapped[int | None] = mapped_column(SmallInteger)
     # What was published of it (spec 14.2), written by the publisher alone. A
@@ -545,6 +551,19 @@ class Activity(Base):
         ),
         CheckConstraint("load_pace > 0", name="load_pace"),
         CheckConstraint("load_pace is null or load_ftp is null", name="load_pace_or_ftp"),
+        CheckConstraint("load_hr_source in ('ours', 'intervals')", name="load_hr_source"),
+        CheckConstraint(
+            "(load_lthr is null) = (load_hr_source is null) "
+            "and (load_max_hr is null) = (load_hr_source is null) "
+            "and (load_rest_hr is null) = (load_hr_source is null)",
+            name="load_hr_with_source",
+        ),
+        CheckConstraint(
+            "load_rest_hr > 0 and load_rest_hr < load_lthr and load_lthr < load_max_hr",
+            name="load_hr_order",
+        ),
+        CheckConstraint("load_hr_source is null or load_ftp is null", name="load_hr_or_ftp"),
+        CheckConstraint("load_hr_source is null or load_pace is null", name="load_hr_or_pace"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -573,6 +592,13 @@ class Activity(Base):
     intervals_threshold_pace: Mapped[float | None]
     # Intervals.icu's load from pace, kept to compare ours against (spec 8.8).
     intervals_pace_load: Mapped[float | None]
+    # Intervals.icu's heart-rate load, and the LTHR, maximum and resting heart
+    # rate it recorded on the activity, as they were sent. Kept to compare our
+    # heart-rate load against, worked out on the same heart rates (spec 8.8).
+    intervals_hr_load: Mapped[float | None]
+    intervals_lthr: Mapped[float | None]
+    intervals_max_hr: Mapped[float | None]
+    intervals_resting_hr: Mapped[float | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -618,6 +644,21 @@ class Activity(Base):
     # an FTP.
     load_pace: Mapped[float | None]
     load_pace_source: Mapped[str | None] = mapped_column(Text)
+    # For a heart-rate load, the LTHR, maximum and resting heart rate it was
+    # worked out with, and whose the LTHR and maximum were, as
+    # `app.athlete.load` chooses. Set all four together with the load by the
+    # same rebuild; empty when there is no heart-rate load of ours, and never
+    # next to an FTP or a threshold pace.
+    load_lthr: Mapped[float | None]
+    load_max_hr: Mapped[float | None]
+    load_rest_hr: Mapped[float | None]
+    load_hr_source: Mapped[str | None] = mapped_column(Text)
+    # The seconds spent at each whole heart rate, from 0 to the highest with
+    # time, packed by `app.ingestion.encoding.encode_hr_time`. Filled by the
+    # pass from the streams (`app.athlete.compute`); every heart-rate load is
+    # worked out from it. Empty means not worked out yet or no heart-rate
+    # stream; no time at any heart rate is an empty list, not empty.
+    hr_time: Mapped[bytes | None] = mapped_column(LargeBinary)
     # The version of the formulas that produced the normalized power, the
     # activity's curve and its flags from the streams (`app.athlete.compute`).
     # Empty means they are still to be computed. A ride's load of ours is

@@ -16,6 +16,7 @@ from app.athlete.check import (
     Agreement,
     CurveValue,
     DayComparison,
+    HeartRateComparison,
     PacedComparison,
     RideComparison,
     best_of_each_side,
@@ -23,14 +24,20 @@ from app.athlete.check import (
     compare_days,
     compare_numbers,
     compare_series,
+    count_agreeing_heart_rate,
     count_agreeing_paced,
     count_load_sources,
+    count_on_other_heart_rates,
     count_paced_on_another_threshold,
     count_rides_on_another_ftp,
     curve_is_met,
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    heart_rate_comparisons,
+    heart_rate_group,
+    hr_comparison_load,
+    hr_weighting_set,
     paced_comparison_load,
     paced_comparisons,
     ride_comparisons,
@@ -41,6 +48,7 @@ from app.athlete.daily import rebuild_daily_load
 from app.athlete.fitness import ActivityLoad
 from app.db.models import Activity, ActivityCurve, ActivityFlag, Athlete, DailyLoad, WellnessDay
 from app.ingestion import schemas
+from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from tests.ingestion.fake import FakeIntervals
 
@@ -1206,6 +1214,358 @@ def test_load_sources_count_a_run_or_swim_load_of_ours_only_on_the_athletes_own_
         assert count_load_sources(session) == (2, 5)
 
 
+def add_by_heart_rate(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str = "bike",
+    source: str,
+    version: int | None = compute.MODEL_VERSION,
+) -> None:
+    """An activity whose stored load of ours is a heart-rate load on `source`'s heart rates."""
+    local_date = date(2026, 11, 21)
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=intervals_id,
+            sport=sport,
+            type={"bike": "Ride", "run": "Run", "swim": "Swim"}.get(sport, "Pilates"),
+            start_time=datetime.combine(local_date, time(9, 0), tzinfo=UTC),
+            local_date=local_date,
+            raw={},
+            measured_power=False,
+            intervals_load=40,
+            load=50.0,
+            load_lthr=160.0,
+            load_max_hr=190.0,
+            load_rest_hr=50.0,
+            load_hr_source=source,
+            model_version=version,
+        )
+    )
+
+
+def test_load_sources_count_a_heart_rate_load_of_ours_only_when_it_counts(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_by_heart_rate(session, athlete, "outdoor ride", source="ours")
+        add_by_heart_rate(session, athlete, "Pilates", sport="other", source="ours")
+        # A run's or a swim's counts as a heart-rate load, whatever its pace.
+        add_by_heart_rate(session, athlete, "run", sport="run", source="ours")
+        add_by_heart_rate(session, athlete, "on their heart rates", source="intervals")
+        add_by_heart_rate(
+            session, athlete, "swim of older formulas", sport="swim", source="ours", version=None
+        )
+
+    with Session(engine) as session:
+        assert count_load_sources(session) == (3, 5)
+
+
+# --- the heart-rate load -----------------------------------------------------------------------
+
+# Intervals.icu's heart rates on the made-up activities below, in beats per minute.
+LTHR, MAX_HR, REST = 160.0, 190.0, 50.0
+
+
+def at_beat(beat: int, seconds: float = 3600.0) -> bytes:
+    """A stored time at each heart rate: `seconds` at `beat` beats a minute, none at any other."""
+    return encode_hr_time([0.0] * beat + [seconds])
+
+
+def weigh(engine: Engine, athlete: Athlete, weighting: float | None) -> None:
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).hr_weighting = weighting
+
+
+def add_hr(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str = "bike",
+    hr_time: bytes | None = at_beat(160),
+    hr_load: float | None = 100.0,
+    lthr: float | None = LTHR,
+    max_hr: float | None = MAX_HR,
+    rest: float | None = REST,
+    stored: tuple[float, float, str] | None = None,
+    on: date | None = None,
+    day: int = 21,
+    version: int | None = compute.MODEL_VERSION,
+    **values: Any,
+) -> None:
+    """A made-up activity with a time at each heart rate and Intervals.icu's heart-rate load.
+
+    By default an outdoor ride of an hour at 160, Intervals.icu's LTHR: one
+    hour at LTHR scores 100 whatever the weighting, against Intervals.icu's
+    100. With `stored`, its stored load of ours is a heart-rate load on that
+    LTHR, maximum heart rate and source; its value plays no part here.
+    """
+    local_date = on or date(2026, 11, day)
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=intervals_id,
+            sport=sport,
+            type={"bike": "Ride", "run": "Run", "swim": "Swim"}.get(sport, "Pilates"),
+            start_time=datetime.combine(local_date, time(8, 0), tzinfo=UTC),
+            local_date=local_date,
+            raw={},
+            hr_time=hr_time,
+            model_version=version,
+            intervals_load=40,
+            intervals_hr_load=hr_load,
+            intervals_lthr=lthr,
+            intervals_max_hr=max_hr,
+            intervals_resting_hr=rest,
+            load=55.0 if stored is not None else None,
+            load_lthr=stored[0] if stored is not None else None,
+            load_max_hr=stored[1] if stored is not None else None,
+            load_rest_hr=REST if stored is not None else None,
+            load_hr_source=stored[2] if stored is not None else None,
+            **values,
+        )
+    )
+
+
+# An hour at 120: x = (120 - 50) / (190 - 50) = 0.5 and xL = (160 - 50) / 140 = 110 / 140, so
+# 100 x 3600 x 0.5 x 0.64 x e^(k x 0.5) / (3600 x 110/140 x 0.64 x e^(k x 110/140)).
+def an_hour_at_120(k: float) -> float:
+    return 100 * 0.5 * math.exp(k * 0.5) / (110 / 140 * math.exp(k * 110 / 140))
+
+
+def test_heart_rate_loads_are_compared_on_intervals_heart_rates_and_the_weighting_newest_first(
+    engine: Engine, athlete: Athlete
+) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "outdoor", day=21, name="Hills")
+        # Stored on the athlete's own heart rates: they play no part in the load compared.
+        add_hr(
+            session,
+            athlete,
+            "run",
+            sport="run",
+            day=20,
+            hr_time=at_beat(120),
+            hr_load=60.0,
+            stored=(170.0, 195.0, "ours"),
+        )
+        add_hr(session, athlete, "ride with power", day=19, measured_power=True)
+        add_hr(session, athlete, "swim", sport="swim", day=18, hr_time=at_beat(160, 1800.0))
+        add_hr(session, athlete, "Pilates", sport="other", day=17, hr_load=97.0)
+
+    with Session(engine) as session:
+        compared = heart_rate_comparisons(session)
+
+    assert [(one.intervals_id, one.group) for one in compared] == [
+        ("outdoor", "outdoor_ride"),
+        ("run", "run"),
+        ("ride with power", "ride_with_power"),
+        ("swim", "swim"),
+        ("Pilates", "other"),
+    ]
+    outdoor, run, power, swim, pilates = compared
+    assert outdoor == HeartRateComparison(
+        day=date(2026, 11, 21),
+        name="Hills",
+        intervals_id="outdoor",
+        group="outdoor_ride",
+        load=pytest.approx(100.0),  # type: ignore[arg-type]
+        intervals_hr_load=100.0,
+        intervals_lthr=LTHR,
+        intervals_max_hr=MAX_HR,
+        stored_load_lthr=None,
+        stored_load_max_hr=None,
+        stored_load_hr_source=None,
+    )
+    # With the weighting of 1.92: 100 x 0.5 x e^0.96 / (0.7857 x e^1.5086) = 36.77.
+    assert run.load == pytest.approx(an_hour_at_120(1.92))
+    assert run.load == pytest.approx(36.77, abs=0.01)
+    assert run.load_difference == pytest.approx(an_hour_at_120(1.92) - 60.0)
+    assert not run.load_agrees
+    assert power.load == pytest.approx(100.0)
+    # Half an hour at LTHR: 50, against 100.
+    assert swim.load == pytest.approx(50.0)
+    assert not swim.load_agrees
+    # 100 against 97: 3 points, where max(2, 3% of 97 = 2.91) is allowed.
+    assert pilates.load_difference == pytest.approx(3.0)
+    assert not pilates.load_agrees
+
+
+def test_the_heart_rate_load_compared_takes_the_athletes_weighting(
+    engine: Engine, athlete: Athlete
+) -> None:
+    weigh(engine, athlete, 1.67)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "i1", hr_time=at_beat(120))
+
+    with Session(engine) as session:
+        (one,) = heart_rate_comparisons(session)
+
+    # 100 x 0.5 x e^0.835 / (0.7857 x e^1.3121) = 39.49.
+    assert one.load == pytest.approx(an_hour_at_120(1.67))
+    assert one.load == pytest.approx(39.49, abs=0.01)
+
+
+def test_without_a_weighting_no_heart_rate_load_is_compared(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "i1")
+
+    with Session(engine) as session:
+        assert not hr_weighting_set(session)
+        assert heart_rate_comparisons(session) == []
+
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session:
+        assert hr_weighting_set(session)
+        assert [one.intervals_id for one in heart_rate_comparisons(session)] == ["i1"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"hr_load": None},
+        {"hr_time": None},
+        {"version": None},
+        {"version": compute.MODEL_VERSION - 1},
+        {"lthr": None},
+        {"max_hr": None},
+        {"rest": None},
+        {"rest": 0.0},
+        {"rest": 160.0},
+        {"lthr": 190.0},
+        {"lthr": math.nan},
+        {"is_canonical": False, "dedup_group_id": uuid.UUID(int=1)},
+        {"deleted_at": datetime(2026, 11, 22, tzinfo=UTC)},
+    ],
+    ids=[
+        "no heart-rate load of theirs",
+        "no time at each heart rate",
+        "not worked out",
+        "of older formulas",
+        "no LTHR",
+        "no maximum heart rate",
+        "no resting heart rate",
+        "a resting heart rate of zero",
+        "a resting heart rate at LTHR",
+        "an LTHR at the maximum",
+        "an LTHR that is not a number",
+        "a copy",
+        "deleted",
+    ],
+)
+def test_an_activity_without_what_the_heart_rate_comparison_needs_is_not_compared(
+    engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "i1", **values)
+
+    with Session(engine) as session:
+        assert heart_rate_comparisons(session) == []
+
+
+def test_heart_rate_loads_are_counted_per_group(engine: Engine, athlete: Athlete) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "outdoor 1")
+        add_hr(session, athlete, "outdoor 2", hr_load=90.0)
+        add_hr(session, athlete, "run", sport="run")
+        add_hr(session, athlete, "virtual ride", normalized_watts=200.0)
+
+    with Session(engine) as session:
+        counted = count_agreeing_heart_rate(heart_rate_comparisons(session))
+
+    assert counted == {
+        "ride_with_power": Agreement(1, 1),
+        "outdoor_ride": Agreement(2, 1),
+        "run": Agreement(1, 1),
+        "swim": Agreement(0, 0),
+        "other": Agreement(0, 0),
+    }
+
+
+def test_heart_rate_loads_whose_stored_load_used_other_heart_rates_are_counted(
+    engine: Engine, athlete: Athlete
+) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "another LTHR", day=21, stored=(165.0, MAX_HR, "ours"))
+        add_hr(session, athlete, "another maximum", day=20, stored=(LTHR, 195.0, "ours"))
+        add_hr(session, athlete, "the same", day=19, stored=(LTHR, MAX_HR, "ours"))
+        add_hr(session, athlete, "theirs", day=18, stored=(LTHR, MAX_HR, "intervals"))
+        add_hr(session, athlete, "none", day=17)
+
+    with Session(engine) as session:
+        compared = heart_rate_comparisons(session)
+
+    assert [(one.intervals_id, one.stored_load_on_other_heart_rates) for one in compared] == [
+        ("another LTHR", True),
+        ("another maximum", True),
+        ("the same", False),
+        ("theirs", False),
+        ("none", False),
+    ]
+    assert count_on_other_heart_rates(compared) == 2
+
+
+def test_the_heart_rate_load_compared_needs_the_time_the_weighting_and_heart_rates() -> None:
+    hour = at_beat(160)
+    heart_rates = {"intervals_lthr": LTHR, "intervals_max_hr": MAX_HR, "intervals_resting_hr": REST}
+    current = compute.MODEL_VERSION
+    assert hr_comparison_load(hour, current, weighting=1.92, **heart_rates) == pytest.approx(100.0)
+    assert hr_comparison_load(hour, current, weighting=None, **heart_rates) is None
+    assert hr_comparison_load(None, current, weighting=1.92, **heart_rates) is None
+    assert hr_comparison_load(hour, None, weighting=1.92, **heart_rates) is None
+    assert hr_comparison_load(hour, current, weighting=2.0, **heart_rates) is None
+    no_rest = heart_rates | {"intervals_resting_hr": None}
+    assert hr_comparison_load(hour, current, weighting=1.92, **no_rest) is None
+
+
+def test_the_group_of_a_heart_rate_load_follows_the_sport_and_the_power() -> None:
+    assert heart_rate_group("bike", True, None) == "ride_with_power"
+    assert heart_rate_group("bike", None, 200.0) == "ride_with_power"
+    assert heart_rate_group("bike", False, None) == "outdoor_ride"
+    assert heart_rate_group("bike", None, None) == "outdoor_ride"
+    assert heart_rate_group("run", True, 200.0) == "run"
+    assert heart_rate_group("swim", None, None) == "swim"
+    assert heart_rate_group("other", True, 200.0) == "other"
+
+
+def test_the_days_compared_take_our_heart_rate_load_for_outdoor_rides_and_other_sports(
+    engine: Engine, athlete: Athlete
+) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        # Ours is 100 (an hour at LTHR) where Intervals.icu's load is 40.
+        add_hr(session, athlete, "outdoor", on=FIRST_DAY)
+        add_hr(session, athlete, "Pilates", sport="other", on=FIRST_DAY)
+        # A run keeps Intervals.icu's 40, whatever its heart rates give.
+        add_hr(session, athlete, "run", sport="run", on=FIRST_DAY)
+        # No resting heart rate recorded: Intervals.icu's 40.
+        add_hr(session, athlete, "no rest", rest=None, on=FIRST_DAY)
+        add_their_day(session, athlete, 0, 0.0, 0.0)
+    store_series(engine, 0)
+
+    with Session(engine) as session:
+        (day,) = day_comparisons(session)
+
+    # 100 + 100 + 40 + 40 = 280 on the day.
+    assert (day.fitness, day.fatigue) == pytest.approx((280 * FITNESS_STEP, 280 * FATIGUE_STEP))
+
+    weigh(engine, athlete, None)
+    with Session(engine) as session:
+        (day,) = day_comparisons(session)
+
+    # Without a weighting every one brings Intervals.icu's 40: 160.
+    assert (day.fitness, day.fatigue) == pytest.approx((160 * FITNESS_STEP, 160 * FATIGUE_STEP))
+
+
 # --- the command -------------------------------------------------------------------------------
 
 
@@ -1255,6 +1615,7 @@ def test_the_check_reports_agreement_as_counts(
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 2 of 2",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
         "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1390,6 +1751,7 @@ def test_the_check_with_no_ride_to_compare_says_so_and_asks_intervals_nothing(
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 0 of 0",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
         "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1456,6 +1818,7 @@ def test_the_check_compares_rides_and_days_on_intervals_ftp_and_prints_counts_on
         "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
         " reported, judged against nothing",
         "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
+        "Heart-rate load: the weighting is not set, so nothing is compared",
         "Activities whose load is our own: 1 of 2",
         # Day 90 agrees on the series built with 128, where the stored one does not.
         "Fitness within 1.0 after 90 days: 1 of 1 (100%); spec 8.8: met",
@@ -1482,7 +1845,7 @@ def test_the_check_counts_runs_and_swims_apart_and_prints_no_measurement(
 
     met, lines = report(engine, client)
 
-    start = lines.index("Activities whose load is our own: 2 of 4") - 3
+    start = lines.index("Activities whose load is our own: 2 of 4") - 4
     assert lines[start : start + 3] == [
         "Runs compared with Intervals.icu's pace load, within 3% or 2 points: 1 of 1 (100%);"
         " reported, judged against nothing",
@@ -1498,3 +1861,57 @@ def test_the_check_counts_runs_and_swims_apart_and_prints_no_measurement(
     output = "\n".join(lines)
     for measurement in ("28", "29", "32", "79", "93", "320", "Morning", "swim 1", "run 1"):
         assert not re.search(rf"\b{re.escape(measurement)}\b", output), measurement
+
+
+def test_the_check_counts_heart_rate_loads_per_group_and_prints_no_measurement(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    weigh(engine, athlete, 1.92)
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "outdoor 1", name="Coffee ride", stored=(165.0, 192.0, "ours"))
+        # 100 against 93.
+        add_hr(session, athlete, "outdoor 2", hr_load=93.0)
+        add_hr(session, athlete, "run 1", sport="run")
+        add_hr(session, athlete, "swim 1", sport="swim")
+        add_hr(session, athlete, "Pilates", sport="other")
+        add_ride(session, athlete, "i1", curve={5: 600.0})
+    serve_curves(server, ("i1", [600, None, None, None, None]))
+
+    met, lines = report(engine, client)
+
+    start = lines.index("Activities whose load is our own: 2 of 6") - 6
+    assert lines[start : start + 6] == [
+        # The ride with power has no heart-rate load of Intervals.icu's.
+        "Rides with power compared with Intervals.icu's heart-rate load, within 3% or 2 points:"
+        " nothing to compare; reported, judged against nothing",
+        "Outdoor rides compared with Intervals.icu's heart-rate load, within 3% or 2 points:"
+        " 1 of 2 (50%); reported, judged against nothing",
+        "Runs compared with Intervals.icu's heart-rate load, within 3% or 2 points:"
+        " 1 of 1 (100%); reported, judged against nothing",
+        "Swims compared with Intervals.icu's heart-rate load, within 3% or 2 points:"
+        " 1 of 1 (100%); reported, judged against nothing",
+        "Other activities compared with Intervals.icu's heart-rate load, within 3% or 2 points:"
+        " 1 of 1 (100%); reported, judged against nothing",
+        "Activities whose stored heart-rate load used other heart rates than Intervals.icu's: 1",
+    ]
+    # Nothing here changes what the check returns: the ride meets its rows,
+    # and there are no days.
+    assert met is False
+    assert lines[2].endswith(": met")
+    output = "\n".join(lines)
+    # Not 100, which every share of all agreeing prints.
+    measurements = ("1.92", "1.67", "93", "160", "165", "190", "192", "Coffee", "outdoor")
+    for measurement in measurements:
+        assert not re.search(rf"\b{re.escape(measurement)}\b", output), measurement
+
+
+def test_the_check_says_the_weighting_is_not_set_and_never_its_value(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_hr(session, athlete, "outdoor")
+
+    _, lines = report(engine, client)
+
+    assert "Heart-rate load: the weighting is not set, so nothing is compared" in lines
+    assert not any("heart-rate load, within" in line for line in lines)

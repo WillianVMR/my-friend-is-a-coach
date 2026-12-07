@@ -169,8 +169,9 @@ def test_an_ftp_is_not_held_against_the_heart_rates() -> None:
 # --- the run's and the swim's -----------------------------------------------------------------
 
 
-def test_there_are_seven_thresholds_in_the_order_a_screen_lists_them() -> None:
-    # Decided by the athlete on 2026-12-06, step 2 of stage 3.
+def test_there_are_nine_thresholds_in_the_order_a_screen_lists_them() -> None:
+    # Decided by the athlete on 2026-12-06, step 2 of stage 3; the swim's heart
+    # rates on 2026-12-07, step 4 of stage 3.
     assert THRESHOLDS == (
         ("bike", "ftp"),
         ("bike", "lthr"),
@@ -179,20 +180,20 @@ def test_there_are_seven_thresholds_in_the_order_a_screen_lists_them() -> None:
         ("run", "lthr"),
         ("run", "max_hr"),
         ("swim", "css"),
+        ("swim", "lthr"),
+        ("swim", "max_hr"),
     )
     assert KINDS == {
         "bike": ("ftp", "lthr", "max_hr"),
         "run": ("threshold_pace", "lthr", "max_hr"),
-        "swim": ("css",),
+        "swim": ("css", "lthr", "max_hr"),
     }
 
 
 @pytest.mark.parametrize(
     ("sport", "kind"),
     [
-        # The swim uses pace only (spec 8.4): it has no heart rates.
-        ("swim", "lthr"),
-        ("swim", "max_hr"),
+        # The swim has no FTP and no threshold pace: its pace is the CSS.
         ("swim", "ftp"),
         ("swim", "threshold_pace"),
         # The run has no FTP and no CSS, the bike no pace.
@@ -232,6 +233,16 @@ def test_a_pair_that_is_not_a_threshold_is_refused(sport: Sport, kind: Kind) -> 
         # 0:50 is 50 seconds per 100 m, 5:00 is 300. A CSS may stand on a half
         # second, so one step outside is half a second.
         ("swim", "css", 50, 300, 0.5, "A CSS is between 0:50 and 5:00 per 100 m"),
+        # The swim's heart rates as the run's (step 4 of stage 3).
+        ("swim", "lthr", 80, 220, 1, "An LTHR is between 80 and 220 beats per minute"),
+        (
+            "swim",
+            "max_hr",
+            100,
+            240,
+            1,
+            "A maximum heart rate is between 100 and 240 beats per minute",
+        ),
     ],
 )
 def test_a_run_or_swim_value_outside_its_bounds_is_refused(
@@ -272,6 +283,14 @@ def test_a_run_or_swim_value_outside_its_bounds_is_refused(
             (100.25, 100.75, 100.1),
             "A CSS is a whole or a half number of seconds per 100 m",
         ),
+        ("swim", "lthr", (150,), (150.5,), "An LTHR is a whole number of beats per minute"),
+        (
+            "swim",
+            "max_hr",
+            (180,),
+            (180.5,),
+            "A maximum heart rate is a whole number of beats per minute",
+        ),
     ],
 )
 def test_what_a_run_or_swim_value_may_be(
@@ -294,6 +313,8 @@ def test_what_a_run_or_swim_value_may_be(
         ("run", "lthr", 165),
         ("run", "max_hr", 188),
         ("swim", "css", 100),
+        ("swim", "lthr", 150),
+        ("swim", "max_hr", 180),
     ],
 )
 def test_a_run_or_swim_value_cannot_hold_from_a_day_still_to_come(
@@ -319,6 +340,19 @@ def test_the_runs_lthr_and_maximum_heart_rate_are_held_against_each_other() -> N
     # Nothing to hold either against.
     assert refusal("lthr", 200, sport="run") is None
     assert refusal("max_hr", 120, sport="run") is None
+
+
+def test_the_swims_lthr_and_maximum_heart_rate_are_held_against_each_other() -> None:
+    below = "The LTHR has to be below the maximum heart rate that holds on that day"
+    above = "The maximum heart rate has to be above the LTHR that holds on that day"
+
+    assert refusal("lthr", 150, sport="swim", max_hr=180) is None
+    assert refusal("lthr", 180, sport="swim", max_hr=180) == below
+    assert refusal("max_hr", 180, sport="swim", lthr=150) is None
+    assert refusal("max_hr", 150, sport="swim", lthr=150) == above
+    # Nothing to hold either against.
+    assert refusal("lthr", 200, sport="swim") is None
+    assert refusal("max_hr", 120, sport="swim") is None
 
 
 def test_the_order_of_refusals_holds_for_the_run_too() -> None:
@@ -381,7 +415,7 @@ def test_what_intervals_icu_does_not_hold_is_left_out(unset: int | None) -> None
         [
             settings(ftp=250, indoor_ftp=unset, lthr=unset, max_hr=unset),
             settings(types=["Run"], threshold_pace=unset, lthr=unset, max_hr=unset),
-            settings(types=["Swim"], threshold_pace=unset),
+            settings(types=["Swim"], threshold_pace=unset, lthr=unset, max_hr=unset),
         ]
     )
 
@@ -436,8 +470,8 @@ def test_the_runs_and_the_swims_are_read_from_their_groups_a_pace_as_a_speed() -
                 lthr=172,
                 max_hr=192,
             ),
-            # 100 / 1.18 = 84.74..., 85 seconds per 100 m. The swim's heart
-            # rates are not offered: the swim has none here.
+            # 100 / 1.18 = 84.74..., 85 seconds per 100 m, and the swim's
+            # heart rates, offered as the run's are (step 4 of stage 3).
             settings(
                 types=["Swim", "OpenWaterSwim"],
                 threshold_pace=1.18,
@@ -456,17 +490,11 @@ def test_the_runs_and_the_swims_are_read_from_their_groups_a_pace_as_a_speed() -
         ("run", "lthr"): 172,
         ("run", "max_hr"): 192,
         ("swim", "css"): 85,
+        ("swim", "lthr"): 150,
+        ("swim", "max_hr"): 180,
     }
     # In the order of the thresholds, whatever the order of the groups.
-    assert list(held.values) == [
-        ("bike", "ftp"),
-        ("bike", "lthr"),
-        ("bike", "max_hr"),
-        ("run", "threshold_pace"),
-        ("run", "lthr"),
-        ("run", "max_hr"),
-        ("swim", "css"),
-    ]
+    assert list(held.values) == list(THRESHOLDS)
 
 
 def test_a_pace_on_a_half_second_goes_up() -> None:
@@ -544,3 +572,17 @@ def test_without_a_group_for_swims_the_one_for_open_water_is_read(
     )
 
     assert held.values == {("swim", "css"): css}
+
+
+def test_the_swims_heart_rates_come_from_the_group_for_swims_then_open_water() -> None:
+    # The same group as the CSS: Swim first, then OpenWaterSwim (step 4 of stage 3).
+    both = held_at_intervals(
+        [
+            settings(types=["OpenWaterSwim"], lthr=148, max_hr=178),
+            settings(types=["Swim"], lthr=150, max_hr=180),
+        ]
+    )
+    open_water = held_at_intervals([settings(types=["OpenWaterSwim"], lthr=148, max_hr=178)])
+
+    assert both.values == {("swim", "lthr"): 150, ("swim", "max_hr"): 180}
+    assert open_water.values == {("swim", "lthr"): 148, ("swim", "max_hr"): 178}

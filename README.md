@@ -27,7 +27,10 @@ publishes once a day what Publish would. The athlete accepted stage 2 on
 lists what stays open. Stage 3 (full triathlon) has begun: since its step 1,
 Settings also holds your profile, the sports you practice and your time zone, and
 since its step 2 the run's threshold pace, LTHR and maximum heart rate and the
-swim's CSS, for the sports you practice.
+swim's CSS, for the sports you practice. Since its step 3 runs and swims have a load
+of our own from pace, and since its step 4 every activity can have a load of our own
+from heart rate, with the swim's LTHR and maximum heart rate on Settings and a
+heart-rate weighting in your profile.
 
 ## Run it locally
 
@@ -161,13 +164,13 @@ The run's and the swim's thresholds on **Settings** have scenes of their own, ch
 with `sports=`: <http://localhost:5174/settings?sports=all>. It combines with
 `rides=`, `history=` and `inputs=`, as in `/settings?sports=confirmed&rides=first`;
 the bike's thresholds go by `rides=`. Without one, the athlete practices the bike
-alone. In every scene Intervals.icu holds a value for each of the seven.
+alone. In every scene Intervals.icu holds a value for each of the nine.
 
-| Scene       | What it shows                                                                             |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| (none)      | The bike alone: the bike's group, and a sentence on where the run's and the swim's are    |
-| `all`       | Bike, run and swim practiced; the run's and the swim's thresholds not set                 |
-| `confirmed` | As `all`, with the run's three and the swim's CSS confirmed, the CSS on a half second     |
+| Scene       | What it shows                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| (none)      | The bike alone: the bike's group, and a sentence on where the run's and the swim's are                                         |
+| `all`       | Bike, run and swim practiced; the run's and the swim's thresholds not set                                                      |
+| `confirmed` | As `all`, with the run's three, the swim's CSS and LTHR confirmed, the CSS on a half second, and a heart-rate weighting chosen |
 
 Each scene keeps the sports saved under Profile, and the run's and the swim's
 thresholds, until the stand-in restarts. With the run practiced, `all` or
@@ -336,16 +339,18 @@ streams of every activity (spec 7.4) and flag the stretches they do not trust:
 
 A flagged activity carries a mark on the **Calendar**, and its page lists each
 stretch, from when to when. A power spike is left out of the ride's power curve,
-where it counts as no power. A heart-rate dropout and a gap are only marked for
-now: no number of ours reads those channels yet.
+where it counts as no power. A heart-rate dropout and a gap are only marked. The
+load from heart rate has its own rule: a sample with no heart rate, or one under 30,
+counts nothing there, flagged or not.
 
 ### Our numbers against Intervals.icu's
 
 After a sync or a stream batch, the application computes its own normalized power
 and power curve for every ride with trainer power, then each ride's load from its
 normalized power, its moving time and the FTP of its day, each run's and swim's from
-its moving time, its distance and the threshold pace or CSS of its day, and from the
-loads its daily fitness, fatigue and form. To see how they compare with what Intervals.icu
+its moving time, its distance and the threshold pace or CSS of its day, a load from
+heart rate for every other activity, and from the loads its daily fitness, fatigue
+and form. To see how they compare with what Intervals.icu
 computed for the same rides and the same days, on a development database:
 
 ```bash
@@ -371,15 +376,25 @@ reports how many agree and judges nothing by it. Intervals.icu's training load f
 run or a swim comes from heart rate, a different formula, so it is not what is
 compared.
 
+Every activity with a load from heart rate at Intervals.icu is compared with ours,
+worked out with the LTHR, maximum and resting heart rate Intervals.icu recorded on
+it and your heart-rate weighting, counted apart for rides with power, outdoor rides,
+runs, swims and other activities, and judged against nothing. The command also says
+how many have a load of ours on other heart rates of yours. Until you choose a
+weighting it compares none, and it never prints which weighting you chose. In the
+daily fitness and fatigue the check builds, outdoor rides and other activities bring
+that load of ours.
+
 An activity without a load of our own brings Intervals.icu's into the daily series.
 So does a run or a swim whose load of ours is not worked out with your own threshold
-pace or CSS: it counts only from the first day of yours on (spec 8.5). The command
-says how many activities bring ours.
+pace or CSS: it counts only from the first day of yours on (spec 8.5). So does an
+activity whose load from heart rate is not worked out with your own LTHR and maximum
+heart rate. The command says how many activities bring ours.
 
 The **Statistics** screen shows the same comparison, on whatever database the
 application runs on, the deployed one included: how many days and rides agree, how
-far apart the two sides are, and the days, rides, runs and swims outside a
-tolerance. Unlike the
+far apart the two sides are, and the days, rides, runs, swims and loads from heart
+rate outside a tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the screen,
 so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
@@ -391,14 +406,18 @@ sports you practice, any of bike, run and swim, at least one, and press Save; th
 bike alone is ticked until you change it. Plans still train the bike alone: run and
 swim sessions come later in stage 3, with the triathlon weeks, and the section says
 so. Your time zone is shown and not set here: it comes from Intervals.icu at each
-sync, so change it there. Units are metric. Before anything has come in there is no
+sync, so change it there. The **heart-rate weighting** is the constant of the load
+from heart rate: choose one of the two published ones, 1.67 or 1.92, or none, which
+is where it starts. No load from heart rate of ours is worked out until one is
+chosen, and saving works every load out again before the screen says "Saved.". Units are metric. Before anything has come in there is no
 athlete, and the section says to import the history first.
 
 ### Thresholds
 
 The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,
 LTHR and maximum heart rate, always; the run's threshold pace, LTHR and maximum
-heart rate, once Run is ticked under Profile; the swim's CSS, once Swim is. A sport
+heart rate, once Run is ticked under Profile; the swim's CSS, LTHR and maximum heart
+rate, once Swim is. A sport
 you untick keeps its values, and they show again when you tick it. A value holds
 only once you confirm it there, from today or from an earlier day you name, and
 what held before stays on record. You can type a value, or look up what
@@ -412,8 +431,8 @@ server reads it, and says how it is written when it cannot. Units are metric. Th
 CSS's form can also work it out from an all-out 400 m and 200 m timed on the same
 day: **Work out the CSS** puts the answer into the form, where you confirm it like
 any value, and the times are not kept. The run's LTHR and maximum heart rate are
-its own, apart from the bike's; the swim has no heart rates. There is no estimate
-of ours for them. The threshold pace is what a run's load of our own is worked out
+its own, apart from the bike's, and so are the swim's. There is no estimate of ours
+for them. The threshold pace is what a run's load of our own is worked out
 with, and the CSS a swim's, as the FTP is for a ride (below); their sessions come
 later in stage 3.
 
@@ -443,9 +462,17 @@ same for runs or swims. A run's or a swim's load of our own counts only from the
 first day of your own threshold pace or CSS on: before it, Intervals.icu's own load
 counts, and the activity's page shows ours as not counted. A week generated on
 Planning reads the FTP and the LTHR that hold on its Monday; a week already
-generated keeps the ones it was made with, and Planning says so. Nothing reads the
-maximum heart rate yet, and no load reads the LTHR before heart-rate load, in stage
-3.
+generated keeps the ones it was made with, and Planning says so.
+
+A load from heart rate reads the LTHR and maximum heart rate of its sport: the
+bike's for a ride without measured power and for any other activity, the run's for
+a run, the swim's for a swim, with the resting heart rate of that day's wellness
+record and your heart-rate weighting. It is the load of our own for an activity with
+no load from power, and no load from pace on your own threshold. It counts only once
+both of your heart rates hold on the activity's day; before, Intervals.icu's load
+counts, and the activity's page shows ours as not counted. Confirming any LTHR or
+maximum heart rate works the loads out again, as an FTP does, and says how many
+changed.
 
 When you confirm an FTP, set the same value in Zwift and in Intervals.icu: the
 application changes neither.

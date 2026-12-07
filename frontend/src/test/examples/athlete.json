@@ -1,4 +1,5 @@
 {
   "timezone": "Europe/Lisbon",
-  "sports": ["bike", "run"]
+  "sports": ["bike", "run"],
+  "hr_weighting": null
 }

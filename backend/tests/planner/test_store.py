@@ -1675,6 +1675,18 @@ def test_generate_reads_the_profiles_sports_and_their_thresholds(
     assert inputs.limits == reference.TRIATHLON_LIMITS
 
 
+def test_the_swims_heart_rates_are_not_in_the_plans_snapshot(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        # The swim's LTHR and maximum heart rate (step 4 of stage 3), which no plan
+        # reads: a swim is planned by its CSS.
+        athlete = a_ready_triathlete(session)
+        a_threshold(session, athlete, "lthr", 150.0, THRESHOLDS_FROM, sport="swim")
+        a_threshold(session, athlete, "max_hr", 180.0, THRESHOLDS_FROM, sport="swim")
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).snapshot == reference.TRIATHLON_SNAPSHOT
+
+
 def test_the_paces_are_those_in_force_on_the_weeks_monday(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = a_ready_triathlete(session)

@@ -1704,6 +1704,19 @@ def test_the_same_paces_again_and_the_runs_heart_rate_leave_the_thresholds_uncha
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
 
 
+def test_the_swims_heart_rates_leave_a_triathletes_thresholds_unchanged(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    made_from = generate(api)["plan"]["made_from"]
+    with Session(engine) as session, session.begin():
+        # The swim's LTHR and maximum heart rate, which the plan does not read.
+        a_threshold(session, triathlete, "lthr", 150.0, TODAY, sport="swim")
+        a_threshold(session, triathlete, "max_hr", 180.0, TODAY, sport="swim")
+
+    assert the_plan(api)["plan"]["made_from"] == made_from
+    assert made_from["thresholds_changed"] is False
+
+
 def test_a_triathletes_week_says_its_sentences_by_sport_and_adds_up_each_sport(
     api: TestClient, engine: Engine, triathlete: uuid.UUID
 ) -> None:

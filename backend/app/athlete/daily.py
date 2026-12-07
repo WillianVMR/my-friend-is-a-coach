@@ -75,9 +75,10 @@ def count_days(session: Session) -> int:
 def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
     """The load of every activity that counts: ours where we have one, Intervals.icu's otherwise.
 
-    Rides with trainer power, and runs and swims with a moving time, a
-    distance and a threshold pace, have a load of ours (spec 8.5); a run's or
-    a swim's is brought only on the athlete's own threshold. Which of the two
+    Rides with trainer power, runs and swims with a moving time, a distance
+    and a threshold pace, and activities with a time at each heart rate, have
+    a load of ours (spec 8.5); one from pace or heart rate is brought only on
+    the athlete's own thresholds. Which of the two
     an activity brings is decided in `app.athlete.load`, for the Calendar as
     well.
     """
@@ -90,17 +91,20 @@ def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
             Activity.model_version,
             Activity.intervals_load,
             Activity.load_pace_source,
+            Activity.load_hr_source,
         ).where(Activity.athlete_id == athlete.id, Activity.counts)
     )
     loads = []
-    for day, sport, kind, ours, version, theirs, pace_source in activities:
+    for day, sport, kind, ours, version, theirs, pace_source, hr_source in activities:
         brought = load_brought(
             sport=sport,
             ours=ours,
             model_version=version,
             intervals=theirs,
-            # The table takes only the two words (`load_pace_source`).
+            # The table takes only the two words (`load_pace_source`,
+            # `load_hr_source`).
             pace_source=cast(Source | None, pace_source),
+            hr_source=cast(Source | None, hr_source),
         )
         if brought is not None:
             loads.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
