@@ -3458,6 +3458,12 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    pace and CSS it was made with; Generate again makes it
  *                    anew. Its sessions' pages show paces, and one swim step
  *                    by distance (`/calendar/planned/<id>?plan=triathlon`)
+ *   brick            the triathlon scene's plan whose week has a brick of a
+ *                    ride then a run on Saturday, the long ride and a 30
+ *                    minute run that starts the minute it ends, the long run
+ *                    on Friday, and a swim then run brick on Wednesday that
+ *                    the week left out; the legs' pages say they are legs
+ *                    (`/calendar/planned/<id>?plan=brick`)
  *
  * Each scene keeps its plan while this server runs. The numbers are invented,
  * and a week's load and time are the sums of its sessions', as on the server.
@@ -3474,6 +3480,7 @@ const PLAN_SCENES = [
   'begun',
   'no-athlete',
   'triathlon',
+  'brick',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -3666,6 +3673,7 @@ function sportSession(
   environment: PlanSession['environment'],
   reason: keyof typeof REASONS,
   load: number,
+  brick: PlanSession['brick'] = null,
 ): PlanSession {
   return {
     id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
@@ -3679,7 +3687,7 @@ function sportSession(
     level: reason === 'key' ? 0 : null,
     load,
     reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
-    brick: null,
+    brick,
   }
 }
 
@@ -3785,6 +3793,19 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
       72.5,
     ),
   ]
+  return severalSportsWeek(monday, madeOn, sessions, [])
+}
+
+/**
+ * A week of the bike, the run and the swim from its sessions, with the sums,
+ * the by-sport shares and the bricks left out as the server works them out.
+ */
+function severalSportsWeek(
+  monday: string,
+  madeOn: string,
+  sessions: PlanSession[],
+  leftOut: PlannedWeek['left_out'],
+): PlannedWeek {
   const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
   const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
   const sports = ['bike', 'run', 'swim'] as const
@@ -3812,8 +3833,136 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
     limited_by: { case: 'windows', sentence: LIMITED_BY_WINDOWS_OF_SEVERAL },
     above_target: false,
     sessions,
-    left_out: [],
+    left_out: leftOut,
   }
+}
+
+/** The server's sentence of a brick left out, copied from `app/planner`. */
+const BRICK_LEFT_OUT =
+  'This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it.'
+
+/**
+ * The `brick` scene's week from `monday`, invented: the triathlete's week
+ * with the long ride on Saturday as the first leg of a brick of a ride then a
+ * run, from 07:00 to 10:00, and its second leg an easy run outdoors from
+ * 10:00 for 30 minutes; the long run moves to Friday, so that no long run
+ * follows a long ride (W-CROSS). Wednesday's brick, a swim then a run, is
+ * left out: a key session took the day.
+ *
+ *   bike  Long intervals 75 min + Endurance ride outdoors 180 min = 15,300 s,
+ *         load 82.5 + 150 = 232.5
+ *   run   Short run intervals 53 min + Endurance run on the treadmill 45 min
+ *         + Endurance run outdoors 75 min + Endurance run outdoors 30 min
+ *         = 12,180 s, load 70 + 38 + 72.5 + 25 = 205.5
+ *   swim  as the triathlete's week, 4,590 s, load 75.5
+ *
+ * 32,070 s and a load of 513.5 in all.
+ */
+function brickWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 200
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      2,
+      '07:00',
+      3180,
+      'Short run intervals',
+      'run',
+      'outdoor',
+      'key',
+      70,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      3,
+      '06:30',
+      1590,
+      'Short swim intervals',
+      'swim',
+      'pool',
+      'key',
+      35.5,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      3,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    sportSession(
+      monday,
+      serial + 6,
+      4,
+      '07:00',
+      4500,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'long',
+      72.5,
+    ),
+    sportSession(
+      monday,
+      serial + 7,
+      5,
+      '07:00',
+      10800,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'long',
+      150,
+      { kind: 'bike_run', leg: 1, legs: 2 },
+    ),
+    sportSession(
+      monday,
+      serial + 8,
+      5,
+      '10:00',
+      1800,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'fill',
+      25,
+      { kind: 'bike_run', leg: 2, legs: 2 },
+    ),
+  ]
+  return severalSportsWeek(monday, madeOn, sessions, [
+    { day: daysAfter(monday, 2), kind: 'swim_run', sentence: BRICK_LEFT_OUT },
+  ])
 }
 
 /** The triathlete's plan: the plan towards an event, made with every threshold. */
@@ -3981,6 +4130,11 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, triathlonWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'brick': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, brickWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     default:
       return { plan: null, weeks }
   }
@@ -4079,14 +4233,16 @@ function generate(
   state.plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : scene === 'triathlon'
+      : scene === 'triathlon' || scene === 'brick'
         ? triathlonPlan(monday, dayBefore(0))
         : planTowardsEvent(monday, dayBefore(0), false)
   state.weeks.set(
     monday,
     scene === 'triathlon'
       ? triathlonWeek(monday, dayBefore(0))
-      : plannedWeek(monday, dayBefore(0), false),
+      : scene === 'brick'
+        ? brickWeek(monday, dayBefore(0))
+        : plannedWeek(monday, dayBefore(0), false),
   )
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
 }
@@ -4358,7 +4514,7 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
 const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
 
 /**
- * The `triathlon` scene's plan holds every threshold: a threshold pace of
+ * The `triathlon` and `brick` scenes' plans hold every threshold: a threshold pace of
  * 4:30/km (270 s) and a CSS of 1:40/100 m (100 s) besides the bike's.
  */
 const TRIATHLON_SNAPSHOT = {
@@ -4555,6 +4711,7 @@ const SHORT_SWIM_INTERVALS_TEXT =
 
 /** An easy run is one step at 78–88%, its text by length. */
 const EASY_RUN_TEXT: Record<number, string> = {
+  1800: '- 30m 5:07/km-5:46/km Pace',
   2700: '- 45m 5:07/km-5:46/km Pace',
   4500: '- 1h15m 5:07/km-5:46/km Pace',
 }
@@ -4649,7 +4806,10 @@ function plannedSession(
         body: {
           ...one,
           week_start: monday,
-          snapshot: scene === 'triathlon' ? TRIATHLON_SNAPSHOT : SNAPSHOT,
+          snapshot:
+            scene === 'triathlon' || scene === 'brick'
+              ? TRIATHLON_SNAPSHOT
+              : SNAPSHOT,
           ...stepsOf(one, twoKindsOf(scene, monday, one)),
           published: sent !== undefined,
           published_at: sent?.at ?? null,

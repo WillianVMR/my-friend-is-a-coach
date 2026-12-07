@@ -4,6 +4,7 @@ import {
   formatPace,
   formatRange,
   formatShareChange,
+  formatWeekdayInFull,
 } from './format'
 
 describe('a share with its direction', () => {
@@ -87,5 +88,12 @@ describe('a pace, as the server gives it in seconds', () => {
     expect(formatPace(1000 / 3.9)).toBe('4:16.5')
     // 59.8 is nearer a whole minute than 59.5.
     expect(formatPace(59.8)).toBe('1:00')
+  })
+})
+
+describe('a weekday in full', () => {
+  it('names the weekday of the day, and nothing else', () => {
+    expect(formatWeekdayInFull('2026-12-19')).toBe('Saturday')
+    expect(formatWeekdayInFull('2026-12-14')).toBe('Monday')
   })
 })

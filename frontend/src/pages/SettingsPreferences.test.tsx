@@ -177,7 +177,7 @@ describe('the preferences', () => {
     })
     expect(
       within(section).getByText(
-        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the day of the long run.',
+        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, the day of the long run, and the days of the bricks.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -764,6 +764,22 @@ describe('the bricks', () => {
     expect(writes(calls)[0]?.body).toMatchObject({
       bricks: { tue: 'swim_bike', sat: 'bike_run' },
     })
+  })
+
+  it('are named in the section’s opening sentence only to an athlete of two sports or more', async () => {
+    const bikeAndSwimLede =
+      'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the days of the bricks.'
+    const { section } = await open({ [PROFILE]: bikeAndSwim })
+    expect(within(section).getByText(bikeAndSwimLede)).toBeInTheDocument()
+  })
+
+  it('are not named in the section’s opening sentence to an athlete of one sport', async () => {
+    const { section } = await open({ [PROFILE]: bikeAlone })
+    expect(
+      within(section).getByText(
+        'How you like your week to go: the day of the long ride, a rest day, and where the easy rides are done.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('are shown to an athlete of two sports, with what a brick is', async () => {

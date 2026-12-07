@@ -188,6 +188,33 @@ describe('the page of a planned session', () => {
     ).toBeInTheDocument()
   })
 
+  it('says a leg of a brick is one: its place, the brick’s kind, and that each leg starts when the one before it ends', async () => {
+    backend({
+      [SESSION]: session({
+        ...OUTDOORS,
+        brick: { kind: 'bike_run', leg: 1, legs: 2 },
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('Endurance ride outdoors')
+    expect(
+      screen.getByText(
+        'Leg 1 of 2 of a brick: bike, then run. Each leg starts when the one before it ends.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a brick for a session that is no leg', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.queryByText(/brick/i)).toBeNull()
+  })
+
   it('names the thresholds its targets came from', async () => {
     backend({ [SESSION]: json(planSessionExample) })
 

@@ -802,6 +802,43 @@ describe('what is planned', () => {
     }
   }
 
+  /**
+   * The example with Thursday's two easy rides made the legs of a brick, a
+   * ride then a run, made up: the same lengths and loads.
+   */
+  function withBrick(calendar: Calendar): Calendar {
+    const [first, ...rest] = calendar.weeks
+    return {
+      ...calendar,
+      weeks: [
+        {
+          ...first!,
+          days: first!.days.map((one) =>
+            one.day !== '2026-11-26'
+              ? one
+              : {
+                  ...one,
+                  planned: [
+                    {
+                      ...one.planned[0]!,
+                      brick: { kind: 'bike_run', leg: 1, legs: 2 },
+                    },
+                    {
+                      ...one.planned[1]!,
+                      title: 'Endurance run outdoors',
+                      sport: 'run',
+                      environment: 'outdoor',
+                      brick: { kind: 'bike_run', leg: 2, legs: 2 },
+                    },
+                  ],
+                },
+          ),
+        },
+        ...rest,
+      ],
+    }
+  }
+
   describe('in the month', () => {
     it("puts a day's planned session before what was done, and says Planned in words", async () => {
       backend({ [NOVEMBER]: json(calendarExample) })
@@ -861,6 +898,21 @@ describe('what is planned', () => {
       }
       expect(run).toHaveTextContent('45 min')
       expect(swim).toHaveTextContent('Load 20.5')
+    })
+
+    it('says a leg of a brick is one, with its place among the legs, and nothing of a brick on a session that is no leg', async () => {
+      backend({ [NOVEMBER]: json(withBrick(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const thursday = await day('Thursday 26 November 2026')
+      const ride = card(thursday, 'Endurance ride on the trainer')
+      const run = card(thursday, 'Endurance run outdoors')
+      expect(within(ride).getByText('Brick 1 of 2')).toBeInTheDocument()
+      expect(within(run).getByText('Brick 2 of 2')).toBeInTheDocument()
+      expect(
+        card(await day('Tuesday 24 November 2026'), 'Short intervals'),
+      ).not.toHaveTextContent(/brick/i)
     })
 
     it("opens a planned session's page when its title is followed", async () => {
@@ -1143,6 +1195,28 @@ describe('what is planned', () => {
       expect(
         within(card(thursday, 'Endurance swim in the pool')).getByText('swim'),
       ).toBeInTheDocument()
+    })
+
+    it('says a leg of a brick is one, with its place among the legs', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withBrick(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const thursday = await listed('Thu 26 Nov')
+      expect(
+        within(card(thursday, 'Endurance ride on the trainer')).getByText(
+          'Brick 1 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        within(card(thursday, 'Endurance run outdoors')).getByText(
+          'Brick 2 of 2',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        card(await listed('Tue 24 Nov'), 'Short intervals'),
+      ).not.toHaveTextContent(/brick/i)
     })
 
     it('still says No activity on a day with something planned and nothing done', async () => {

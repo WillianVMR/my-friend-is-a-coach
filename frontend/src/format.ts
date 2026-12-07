@@ -176,6 +176,11 @@ export function formatWeekday(day: string): string {
   return weekdayShort.format(dayToDate(day))
 }
 
+/** The weekday of "2026-11-23" in full: Monday. */
+export function formatWeekdayInFull(day: string): string {
+  return weekdayLong.format(dayToDate(day))
+}
+
 /** "2026-11-23" in full: Monday 23 November 2026. */
 export function formatDayInFull(day: string): string {
   const date = dayToDate(day)

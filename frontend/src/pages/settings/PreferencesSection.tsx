@@ -17,6 +17,7 @@ import type { PracticedSport, Weekday } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { BRICK_NAMES } from '../planning/words'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -44,11 +45,11 @@ const BRICK_KINDS: Record<
   BrickKind,
   { name: string; legs: readonly PracticedSport[] }
 > = {
-  bike_run: { name: 'Bike, then run', legs: ['bike', 'run'] },
-  swim_bike: { name: 'Swim, then bike', legs: ['swim', 'bike'] },
-  swim_run: { name: 'Swim, then run', legs: ['swim', 'run'] },
+  bike_run: { name: BRICK_NAMES.bike_run, legs: ['bike', 'run'] },
+  swim_bike: { name: BRICK_NAMES.swim_bike, legs: ['swim', 'bike'] },
+  swim_run: { name: BRICK_NAMES.swim_run, legs: ['swim', 'run'] },
   swim_bike_run: {
-    name: 'Swim, bike, then run',
+    name: BRICK_NAMES.swim_bike_run,
     legs: ['swim', 'bike', 'run'],
   },
 }
@@ -69,10 +70,30 @@ const inWeekdayOrder = (bricks: Bricks): Bricks =>
     }),
   )
 
+/** The bricks are shown only to an athlete of two sports or more. */
+const showsBricks = (sports: readonly PracticedSport[]) => sports.length >= 2
+
+/**
+ * What the section opens with: the things it holds, the long run's day only
+ * when that line is shown and the bricks only when they are.
+ */
+function lede(runs: boolean, bricksShown: boolean): string {
+  const things = [
+    'the day of the long ride',
+    'a rest day',
+    'where the easy rides are done',
+    ...(runs ? ['the day of the long run'] : []),
+    ...(bricksShown ? ['the days of the bricks'] : []),
+  ]
+  const last = things.pop()
+  return `How you like your week to go: ${things.join(', ')}, and ${last}.`
+}
+
 /**
  * How the athlete likes their week to go: the day of the long ride, a rest
- * day, where easy rides are done and, for an athlete who runs, the day of the
- * long run (spec 3 and 4.4).
+ * day, where easy rides are done, for an athlete who runs the day of the long
+ * run and, for one of two sports or more, the days of the bricks (spec 3 and
+ * 4.4).
  *
  * The server says whether they can be: the form sends what is chosen, and
  * shows the server's sentence when it cannot.
@@ -96,11 +117,7 @@ export function PreferencesSection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Preferences
       </h2>
-      <p className={styles.lede}>
-        {runs
-          ? 'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the day of the long run.'
-          : 'How you like your week to go: the day of the long ride, a rest day, and where the easy rides are done.'}
-      </p>
+      <p className={styles.lede}>{lede(runs, showsBricks(sports))}</p>
       <p className={styles.ledeNote}>
         The plan generated on Planning reads the preferences.
       </p>
@@ -159,7 +176,7 @@ function Standing({
   // The bricks only for an athlete of two sports or more. Until the profile
   // is read, or when it cannot be, they are not shown; the form sends what
   // is stored all the same.
-  const bricksShown = sports.length >= 2
+  const bricksShown = showsBricks(sports)
   const stored = WEEKDAYS.flatMap((day) => {
     const kind = preferences.bricks[day]
     return kind === undefined ? [] : [{ day, kind }]

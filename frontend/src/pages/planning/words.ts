@@ -1,4 +1,10 @@
-import type { PhaseName, PlannedSport, SetBy, WeekKind } from '../../api/types'
+import type {
+  BrickKind,
+  PhaseName,
+  PlannedSport,
+  SetBy,
+  WeekKind,
+} from '../../api/types'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
@@ -41,4 +47,16 @@ export const SPORT_NAMES: Record<PlannedSport, string> = {
   bike: 'Bike',
   run: 'Run',
   swim: 'Swim',
+}
+
+/**
+ * The kinds of brick in words, in race order, as Settings offers them and the
+ * plan's screens say them. After a colon they are taken in small letters:
+ * "Brick: bike, then run".
+ */
+export const BRICK_NAMES: Record<BrickKind, string> = {
+  bike_run: 'Bike, then run',
+  swim_bike: 'Swim, then bike',
+  swim_run: 'Swim, then run',
+  swim_bike_run: 'Swim, bike, then run',
 }

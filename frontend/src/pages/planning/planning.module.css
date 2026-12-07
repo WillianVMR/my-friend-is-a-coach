@@ -391,3 +391,23 @@
     font-size: 0.875rem;
   }
 }
+
+/* --- a brick ------------------------------------------------------------- */
+
+/* The legs of a brick read as one: a line naming it, and its legs under it. */
+.brick {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.brickName {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* "Brick, leg 1 of 2" beside the sport, whole on one line. */
+.leg {
+  color: var(--ink);
+  white-space: nowrap;
+}
