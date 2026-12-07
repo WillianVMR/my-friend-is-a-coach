@@ -2876,7 +2876,7 @@ function savePreferences(
  * (see the thresholds), in the time zone of the week's windows; with no athlete
  * (`inputs=none`, or `history=first` before an import) there is no time zone,
  * no sport, and a save is refused in the server's sentence. The invented
- * athlete's heart-rate weighting is 1.92 under `sports=confirmed` and none
+ * athlete's heart-rate weighting is 1.67 under `sports=confirmed` and none
  * otherwise.
  *
  * Each scene keeps the sports and the weighting saved while this server runs.
@@ -2910,7 +2910,7 @@ function profile(
     hr_weighting: storedWeightings.has(key)
       ? (storedWeightings.get(key) ?? null)
       : sportScene === 'confirmed'
-        ? 1.92
+        ? 1.67
         : null,
   }
 }

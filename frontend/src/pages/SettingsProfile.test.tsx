@@ -4,12 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Profile } from '../api/types'
 import { timing } from '../api/wake'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { itIs } from '../test/clock'
 import {
+  activityExample,
   availabilityExample,
   availabilityOverridesExample,
+  calendarExample,
+  curveCheckExample,
+  dataCheckExample,
   goalsExample,
+  loadExample,
   methodologiesExample,
   planExample,
+  powerCurveExample,
   preferencesExample,
   profileExample,
   syncRunExample,
@@ -569,5 +576,88 @@ describe('the heart-rate weighting', () => {
       None: true,
     })
     expect(weightingOf(section)).toHaveAccessibleDescription(ABOUT)
+  })
+})
+
+describe('the other screens after the profile is saved', () => {
+  const STATS_LOAD = '/api/v1/stats/load?sport=all'
+  const MONTH = '/api/v1/calendar?from=2026-11-01&to=2026-11-30'
+  const RIDE = '/api/v1/activities/019ab2c0-0000-7000-8000-000000000002'
+
+  /** The backend of these tests: the screens the loads feed, and a save. */
+  const screens = () =>
+    backend({
+      [`GET ${STATS_LOAD}`]: json(loadExample),
+      'GET /api/v1/stats/power-curve': json(powerCurveExample),
+      'GET /api/v1/stats/data-check': json(dataCheckExample),
+      'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
+      [`GET ${MONTH}`]: json(calendarExample),
+      [`GET ${RIDE}`]: json(activityExample),
+      [SAVE]: json({ ...BIKE_ALONE, hr_weighting: 1.67 }),
+    })
+
+  /** Go to Settings, choose a weighting and save it. */
+  async function saveAWeighting() {
+    const user = userEvent.setup()
+    const navigation = screen.getByRole('navigation', { name: 'Screens' })
+    await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
+    const section = await screen.findByRole('region', { name: 'Profile' })
+    await user.click(
+      await within(section).findByRole('radio', { name: '1.67' }),
+    )
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+    await within(section).findByText('Saved.')
+    return { user, navigation }
+  }
+
+  // The server works the heart-rate loads out again with the weighting, and
+  // the daily series after them, before it answers.
+  it('has the Statistics screen ask for its numbers again', async () => {
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === STATS_LOAD).length
+    renderApp('/statistics')
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(
+      within(navigation).getByRole('link', { name: 'Statistics' }),
+    )
+
+    await screen.findByRole('group', { name: 'Day shown' })
+    expect(asked()).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again', async () => {
+    itIs('2026-11-26')
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === MONTH).length
+    renderApp('/calendar')
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+
+    await screen.findByRole('table', { name: 'November 2026' })
+    expect(asked()).toBe(2)
+  })
+
+  it('has the page of an activity ask for it again', async () => {
+    itIs('2026-11-26')
+    const calls = screens()
+    const asked = () => calls.filter((call) => call.path === RIDE).length
+    renderApp('/calendar/activity/019ab2c0-0000-7000-8000-000000000002')
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(asked()).toBe(1)
+
+    const { user, navigation } = await saveAWeighting()
+    await user.click(within(navigation).getByRole('link', { name: 'Calendar' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Sweet spot on the trainer' }),
+    )
+
+    await screen.findByRole('group', { name: 'Numbers' })
+    expect(asked()).toBe(2)
   })
 })

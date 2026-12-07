@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { getJson, putJson } from './http'
 import type { Profile, ProfileSent } from './types'
 import { whenAwake } from './wake'
@@ -32,4 +32,17 @@ export function useProfile() {
  */
 export function saveProfile(said: ProfileSent): Promise<Profile> {
   return whenAwake(() => putJson<Profile>('/api/v1/athlete', said))
+}
+
+/**
+ * Have every screen ask again for what the loads feed, after the server
+ * worked them out again before it answered: a confirmed threshold, any of
+ * them, or a saved profile, whose heart-rate weighting the heart-rate loads
+ * are worked out with (step 4 of stage 3). Every number the Statistics screen
+ * shows, each activity on the Calendar and the page of any one of them.
+ */
+export function askLoadsAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: ['stats'] })
+  void client.invalidateQueries({ queryKey: ['calendar'] })
+  void client.invalidateQueries({ queryKey: ['activities'] })
 }

@@ -148,7 +148,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace and the swim’s CSS, for the sports it plans. Nothing reads a maximum heart rate yet, nor the run’s or the swim’s LTHR.',
+        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace and the swim’s CSS, for the sports it plans. A heart-rate load reads the LTHR and maximum heart rate of its sport, the bike’s for a ride without measured power and for any other activity, and counts only once both of yours hold.',
       ),
     ).toBeInTheDocument()
   })
@@ -332,8 +332,11 @@ describe('confirming a threshold', () => {
       maximum.getByText('since 1 Dec 2026, typed by hand'),
     ).toBeInTheDocument()
     expect(maximum.getByText('Confirmed.')).toHaveRole('status')
-    // A heart rate changes no load: the announcement is the one word.
-    expect(maximum.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    // A heart rate reaches the heart-rate loads: the bike's, those of rides
+    // without measured power and of other activities.
+    expect(maximum.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. No activity’s load changed\.$/,
+    )
     expect(maximum.queryByRole('form')).toBeNull()
     expect(confirmations(calls)).toEqual([
       {
@@ -426,7 +429,7 @@ describe('confirming a threshold', () => {
     )
   })
 
-  it('says nothing of loads at the day of a heart rate', async () => {
+  it('says at the day of the bike’s heart rate which heart-rate loads from it on are worked out again', async () => {
     const user = userEvent.setup()
     const { section } = await open()
 
@@ -434,9 +437,11 @@ describe('confirming a threshold', () => {
       within(section).getByRole('button', { name: 'Change LTHR' }),
     )
 
-    const lthr = group(section, 'LTHR')
-    expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription('')
-    expect(lthr.queryByText(/worked out again/)).toBeNull()
+    expect(
+      group(section, 'LTHR').getByLabelText('Holds from'),
+    ).toHaveAccessibleDescription(
+      'The heart-rate load of every ride without measured power and of every activity of another sport from this day on is worked out again with this LTHR.',
+    )
   })
 
   /** Change the FTP to 255 W from 20 November, and confirm it. */
@@ -509,9 +514,11 @@ describe('confirming a threshold', () => {
     )
   })
 
-  it('says nothing of loads after a heart rate is confirmed', async () => {
+  it('after a heart rate is confirmed, says how many activities had their load worked out again', async () => {
     const user = userEvent.setup()
-    const { section } = await open({ [CONFIRM]: json(newLthr) })
+    const { section } = await open({
+      [CONFIRM]: json({ ...newLthr, loads_changed: 5 }),
+    })
 
     await user.click(
       within(section).getByRole('button', { name: 'Change LTHR' }),
@@ -521,10 +528,10 @@ describe('confirming a threshold', () => {
     await user.type(lthr.getByLabelText('LTHR, in beats per minute'), '168')
     await user.click(lthr.getByRole('button', { name: 'Confirm' }))
 
-    await lthr.findByText('Confirmed.')
-    expect(lthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
-    expect(within(section).queryByText(/load changed/)).toBeNull()
-    expect(within(section).queryByText(/worked out again/)).toBeNull()
+    expect(await lthr.findByRole('status')).toHaveTextContent(
+      /^Confirmed\. The load of 5 activities was worked out again\.$/,
+    )
+    expect(within(section).queryByText(ZWIFT_TOO)).toBeNull()
   })
 
   /** Open the form of the run's threshold pace or the swim's CSS, for an athlete of all three. */
@@ -567,7 +574,7 @@ describe('confirming a threshold', () => {
     )
   })
 
-  it('says nothing of loads at the day of a run’s heart rate', async () => {
+  it('says at the day of a run’s heart rate that every run’s heart-rate load from it on is worked out again', async () => {
     const user = userEvent.setup()
     const { section } = await open({ [PROFILE]: json(ALL_THREE) })
 
@@ -580,10 +587,12 @@ describe('confirming a threshold', () => {
     const lthr = within(
       within(sportOf(section, 'Run')).getByRole('group', { name: 'LTHR' }),
     )
-    expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription('')
+    expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription(
+      'The heart-rate load of every run from this day on is worked out again with this LTHR.',
+    )
   })
 
-  it('says nothing of loads at the day of a swim’s heart rate', async () => {
+  it('says at the day of a swim’s heart rate that every swim’s heart-rate load from it on is worked out again', async () => {
     const user = userEvent.setup()
     const { section } = await open({ [PROFILE]: json(ALL_THREE) })
 
@@ -598,7 +607,9 @@ describe('confirming a threshold', () => {
         name: 'Maximum heart rate',
       }),
     )
-    expect(maximum.getByLabelText('Holds from')).toHaveAccessibleDescription('')
+    expect(maximum.getByLabelText('Holds from')).toHaveAccessibleDescription(
+      'The heart-rate load of every swim from this day on is worked out again with this maximum heart rate.',
+    )
   })
 
   it('after a run’s threshold pace is confirmed, says how many runs had their load worked out again, and nothing of Zwift', async () => {
@@ -1154,44 +1165,44 @@ describe('the other screens after a confirmation', () => {
     expect(await activityAfter(CSS, pacedAnswer)).toBe(2)
   })
 
-  it('leaves the Statistics screen as it was after a heart rate', async () => {
-    expect(await statisticsAfter(LTHR, newLthr)).toBe(1)
+  it('has the Statistics screen ask for its numbers again after a heart rate', async () => {
+    expect(await statisticsAfter(LTHR, newLthr)).toBe(2)
   })
 
-  it('leaves the Calendar as it was after a heart rate', async () => {
-    expect(await calendarAfter(LTHR, newLthr)).toBe(1)
+  it('has the Calendar ask for its activities again after a heart rate', async () => {
+    expect(await calendarAfter(LTHR, newLthr)).toBe(2)
   })
 
-  it('leaves the page of an activity as it was after a heart rate', async () => {
-    expect(await activityAfter(LTHR, newLthr)).toBe(1)
+  it('has the page of an activity ask for it again after a heart rate', async () => {
+    expect(await activityAfter(LTHR, newLthr)).toBe(2)
   })
 
-  it('leaves the Statistics screen as it was after a run’s heart rate', async () => {
+  it('has the Statistics screen ask for its numbers again after a run’s heart rate', async () => {
     expect(await statisticsAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(
-      1,
+      2,
     )
   })
 
-  it('leaves the Calendar as it was after a run’s heart rate', async () => {
-    expect(await calendarAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  it('has the Calendar ask for its activities again after a run’s heart rate', async () => {
+    expect(await calendarAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(2)
   })
 
-  it('leaves the page of an activity as it was after a run’s heart rate', async () => {
-    expect(await activityAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  it('has the page of an activity ask for it again after a run’s heart rate', async () => {
+    expect(await activityAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(2)
   })
 
-  it('leaves the Statistics screen as it was after a swim’s heart rate', async () => {
+  it('has the Statistics screen ask for its numbers again after a swim’s heart rate', async () => {
     expect(await statisticsAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(
-      1,
+      2,
     )
   })
 
-  it('leaves the Calendar as it was after a swim’s heart rate', async () => {
-    expect(await calendarAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  it('has the Calendar ask for its activities again after a swim’s heart rate', async () => {
+    expect(await calendarAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(2)
   })
 
-  it('leaves the page of an activity as it was after a swim’s heart rate', async () => {
-    expect(await activityAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  it('has the page of an activity ask for it again after a swim’s heart rate', async () => {
+    expect(await activityAfter(SWIM_LTHR, answer(thresholdsExample, 0))).toBe(2)
   })
 })
 
@@ -1456,7 +1467,9 @@ describe('the thresholds of each sport', () => {
     await user.click(runLthr.getByRole('button', { name: 'Confirm' }))
 
     expect(await runLthr.findByText('174 bpm')).toBeInTheDocument()
-    expect(runLthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    expect(runLthr.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. No run’s load changed\.$/,
+    )
     // The bike's says nothing: the confirmation was the run's.
     expect(bikeLthr.queryByRole('status')).toBeNull()
     expect(bikeLthr.getByText('165 bpm')).toBeInTheDocument()
@@ -1519,7 +1532,9 @@ describe('the thresholds of each sport', () => {
     await user.click(swimLthr.getByRole('button', { name: 'Confirm' }))
 
     expect(await swimLthr.findByText('155 bpm')).toBeInTheDocument()
-    expect(swimLthr.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    expect(swimLthr.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. No swim’s load changed\.$/,
+    )
     expect(lthrOf('Run').queryByRole('status')).toBeNull()
     expect(lthrOf('Bike').queryByRole('status')).toBeNull()
     expect(confirmations(calls)).toEqual([

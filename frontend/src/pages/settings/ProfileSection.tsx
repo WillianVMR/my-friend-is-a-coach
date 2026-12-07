@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
+  askLoadsAgain,
   profileKey,
   saveProfile,
   useProfile,
@@ -136,6 +137,9 @@ function Standing({
       })
       // Show what the server answers: the profile as it then stands.
       client.setQueryData<Profile>(profileKey, now)
+      // The server worked the loads out again with the weighting, and the
+      // daily series after them, before it answered.
+      askLoadsAgain(client)
       setDone(true)
     } catch (error) {
       setFailure(error)
