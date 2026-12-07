@@ -1,6 +1,6 @@
 import { bisectCenter, max, min } from 'd3-array'
 import { scaleLinear, scaleLog, scaleUtc } from 'd3-scale'
-import { line } from 'd3-shape'
+import { curveStepAfter, line } from 'd3-shape'
 import {
   useLayoutEffect,
   useMemo,
@@ -56,6 +56,23 @@ interface LineChartProps {
   describe: (index: number) => string
   /** A range of values to mark behind the lines, such as a tolerance. */
   band?: { low: number; high: number }
+  /**
+   * Hold each value until the next point and step there, instead of sloping
+   * between points: for a value that holds from one day until another does.
+   */
+  steps?: boolean
+  /** A dot at every point of a series, not only at the point shown. */
+  dots?: boolean
+  /**
+   * Whether the values' axis takes in 0, as it does unless told otherwise.
+   * Without it the axis spans the values alone, so a change from 250 to 262
+   * can be seen.
+   */
+  fromZero?: boolean
+  /** Lower values higher up, as for a pace, where less is faster. */
+  upsideDown?: boolean
+  /** A tick of the values' axis as text; without it, the number as it is. */
+  formatTick?: (value: number) => string
 }
 
 // Until the page has told us how wide the chart is. Also its width in tests.
@@ -64,6 +81,9 @@ const MIN_WIDTH = 240
 const NARROW = 480
 
 const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 }
+
+/** Roughly how wide a character of a tick is, to make room for ticks the caller writes. */
+const TICK_CHARACTER = 7
 
 /** How far Page Up and Page Down step: a week of days, a handful of durations. */
 const PAGE = { days: 7, durations: 5 }
@@ -134,39 +154,71 @@ export function LineChart({
   onChoose,
   describe,
   band,
+  steps = false,
+  dots = false,
+  fromZero = true,
+  upsideDown = false,
+  formatTick,
 }: LineChartProps) {
   const frame = useRef<HTMLDivElement>(null)
   const width = useWidth(frame)
   const height = width < NARROW ? 220 : 280
 
-  const { y, positions, ticks, paths } = useMemo(() => {
-    const { positions, ticks } = layOut(axis, MARGIN.left, width - MARGIN.right)
-    const values = series.flatMap((one) =>
-      one.values.filter((value) => value !== null),
-    )
-    const lowest = min([...values, band?.low ?? 0, 0]) ?? 0
-    const highest = max([...values, band?.high ?? 0, 0]) ?? 0
-    const y = scaleLinear()
-      // One step of room when every value is the same, so the line is not on an edge.
-      .domain(
-        lowest === highest ? [lowest - 1, highest + 1] : [lowest, highest],
+  const { y, yTicks, tickNames, left, positions, ticks, paths } =
+    useMemo(() => {
+      const values = series.flatMap((one) =>
+        one.values.filter((value) => value !== null),
       )
-      .nice(5)
-      .range([height - MARGIN.bottom, MARGIN.top])
-    const draw = line<number | null>()
-      // A series stops where it has no value, and is not joined across a gap.
-      .defined((value) => value !== null)
-      .x((_, index) => positions[index] ?? 0)
-      .y((value) => y(value ?? 0))
-    const paths = series.map((one) => draw(one.values) ?? '')
-    return { y, positions, ticks, paths }
-  }, [axis, series, band, width, height])
+      const zero = fromZero ? [0] : []
+      const lowest =
+        min([...values, ...(band ? [band.low] : zero), ...zero]) ?? 0
+      const highest =
+        max([...values, ...(band ? [band.high] : zero), ...zero]) ?? 0
+      const top = MARGIN.top
+      const bottom = height - MARGIN.bottom
+      const y = scaleLinear()
+        // One step of room when every value is the same, so the line is not on an edge.
+        .domain(
+          lowest === highest ? [lowest - 1, highest + 1] : [lowest, highest],
+        )
+        .nice(5)
+        .range(upsideDown ? [top, bottom] : [bottom, top])
+      const yTicks = y.ticks(5)
+      const tickNames = yTicks.map(formatTick ?? y.tickFormat(5))
+      // Ticks the caller writes, such as a pace and its unit, get the room they need.
+      const left =
+        formatTick === undefined
+          ? MARGIN.left
+          : Math.max(
+              MARGIN.left,
+              Math.max(0, ...tickNames.map((name) => name.length)) *
+                TICK_CHARACTER +
+                12,
+            )
+      const { positions, ticks } = layOut(axis, left, width - MARGIN.right)
+      const draw = line<number | null>()
+        // A series stops where it has no value, and is not joined across a gap.
+        .defined((value) => value !== null)
+        .x((_, index) => positions[index] ?? 0)
+        .y((value) => y(value ?? 0))
+      if (steps) draw.curve(curveStepAfter)
+      const paths = series.map((one) => draw(one.values) ?? '')
+      return { y, yTicks, tickNames, left, positions, ticks, paths }
+    }, [
+      axis,
+      series,
+      band,
+      width,
+      height,
+      steps,
+      fromZero,
+      upsideDown,
+      formatTick,
+    ])
 
   const last = positions.length - 1
-  const plotWidth = width - MARGIN.left - MARGIN.right
-  const yTicks = y.ticks(5)
-  const formatValue = y.tickFormat(5)
-  const shownX = positions[shown] ?? MARGIN.left
+  const plotWidth = width - left - MARGIN.right
+  const shownX = positions[shown] ?? left
 
   function pointAt(event: PointerEvent<SVGSVGElement>): number {
     const left = event.currentTarget.getBoundingClientRect().left
@@ -215,29 +267,29 @@ export function LineChart({
         {band && (
           <rect
             className={styles.band}
-            x={MARGIN.left}
+            x={left}
             width={plotWidth}
-            y={y(band.high)}
-            height={y(band.low) - y(band.high)}
+            y={Math.min(y(band.high), y(band.low))}
+            height={Math.abs(y(band.low) - y(band.high))}
           />
         )}
-        {yTicks.map((tick) => (
+        {yTicks.map((tick, index) => (
           <g key={tick}>
             <line
               className={tick === 0 ? styles.zero : styles.grid}
-              x1={MARGIN.left}
+              x1={left}
               x2={width - MARGIN.right}
               y1={y(tick)}
               y2={y(tick)}
             />
             <text
               className={styles.tick}
-              x={MARGIN.left - 8}
+              x={left - 8}
               y={y(tick)}
               dy="0.32em"
               textAnchor="end"
             >
-              {formatValue(tick)}
+              {tickNames[index]}
             </text>
           </g>
         ))}
@@ -262,6 +314,22 @@ export function LineChart({
             d={paths[index]}
           />
         ))}
+        {dots &&
+          series.map((one) =>
+            one.values.map((value, index) =>
+              value === null ? null : (
+                <circle
+                  key={`${one.name} ${index}`}
+                  data-mark={one.name}
+                  className={styles.mark}
+                  cx={positions[index] ?? left}
+                  cy={y(value)}
+                  r={3}
+                  fill={one.color}
+                />
+              ),
+            ),
+          )}
         <line
           className={styles.crosshair}
           x1={shownX}
