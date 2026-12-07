@@ -17,12 +17,20 @@ from hypothesis import strategies as st
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
-from app.methodology.schema import PHASE_NAMES, PhaseName
+from app.methodology.schema import PHASE_NAMES, PhaseName, Sport
 from app.planner.ceiling import CEILING_MONDAY, ceiling_inputs, ceilings, why_empty
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
-from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week, weeks_by_count
+from app.planner.week import (
+    BuiltWeek,
+    Refusal,
+    WeekInputs,
+    build_week,
+    key_cycle,
+    weeks_by_count,
+)
 from tests.strategies import (
+    SETS_OF_SPORTS,
     TARGETS,
     Shown,
     hundredths,
@@ -30,6 +38,7 @@ from tests.strategies import (
     limits,
     mondays,
     preferences,
+    shown_polarized,
     snapshots,
     week_methodologies,
     weekly_templates,
@@ -54,6 +63,7 @@ class Athlete:
     preferences: Preferences
     snapshot: Snapshot
     levels: Mapping[str, int]
+    sports: tuple[Sport, ...] = ("bike",)
 
     def ceilings(self) -> dict[PhaseName, float]:
         return ceilings(
@@ -63,11 +73,14 @@ class Athlete:
             preferences=self.preferences,
             snapshot=self.snapshot,
             levels=self.levels,
+            sports=self.sports,
         )
 
 
 @st.composite
-def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
+def athletes(
+    draw: st.DrawFn, *, one_easy_ride: bool = False, several_sports: bool = False
+) -> Athlete:
     """An athlete: a methodology (`week_methodologies`), a weekly template
     (`weekly_templates`), limits, preferences and levels, drawn by the strategies
     `week_inputs` uses, and a snapshot of one of two choices: every threshold, or each
@@ -75,13 +88,18 @@ def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
 
     With `one_easy_ride`, an athlete who rides easy on the trainer and has an FTP and no
     LTHR: the files' easy rides outdoors are by heart rate, so only the one indoors, by
-    power, can be made, and every easy ride is of that one template."""
+    power, can be made, and every easy ride is of that one template.
+
+    With `several_sports`, drawn after all of that so that it is drawn as it was, the
+    sports, one of `SETS_OF_SPORTS`, and the shipped Polarized file in place of the
+    methodology by a drawn boolean (the first choice), since only it has easy runs and
+    swims; the levels are drawn again for it."""
     methodology = draw(week_methodologies())
     if one_easy_ride:
         snapshot = replace(draw(snapshots(every=True)), lthr=None)
     else:
         snapshot = draw(snapshots(every=True) | snapshots())
-    return Athlete(
+    athlete = Athlete(
         methodology=methodology,
         template=draw(weekly_templates()),
         limits=draw(limits()),
@@ -89,6 +107,12 @@ def athletes(draw: st.DrawFn, *, one_easy_ride: bool = False) -> Athlete:
         snapshot=snapshot,
         levels=draw(levels(methodology)),
     )
+    if not several_sports:
+        return athlete
+    if draw(st.booleans()):
+        polarized = shown_polarized()
+        athlete = replace(athlete, methodology=polarized, levels=draw(levels(polarized)))
+    return replace(athlete, sports=draw(st.sampled_from(SETS_OF_SPORTS)))
 
 
 def whole_week(athlete: Athlete, phase: PhaseName) -> WeekInputs:
@@ -111,6 +135,7 @@ def whole_week(athlete: Athlete, phase: PhaseName) -> WeekInputs:
         snapshot=athlete.snapshot,
         levels=athlete.levels,
         fitness_before=0.0,
+        sports=athlete.sports,
     )
 
 
@@ -226,6 +251,78 @@ def test_a_phase_whose_ceiling_is_zero_has_a_refusal_or_only_an_empty_week(
                     levels=athlete.levels,
                 )
             )
+            assert isinstance(week, BuiltWeek)
+            assert week.week.sessions == ()
+        else:
+            assert isinstance(reason, Refusal)
+
+
+# --- several sports (step 9 of stage 3) ----------------------------------------------------
+#
+# The properties above, for athletes of any set of sports. One is left out: that a
+# week built for a target is never heavier than the ceiling when its easy rides are
+# of one template. Its argument does not carry over: a week of several sports has
+# easy sessions of several templates, of each sport, of different load a second, so
+# more easy training is not always more load, as with two easy-ride templates
+# (`ceilings`), and nothing holds such a week under the ceiling.
+
+
+@given(athletes(several_sports=True))
+def test_with_several_sports_every_ceiling_is_finite_from_zero_and_equal_inputs_equal(
+    athlete: Athlete,
+) -> None:
+    found = athlete.ceilings()
+
+    assert list(found) == list(PHASE_NAMES)
+    for value in found.values():
+        assert math.isfinite(value)
+        assert value >= 0
+    assert athlete.ceilings() == found
+
+
+@given(athletes(several_sports=True))
+def test_with_several_sports_a_ceiling_is_the_heaviest_week_the_builder_makes(
+    athlete: Athlete,
+) -> None:
+    found = athlete.ceilings()
+
+    for phase in PHASE_NAMES:
+        inputs = whole_week(athlete, phase)
+        loads: list[float] = []
+        # Every start in the cycle of the key templates of the athlete's sports,
+        # as the week before may leave any of them next.
+        for first in range(len(key_cycle(inputs.methodology.phase(phase), athlete.sports))):
+            answer = weeks_by_count(inputs, target=None, judge_ramp=False, first=first)
+            if isinstance(answer, Refusal):
+                continue
+            loads += [one.built.load for one in answer if one.built is not None]
+        if loads:
+            assert found[phase] == max(loads)
+        else:
+            assert found[phase] == 0.0
+
+
+@given(athletes(several_sports=True))
+def test_with_several_sports_a_ceiling_of_zero_has_a_refusal_or_only_an_empty_week(
+    athlete: Athlete,
+) -> None:
+    found = athlete.ceilings()
+
+    for phase in PHASE_NAMES:
+        if found[phase] != 0.0:
+            continue
+        reason = why_empty(
+            phase,
+            methodology=athlete.methodology,
+            template=athlete.template,
+            limits=athlete.limits,
+            preferences=athlete.preferences,
+            snapshot=athlete.snapshot,
+            levels=athlete.levels,
+            sports=athlete.sports,
+        )
+        if reason is None:
+            week = build_week(whole_week(athlete, phase))
             assert isinstance(week, BuiltWeek)
             assert week.week.sessions == ()
         else:

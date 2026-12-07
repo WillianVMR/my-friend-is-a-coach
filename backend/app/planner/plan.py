@@ -18,12 +18,13 @@ from app.athlete.availability import Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName
+from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import Outline, OutlineInputs, build_outline
 from app.planner.reads import cycle_weeks
 from app.planner.week import (
+    BIKE,
     SENTENCES,
     BuiltWeek,
     Refusal,
@@ -70,6 +71,10 @@ class PlanInputs:
     generated week's days with the windows that hold on them. `fitness` is
     fitness on the day before the week. `series_last_day`, the day the stored
     daily series ends, is said on the screen and changes no number here.
+    `sports` are the sports the plan is made for, as the week builder takes
+    them (`WeekInputs.sports`): the bike alone unless told otherwise (step 9
+    of stage 3). The ceilings and the first week are planned for them, and a
+    value the week builder refuses is its ValueError, raised by `make_plan`.
     """
 
     today: date
@@ -86,6 +91,7 @@ class PlanInputs:
     fitness: float
     series_last_day: date | None
     before: Before | None
+    sports: tuple[Sport, ...] = (BIKE,)
 
 
 @dataclass(frozen=True)
@@ -125,7 +131,8 @@ def first_position(inputs: PlanInputs) -> int:
 def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
     """The plan of the inputs, or the refusal of its first week.
 
-    The ceilings of the phases from the weekly template (`ceilings`); the
+    Everything is planned for `inputs.sports`. The ceilings of the phases from
+    the weekly template (`ceilings`); the
     outline from the week, the event's day, the reference load, the fitness,
     those ceilings and `first_position`; then the outline's first week built
     from the week's own windows, the fitness and the week before's sessions
@@ -148,6 +155,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
         preferences=inputs.preferences,
         snapshot=inputs.snapshot,
         levels=inputs.levels,
+        sports=inputs.sports,
     )
     position = first_position(inputs)
     outline = build_outline(
@@ -172,6 +180,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
             levels=inputs.levels,
             fitness_before=inputs.fitness,
             before=() if inputs.before is None else inputs.before.sessions,
+            sports=inputs.sports,
         )
     )
     if isinstance(built, Refusal):
@@ -185,6 +194,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
             preferences=inputs.preferences,
             snapshot=inputs.snapshot,
             levels=inputs.levels,
+            sports=inputs.sports,
         )
         for phase in outline.phases
         if found[phase.name] == 0.0

@@ -1054,3 +1054,23 @@ def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
         preferences=replace(wishes, long_run_day=long_run_day),
         before=before,
     )
+
+
+# The sets of two or three sports whose loads `loads_by_sport` draws.
+_SEVERAL_SPORTS: tuple[tuple[Sport, ...], ...] = (
+    ("bike", "run"),
+    ("bike", "swim"),
+    ("bike", "run", "swim"),
+)
+
+
+@st.composite
+def loads_by_sport(draw: st.DrawFn) -> tuple[tuple[Sport, ...], dict[Sport, dict[date, float]]]:
+    """Two or three sports, and for each a daily load (`LOADS`, 0 or at least 1) on every
+    one of the same 1 to 120 days from `A_MONDAY`."""
+    sports = draw(st.sampled_from(_SEVERAL_SPORTS))
+    days = draw(st.integers(1, 120))
+    return sports, {
+        sport: {A_MONDAY + timedelta(days=at): draw(LOADS) for at in range(days)}
+        for sport in sports
+    }

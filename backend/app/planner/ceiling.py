@@ -3,7 +3,9 @@
 The outline cuts a week's target at its phase's ceiling (`build_outline`). The
 ceiling is the load of the heaviest week the week builder itself makes for the
 athlete in that phase (decided by the athlete on 2026-12-03), so it writes no
-rule of the builder again: every week comes from `weeks_by_count`.
+rule of the builder again: every week comes from `weeks_by_count`. The week
+is planned for the sports the plan is made for, the bike alone unless told
+otherwise (`sports`, as `WeekInputs.sports`; step 9 of stage 3).
 """
 
 from collections.abc import Mapping, Sequence
@@ -13,10 +15,10 @@ from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK, week_of
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, PhaseName
+from app.methodology.schema import PHASE_NAMES, PhaseName, Sport
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
-from app.planner.week import Refusal, WeekInputs, build_week, key_cycle, weeks_by_count
+from app.planner.week import BIKE, Refusal, WeekInputs, build_week, key_cycle, weeks_by_count
 
 # The Monday the ceiling's week starts on. Any Monday gives the same answer: the
 # builder reads a day through its weekday (the rest day, the long ride's day,
@@ -36,12 +38,14 @@ def ceiling_inputs(
     preferences: Preferences,
     snapshot: Snapshot,
     levels: Mapping[str, int],
+    sports: tuple[Sport, ...] = (BIKE,),
 ) -> WeekInputs:
     """The week the ceiling of `phase` is built on: the whole week from `monday`.
 
     Seven planned days, each with the windows the template gives its weekday
-    (none for a weekday it does not name), no week before and a fitness of 0.
-    A `monday` that is not a Monday is a ValueError.
+    (none for a weekday it does not name), no week before, a fitness of 0, and
+    `sports` the sports it is planned for. A `monday` that is not a Monday is a
+    ValueError, and so is a `sports` that `WeekInputs` refuses.
     """
     week = week_of(monday)
     if week.first_day != monday:
@@ -70,6 +74,7 @@ def ceiling_inputs(
         levels=levels,
         # Read only by W-RAMP, which the ceiling does not judge.
         fitness_before=0.0,
+        sports=sports,
     )
 
 
@@ -105,6 +110,7 @@ def ceilings_on(
     preferences: Preferences,
     snapshot: Snapshot,
     levels: Mapping[str, int],
+    sports: tuple[Sport, ...] = (BIKE,),
 ) -> dict[PhaseName, float]:
     """`ceilings` with its week starting on `monday`."""
     return {
@@ -118,6 +124,7 @@ def ceilings_on(
                 preferences=preferences,
                 snapshot=snapshot,
                 levels=levels,
+                sports=sports,
             )
         )
         for phase in PHASE_NAMES
@@ -133,6 +140,7 @@ def why_empty(
     preferences: Preferences,
     snapshot: Snapshot,
     levels: Mapping[str, int],
+    sports: tuple[Sport, ...] = (BIKE,),
 ) -> Refusal | None:
     """Why the ceiling of `phase` is 0.0 (R39): the refusal of its own week, or None.
 
@@ -146,11 +154,12 @@ def why_empty(
 
     None, a ruling made after the plan of the step: the ceiling is also 0.0
     when the heaviest week the builder makes is a week with no session, as
-    when the phase asks for no key session and no easy ride fits a window of
-    the template. There is then a week, an empty one, and no refusal to give.
-    The function is meant for a phase whose ceiling is 0.0; asked about a
-    phase that builds a heavier week it answers None as well, and it never
-    raises on inputs the builder's constructors accept.
+    when the phase asks for no key session and no easy session of a planned
+    sport (for the bike alone, no easy ride) fits a window of the template.
+    There is then a week, an empty one, and no refusal to give. The function
+    is meant for a phase whose ceiling is 0.0; asked about a phase that builds
+    a heavier week it answers None as well, and it never raises on inputs the
+    builder's constructors accept.
     """
     answer = build_week(
         ceiling_inputs(
@@ -162,6 +171,7 @@ def why_empty(
             preferences=preferences,
             snapshot=snapshot,
             levels=levels,
+            sports=sports,
         )
     )
     return answer if isinstance(answer, Refusal) else None
@@ -175,24 +185,29 @@ def ceilings(
     preferences: Preferences,
     snapshot: Snapshot,
     levels: Mapping[str, int],
+    sports: tuple[Sport, ...] = (BIKE,),
 ) -> dict[PhaseName, float]:
     """One ceiling for each phase of `PHASE_NAMES`, in that order (spec 10.2).
 
     A phase's ceiling is the load of the heaviest week the week builder makes
     for the athlete in it: a whole week of the athlete's weekly template, from
-    `CEILING_MONDAY`, built with no target, W-RAMP not judged, no week before
-    and a fitness of 0, over every start and every count of key sessions
+    `CEILING_MONDAY`, planned for `sports` (the bike alone unless told
+    otherwise), built with no target, W-RAMP not judged, no week before and a
+    fitness of 0, over every start and every count of key sessions
     (`heaviest`). A phase for which nothing builds has a ceiling of 0.0. It
     never raises on inputs the builder's constructors accept, and equal inputs
     give an equal answer.
 
-    A week `build_week` makes from the same template, with no week before, is
-    never heavier than its phase's ceiling when the week's easy rides are all
-    of one template: more easy riding is then always more load, and the
-    ceiling's week has as much as the rules allow. When a week can mix two
-    easy-ride templates of different load an hour, such as one indoors and
-    one outdoors, more easy riding is not always more load, and a week built
-    for a target can come out a little heavier than the ceiling.
+    A week `build_week` makes for the bike alone from the same template, with
+    no week before, is never heavier than its phase's ceiling when the week's
+    easy rides are all of one template: more easy riding is then always more
+    load, and the ceiling's week has as much as the rules allow. When a week
+    can mix two easy-ride templates of different load an hour, such as one
+    indoors and one outdoors, more easy riding is not always more load, and a
+    week built for a target can come out a little heavier than the ceiling.
+    So may a week of several sports: its easy sessions are of several
+    templates, of different load a second, and more easy training is not
+    always more load there either, so nothing holds it under the ceiling.
     """
     return ceilings_on(
         CEILING_MONDAY,
@@ -202,4 +217,5 @@ def ceilings(
         preferences=preferences,
         snapshot=snapshot,
         levels=levels,
+        sports=sports,
     )

@@ -35,12 +35,15 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.plan import MadePlan
+from app.planner.week import BIKE, RUN
 from app.planner.zones import ZONES, TimeInZones
 
 # The version of the shape of `parameters`. Still 1 after step 6 of stage 3:
 # `parameters` writes the snapshot through `snapshot_to_json`, so a ride's copy
 # is exactly what it was, and a copy whose snapshot holds a threshold pace or a
 # CSS has one more key for each, which `same_inputs` compares like any other.
+# Still 1 after step 9 too, for the same reason: `sports` and the long run's
+# day are written only for a plan that reads them (`parameters`).
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -276,11 +279,33 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     from and its place in the cycle: `{"plan": ..., "position": ...}`. Its
     sessions are not copied: a stored plan is never changed, so the plan named
     says which they are.
+
+    The sports the plan is made for (step 9 of stage 3), each written only
+    when the plan reads it, so the copy of a plan of the bike alone is exactly
+    what it was before and `PARAMETERS_VERSION` stays 1, as with the snapshot's
+    threshold pace and CSS:
+
+    - `"sports"`, the list of the plan's sports in the order bike, run, swim,
+      only when they are not the bike alone. A copy without the key is of the
+      bike alone, so two plans that differ by their sports never compare equal
+      (`same_inputs`).
+    - `"long_run_day"` in `"preferences"`, a weekday or null, only when the run
+      is among the plan's sports: the week builder reads the day only for a
+      week planned with the run (where the key sessions and the long run go),
+      so a plan without the run is the same plan whatever the day, and its copy
+      leaves the day out.
     """
     inputs = made.inputs
     event = inputs.event
     before = inputs.before
-    return {
+    preferences: dict[str, Any] = {
+        "long_ride_day": inputs.preferences.long_ride_day,
+        "rest_day": inputs.preferences.rest_day,
+        "easy_rides": inputs.preferences.easy_rides,
+    }
+    if RUN in inputs.sports:
+        preferences["long_run_day"] = inputs.preferences.long_run_day
+    copy: dict[str, Any] = {
         "version": PARAMETERS_VERSION,
         "today": inputs.today.isoformat(),
         "week_start": inputs.week.first_day.isoformat(),
@@ -293,11 +318,7 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             "max_sessions_per_day": inputs.limits.max_sessions_per_day,
             "weekly_minutes_max": inputs.limits.weekly_minutes_max,
         },
-        "preferences": {
-            "long_ride_day": inputs.preferences.long_ride_day,
-            "rest_day": inputs.preferences.rest_day,
-            "easy_rides": inputs.preferences.easy_rides,
-        },
+        "preferences": preferences,
         "snapshot": snapshot_to_json(inputs.snapshot),
         "levels": dict(sorted(inputs.levels.items())),
         "reference_load": inputs.reference_load,
@@ -309,6 +330,9 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         "ceilings": dict(made.ceilings),
         "before": None if before is None else {"plan": before.plan, "position": before.position},
     }
+    if inputs.sports != (BIKE,):
+        copy["sports"] = list(inputs.sports)
+    return copy
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

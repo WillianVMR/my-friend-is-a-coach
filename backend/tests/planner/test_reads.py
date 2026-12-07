@@ -15,16 +15,21 @@ from hypothesis import strategies as st
 
 from app.athlete.availability import Weekday, Window
 from app.athlete.week import Week, week_of
+from app.methodology.schema import Sport
+from app.planner.outline import fitness_after
 from app.planner.reads import (
     asked_week,
     counted_load,
     cycle_weeks,
     fitness_carried,
+    fitness_of,
+    loads_done,
     next_week,
     reference_load,
     week_windows,
 )
 from tests.planner.week_inputs import polarized
+from tests.strategies import loads_by_sport
 from tests.validation.weeks import methodology
 
 MONDAY = date(2027, 1, 4)
@@ -457,3 +462,112 @@ def test_fitness_carried_with_no_planned_load_never_rises(fitness: float, days: 
     answer = fitness_carried(fitness, from_day=MONDAY, to_day=day(days), planned={})
 
     assert answer <= fitness
+
+
+# --- the loads and the fitness of the planned sports (step 9 of stage 3, R31) ---------------
+
+BY_SPORT: dict[Sport, dict[date, float]] = {
+    "bike": {day(0): 50.0, day(1): 40.0},
+    "run": {day(1): 30.0, day(2): 20.5},
+    "swim": {day(2): 10.0, day(3): 15.0},
+}
+FITNESS: dict[Sport, float] = {"bike": 42.5, "run": 20.0, "swim": 7.25}
+
+
+def test_the_bike_alone_gives_back_the_bikes_own_loads() -> None:
+    assert loads_done(("bike",), BY_SPORT) == {day(0): 50.0, day(1): 40.0}
+
+
+def test_the_loads_of_three_sports_are_added_day_by_day() -> None:
+    # Monday 50 (bike); Tuesday 40 + 30 = 70; Wednesday 20.5 + 10 = 30.5;
+    # Thursday 15 (swim).
+    answer = loads_done(("bike", "run", "swim"), BY_SPORT)
+
+    assert answer == {day(0): 50.0, day(1): 70.0, day(2): 30.5, day(3): 15.0}
+    assert list(answer) == [day(0), day(1), day(2), day(3)]
+
+
+def test_a_sport_not_planned_adds_nothing_and_is_not_read() -> None:
+    # The run's -1 would be refused if it were read: the bike and the swim do
+    # not read it. Monday 50; Tuesday 40; Wednesday 10; Thursday 15.
+    with_a_bad_run = {**BY_SPORT, "run": {day(1): -1.0, day(5): math.nan}}
+
+    assert loads_done(("bike", "swim"), with_a_bad_run) == {
+        day(0): 50.0,
+        day(1): 40.0,
+        day(2): 10.0,
+        day(3): 15.0,
+    }
+
+
+def test_a_planned_sport_with_no_loads_adds_nothing() -> None:
+    assert loads_done(("bike", "run"), {"bike": {day(0): 50.0}}) == {day(0): 50.0}
+    assert loads_done(("swim",), {}) == {}
+
+
+def test_the_loads_added_are_what_the_reference_load_takes_as_done() -> None:
+    # The week of 4 January 2027 is the one before 11 January: 50 + 70 + 30.5 +
+    # 15 = 165.5 done, the series reaching its Sunday.
+    done = loads_done(("bike", "run", "swim"), BY_SPORT)
+
+    assert (
+        reference_load(week_of(day(7)), weeks=1, done=done, series_last_day=day(6), planned={})
+        == 165.5
+    )
+
+
+@pytest.mark.parametrize("bad", [-1.0, math.nan, math.inf, True])
+def test_a_load_of_a_planned_sport_that_is_not_a_finite_number_from_zero_is_refused(
+    bad: Any,
+) -> None:
+    with pytest.raises(ValueError, match="load"):
+        loads_done(("bike", "run"), {**BY_SPORT, "run": {day(1): bad}})
+
+
+def test_the_bike_alone_gives_back_the_bikes_own_fitness() -> None:
+    assert fitness_of(("bike",), FITNESS) == 42.5
+
+
+def test_the_fitness_of_three_sports_is_their_sum() -> None:
+    # 42.5 + 20 + 7.25 = 69.75; the bike and the swim, 42.5 + 7.25 = 49.75.
+    assert fitness_of(("bike", "run", "swim"), FITNESS) == 69.75
+    assert fitness_of(("bike", "swim"), FITNESS) == 49.75
+
+
+def test_a_planned_sport_without_a_fitness_adds_nothing_and_one_not_planned_is_not_read() -> None:
+    # The swim's NaN is not read for the bike and the run; the run has none: 42.5.
+    assert fitness_of(("bike", "run"), {"bike": 42.5, "swim": math.nan}) == 42.5
+    assert fitness_of(("run",), {}) == 0.0
+
+
+@pytest.mark.parametrize("bad", [-1.0, math.nan, math.inf, True])
+def test_a_fitness_of_a_planned_sport_that_is_not_a_finite_number_from_zero_is_refused(
+    bad: Any,
+) -> None:
+    with pytest.raises(ValueError, match="fitness"):
+        fitness_of(("bike", "run"), {"bike": 42.5, "run": bad})
+
+
+@pytest.mark.parametrize("sports", [(), ("bike", "bike"), ("ski",)])
+def test_sports_that_are_not_one_or_more_each_once_are_refused(sports: Any) -> None:
+    with pytest.raises(ValueError, match="each once"):
+        loads_done(sports, BY_SPORT)
+    with pytest.raises(ValueError, match="each once"):
+        fitness_of(sports, FITNESS)
+
+
+@given(loads_by_sport())
+def test_the_fitness_of_the_loads_added_is_the_sum_of_each_sports_fitness(
+    drawn: tuple[tuple[Sport, ...], dict[Sport, dict[date, float]]],
+) -> None:
+    # Fitness from 0, stepped by the application's own step (`fitness_after`)
+    # over every day: of the loads added up by `loads_done`, and of each sport
+    # alone, added up by `fitness_of`. Every sport has a load on every day drawn.
+    sports, by_sport = drawn
+    added = loads_done(sports, by_sport)
+    days = sorted(added)
+
+    together = fitness_after(0.0, [added[one] for one in days])
+    each = {sport: fitness_after(0.0, [by_sport[sport][one] for one in days]) for sport in sports}
+
+    assert math.isclose(together, fitness_of(sports, each), rel_tol=0.0, abs_tol=1e-9)

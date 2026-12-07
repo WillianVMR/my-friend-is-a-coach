@@ -20,6 +20,8 @@ from datetime import date, timedelta
 from app.athlete.availability import Weekday, Window, windows_on
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
+from app.methodology.schema import Sport
+from app.planner.fill import SPORTS
 from app.planner.outline import fitness_after, step_cycle
 
 
@@ -117,6 +119,57 @@ def reference_load(
             )
         )
     return max(loads)
+
+
+def _planned(sports: Sequence[Sport]) -> None:
+    # A ruling of step 9 of stage 3: a sport named twice would be added twice.
+    if len(sports) == 0 or len(set(sports)) != len(sports) or any(s not in SPORTS for s in sports):
+        raise ValueError("the planned sports are one or more of bike, run and swim, each once")
+
+
+def loads_done(
+    sports: Sequence[Sport], by_sport: Mapping[Sport, Mapping[date, float]]
+) -> dict[date, float]:
+    """The load done on each day for a plan of `sports`, from the loads done by sport.
+
+    Decided by the athlete on 2026-12-07 (R31, step 9 of stage 3): fitness and
+    the reference load of a plan come from the daily series of the sports it
+    is planned for, added up; for the bike alone that is the bike's series, the
+    rule of 2026-12-04. Every day any planned sport's loads name is in the
+    answer, in order of day, with the `math.fsum` of the planned sports' loads
+    on it; a planned sport that `by_sport` does not name, or that has nothing
+    on a day, adds nothing. A sport not planned is not read. The answer is
+    what `counted_load` and `reference_load` take as `done`.
+
+    `sports` are one or more of bike, run and swim, each once; anything else
+    is a `ValueError` (a ruling: a sport named twice would count twice).
+    """
+    _planned(sports)
+    by_day: dict[date, list[float]] = {}
+    for sport in sports:
+        for day, load in by_sport.get(sport, {}).items():
+            by_day.setdefault(day, []).append(_from_zero(load, "a load done"))
+    return {day: math.fsum(by_day[day]) for day in sorted(by_day)}
+
+
+def fitness_of(sports: Sequence[Sport], by_sport: Mapping[Sport, float]) -> float:
+    """The fitness a plan of `sports` starts from: the `math.fsum` of their fitness.
+
+    Decided by the athlete on 2026-12-07 with `loads_done`: a plan's fitness is
+    that of the planned sports' loads added up. Adding each sport's fitness
+    gives exactly that, because fitness (spec 8.6) is a running average of the
+    daily loads whose every step, `averaged`, is linear in the fitness before
+    it and the day's load: from the same start, the fitness of loads added up
+    is the sum of each one's fitness (a property holds it with `fitness_after`).
+    Every sport's daily series starts on the same day, from zero
+    (`app.athlete.fitness.daily_series`), so the series of each sport, as
+    stored, are enough.
+
+    A planned sport that `by_sport` does not name adds 0.0; a sport not
+    planned is not read. `sports` are refused as in `loads_done`.
+    """
+    _planned(sports)
+    return math.fsum(_from_zero(by_sport.get(sport, 0.0), "a fitness") for sport in sports)
 
 
 def cycle_weeks(methodology: LoadedMethodology) -> int:
