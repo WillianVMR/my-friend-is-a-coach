@@ -143,12 +143,13 @@ function onAnotherThreshold(count: number): string {
   if (count === 0) {
     return 'No run or swim compared uses another threshold pace or CSS of yours.'
   }
-  return `${countOf(count, 'run or swim compared uses', 'runs and swims compared use')} another threshold pace or CSS of yours on the other screens.`
+  return `${countOf(count, 'run or swim compared uses', 'runs and swims compared use')} another threshold pace or CSS of yours.`
 }
 
 /**
- * Runs and swims, newest first as they come. The difference and the verdict
- * stand before the values they come from, as on the rides' table: on a phone
+ * Runs and swims, newest first as they come. The difference stands right
+ * after the activity, set in bold when the server says it is outside the
+ * tolerance, and the sport comes last, as on the rides' table: on a phone
  * what scrolls out of sight should be the detail, not the finding.
  */
 function PacedTable({
@@ -167,11 +168,10 @@ function PacedTable({
           <th scope="col" className={styles.name}>
             Activity
           </th>
-          <th scope="col">Sport</th>
           <th scope="col">Load difference</th>
-          <th scope="col">Agrees</th>
           <th scope="col">Load</th>
           <th scope="col">Intervals.icu, from pace</th>
+          <th scope="col">Sport</th>
         </tr>
       </thead>
       <tbody>
@@ -187,15 +187,14 @@ function PacedTable({
                 {one.name ?? `Untitled ${one.sport}`}
               </a>
             </td>
-            <td>{SPORTS[one.sport]}</td>
             <td>
               <Marked outside={!one.load_agrees}>
                 {formatChange(one.load_difference)}
               </Marked>
             </td>
-            <td>{one.load_agrees ? 'Yes' : 'No'}</td>
             <td>{formatNumber(one.load)}</td>
             <td>{formatNumber(one.intervals_pace_load)}</td>
+            <td>{SPORTS[one.sport]}</td>
           </tr>
         ))}
       </tbody>

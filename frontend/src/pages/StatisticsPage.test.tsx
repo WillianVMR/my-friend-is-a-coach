@@ -1431,7 +1431,7 @@ describe('the data check of the runs and swims', () => {
 
     expect(
       within(section).getByText(
-        '1 run or swim compared uses another threshold pace or CSS of yours on the other screens.',
+        '1 run or swim compared uses another threshold pace or CSS of yours.',
       ),
     ).toBeInTheDocument()
   })
@@ -1440,7 +1440,7 @@ describe('the data check of the runs and swims', () => {
     const section = await open(withPaced({ on_another_threshold: 3 }))
     expect(
       within(section).getByText(
-        '3 runs and swims compared use another threshold pace or CSS of yours on the other screens.',
+        '3 runs and swims compared use another threshold pace or CSS of yours.',
       ),
     ).toBeInTheDocument()
   })
@@ -1455,7 +1455,7 @@ describe('the data check of the runs and swims', () => {
     ).toBeInTheDocument()
   })
 
-  it('lists those outside the tolerance, the difference and verdict first, with a way to each', async () => {
+  it('lists those outside the tolerance, the difference first and the sport last, with a way to each', async () => {
     const section = await open()
 
     const table = within(section).getByRole('table', {
@@ -1464,22 +1464,13 @@ describe('the data check of the runs and swims', () => {
     expect(headers(table)).toEqual([
       'Day',
       'Activity',
-      'Sport',
       'Load difference',
-      'Agrees',
       'Load',
       'Intervals.icu, from pace',
+      'Sport',
     ])
     expect(rows(table)).toEqual([
-      [
-        '28 Nov 2026',
-        'Easy run by the river',
-        'Run',
-        '+4.2',
-        'No',
-        '48.2',
-        '44.0',
-      ],
+      ['28 Nov 2026', 'Easy run by the river', '+4.2', '48.2', '44.0', 'Run'],
     ])
     expect(within(table).getByText('+4.2').tagName).toBe('STRONG')
     expect(
@@ -1501,19 +1492,14 @@ describe('the data check of the runs and swims', () => {
       name: 'All runs and swims compared',
     })
     expect(rows(table)).toEqual([
-      [
-        '28 Nov 2026',
-        'Easy run by the river',
-        'Run',
-        '+4.2',
-        'No',
-        '48.2',
-        '44.0',
-      ],
-      ['27 Nov 2026', 'Pool, 1500 m', 'Swim', '−0.1', 'Yes', '28.9', '29.0'],
+      ['28 Nov 2026', 'Easy run by the river', '+4.2', '48.2', '44.0', 'Run'],
+      ['27 Nov 2026', 'Pool, 1500 m', '−0.1', '28.9', '29.0', 'Swim'],
       // One without a name still has a way to it.
-      ['24 Nov 2026', 'Untitled swim', 'Swim', '+1.5', 'Yes', '33.5', '32.0'],
+      ['24 Nov 2026', 'Untitled swim', '+1.5', '33.5', '32.0', 'Swim'],
     ])
+    // Which disagree is marked from the server's verdict, as on the rides' table.
+    expect(within(table).getByText('+4.2').tagName).toBe('STRONG')
+    expect(within(table).getByText('−0.1').tagName).not.toBe('STRONG')
     expect(within(table).getByText('+1.5').tagName).not.toBe('STRONG')
     expect(
       within(table).getByRole('link', { name: 'Untitled swim' }),
