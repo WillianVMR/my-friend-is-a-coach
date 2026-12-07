@@ -1438,9 +1438,11 @@ What step 2 said above stands unless changed here.
   swim with the CSS, and with the one Intervals.icu recorded on the days before
   your first. A run’s or a swim’s load counts towards your fitness only from the
   first day of yours on: before it, Intervals.icu’s own load counts. The plan
-  generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum
-  heart rate yet, nor the run’s heart rates: the run’s and the swim’s sessions
-  come later, with the triathlon weeks."
+  generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace
+  and the swim’s CSS, for the sports it plans. Nothing reads a maximum heart
+  rate yet, nor the run’s LTHR." Its last two sentences are those of step 10 of
+  stage 3 (2026-12-07); before, they said the plan read the bike’s FTP and LTHR
+  alone and that run and swim sessions came later.
 - **The first day** of a threshold pace or a CSS says, as the FTP's does, that the
   load of every run, or swim, from that day on is worked out again with it.
 - **After a confirmation** of a threshold pace or a CSS, "Confirmed." also says
@@ -5673,7 +5675,8 @@ below; only what the job answers differs (5.5).
     was left to step 10 (a ruling of step 6 of stage 3, made after the
     athlete approved the step's plan). Step 10 changed nothing in the publisher,
     so the sentence keeps its one case: a stored run or swim still cannot have
-    such a pace, since `S-TARGET` refuses its week;
+    such a pace, since `S-TARGET` refuses its week (a ruling of step 10 of
+    stage 3);
   - to remove: published and not of the newest plan of its week, whatever its
     day: a replaced week (10.2, R41). An earlier plan's session never published
     has nothing to remove.
