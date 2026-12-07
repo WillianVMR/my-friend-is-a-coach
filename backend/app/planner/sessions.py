@@ -239,14 +239,16 @@ def fill_session(
     start: time,
     snapshot: Snapshot,
     long: bool = False,
+    brick: int | None = None,
 ) -> PlannedSession:
     """An easy session of the template: one work step of `seconds` at its target.
 
     A ride, a run or a swim alike. `long` makes it the week's long session,
-    which is its reason; otherwise it is fill. The length is not checked
-    against the template's bounds, which is the validator's. Raises ValueError
-    for a snapshot that cannot make the session (`can_resolve`), and for what
-    the model refuses, such as a step of no time.
+    which is its reason; otherwise it is fill. `brick` is its place among the
+    legs of its day's brick, or None, the default, for a session that is no
+    leg. The length is not checked against the template's bounds, which is the
+    validator's. Raises ValueError for a snapshot that cannot make the session
+    (`can_resolve`), and for what the model refuses, such as a step of no time.
     """
     _refuse_unresolvable(template, snapshot)
     steps: tuple[Item, ...] = (_step("work", seconds, template.target, snapshot),)
@@ -263,4 +265,5 @@ def fill_session(
         steps=steps,
         load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
+        brick=brick,
     )

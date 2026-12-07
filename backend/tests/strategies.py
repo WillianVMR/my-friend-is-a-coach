@@ -26,8 +26,8 @@ from hypothesis import strategies as st
 
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
-from app.athlete.bricks import BRICKS
-from app.athlete.preferences import EasyRides, Preferences
+from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.preferences import EasyRides, Preferences, check, in_weekday_order
 from app.athlete.week import Week, week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
@@ -1098,6 +1098,70 @@ def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
         preferences=replace(wishes, long_run_day=long_run_day),
         before=before,
     )
+
+
+def _kinds_allowed(day: Weekday, wishes: Preferences) -> list[BrickKind]:
+    """The kinds of brick `check` of `app.athlete.preferences` lets the athlete pick for the
+    day: none on the rest day, one with a ride on the long ride's day, the swim and then
+    the run on the long run's day."""
+    if day == wishes.rest_day:
+        return []
+    kinds: list[BrickKind] = list(BRICKS)
+    if day == wishes.long_ride_day:
+        kinds = [one for one in kinds if "bike" in BRICKS[one]]
+    if day == wishes.long_run_day:
+        kinds = [one for one in kinds if one == "swim_run"]
+    return kinds
+
+
+@st.composite
+def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week with bricks is built from: `sports_week_inputs`, then, drawn after it so
+    that what it draws is drawn as it was, one or two brick days.
+
+    By a drawn boolean, the first choice, the week is made one of the shipped
+    Polarized file, the only one with easy runs and swims, and of all three sports:
+    a brick needs two sports or more and their easy templates, which the weeks of
+    `sports_week_inputs` seldom have together. Its snapshot already holds every
+    threshold. Each brick is on a weekday drawn among those it may be on, of a kind `check` of
+    `app.athlete.preferences` allows there (`_kinds_allowed`): by a drawn boolean, the
+    first choice, one whose sports are all planned when there is one, so that the
+    brick is asked; otherwise any. By a drawn boolean, the first choice, the brick's day
+    is given one window of 3 to 6 hours from 05:00 to 14:00, on quarter hours, that
+    names no sport or exactly the brick's sports, in place of its windows: long enough
+    and allowing every sport of the brick, so that bricks are often held.
+    """
+    base = draw(sports_week_inputs())
+    if draw(st.booleans()):
+        base = replace(base, methodology=shown_polarized(), sports=("bike", "run", "swim"))
+    wishes = base.preferences
+    week = base.week.week
+    windows = dict(base.windows)
+    bricks: dict[Weekday, BrickKind] = {}
+    for _ in range(draw(st.integers(1, 2))):
+        days = [one for one in WEEKDAYS if one not in bricks and _kinds_allowed(one, wishes)]
+        if not days:
+            break
+        day = draw(st.sampled_from(days))
+        kinds = _kinds_allowed(day, wishes)
+        planned = [one for one in kinds if set(BRICKS[one]) <= set(base.sports)]
+        among = planned if bool(planned) and draw(st.booleans()) else kinds
+        kind = draw(st.sampled_from(among))
+        bricks[day] = kind
+        if draw(st.booleans()):
+            start = draw(st.integers(20, 56))
+            end = start + draw(st.integers(12, 24))
+            windows[week.days[WEEKDAYS.index(day)]] = (
+                _window(start, end, draw(st.none() | st.just(BRICKS[kind]))),
+            )
+    ordered = in_weekday_order(bricks.items())
+    check(
+        long_ride_day=wishes.long_ride_day,
+        rest_day=wishes.rest_day,
+        long_run_day=wishes.long_run_day,
+        bricks=ordered,
+    )
+    return replace(base, windows=windows, preferences=replace(wishes, bricks=ordered))
 
 
 # The sets of two or three sports whose loads `loads_by_sport` draws.

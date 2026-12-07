@@ -4,9 +4,11 @@ One pure function, `build_week`, puts together what the planner's other parts
 make: the key sessions (`app.planner.sessions`), of every sport the week is
 planned for (`WeekInputs.sports`, `key_cycle`), where they go
 (`app.planner.schedule`), where the easy sessions of each of those sports go
-and how long each is (`app.planner.fill`), and the checks of a finished week
-(`app.validation.week`). It writes none of their rules again. A week is planned
-for the bike alone by default.
+and how long each is (`app.planner.fill`), where the athlete's bricks go
+(`app.planner.bricks`), and the checks of a finished week
+(`app.validation.week`). It writes none of their rules again. A week is
+planned for the bike alone by default, and with no brick unless the athlete
+picked one.
 
 It answers a week whose every session passes the checks of spec 11.1, or a
 refusal that says why there is none, in a fixed sentence with no number and
@@ -24,7 +26,7 @@ from datetime import date, time
 from itertools import chain, pairwise
 from typing import Literal
 
-from app.athlete.availability import Limits, Window, length_seconds
+from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
@@ -35,10 +37,12 @@ from app.methodology.schema import (
     PhaseName,
     Sport,
 )
+from app.planner.bricks import asked, brick_slots, legs
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
     STEP,
+    BrickSlots,
     Slot,
     allocate,
     fill_sessions,
@@ -525,6 +529,13 @@ class _Easy:
     different load a second in one week, a state below the top can be over the
     target: it is skipped on the way down and not tried again, so less easy
     training that passes can exist.
+
+    `bricks` are the week's held bricks (`app.planner.bricks`), none by
+    default. Their main legs are slots like any other; their other legs are
+    sessions outside the state, like the key sessions but not key: time and
+    load of their sport wherever the key sessions count. A state that gives a
+    brick's main leg no length leaves the brick with a leg missing, which
+    S-BRICK finds, so a held brick is whole in every week built.
     """
 
     inputs: WeekInputs
@@ -535,6 +546,7 @@ class _Easy:
     target: float | None
     judge_ramp: bool
     long_shares: Mapping[Sport, float | None]
+    bricks: tuple[BrickSlots, ...] = ()
     _lengths: dict[tuple[Sport, int], tuple[int, ...] | None] = field(
         default_factory=dict, compare=False, repr=False
     )
@@ -554,6 +566,18 @@ class _Easy:
         return math.fsum(one.load for one in self.keys)
 
     @property
+    def legs_seconds(self) -> int:
+        """The time of the held bricks' legs that are not their main one."""
+        return sum(leg.seconds for brick in self.bricks for leg in brick.legs)
+
+    def legs_seconds_of(self, sport: Sport) -> int:
+        return sum(leg.seconds for brick in self.bricks for leg in brick.legs if leg.sport == sport)
+
+    def legs_of(self, sport: Sport) -> int:
+        """How many legs of the sport, not main ones, the held bricks hold."""
+        return sum(leg.sport == sport for brick in self.bricks for leg in brick.legs)
+
+    @property
     def room(self) -> int:
         """What the slots of every sport hold: their mosts, added up."""
         return sum(one.most for slots in self.slots.values() for one in slots)
@@ -569,15 +593,20 @@ class _Easy:
 
     def lengths(self, sport: Sport, seconds: int) -> tuple[int, ...] | None:
         """The lengths `allocate` gives `seconds` of the sport over its slots, or None when
-        they cannot lay it out; the sport's key sessions are its other sessions."""
+        they cannot lay it out; the sport's key sessions and its bricks' legs that are not
+        main ones are its other sessions, and a held brick's main slot is always among
+        those laid out (`at_least`)."""
         if (sport, seconds) not in self._lengths:
             of_sport = [one for one in self.keys if one.sport == sport]
+            slots = self.slots[sport]
             self._lengths[(sport, seconds)] = allocate(
-                self.slots[sport],
+                slots,
                 seconds,
-                other_sessions=len(of_sport),
-                other_seconds=sum(one.seconds for one in of_sport),
+                other_sessions=len(of_sport) + self.legs_of(sport),
+                other_seconds=sum(one.seconds for one in of_sport) + self.legs_seconds_of(sport),
                 long_share=self.long_shares.get(sport),
+                at_least=1
+                + max((at for at, one in enumerate(slots) if one.brick is not None), default=0),
             )
         return self._lengths[(sport, seconds)]
 
@@ -601,7 +630,9 @@ class _Easy:
         if not able:
             return None
         seconds = {
-            sport: amount + sum(one.seconds for one in self.keys if one.sport == sport)
+            sport: amount
+            + sum(one.seconds for one in self.keys if one.sport == sport)
+            + self.legs_seconds_of(sport)
             for sport, amount in zip(sports, state, strict=True)
         }
         moving = furthest_behind(seconds, able)
@@ -660,8 +691,10 @@ class _Easy:
 
     def sessions(self, state: State) -> tuple[PlannedSession, ...]:
         """The week's sessions in a state: the key sessions, then each sport's easy sessions
-        in its slots' order."""
+        in its slots' order, then each held brick's legs that are not its main one, those
+        after the main leg starting when it ends in this state."""
         easy: list[PlannedSession] = []
+        laid: dict[Sport, tuple[int, ...]] = {}
         for sport, seconds in zip(self.sports, state, strict=True):
             if seconds == 0:
                 continue
@@ -669,6 +702,7 @@ class _Easy:
             if lengths is None:
                 # Cannot happen: a state holds only amounts the slots lay out.
                 raise ValueError("a state holds only amounts the slots lay out")
+            laid[sport] = lengths
             easy.extend(
                 fill_sessions(
                     self.slots[sport],
@@ -677,7 +711,16 @@ class _Easy:
                     can_be_long=sport in LONG_SPORTS,
                 )
             )
-        return (*self.keys, *easy)
+        of_bricks: list[PlannedSession] = []
+        for brick in self.bricks:
+            lengths = laid.get(brick.sport, ())
+            slots = self.slots.get(brick.sport, ())
+            # A held brick's main slot is always among its sport's slots
+            # (`slots_by_sport`); were it not, the brick would lack its main leg.
+            at = slots.index(brick.main) if brick.main in slots else len(lengths)
+            main_seconds = lengths[at] if at < len(lengths) else None
+            of_bricks.extend(legs(brick, main_seconds, self.inputs.snapshot))
+        return (*self.keys, *easy, *of_bricks)
 
     def week(self, sessions: Iterable[PlannedSession]) -> PlannedWeek:
         return PlannedWeek(self.inputs.week.week, self.phase_name, _in_order(sessions))
@@ -690,9 +733,10 @@ class _Easy:
 
     def top(self) -> int:
         """The most easy training searched: the lowest of what the slots hold, the weekly
-        hours less the key sessions' time, and what the target leaves of load over the lowest
-        load a second of the slots' templates, rounded up to a step; then rounded down to a
-        step, and never under 0.
+        hours less the time of the key sessions and of the bricks' legs that are not main
+        ones, and what the target leaves of load, less theirs, over the lowest load a second
+        of the slots' templates, rounded up to a step; then rounded down to a step, and never
+        under 0.
 
         Every easy session holds one steady step, so its load grows in
         proportion to its length, and no total above the target's part can be
@@ -702,9 +746,13 @@ class _Easy:
         bounds = [self.room]
         hours = self.hours_most
         if hours is not None:
-            bounds.append(hours - self.key_seconds)
+            bounds.append(hours - self.key_seconds - self.legs_seconds)
         every = [one for slots in self.slots.values() for one in slots]
         if self.target is not None and every:
+            outside = [
+                *self.keys,
+                *(one for brick in self.bricks for one in legs(brick, None, self.inputs.snapshot)),
+            ]
             monday = self.inputs.week.week.first_day
             per_second = min(
                 fill_session(
@@ -713,7 +761,7 @@ class _Easy:
                 / 3_600
                 for one in every
             )
-            bounds.append(_up((self.target - self.key_load) / per_second))
+            bounds.append(_up((self.target - math.fsum(one.load for one in outside)) / per_second))
         return max(_down(min(bounds)), 0)
 
     def passes(
@@ -753,7 +801,7 @@ class _Easy:
             return "windows"
         sessions = self.sessions(following)
         hours = self.hours_most
-        if hours is not None and self.key_seconds + sum(following) > hours:
+        if hours is not None and self.key_seconds + self.legs_seconds + sum(following) > hours:
             return "hours"
         if self.over_target(math.fsum(one.load for one in sessions)):
             return "target"
@@ -781,8 +829,14 @@ def _count_week(
     first: int,
     target: float | None,
     judge_ramp: bool,
+    bricks: Sequence[BrickSlots] = (),
 ) -> CountWeek:
-    """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3)."""
+    """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3).
+
+    `bricks` are the week's bricks that have a window, none by default: their
+    days are wishes to the placement of the key sessions, and a brick whose day
+    took a key session is left out of this count's week; the others are held.
+    """
     phase_name = inputs.week.phase
     monday = inputs.week.week.first_day
     chosen = _choose(cycle, first, count, phase.key_sessions.per_sport_max)
@@ -799,9 +853,12 @@ def _count_week(
         context=context,
         preferences=inputs.preferences,
         sports=inputs.sports,
+        brick_days=[WEEKDAYS[one.day.weekday()] for one in bricks],
     )
     if placed is None:
         return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
+    key_days = {one.day for one in placed}
+    held = tuple(one for one in bricks if one.day not in key_days)
     long_session = phase.fill_sessions.long_session
     easy = _Easy(
         inputs=inputs,
@@ -819,6 +876,7 @@ def _count_week(
             sports=inputs.sports,
             # Only the week before is looked back on, as the checks do.
             before=[one for one in inputs.before if one.day < monday],
+            bricks=held,
         ),
         target=target,
         judge_ramp=judge_ramp,
@@ -826,6 +884,7 @@ def _count_week(
             sport: long_session[sport].max_share_of_week if sport in long_session else None
             for sport in inputs.sports
         },
+        bricks=held,
     )
     top = easy.top()
     # From the top down within the target; then, when nothing passes, from the
@@ -849,7 +908,9 @@ def _count_week(
         )
         return CountWeek(count=count, keys=keys, placed=placed, built=built, broken=())
     at_top = easy.at(top)
-    fullest = placed if at_top is None else easy.sessions(at_top)
+    # With no easy session when no state has the top's total: the key sessions,
+    # and the held bricks' legs that are not main ones.
+    fullest = easy.sessions((0,) * len(easy.sports) if at_top is None else at_top)
     return CountWeek(
         count=count,
         keys=keys,
@@ -904,6 +965,14 @@ def weeks_by_count(
     what the checks found in the attempt at the top, the state whose total is
     the top, or with no easy session when no state has that total; it is
     never empty (`CountWeek`).
+
+    Bricks (the brick step of stage 3): the bricks asked in the week
+    (`app.planner.bricks.asked`) that have a window (`brick_slots`) are worked
+    with in every count. When no count has a week, the earliest of them is
+    left out and every count is worked again, and so on, until a count has a
+    week or no brick is left: the last try is exactly the week without
+    bricks. A brick without a window changes nothing, so it is left out at
+    once. Generate never refuses because of a brick.
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
@@ -923,20 +992,49 @@ def weeks_by_count(
         first = _first_after(cycle, inputs.before)
     elif isinstance(first, bool) or not 0 <= first < len(cycle):
         raise ValueError("the first template is the index of one of the phase's key templates")
-    return tuple(
-        _count_week(
-            count,
-            inputs=inputs,
-            phase=phase,
-            context=context,
-            days=days,
-            cycle=cycle,
-            first=first,
-            target=target,
-            judge_ramp=judge_ramp,
+    preferences = inputs.preferences
+    bricks = [
+        found
+        for day, kind in asked(
+            preferences.bricks,
+            inputs.week.week,
+            inputs.week.planned_days,
+            preferences.rest_day,
+            inputs.sports,
         )
-        for count in _counts(phase, inputs.week.planned_days, inputs.sports)
-    )
+        if (
+            found := brick_slots(
+                day,
+                kind,
+                context.windows.get(day, ()),
+                phase=phase,
+                preferences=preferences,
+                snapshot=inputs.snapshot,
+            )
+        )
+        is not None
+    ]
+    counts = _counts(phase, inputs.week.planned_days, inputs.sports)
+    while True:
+        weeks = tuple(
+            _count_week(
+                count,
+                inputs=inputs,
+                phase=phase,
+                context=context,
+                days=days,
+                cycle=cycle,
+                first=first,
+                target=target,
+                judge_ramp=judge_ramp,
+                bricks=bricks,
+            )
+            for count in counts
+        )
+        if not bricks or any(one.built is not None for one in weeks):
+            return weeks
+        # The earliest brick is left out, and the week is worked again.
+        bricks = bricks[1:]
 
 
 def _distance(week: PlannedWeek, phase: Methodology) -> float:

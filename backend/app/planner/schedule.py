@@ -30,7 +30,7 @@ Neither changes the answer, only the time it takes:
   closer, no placement keeps the spacing, and the pass has no answer.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, time
 
@@ -78,16 +78,24 @@ def _places(days: Sequence[date], context: WeekContext) -> list[_Place]:
 
 
 def _passes(
-    week: Week, context: WeekContext, preferences: Preferences, sports: Sequence[Sport]
+    week: Week,
+    context: WeekContext,
+    preferences: Preferences,
+    sports: Sequence[Sport],
+    brick_days: Collection[Weekday] = (),
 ) -> list[list[date]]:
     """The days each pass of the search may use, in the order the passes run.
 
-    The rest day, the long ride's day and the long run's day are wishes (spec
-    3.4): first the rest day is left free, with the long ride's day when the
-    bike is planned and the long run's day when the run is; then only the rest
-    day; then every planned day is used. A preference of None leaves no day
-    out, and a pass that would allow the same days as the one before it is
-    skipped, since it could only fail again.
+    The rest day, the long ride's day, the long run's day and the brick days
+    are wishes (spec 3.4; the brick step of stage 3): first the rest day is
+    left free, with the long ride's day when the bike is planned, the long
+    run's day when the run is, and `brick_days`, the weekdays of the week's
+    bricks that have a window; then the rest day and the brick days, since the
+    long days give way before a brick does; then only the rest day; then every
+    planned day is used. A preference of None leaves no day out, and a pass
+    that would allow the same days as the one before it is skipped, since it
+    could only fail again. With no brick day, the second pass is the third, and
+    there are the three passes there were before bricks.
     """
     planned = week.days[: context.planned_days]
 
@@ -98,7 +106,12 @@ def _passes(
     long_ride = preferences.long_ride_day if "bike" in sports else None
     long_run = preferences.long_run_day if "run" in sports else None
     passes: list[list[date]] = []
-    for days in (without(rest, long_ride, long_run), without(rest), planned):
+    for days in (
+        without(rest, long_ride, long_run, *brick_days),
+        without(rest, *brick_days),
+        without(rest),
+        planned,
+    ):
         if not passes or days != passes[-1]:
             passes.append(days)
     return passes
@@ -192,6 +205,7 @@ def place_keys(
     context: WeekContext,
     preferences: Preferences,
     sports: Sequence[Sport] = ("bike",),
+    brick_days: Collection[Weekday] = (),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
     cannot all be placed.
@@ -211,13 +225,16 @@ def place_keys(
 
     The rest day, the long ride's day and the long run's day are wishes (spec
     3.4), kept by passes (`_passes`) by the sports the week is planned for
-    (`sports`, the bike alone by default): the first pass that
-    places every session is the answer.
+    (`sports`, the bike alone by default), and so are the weekdays of the
+    week's bricks that have a window (`brick_days`, none by default): the
+    first pass that places every session is the answer. A brick's legs are
+    not among the sessions judged here; the caller leaves out a brick whose
+    day took a key session.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
     hours = spacing.value if spacing is not None else None
-    for days in _passes(week, context, preferences, sports):
+    for days in _passes(week, context, preferences, sports, brick_days):
         places = _places(days, context)
         if _too_close_to_space(ordered, places, hours):
             continue
