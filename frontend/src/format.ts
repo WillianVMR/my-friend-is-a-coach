@@ -281,13 +281,14 @@ export function formatHoursAsSent(hours: number): string {
  * per kilometre or per 100 m, is the caller's to add.
  *
  * Formatting only: the seconds are split into minutes and seconds to be
- * shown, and nothing reads a pace from text here (decisions D1 and D2).
+ * shown, and nothing reads a pace from text here (decisions D1 and D2). A
+ * pace finer than a half second, as the threshold pace Intervals.icu records
+ * as a speed, is written to the nearest half second: 95.24 as 1:35.
  */
 export function formatPace(seconds: number): string {
-  const minutes = Math.floor(seconds / 60)
-  const rest = seconds - minutes * 60
-  const wholeSeconds = Math.floor(rest)
-  const written = `${minutes}:${String(wholeSeconds).padStart(2, '0')}`
-  // A pace is stored whole or on a half second, never finer.
-  return rest === wholeSeconds ? written : `${written}.5`
+  const halves = Math.round(seconds * 2)
+  const minutes = Math.floor(halves / 120)
+  const rest = halves - minutes * 120
+  const written = `${minutes}:${String(Math.floor(rest / 2)).padStart(2, '0')}`
+  return rest % 2 === 0 ? written : `${written}.5`
 }

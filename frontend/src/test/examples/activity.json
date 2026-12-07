@@ -19,6 +19,7 @@
   "load": 61.5,
   "load_source": "ours",
   "intervals_load": 64,
+  "intervals_pace_load": null,
   "ftp": 250,
   "ftp_source": "intervals",
   "threshold_pace": null,

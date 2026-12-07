@@ -163,6 +163,8 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "load": 61.5,
         "load_source": "ours",
         "intervals_load": 64,
+        # Intervals.icu's load from pace belongs to runs and swims.
+        "intervals_pace_load": None,
         "ftp": 250,
         "ftp_source": "intervals",
         # A ride's load is worked out with an FTP, never a threshold pace.
@@ -366,6 +368,7 @@ def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
         sport="run",
         type="Run",
         intervals_load=55,
+        intervals_pace_load=74.0,
         load=79.0,
         load_pace=300.0,
         load_pace_source="ours",
@@ -376,6 +379,8 @@ def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
     assert (body["load"], body["load_source"]) == (79.0, "ours")
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (300.0, "ours")
     assert (body["ftp"], body["ftp_source"]) == (None, None)
+    # Its load from heart rate and its load from pace, both Intervals.icu's.
+    assert (body["intervals_load"], body["intervals_pace_load"]) == (55, 74.0)
 
 
 def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
@@ -389,6 +394,7 @@ def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
         type="Swim",
         intervals_load=38,
         intervals_threshold_pace=1.25,
+        intervals_pace_load=29.0,
         load=28.9,
         load_pace=80.0,
         load_pace_source="intervals",
@@ -398,6 +404,7 @@ def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
 
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (80.0, "intervals")
     assert (body["ftp"], body["ftp_source"]) == (None, None)
+    assert body["intervals_pace_load"] == 29.0
 
 
 def test_a_run_whose_load_is_intervals_icus_gives_no_threshold_pace(
@@ -412,6 +419,17 @@ def test_a_run_whose_load_is_intervals_icus_gives_no_threshold_pace(
 
     assert body["load_source"] == "intervals"
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (None, None)
+    # Nothing of Intervals.icu's from pace was stored, and none is made up.
+    assert body["intervals_pace_load"] is None
+
+
+def test_intervals_icus_pace_load_is_given_only_for_a_run_or_a_swim(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Stored on a ride, as the sync keeps whatever Intervals.icu sends; not given.
+    ride = add(engine, athlete, intervals_load=64, intervals_pace_load=12.0)
+
+    assert detail(api, ride)["intervals_pace_load"] is None
 
 
 # --- copies of one workout --------------------------------------------------------------------

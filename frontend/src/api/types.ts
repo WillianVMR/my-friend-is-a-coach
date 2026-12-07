@@ -528,6 +528,12 @@ export interface ActivityDetail {
   load_source: LoadSource | null
   intervals_load: number | null
   /**
+   * Intervals.icu's load from pace, the formula of a run's or a swim's load of ours; its
+   * training load for those is worked out from heart rate. Null on anything but a run or a
+   * swim.
+   */
+  intervals_pace_load: number | null
+  /**
    * The FTP our load was worked out with, and whose it was: the athlete's own
    * as it holds on the ride's day, or the one Intervals.icu recorded on a day
    * none of the athlete's holds. Both null with a load that is not ours.

@@ -135,6 +135,24 @@ interface Which {
 const isThe = (one: Which | null, other: Which) =>
   one !== null && one.sport === other.sport && one.kind === other.kind
 
+/**
+ * The thresholds a load is worked out with, and what of each sport they
+ * reach (decided by the athlete on 2026-12-07, step 3 of stage 3, for the
+ * run and the swim). No load is worked out with a heart rate.
+ */
+const BRINGING_LOADS: Record<
+  PracticedSport,
+  { kind: ThresholdKind; one: string; many: string }
+> = {
+  bike: { kind: 'ftp', one: 'ride', many: 'rides' },
+  run: { kind: 'threshold_pace', one: 'run', many: 'runs' },
+  swim: { kind: 'css', one: 'swim', many: 'swims' },
+}
+
+/** Whether confirming this threshold works loads out again. */
+const bringsLoads = ({ sport, kind }: Which) =>
+  BRINGING_LOADS[sport].kind === kind
+
 /** What the server said of the last confirmation, for the threshold it was. */
 interface Confirmed extends Which {
   /** How many activities had their load worked out again. */
@@ -195,12 +213,13 @@ export function ThresholdsSection() {
         only when you confirm one here.
       </p>
       <p className={styles.ledeNote}>
-        The load of a ride is worked out with the FTP that holds on its day, and
-        with the one Intervals.icu recorded on the days before your first. The
-        plan generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing
-        reads its maximum heart rate yet, nor the run&rsquo;s and the
-        swim&rsquo;s thresholds: their loads and sessions come later, with the
-        triathlon weeks.
+        The load of a ride is worked out with the FTP that holds on its day, of
+        a run with the threshold pace and of a swim with the CSS, and with the
+        one Intervals.icu recorded on the days before your first. The plan
+        generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing reads
+        its maximum heart rate yet, nor the run&rsquo;s heart rates: the
+        run&rsquo;s and the swim&rsquo;s sessions come later, with the triathlon
+        weeks.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -284,12 +303,11 @@ function BySport({
       askPlanAgain(client)
       setConfirmed({ sport: draft.sport, kind: draft.kind, loadsChanged })
       setDraft(null)
-      if (draft.sport === 'bike' && draft.kind === 'ftp') {
+      if (bringsLoads(draft)) {
         // The server worked the loads out again, and the daily series after
         // them, before it answered: every number the Statistics screen shows,
         // each activity on the Calendar and the page of any one of them may
-        // have changed. A heart rate changes none of them, nor, until their
-        // loads come, the run's and the swim's thresholds.
+        // have changed. A heart rate changes none of them.
         void client.invalidateQueries({ queryKey: ['stats'] })
         void client.invalidateQueries({ queryKey: ['calendar'] })
         void client.invalidateQueries({ queryKey: ['activities'] })
@@ -456,7 +474,9 @@ function Threshold({
   const field = useRef<HTMLInputElement>(null)
   const { sport, kind, in_force: held, earlier } = threshold
   const name = NAMES[kind]
-  // Only the bike's FTP brings loads, and only it is kept in Zwift too.
+  // The bike's FTP, the run's threshold pace and the swim's CSS bring loads;
+  // only the FTP is kept in Zwift too.
+  const loads = bringsLoads(threshold)
   const ftp = sport === 'bike' && kind === 'ftp'
 
   return (
@@ -502,11 +522,11 @@ function Threshold({
         // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
           Confirmed.
-          {ftp && (
+          {loads && (
             <>
               {' '}
               <span className={styles.loadsWorkedOut}>
-                {loadsWorkedOut(confirmed)}
+                {loadsWorkedOut(confirmed, sport)}
               </span>
             </>
           )}
@@ -589,13 +609,13 @@ function Threshold({
               type="date"
               max={today}
               value={draft.validFrom}
-              aria-describedby={ftp ? dayHintId : undefined}
+              aria-describedby={loads ? dayHintId : undefined}
               onChange={(event) => onType({ validFrom: event.target.value })}
             />
-            {ftp && (
+            {loads && (
               <p id={dayHintId} className={styles.hint}>
-                The load of every ride from this day on is worked out again with
-                this FTP.
+                The load of every {BRINGING_LOADS[sport].one} from this day on
+                is worked out again with this {SPOKEN[kind]}.
               </p>
             )}
           </div>
@@ -749,10 +769,14 @@ function FromTestTimes({
   )
 }
 
-/** How many loads a confirmed FTP worked out again, as the server counted them. */
-function loadsWorkedOut(count: number): string {
-  if (count === 0) return 'No ride’s load changed.'
-  return `The load of ${countOf(count, 'ride', 'rides')} was worked out again.`
+/**
+ * How many loads a confirmed FTP, threshold pace or CSS worked out again, as
+ * the server counted them.
+ */
+function loadsWorkedOut(count: number, sport: PracticedSport): string {
+  const { one, many } = BRINGING_LOADS[sport]
+  if (count === 0) return `No ${one}’s load changed.`
+  return `The load of ${countOf(count, one, many)} was worked out again.`
 }
 
 /**

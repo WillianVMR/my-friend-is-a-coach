@@ -20,6 +20,7 @@ import type {
   FlaggedStretch,
   FlagKind,
   Goal,
+  LoadSource,
   GoalPriority,
   Goals,
   GoalState,
@@ -44,6 +45,7 @@ import type {
   StoredPlan,
   PowerCurve,
   PowerCurveCheck,
+  PacedActivityCheck,
   PracticedSport,
   Preferences,
   PreferencesSent,
@@ -189,6 +191,34 @@ function rideCheck(index: number): RideCheck {
   }
 }
 
+/**
+ * Invented run or swim number `index` of the data check, newest first: a run
+ * every week from the third day back, a swim every week from the fifth. One
+ * of each is off, on purpose; a swim has no name.
+ */
+function pacedCheck(index: number, sport: 'run' | 'swim'): PacedActivityCheck {
+  const run = sport === 'run'
+  const theirs = run ? 40 + ((index * 17) % 50) : 25 + ((index * 11) % 20)
+  const off = index === (run ? 2 : 4)
+  const difference = round(off ? (run ? -4.8 : 3.6) : 0.4 * Math.sin(index))
+  return {
+    day: dayBefore(index * 7 + (run ? 3 : 5)),
+    name: run
+      ? index % 2 === 0
+        ? 'Easy run'
+        : 'Long run'
+      : index === 6
+        ? null
+        : 'Squad swim',
+    intervals_id: `i${(run ? 8_800_000 : 8_900_000) + index}`,
+    sport,
+    load: round(theirs + difference),
+    intervals_pace_load: theirs,
+    load_difference: difference,
+    load_agrees: !off,
+  }
+}
+
 function dataCheck(scene: Scene): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
@@ -200,6 +230,18 @@ function dataCheck(scene: Scene): DataCheck {
     ftp === null || ftp.value === 250
       ? 0
       : Math.max(1, rides.filter((ride) => ride.day >= ftp.valid_from).length)
+  // Under `?rides=none` no run was compared, so the empty state can be seen.
+  const runs =
+    scene === 'none'
+      ? []
+      : Array.from({ length: 6 }, (_, index) => pacedCheck(index, 'run'))
+  const swims = Array.from({ length: 9 }, (_, index) =>
+    pacedCheck(index, 'swim'),
+  )
+  const countOf = (compared: PacedActivityCheck[]) => ({
+    compared: compared.length,
+    agreeing: compared.filter((one) => one.load_agrees).length,
+  })
   const agreement = (agreeing: number) => ({
     compared: counted.length,
     agreeing,
@@ -232,35 +274,17 @@ function dataCheck(scene: Scene): DataCheck {
       rides_on_another_ftp: onAnotherFtp,
       rides,
     },
-    // Invented, only so the answer has the part: the Statistics screen does not show it yet.
     runs_and_swims: {
       load_tolerance_share: 0.03,
       load_tolerance_points: 2,
-      runs: { compared: 1, agreeing: 1 },
-      swims: { compared: 1, agreeing: 0 },
-      on_another_threshold: 0,
-      activities: [
-        {
-          day: dayBefore(3),
-          name: 'Easy run',
-          intervals_id: 'i8800002',
-          sport: 'run',
-          load: 41.3,
-          intervals_pace_load: 41,
-          load_difference: 0.3,
-          load_agrees: true,
-        },
-        {
-          day: dayBefore(5),
-          name: 'Pool',
-          intervals_id: 'i8800001',
-          sport: 'swim',
-          load: 30.6,
-          intervals_pace_load: 27,
-          load_difference: 3.6,
-          load_agrees: false,
-        },
-      ],
+      runs: countOf(runs),
+      swims: countOf(swims),
+      // The runs are worked out with the athlete's own threshold pace on the
+      // other screens, and the swims with Intervals.icu's CSS.
+      on_another_threshold: runs.length,
+      activities: [...runs, ...swims].sort((a, b) =>
+        b.day.localeCompare(a.day),
+      ),
     },
   }
 }
@@ -747,8 +771,15 @@ interface Invented {
   minutes: number
   km: number | null
   load: number | null
-  /** A load of ours: only rides on the trainer have one so far. */
+  /** A load of ours worked out from power: the rides on the trainer. */
   ours?: boolean
+  /**
+   * A run's or a swim's load of ours, worked out from its pace with this
+   * threshold pace (seconds per km for a run, per 100 m for a swim) and whose
+   * it was. Intervals.icu's load from pace stands beside it, `theirs` points
+   * from ours.
+   */
+  paced?: { pace: number; whose: LoadSource; theirs: number }
 }
 
 /** What is done on each day of a week, Monday first. */
@@ -762,6 +793,8 @@ const WEEKLY: Invented[][] = [
       minutes: 55,
       km: 2.6,
       load: 38,
+      // On the CSS Intervals.icu recorded, 1.05 m/s: 100 / 1.05 s per 100 m.
+      paced: { pace: 100 / 1.05, whose: 'intervals', theirs: -0.6 },
     },
   ],
   [
@@ -785,6 +818,8 @@ const WEEKLY: Invented[][] = [
       minutes: 45,
       km: 8.1,
       load: 41,
+      // On the athlete's own threshold pace, which Intervals.icu does not use.
+      paced: { pace: 258, whose: 'ours', theirs: -4.5 },
     },
     {
       at: '21:30',
@@ -994,7 +1029,8 @@ function card(
     seconds: Math.round(one.minutes * vary) * 60,
     distance_m: one.km === null ? null : Math.round(one.km * vary * 1000),
     load: one.load === null ? null : round(one.load * vary),
-    load_source: one.load === null ? null : one.ours ? 'ours' : 'intervals',
+    load_source:
+      one.load === null ? null : one.ours || one.paced ? 'ours' : 'intervals',
     counts,
     duplicate_group: group === null ? null : inventedId(group),
     flags: FLAG_KINDS.filter((kind) =>
@@ -1165,15 +1201,19 @@ function activity(id: string, scene: Scene): ActivityDetail | undefined {
     intervals_normalized_watts: watts === null ? null : watts + 13,
     load: listed.load,
     load_source: listed.load_source,
+    // For a run or a swim, Intervals.icu's training load is its load from heart rate.
     intervals_load:
       listed.load === null
         ? null
-        : Math.round(listed.load + (one.ours ? 2 : 0)),
+        : Math.round(listed.load + (one.ours ? 2 : one.paced ? 6 : 0)),
+    intervals_pace_load:
+      one.paced && listed.load !== null
+        ? round(listed.load + one.paced.theirs)
+        : null,
     ftp: one.ours ? (yours ? held.value : 250) : null,
     ftp_source: one.ours ? (yours ? 'ours' : 'intervals') : null,
-    // Only rides carry a load of ours in the mock, and a ride has no threshold pace.
-    threshold_pace: null,
-    threshold_pace_source: null,
+    threshold_pace: one.paced?.pace ?? null,
+    threshold_pace_source: one.paced?.whose ?? null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
@@ -1424,18 +1464,21 @@ const ftpInForce = (scene: Scene): ThresholdValue | null =>
   thresholdsOf(scene).find((one) => one.kind === 'ftp')?.in_force ?? null
 
 /**
- * How many loads a confirmed FTP works out again, roughly as the server
- * counts them: the trainer rides from its first day to today. None when the
- * same value already held from the same day.
+ * How many loads a confirmed FTP, run's threshold pace or swim's CSS works
+ * out again, roughly as the server counts them: the trainer rides, or the
+ * runs or swims with a load of ours, from its first day to today. None when
+ * the same value already held from the same day.
  */
-function loadsChangedFrom(validFrom: string): number {
-  let rides = 0
+function loadsChangedFrom(validFrom: string, sport: Sport): number {
+  let reached = 0
   for (let back = 0; back < DAYS; back += 1) {
     const day = dayBefore(back)
     if (day < validFrom) break
-    rides += doneOn(day).filter((done) => done.one.ours).length
+    reached += doneOn(day).filter(({ one }) =>
+      sport === 'bike' ? one.ours : one.sport === sport && one.paced,
+    ).length
   }
-  return rides
+  return reached
 }
 
 /** All seven, in the server's order: the bike's, the run's, the swim's. */
@@ -1680,11 +1723,13 @@ function confirmThreshold(
       confirmed,
     ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
   }
+  // The bike's FTP, the run's threshold pace and the swim's CSS bring loads;
+  // no load is worked out with a heart rate.
+  const bringsLoads = ftp || one.kind === 'threshold_pace' || one.kind === 'css'
   const answered: ThresholdsConfirmed = {
     ...athleteThresholds(scene, sports),
-    // Only the bike's FTP brings loads: no load is worked out with a heart
-    // rate, and the run's and the swim's loads come later.
-    loads_changed: !ftp || again ? 0 : loadsChangedFrom(validFrom),
+    loads_changed:
+      !bringsLoads || again ? 0 : loadsChangedFrom(validFrom, one.sport),
   }
   return { status: 200, body: answered }
 }

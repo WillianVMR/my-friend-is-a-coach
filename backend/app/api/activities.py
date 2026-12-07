@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
-from app.athlete.load import Source, load_brought
+from app.athlete.load import PACED, Source, load_brought
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DedupChoice
@@ -95,6 +95,11 @@ class ActivityDetail(BaseModel):
     load: float | None
     load_source: Source | None
     intervals_load: int | None
+    # Intervals.icu's load from pace (`pace_load`), the same formula as a run's
+    # or a swim's load of ours: its training load for those is worked out
+    # from heart rate, a different formula, so this is what stands beside
+    # ours. Given only for a run or a swim; null on any other activity.
+    intervals_pace_load: float | None
     # The FTP our load was worked out with, as stored with it, and whose it
     # was: the athlete's own as it holds on the ride's day, or the one
     # Intervals.icu recorded on a day none of the athlete's holds (spec 8.5).
@@ -217,6 +222,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
             Activity.load,
             Activity.model_version,
             Activity.intervals_load,
+            Activity.intervals_pace_load,
             Activity.load_ftp,
             Activity.load_ftp_source,
             Activity.load_pace,
@@ -250,6 +256,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
     # one next to an FTP.
     threshold_pace: float | None = stored["load_pace"] if ours else None
     threshold_pace_source = cast(Source | None, stored["load_pace_source"]) if ours else None
+    paced = stored["sport"] in PACED
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -272,6 +279,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         load=brought.load if brought else None,
         load_source=brought.source if brought else None,
         intervals_load=stored["intervals_load"],
+        intervals_pace_load=stored["intervals_pace_load"] if paced else None,
         ftp=ftp,
         ftp_source=ftp_source,
         threshold_pace=threshold_pace,

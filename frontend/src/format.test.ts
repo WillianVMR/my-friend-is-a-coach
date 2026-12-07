@@ -80,4 +80,12 @@ describe('a pace, as the server gives it in seconds', () => {
     expect(formatPace(50)).toBe('0:50')
     expect(formatPace(9.5)).toBe('0:09.5')
   })
+
+  it('writes a pace finer than a half second to the nearest half second', () => {
+    // 100 / 1.05 = 95.238..., nearest 95; 1000 / 3.9 = 256.41..., nearest 256.5.
+    expect(formatPace(100 / 1.05)).toBe('1:35')
+    expect(formatPace(1000 / 3.9)).toBe('4:16.5')
+    // 59.8 is nearer a whole minute than 59.5.
+    expect(formatPace(59.8)).toBe('1:00')
+  })
 })
