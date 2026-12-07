@@ -606,6 +606,70 @@ def test_downgrade_from_0016_removes_the_sports_and_upgrade_works_again(
     assert "sports" in {column["name"] for column in inspect(engine).get_columns("athlete")}
 
 
+LONG_RUN_CHECKS = {
+    "ck_planning_setting_long_run_day",
+    "ck_planning_setting_long_run_not_rest",
+    "ck_planning_setting_long_run_not_long_ride",
+}
+
+
+def test_migration_0017_adds_an_empty_long_run_day_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0016")
+    _store_a_planning_row_at_0012(engine)
+    before = _planning_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0017")
+
+    inspector = inspect(engine)
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("planning_setting")
+    }
+    assert columns["long_run_day"] == ("TEXT", True)
+    assert {
+        check["name"] for check in inspector.get_check_constraints("planning_setting")
+    } >= LONG_RUN_CHECKS
+    assert _planning_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select long_run_day from planning_setting")
+        ).scalars().all() == [None]
+
+
+def test_downgrade_from_0017_removes_the_long_run_day_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0016")
+    _store_a_planning_row_at_0012(engine)
+    before = _planning_rows(engine)
+    checks_before = {
+        check["name"] for check in inspect(engine).get_check_constraints("planning_setting")
+    }
+    command.upgrade(alembic_config(migrated_database), "0017")
+    with engine.begin() as connection:
+        connection.execute(text("update planning_setting set long_run_day = 'wed'"))
+
+    command.downgrade(alembic_config(migrated_database), "0016")
+
+    inspector = inspect(engine)
+    assert "long_run_day" not in {
+        column["name"] for column in inspector.get_columns("planning_setting")
+    }
+    assert {
+        check["name"] for check in inspector.get_check_constraints("planning_setting")
+    } == checks_before
+    # Every other column as it was, `updated_at` among them: nothing touched it.
+    assert _planning_rows(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0017")
+
+    assert "long_run_day" in {
+        column["name"] for column in inspect(engine).get_columns("planning_setting")
+    }
+
+
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:
     inspector = inspect(engine)
 

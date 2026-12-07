@@ -246,7 +246,7 @@ class PlanningSetting(Base):
     At most one row per athlete, made by the first save that says something
     other than the defaults; a save of the defaults makes none. The limits
     (sessions a day, weekly time), the preferences (long ride, rest day,
-    easy rides) and the methodology chosen are saved apart, and each save
+    easy rides, long run) and the methodology chosen are saved apart, and each save
     writes its own columns and leaves the others alone. Before the row exists
     the defaults hold, and no methodology is chosen.
     """
@@ -263,6 +263,15 @@ class PlanningSetting(Base):
             name="long_ride_not_rest",
         ),
         CheckConstraint("easy_rides in ('trainer', 'outdoor')", name="easy_rides"),
+        CheckConstraint(f"long_run_day in {WEEKDAYS}", name="long_run_day"),
+        CheckConstraint(
+            "long_run_day is null or rest_day is null or long_run_day <> rest_day",
+            name="long_run_not_rest",
+        ),
+        CheckConstraint(
+            "long_run_day is null or long_ride_day is null or long_run_day <> long_ride_day",
+            name="long_run_not_long_ride",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -276,6 +285,10 @@ class PlanningSetting(Base):
     rest_day: Mapped[str | None] = mapped_column(Text)
     # Where easy rides go: on the trainer or outdoors.
     easy_rides: Mapped[str] = mapped_column(Text, server_default="trainer")
+    # The weekday of the long run, or null when the athlete has no preference
+    # (spec 3.4). Nothing plans by it before the triathlon week builder (step 9
+    # of stage 3).
+    long_run_day: Mapped[str | None] = mapped_column(Text)
     # The id of the methodology file the athlete chose, or null before a
     # choice. No foreign key: the files are not in the database, and an id no
     # longer installed counts as none chosen.

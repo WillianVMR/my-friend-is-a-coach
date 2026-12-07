@@ -20,8 +20,13 @@ pytestmark = pytest.mark.db
 PREFERENCES = "/api/v1/preferences"
 AVAILABILITY = "/api/v1/availability"
 
-SATURDAY_LONG = {"long_ride_day": "sat", "rest_day": "mon", "easy_rides": "outdoor"}
-DEFAULTS = {"long_ride_day": None, "rest_day": None, "easy_rides": "trainer"}
+SATURDAY_LONG = {
+    "long_ride_day": "sat",
+    "rest_day": "mon",
+    "easy_rides": "outdoor",
+    "long_run_day": "wed",
+}
+DEFAULTS = {"long_ride_day": None, "rest_day": None, "easy_rides": "trainer", "long_run_day": None}
 
 
 @pytest.fixture
@@ -109,12 +114,13 @@ def test_preferences_go_round(api: TestClient, athlete: Athlete, engine: Engine)
     assert api.get(PREFERENCES).json() == after
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
-        assert (row.athlete_id, row.long_ride_day, row.rest_day, row.easy_rides) == (
-            athlete.id,
-            "sat",
-            "mon",
-            "outdoor",
-        )
+        assert (
+            row.athlete_id,
+            row.long_ride_day,
+            row.rest_day,
+            row.easy_rides,
+            row.long_run_day,
+        ) == (athlete.id, "sat", "mon", "outdoor", "wed")
         # The limits made with the row are their defaults.
         assert (row.max_sessions_per_day, row.weekly_minutes_max) == (2, None)
 
@@ -122,14 +128,49 @@ def test_preferences_go_round(api: TestClient, athlete: Athlete, engine: Engine)
 def test_a_preference_can_be_taken_away(api: TestClient, athlete: Athlete) -> None:
     put(api, SATURDAY_LONG)
 
-    after = put(api, {"long_ride_day": None, "rest_day": "mon", "easy_rides": "trainer"})
+    after = put(
+        api,
+        {"long_ride_day": None, "rest_day": "mon", "easy_rides": "trainer", "long_run_day": None},
+    )
 
     assert after == {
         "athlete": True,
         "long_ride_day": None,
         "rest_day": "mon",
         "easy_rides": "trainer",
+        "long_run_day": None,
     }
+
+
+def test_a_body_without_the_long_run_day_says_none(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Absent is null: a body of the three preferences of stage 2 still works, and
+    # takes a long-run day stored before away.
+    put(api, SATURDAY_LONG)
+    without = {key: value for key, value in SATURDAY_LONG.items() if key != "long_run_day"}
+
+    assert put(api, without) == {"athlete": True, **without, "long_run_day": None}
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().long_run_day is None
+
+
+def test_only_a_long_run_day_makes_the_row(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    assert put(api, DEFAULTS | {"long_run_day": "sun"}) == {
+        "athlete": True,
+        **DEFAULTS,
+        "long_run_day": "sun",
+    }
+    with Session(engine) as session:
+        row = session.scalars(select(PlanningSetting)).one()
+        assert (row.long_ride_day, row.rest_day, row.easy_rides, row.long_run_day) == (
+            None,
+            None,
+            "trainer",
+            "sun",
+        )
 
 
 def test_the_defaults_sent_make_no_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
@@ -186,6 +227,45 @@ def test_the_long_ride_and_the_rest_day_cannot_be_the_same_day(
     assert every_table(engine) == before
 
 
+@pytest.mark.parametrize(
+    ("days", "sentence"),
+    [
+        (
+            {"rest_day": "wed", "long_run_day": "wed"},
+            "The long run and the rest day cannot be the same day",
+        ),
+        (
+            {"long_run_day": "sat"},
+            "The long run and the long ride cannot be the same day",
+        ),
+        (
+            {"long_run_day": "sun"},
+            "The long run cannot be the day after the long ride",
+        ),
+        # Both the rest day's and the day after's: the rest day's comes first.
+        (
+            {"rest_day": "sun", "long_run_day": "sun"},
+            "The long run and the rest day cannot be the same day",
+        ),
+        # And the long ride's and the rest day's before every rule of the long run.
+        (
+            {"rest_day": "sat", "long_run_day": "sat"},
+            "The long ride and the rest day cannot be the same day",
+        ),
+    ],
+)
+def test_a_long_run_day_that_does_not_go_with_the_others_is_refused(
+    api: TestClient, athlete: Athlete, engine: Engine, days: dict[str, str], sentence: str
+) -> None:
+    put(api, SATURDAY_LONG)
+    before = every_table(engine)
+
+    response = api.put(PREFERENCES, json=SATURDAY_LONG | days)
+
+    assert (response.status_code, response.json()["detail"]) == (422, sentence)
+    assert every_table(engine) == before
+
+
 def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine) -> None:
     put(api, SATURDAY_LONG)
     before = every_table(engine)
@@ -200,6 +280,7 @@ def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine
         SATURDAY_LONG | {"long_ride_day": "saturday"},
         SATURDAY_LONG | {"rest_day": "someday"},
         SATURDAY_LONG | {"easy_rides": "indoor"},
+        SATURDAY_LONG | {"long_run_day": "wednesday"},
         {"long_ride_day": "sat", "rest_day": "mon"},
     ],
 )

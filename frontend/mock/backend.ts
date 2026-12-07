@@ -2598,11 +2598,13 @@ function preferencesOf(inputs: Inputs): PreferencesSent {
   return found
 }
 
+// The server answers the long run's day too; no screen sends one yet, so the
+// stand-in answers none.
 function preferences(inputs: Inputs, history: History): Preferences {
   if (!hasAthlete(inputs, history)) {
-    return { athlete: false, ...DEFAULT_PREFERENCES }
+    return { athlete: false, ...DEFAULT_PREFERENCES, long_run_day: null }
   }
-  return { athlete: true, ...preferencesOf(inputs) }
+  return { athlete: true, ...preferencesOf(inputs), long_run_day: null }
 }
 
 const isDayOrNone = (day: unknown) =>

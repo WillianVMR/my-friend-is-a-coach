@@ -451,7 +451,12 @@ def test_another_athletes_windows_are_left_alone(
 def test_the_limits_leave_the_preferences_as_they_were(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    preferences = {"long_ride_day": "sat", "rest_day": "mon", "easy_rides": "outdoor"}
+    preferences = {
+        "long_ride_day": "sat",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+        "long_run_day": "wed",
+    }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
     put(api, body(max_sessions_per_day=1, weekly_hours_max=10.5))
