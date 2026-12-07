@@ -218,6 +218,20 @@ export function formatDays(first: string, last: string): string {
   return `${from} – ${formatDay(last)}`
 }
 
+const dayOfInstant = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/**
+ * The day an instant fell on, in the viewer's zone, as a day is written:
+ * "2026-11-10T21:14:00Z" as 10 Nov 2026 where the viewer is.
+ */
+export function formatDayOfInstant(instant: string): string {
+  return dayOfInstant.format(new Date(instant))
+}
+
 const timesOfDay = new Map<string, Intl.DateTimeFormat>()
 
 /** The time of day of an instant in a time zone: 07:30. */

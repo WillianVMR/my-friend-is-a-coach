@@ -8,6 +8,7 @@ import {
   dataCheckExample,
   loadExample,
   powerCurveExample,
+  thresholdsExample,
 } from '../test/examples'
 import { loadDays } from '../test/payloads'
 import { figures } from '../test/read'
@@ -19,6 +20,7 @@ const POWER_CURVE = 'GET /api/v1/stats/power-curve'
 const DATA_CHECK = 'GET /api/v1/stats/data-check'
 const CURVE_CHECK = 'GET /api/v1/stats/data-check/power-curve'
 const LOAD_BIKE = 'GET /api/v1/stats/load?sport=bike'
+const THRESHOLDS = 'GET /api/v1/athlete/thresholds'
 const HEALTH = 'GET /health'
 
 const json = (body: unknown) => () => Response.json(body)
@@ -41,6 +43,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [POWER_CURVE]: json(powerCurveExample),
     [DATA_CHECK]: json(dataCheckExample),
     [CURVE_CHECK]: json(curveCheckExample),
+    [THRESHOLDS]: json(thresholdsExample),
     ...routes,
   })
 }
