@@ -33,6 +33,7 @@ InvariantId = Literal[
     "W-CROSS",
     "W-LONG",
     "S-WINDOW",
+    "S-BRICK",
     "S-DAYMAX",
     "S-ENV",
     "S-LENGTH",
@@ -93,6 +94,7 @@ INVARIANTS: tuple[Invariant, ...] = (
         "session",
         "Inside an availability window that allows its sport; no overlap",
     ),
+    Invariant("S-BRICK", "day", "A brick's legs back to back in one window, in race order"),
     Invariant("S-DAYMAX", "day", "Sessions per day at most the maximum"),
     Invariant(
         "S-ENV",
@@ -281,7 +283,47 @@ CASES: tuple[Case, ...] = (
         None,
         "This session overlaps a session before it.",
     ),
-    # S-DAYMAX: measured is the day's sessions, bound the lowest of the three limits.
+    # S-BRICK (the brick step of stage 3, as the athlete approved its plan on
+    # 2026-12-07): no number, as S-WINDOW's cases.
+    Case(
+        "S-BRICK",
+        "legs_misnumbered",
+        None,
+        "The legs of this day's brick are not numbered from the first, each place once, "
+        "and a brick has at least two.",
+    ),
+    Case(
+        "S-BRICK",
+        "unknown_kind",
+        None,
+        "The legs of this day's brick are not one of the kinds of brick, in race order.",
+    ),
+    Case(
+        "S-BRICK",
+        "not_back_to_back",
+        None,
+        "This leg of a brick does not start when the leg before it ends.",
+    ),
+    Case(
+        "S-BRICK",
+        "key_leg",
+        None,
+        "This leg of a brick is a key session, and no leg of a brick is one.",
+    ),
+    Case(
+        "S-BRICK",
+        "not_one_window",
+        None,
+        "The legs of this day's brick do not all lie inside one window of the day.",
+    ),
+    Case(
+        "S-BRICK",
+        "not_alone",
+        None,
+        "This day holds a session besides its brick, and a brick day holds the brick alone.",
+    ),
+    # S-DAYMAX: measured is the day's sessions, a brick counted as one, bound the
+    # lowest of the three limits.
     Case(
         "S-DAYMAX",
         "above_max",

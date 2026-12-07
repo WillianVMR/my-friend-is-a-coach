@@ -34,6 +34,7 @@ SPEC_TABLE = [
     ("W-CROSS", "week"),
     ("W-LONG", "week"),
     ("S-WINDOW", "session"),
+    ("S-BRICK", "day"),
     ("S-DAYMAX", "day"),
     ("S-ENV", "session"),
     ("S-LENGTH", "session"),
@@ -86,10 +87,21 @@ def test_the_cross_sport_rules_fail_four_ways() -> None:
     ]
 
 
-def test_the_table_holds_sixteen_invariants() -> None:
-    # Fourteen of step 9, and W-LONG and S-LENGTH, which bring back two bounds
-    # of the methodology file.
-    assert len(INVARIANTS) == 16
+def test_the_table_holds_seventeen_invariants() -> None:
+    # Fourteen of step 9, W-LONG and S-LENGTH, which bring back two bounds of
+    # the methodology file, and S-BRICK of the brick step of stage 3.
+    assert len(INVARIANTS) == 17
+
+
+def test_a_brick_fails_six_ways_with_no_number() -> None:
+    assert [(one.name, one.unit) for one in CASES if one.invariant == "S-BRICK"] == [
+        ("legs_misnumbered", None),
+        ("unknown_kind", None),
+        ("not_back_to_back", None),
+        ("key_leg", None),
+        ("not_one_window", None),
+        ("not_alone", None),
+    ]
 
 
 def test_a_session_of_a_fill_template_fails_two_ways_in_minutes() -> None:

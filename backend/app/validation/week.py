@@ -22,6 +22,7 @@ from itertools import pairwise
 from typing import get_args
 
 from app.athlete.availability import Limits, Window
+from app.athlete.bricks import kind_of
 from app.athlete.fitness import FITNESS_DAYS, averaged
 from app.methodology.loader import LoadedMethodology
 from app.methodology.primitives import (
@@ -363,13 +364,17 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
       those hours; placed at the run.
     - `long_run_after_long_ride`: a long run is not on the calendar day after a
       day with a long ride, a long ride on the Sunday of the week before
-      included. No number; placed at the long run. Spec 10.4 lets a brick, a ride
-      then a run in one window, pass; there is no brick yet (a window holds one
-      session, spec 10.3), so there is no exception here.
+      included. No number; placed at the long run. The rule is unchanged by
+      bricks: it reads only a run whose reason is `long`, so a brick's run that
+      is not the week's long run is not held by it (the brick step of stage 3,
+      as the athlete approved its plan on 2026-12-07).
     - `ride_and_run_same_day`: no day of the week holds both a ride and a run;
-      only a swim may share a day with either (spec 10.4 read literally, bricks
-      aside, approved by the athlete on 2026-12-07). No number; placed at the day,
-      once.
+      only a swim may share a day with either (spec 10.4 read literally,
+      approved by the athlete on 2026-12-07). A brick is the exception, as the
+      athlete approved with the plan of the brick step that day: a day whose
+      rides and runs are all legs of its brick (`brick` set) is not reported;
+      one with a ride or a run that is no leg is. Whether the legs make a brick
+      is S-BRICK's. No number; placed at the day, once.
     """
     with_key = {session.day for session in week.sessions if session.key}
     without = sum(day not in with_key for day in week.week.days)
@@ -407,10 +412,14 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
         if run.reason == "long" and after_a_long_ride(run.day, long_ride_days):
             yield violation("W-CROSS", "long_run_after_long_ride", _at(week, run))
     sports_of: dict[date, set[Sport]] = defaultdict(set)
+    not_legs: dict[date, set[Sport]] = defaultdict(set)
     for session in in_week:
         sports_of[session.day].add(session.sport)
+        if session.brick is None:
+            not_legs[session.day].add(session.sport)
     for day in week.week.days:
-        if NEVER_ON_ONE_DAY.issubset(sports_of[day]):
+        all_legs = not (not_legs[day] & NEVER_ON_ONE_DAY)
+        if NEVER_ON_ONE_DAY.issubset(sports_of[day]) and not all_legs:
             yield violation("W-CROSS", "ride_and_run_same_day", Where(week.week.first_day, day))
 
 
@@ -453,6 +462,13 @@ def _window_key(window: Window) -> tuple[int, int]:
     )
 
 
+def _inside(window: Window, session: PlannedSession) -> bool:
+    """S-WINDOW's rule of inside: the window's start at or before the session's start, and
+    the session's end at or before the window's end. S-BRICK reads it too."""
+    start, end = _window_key(window)
+    return start <= session.start_seconds and session.end_seconds <= end
+
+
 def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Iterator[Violation]:
     """S-WINDOW: each session inside one window of its day that allows its sport; one
     session a window; no two sessions overlapping.
@@ -462,9 +478,13 @@ def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Ite
     its window ends is inside, one across two windows that touch is in
     neither, and one that passes midnight is in none. A window with `sports`
     None allows any sport. In each window the sessions after the first by
-    start are reported. Two sessions that overlap in time are reported at the
-    later, in windows or out of them; one that ends when the next starts does
-    not overlap it.
+    start are reported, but for the legs of a brick: a leg (`brick` set) after
+    only legs in its window is not reported, so the legs of a day's brick may
+    share a window with each other, while a session that is no leg sharing a
+    window with a leg, and two that are no leg, are still reported (the brick
+    step of stage 3, as the athlete approved its plan on 2026-12-07). Two
+    sessions that overlap in time are reported at the later, in windows or out
+    of them, legs too; one that ends when the next starts does not overlap it.
     """
     sessions = sorted(week.sessions, key=_session_key)
     held: dict[tuple[date, tuple[int, int]], list[PlannedSession]] = defaultdict(list)
@@ -473,12 +493,7 @@ def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Ite
         if not day_windows:
             yield violation("S-WINDOW", "no_window_that_day", _at(week, session))
             continue
-        around = [
-            one
-            for one in day_windows
-            if _window_key(one)[0] <= session.start_seconds
-            and session.end_seconds <= _window_key(one)[1]
-        ]
+        around = [one for one in day_windows if _inside(one, session)]
         if not around:
             yield violation("S-WINDOW", "outside_window", _at(week, session))
             continue
@@ -488,13 +503,73 @@ def _windows(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Ite
             continue
         held[(session.day, _window_key(allowing[0]))].append(session)
     for in_window in held.values():
-        for session in in_window[1:]:
-            yield violation("S-WINDOW", "window_shared", _at(week, session))
+        for index, session in enumerate(in_window[1:], start=1):
+            legs_only = session.brick is not None and all(
+                one.brick is not None for one in in_window[:index]
+            )
+            if not legs_only:
+                yield violation("S-WINDOW", "window_shared", _at(week, session))
     latest_end: int | None = None
     for session in sessions:
         if latest_end is not None and _start(session) < latest_end:
             yield violation("S-WINDOW", "overlap", _at(week, session))
         latest_end = _end(session) if latest_end is None else max(latest_end, _end(session))
+
+
+def _bricks(week: PlannedWeek, windows: Mapping[date, Sequence[Window]]) -> Iterator[Violation]:
+    """S-BRICK: a day's brick is legs back to back in one window, in race order, alone.
+
+    The brick step of stage 3, as the athlete approved its plan on 2026-12-07
+    (`app.athlete.bricks`). A day with at least one session whose `brick` is
+    set has a brick: its legs are those sessions, in order of their place. Six
+    cases, none with a number:
+
+    - `legs_misnumbered`: the places are not 1 to n, each once, with n at least
+      two. Placed at the day. When it is found, the two cases that read the
+      legs' order, `unknown_kind` and `not_back_to_back`, are not checked on
+      that day; the others are.
+    - `unknown_kind`: the legs' sports, in order of place, are no kind of
+      `BRICKS` (`kind_of`). Placed at the day.
+    - `not_back_to_back`: a leg after the first does not start exactly when the
+      leg before it ends, on the athlete's clock: no transition time is planned.
+      Placed at that leg.
+    - `key_leg`: a leg is a key session. Placed at the leg.
+    - `not_one_window`: no window of the day holds every leg, by S-WINDOW's rule
+      of inside (`_inside`). Placed at the day. A day with no window is
+      S-WINDOW's to report (`no_window_that_day`), and not reported here.
+    - `not_alone`: the day holds a session that is no leg. Placed at the day,
+      once.
+    """
+    first_day = week.week.first_day
+    for day in week.week.days:
+        of_day = sorted((one for one in week.sessions if one.day == day), key=_session_key)
+        legs = sorted(
+            (one for one in of_day if one.brick is not None),
+            key=lambda one: (one.brick or 0, _session_key(one)),
+        )
+        if not legs:
+            continue
+        at_day = Where(first_day, day)
+        places = [one.brick for one in legs]
+        misnumbered = len(legs) < 2 or places != list(range(1, len(legs) + 1))
+        if misnumbered:
+            yield violation("S-BRICK", "legs_misnumbered", at_day)
+        else:
+            if kind_of([one.sport for one in legs]) is None:
+                yield violation("S-BRICK", "unknown_kind", at_day)
+            for earlier, later in pairwise(legs):
+                if _start(later) != _end(earlier):
+                    yield violation("S-BRICK", "not_back_to_back", _at(week, later))
+        for one in legs:
+            if one.key:
+                yield violation("S-BRICK", "key_leg", _at(week, one))
+        day_windows = windows.get(day, ())
+        if day_windows and not any(
+            all(_inside(window, one) for one in legs) for window in day_windows
+        ):
+            yield violation("S-BRICK", "not_one_window", at_day)
+        if len(legs) < len(of_day):
+            yield violation("S-BRICK", "not_alone", at_day)
 
 
 def sessions_per_day_max(phase: Methodology, limits: Limits) -> int:
@@ -510,11 +585,21 @@ def sessions_per_day_max(phase: Methodology, limits: Limits) -> int:
 
 
 def _day_max(week: PlannedWeek, phase: Methodology, limits: Limits) -> Iterator[Violation]:
-    """S-DAYMAX: sessions on a day at most `sessions_per_day_max`."""
+    """S-DAYMAX: sessions on a day at most `sessions_per_day_max`.
+
+    A day's brick counts as one session: the day's count is its sessions that
+    are no leg, plus one when it has any leg (`brick` set), as the athlete
+    approved with the plan of the brick step of stage 3 on 2026-12-07.
+    """
     most = sessions_per_day_max(phase, limits)
     per_day: dict[date, int] = defaultdict(int)
+    with_legs: set[date] = set()
     for session in week.sessions:
-        per_day[session.day] += 1
+        if session.brick is None:
+            per_day[session.day] += 1
+        elif session.day not in with_legs:
+            with_legs.add(session.day)
+            per_day[session.day] += 1
     for day in week.week.days:
         if per_day[day] > most:
             yield violation(
@@ -663,6 +748,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_cross_sport(week, before),
         *_long_session(week, phase),
         *_windows(week, context.windows),
+        *_bricks(week, context.windows),
         *_day_max(week, phase, context.limits),
         *_environment(week, phase),
         *_length(week, phase),
