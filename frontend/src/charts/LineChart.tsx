@@ -61,8 +61,11 @@ interface LineChartProps {
    * between points: for a value that holds from one day until another does.
    */
   steps?: boolean
-  /** A dot at every point of a series, not only at the point shown. */
-  dots?: boolean
+  /**
+   * A dot at every point of a series, not only at the point shown; given a
+   * test, only at the points it passes. The point shown keeps its own dot.
+   */
+  dots?: boolean | ((index: number) => boolean)
   /**
    * Whether the values' axis takes in 0, as it does unless told otherwise.
    * Without it the axis spans the values alone, so a change from 250 to 262
@@ -314,10 +317,10 @@ export function LineChart({
             d={paths[index]}
           />
         ))}
-        {dots &&
+        {dots !== false &&
           series.map((one) =>
             one.values.map((value, index) =>
-              value === null ? null : (
+              value === null || (dots !== true && !dots(index)) ? null : (
                 <circle
                   key={`${one.name} ${index}`}
                   data-mark={one.name}

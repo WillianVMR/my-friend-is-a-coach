@@ -149,8 +149,9 @@ describe('thresholds over time', () => {
   it('marks each value of the FTP on its first day and holds the one in force until today', async () => {
     const { chart, shown, marks, ticks } = await open()
 
-    // 240 W from 1 Sept, 250 W from 10 Nov, and 250 W again on today.
-    expect(marks()).toHaveLength(3)
+    // 240 W from 1 Sept and 250 W from 10 Nov, marked; 250 W again on today,
+    // in the line and not marked.
+    expect(marks()).toHaveLength(2)
     expect(shown()).toEqual({
       Day: '1 Dec 2026, today',
       'Bike FTP': '250 W',
@@ -214,7 +215,7 @@ describe('thresholds over time', () => {
       name: 'Value shown in the chart',
     })
     expect(chart.querySelector('path[data-series="Bike LTHR"]')).not.toBeNull()
-    expect(chart.querySelectorAll('circle[data-mark]')).toHaveLength(2)
+    expect(chart.querySelectorAll('circle[data-mark]')).toHaveLength(1)
     expect(shown()).toEqual({
       Day: '1 Dec 2026, today',
       'Bike LTHR': '165 bpm',
@@ -293,7 +294,7 @@ describe('thresholds over time', () => {
       ),
     })
 
-    expect(marks()).toHaveLength(4)
+    expect(marks()).toHaveLength(3)
     const [first, repeated] = marks().map((dot) => dot.getAttribute('cy'))
     expect(repeated).toBe(first)
     chart.focus()
@@ -302,6 +303,38 @@ describe('thresholds over time', () => {
       'aria-valuetext',
       '1 Oct 2026: 240 W, from our estimate',
     )
+  })
+
+  it('marks the confirmed values alone, not the point on today that carries the value in force there', async () => {
+    const user = userEvent.setup()
+    const { chart, marks } = await open({
+      [THRESHOLDS]: json(
+        withFtp(value(250, '2026-11-10', 'imported'), [
+          value(240, '2026-10-01', 'estimated'),
+          value(240, '2026-09-01'),
+        ]),
+      ),
+    })
+    const cx = (dot: Element) => Number(dot.getAttribute('cx'))
+    const ownDot = () => chart.querySelector('circle:not([data-mark])')!
+
+    // Three values confirmed, three marks; the line goes on to today.
+    expect(marks()).toHaveLength(3)
+    const line = chart.querySelector('path[data-series="Bike FTP"]')!
+    const ends = [
+      ...(line.getAttribute('d') ?? '').matchAll(/(-?[\d.]+),(-?[\d.]+)/g),
+    ].map(([, x]) => Number(x))
+    // Today is shown: its dot is its own, right of every mark, where the line ends.
+    expect(cx(ownDot())).toBe(Math.max(...ends))
+    for (const mark of marks()) {
+      expect(cx(mark)).toBeLessThan(cx(ownDot()))
+    }
+
+    // A confirmed value shown: its own dot sits on its mark.
+    chart.focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(marks()).toHaveLength(3)
+    expect(cx(ownDot())).toBe(cx(marks().at(-1)!))
   })
 
   it('gives every value as a table, newest first, with the day each was confirmed', async () => {

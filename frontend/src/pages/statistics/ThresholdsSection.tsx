@@ -204,7 +204,9 @@ function History({
         onChoose={choose}
         describe={(index) => inWords(points[index]!, kind)}
         steps
-        dots
+        // A mark at every confirmed value; the point on today only carries
+        // the value in force to today and is not one.
+        dots={(index) => !points[index]!.today}
         fromZero={false}
         // A pace is faster the lower it is: faster is higher, as a higher FTP is.
         upsideDown={pace}

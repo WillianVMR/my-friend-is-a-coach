@@ -83,6 +83,22 @@ describe('the options of a line chart', () => {
     expect(dots()).toHaveLength(4)
   })
 
+  it('puts a dot only at the points a test passes, and keeps the dot of the point shown', () => {
+    const { chart, marks, dots } = draw([240, 250, 250], {
+      dots: (index) => index < DAYS.length - 1,
+    })
+
+    // The last point, the one shown, has no mark but still its own dot.
+    expect(marks()).toHaveLength(2)
+    expect(dots()).toHaveLength(3)
+    const shown = Number(
+      chart.querySelector('circle:not([data-mark])')!.getAttribute('cx'),
+    )
+    for (const mark of marks()) {
+      expect(Number(mark.getAttribute('cx'))).toBeLessThan(shown)
+    }
+  })
+
   it('leaves a point with no value without a dot', () => {
     // The point shown has no value: no dot of its own either.
     const { marks, dots } = draw([240, 250, null], {
