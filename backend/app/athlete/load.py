@@ -2,7 +2,10 @@
 
 An activity can hold two loads: ours and Intervals.icu's own. The daily
 series and the Calendar must pick the same one, or a week's total would not be
-the days behind its fitness (spec 8.9).
+the days behind its fitness (spec 8.9). A run's or a swim's load of ours is
+brought only when it was worked out with the athlete's own threshold: on the
+threshold Intervals.icu holds it is stored and compared, never counted (the
+athlete's decision of 2026-12-07).
 
 A load of ours is worked out with a threshold: a ride's with an FTP, a run's
 with a threshold pace and a swim's with a CSS. The athlete's own, as it holds
@@ -38,16 +41,26 @@ PACED: tuple[str, ...] = ("run", "swim")
 
 
 def load_brought(
-    *, sport: str, ours: float | None, model_version: int | None, intervals: float | None
+    *,
+    sport: str,
+    ours: float | None,
+    model_version: int | None,
+    intervals: float | None,
+    pace_source: Source | None,
 ) -> Brought | None:
     """Ours where there is one that holds, Intervals.icu's otherwise.
 
     A ride's load of ours holds next to the current formulas only: one from
     older formulas is waiting for its streams to be computed again, and is not
-    used meanwhile. A run's or a swim's needs no streams, so it holds whatever
-    `model_version` says. None when the activity has no load from either side.
+    used meanwhile. A run's or a swim's needs no streams, so `model_version`
+    does not matter; it holds only when it was worked out with the athlete's
+    own threshold, the run's threshold pace or the swim's CSS as it holds on
+    the activity's day (`pace_source` is `ours`, the stored
+    `load_pace_source`). One worked out with Intervals.icu's threshold is
+    stored and compared but not brought. None when the activity has no load
+    from either side.
     """
-    current = sport in PACED or model_version == MODEL_VERSION
+    current = pace_source == "ours" if sport in PACED else model_version == MODEL_VERSION
     if ours is not None and current:
         return Brought(load=ours, source="ours")
     if intervals is not None:

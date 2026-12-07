@@ -168,6 +168,7 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "ftp": 250,
         "ftp_source": "intervals",
         # A ride's load is worked out with an FTP, never a threshold pace.
+        "pace_load": None,
         "threshold_pace": None,
         "threshold_pace_source": None,
         "counts": True,
@@ -377,16 +378,19 @@ def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
     body = detail(api, run)
 
     assert (body["load"], body["load_source"]) == (79.0, "ours")
+    assert body["pace_load"] == 79.0
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (300.0, "ours")
     assert (body["ftp"], body["ftp_source"]) == (None, None)
     # Its load from heart rate and its load from pace, both Intervals.icu's.
     assert (body["intervals_load"], body["intervals_pace_load"]) == (55, 74.0)
 
 
-def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
+def test_a_swims_load_on_intervals_icus_threshold_is_shown_and_not_counted(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:
-    # Intervals.icu's 1.25 m/s is a CSS of 100 / 1.25 = 80 s per 100 m.
+    # Intervals.icu's 1.25 m/s is a CSS of 100 / 1.25 = 80 s per 100 m. Our
+    # load on it is stored, and Intervals.icu's own is what the swim brings
+    # (the athlete's decision of 2026-12-07).
     swim = add(
         engine,
         athlete,
@@ -402,6 +406,8 @@ def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
 
     body = detail(api, swim)
 
+    assert (body["load"], body["load_source"]) == (38.0, "intervals")
+    assert body["pace_load"] == 28.9
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (80.0, "intervals")
     assert (body["ftp"], body["ftp_source"]) == (None, None)
     assert body["intervals_pace_load"] == 29.0
@@ -418,6 +424,7 @@ def test_a_run_whose_load_is_intervals_icus_gives_no_threshold_pace(
     body = detail(api, run)
 
     assert body["load_source"] == "intervals"
+    assert body["pace_load"] is None
     assert (body["threshold_pace"], body["threshold_pace_source"]) == (None, None)
     # Nothing of Intervals.icu's from pace was stored, and none is made up.
     assert body["intervals_pace_load"] is None

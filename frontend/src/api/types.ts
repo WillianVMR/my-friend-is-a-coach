@@ -541,10 +541,12 @@ export interface ActivityDetail {
   ftp: number | null
   ftp_source: LoadSource | null
   /**
-   * The threshold pace a run's or a swim's load of ours was worked out with, in seconds per
-   * kilometre for a run and per 100 m for a swim (the CSS), and whose it was. Both null with
-   * a load that is not ours, and on a ride.
+   * A run's or a swim's stored load of ours, whichever threshold it used, and that threshold:
+   * in seconds per kilometre for a run and per 100 m for a swim (the CSS), and whose it was.
+   * The load counts (and is `load` too) only on the athlete's own threshold. All three null
+   * on a run or a swim with no load of ours, and on a ride.
    */
+  pace_load: number | null
   threshold_pace: number | null
   threshold_pace_source: LoadSource | null
   /** False for a copy that is set aside because another recording counts. */

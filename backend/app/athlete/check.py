@@ -590,6 +590,8 @@ def day_comparisons(session: Session) -> list[DayComparison]:
             ours=ours,
             model_version=version,
             intervals=theirs,
+            # No load of ours is passed for a run or a swim, so no threshold either.
+            pace_source=None,
         )
         if brought is not None:
             activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
@@ -669,10 +671,14 @@ def count_load_sources(session: Session) -> tuple[int, int]:
     ours, either = session.execute(
         select(
             # The condition of `load_brought`: a ride's load of ours holds
-            # next to the current formulas only, a run's or a swim's always.
+            # next to the current formulas only, a run's or a swim's only on
+            # the athlete's own threshold.
             func.count().filter(
                 Activity.load.is_not(None),
-                or_(Activity.sport.in_(PACED), Activity.model_version == MODEL_VERSION),
+                or_(
+                    and_(Activity.sport.in_(PACED), Activity.load_pace_source == "ours"),
+                    and_(Activity.sport.not_in(PACED), Activity.model_version == MODEL_VERSION),
+                ),
             ),
             func.count(),
         ).where(

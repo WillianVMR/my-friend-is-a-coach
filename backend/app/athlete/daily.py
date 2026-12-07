@@ -11,13 +11,14 @@ A year is a few hundred activities and under two thousand rows.
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, Day, daily_series
-from app.athlete.load import load_brought
+from app.athlete.load import Source, load_brought
 from app.db.models import Activity, Athlete, DailyLoad
 
 _LOCK_NAME = "athlete-daily"
@@ -75,9 +76,10 @@ def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
     """The load of every activity that counts: ours where we have one, Intervals.icu's otherwise.
 
     Rides with trainer power, and runs and swims with a moving time, a
-    distance and a threshold pace, have a load of ours (spec 8.5). Which of
-    the two an activity brings is decided in `app.athlete.load`, for the
-    Calendar as well.
+    distance and a threshold pace, have a load of ours (spec 8.5); a run's or
+    a swim's is brought only on the athlete's own threshold. Which of the two
+    an activity brings is decided in `app.athlete.load`, for the Calendar as
+    well.
     """
     activities = session.execute(
         select(
@@ -87,11 +89,19 @@ def _loads(session: Session, athlete: Athlete) -> list[ActivityLoad]:
             Activity.load,
             Activity.model_version,
             Activity.intervals_load,
+            Activity.load_pace_source,
         ).where(Activity.athlete_id == athlete.id, Activity.counts)
     )
     loads = []
-    for day, sport, kind, ours, version, theirs in activities:
-        brought = load_brought(sport=sport, ours=ours, model_version=version, intervals=theirs)
+    for day, sport, kind, ours, version, theirs, pace_source in activities:
+        brought = load_brought(
+            sport=sport,
+            ours=ours,
+            model_version=version,
+            intervals=theirs,
+            # The table takes only the two words (`load_pace_source`).
+            pace_source=cast(Source | None, pace_source),
+        )
         if brought is not None:
             loads.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
     return loads

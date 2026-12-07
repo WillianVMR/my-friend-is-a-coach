@@ -1189,19 +1189,21 @@ def test_load_sources_count_the_activities_whose_load_is_our_own(
         assert count_load_sources(session) == (1, 3)
 
 
-def test_load_sources_count_a_run_or_swim_load_of_ours_whatever_the_formulas_version(
+def test_load_sources_count_a_run_or_swim_load_of_ours_only_on_the_athletes_own_threshold(
     engine: Engine, athlete: Athlete
 ) -> None:
     with Session(engine) as session, session.begin():
-        # No streams behind it, so no formulas version: it is ours all the same,
-        # as the daily series takes it (`load_brought`).
-        add_paced(session, athlete, "swim of ours", stored=(100.0, "intervals"))
+        # No streams behind it, so no formulas version: on the athlete's own
+        # threshold it is ours all the same, as the daily series takes it
+        # (`load_brought`). On Intervals.icu's it is stored and not brought.
+        add_paced(session, athlete, "swim on their CSS", stored=(100.0, "intervals"))
+        add_paced(session, athlete, "swim on the athlete's CSS", stored=(100.0, "ours"))
         add_paced(session, athlete, "run of ours", stored=(320.0, "ours"), **a_run())
         add_paced(session, athlete, "theirs only")
         add_ride(session, athlete, "from older formulas", model_version_override=True)
 
     with Session(engine) as session:
-        assert count_load_sources(session) == (2, 4)
+        assert count_load_sources(session) == (2, 5)
 
 
 # --- the command -------------------------------------------------------------------------------

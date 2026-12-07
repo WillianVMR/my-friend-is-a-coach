@@ -215,9 +215,11 @@ export function ThresholdsSection() {
       <p className={styles.ledeNote}>
         The load of a ride is worked out with the FTP that holds on its day, of
         a run with the threshold pace and of a swim with the CSS, and with the
-        one Intervals.icu recorded on the days before your first. The plan
-        generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing reads
-        its maximum heart rate yet, nor the run&rsquo;s heart rates: the
+        one Intervals.icu recorded on the days before your first. A run&rsquo;s
+        or a swim&rsquo;s load counts towards your fitness only from the first
+        day of yours on: before it, Intervals.icu&rsquo;s own load counts. The
+        plan generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing
+        reads its maximum heart rate yet, nor the run&rsquo;s heart rates: the
         run&rsquo;s and the swim&rsquo;s sessions come later, with the triathlon
         weeks.
       </p>

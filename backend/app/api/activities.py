@@ -107,10 +107,13 @@ class ActivityDetail(BaseModel):
     # every ride, used for our load or not.
     ftp: int | None
     ftp_source: Source | None
-    # The threshold pace a run's or a swim's load of ours was worked out
-    # with, as stored with it: seconds per kilometre for a run, per 100 m for
-    # a swim (the CSS). Whose it was, as for the FTP. Both null with a load
-    # that is not ours, and on a ride, which has an FTP instead.
+    # A run's or a swim's stored load of ours, whichever threshold it used,
+    # and that threshold as stored with it: seconds per kilometre for a run,
+    # per 100 m for a swim (the CSS), and whose it was. The load counts (and
+    # is `load` too) only on the athlete's own threshold; on Intervals.icu's
+    # it is shown and not counted. All three null on a run or a swim with no
+    # load of ours, and on any other activity, which has an FTP instead.
+    pace_load: float | None
     threshold_pace: float | None
     threshold_pace_source: Source | None
     # False for a copy that is set aside because another recording counts.
@@ -246,17 +249,22 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         ours=stored["load"],
         model_version=stored["model_version"],
         intervals=stored["intervals_load"],
+        pace_source=stored["load_pace_source"],
     )
     # The FTP goes with a load of ours only. The table keeps the FTP and whose
     # it is together, and the source to one of the two words.
     ours = brought is not None and brought.source == "ours"
     ftp: int | None = stored["load_ftp"] if ours else None
     ftp_source = cast(Source | None, stored["load_ftp_source"]) if ours else None
-    # The same for a run's or a swim's threshold pace; the table never holds
-    # one next to an FTP.
-    threshold_pace: float | None = stored["load_pace"] if ours else None
-    threshold_pace_source = cast(Source | None, stored["load_pace_source"]) if ours else None
+    # A run's or a swim's load of ours is shown whether it counts or not,
+    # with the threshold it used; the table never holds one next to an FTP.
     paced = stored["sport"] in PACED
+    has_pace_load = paced and stored["load"] is not None
+    pace_load: float | None = stored["load"] if has_pace_load else None
+    threshold_pace: float | None = stored["load_pace"] if has_pace_load else None
+    threshold_pace_source = (
+        cast(Source | None, stored["load_pace_source"]) if has_pace_load else None
+    )
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -282,6 +290,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         intervals_pace_load=stored["intervals_pace_load"] if paced else None,
         ftp=ftp,
         ftp_source=ftp_source,
+        pace_load=pace_load,
         threshold_pace=threshold_pace,
         threshold_pace_source=threshold_pace_source,
         counts=stored["is_canonical"],

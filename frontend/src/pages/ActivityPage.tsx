@@ -147,6 +147,13 @@ function Detail({ activity }: { activity: ActivityDetail }) {
             differ where the FTPs do.
           </p>
         )}
+        {paceLoadNotCounted(activity) && (
+          <p className={styles.note}>
+            {activity.sport === 'swim'
+              ? 'Our load from pace is not counted until your own CSS holds on this day. Set it under Settings.'
+              : 'Our load from pace is not counted until your own threshold pace holds on this day. Set it under Settings.'}
+          </p>
+        )}
         {loadsOnTwoPaces(activity) && (
           <p className={styles.note}>
             {activity.sport === 'swim'
@@ -296,6 +303,18 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
             },
     )
   }
+  if (paceLoadNotCounted(activity) && activity.pace_load !== null) {
+    // Worked out with Intervals.icu's threshold: shown, not counted.
+    rows.push({
+      name: 'Our load from pace',
+      value: formatNumber(activity.pace_load),
+      theirs:
+        activity.intervals_pace_load === null
+          ? undefined
+          : formatNumber(activity.intervals_pace_load),
+      theirsAs: 'Intervals.icu’s load from pace',
+    })
+  }
   if (activity.ftp !== null) {
     rows.push({
       name: 'FTP used',
@@ -330,6 +349,19 @@ function loadsOnTwoFtps(activity: ActivityDetail): boolean {
     activity.load !== null &&
     activity.load_source !== 'intervals' &&
     activity.intervals_load !== null
+  )
+}
+
+/**
+ * Whether a run or a swim has a load of ours that it does not bring: one
+ * worked out with Intervals.icu's threshold, which counts only once the
+ * athlete's own holds on the day. The server says which load it brings.
+ */
+function paceLoadNotCounted(activity: ActivityDetail): boolean {
+  return (
+    isPaced(activity) &&
+    activity.pace_load !== null &&
+    activity.load_source !== 'ours'
   )
 }
 

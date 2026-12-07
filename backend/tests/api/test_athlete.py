@@ -1647,7 +1647,8 @@ def test_a_confirmed_threshold_pace_brings_the_load_of_its_runs_before_the_answe
     rebuild_activity_loads(engine)
     rebuild_daily_load(engine, now=NOW)
     assert paced_loaded(engine, run) == (pytest.approx(100.0), 250.0, "intervals")
-    assert daily(engine, "2026-11-20") == pytest.approx(100.0)
+    # Ours on Intervals.icu's threshold is stored, not counted: its own 70 is.
+    assert daily(engine, "2026-11-20") == pytest.approx(70.0)
 
     after = confirm(api, sport="run", kind="threshold_pace", pace="3:20", valid_from="2026-11-01")
 
@@ -1677,7 +1678,9 @@ def test_a_confirmed_css_brings_the_load_of_its_swims_before_the_answer(
     )
     rebuild_activity_loads(engine)
     rebuild_daily_load(engine, now=NOW)
-    assert daily(engine, "2026-11-20") == pytest.approx(72.9)
+    assert paced_loaded(engine, swim) == (pytest.approx(72.9), 80.0, "intervals")
+    # Ours on Intervals.icu's CSS is stored, not counted: its own 40 is.
+    assert daily(engine, "2026-11-20") == pytest.approx(40.0)
 
     after = confirm(api, sport="swim", kind="css", pace="1:40", valid_from="2026-11-01")
 
@@ -1685,6 +1688,44 @@ def test_a_confirmed_css_brings_the_load_of_its_swims_before_the_answer(
     # 100 s per 100 m is 1 m/s: 1 h x 1.125^3 x 100 = 142.3828125.
     assert paced_loaded(engine, swim) == (pytest.approx(142.3828125), 100.0, "ours")
     assert daily(engine, "2026-11-20") == pytest.approx(142.3828125)
+
+
+def test_a_css_confirmed_from_an_earlier_day_moves_the_swims_from_that_day_on(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Both swims an hour over 4,050 m, 1.125 m/s, on Intervals.icu's 1.25 m/s:
+    # ours 72.9 on each, stored and not counted. Intervals.icu's own: 40 and 45.
+    swims = {
+        day: run_or_swim(
+            engine,
+            athlete,
+            day,
+            "swim",
+            moving_seconds=3600,
+            distance_m=4050.0,
+            intervals_threshold_pace=1.25,
+            intervals_load=theirs,
+        )
+        for day, theirs in (("2026-10-20", 40), ("2026-11-20", 45))
+    }
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=NOW)
+    assert daily(engine, "2026-10-20") == pytest.approx(40.0)
+    assert daily(engine, "2026-11-20") == pytest.approx(45.0)
+
+    # Confirmed today, to hold from 1 November: the later swim only.
+    confirm(api, sport="swim", kind="css", pace="1:40", valid_from="2026-11-01")
+
+    # 1 h x (1.125 / 1)^3 x 100 = 142.3828125 on the later swim, which now counts.
+    assert paced_loaded(engine, swims["2026-11-20"]) == (
+        pytest.approx(142.3828125),
+        100.0,
+        "ours",
+    )
+    assert daily(engine, "2026-11-20") == pytest.approx(142.3828125)
+    # Before that day: still ours on Intervals.icu's CSS, and its own 40 counts.
+    assert paced_loaded(engine, swims["2026-10-20"]) == (pytest.approx(72.9), 80.0, "intervals")
+    assert daily(engine, "2026-10-20") == pytest.approx(40.0)
 
 
 @pytest.mark.parametrize(

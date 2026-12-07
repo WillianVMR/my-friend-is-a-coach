@@ -24,58 +24,107 @@ def ftp(value: float, valid_from: date, confirmed_on: date) -> Confirmed:
 
 
 def test_our_load_is_brought_when_the_current_formulas_produced_it() -> None:
-    brought = load_brought(sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64)
+    brought = load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+    )
 
     assert brought == Brought(load=61.5, source="ours")
 
 
 def test_without_a_load_of_ours_intervals_icus_is_brought() -> None:
     # Looked at by the current formulas, which found no power to compute from.
-    brought = load_brought(sport="bike", ours=None, model_version=MODEL_VERSION, intervals=40)
+    brought = load_brought(
+        sport="bike", ours=None, model_version=MODEL_VERSION, intervals=40, pace_source=None
+    )
 
     assert brought == Brought(load=40.0, source="intervals")
     assert isinstance(brought.load, float)
 
 
 def test_a_load_from_older_formulas_gives_way_to_intervals_icus() -> None:
-    brought = load_brought(sport="bike", ours=61.5, model_version=MODEL_VERSION - 1, intervals=64)
+    brought = load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION - 1, intervals=64, pace_source=None
+    )
 
     assert brought == Brought(load=64.0, source="intervals")
 
 
 def test_a_load_from_older_formulas_is_not_brought_on_its_own() -> None:
     assert (
-        load_brought(sport="bike", ours=61.5, model_version=MODEL_VERSION - 1, intervals=None)
+        load_brought(
+            sport="bike",
+            ours=61.5,
+            model_version=MODEL_VERSION - 1,
+            intervals=None,
+            pace_source=None,
+        )
         is None
     )
 
 
 def test_an_activity_with_no_load_from_either_side_brings_none() -> None:
-    assert load_brought(sport="bike", ours=None, model_version=None, intervals=None) is None
+    assert (
+        load_brought(sport="bike", ours=None, model_version=None, intervals=None, pace_source=None)
+        is None
+    )
 
 
 @pytest.mark.parametrize("sport", ["run", "swim"])
 @pytest.mark.parametrize("version", [None, MODEL_VERSION - 1, MODEL_VERSION])
-def test_a_runs_or_a_swims_load_of_ours_is_brought_whatever_the_formulas_version(
+def test_a_load_of_ours_on_the_athletes_own_threshold_is_brought_whatever_the_formulas_version(
     sport: str, version: int | None
 ) -> None:
     # It needs no streams, so nothing waits for them to be computed.
-    assert load_brought(sport=sport, ours=55.0, model_version=version, intervals=40) == Brought(
-        load=55.0, source="ours"
+    assert load_brought(
+        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="ours"
+    ) == Brought(load=55.0, source="ours")
+
+
+def test_a_swim_on_the_athletes_css_brings_ours() -> None:
+    assert load_brought(
+        sport="swim", ours=55.0, model_version=None, intervals=40, pace_source="ours"
+    ) == Brought(load=55.0, source="ours")
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+@pytest.mark.parametrize("version", [None, MODEL_VERSION])
+def test_a_load_of_ours_on_intervals_icus_threshold_gives_way_to_intervals_icus(
+    sport: str, version: int | None
+) -> None:
+    # Stored and compared, never counted (the athlete's decision of 2026-12-07).
+    assert load_brought(
+        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="intervals"
+    ) == Brought(load=40.0, source="intervals")
+
+
+def test_a_swim_on_intervals_icus_css_with_no_load_of_theirs_brings_none() -> None:
+    assert (
+        load_brought(
+            sport="swim", ours=55.0, model_version=None, intervals=None, pace_source="intervals"
+        )
+        is None
     )
 
 
 @pytest.mark.parametrize("sport", ["run", "swim"])
 def test_a_run_or_a_swim_without_a_load_of_ours_brings_intervals_icus(sport: str) -> None:
-    assert load_brought(sport=sport, ours=None, model_version=None, intervals=40) == Brought(
-        load=40.0, source="intervals"
-    )
+    assert load_brought(
+        sport=sport, ours=None, model_version=None, intervals=40, pace_source=None
+    ) == Brought(load=40.0, source="intervals")
 
 
 def test_a_rides_load_still_waits_for_the_current_formulas() -> None:
-    assert load_brought(sport="bike", ours=55.0, model_version=None, intervals=40) == Brought(
-        load=40.0, source="intervals"
-    )
+    assert load_brought(
+        sport="bike", ours=55.0, model_version=None, intervals=40, pace_source=None
+    ) == Brought(load=40.0, source="intervals")
+
+
+def test_a_rides_load_on_intervals_icus_ftp_is_still_brought() -> None:
+    # A ride's threshold source is its FTP's, which `load_brought` does not
+    # look at: ours on Intervals.icu's FTP counts, as before.
+    assert load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+    ) == Brought(load=61.5, source="ours")
 
 
 # --- which FTP a ride's load uses -----------------------------------------------------------
