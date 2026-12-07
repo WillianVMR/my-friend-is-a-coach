@@ -1,7 +1,9 @@
 """The week's checks across days: W-SPACING, W-HARDROW, W-CROSS (spec 11.1).
 
 The made-up file holds at most 2 hard days in a row and at least 36 hours
-between key sessions, unless a test changes it. Every number is made up.
+between key sessions, unless a test changes it. W-CROSS reads no rule of the
+file: its least of 24 hours between a key ride and a key run is spec 10.4's.
+Every number is made up.
 """
 
 from datetime import time
@@ -28,7 +30,9 @@ from tests.validation.weeks import (
     moderate,
     planned,
     ride,
+    run,
     set_rule,
+    swim,
 )
 
 # --- W-SPACING --------------------------------------------------------------------------
@@ -242,4 +246,215 @@ def test_a_week_with_a_key_session_every_day_fails(tmp_path: Path) -> None:
 
     assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
         ("no_day_without_key", None, None, 0, 1)
+    ]
+
+
+# W-CROSS, a key run after a key ride: at least 24 h, start to start (spec 10.4).
+
+
+def key_run(day: Any, start: time = time(6, 0)) -> Any:
+    return run(day=day, start=start, key=True)
+
+
+def test_a_key_run_24_hours_after_a_key_ride_passes(tmp_path: Path) -> None:
+    # Tuesday 06:00 to Wednesday 06:00: 24 h, on the bound.
+    week = planned(key_ride(TUESDAY), key_run(WEDNESDAY))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == []
+
+
+def test_a_key_run_less_than_24_hours_after_a_key_ride_fails_at_the_run(tmp_path: Path) -> None:
+    # Tuesday 18:00 to Wednesday 06:00: 12 h.
+    week = planned(key_ride(TUESDAY, time(18, 0)), key_run(WEDNESDAY))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("key_run_after_key_ride", WEDNESDAY, time(6, 0), 12, 24)
+    ]
+
+
+def test_a_quarter_of_an_hour_short_of_24_hours_fails(tmp_path: Path) -> None:
+    # Tuesday 06:00 to Wednesday 05:45: 23.75 h.
+    week = planned(key_ride(TUESDAY), key_run(WEDNESDAY, time(5, 45)))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("key_run_after_key_ride", WEDNESDAY, time(5, 45), 23.75, 24)
+    ]
+
+
+def test_a_key_ride_of_the_week_before_counts(tmp_path: Path) -> None:
+    # Sunday 22 at 18:00 to Monday 23 at 10:00: 16 h.
+    before = [key_ride(BEFORE[6], time(18, 0))]
+    week = planned(key_run(MONDAY, time(10, 0)))
+
+    assert check(week, context(methodology(tmp_path), before=before), "W-CROSS") == [
+        ("key_run_after_key_ride", MONDAY, time(10, 0), 16, 24)
+    ]
+
+
+def test_a_key_run_of_the_week_before_is_not_reported(tmp_path: Path) -> None:
+    # Saturday 21 at 18:00 to Sunday 22 at 06:00 is 12 h, wholly in the week before.
+    before = [key_ride(BEFORE[5], time(18, 0)), key_run(BEFORE[6])]
+    week = planned(ride(day=WEDNESDAY))
+
+    assert check(week, context(methodology(tmp_path), before=before), "W-CROSS") == []
+
+
+def test_the_run_is_measured_from_the_latest_key_ride_and_reported_once(tmp_path: Path) -> None:
+    # Key rides on Monday and Tuesday at 06:00; the key run on Wednesday at 02:00
+    # is 44 h after the first and 20 h after the second: once, at 20 h.
+    week = planned(key_ride(MONDAY), key_ride(TUESDAY), key_run(WEDNESDAY, time(2, 0)))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("key_run_after_key_ride", WEDNESDAY, time(2, 0), 20, 24)
+    ]
+
+
+def test_a_key_ride_after_the_key_run_is_not_measured(tmp_path: Path) -> None:
+    # The run on Tuesday at 06:00, the ride on Wednesday at 02:00: 20 h after
+    # the run, which the rule does not look at.
+    week = planned(key_run(TUESDAY), key_ride(WEDNESDAY, time(2, 0)))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == []
+
+
+def test_a_key_run_starting_with_a_key_ride_is_zero_hours_after_it(tmp_path: Path) -> None:
+    # Both on Tuesday at 06:00 (S-WINDOW reports them as overlapping too): 0 h,
+    # and a ride and a run on one day.
+    week = planned(key_ride(TUESDAY), key_run(TUESDAY))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("ride_and_run_same_day", TUESDAY, None, None, None),
+        ("key_run_after_key_ride", TUESDAY, time(6, 0), 0, 24),
+    ]
+
+
+def test_only_key_sessions_count_for_the_24_hours(tmp_path: Path) -> None:
+    # Tuesday 18:00 to Wednesday 06:00 is 12 h, but one of the two is not key.
+    after_an_easy_ride = planned(ride(day=TUESDAY, start=time(18, 0)), key_run(WEDNESDAY))
+    an_easy_run = planned(key_ride(TUESDAY, time(18, 0)), run(day=WEDNESDAY))
+    after_a_key_swim = planned(swim(day=TUESDAY, start=time(18, 0), key=True), key_run(WEDNESDAY))
+
+    for week in (after_an_easy_ride, an_easy_run, after_a_key_swim):
+        assert check(week, context(methodology(tmp_path)), "W-CROSS") == []
+
+
+# W-CROSS, the long run: not on the day after the long ride (spec 10.4).
+
+
+def long_ride(day: Any, start: time = time(6, 0)) -> Any:
+    return ride(low(3 * 3_600), day=day, start=start, reason="long")
+
+
+def long_run(day: Any, start: time = time(6, 0)) -> Any:
+    return run(day=day, start=start, reason="long")
+
+
+def test_a_long_run_on_the_day_after_the_long_ride_fails_at_the_run(tmp_path: Path) -> None:
+    # The long ride on Saturday at 18:00, the long run on Sunday at 06:00.
+    week = planned(long_ride(SATURDAY, time(18, 0)), long_run(SUNDAY))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("long_run_after_long_ride", SUNDAY, time(6, 0), None, None)
+    ]
+
+
+def test_a_long_ride_on_the_sunday_before_and_a_long_run_on_monday_fail(tmp_path: Path) -> None:
+    before = [long_ride(BEFORE[6])]
+    week = planned(long_run(MONDAY))
+
+    assert check(week, context(methodology(tmp_path), before=before), "W-CROSS") == [
+        ("long_run_after_long_ride", MONDAY, time(6, 0), None, None)
+    ]
+
+
+def test_a_long_run_the_day_after_counts_by_calendar_day_not_hours(tmp_path: Path) -> None:
+    # Saturday 06:00 to Sunday 22:00 is 40 h, still the day after.
+    week = planned(long_ride(SATURDAY), long_run(SUNDAY, time(22, 0)))
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("long_run_after_long_ride", SUNDAY, time(22, 0), None, None)
+    ]
+
+
+def test_a_long_run_two_days_after_or_before_the_long_ride_passes(tmp_path: Path) -> None:
+    two_days_after = planned(long_ride(THURSDAY), long_run(SATURDAY))
+    the_day_before = planned(long_run(SATURDAY), long_ride(SUNDAY))
+    saturday_before_then_monday = planned(long_run(MONDAY))
+
+    assert check(two_days_after, context(methodology(tmp_path)), "W-CROSS") == []
+    assert check(the_day_before, context(methodology(tmp_path)), "W-CROSS") == []
+    assert (
+        check(
+            saturday_before_then_monday,
+            context(methodology(tmp_path), before=[long_ride(BEFORE[5])]),
+            "W-CROSS",
+        )
+        == []
+    )
+
+
+def test_only_the_long_ride_and_the_long_run_count(tmp_path: Path) -> None:
+    an_easy_run = planned(long_ride(SATURDAY), run(day=SUNDAY))
+    after_an_easy_ride = planned(ride(low(3 * 3_600), day=SATURDAY), long_run(SUNDAY))
+
+    assert check(an_easy_run, context(methodology(tmp_path)), "W-CROSS") == []
+    assert check(after_an_easy_ride, context(methodology(tmp_path)), "W-CROSS") == []
+
+
+# W-CROSS, one day: only a swim may share a day with a ride or a run (spec 10.4).
+
+
+def test_a_ride_and_a_run_on_one_day_fail_once_at_the_day(tmp_path: Path) -> None:
+    # Two rides and a run on Tuesday: one violation, at the day.
+    week = planned(
+        ride(day=TUESDAY, start=time(6, 0)),
+        run(day=TUESDAY, start=time(12, 0)),
+        ride(day=TUESDAY, start=time(18, 0)),
+    )
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == [
+        ("ride_and_run_same_day", TUESDAY, None, None, None)
+    ]
+
+
+def test_a_swim_may_share_a_day_with_a_ride_or_a_run(tmp_path: Path) -> None:
+    week = planned(
+        ride(day=TUESDAY, start=time(6, 0)),
+        swim(day=TUESDAY, start=time(18, 0)),
+        run(day=WEDNESDAY, start=time(6, 0)),
+        swim(day=WEDNESDAY, start=time(18, 0)),
+    )
+
+    assert check(week, context(methodology(tmp_path)), "W-CROSS") == []
+
+
+def test_a_ride_and_a_run_on_neighbouring_days_pass(tmp_path: Path) -> None:
+    # Sunday of the week before a run, Monday a ride: the day rule looks at one day.
+    week = planned(ride(day=MONDAY), run(day=TUESDAY))
+
+    assert check(week, context(methodology(tmp_path), before=[run(day=BEFORE[6])]), "W-CROSS") == []
+
+
+def test_the_cases_of_w_cross_come_by_where_then_by_case(tmp_path: Path) -> None:
+    # A key ride every day at 06:00: no day without a key session. A key run on
+    # Tuesday at 12:00, 6 h after Tuesday's key ride, on a day with a ride; a long
+    # ride on Wednesday at 14:00 and a long run on Thursday at 14:00, the day
+    # after, on a day with a ride. The day comes before a session on it.
+    sessions = [
+        *(key_ride(day) for day in DAYS),
+        key_run(TUESDAY, time(12, 0)),
+        long_ride(WEDNESDAY, time(14, 0)),
+        long_run(THURSDAY, time(14, 0)),
+    ]
+    loaded = methodology(tmp_path)
+
+    found = check(planned(*sessions), context(loaded), "W-CROSS")
+
+    assert check(planned(*reversed(sessions)), context(loaded), "W-CROSS") == found
+    assert found == [
+        ("no_day_without_key", None, None, 0, 1),
+        ("ride_and_run_same_day", TUESDAY, None, None, None),
+        ("key_run_after_key_ride", TUESDAY, time(12, 0), 6, 24),
+        ("ride_and_run_same_day", THURSDAY, None, None, None),
+        ("long_run_after_long_ride", THURSDAY, time(14, 0), None, None),
     ]

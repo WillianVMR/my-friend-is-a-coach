@@ -54,9 +54,11 @@ from app.validation.violation import StepPlace, Violation, Where, in_order, viol
 # may only lower it (spec 3.3).
 DEFAULT_SESSIONS_PER_DAY_MAX = 2
 
-# W-CROSS in stage 2: at least this many days of the week without a key session
-# (spec 10.4). The rules about runs come with runs, in stage 3.
+# W-CROSS: at least this many days of the week without a key session (spec 10.4).
 DAYS_WITHOUT_KEY_MIN = 1
+# W-CROSS: no key run within this many hours after a key ride, start to start
+# (spec 10.4). A default of the spec; no methodology file tightens it yet.
+KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN = 24
 
 # The sane bounds of a resolved target (S-TARGET), both ends included. 2,000 W
 # and 30 bpm are the numbers the stream checks of spec 7.4 use for a power and
@@ -115,7 +117,7 @@ class WeekContext:
     or an override's; a day missing from it has none. `fitness_before` is the
     fitness of the day before the week (spec 8.6). `before` holds the planned
     sessions of the week before, which the checks that run across a Monday
-    (W-SPACING, W-HARDROW) look back on and never report on their own. A
+    (W-SPACING, W-HARDROW, W-CROSS) look back on and never report on their own. A
     session of `before` dated on or after the week's Monday is not of the week
     before and is ignored (spec 11.1). `planned_days` is how many of the week's
     days, from its Monday, the plan plans: seven, except in the week of an
@@ -335,11 +337,28 @@ def _hours(week: PlannedWeek, limits: Limits) -> Iterator[Violation]:
         )
 
 
-def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
-    """W-CROSS: in stage 2, at least one of the week's seven days has no key session.
+def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterator[Violation]:
+    """W-CROSS: the cross-sport rules of spec 10.4, checked always, whatever the
+    methodology names. Four cases:
 
-    Spec 11.1: the rules about runs of spec 10.4 come with runs, in stage 3.
-    Checked always, whatever the methodology names.
+    - `no_day_without_key`: at least one of the week's seven days has no key
+      session. Measured is the days without one, the bound
+      `DAYS_WITHOUT_KEY_MIN`; placed at the week.
+    - `key_run_after_key_ride`: a key run starts at least
+      `KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN` hours after the start of the latest key
+      ride that starts at or before it, start to start on the athlete's clock with
+      no time zone, as W-SPACING measures. The key rides of the week before are
+      looked back on; only a run of the week is reported, each once. Measured is
+      those hours; placed at the run.
+    - `long_run_after_long_ride`: a long run is not on the calendar day after a
+      day with a long ride, a long ride on the Sunday of the week before
+      included. No number; placed at the long run. Spec 10.4 lets a brick, a ride
+      then a run in one window, pass; there is no brick yet (a window holds one
+      session, spec 10.3), so there is no exception here.
+    - `ride_and_run_same_day`: no day of the week holds both a ride and a run;
+      only a swim may share a day with either (spec 10.4 read literally, bricks
+      aside, approved by the athlete on 2026-12-07). No number; placed at the day,
+      once.
     """
     with_key = {session.day for session in week.sessions if session.key}
     without = sum(day not in with_key for day in week.week.days)
@@ -351,6 +370,38 @@ def _cross_sport(week: PlannedWeek) -> Iterator[Violation]:
             measured=without,
             bound=DAYS_WITHOUT_KEY_MIN,
         )
+    in_week = sorted(week.sessions, key=_session_key)
+    every = [*before, *in_week]
+    key_ride_starts = sorted(
+        _start(session) for session in every if session.sport == "bike" and session.key
+    )
+    long_ride_days = {
+        session.day for session in every if session.sport == "bike" and session.reason == "long"
+    }
+    one_day = timedelta(days=1)
+    for run in in_week:
+        if run.sport != "run":
+            continue
+        if run.key:
+            earlier = [start for start in key_ride_starts if start <= _start(run)]
+            if earlier:
+                hours = (_start(run) - earlier[-1]) / SECONDS_IN_AN_HOUR
+                if hours < KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN - ON_THE_BOUND:
+                    yield violation(
+                        "W-CROSS",
+                        "key_run_after_key_ride",
+                        _at(week, run),
+                        measured=hours,
+                        bound=KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN,
+                    )
+        if run.reason == "long" and run.day - one_day in long_ride_days:
+            yield violation("W-CROSS", "long_run_after_long_ride", _at(week, run))
+    sports_of: dict[date, set[Sport]] = defaultdict(set)
+    for session in in_week:
+        sports_of[session.day].add(session.sport)
+    for day in week.week.days:
+        if {"bike", "run"} <= sports_of[day]:
+            yield violation("W-CROSS", "ride_and_run_same_day", Where(week.week.first_day, day))
 
 
 def _long_session(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
@@ -599,7 +650,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
-        *_cross_sport(week),
+        *_cross_sport(week, before),
         *_long_session(week, phase),
         *_windows(week, context.windows),
         *_day_max(week, phase, context.limits),

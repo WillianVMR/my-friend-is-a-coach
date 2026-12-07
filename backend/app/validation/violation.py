@@ -219,6 +219,28 @@ CASES: tuple[Case, ...] = (
         "days",
         "Every day of the week has a key session, and a week needs a day without one.",
     ),
+    # W-CROSS, a key run: measured is the hours from the start of the latest key
+    # ride at or before it to its start, bound the least of spec 10.4.
+    Case(
+        "W-CROSS",
+        "key_run_after_key_ride",
+        "hours",
+        "This key run starts too soon after a key ride.",
+    ),
+    # W-CROSS, a long run: no number.
+    Case(
+        "W-CROSS",
+        "long_run_after_long_ride",
+        None,
+        "This long run is on the day after a long ride.",
+    ),
+    # W-CROSS, a day: no number.
+    Case(
+        "W-CROSS",
+        "ride_and_run_same_day",
+        None,
+        "This day has both a ride and a run, and only a swim may share a day with either.",
+    ),
     # W-LONG: measured is the session's share of the week's planned time in its
     # sport, bound the methodology's max_share_of_week for that sport.
     Case(

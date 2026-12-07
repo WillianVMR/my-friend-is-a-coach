@@ -29,6 +29,7 @@ from tests.validation.weeks import (
     planned,
     ride,
     set_rule,
+    swim,
 )
 
 
@@ -102,6 +103,22 @@ def test_a_window_that_does_not_allow_the_sport_fails(tmp_path: Path) -> None:
 
 def test_a_window_that_names_the_sport_allows_it(tmp_path: Path) -> None:
     week = planned(ride(low(HOUR), day=TUESDAY, start=time(6, 0)))
+    windows = on(TUESDAY, window(time(6, 0), time(8, 0), ("bike", "swim")))
+
+    assert check(week, context(methodology(tmp_path), windows=windows), "S-WINDOW") == []
+
+
+def test_a_swim_in_a_window_that_names_only_the_bike_fails(tmp_path: Path) -> None:
+    week = planned(swim(day=TUESDAY, start=time(6, 0)))
+    windows = on(TUESDAY, window(time(6, 0), time(8, 0), ("bike",)))
+
+    assert check(week, context(methodology(tmp_path), windows=windows), "S-WINDOW") == [
+        ("sport_not_allowed", TUESDAY, time(6, 0), None, None)
+    ]
+
+
+def test_a_swim_in_a_window_that_names_the_swim_passes(tmp_path: Path) -> None:
+    week = planned(swim(day=TUESDAY, start=time(6, 0)))
     windows = on(TUESDAY, window(time(6, 0), time(8, 0), ("bike", "swim")))
 
     assert check(week, context(methodology(tmp_path), windows=windows), "S-WINDOW") == []

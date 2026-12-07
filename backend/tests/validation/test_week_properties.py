@@ -6,14 +6,17 @@ for every week and context the constructors accept.
 """
 
 import re
+from collections import Counter
 from dataclasses import replace
+from datetime import datetime, timedelta
 
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.planner.model import PlannedSession
 from app.validation.violation import CASES, case_of, in_order
 from app.validation.week import validate_week
-from tests.strategies import CheckedWeek, checked_weeks, later_sessions
+from tests.strategies import CheckedWeek, checked_weeks, later_sessions, sessions
 
 _SENTENCES = {(one.invariant, one.name): one.sentence for one in CASES}
 
@@ -117,3 +120,98 @@ def test_steps_resolved_as_resolve_gives_miss_nothing_but_a_threshold(checked: C
     found = validate_week(checked.week, checked.context)
 
     assert {one.case for one in found if one.invariant == "S-TARGET"} <= {"threshold_missing"}
+
+
+# --- W-CROSS: the rules about runs of spec 10.4 ----------------------------------------
+
+
+def _cross(checked: CheckedWeek, case: str) -> list[tuple[object, ...]]:
+    return [
+        (one.where.day, one.where.start, one.measured, one.bound)
+        for one in validate_week(checked.week, checked.context)
+        if (one.invariant, one.case) == ("W-CROSS", case)
+    ]
+
+
+def _moment(session: PlannedSession) -> datetime:
+    return datetime.combine(session.day, session.start)
+
+
+@given(checked_weeks(sports=("bike", "swim")))
+def test_a_week_of_rides_and_swims_breaks_no_rule_about_runs(checked: CheckedWeek) -> None:
+    # What the week builder plans until it plans the run: no rule about runs
+    # can fail on it.
+    found = validate_week(checked.week, checked.context)
+
+    assert {one.case for one in found if one.invariant == "W-CROSS"} <= {"no_day_without_key"}
+
+
+@given(checked_weeks())
+def test_a_ride_and_a_run_on_one_day_are_reported_on_exactly_those_days(
+    checked: CheckedWeek,
+) -> None:
+    both = sorted(
+        day
+        for day in checked.week.week.days
+        if {"bike", "run"} <= {one.sport for one in checked.week.sessions if one.day == day}
+    )
+
+    assert _cross(checked, "ride_and_run_same_day") == [(day, None, None, None) for day in both]
+
+
+@given(checked_weeks())
+def test_the_rules_about_runs_are_placed_at_a_run_of_the_week_each_once(
+    checked: CheckedWeek,
+) -> None:
+    runs = [one for one in checked.week.sessions if one.sport == "run"]
+    key_runs = Counter((one.day, one.start) for one in runs if one.key)
+    long_runs = Counter((one.day, one.start) for one in runs if one.reason == "long")
+
+    keyed = Counter((day, start) for day, start, _, _ in _cross(checked, "key_run_after_key_ride"))
+    long = Counter((day, start) for day, start, _, _ in _cross(checked, "long_run_after_long_ride"))
+
+    assert keyed <= key_runs
+    assert long <= long_runs
+
+
+@given(checked_weeks(), st.data())
+def test_a_key_run_fails_exactly_when_it_starts_less_than_24_hours_after_the_key_ride(
+    checked: CheckedWeek, data: st.DataObject
+) -> None:
+    # One key ride, in the week or the week before, and one key run in the week,
+    # each on a quarter hour: worked out from the two starts alone.
+    days = checked.week.week.days
+    before_days = [day - timedelta(days=7) for day in days]
+    ride = data.draw(sessions([*before_days, *days], key=True, sports=("bike",)))
+    run = data.draw(sessions(days, key=True, sports=("run",)))
+    in_week = ride.day >= days[0]
+    checked = CheckedWeek(
+        replace(checked.week, sessions=(ride, run) if in_week else (run,)),
+        replace(checked.context, before=() if in_week else (ride,)),
+    )
+    hours = (_moment(run) - _moment(ride)).total_seconds() / 3_600
+
+    assert _cross(checked, "key_run_after_key_ride") == (
+        [(run.day, run.start, hours, 24)] if 0 <= hours < 24 else []
+    )
+
+
+@given(checked_weeks(), st.data())
+def test_a_long_run_fails_exactly_on_the_day_after_the_long_ride(
+    checked: CheckedWeek, data: st.DataObject
+) -> None:
+    days = checked.week.week.days
+    before_days = [day - timedelta(days=7) for day in days]
+    ride = replace(
+        data.draw(sessions([*before_days, *days], key=False, sports=("bike",))), reason="long"
+    )
+    run = replace(data.draw(sessions(days, key=False, sports=("run",))), reason="long")
+    in_week = ride.day >= days[0]
+    checked = CheckedWeek(
+        replace(checked.week, sessions=(ride, run) if in_week else (run,)),
+        replace(checked.context, before=() if in_week else (ride,)),
+    )
+
+    assert _cross(checked, "long_run_after_long_ride") == (
+        [(run.day, run.start, None, None)] if run.day - ride.day == timedelta(days=1) else []
+    )

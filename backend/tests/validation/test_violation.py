@@ -59,6 +59,33 @@ def test_the_long_session_fails_one_way_by_its_share() -> None:
     )
 
 
+def test_the_cross_sport_rules_fail_four_ways() -> None:
+    # The day without a key session of stage 2, then the three rules about runs
+    # of spec 10.4, in that order: the order of the cases at one place.
+    assert [(one.name, one.unit, one.sentence) for one in CASES if one.invariant == "W-CROSS"] == [
+        (
+            "no_day_without_key",
+            "days",
+            "Every day of the week has a key session, and a week needs a day without one.",
+        ),
+        (
+            "key_run_after_key_ride",
+            "hours",
+            "This key run starts too soon after a key ride.",
+        ),
+        (
+            "long_run_after_long_ride",
+            None,
+            "This long run is on the day after a long ride.",
+        ),
+        (
+            "ride_and_run_same_day",
+            None,
+            "This day has both a ride and a run, and only a swim may share a day with either.",
+        ),
+    ]
+
+
 def test_the_table_holds_sixteen_invariants() -> None:
     # Fourteen of step 9, and W-LONG and S-LENGTH, which bring back two bounds
     # of the methodology file.
