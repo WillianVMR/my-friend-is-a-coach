@@ -116,6 +116,23 @@ class ActivityDetail(BaseModel):
     pace_load: float | None
     threshold_pace: float | None
     threshold_pace_source: Source | None
+    # The stored heart-rate load of ours, whichever heart rates it used, and
+    # the LTHR, maximum and resting heart rate it was worked out with, the
+    # first two the athlete's own as they hold on the day or the ones
+    # Intervals.icu recorded on the activity (`hr_source`); the resting heart
+    # rate is always the wellness record's of the day. Whether it counts, and
+    # is `load` too: only on the athlete's own LTHR and maximum heart rate.
+    # On Intervals.icu's it is shown and not counted. Intervals.icu's own
+    # heart-rate load stands beside it. All null with no heart-rate load of
+    # ours: a ride with power, and any activity whose load of ours is from
+    # pace or that has none.
+    hr_load: float | None
+    load_lthr: float | None
+    load_max_hr: float | None
+    load_rest_hr: float | None
+    hr_source: Source | None
+    hr_load_counts: bool | None
+    intervals_hr_load: float | None
     # False for a copy that is set aside because another recording counts.
     counts: bool
     # Shared by the recordings of one workout; null for an activity with no copy.
@@ -230,6 +247,11 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
             Activity.load_ftp_source,
             Activity.load_pace,
             Activity.load_pace_source,
+            Activity.load_lthr,
+            Activity.load_max_hr,
+            Activity.load_rest_hr,
+            Activity.load_hr_source,
+            Activity.intervals_hr_load,
             Activity.is_canonical,
             Activity.dedup_group_id,
             DedupChoice.choice,
@@ -250,21 +272,27 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         model_version=stored["model_version"],
         intervals=stored["intervals_load"],
         pace_source=stored["load_pace_source"],
+        hr_source=stored["load_hr_source"],
     )
     # The FTP goes with a load of ours only. The table keeps the FTP and whose
     # it is together, and the source to one of the two words.
     ours = brought is not None and brought.source == "ours"
     ftp: int | None = stored["load_ftp"] if ours else None
     ftp_source = cast(Source | None, stored["load_ftp_source"]) if ours else None
-    # A run's or a swim's load of ours is shown whether it counts or not,
-    # with the threshold it used; the table never holds one next to an FTP.
+    # A run's or a swim's load of ours from pace is shown whether it counts
+    # or not, with the threshold it used; the table never holds one next to
+    # an FTP or heart rates. Its load may be a heart-rate load instead, which
+    # is not a load from pace.
     paced = stored["sport"] in PACED
-    has_pace_load = paced and stored["load"] is not None
+    has_pace_load = paced and stored["load"] is not None and stored["load_pace"] is not None
     pace_load: float | None = stored["load"] if has_pace_load else None
     threshold_pace: float | None = stored["load_pace"] if has_pace_load else None
     threshold_pace_source = (
         cast(Source | None, stored["load_pace_source"]) if has_pace_load else None
     )
+    # A heart-rate load of ours is shown whether it counts or not, with the
+    # heart rates it used. Whether it counts is what `load_brought` said.
+    has_hr_load = stored["load"] is not None and stored["load_hr_source"] is not None
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -293,6 +321,13 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         pace_load=pace_load,
         threshold_pace=threshold_pace,
         threshold_pace_source=threshold_pace_source,
+        hr_load=stored["load"] if has_hr_load else None,
+        load_lthr=stored["load_lthr"] if has_hr_load else None,
+        load_max_hr=stored["load_max_hr"] if has_hr_load else None,
+        load_rest_hr=stored["load_rest_hr"] if has_hr_load else None,
+        hr_source=cast(Source | None, stored["load_hr_source"]) if has_hr_load else None,
+        hr_load_counts=ours if has_hr_load else None,
+        intervals_hr_load=stored["intervals_hr_load"] if has_hr_load else None,
         counts=stored["is_canonical"],
         duplicate_group=stored["dedup_group_id"],
         choice=stored["choice"],

@@ -13,6 +13,7 @@ from app.athlete import compute
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, ModelResult, compute_missing
 from app.db.models import Activity, ActivityCurve, ActivityFlag
+from app.ingestion.encoding import decode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.streams import fetch_missing_streams
 from app.ingestion.sync import reconcile
@@ -413,6 +414,123 @@ def test_an_activity_that_lost_its_streams_loses_its_flags(
     compute_missing(engine)
 
     assert flags(engine, TRAINER_RIDE) == []
+
+
+# --- the time at each heart rate ---------------------------------------------------------------
+
+
+def hr_time(engine: Engine, intervals_id: str) -> list[float] | None:
+    stored = activity(engine, intervals_id).hr_time
+    return None if stored is None else decode_hr_time(stored)
+
+
+def seconds_at(**beats: float) -> list[float]:
+    """The time at each heart rate from `b<beat>=seconds`, as it is stored."""
+    by_beat = {int(name[1:]): value for name, value in beats.items()}
+    result = [0.0] * (max(by_beat) + 1)
+    for beat, value in by_beat.items():
+        result[beat] = value
+    return result
+
+
+def test_an_outdoor_ride_gets_its_time_at_each_heart_rate(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    # Samples at 0, 3, 9, 10 and 16 s, the distance rising at each: steps of
+    # 3, 6, 1 and 6 s, and the last sample stands for none.
+    store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
+
+    compute_missing(engine)
+
+    assert hr_time(engine, OUTDOOR_RIDE) == seconds_at(b95=3.0, b99=6.0, b110=1.0, b112=6.0)
+    # The time is the pass's; no load of ours comes from it here.
+    assert activity(engine, OUTDOOR_RIDE).load is None
+
+
+def test_a_trainer_ride_gets_its_time_at_each_heart_rate_beside_its_power_numbers(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.TRAINER_RIDE, STEADY)
+
+    compute_missing(engine)
+
+    # A minute at 120, a second a sample; the last sample stands for none.
+    assert hr_time(engine, TRAINER_RIDE) == seconds_at(b120=59.0)
+    assert activity(engine, TRAINER_RIDE).normalized_watts == pytest.approx(200.0)
+
+
+def test_a_swims_rests_where_the_distance_stands_still_are_left_out(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    recording = [
+        {"type": "time", "data": [0, 1, 2, 3, 4, 5]},
+        {"type": "heartrate", "data": [130, 131, 120, 118, 140.5, 141]},
+        {"type": "distance", "data": [0.0, 25.0, 25.0, 25.0, 50.0, 50.0]},
+    ]
+    store(engine, client, server, payloads.POOL_SWIM, recording)
+
+    compute_missing(engine)
+
+    # Samples 0, 1 and 4 count, a second each; 140.5 is put at 141.
+    assert hr_time(engine, "i100004") == seconds_at(b130=1.0, b131=1.0, b141=1.0)
+
+
+def test_a_run_without_a_distance_stream_counts_every_sample(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    recording = [
+        {"type": "time", "data": [0, 1, 2, 30]},
+        {"type": "heartrate", "data": [150, 150, 152, 152]},
+    ]
+    store(engine, client, server, payloads.EASY_RUN, recording)
+
+    compute_missing(engine)
+
+    # 1 + 1 s at 150, and 10 s at 152: the 28 s step is a pause, cut to 10.
+    assert hr_time(engine, "i100005") == seconds_at(b150=2.0, b152=10.0)
+
+
+def test_heart_rate_samples_none_of_which_counts_store_no_time_at_any_heart_rate(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    recording: list[dict[str, Any]] = [
+        {"type": "time", "data": [0, 1, 2]},
+        {"type": "heartrate", "data": [0, None, 20]},
+    ]
+    store(engine, client, server, payloads.OUTDOOR_RIDE, recording)
+
+    compute_missing(engine)
+
+    # Worked out: the empty list, not NULL.
+    assert hr_time(engine, OUTDOOR_RIDE) == []
+
+
+def test_an_activity_without_a_heart_rate_stream_has_no_time_at_any_heart_rate(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    recording = [{"type": "time", "data": [0, 1, 2]}, {"type": "watts", "data": [200] * 3}]
+    store(engine, client, server, payloads.TRAINER_RIDE, recording)
+
+    compute_missing(engine)
+
+    ride = activity(engine, TRAINER_RIDE)
+    assert ride.hr_time is None
+    assert ride.model_version == compute.MODEL_VERSION
+
+
+def test_an_activity_that_lost_its_streams_loses_its_time_at_each_heart_rate(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, payloads.OUTDOOR_RIDE, payloads.OUTDOOR_RIDE_STREAMS)
+    compute_missing(engine)
+    with engine.begin() as connection:
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    server.reply([])
+    fetch_missing_streams(engine, client, now=NOW + timedelta(hours=1))
+
+    compute_missing(engine)
+
+    assert hr_time(engine, OUTDOOR_RIDE) is None
 
 
 # --- which activities, and when again ----------------------------------------------------------

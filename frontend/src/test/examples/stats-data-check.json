@@ -169,5 +169,83 @@
         "load_agrees": true
       }
     ]
+  },
+  "heart_rate": {
+    "weighting_set": true,
+    "load_tolerance_share": 0.03,
+    "load_tolerance_points": 2.0,
+    "rides_with_power": {
+      "compared": 1,
+      "agreeing": 1
+    },
+    "outdoor_rides": {
+      "compared": 2,
+      "agreeing": 1
+    },
+    "runs": {
+      "compared": 1,
+      "agreeing": 1
+    },
+    "swims": {
+      "compared": 0,
+      "agreeing": 0
+    },
+    "others": {
+      "compared": 1,
+      "agreeing": 0
+    },
+    "on_other_heart_rates": 1,
+    "activities": [
+      {
+        "day": "2026-11-30",
+        "name": "Hills before breakfast",
+        "intervals_id": "i9000009",
+        "group": "outdoor_ride",
+        "load": 72.4,
+        "intervals_hr_load": 71.0,
+        "load_difference": 1.4,
+        "load_agrees": true
+      },
+      {
+        "day": "2026-11-29",
+        "name": "Yoga",
+        "intervals_id": "i9000008",
+        "group": "other",
+        "load": 18.6,
+        "intervals_hr_load": 15.0,
+        "load_difference": 3.6,
+        "load_agrees": false
+      },
+      {
+        "day": "2026-11-28",
+        "name": "Easy run by the river",
+        "intervals_id": "i9000006",
+        "group": "run",
+        "load": 51.2,
+        "intervals_hr_load": 52.0,
+        "load_difference": -0.8,
+        "load_agrees": true
+      },
+      {
+        "day": "2026-11-26",
+        "name": null,
+        "intervals_id": "i9000007",
+        "group": "outdoor_ride",
+        "load": 40.5,
+        "intervals_hr_load": 46.0,
+        "load_difference": -5.5,
+        "load_agrees": false
+      },
+      {
+        "day": "2026-11-24",
+        "name": "Sweet spot on the trainer",
+        "intervals_id": "i9000002",
+        "group": "ride_with_power",
+        "load": 58.3,
+        "intervals_hr_load": 59.0,
+        "load_difference": -0.7,
+        "load_agrees": true
+      }
+    ]
   }
 }

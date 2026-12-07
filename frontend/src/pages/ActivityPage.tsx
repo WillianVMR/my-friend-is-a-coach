@@ -14,6 +14,7 @@ import {
   formatDay,
   formatDistance,
   formatDuration,
+  formatHeartRate,
   formatNumber,
   formatPace,
   formatTimeOfDay,
@@ -154,6 +155,12 @@ function Detail({ activity }: { activity: ActivityDetail }) {
               : 'Our load from pace is not counted until your own threshold pace holds on this day. Set it under Settings.'}
           </p>
         )}
+        {activity.hr_load_counts === false && (
+          <p className={styles.note}>
+            Our load from heart rate is not counted until your own LTHR and
+            maximum heart rate hold on this day. Set them under Settings.
+          </p>
+        )}
         {loadsOnTwoPaces(activity) && (
           <p className={styles.note}>
             {activity.sport === 'swim'
@@ -282,25 +289,32 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
             name: 'Load',
             value: `${formatNumber(activity.load)}, from Intervals.icu`,
           }
-        : isPaced(activity)
+        : activity.hr_load !== null
           ? {
-              // Never the heart-rate load beside our load from pace.
+              // Ours from heart rate: Intervals.icu's load from heart rate
+              // stands beside it on its own row, never beside the load.
               name: 'Load',
               value: formatNumber(activity.load),
-              theirs:
-                activity.intervals_pace_load === null
-                  ? undefined
-                  : formatNumber(activity.intervals_pace_load),
-              theirsAs: 'Intervals.icu’s load from pace',
             }
-          : {
-              name: 'Load',
-              value: formatNumber(activity.load),
-              theirs:
-                activity.intervals_load === null
-                  ? undefined
-                  : formatNumber(activity.intervals_load),
-            },
+          : isPaced(activity)
+            ? {
+                // Never the heart-rate load beside our load from pace.
+                name: 'Load',
+                value: formatNumber(activity.load),
+                theirs:
+                  activity.intervals_pace_load === null
+                    ? undefined
+                    : formatNumber(activity.intervals_pace_load),
+                theirsAs: 'Intervals.icu’s load from pace',
+              }
+            : {
+                name: 'Load',
+                value: formatNumber(activity.load),
+                theirs:
+                  activity.intervals_load === null
+                    ? undefined
+                    : formatNumber(activity.intervals_load),
+              },
     )
   }
   if (paceLoadNotCounted(activity) && activity.pace_load !== null) {
@@ -313,6 +327,18 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
           ? undefined
           : formatNumber(activity.intervals_pace_load),
       theirsAs: 'Intervals.icu’s load from pace',
+    })
+  }
+  if (activity.hr_load !== null) {
+    // Shown whether it counts or not; the page says when it does not.
+    rows.push({
+      name: 'Our load from heart rate',
+      value: formatNumber(activity.hr_load),
+      theirs:
+        activity.intervals_hr_load === null
+          ? undefined
+          : formatNumber(activity.intervals_hr_load),
+      theirsAs: 'Intervals.icu’s load from heart rate',
     })
   }
   if (activity.ftp !== null) {
@@ -328,10 +354,32 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
       value: `${formatPace(activity.threshold_pace)}${swim ? '/100 m' : '/km'}${WHOSE[activity.threshold_pace_source ?? 'none']}`,
     })
   }
+  if (activity.load_lthr !== null) {
+    rows.push({
+      name: 'LTHR used',
+      value: `${formatHeartRate(activity.load_lthr)}${WHOSE[activity.hr_source ?? 'none']}`,
+    })
+  }
+  if (activity.load_max_hr !== null) {
+    rows.push({
+      name: 'Maximum heart rate used',
+      value: `${formatHeartRate(activity.load_max_hr)}${WHOSE[activity.hr_source ?? 'none']}`,
+    })
+  }
+  if (activity.load_rest_hr !== null) {
+    // Always the day's wellness record's, never a setting of anyone's.
+    rows.push({
+      name: 'Resting heart rate used',
+      value: `${formatHeartRate(activity.load_rest_hr)}, from the day’s wellness`,
+    })
+  }
   return rows
 }
 
-/** Whose the FTP or the threshold pace behind the load was, as the server says. */
+/**
+ * Whose the FTP, the threshold pace or the LTHR and maximum heart rate behind
+ * a load was, as the server says.
+ */
 const WHOSE = {
   ours: ', yours',
   intervals: ', from Intervals.icu',

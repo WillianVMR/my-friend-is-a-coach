@@ -184,6 +184,117 @@ def test_what_the_sync_stores_is_what_migration_0018_fills_from_the_same_payload
     assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=5)
 
 
+# Made-up heart-rate figures as Intervals.icu records them on an activity.
+HEART_RATE_FIGURES: dict[str, Any] = {
+    "hr_load": 91.2,
+    "lthr": 161,
+    "athlete_max_hr": 188,
+    "icu_resting_hr": 48,
+}
+
+
+def heart_rate_figures(row: Activity) -> tuple[float | None, ...]:
+    return (
+        row.intervals_hr_load,
+        row.intervals_lthr,
+        row.intervals_max_hr,
+        row.intervals_resting_hr,
+    )
+
+
+def test_intervals_icus_heart_rate_load_and_heart_rates_are_stored_as_sent(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(
+        server,
+        [{**payloads.OUTDOOR_RIDE, **HEART_RATE_FIGURES}, payloads.TRAINER_RIDE],
+        [],
+    )
+
+    sync(engine, client)
+
+    assert heart_rate_figures(activity(engine, "i100002")) == (91.2, 161.0, 188.0, 48.0)
+    assert heart_rate_figures(activity(engine, "i100001")) == (None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param(dict.fromkeys(HEART_RATE_FIGURES), id="null"),
+        pytest.param(
+            {"hr_load": "91", "lthr": "161", "athlete_max_hr": "188", "icu_resting_hr": "48"},
+            id="text",
+        ),
+        pytest.param(
+            {"hr_load": True, "lthr": False, "athlete_max_hr": True, "icu_resting_hr": False},
+            id="true or false",
+        ),
+        pytest.param(
+            {"hr_load": [91], "lthr": {"x": 1}, "athlete_max_hr": [188], "icu_resting_hr": {}},
+            id="a list or an object",
+        ),
+    ],
+)
+def test_a_heart_rate_figure_that_is_no_json_number_is_not_kept(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, sent: dict[str, Any]
+) -> None:
+    # As migration 0020 reads the stored payload: a JSON number or nothing.
+    serve(server, [{**payloads.OUTDOOR_RIDE, **sent}], [])
+
+    sync(engine, client)
+
+    assert heart_rate_figures(activity(engine, "i100002")) == (None, None, None, None)
+
+
+def test_what_the_sync_stores_is_what_migration_0020_fills_from_the_same_payload(
+    migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    sent = [
+        {**payloads.OUTDOOR_RIDE, **HEART_RATE_FIGURES},
+        {**payloads.POOL_SWIM, "hr_load": 1 / 3, "lthr": 150.5, "athlete_max_hr": 180},
+        {**payloads.EASY_RUN, "hr_load": "n/a", "lthr": None, "icu_resting_hr": 0.1 + 0.2},
+        payloads.TRAINER_RIDE,
+    ]
+    serve(server, sent, [])
+    sync(engine, client)
+    read = text(
+        "select intervals_id, intervals_hr_load, intervals_lthr, intervals_max_hr, "
+        "intervals_resting_hr from activity"
+    )
+    with engine.connect() as connection:
+        synced = set(connection.execute(read).all())
+
+    # The stored rows as they were before the columns existed, filled again by the upgrade.
+    command.downgrade(alembic_config(migrated_database), "0019")
+    command.upgrade(alembic_config(migrated_database), "head")
+    with engine.connect() as connection:
+        filled = set(connection.execute(read).all())
+
+    assert filled == synced
+    assert ("i100004", 1 / 3, 150.5, 180.0, None) in filled
+    assert ("i100005", None, None, None, 0.1 + 0.2) in filled
+    # And the first sync after the upgrade writes nothing.
+    serve(server, sent, [])
+    assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=4)
+
+
+def test_a_changed_heart_rate_load_is_written(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    ride = {**payloads.OUTDOOR_RIDE, **HEART_RATE_FIGURES}
+    serve(server, [ride], [])
+    sync(engine, client)
+
+    changed = {**ride, "hr_load": 95.0}
+    serve(server, [changed], [])
+    result = sync(engine, client, now=NOW.replace(hour=18))
+
+    assert result == SyncResult(activities_updated=1)
+    stored = activity(engine, "i100002")
+    assert heart_rate_figures(stored) == (95.0, 161.0, 188.0, 48.0)
+    assert stored.raw == changed
+
+
 def test_every_activity_belongs_to_the_athlete(
     engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

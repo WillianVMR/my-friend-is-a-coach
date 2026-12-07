@@ -56,6 +56,13 @@ class Activity(_ApiModel):
     # payload, so the sync after it changes nothing.
     threshold_pace: float | None = None
     pace_load: float | None = None
+    # Intervals.icu's heart-rate load, and the LTHR, maximum and resting heart
+    # rate it recorded on the activity (spec 8.5 and 8.8). Kept, like the two
+    # above, only when sent as a JSON number, as migration 0020 fills them.
+    hr_load: float | None = None
+    lthr: float | None = None
+    max_hr: float | None = Field(default=None, alias="athlete_max_hr")
+    resting_hr: float | None = Field(default=None, alias="icu_resting_hr")
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None
@@ -73,7 +80,9 @@ class Activity(_ApiModel):
             return {**value, "raw": value}
         return value
 
-    @field_validator("threshold_pace", "pace_load", mode="before")
+    @field_validator(
+        "threshold_pace", "pace_load", "hr_load", "lthr", "max_hr", "resting_hr", mode="before"
+    )
     @classmethod
     def _a_json_number_or_none(cls, value: Any) -> Any:
         if isinstance(value, bool) or not isinstance(value, int | float):

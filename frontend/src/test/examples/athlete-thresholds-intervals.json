@@ -7,6 +7,8 @@
     { "sport": "run", "kind": "threshold_pace", "value": 248 },
     { "sport": "run", "kind": "lthr", "value": 172 },
     { "sport": "run", "kind": "max_hr", "value": 192 },
-    { "sport": "swim", "kind": "css", "value": 97 }
+    { "sport": "swim", "kind": "css", "value": 97 },
+    { "sport": "swim", "kind": "lthr", "value": 150 },
+    { "sport": "swim", "kind": "max_hr", "value": 178 }
   ]
 }

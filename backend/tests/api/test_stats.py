@@ -20,6 +20,7 @@ from app.db.models import (
     DailyLoad,
     WellnessDay,
 )
+from app.ingestion.encoding import encode_hr_time
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.conftest import TEST_PASSWORD, make_settings
@@ -507,6 +508,18 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "on_another_threshold": 0,
             "activities": [],
         },
+        "heart_rate": {
+            "weighting_set": False,
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "rides_with_power": {"compared": 0, "agreeing": 0},
+            "outdoor_rides": {"compared": 0, "agreeing": 0},
+            "runs": {"compared": 0, "agreeing": 0},
+            "swims": {"compared": 0, "agreeing": 0},
+            "others": {"compared": 0, "agreeing": 0},
+            "on_other_heart_rates": 0,
+            "activities": [],
+        },
     }
 
 
@@ -880,6 +893,147 @@ def test_the_data_check_gives_each_run_and_swim_against_intervals_pace_load_newe
         "load_difference": pytest.approx(6250 / 216 - 29),
         "load_agrees": True,
     }
+
+
+def at_beat(beat: int, seconds: float = 3600.0) -> bytes:
+    """A stored time at each heart rate: `seconds` at `beat` beats a minute, none at any other."""
+    return encode_hr_time([0.0] * beat + [seconds])
+
+
+def add_by_heart_rate(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str,
+    day: date,
+    hr_time: bytes,
+    hr_load: float,
+    stored: tuple[float, float, str] | None = None,
+    **values: object,
+) -> None:
+    """A made-up activity with Intervals.icu's heart-rate load, LTHR 160, maximum 190, rest 50."""
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=intervals_id,
+            sport=sport,
+            type={"bike": "Ride", "run": "Run", "swim": "Swim"}.get(sport, "Pilates"),
+            start_time=datetime.combine(day, datetime.min.time(), tzinfo=UTC),
+            local_date=day,
+            raw={},
+            hr_time=hr_time,
+            model_version=MODEL_VERSION,
+            intervals_hr_load=hr_load,
+            intervals_lthr=160.0,
+            intervals_max_hr=190.0,
+            intervals_resting_hr=50.0,
+            load=55.0 if stored is not None else None,
+            load_lthr=stored[0] if stored is not None else None,
+            load_max_hr=stored[1] if stored is not None else None,
+            load_rest_hr=50.0 if stored is not None else None,
+            load_hr_source=stored[2] if stored is not None else None,
+            **values,
+        )
+    )
+
+
+def add_heart_rate_activities(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session, session.begin():
+        # An hour at LTHR scores 100 whatever the weighting, against 100. Stored on
+        # the athlete's own LTHR of 165: other heart rates.
+        add_by_heart_rate(
+            session,
+            athlete,
+            "outdoor",
+            sport="bike",
+            day=date(2026, 11, 21),
+            hr_time=at_beat(160),
+            hr_load=100.0,
+            stored=(165.0, 190.0, "ours"),
+            name="Hills",
+        )
+        # An hour at 120: x = 70 / 140 = 0.5, xL = 110 / 140, so with 1.92
+        # 100 x 0.5 x e^(1.92 x 0.5) / (110/140 x e^(1.92 x 110/140)) = 36.77, against 30.
+        add_by_heart_rate(
+            session,
+            athlete,
+            "run",
+            sport="run",
+            day=date(2026, 11, 20),
+            hr_time=at_beat(120),
+            hr_load=30.0,
+        )
+        # Half an hour at LTHR: 50, against 49.
+        add_by_heart_rate(
+            session,
+            athlete,
+            "trainer",
+            sport="bike",
+            day=date(2026, 11, 19),
+            hr_time=at_beat(160, 1800.0),
+            hr_load=49.0,
+            measured_power=True,
+        )
+
+
+def test_the_data_check_gives_each_heart_rate_load_against_intervals_newest_first(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).hr_weighting = 1.92
+    add_heart_rate_activities(engine, athlete)
+
+    body = api.get(DATA_CHECK).json()["heart_rate"]
+
+    activities = body.pop("activities")
+    assert body == {
+        "weighting_set": True,
+        "load_tolerance_share": 0.03,
+        "load_tolerance_points": 2.0,
+        "rides_with_power": {"compared": 1, "agreeing": 1},
+        "outdoor_rides": {"compared": 1, "agreeing": 1},
+        "runs": {"compared": 1, "agreeing": 0},
+        "swims": {"compared": 0, "agreeing": 0},
+        "others": {"compared": 0, "agreeing": 0},
+        "on_other_heart_rates": 1,
+    }
+    assert [(one["intervals_id"], one["group"]) for one in activities] == [
+        ("outdoor", "outdoor_ride"),
+        ("run", "run"),
+        ("trainer", "ride_with_power"),
+    ]
+    outdoor, run, trainer = activities
+    assert outdoor == {
+        "day": "2026-11-21",
+        "name": "Hills",
+        "intervals_id": "outdoor",
+        "group": "outdoor_ride",
+        "load": pytest.approx(100.0),
+        "intervals_hr_load": 100.0,
+        "load_difference": pytest.approx(0.0),
+        "load_agrees": True,
+    }
+    ours = 100 * 0.5 * math.exp(1.92 * 0.5) / (110 / 140 * math.exp(1.92 * 110 / 140))
+    assert run["load"] == pytest.approx(ours)
+    assert run["load_difference"] == pytest.approx(ours - 30.0)
+    assert run["load_agrees"] is False
+    assert trainer["load"] == pytest.approx(50.0)
+
+
+def test_without_a_weighting_the_data_check_says_so_and_compares_no_heart_rate_load(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add_heart_rate_activities(engine, athlete)
+
+    body = api.get(DATA_CHECK).json()["heart_rate"]
+
+    assert body["weighting_set"] is False
+    assert body["activities"] == []
+    assert body["outdoor_rides"] == {"compared": 0, "agreeing": 0}
+    assert body["on_other_heart_rates"] == 0
+    # Which weighting there is, once there is one, is the profile's to say.
+    assert "weighting" not in body
 
 
 def what_is_stored(engine: Engine) -> dict[str, list[tuple[object, ...]]]:

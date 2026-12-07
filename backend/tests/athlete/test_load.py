@@ -1,4 +1,4 @@
-"""Which load an activity brings (spec 8.9), and which threshold a load of ours uses (spec 8.5).
+"""Which load an activity brings (spec 8.9), and which thresholds a load of ours uses (spec 8.5).
 
 Every number is made up.
 """
@@ -8,7 +8,17 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.athlete.compute import MODEL_VERSION
-from app.athlete.load import Brought, LoadFtp, LoadPace, load_brought, load_ftp, load_pace
+from app.athlete.load import (
+    Brought,
+    LoadFtp,
+    LoadHeartRates,
+    LoadPace,
+    heart_rate_sport,
+    load_brought,
+    load_ftp,
+    load_heart_rates,
+    load_pace,
+)
 from app.athlete.thresholds import Confirmed
 
 DAY = date(2026, 6, 10)
@@ -25,7 +35,12 @@ def ftp(value: float, valid_from: date, confirmed_on: date) -> Confirmed:
 
 def test_our_load_is_brought_when_the_current_formulas_produced_it() -> None:
     brought = load_brought(
-        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+        sport="bike",
+        ours=61.5,
+        model_version=MODEL_VERSION,
+        intervals=64,
+        pace_source=None,
+        hr_source=None,
     )
 
     assert brought == Brought(load=61.5, source="ours")
@@ -34,7 +49,12 @@ def test_our_load_is_brought_when_the_current_formulas_produced_it() -> None:
 def test_without_a_load_of_ours_intervals_icus_is_brought() -> None:
     # Looked at by the current formulas, which found no power to compute from.
     brought = load_brought(
-        sport="bike", ours=None, model_version=MODEL_VERSION, intervals=40, pace_source=None
+        sport="bike",
+        ours=None,
+        model_version=MODEL_VERSION,
+        intervals=40,
+        pace_source=None,
+        hr_source=None,
     )
 
     assert brought == Brought(load=40.0, source="intervals")
@@ -43,7 +63,12 @@ def test_without_a_load_of_ours_intervals_icus_is_brought() -> None:
 
 def test_a_load_from_older_formulas_gives_way_to_intervals_icus() -> None:
     brought = load_brought(
-        sport="bike", ours=61.5, model_version=MODEL_VERSION - 1, intervals=64, pace_source=None
+        sport="bike",
+        ours=61.5,
+        model_version=MODEL_VERSION - 1,
+        intervals=64,
+        pace_source=None,
+        hr_source=None,
     )
 
     assert brought == Brought(load=64.0, source="intervals")
@@ -57,6 +82,7 @@ def test_a_load_from_older_formulas_is_not_brought_on_its_own() -> None:
             model_version=MODEL_VERSION - 1,
             intervals=None,
             pace_source=None,
+            hr_source=None,
         )
         is None
     )
@@ -64,7 +90,14 @@ def test_a_load_from_older_formulas_is_not_brought_on_its_own() -> None:
 
 def test_an_activity_with_no_load_from_either_side_brings_none() -> None:
     assert (
-        load_brought(sport="bike", ours=None, model_version=None, intervals=None, pace_source=None)
+        load_brought(
+            sport="bike",
+            ours=None,
+            model_version=None,
+            intervals=None,
+            pace_source=None,
+            hr_source=None,
+        )
         is None
     )
 
@@ -76,13 +109,23 @@ def test_a_load_of_ours_on_the_athletes_own_threshold_is_brought_whatever_the_fo
 ) -> None:
     # It needs no streams, so nothing waits for them to be computed.
     assert load_brought(
-        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="ours"
+        sport=sport,
+        ours=55.0,
+        model_version=version,
+        intervals=40,
+        pace_source="ours",
+        hr_source=None,
     ) == Brought(load=55.0, source="ours")
 
 
 def test_a_swim_on_the_athletes_css_brings_ours() -> None:
     assert load_brought(
-        sport="swim", ours=55.0, model_version=None, intervals=40, pace_source="ours"
+        sport="swim",
+        ours=55.0,
+        model_version=None,
+        intervals=40,
+        pace_source="ours",
+        hr_source=None,
     ) == Brought(load=55.0, source="ours")
 
 
@@ -93,14 +136,24 @@ def test_a_load_of_ours_on_intervals_icus_threshold_gives_way_to_intervals_icus(
 ) -> None:
     # Stored and compared, never counted (the athlete's decision of 2026-12-07).
     assert load_brought(
-        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="intervals"
+        sport=sport,
+        ours=55.0,
+        model_version=version,
+        intervals=40,
+        pace_source="intervals",
+        hr_source=None,
     ) == Brought(load=40.0, source="intervals")
 
 
 def test_a_swim_on_intervals_icus_css_with_no_load_of_theirs_brings_none() -> None:
     assert (
         load_brought(
-            sport="swim", ours=55.0, model_version=None, intervals=None, pace_source="intervals"
+            sport="swim",
+            ours=55.0,
+            model_version=None,
+            intervals=None,
+            pace_source="intervals",
+            hr_source=None,
         )
         is None
     )
@@ -109,13 +162,13 @@ def test_a_swim_on_intervals_icus_css_with_no_load_of_theirs_brings_none() -> No
 @pytest.mark.parametrize("sport", ["run", "swim"])
 def test_a_run_or_a_swim_without_a_load_of_ours_brings_intervals_icus(sport: str) -> None:
     assert load_brought(
-        sport=sport, ours=None, model_version=None, intervals=40, pace_source=None
+        sport=sport, ours=None, model_version=None, intervals=40, pace_source=None, hr_source=None
     ) == Brought(load=40.0, source="intervals")
 
 
 def test_a_rides_load_still_waits_for_the_current_formulas() -> None:
     assert load_brought(
-        sport="bike", ours=55.0, model_version=None, intervals=40, pace_source=None
+        sport="bike", ours=55.0, model_version=None, intervals=40, pace_source=None, hr_source=None
     ) == Brought(load=40.0, source="intervals")
 
 
@@ -123,7 +176,12 @@ def test_a_rides_load_on_intervals_icus_ftp_is_still_brought() -> None:
     # A ride's threshold source is its FTP's, which `load_brought` does not
     # look at: ours on Intervals.icu's FTP counts, as before.
     assert load_brought(
-        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+        sport="bike",
+        ours=61.5,
+        model_version=MODEL_VERSION,
+        intervals=64,
+        pace_source=None,
+        hr_source=None,
     ) == Brought(load=61.5, source="ours")
 
 
@@ -246,3 +304,119 @@ def test_without_a_threshold_from_either_side_there_is_none(
 @pytest.mark.parametrize("sport", ["bike", "other"])
 def test_no_other_sport_has_a_threshold_pace(sport: str) -> None:
     assert load_pace(sport, [ftp(245, DAY, DAY)], DAY, intervals=4.0) is None
+
+
+# --- a heart-rate load ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("sport", ["bike", "run", "swim", "other"])
+def test_a_heart_rate_load_of_ours_on_the_athletes_own_heart_rates_is_brought(sport: str) -> None:
+    assert load_brought(
+        sport=sport,
+        ours=80.0,
+        model_version=MODEL_VERSION,
+        intervals=70,
+        pace_source=None,
+        hr_source="ours",
+    ) == Brought(load=80.0, source="ours")
+
+
+@pytest.mark.parametrize("sport", ["bike", "run", "swim", "other"])
+def test_a_heart_rate_load_on_intervals_icus_heart_rates_gives_way_to_intervals_icus(
+    sport: str,
+) -> None:
+    assert load_brought(
+        sport=sport,
+        ours=80.0,
+        model_version=MODEL_VERSION,
+        intervals=70,
+        pace_source=None,
+        hr_source="intervals",
+    ) == Brought(load=70.0, source="intervals")
+
+
+@pytest.mark.parametrize("sport", ["bike", "run", "swim", "other"])
+@pytest.mark.parametrize("version", [None, MODEL_VERSION - 1])
+def test_a_heart_rate_load_from_older_formulas_gives_way_to_intervals_icus(
+    sport: str, version: int | None
+) -> None:
+    # Unlike a load from pace, it is worked out from a stream.
+    assert load_brought(
+        sport=sport,
+        ours=80.0,
+        model_version=version,
+        intervals=70,
+        pace_source=None,
+        hr_source="ours",
+    ) == Brought(load=70.0, source="intervals")
+
+
+def hr(value: float) -> Confirmed:
+    return ftp(value, valid_from=date(2026, 3, 1), confirmed_on=date(2026, 3, 1))
+
+
+@pytest.mark.parametrize(
+    ("sport", "whose"),
+    [("bike", "bike"), ("run", "run"), ("swim", "swim"), ("other", "bike")],
+)
+def test_whose_heart_rates_a_sport_reads(sport: str, whose: str) -> None:
+    assert heart_rate_sport(sport) == whose
+
+
+def test_the_athletes_pair_is_used_where_both_hold() -> None:
+    assert load_heart_rates(
+        [hr(160)], [hr(190)], DAY, intervals_lthr=150.0, intervals_max_hr=185.0, rest=48
+    ) == LoadHeartRates(lthr=160.0, max_hr=190.0, rest=48.0, source="ours")
+
+
+def test_before_the_athletes_pair_holds_intervals_icus_is_used() -> None:
+    assert load_heart_rates(
+        [hr(160)],
+        [hr(190)],
+        date(2026, 2, 28),
+        intervals_lthr=150.0,
+        intervals_max_hr=185.0,
+        rest=48,
+    ) == LoadHeartRates(lthr=150.0, max_hr=185.0, rest=48.0, source="intervals")
+
+
+@pytest.mark.parametrize(
+    ("lthr", "max_hr"), [([hr(160)], []), ([], [hr(190)])], ids=["only LTHR", "only maximum"]
+)
+def test_never_one_of_each_side(lthr: list[Confirmed], max_hr: list[Confirmed]) -> None:
+    assert load_heart_rates(
+        lthr, max_hr, DAY, intervals_lthr=150.0, intervals_max_hr=185.0, rest=48
+    ) == LoadHeartRates(lthr=150.0, max_hr=185.0, rest=48.0, source="intervals")
+    assert (
+        load_heart_rates(lthr, max_hr, DAY, intervals_lthr=150.0, intervals_max_hr=None, rest=48)
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("intervals_lthr", "intervals_max_hr"),
+    [(None, 185.0), (150.0, None), (0.0, 185.0), (150.0, -1.0), (float("nan"), 185.0)],
+)
+def test_intervals_icus_pair_must_be_whole_and_above_zero(
+    intervals_lthr: float | None, intervals_max_hr: float | None
+) -> None:
+    assert (
+        load_heart_rates(
+            [],
+            [],
+            DAY,
+            intervals_lthr=intervals_lthr,
+            intervals_max_hr=intervals_max_hr,
+            rest=48,
+        )
+        is None
+    )
+
+
+def test_without_a_resting_heart_rate_there_are_none() -> None:
+    assert (
+        load_heart_rates(
+            [hr(160)], [hr(190)], DAY, intervals_lthr=150.0, intervals_max_hr=185.0, rest=None
+        )
+        is None
+    )

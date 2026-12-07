@@ -1,6 +1,7 @@
 import titles from './Screen.module.css'
 import { DailyCheckSection } from './statistics/DailyCheckSection'
 import { FitnessSection } from './statistics/FitnessSection'
+import { HeartRateCheckSection } from './statistics/HeartRateCheckSection'
 import { PowerCurveSection } from './statistics/PowerCurveSection'
 import { RidesCheckSection } from './statistics/RidesCheckSection'
 import { RunsAndSwimsCheckSection } from './statistics/RunsAndSwimsCheckSection'
@@ -15,6 +16,7 @@ export function StatisticsPage() {
       <DailyCheckSection />
       <RidesCheckSection />
       <RunsAndSwimsCheckSection />
+      <HeartRateCheckSection />
     </>
   )
 }

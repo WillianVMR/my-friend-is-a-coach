@@ -160,6 +160,51 @@ export interface RunsAndSwimsCheck {
   activities: PacedActivityCheck[]
 }
 
+/** What a heart-rate load is counted within. */
+export type HeartRateGroup =
+  'ride_with_power' | 'outdoor_ride' | 'run' | 'swim' | 'other'
+
+export interface HeartRateActivityCheck {
+  day: string
+  name: string | null
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  group: HeartRateGroup
+  /**
+   * Our formula's heart-rate load worked out with the LTHR, maximum and resting heart rate
+   * Intervals.icu recorded on the activity and the athlete's weighting, not the stored load.
+   */
+  load: number
+  intervals_hr_load: number
+  /** Ours minus theirs. */
+  load_difference: number
+  load_agrees: boolean
+}
+
+/**
+ * The heart-rate load of every activity that has one of Intervals.icu's, against it.
+ * Reported only: no `met`.
+ */
+export interface HeartRateCheck {
+  /** Whether the athlete chose a weighting. Without one nothing is compared. */
+  weighting_set: boolean
+  /** Load agrees within this share of Intervals.icu's or this many points, whichever is more. */
+  load_tolerance_share: number
+  load_tolerance_points: number
+  rides_with_power: Count
+  outdoor_rides: Count
+  runs: Count
+  swims: Count
+  others: Count
+  /**
+   * Of the activities compared, how many have a stored heart-rate load worked out with the
+   * athlete's own LTHR or maximum heart rate where it is not Intervals.icu's. Reported only.
+   */
+  on_other_heart_rates: number
+  /** Every activity compared, newest first. */
+  activities: HeartRateActivityCheck[]
+}
+
 export interface DataCheck {
   model_version: number
   /** Of the activities behind the daily series, how many bring a load of ours. */
@@ -178,6 +223,7 @@ export interface DataCheck {
   }
   rides: RidesCheck
   runs_and_swims: RunsAndSwimsCheck
+  heart_rate: HeartRateCheck
 }
 
 export interface CurveDuration {
@@ -549,6 +595,21 @@ export interface ActivityDetail {
   pace_load: number | null
   threshold_pace: number | null
   threshold_pace_source: LoadSource | null
+  /**
+   * The stored heart-rate load of ours, whichever heart rates it used, and the LTHR, maximum
+   * and resting heart rate it was worked out with: the first two the athlete's own as they
+   * hold on the day or the ones Intervals.icu recorded (`hr_source`), the resting heart rate
+   * the wellness record's of the day. It counts (and is `load` too) only on the athlete's own
+   * LTHR and maximum heart rate. Intervals.icu's heart-rate load stands beside it. All null
+   * with no heart-rate load of ours.
+   */
+  hr_load: number | null
+  load_lthr: number | null
+  load_max_hr: number | null
+  load_rest_hr: number | null
+  hr_source: LoadSource | null
+  hr_load_counts: boolean | null
+  intervals_hr_load: number | null
   /** False for a copy that is set aside because another recording counts. */
   counts: boolean
   duplicate_group: string | null
@@ -566,7 +627,7 @@ export interface ActivityDetail {
 /**
  * The kinds of threshold (spec 3.1). Each sport has its own: the bike an FTP,
  * an LTHR and a maximum heart rate; the run a threshold pace, an LTHR and a
- * maximum heart rate; the swim a CSS.
+ * maximum heart rate; the swim a CSS, an LTHR and a maximum heart rate.
  */
 export type ThresholdKind = 'ftp' | 'threshold_pace' | 'css' | 'lthr' | 'max_hr'
 
@@ -605,12 +666,26 @@ export interface Profile {
   timezone: string | null
   /** Always in the order bike, run, swim. Empty before the first sync, when there is no athlete. */
   sports: PracticedSport[]
+  /**
+   * The weighting of the heart-rate load: one of the two published constants,
+   * or null, as it starts. Until it is set no heart-rate load of ours is
+   * worked out.
+   */
+  hr_weighting: HrWeighting | null
 }
 
-/** The sports practiced, and nothing else (PUT /athlete). The server checks them. */
+/** The two published constants of the heart-rate load (Banister's TRIMP). */
+export type HrWeighting = 1.67 | 1.92
+
+/**
+ * The sports practiced and the heart-rate weighting, both always sent, and
+ * nothing else (PUT /athlete). The server checks them.
+ */
 export interface ProfileSent {
   /** One to three of bike, run and swim, each once. */
   sports: PracticedSport[]
+  /** Null for none. */
+  hr_weighting: HrWeighting | null
 }
 
 /** One threshold: what holds today, and what held before. */
@@ -633,8 +708,9 @@ export interface Thresholds {
    */
   today: string | null
   /**
-   * Always all seven, in this order: the bike's FTP, LTHR and maximum heart
-   * rate, the run's threshold pace, LTHR and maximum heart rate, the swim's CSS.
+   * Always all nine, in this order: the bike's FTP, LTHR and maximum heart
+   * rate, the run's threshold pace, LTHR and maximum heart rate, the swim's
+   * CSS, LTHR and maximum heart rate.
    */
   thresholds: ThresholdOf[]
 }
@@ -705,8 +781,8 @@ export interface IntervalsThresholds {
   /** True when the bike's FTP is the one Intervals.icu keeps for the trainer. */
   indoor_ftp: boolean
   /**
-   * Only what Intervals.icu holds, in the order of `Thresholds.thresholds`:
-   * never the swim's heart rates, and never a pace outside its bounds.
+   * Only what Intervals.icu holds, in the order of `Thresholds.thresholds`,
+   * and never a pace outside its bounds.
    */
   thresholds: IntervalsThreshold[]
 }

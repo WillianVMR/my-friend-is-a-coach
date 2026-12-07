@@ -20,6 +20,12 @@ Runs and swims are compared the same way, each with Intervals.icu's pace load
 and our formula worked out with the threshold pace Intervals.icu recorded on
 the activity. That is reported and judged against nothing: spec 8.8 asks for
 no share of them.
+
+So is the heart-rate load of every activity that has one of Intervals.icu's:
+ours is worked out from the stored time at each heart rate with the LTHR,
+maximum and resting heart rate Intervals.icu recorded on the activity, and the
+athlete's weighting. Until the athlete has chosen a weighting, nothing is
+compared and the check says so, never which weighting it is.
 """
 
 import sys
@@ -32,8 +38,10 @@ from sqlalchemy import ColumnElement, Engine, and_, exists, func, or_, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.athlete.activity_load import a_ride_with_power
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, daily_series
+from app.athlete.heart import hr_load
 from app.athlete.load import PACED, load_brought, load_pace
 from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load as formula_load
@@ -47,6 +55,7 @@ from app.db.models import (
 )
 from app.db.session import create_db_engine
 from app.ingestion import schemas
+from app.ingestion.encoding import decode_hr_time
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.settings import Settings, get_settings
 
@@ -209,6 +218,78 @@ class PacedComparison:
     def load_agrees(self) -> bool:
         """The rule of the rides' load (`RideComparison.load_agrees`)."""
         return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_pace_load)
+
+
+# What a heart-rate load is compared within: the load our heart-rate load
+# stands in for, or would be next to. A ride with power is told apart as
+# `a_ride_with_power` tells it; any sport but the three is another.
+HeartRateGroup = Literal["ride_with_power", "outdoor_ride", "run", "swim", "other"]
+HEART_RATE_GROUPS: tuple[HeartRateGroup, ...] = (
+    "ride_with_power",
+    "outdoor_ride",
+    "run",
+    "swim",
+    "other",
+)
+
+
+def heart_rate_group(
+    sport: str, measured_power: bool | None, normalized_watts: float | None
+) -> HeartRateGroup:
+    """The group an activity's heart-rate load is counted in."""
+    if sport == "bike":
+        if a_ride_with_power(sport, measured_power, normalized_watts):
+            return "ride_with_power"
+        return "outdoor_ride"
+    if sport == "run":
+        return "run"
+    if sport == "swim":
+        return "swim"
+    return "other"
+
+
+@dataclass(frozen=True)
+class HeartRateComparison:
+    """Our heart-rate load of one activity next to Intervals.icu's."""
+
+    day: date
+    name: str | None
+    intervals_id: str
+    group: HeartRateGroup
+    # Our formula's load with the heart rates Intervals.icu recorded on the
+    # activity and the athlete's weighting (`hr_comparison_load`), whatever
+    # the stored load used: what tests the formula.
+    load: float
+    intervals_hr_load: float
+    # The LTHR and maximum heart rate Intervals.icu recorded, and the ones the
+    # stored heart-rate load was worked out with, and whose, if there is one.
+    intervals_lthr: float
+    intervals_max_hr: float
+    stored_load_lthr: float | None
+    stored_load_max_hr: float | None
+    stored_load_hr_source: str | None
+
+    @property
+    def stored_load_on_other_heart_rates(self) -> bool:
+        """The stored load used the athlete's own heart rates, and they are not Intervals.icu's.
+
+        The same measure as `RideComparison.stored_load_on_another_ftp` (R11).
+        A stored load on Intervals.icu's own heart rates is on the same ones.
+        """
+        return self.stored_load_hr_source == "ours" and (
+            self.stored_load_lthr != self.intervals_lthr
+            or self.stored_load_max_hr != self.intervals_max_hr
+        )
+
+    @property
+    def load_difference(self) -> float:
+        """Ours minus theirs."""
+        return self.load - self.intervals_hr_load
+
+    @property
+    def load_agrees(self) -> bool:
+        """The rule of the rides' load (`RideComparison.load_agrees`)."""
+        return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_hr_load)
 
 
 @dataclass(frozen=True)
@@ -412,6 +493,140 @@ def count_paced_on_another_threshold(activities: list[PacedComparison]) -> int:
     return sum(activity.stored_load_on_another_threshold for activity in activities)
 
 
+def hr_comparison_load(
+    hr_time: bytes | None,
+    model_version: int | None,
+    *,
+    intervals_lthr: float | None,
+    intervals_max_hr: float | None,
+    intervals_resting_hr: float | None,
+    weighting: float | None,
+) -> float | None:
+    """Our formula's heart-rate load with the heart rates Intervals.icu recorded on the activity.
+
+    The LTHR, maximum and resting heart rate as Intervals.icu recorded them,
+    the athlete's own left out, and the athlete's weighting: the comparison
+    tests the formula, like `comparison_load` for a ride. Worked out from the
+    stored time at each heart rate of the current formulas. None without that
+    time, a weighting, or heart rates the formula takes (`hr_load`).
+    """
+    if hr_time is None or model_version != MODEL_VERSION or weighting is None:
+        return None
+    return hr_load(
+        decode_hr_time(hr_time),
+        lthr=intervals_lthr,
+        max_hr=intervals_max_hr,
+        rest=intervals_resting_hr,
+        k=weighting,
+    )
+
+
+def hr_weighting_set(session: Session) -> bool:
+    """Whether the athlete chose a weighting of the heart-rate load: without one, none is compared.
+
+    Version 1 has one athlete (decision D5).
+    """
+    return session.scalar(select(exists().where(Athlete.hr_weighting.is_not(None)))) is True
+
+
+def heart_rate_comparisons(session: Session) -> list[HeartRateComparison]:
+    """Every activity whose heart-rate load is compared (`_hr_compared`), newest first.
+
+    None while the athlete has no weighting.
+    """
+    compared = []
+    for (
+        day,
+        name,
+        intervals_id,
+        sport,
+        measured_power,
+        watts,
+        hr_time,
+        version,
+        their_load,
+        their_lthr,
+        their_max_hr,
+        their_rest,
+        weighting,
+        stored_lthr,
+        stored_max_hr,
+        stored_source,
+    ) in session.execute(
+        select(
+            Activity.local_date,
+            Activity.name,
+            Activity.intervals_id,
+            Activity.sport,
+            Activity.measured_power,
+            Activity.normalized_watts,
+            Activity.hr_time,
+            Activity.model_version,
+            Activity.intervals_hr_load,
+            Activity.intervals_lthr,
+            Activity.intervals_max_hr,
+            Activity.intervals_resting_hr,
+            Athlete.hr_weighting,
+            Activity.load_lthr,
+            Activity.load_max_hr,
+            Activity.load_hr_source,
+        )
+        .join(Athlete, Athlete.id == Activity.athlete_id)
+        .where(_hr_compared())
+        .order_by(Activity.start_time.desc(), Activity.id.desc())
+    ):
+        ours = hr_comparison_load(
+            hr_time,
+            version,
+            intervals_lthr=their_lthr,
+            intervals_max_hr=their_max_hr,
+            intervals_resting_hr=their_rest,
+            weighting=weighting,
+        )
+        # The query already leaves out the load missing; said again for the
+        # type checker. Heart rates the formula does not take are left out here.
+        if ours is None or their_load is None or their_lthr is None or their_max_hr is None:
+            continue
+        compared.append(
+            HeartRateComparison(
+                day=day,
+                name=name,
+                intervals_id=intervals_id,
+                group=heart_rate_group(sport, measured_power, watts),
+                load=ours,
+                intervals_hr_load=their_load,
+                intervals_lthr=their_lthr,
+                intervals_max_hr=their_max_hr,
+                stored_load_lthr=stored_lthr,
+                stored_load_max_hr=stored_max_hr,
+                stored_load_hr_source=stored_source,
+            )
+        )
+    return compared
+
+
+def count_agreeing_heart_rate(
+    activities: list[HeartRateComparison],
+) -> dict[HeartRateGroup, Agreement]:
+    """For each group apart: how many were compared, and how many agree.
+
+    Reported, not judged: spec 8.8 asks for no share of them.
+    """
+    counted: dict[HeartRateGroup, Agreement] = {}
+    for group in HEART_RATE_GROUPS:
+        of_group = [activity for activity in activities if activity.group == group]
+        counted[group] = Agreement(len(of_group), sum(one.load_agrees for one in of_group))
+    return counted
+
+
+def count_on_other_heart_rates(activities: list[HeartRateComparison]) -> int:
+    """Of the activities compared, how many have a stored load on other heart rates.
+
+    Counted, not judged, like `count_rides_on_another_ftp`.
+    """
+    return sum(activity.stored_load_on_other_heart_rates for activity in activities)
+
+
 def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
     """How many rides agree on normalized power, and how many on load."""
     return count_agreeing_rides(ride_comparisons(session))
@@ -558,8 +773,11 @@ def day_comparisons(session: Session) -> list[DayComparison]:
 
     Not the stored series: one built when this is read, from the activities
     that count, with each ride's load worked out with Intervals.icu's FTP
-    (`compare_series`). It ends on the last day of the stored series of all
-    sports together; with no stored series there is nothing to compare.
+    (`compare_series`). An outdoor ride and an activity of another sport bring
+    our heart-rate load worked out with the heart rates Intervals.icu recorded
+    and the athlete's weighting (`hr_comparison_load`) where there is one. It
+    ends on the last day of the stored series of all sports together; with no
+    stored series there is nothing to compare.
     """
     last_day = session.scalars(
         select(func.max(DailyLoad.local_date)).where(DailyLoad.sport == ALL_SPORTS)
@@ -567,24 +785,66 @@ def day_comparisons(session: Session) -> list[DayComparison]:
     if last_day is None:
         return []
     activities = []
-    for day, sport, kind, seconds, watts, their_ftp, version, theirs in session.execute(
+    for (
+        day,
+        sport,
+        kind,
+        seconds,
+        measured_power,
+        watts,
+        their_ftp,
+        hr_time,
+        their_lthr,
+        their_max_hr,
+        their_rest,
+        weighting,
+        version,
+        theirs,
+    ) in session.execute(
         select(
             Activity.local_date,
             Activity.sport,
             Activity.type,
             Activity.moving_seconds,
+            Activity.measured_power,
             Activity.normalized_watts,
             Activity.intervals_ftp,
+            Activity.hr_time,
+            Activity.intervals_lthr,
+            Activity.intervals_max_hr,
+            Activity.intervals_resting_hr,
+            Athlete.hr_weighting,
             Activity.model_version,
             Activity.intervals_load,
-        ).where(Activity.counts)
+        )
+        .join(Athlete, Athlete.id == Activity.athlete_id)
+        .where(Activity.counts)
     ):
         # What the activity brings to the stored series (`app.athlete.daily`),
-        # with our formula's load on Intervals.icu's FTP in the place of the
-        # stored one. Numbers of older formulas bring Intervals.icu's load, as there.
+        # with our formula's load on Intervals.icu's numbers in the place of
+        # the stored one. Numbers of older formulas bring Intervals.icu's load, as there.
         # A run or a swim brings Intervals.icu's own load here, not ours
         # (decided by the athlete on 2026-12-07, step 3 of stage 3).
-        ours = None if sport in PACED else comparison_load(seconds, watts, their_ftp)
+        ours: float | None = None
+        hr_source: Literal["ours"] | None = None
+        if sport in PACED:
+            pass
+        elif a_ride_with_power(sport, measured_power, watts):
+            ours = comparison_load(seconds, watts, their_ftp)
+        else:
+            # An outdoor ride or another sport: our heart-rate load on
+            # Intervals.icu's heart rates (step 4 of stage 3, decision 9).
+            ours = hr_comparison_load(
+                hr_time,
+                version,
+                intervals_lthr=their_lthr,
+                intervals_max_hr=their_max_hr,
+                intervals_resting_hr=their_rest,
+                weighting=weighting,
+            )
+            # Brought here as the athlete's own would be in the stored series:
+            # the heart rates are the comparison's, not a fallback.
+            hr_source = "ours" if ours is not None else None
         brought = load_brought(
             sport=sport,
             ours=ours,
@@ -592,6 +852,7 @@ def day_comparisons(session: Session) -> list[DayComparison]:
             intervals=theirs,
             # No load of ours is passed for a run or a swim, so no threshold either.
             pace_source=None,
+            hr_source=hr_source,
         )
         if brought is not None:
             activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
@@ -670,14 +931,28 @@ def count_load_sources(session: Session) -> tuple[int, int]:
     """
     ours, either = session.execute(
         select(
-            # The condition of `load_brought`: a ride's load of ours holds
-            # next to the current formulas only, a run's or a swim's only on
-            # the athlete's own threshold.
+            # The condition of `load_brought`: a heart-rate load of ours
+            # holds on the athlete's own heart rates and next to the current
+            # formulas only, a run's or a swim's from pace only on the
+            # athlete's own threshold, a ride's from power next to the
+            # current formulas only.
             func.count().filter(
                 Activity.load.is_not(None),
                 or_(
-                    and_(Activity.sport.in_(PACED), Activity.load_pace_source == "ours"),
-                    and_(Activity.sport.not_in(PACED), Activity.model_version == MODEL_VERSION),
+                    and_(
+                        Activity.load_hr_source == "ours",
+                        Activity.model_version == MODEL_VERSION,
+                    ),
+                    and_(
+                        Activity.load_hr_source.is_(None),
+                        Activity.sport.in_(PACED),
+                        Activity.load_pace_source == "ours",
+                    ),
+                    and_(
+                        Activity.load_hr_source.is_(None),
+                        Activity.sport.not_in(PACED),
+                        Activity.model_version == MODEL_VERSION,
+                    ),
                 ),
             ),
             func.count(),
@@ -694,6 +969,7 @@ def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: Text
         rides_met = _check_rides(session, client, today, out)
         # Reported only: nothing here changes what the check returns.
         _check_runs_and_swims(session, out)
+        _check_heart_rate(session, out)
         days_met = _check_days(session, out)
     return rides_met and days_met
 
@@ -728,6 +1004,38 @@ def _check_runs_and_swims(session: Session, out: TextIO) -> None:
     print(
         "Runs and swims whose stored load used another threshold than Intervals.icu's: "
         f"{count_paced_on_another_threshold(compared)}",
+        file=out,
+    )
+
+
+# How the command names each group of the heart-rate load, in the plural.
+_HEART_RATE_PLURALS: dict[HeartRateGroup, str] = {
+    "ride_with_power": "Rides with power",
+    "outdoor_ride": "Outdoor rides",
+    "run": "Runs",
+    "swim": "Swims",
+    "other": "Other activities",
+}
+
+
+def _check_heart_rate(session: Session, out: TextIO) -> None:
+    if not hr_weighting_set(session):
+        # Which weighting it is, once chosen, is never printed.
+        print("Heart-rate load: the weighting is not set, so nothing is compared", file=out)
+        return
+    compared = heart_rate_comparisons(session)
+    counted = count_agreeing_heart_rate(compared)
+    for group in HEART_RATE_GROUPS:
+        # Ours worked out with Intervals.icu's heart rates, as the rides' with its FTP.
+        print(
+            f"{_HEART_RATE_PLURALS[group]} compared with Intervals.icu's heart-rate load, "
+            f"within {LOAD_SHARE:.0%} or {LOAD_POINTS:.0f} points: {counted[group]}; "
+            "reported, judged against nothing",
+            file=out,
+        )
+    print(
+        "Activities whose stored heart-rate load used other heart rates than Intervals.icu's: "
+        f"{count_on_other_heart_rates(compared)}",
         file=out,
     )
 
@@ -839,6 +1147,26 @@ def _paced_compared() -> ColumnElement[bool]:
         Activity.intervals_threshold_pace > 0,
         Activity.moving_seconds > 0,
         Activity.distance_m > 0,
+    )
+
+
+def _hr_compared() -> ColumnElement[bool]:
+    """Activities that count, with Intervals.icu's heart-rate load and what our formula needs.
+
+    Ours is worked out with Intervals.icu's heart rates (`hr_comparison_load`)
+    from a time at each heart rate of the current formulas, with the athlete's
+    weighting. Heart rates the formula does not take are left out when it is
+    worked out. The stored load plays no part.
+    """
+    return and_(
+        Activity.counts,
+        Activity.intervals_hr_load.is_not(None),
+        Activity.hr_time.is_not(None),
+        Activity.model_version == MODEL_VERSION,
+        Activity.intervals_lthr.is_not(None),
+        Activity.intervals_max_hr.is_not(None),
+        Activity.intervals_resting_hr.is_not(None),
+        Athlete.hr_weighting.is_not(None),
     )
 
 

@@ -6,12 +6,14 @@ value that holds on a day follows from the rows: the one with the latest first
 day not after it, and among several for the same day the one confirmed last.
 So nothing is ever edited, and a correction is one more confirmation.
 
-There are seven thresholds (`THRESHOLDS`), each a sport and a kind: the
+There are nine thresholds (`THRESHOLDS`), each a sport and a kind: the
 bike's FTP, which is the trainer's, because power is only prescribed there
 (decision D3), and its LTHR and maximum heart rate; the run's threshold pace,
-LTHR and maximum heart rate; and the swim's CSS, for the swim uses pace only
-(spec 8.4). Each sport's values are its own: the run's heart rates are held
-against each other, never against the bike's. A pace is kept in whole
+LTHR and maximum heart rate; and the swim's CSS, LTHR and maximum heart rate
+(the swim's heart rates decided by the athlete on 2026-12-07, step 4 of stage
+3, for the heart-rate load of a swim). Each sport's values are its own: the
+run's heart rates are held against each other, and so are the swim's, never
+against the bike's. A pace is kept in whole
 seconds, per kilometre for the run and per 100 m for the swim, where it may
 stand on a half second (`app.athlete.pace`).
 
@@ -59,12 +61,12 @@ BIKE: Sport = "bike"
 BIKE_KINDS: tuple[BikeKind, ...] = ("ftp", "lthr", "max_hr")
 # Each sport's kinds, in the order a screen lists them; the sports in the
 # order bike, run, swim (decided by the athlete on 2026-12-06, step 2 of
-# stage 3). Nothing else is a threshold: the swim has no heart rates, the run
-# no FTP.
+# stage 3; the swim's heart rates on 2026-12-07, step 4 of stage 3). Nothing
+# else is a threshold: the run and the swim have no FTP.
 KINDS: dict[Sport, tuple[Kind, ...]] = {
     "bike": BIKE_KINDS,
     "run": ("threshold_pace", "lthr", "max_hr"),
-    "swim": ("css",),
+    "swim": ("css", "lthr", "max_hr"),
 }
 THRESHOLDS: tuple[tuple[Sport, Kind], ...] = tuple(
     (sport, kind) for sport, kinds in KINDS.items() for kind in kinds
@@ -81,7 +83,8 @@ class Bounds:
 # slip of the finger, like a missing digit, and judge nobody's fitness. The
 # run's and the swim's were decided by the athlete on 2026-12-06, step 2 of
 # stage 3: the run's heart rates as the bike's, a threshold pace from 2:30 to
-# 10:00 per kilometre and a CSS from 0:50 to 5:00 per 100 m, in seconds.
+# 10:00 per kilometre and a CSS from 0:50 to 5:00 per 100 m, in seconds. The
+# swim's heart rates as the run's (decided on 2026-12-07, step 4 of stage 3).
 BOUNDS: dict[tuple[Sport, Kind], Bounds] = {
     ("bike", "ftp"): Bounds(50, 600),
     ("bike", "lthr"): Bounds(80, 220),
@@ -90,6 +93,8 @@ BOUNDS: dict[tuple[Sport, Kind], Bounds] = {
     ("run", "lthr"): Bounds(80, 220),
     ("run", "max_hr"): Bounds(100, 240),
     ("swim", "css"): Bounds(CSS_LOWEST, CSS_HIGHEST),
+    ("swim", "lthr"): Bounds(80, 220),
+    ("swim", "max_hr"): Bounds(100, 240),
 }
 
 
@@ -255,16 +260,16 @@ def _pace(speed: float | None, metres: int, bounds: Bounds) -> float | None:
 
 
 def held_at_intervals(settings: Sequence[SportSettings]) -> HeldAtIntervals:
-    """What Intervals.icu's sport settings hold for the seven thresholds (spec 7.1).
+    """What Intervals.icu's sport settings hold for the nine thresholds (spec 7.1).
 
     Intervals.icu keeps one entry per group of sports. For the bike the one
     read is the group virtual rides belong to, because the FTP here is the
     trainer's, and without one the group of road rides. For the run, the group
     of runs, then of virtual runs, then of trail runs: its LTHR, its maximum
     heart rate and its threshold pace. For the swim, the group of swims, then
-    of open-water swims: its threshold pace as the CSS, and no heart rate,
-    because the swim has none here (decided by the athlete on 2026-12-06, step
-    2 of stage 3). A value that is not set there, which comes as nothing or as
+    of open-water swims: its threshold pace as the CSS, its LTHR and its
+    maximum heart rate (the heart rates decided by the athlete on 2026-12-07,
+    step 4 of stage 3). A value that is not set there, which comes as nothing or as
     zero, is left out, and so is a pace outside its bounds (`_pace`).
     """
     held: dict[tuple[Sport, Kind], float | None] = {}
@@ -284,6 +289,8 @@ def held_at_intervals(settings: Sequence[SportSettings]) -> HeldAtIntervals:
     swim = _group(settings, _SWIM_TYPES)
     if swim is not None:
         held[("swim", "css")] = _pace(swim.threshold_pace, 100, BOUNDS[("swim", "css")])
+        held[("swim", "lthr")] = swim.lthr
+        held[("swim", "max_hr")] = swim.max_hr
     return HeldAtIntervals(
         values={pair: value for pair in THRESHOLDS if (value := held.get(pair))},
         indoor_ftp=indoor,

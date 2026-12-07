@@ -7,7 +7,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { useProfile, type PracticedSport } from '../../api/athlete'
+import {
+  askLoadsAgain,
+  useProfile,
+  type PracticedSport,
+} from '../../api/athlete'
 import { explain } from '../../api/explain'
 import { askPlanAgain } from '../../api/plan'
 import {
@@ -120,13 +124,14 @@ function inTheField(kind: ThresholdKind, value: number): string {
 /**
  * Which threshold a short button is about, for a screen reader. The bike's
  * keep the names they had when they were the only ones; another sport's say
- * whose they are, since the run has an LTHR too (a ruling of step 2 of stage 3).
+ * whose they are, since the run and the swim have an LTHR too (a ruling of
+ * step 2 of stage 3).
  */
 function whoseName(sport: PracticedSport, kind: ThresholdKind): string {
   return sport === 'bike' ? NAMES[kind] : `the ${sport}’s ${SPOKEN[kind]}`
 }
 
-/** Which threshold: two LTHRs are on the page, so the sport tells them apart. */
+/** Which threshold: three LTHRs are on the page, so the sport tells them apart. */
 interface Which {
   sport: PracticedSport
   kind: ThresholdKind
@@ -136,22 +141,43 @@ const isThe = (one: Which | null, other: Which) =>
   one !== null && one.sport === other.sport && one.kind === other.kind
 
 /**
- * The thresholds a load is worked out with, and what of each sport they
- * reach (decided by the athlete on 2026-12-07, step 3 of stage 3, for the
- * run and the swim). No load is worked out with a heart rate.
+ * What the loads a threshold is worked out with reach, as its day and its
+ * announcement say: every threshold works loads out again. The bike's FTP
+ * the rides' from power, the run's threshold pace the runs' and the swim's
+ * CSS the swims' (decided by the athlete on 2026-12-07, step 3 of stage 3),
+ * and an LTHR or a maximum heart rate the heart-rate loads of its sport: the
+ * bike's those of a ride without measured power and of any other activity
+ * (step 4 of stage 3).
  */
-const BRINGING_LOADS: Record<
-  PracticedSport,
-  { kind: ThresholdKind; one: string; many: string }
-> = {
-  bike: { kind: 'ftp', one: 'ride', many: 'rides' },
-  run: { kind: 'threshold_pace', one: 'run', many: 'runs' },
-  swim: { kind: 'css', one: 'swim', many: 'swims' },
+function reaches({ sport, kind }: Which): {
+  one: string
+  many: string
+  every: string
+} {
+  const byHeartRate = kind === 'lthr' || kind === 'max_hr'
+  if (byHeartRate && sport === 'bike') {
+    return {
+      one: 'activity',
+      many: 'activities',
+      every:
+        'The heart-rate load of every ride without measured power and of every activity of another sport',
+    }
+  }
+  const { one, many } = SPORT_ACTIVITIES[sport]
+  return {
+    one,
+    many,
+    every: `The ${byHeartRate ? 'heart-rate load' : 'load'} of every ${one}`,
+  }
 }
 
-/** Whether confirming this threshold works loads out again. */
-const bringsLoads = ({ sport, kind }: Which) =>
-  BRINGING_LOADS[sport].kind === kind
+/** One activity of each sport and many, as the sentences of loads name them. */
+const SPORT_ACTIVITIES: Record<PracticedSport, { one: string; many: string }> =
+  {
+    bike: { one: 'ride', many: 'rides' },
+    run: { one: 'run', many: 'runs' },
+    swim: { one: 'swim', many: 'swims' },
+  }
 
 /** What the server said of the last confirmation, for the threshold it was. */
 interface Confirmed extends Which {
@@ -220,7 +246,9 @@ export function ThresholdsSection() {
         day of yours on: before it, Intervals.icu&rsquo;s own load counts. The
         plan generated on Planning reads the bike&rsquo;s FTP and LTHR, the
         run&rsquo;s threshold pace and the swim&rsquo;s CSS, for the sports it
-        plans. Nothing reads a maximum heart rate yet, nor the run&rsquo;s LTHR.
+        plans. A heart-rate load reads the LTHR and maximum heart rate of its
+        sport, the bike&rsquo;s for a ride without measured power and for any
+        other activity, and counts only once both of yours hold.
       </p>
       {asked.isPending ? (
         <Pending />
@@ -304,15 +332,11 @@ function BySport({
       askPlanAgain(client)
       setConfirmed({ sport: draft.sport, kind: draft.kind, loadsChanged })
       setDraft(null)
-      if (bringsLoads(draft)) {
-        // The server worked the loads out again, and the daily series after
-        // them, before it answered: every number the Statistics screen shows,
-        // each activity on the Calendar and the page of any one of them may
-        // have changed. A heart rate changes none of them.
-        void client.invalidateQueries({ queryKey: ['stats'] })
-        void client.invalidateQueries({ queryKey: ['calendar'] })
-        void client.invalidateQueries({ queryKey: ['activities'] })
-      }
+      // The server worked the loads out again, and the daily series after
+      // them, before it answered, whichever threshold it was: every number the
+      // Statistics screen shows, each activity on the Calendar and the page of
+      // any one of them may have changed.
+      askLoadsAgain(client)
     } catch (error) {
       setFailure(error)
     } finally {
@@ -410,7 +434,7 @@ function elsewhere(notShown: PracticedSport[]): string {
   if (notShown.includes('run')) {
     return 'The run’s thresholds show here once you tick Run under Profile above.'
   }
-  return 'The swim’s CSS shows here once you tick Swim under Profile above.'
+  return 'The swim’s thresholds show here once you tick Swim under Profile above.'
 }
 
 /** One sport's thresholds, under its own sub-heading. */
@@ -475,9 +499,7 @@ function Threshold({
   const field = useRef<HTMLInputElement>(null)
   const { sport, kind, in_force: held, earlier } = threshold
   const name = NAMES[kind]
-  // The bike's FTP, the run's threshold pace and the swim's CSS bring loads;
-  // only the FTP is kept in Zwift too.
-  const loads = bringsLoads(threshold)
+  // Only the FTP is kept in Zwift too.
   const ftp = sport === 'bike' && kind === 'ftp'
 
   return (
@@ -522,15 +544,10 @@ function Threshold({
       {confirmed !== null && (
         // One announcement says both: that the value holds, and what it changed.
         <p role="status" className={styles.confirmed}>
-          Confirmed.
-          {loads && (
-            <>
-              {' '}
-              <span className={styles.loadsWorkedOut}>
-                {loadsWorkedOut(confirmed, sport)}
-              </span>
-            </>
-          )}
+          Confirmed.{' '}
+          <span className={styles.loadsWorkedOut}>
+            {loadsWorkedOut(confirmed, threshold)}
+          </span>
         </p>
       )}
       {confirmed !== null && ftp && (
@@ -610,15 +627,13 @@ function Threshold({
               type="date"
               max={today}
               value={draft.validFrom}
-              aria-describedby={loads ? dayHintId : undefined}
+              aria-describedby={dayHintId}
               onChange={(event) => onType({ validFrom: event.target.value })}
             />
-            {loads && (
-              <p id={dayHintId} className={styles.hint}>
-                The load of every {BRINGING_LOADS[sport].one} from this day on
-                is worked out again with this {SPOKEN[kind]}.
-              </p>
-            )}
+            <p id={dayHintId} className={styles.hint}>
+              {reaches(threshold).every} from this day on is worked out again
+              with this {SPOKEN[kind]}.
+            </p>
           </div>
           <div className={styles.confirmingButtons}>
             <button
@@ -770,12 +785,9 @@ function FromTestTimes({
   )
 }
 
-/**
- * How many loads a confirmed FTP, threshold pace or CSS worked out again, as
- * the server counted them.
- */
-function loadsWorkedOut(count: number, sport: PracticedSport): string {
-  const { one, many } = BRINGING_LOADS[sport]
+/** How many loads a confirmed threshold worked out again, as the server counted them. */
+function loadsWorkedOut(count: number, which: Which): string {
+  const { one, many } = reaches(which)
   if (count === 0) return `No ${one}’s load changed.`
   return `The load of ${countOf(count, one, many)} was worked out again.`
 }
