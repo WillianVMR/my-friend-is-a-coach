@@ -1,12 +1,13 @@
 """Where a week's key sessions go: the first step of the scheduling of spec 10.3.
 
-One pure function, `place_keys`. It moves key sessions already made to a day and
-a start each, in the athlete's windows (spec 3.3), by an ordered search with
-backtracking. It does not write its own rules about what may stand next to what:
-after each session is put down, the sessions placed so far are judged as a week
-by the validator (spec 11.1), and the placement stands when none of the
-invariants about where sessions go is broken. So the week before and the week's
-own phase are read by the same code that checks a finished week.
+One pure function, `place_keys`. It moves key sessions already made, of any
+sport, to a day and a start each, in the athlete's windows (spec 3.3), by an
+ordered search with backtracking. It does not write its own rules about what may
+stand next to what: after each session is put down, the sessions placed so far
+are judged as a week by the validator (spec 11.1), and the placement stands when
+none of the invariants about where sessions go is broken, the rules between
+sports of spec 10.4 (W-CROSS) among them. So the week before and the week's own
+phase are read by the same code that checks a finished week.
 
 Every invariant judged here only grows as sessions are added: a key session too
 close to another stays too close whatever is placed between them, a run of hard
@@ -37,7 +38,7 @@ from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
 from app.methodology.primitives import MinHoursBetweenKeySessions
-from app.methodology.schema import PhaseName
+from app.methodology.schema import PhaseName, Sport
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, PlannedWeek
 from app.validation.week import WeekContext, validate_week
 
@@ -76,22 +77,28 @@ def _places(days: Sequence[date], context: WeekContext) -> list[_Place]:
     ]
 
 
-def _passes(week: Week, context: WeekContext, preferences: Preferences) -> list[list[date]]:
+def _passes(
+    week: Week, context: WeekContext, preferences: Preferences, sports: Sequence[Sport]
+) -> list[list[date]]:
     """The days each pass of the search may use, in the order the passes run.
 
-    The rest day and the long ride's day are wishes (spec 3.4): first both are
-    left free, then only the rest day, then every planned day is used. A
-    preference of None leaves no day out, and a pass that would allow the same
-    days as the one before it is skipped, since it could only fail again.
+    The rest day, the long ride's day and the long run's day are wishes (spec
+    3.4): first the rest day is left free, with the long ride's day when the
+    bike is planned and the long run's day when the run is; then only the rest
+    day; then every planned day is used. A preference of None leaves no day
+    out, and a pass that would allow the same days as the one before it is
+    skipped, since it could only fail again.
     """
     planned = week.days[: context.planned_days]
 
     def without(*left_out: Weekday | None) -> list[date]:
         return [day for day in planned if WEEKDAYS[day.weekday()] not in left_out]
 
-    rest, long = preferences.rest_day, preferences.long_ride_day
+    rest = preferences.rest_day
+    long_ride = preferences.long_ride_day if "bike" in sports else None
+    long_run = preferences.long_run_day if "run" in sports else None
     passes: list[list[date]] = []
-    for days in (without(rest, long), without(rest), planned):
+    for days in (without(rest, long_ride, long_run), without(rest), planned):
         if not passes or days != passes[-1]:
             passes.append(days)
     return passes
@@ -184,6 +191,7 @@ def place_keys(
     phase: PhaseName,
     context: WeekContext,
     preferences: Preferences,
+    sports: Sequence[Sport] = ("bike",),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
     cannot all be placed.
@@ -201,13 +209,15 @@ def place_keys(
     windows by start; when a session finds no place, the one before it tries
     its next. The first complete placement is the answer.
 
-    The rest day and the long ride's day are wishes (spec 3.4), kept by passes
-    (`_passes`): the first pass that places every session is the answer.
+    The rest day, the long ride's day and the long run's day are wishes (spec
+    3.4), kept by passes (`_passes`) by the sports the week is planned for
+    (`sports`, the bike alone by default): the first pass that
+    places every session is the answer.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
     hours = spacing.value if spacing is not None else None
-    for days in _passes(week, context, preferences):
+    for days in _passes(week, context, preferences, sports):
         places = _places(days, context)
         if _too_close_to_space(ordered, places, hours):
             continue

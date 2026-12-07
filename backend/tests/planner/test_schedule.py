@@ -22,7 +22,7 @@ from hypothesis import strategies as st
 from app.athlete.availability import WEEKDAYS, Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology, load_file
-from app.methodology.schema import KeyTemplate
+from app.methodology.schema import KeyTemplate, Sport
 from app.planner import schedule
 from app.planner.model import PlannedSession, PlannedWeek
 from app.planner.schedule import place_keys
@@ -44,9 +44,13 @@ from tests.validation.weeks import (
     WEEK,
     context,
     high,
+    key_ride,
     methodology,
     ride,
+    run,
     set_rule,
+    swim,
+    three_sport_methodology,
 )
 
 # The five invariants the placement is judged by; the rest are the caller's.
@@ -78,9 +82,12 @@ def place(
     keys: Sequence[PlannedSession],
     ctx: WeekContext,
     preferences: Preferences = NO_WISHES,
+    sports: Sequence[Sport] = ("bike",),
 ) -> tuple[PlannedSession, ...] | None:
     """The answer of `place_keys`, checked to pass the judge whenever there is one."""
-    answer = place_keys(keys, week=WEEK, phase="build", context=ctx, preferences=preferences)
+    answer = place_keys(
+        keys, week=WEEK, phase="build", context=ctx, preferences=preferences, sports=sports
+    )
     if answer is not None:
         assert clean(answer, ctx)
     return answer
@@ -523,6 +530,117 @@ def test_a_pass_the_count_settles_leaves_the_next_pass_to_search(tmp_path: Path)
     answer = place([key(), key()], ctx, wishes(rest_day="tue"))
 
     assert at(answer) == [(MONDAY, time(6, 0)), (TUESDAY, time(18, 0))]
+
+
+# --- key sessions of several sports -----------------------------------------------------
+
+THE_THREE: tuple[Sport, ...] = ("bike", "run", "swim")
+
+
+def all_wishes(rest: Any = None, long_ride: Any = None, long_run: Any = None) -> Preferences:
+    return Preferences(
+        long_ride_day=long_ride, rest_day=rest, easy_rides="trainer", long_run_day=long_run
+    )
+
+
+def test_with_the_bike_alone_the_passes_leave_the_long_runs_day_in(tmp_path: Path) -> None:
+    # Rest on Monday, the long ride on Tuesday, the long run on Wednesday: a week
+    # of the bike alone leaves out Monday and Tuesday, then Monday, then nothing,
+    # as with no long run's day.
+    ctx = context(three_sport_methodology(tmp_path))
+    with_long_run = all_wishes("mon", "tue", "wed")
+    without = all_wishes("mon", "tue")
+
+    passes = schedule._passes(WEEK, ctx, with_long_run, ("bike",))
+
+    assert passes == [DAYS[2:], DAYS[1:], DAYS]
+    assert passes == schedule._passes(WEEK, ctx, without, ("bike",))
+
+
+def test_the_first_pass_leaves_the_long_runs_day_free_when_the_run_is_planned(
+    tmp_path: Path,
+) -> None:
+    # As above. The bike and the run: the first pass leaves out Monday, Tuesday
+    # and Wednesday. The run alone: Monday and Wednesday, the long ride's day
+    # being nothing to a week without the bike.
+    ctx = context(three_sport_methodology(tmp_path))
+    wishes_of_three = all_wishes("mon", "tue", "wed")
+
+    assert schedule._passes(WEEK, ctx, wishes_of_three, ("bike", "run")) == [
+        DAYS[3:],
+        DAYS[1:],
+        DAYS,
+    ]
+    assert schedule._passes(WEEK, ctx, wishes_of_three, ("run",)) == [
+        [DAYS[1], *DAYS[3:]],
+        DAYS[1:],
+        DAYS,
+    ]
+    assert schedule._passes(WEEK, ctx, wishes_of_three, ("swim",)) == [DAYS[1:], DAYS]
+
+
+def test_a_key_run_does_not_share_a_day_with_a_key_ride_and_starts_24_hours_after_it(
+    tmp_path: Path,
+) -> None:
+    # No spacing rule. The ride, the harder, goes first: Monday 05:00. The run
+    # cannot take Monday 18:00 (a ride and a run on one day), nor Tuesday 04:00,
+    # 23 h after the ride's start, under 24; Tuesday 06:00 is 25 h after it.
+    windows = {
+        MONDAY: [window(time(5, 0), time(7, 0)), window(time(18, 0), time(20, 0))],
+        TUESDAY: [window(time(4, 0), time(5, 30)), window(time(6, 0), time(8, 0))],
+    }
+    loaded = three_sport_methodology(
+        tmp_path, lambda data: set_rule(data, "min_hours_between_key_sessions")
+    )
+    a_ride = key_ride(MADE_ON, MADE_AT, load=60.0)
+    a_run = run(day=MADE_ON, start=MADE_AT, key=True, category="high")
+
+    answer = place([a_run, a_ride], context(loaded, windows=windows), sports=("bike", "run"))
+
+    assert answer is not None
+    assert [(one.sport, one.day, one.start) for one in answer] == [
+        ("bike", MONDAY, time(5, 0)),
+        ("run", TUESDAY, time(6, 0)),
+    ]
+
+
+def test_a_key_swim_goes_to_a_window_that_allows_only_the_swim(tmp_path: Path) -> None:
+    # Monday's window names the bike and the run; Tuesday's the swim alone.
+    windows = {
+        MONDAY: [window(time(5, 0), time(7, 0), "bike", "run")],
+        TUESDAY: [window(time(5, 0), time(7, 0), "swim")],
+    }
+    a_swim = swim(day=MADE_ON, start=MADE_AT, key=True, category="high")
+
+    answer = place(
+        [a_swim], context(three_sport_methodology(tmp_path), windows=windows), sports=THE_THREE
+    )
+
+    assert at(answer) == [(TUESDAY, time(5, 0))]
+
+
+def test_the_long_runs_day_is_left_free_of_a_key_run_when_the_week_allows(
+    tmp_path: Path,
+) -> None:
+    # The long run on Monday, a window from 05:00 every day: a week of the run
+    # leaves Monday free, Tuesday 05:00. A week of the bike alone does not read
+    # the long run's day: its key ride goes to Monday 05:00.
+    ctx = context(three_sport_methodology(tmp_path))
+    long_run_on_monday = all_wishes(long_run="mon")
+    a_run = run(day=MADE_ON, start=MADE_AT, key=True, category="high")
+
+    assert at(place([a_run], ctx, long_run_on_monday, sports=("run",))) == [(TUESDAY, time(5, 0))]
+    assert at(place([key()], ctx, long_run_on_monday)) == [(MONDAY, time(5, 0))]
+
+
+def test_the_long_runs_day_is_used_when_nothing_else_holds_the_key_run(tmp_path: Path) -> None:
+    windows = {MONDAY: [ALL_DAY]}
+    ctx = context(three_sport_methodology(tmp_path), windows=windows)
+    a_run = run(day=MADE_ON, start=MADE_AT, key=True, category="high")
+
+    answer = place([a_run], ctx, all_wishes(long_run="mon"), sports=("run",))
+
+    assert at(answer) == [(MONDAY, time(5, 0))]
 
 
 # --- against the definition, on small made-up weeks --------------------------------------

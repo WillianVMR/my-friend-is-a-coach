@@ -49,7 +49,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
-from app.planner.sessions import can_resolve, key_session
+from app.planner.sessions import can_resolve, fill_session, key_session
 from app.planner.targets import resolve, seconds_by_distance
 from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
@@ -943,8 +943,9 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         kept = 7 - draw(st.integers(0, 7))
         days = sorted(draw(st.permutations(week.days))[:kept])
         windows = {day: tuple(draw(windows_of_a_day())) for day in days}
-    # Every threshold drawn here; the lines below take the bike's away. The week builder
-    # plans the bike alone and reads no threshold pace and no CSS.
+    # Every threshold drawn here; the lines below take the bike's away. A week drawn
+    # here is planned for the bike alone, the default, which reads no threshold pace
+    # and no CSS (`sports_week_inputs` draws the other sports).
     snapshot = draw(snapshots(every=True))
     # Of the 8 choices, 4 keep both, 2 take the LTHR away, 1 the FTP and 1 both: a
     # missing threshold refuses the week before anything else is tried. Without an
@@ -965,3 +966,111 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         fitness_before=draw(hundredths(0, 15_000)),
         before=draw(before(methodology, phase, week.first_day, snapshot)),
     )
+
+
+# Every set of sports a week may be planned for, the bike alone first: a failing
+# example shrinks towards it.
+SETS_OF_SPORTS: tuple[tuple[Sport, ...], ...] = (
+    ("bike",),
+    ("bike", "run"),
+    ("bike", "swim"),
+    ("bike", "run", "swim"),
+    ("run",),
+    ("swim",),
+    ("run", "swim"),
+)
+
+# A window's sports in a week of several sports: any (the first choice), or one or
+# two of the three named, so that a window one sport alone may take is drawn.
+_SPORTS_OF_A_WINDOW: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.sampled_from(
+    (("bike",), ("run",), ("swim",), ("bike", "run"), ("bike", "swim"), ("run", "swim"))
+)
+
+
+@st.composite
+def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week of any set of sports is built from: `week_inputs`, then, drawn after
+    it so that what it draws is drawn as it was,
+
+    - the methodology: by a drawn boolean, the first choice, the shipped Polarized
+      file, the only one with easy runs and swims, in place of the one drawn;
+    - the sports, one of `SETS_OF_SPORTS`;
+    - by a drawn boolean, each window's sports drawn again (`_SPORTS_OF_A_WINDOW`),
+      since `week_inputs` seldom names the swim or two sports;
+    - a snapshot with every threshold (`snapshots(every=True)`): a missing one only
+      refuses the week, which `week_inputs` already draws for the bike;
+    - a long run's day, none or a weekday that is neither the rest day, the long
+      ride's day nor the day after it, as `check` of `app.athlete.preferences`
+      refuses;
+    - by a drawn boolean, a long ride on the Sunday before, of a fill template of
+      the bike the snapshot resolves, so that the Monday after it is drawn.
+    """
+    base = draw(week_inputs())
+    if draw(st.booleans()):
+        base = replace(base, methodology=shown_polarized())
+    sports = draw(st.sampled_from(SETS_OF_SPORTS))
+    windows = base.windows
+    if draw(st.booleans()):
+        windows = {
+            day: tuple(replace(one, sports=draw(_SPORTS_OF_A_WINDOW)) for one in of_day)
+            for day, of_day in base.windows.items()
+        }
+    snapshot = draw(snapshots(every=True))
+    wishes = base.preferences
+    after_long_ride = (
+        None
+        if wishes.long_ride_day is None
+        else WEEKDAYS[(WEEKDAYS.index(wishes.long_ride_day) + 1) % len(WEEKDAYS)]
+    )
+    long_run_day = draw(
+        st.none()
+        | st.sampled_from(WEEKDAYS).filter(
+            lambda day: day not in (wishes.rest_day, wishes.long_ride_day, after_long_ride)
+        )
+    )
+    before = tuple(base.before)
+    rides = [
+        one
+        for one in base.methodology.phase(base.week.phase).fill_sessions.templates
+        if one.sport == "bike" and can_resolve(one, snapshot)
+    ]
+    if len(rides) > 0 and draw(st.booleans()):
+        before = (
+            *before,
+            fill_session(
+                draw(st.sampled_from(rides)),
+                draw(st.integers(4, 16)) * 900,
+                day=base.week.week.first_day - timedelta(days=1),
+                start=time(draw(st.integers(5, 12)), 0),
+                snapshot=snapshot,
+                long=True,
+            ),
+        )
+    return replace(
+        base,
+        sports=sports,
+        windows=windows,
+        snapshot=snapshot,
+        preferences=replace(wishes, long_run_day=long_run_day),
+        before=before,
+    )
+
+
+# The sets of two or three sports whose loads `loads_by_sport` draws.
+_SEVERAL_SPORTS: tuple[tuple[Sport, ...], ...] = (
+    ("bike", "run"),
+    ("bike", "swim"),
+    ("bike", "run", "swim"),
+)
+
+
+@st.composite
+def loads_by_sport(draw: st.DrawFn) -> tuple[tuple[Sport, ...], dict[Sport, dict[date, float]]]:
+    """Two or three sports, and for each a daily load (`LOADS`, 0 or at least 1) on every
+    one of the same 1 to 120 days from `A_MONDAY`."""
+    sports = draw(st.sampled_from(_SEVERAL_SPORTS))
+    days = draw(st.integers(1, 120))
+    return sports, {
+        sport: {A_MONDAY + timedelta(days=at): draw(LOADS) for at in range(days)}
+        for sport in sports
+    }

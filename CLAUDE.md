@@ -47,8 +47,8 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
-uv run python -m tests.planner.reference --show   # the reference weeks, for a person to read
-uv run python -m tests.planner.reference --write  # writes their fixture anew (spec 11.3)
+uv run python -m tests.planner.reference --show   # both athletes' reference weeks, for a person to read
+uv run python -m tests.planner.reference --write  # writes both fixtures anew (spec 11.3)
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
@@ -279,9 +279,11 @@ both sides on every push.
   `save_sports` takes `lock_athlete` and writes them only where they differ, so the
   same set twice writes nothing. The time zone is the sync's to write, copied from
   Intervals.icu's profile; no route sets it, and `PUT` refuses a body that names
-  it. Units are metric and are not collected. Nothing plans by the sports until
-  the triathlon week builder (step 9 of stage 3): do not read them in the planner
-  or the base before then. On Settings the Profile section
+  it. Units are metric and are not collected. The pure planner takes the sports
+  as an input (`WeekInputs.sports`, `PlanInputs.sports`, the bike alone by
+  default) and never reads the profile itself; Generate passes the bike alone,
+  and the base says bike, until step 10 of stage 3 reads the profile there. On
+  Settings the Profile section
   (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
   the one thing the form checks; everything else is the server's to refuse.
 - The athlete's inputs (spec 3.2 to 3.4) live in `app/athlete/goals.py`,
@@ -310,9 +312,11 @@ both sides on every push.
   stage 3. Its refusals stand in `check` (`preferences.py`) after the long ride's,
   in the order of spec 3.4. `PUT /preferences` takes it as optional, absent being
   none, so the Preferences section always sends it: the stored day when the line
-  is hidden, which it is unless the profile names the run. Nothing plans by it
-  before step 9: the planner does not read it, and it is not in `parameters`
-  until step 9 adds it there.
+  is hidden, which it is unless the profile names the run. The week builder
+  reads it only for a week planned with the run (the key sessions' first pass
+  leaves it free, and the long run's slot goes there), and `parameters` writes it
+  only then, so a bike plan's copy is unchanged. Generate plans the bike alone
+  until step 10, so nothing stored reads it yet.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -381,7 +385,9 @@ both sides on every push.
   code (`KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN`), not read from a file, and looks back
   on the week before like `W-SPACING` and `W-HARDROW`, reporting only the week's
   sessions. There is no brick yet (spec R50), so no exception: a day with a ride
-  and a run is always reported.
+  and a run is always reported. The week builder reads two of its rules from
+  `app/validation/week.py`, `NEVER_ON_ONE_DAY` and `after_a_long_ride`: change
+  them there, for both.
 - The outline (`app/planner/outline.py`, spec 10.2) is pure: no table, no clock, the
   same inputs give an equal outline. It reads the methodology through its
   primitives (`StepCycle`, `Taper`) and `LoadedMethodology.weeks`, and projects
@@ -401,8 +407,18 @@ both sides on every push.
   `app/validation/week.py` (`sessions_per_day_max`, `long_session_sessions_min`,
   `ON_THE_BOUND`), and `allocate` makes `W-LONG`'s own comparison, share x total
   with that allowance (`_longest_allowed`): change one and you change the other.
-  It plans the bike alone until step 9 of stage 3: do not make `week.py`,
-  `schedule.py` or `fill.py` read a run or a swim before then.
+  A week of the bike alone, the default, must stay byte for byte what it was:
+  the cyclist's fixture, the tests of stage 2 and the oracle of stage 2's slots
+  in `test_week_sports_properties.py` hold it. Across sports each rule has one
+  place: the split in `SHARES` and `furthest_behind` (`fill.py`), defaults the
+  athlete has not reviewed (R9); the easy slots of every sport in
+  `slots_by_sport` alone (`fill_slots` is its bike); the key templates a week
+  takes in `key_cycle`, `_first_after` and `_choose` (`week.py`); the states of
+  the easy training in the walk of `_Easy`. A ride and a run never share a day.
+  Sentences by sport are `reason_sentence` (`model.py`) and
+  `limited_by_sentence` (`week.py`); `REASONS` and `LIMITED_BY` stay the bike's,
+  which the API still reads until step 10. Open water is never planned (spec
+  R51): a swim goes to the pool alone.
 - The numbers of a planned week come from `planned_load` and the templates of the
   methodology file, never from the frontend or a model (D1, D2). The load is by
   sport (`planned_load(sport, items, snapshot)`) and never reads a resolved
@@ -411,25 +427,37 @@ both sides on every push.
 - The week builder answers a week that passes every check or a `Refusal`, and never
   raises on inputs its constructors accepted, which a property holds. A refusal is
   a case of `SENTENCES` with its fixed sentence, which holds no number and nothing
-  of the athlete's: a new way to fail is a new case there.
-- The reference weeks (`tests/planner/reference.py`, spec 11.3) are a fixture,
-  `tests/planner/reference_weeks.json`, that a test compares with the plan built
-  anew. Change it only on purpose, made anew with
-  `uv run python -m tests.planner.reference --write` from `backend/`, and give the
-  reason in the commit message. A change to what the builder answers for the
-  reference cyclist means the athlete reviews the weeks again (`--show`).
+  of the athlete's: a new way to fail is a new case there. The thresholds refuse
+  in the order `no_ftp`, `no_lthr` (both only when the bike is planned),
+  `no_threshold_pace` (runs), `no_css` (swims), each only for a template the week
+  needs (`needed_templates`, by sport).
+- The reference weeks (`tests/planner/reference.py`, spec 11.3) are two fixtures
+  that tests compare with the plans built anew: the made-up cyclist's,
+  `tests/planner/reference_weeks.json`, and the made-up triathlete's,
+  `tests/planner/reference_triathlon_weeks.json`. Change them only on purpose,
+  made anew with `uv run python -m tests.planner.reference --write` from
+  `backend/`, which writes both, and give the reason in the commit message; the cyclist's must come
+  out unchanged unless the bike alone is meant to change. A change to what the
+  builder answers for either athlete means the athlete reviews those weeks again
+  (`--show`, which prints both).
 - The plan stored (spec 10.2, "The plan as built"): the rules of what Generate
   reads (`app/planner/reads.py`), what it still misses (`ready.py`), the plan made
   from them (`make_plan` in `plan.py`) and its stored form (`stored.py`) are pure
   and read no table and no clock. `app/planner/store.py` alone reads their inputs
   from the tables (`week_reading`, for a given week; `what_generate_reads` for the
   week Generate makes now) and stores what is made; it writes none of their rules
-  again. Fitness and the reference load come from the bike's series only.
+  again. Fitness and the reference load come from the series of the plan's
+  sports added up (R31, 2026-12-07): the pure rules are `loads_done` and
+  `fitness_of` (`reads.py`), and `store.py` still reads the bike's series alone
+  until step 10.
   The stored form of a ride (`steps_to_json`, `snapshot_to_json`) keeps the six
   keys and the `{"ftp", "lthr"}` of stage 2, byte for byte, and tests pin that
   JSON. A step against `css` is stored with `offset` in place of `fraction`, and
   `metres` only when by distance; `threshold_pace` and `css` are written in a
-  snapshot only when it holds them, so `PARAMETERS_VERSION` stays 1.
+  snapshot only when it holds them, so `PARAMETERS_VERSION` stays 1. `parameters`
+  writes `sports` only when they are not the bike alone, and the long run's day
+  only when the run is planned, the only plan that reads it, for the same
+  reason: a bike plan's copy stays byte for byte as it was.
 - A Generate request names the Monday of its week (`week_start`), and the server
   makes that week or refuses (`asked_week` in `reads.py`, spec 10.2): so the same
   request means the same week before and after it was carried out. The frontend
@@ -467,6 +495,10 @@ both sides on every push.
   its files to a temporary directory of its own. `sessions` and `checked_weeks`
   take `sports=` (all three by default) and `every=` (a snapshot with every
   threshold); draw rides only where a test needs them, and say why beside it.
+  `week_inputs` draws a week of the bike alone, as before; `sports_week_inputs`
+  draws it first, so its examples are drawn as they were, and then one of
+  `SETS_OF_SPORTS` (the bike alone first), windows naming sports, every
+  threshold and a long run's day.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on

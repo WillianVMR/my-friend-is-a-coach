@@ -11,7 +11,10 @@ from typing import Any
 
 import pytest
 from hypothesis import given
+from hypothesis import strategies as st
 
+from app.athlete.availability import WEEKDAYS, Weekday
+from app.methodology.schema import Sport
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
@@ -27,8 +30,8 @@ from app.planner.stored import (
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.zones import TimeInZones
 from tests.planner.plans import lthr_step, step
-from tests.planner.test_plan import BUILD_MONDAY, EARLIER_PLAN, reference_inputs
-from tests.strategies import sessions, week_inputs
+from tests.planner.test_plan import BUILD_MONDAY, EARLIER_PLAN, reference_inputs, sports_inputs
+from tests.strategies import SETS_OF_SPORTS, sessions, sports_week_inputs, week_inputs
 
 
 def through_json(value: Any) -> Any:
@@ -631,3 +634,117 @@ def test_a_copy_with_a_pace_and_a_css_is_the_same_as_itself_read_back() -> None:
     assert snapshot_from_json(through_json(copy)["snapshot"]) == Snapshot(
         ftp=250.0, lthr=160.0, threshold_pace=270.0, css=97.5
     )
+
+
+# --- the sports of a plan and the long run's day (step 9 of stage 3) -------------------------
+
+
+def copy_for(sports: tuple[Sport, ...], *, long_run_day: Weekday | None = "thu") -> dict[str, Any]:
+    """The parameters of the reference build week planned for `sports`, with every
+    threshold and the long run's day `long_run_day`."""
+    inputs = replace(
+        sports_inputs(sports),
+        preferences=replace(reference_inputs(BUILD_MONDAY).preferences, long_run_day=long_run_day),
+    )
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan), answer
+    return parameters(answer)
+
+
+def test_the_copy_of_a_plan_of_the_bike_alone_names_neither_sports_nor_a_long_run_day() -> None:
+    # The long run's day is set, and the plan of the bike alone does not read it.
+    found = copy_for(("bike",))
+
+    assert set(found) == KEYS
+    assert found["preferences"] == {
+        "long_ride_day": "sat",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+    }
+    assert found["version"] == 1
+
+
+def test_the_copy_of_a_plan_of_three_sports_holds_them_and_the_long_run_day() -> None:
+    found = copy_for(("bike", "run", "swim"))
+
+    assert set(found) == KEYS | {"sports"}
+    assert found["sports"] == ["bike", "run", "swim"]
+    assert found["preferences"] == {
+        "long_ride_day": "sat",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+        "long_run_day": "thu",
+    }
+    assert found["version"] == 1
+    assert through_json(found) == found
+
+
+def test_the_copy_of_a_plan_with_the_run_holds_no_long_run_day_as_null() -> None:
+    found = copy_for(("bike", "run"), long_run_day=None)
+
+    assert found["sports"] == ["bike", "run"]
+    assert "long_run_day" in found["preferences"]
+    assert found["preferences"]["long_run_day"] is None
+
+
+def test_the_copy_of_a_plan_of_the_bike_and_the_swim_holds_no_long_run_day() -> None:
+    found = copy_for(("bike", "swim"))
+
+    assert found["sports"] == ["bike", "swim"]
+    assert "long_run_day" not in found["preferences"]
+
+
+def test_copies_that_differ_only_by_the_sports_are_not_the_same() -> None:
+    # The same inputs but the sports; the ceilings and the first position are
+    # what the plans worked out, so they are kept from the first copy to leave
+    # the sports the only difference.
+    one = copy_for(("bike",))
+    other = dict(copy_for(("bike", "swim")), ceilings=one["ceilings"])
+    another = dict(one, sports=["bike", "swim"])
+
+    assert other["first_position"] == one["first_position"]
+    assert not same_inputs(one, other)
+    assert not same_inputs(other, one)
+    assert same_inputs(other, another)
+    assert not same_inputs(one, another)
+
+
+def test_copies_with_the_run_that_differ_only_by_the_long_run_day_are_not_the_same() -> None:
+    one = copy_for(("bike", "run", "swim"), long_run_day="thu")
+    other = copy_for(("bike", "run", "swim"), long_run_day="wed")
+    by_hand = through_json(one)
+    by_hand["preferences"]["long_run_day"] = "wed"
+
+    assert not same_inputs(one, by_hand)
+    assert not same_inputs(by_hand, one)
+    # The two plans differ by the long run's day, and maybe by more.
+    assert not same_inputs(one, other)
+
+
+# The sets of sports without the run, and a long run's day: none or a weekday. The
+# preferences' own checks do not bind the week builder, so any weekday is drawn.
+WITHOUT_THE_RUN = st.sampled_from([one for one in SETS_OF_SPORTS if "run" not in one])
+LONG_RUN_DAYS = st.none() | st.sampled_from(WEEKDAYS)
+
+
+@given(sports_week_inputs(), WITHOUT_THE_RUN, LONG_RUN_DAYS, LONG_RUN_DAYS)
+def test_a_week_without_the_run_is_the_same_whatever_the_long_run_day(
+    inputs: WeekInputs,
+    sports: tuple[Sport, ...],
+    one_day: Weekday | None,
+    other_day: Weekday | None,
+) -> None:
+    # The proof that the copy may leave the long run's day out of a plan
+    # without the run: nothing the week builder answers reads it then. The
+    # sports drawn by `sports_week_inputs` are replaced by a set without the
+    # run, and two days are drawn over the same other inputs.
+    planned = replace(inputs, sports=sports)
+
+    one = build_week(
+        replace(planned, preferences=replace(inputs.preferences, long_run_day=one_day))
+    )
+    other = build_week(
+        replace(planned, preferences=replace(inputs.preferences, long_run_day=other_day))
+    )
+
+    assert one == other

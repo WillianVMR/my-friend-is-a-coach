@@ -58,6 +58,28 @@ REASONS: dict[Reason, str] = {
     "long": "The week's long ride.",
     "fill": "Easy riding that brings the week to its load.",
 }
+# The same sentences by the session's sport: a ruling of the planner of step 9 of
+# stage 3. The bike's are `REASONS` itself. The table is total, though no week has
+# a long swim (`app.planner.fill.LONG_SPORTS`).
+REASONS_BY_SPORT: dict[Sport, dict[Reason, str]] = {
+    "bike": REASONS,
+    "run": {
+        "key": "One of the week's key sessions.",
+        "long": "The week's long run.",
+        "fill": "Easy running that brings the week to its load.",
+    },
+    "swim": {
+        "key": "One of the week's key sessions.",
+        "long": "The week's long swim.",
+        "fill": "Easy swimming that brings the week to its load.",
+    },
+}
+
+
+def reason_sentence(reason: Reason, sport: Sport) -> str:
+    """The fixed sentence of why a session of the sport is in its week (`REASONS_BY_SPORT`):
+    for a ride, `REASONS`'s own."""
+    return REASONS_BY_SPORT[sport][reason]
 
 
 def _positive(value: float | None, name: str) -> None:

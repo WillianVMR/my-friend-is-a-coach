@@ -15,6 +15,7 @@ import pytest
 from app.athlete.availability import WEEKDAYS, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
+from app.methodology.schema import Sport
 from app.planner.ceiling import ceilings
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import OutlineInputs, build_outline
@@ -33,6 +34,7 @@ from app.planner.plan import (
     title_of,
 )
 from app.planner.week import Refusal
+from app.validation.week import WeekContext, validate_week
 from tests.planner import reference
 from tests.validation.weeks import MONDAY, methodology
 
@@ -310,6 +312,74 @@ def test_the_ceilings_come_from_the_weekly_template_not_the_weeks_windows(
     )
     assert made(inputs).ceilings == found
     assert found["base"] > 0.0
+
+
+# --- several sports (step 9 of stage 3) ----------------------------------------------------
+
+EVERY: tuple[Sport, ...] = ("bike", "run", "swim")
+# The reference cyclist's thresholds with a made-up threshold pace of 270 s/km and
+# a CSS of 100 s/100 m.
+EVERY_THRESHOLD = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=100.0)
+
+
+def sports_inputs(
+    sports: tuple[Sport, ...] = EVERY, *, snapshot: Snapshot = EVERY_THRESHOLD
+) -> PlanInputs:
+    """The reference build week's inputs (`reference_inputs`), planned for `sports` with
+    `snapshot`; the reference week before, of rides, is kept."""
+    return replace(reference_inputs(BUILD_MONDAY), sports=sports, snapshot=snapshot)
+
+
+def test_a_plan_of_three_sports_has_a_first_week_of_the_three_that_passes_every_check() -> None:
+    inputs = sports_inputs()
+
+    plan = made(inputs)
+
+    assert plan.ceilings == ceilings(
+        methodology=inputs.methodology,
+        template=inputs.template,
+        limits=inputs.limits,
+        preferences=inputs.preferences,
+        snapshot=inputs.snapshot,
+        levels=inputs.levels,
+        sports=EVERY,
+    )
+    week = plan.built.week
+    assert {one.sport for one in week.sessions} == {"bike", "run", "swim"}
+    context = WeekContext(
+        methodology=inputs.methodology,
+        windows={day: tuple(inputs.windows.get(day, ())) for day in inputs.week.days},
+        limits=inputs.limits,
+        fitness_before=inputs.fitness,
+        before=() if inputs.before is None else inputs.before.sessions,
+        planned_days=plan.outline.weeks[0].planned_days,
+    )
+    assert validate_week(week, context) == []
+
+
+def test_a_plan_of_the_bike_and_the_run_without_a_threshold_pace_is_refused() -> None:
+    answer = make_plan(
+        sports_inputs(("bike", "run"), snapshot=replace(EVERY_THRESHOLD, threshold_pace=None))
+    )
+
+    assert answer == Refusal(
+        case="no_threshold_pace",
+        sentence="A week with runs cannot be planned without a threshold pace.",
+        broken=(),
+    )
+
+
+@pytest.mark.parametrize("sports", [(), ("run", "bike"), ("bike", "bike"), ("ski",)])
+def test_sports_the_week_builder_refuses_reach_the_caller(sports: Any) -> None:
+    with pytest.raises(ValueError, match="bike, run and swim"):
+        make_plan(sports_inputs(sports))
+
+
+def test_the_bike_alone_said_is_the_plan_of_the_default() -> None:
+    inputs = reference_inputs(BUILD_MONDAY)
+
+    assert inputs.sports == ("bike",)
+    assert made(replace(inputs, sports=("bike",))) == made(inputs)
 
 
 # --- the sentences -------------------------------------------------------------------------

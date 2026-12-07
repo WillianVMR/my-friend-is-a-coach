@@ -43,7 +43,7 @@ from functools import cache
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.schema import KeyTemplate, PhaseName
+from app.methodology.schema import KeyTemplate, PhaseName, Sport
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.sessions import fill_session, key_session
@@ -118,8 +118,10 @@ def inputs(
     before: Sequence[PlannedSession] = (),
     planned_days: int = 7,
     phase: PhaseName = "build",
+    sports: tuple[Sport, ...] = ("bike",),
 ) -> WeekInputs:
-    """The Polarized file's build phase and the usual week unless told otherwise."""
+    """The Polarized file's build phase, the usual week and the bike alone unless told
+    otherwise."""
     return WeekInputs(
         methodology=methodology if methodology is not None else polarized(),
         week=outline_week(target, phase=phase, planned_days=planned_days),
@@ -130,6 +132,7 @@ def inputs(
         levels=levels,
         fitness_before=fitness,
         before=before,
+        sports=sports,
     )
 
 

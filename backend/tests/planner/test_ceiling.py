@@ -59,7 +59,7 @@ import pytest
 from app.athlete.availability import Limits, Weekday, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PHASE_NAMES, PhaseName
+from app.methodology.schema import PHASE_NAMES, PhaseName, Sport
 from app.planner.ceiling import (
     CEILING_MONDAY,
     ceiling_inputs,
@@ -71,8 +71,17 @@ from app.planner.ceiling import (
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.sessions import fill_session, key_session
-from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
-from tests.validation.weeks import DAYS, MONDAY, WEEK, methodology, set_rule
+from app.planner.week import (
+    BuiltWeek,
+    Refusal,
+    RefusalCase,
+    WeekInputs,
+    build_week,
+    key_cycle,
+    weeks_by_count,
+)
+from tests.planner.week_inputs import polarized
+from tests.validation.weeks import DAYS, MONDAY, PACES, WEEK, methodology, set_rule
 
 # The builder's week runs from Monday 23 to Sunday 29 November 2026
 # (`tests.validation.weeks`).
@@ -530,3 +539,140 @@ def test_a_phase_with_a_week_above_zero_answers_none(tmp_path: Path) -> None:
     # Meant for a phase whose ceiling is 0.0; asked about one that builds a
     # week of 131.757 (the first test), it answers None and does not raise.
     assert why_empty_of(methodology(tmp_path), "build", SMALL) is None
+
+
+# --- several sports (step 9 of stage 3) ----------------------------------------------------
+
+# The shipped Polarized file, an athlete with every threshold (`PACES`: an FTP of
+# 250 W, an LTHR of 160 bpm, a threshold pace of 270 s/km and a CSS of 100 s/100 m),
+# Monday to rest, the long ride on Saturday, easy rides outdoors, no weekly limit.
+# One window a day, each for any sport:
+#   Tuesday to Friday  06:00 to 07:30    90 min
+#   Saturday           08:00 to 12:00   240 min
+#   Sunday             08:00 to 11:00   180 min
+EVERY: tuple[Sport, ...] = ("bike", "run", "swim")
+SIX_WINDOWS: Template = {
+    "tue": [window(time(6, 0), time(7, 30))],
+    "wed": [window(time(6, 0), time(7, 30))],
+    "thu": [window(time(6, 0), time(7, 30))],
+    "fri": [window(time(6, 0), time(7, 30))],
+    "sat": [window(time(8, 0), time(12, 0))],
+    "sun": [window(time(8, 0), time(11, 0))],
+}
+TRIATHLETE_WISHES = Preferences(long_ride_day="sat", rest_day="mon", easy_rides="outdoor")
+
+
+def triathlete_ceilings(
+    snapshot: Snapshot, sports: tuple[Sport, ...] | None = None
+) -> dict[PhaseName, float]:
+    """The ceilings of the triathlete, with `sports` given only when not None."""
+    if sports is None:
+        return ceilings(
+            methodology=polarized(),
+            template=SIX_WINDOWS,
+            limits=NO_LIMIT,
+            preferences=TRIATHLETE_WISHES,
+            snapshot=snapshot,
+            levels={},
+        )
+    return ceilings(
+        methodology=polarized(),
+        template=SIX_WINDOWS,
+        limits=NO_LIMIT,
+        preferences=TRIATHLETE_WISHES,
+        snapshot=snapshot,
+        levels={},
+        sports=sports,
+    )
+
+
+def triathlete_week(phase: PhaseName, snapshot: Snapshot, sports: tuple[Sport, ...]) -> WeekInputs:
+    return ceiling_inputs(
+        phase,
+        monday=CEILING_MONDAY,
+        methodology=polarized(),
+        template=SIX_WINDOWS,
+        limits=NO_LIMIT,
+        preferences=TRIATHLETE_WISHES,
+        snapshot=snapshot,
+        levels={},
+        sports=sports,
+    )
+
+
+def heaviest_week(phase: PhaseName, sports: tuple[Sport, ...], snapshot: Snapshot) -> BuiltWeek:
+    """The heaviest week `weeks_by_count` builds over every start of the cycle and every
+    count, worked out here apart from `heaviest`."""
+    given = triathlete_week(phase, snapshot, sports)
+    weeks = []
+    for first in range(len(key_cycle(given.methodology.phase(phase), sports))):
+        answer = weeks_by_count(given, target=None, judge_ramp=False, first=first)
+        assert not isinstance(answer, Refusal)
+        weeks += [one.built for one in answer if one.built is not None]
+    return max(weeks, key=lambda one: one.load)
+
+
+@pytest.mark.parametrize("phase", PHASE_NAMES)
+def test_the_ceiling_of_three_sports_is_their_heaviest_week(phase: PhaseName) -> None:
+    found = triathlete_ceilings(PACES, EVERY)
+    week = heaviest_week(phase, EVERY, PACES)
+
+    assert found[phase] == week.load
+    assert found[phase] == heaviest(triathlete_week(phase, PACES, EVERY))
+    # Six windows, one a day from Tuesday to Sunday, and a window is taken once:
+    # at most six sessions, and the heaviest week has all six, of the three sports.
+    sessions = week.week.sessions
+    assert len(sessions) == 6
+    assert sorted({one.day.strftime("%a") for one in sessions}) == sorted(
+        ["Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    )
+    assert {one.sport for one in sessions} == set(EVERY)
+
+
+def test_the_ceiling_of_the_bike_alone_is_unchanged_by_saying_so() -> None:
+    # The bike alone is the default: saying it changes nothing, and its heaviest
+    # week holds rides alone.
+    alone = triathlete_ceilings(PACES)
+
+    assert triathlete_ceilings(PACES, ("bike",)) == alone
+    for phase in PHASE_NAMES:
+        week = heaviest_week(phase, ("bike",), PACES)
+        assert alone[phase] == week.load
+        assert {one.sport for one in week.week.sessions} == {"bike"}
+
+
+@pytest.mark.parametrize(
+    ("sports", "snapshot", "case", "sentence"),
+    [
+        (
+            ("bike", "run"),
+            replace(PACES, threshold_pace=None),
+            "no_threshold_pace",
+            "A week with runs cannot be planned without a threshold pace.",
+        ),
+        (
+            ("swim",),
+            replace(PACES, css=None),
+            "no_css",
+            "A week with swims cannot be planned without a CSS.",
+        ),
+    ],
+)
+def test_a_run_or_swim_threshold_missing_is_why_every_ceiling_is_zero(
+    sports: tuple[Sport, ...], snapshot: Snapshot, case: RefusalCase, sentence: str
+) -> None:
+    found = triathlete_ceilings(snapshot, sports)
+
+    assert found == dict.fromkeys(PHASE_NAMES, 0.0)
+    for phase in PHASE_NAMES:
+        reason = why_empty(
+            phase,
+            methodology=polarized(),
+            template=SIX_WINDOWS,
+            limits=NO_LIMIT,
+            preferences=TRIATHLETE_WISHES,
+            snapshot=snapshot,
+            levels={},
+            sports=sports,
+        )
+        assert reason == Refusal(case=case, sentence=sentence, broken=())
