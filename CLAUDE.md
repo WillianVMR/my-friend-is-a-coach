@@ -223,8 +223,9 @@ both sides on every push.
   its text is written there. A run's step is `- 3m 3:54/km-4:05/km Pace`, a swim's
   `- 400mtr 1:33/100m-1:38/100m Pace` (or a duration in place of the distance), the
   faster end first; `percents` refuses a step against `css`. A ride's text must
-  stay as it was. That route answers a ride's steps only until step 10 of stage 3
-  widens its response model, its example and the frontend's type together.
+  stay as it was. That route answers steps against every anchor: a pace's target
+  in whole seconds, the faster end first, `percent` null against `css`, and
+  `metres` for a swim step by distance; a ride answers as before.
 - The detail of an activity (`app/api/activities.py`) reads stored columns and
   never the payload. It leaves out what would mislead: power that was not
   measured, a normalized power or an FTP that is not behind a number of ours.
@@ -253,9 +254,11 @@ both sides on every push.
   and the swim's CSS. Whatever reads "the FTP" or "the LTHR" names the bike
   (`BIKE`) when it calls `confirmed`, and tests hold that a plan and a ride's load
   read nothing of another sport's. The FTP, the run's threshold pace and the
-  swim's CSS are read by the loads (spec 8.5), and the bike's FTP and LTHR by
-  Generate, as they hold on the Monday of the week it makes; nothing reads the
-  maximum heart rate, nor the run's heart rates, yet.
+  swim's CSS are read by the loads (spec 8.5), and by Generate, as they hold on
+  the Monday of the week it makes, the thresholds of the planned sports: the
+  bike's FTP and LTHR, the run's threshold pace, the swim's CSS, each only when
+  its sport is planned (so a bike plan's snapshot is as before); nothing reads
+  the maximum heart rate, nor the run's heart rates, yet.
 - A pace is text on the way in (`4:05`) and seconds when stored and answered:
   whole seconds per kilometre for a threshold pace, seconds per 100 m for a CSS,
   whole or half. Reading a text into seconds is `app/athlete/pace.py`'s alone;
@@ -298,8 +301,9 @@ both sides on every push.
   Intervals.icu's profile; no route sets it, and `PUT` refuses a body that names
   it. Units are metric and are not collected. The pure planner takes the sports
   as an input (`WeekInputs.sports`, `PlanInputs.sports`, the bike alone by
-  default) and never reads the profile itself; Generate passes the bike alone,
-  and the base says bike, until step 10 of stage 3 reads the profile there. On
+  default) and never reads the profile itself; Generate passes the profile's
+  sports (`sports_of` in `week_reading`), whatever the event, and the base names
+  them. On
   Settings the Profile section
   (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
   the one thing the form checks; everything else is the server's to refuse.
@@ -332,8 +336,7 @@ both sides on every push.
   is hidden, which it is unless the profile names the run. The week builder
   reads it only for a week planned with the run (the key sessions' first pass
   leaves it free, and the long run's slot goes there), and `parameters` writes it
-  only then, so a bike plan's copy is unchanged. Generate plans the bike alone
-  until step 10, so nothing stored reads it yet.
+  only then, so a bike plan's copy is unchanged.
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -433,8 +436,10 @@ both sides on every push.
   takes in `key_cycle`, `_first_after` and `_choose` (`week.py`); the states of
   the easy training in the walk of `_Easy`. A ride and a run never share a day.
   Sentences by sport are `reason_sentence` (`model.py`) and
-  `limited_by_sentence` (`week.py`); `REASONS` and `LIMITED_BY` stay the bike's,
-  which the API still reads until step 10. Open water is never planned (spec
+  `limited_by_sentence` (`week.py`), and the API says every reason and every
+  week's limit through them, the plan's sports read from its stored copy
+  (`sports_planned` in `stored.py`, the bike alone when it names none);
+  `REASONS` and `LIMITED_BY` stay the bike's. Open water is never planned (spec
   R51): a swim goes to the pool alone.
 - The numbers of a planned week come from `planned_load` and the templates of the
   methodology file, never from the frontend or a model (D1, D2). The load is by
@@ -465,8 +470,9 @@ both sides on every push.
   week Generate makes now) and stores what is made; it writes none of their rules
   again. Fitness and the reference load come from the series of the plan's
   sports added up (R31, 2026-12-07): the pure rules are `loads_done` and
-  `fitness_of` (`reads.py`), and `store.py` still reads the bike's series alone
-  until step 10.
+  `fitness_of` (`reads.py`), which `store.py` feeds with the planned sports'
+  series (`loads_by_sport`, `fitness_by_sport`) up to `series_last_day`, the
+  last day of the series of all sports, which every sport's series shares.
   The stored form of a ride (`steps_to_json`, `snapshot_to_json`) keeps the six
   keys and the `{"ftp", "lthr"}` of stage 2, byte for byte, and tests pin that
   JSON. A step against `css` is stored with `offset` in place of `fraction`, and
@@ -474,7 +480,9 @@ both sides on every push.
   snapshot only when it holds them, so `PARAMETERS_VERSION` stays 1. `parameters`
   writes `sports` only when they are not the bike alone, and the long run's day
   only when the run is planned, the only plan that reads it, for the same
-  reason: a bike plan's copy stays byte for byte as it was.
+  reason: a bike plan's copy stays byte for byte as it was. `planned_session`
+  holds the bike, the run and the swim in the five environments (migration
+  0019, whose downgrade the database refuses while a run or swim is stored).
 - A Generate request names the Monday of its week (`week_start`), and the server
   makes that week or refuses (`asked_week` in `reads.py`, spec 10.2): so the same
   request means the same week before and after it was carried out. The frontend
@@ -490,8 +498,10 @@ both sides on every push.
   `stored.py`), with the same methodology id and file hash: equal in every field
   but `NOT_COMPARED`. A new input of the plan must be added to `parameters`, or
   two plans that differ by it compare equal and the second Generate writes nothing.
-- What a generated week adds up to (`load`, `seconds` of `GET /plan/weeks`) is
-  worked out when read from its stored sessions, and is not stored.
+- What a generated week adds up to (`load`, `seconds` and `by_sport` of
+  `GET /plan/weeks`) is worked out when read from its stored sessions, and is not
+  stored. `thresholds_changed` compares every threshold the plan is made with, by
+  its sports.
 - A refusal of the plan is a fixed sentence beside the code that refuses: what is
   missing in `MISSING` (`ready.py`), the week builder's `SENTENCES` and
   `LIMITED_BY` (`week.py`), `NOTHING_FITS_SENTENCE` (`plan.py`), and
@@ -500,7 +510,10 @@ both sides on every push.
   repeats the sentences through `explain` and writes none of its own.
 - What is still missing before a week can be generated is `ready.missing`, and
   nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
-  for Settings (`StillMissing.tsx`). Where each case is put right on Settings is
+  for Settings (`StillMissing.tsx`). It takes the plan's sports: `no_ftp`,
+  `no_lthr` and `no_window` only when the bike is planned, `no_threshold_pace`,
+  `no_css`, `no_run_window` and `no_swim_window` by their sport, in the order of
+  `MISSING`. Where each case is put right on Settings is
   `WHERE` in `src/pages/settings/sections.ts`, for both screens. A write that can
   change the list asks the plan again (`askPlanAgain` in `src/api/plan.ts`).
 - Property tests use Hypothesis under one profile, registered and loaded in
@@ -738,8 +751,9 @@ both sides on every push.
   list is above `INPUTS`). The methodology goes by
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
   list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
-  on Settings and on the Calendar, as in `/planning?plan=marked` (the list is above
-  `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
+  on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned
+  session's page; `?plan=triathlon` is a plan of rides, runs and swims (the list
+  is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Publishing goes by `?publish=off|replaced|other-length`
   on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
