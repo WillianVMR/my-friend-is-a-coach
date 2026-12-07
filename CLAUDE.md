@@ -854,10 +854,17 @@ both sides on every push.
   closes or the button pressed is gone, `useReturnFocus` puts the focus back.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
-  over lengths of time on a logarithmic axis. A chart shows the numbers of one point
+  over lengths of time on a logarithmic axis. Each off unless asked, it can also
+  hold a value until the next point and step there, mark every point (or those a
+  test passes), leave 0 out of the values' axis, and turn that axis upside down with
+  ticks the caller formats. A chart shows the numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
+- Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
+  read `GET /athlete/thresholds` and draw the server's values, computing none: not
+  which value holds on a day. A threshold's names, sources and written values are
+  in `src/pages/settings/thresholdWords.ts`, which Settings reads too.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in
   `frontend/mock` is invented. Look at phone width too: the tests have no layout,
