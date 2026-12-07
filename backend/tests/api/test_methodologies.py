@@ -251,7 +251,12 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
     choose(api, "made_up")
-    preferences = {"long_ride_day": "sat", "rest_day": "mon", "easy_rides": "outdoor"}
+    preferences = {
+        "long_ride_day": "sat",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+        "long_run_day": "wed",
+    }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
     assert api.get(LIST).json()["chosen"] == "made_up"

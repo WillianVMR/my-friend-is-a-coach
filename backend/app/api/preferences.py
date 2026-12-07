@@ -1,4 +1,5 @@
-"""The athlete's preferences for planning: the long ride, the rest day, easy rides (spec 3, 16).
+"""The athlete's preferences for planning: the long ride, the rest day, easy rides and the long
+run (spec 3, 16).
 
 The rules are `app.athlete.preferences`'s; here they become answers. The
 preferences share their stored row with the limits on the week, and saving
@@ -27,17 +28,24 @@ class Preferences(BaseModel):
     long_ride_day: Weekday | None
     rest_day: Weekday | None
     easy_rides: rules.EasyRides
+    # Null: no preference. Nothing plans by it before step 9 of stage 3.
+    long_run_day: Weekday | None
 
 
 class PreferencesSent(BaseModel):
     long_ride_day: Weekday | None
     rest_day: Weekday | None
     easy_rides: rules.EasyRides
+    # Absent is null, so a body that does not name it still works.
+    long_run_day: Weekday | None = None
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {"description": "There is no athlete yet"},
-    422: {"description": "The long ride and the rest day are the same day"},
+    422: {
+        "description": "The long ride, the rest day and the long run are not on days that "
+        "can go together"
+    },
 }
 
 
@@ -66,6 +74,7 @@ def save_preferences(said: PreferencesSent, request: Request) -> Preferences:
                         long_ride_day=said.long_ride_day,
                         rest_day=said.rest_day,
                         easy_rides=said.easy_rides,
+                        long_run_day=said.long_run_day,
                     ),
                 )
             except Refused as refused:
@@ -84,4 +93,5 @@ def _preferences(session: Session, athlete: Athlete | None) -> Preferences:
         long_ride_day=stored.long_ride_day,
         rest_day=stored.rest_day,
         easy_rides=stored.easy_rides,
+        long_run_day=stored.long_run_day,
     )

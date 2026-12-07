@@ -895,6 +895,8 @@ export interface Preferences {
   rest_day: Weekday | null
   /** "trainer" until the athlete says otherwise. */
   easy_rides: EasyRides
+  /** Null: no preference. Nothing plans by it before step 9 of stage 3. */
+  long_run_day: Weekday | null
 }
 
 /** The preferences as sent (PUT /preferences). The server checks them. */
@@ -902,6 +904,11 @@ export interface PreferencesSent {
   long_ride_day: Weekday | null
   rest_day: Weekday | null
   easy_rides: EasyRides
+  /**
+   * The server takes a body without it as none. The screen always sends it,
+   * the stored value when the run is not practiced, so a save never clears it.
+   */
+  long_run_day: Weekday | null
 }
 
 /** The sports a methodology may name (spec 9.2). */

@@ -27,6 +27,7 @@ PLANNING_DEFAULTS: dict[str, Any] = {
     "rest_day": None,
     "easy_rides": "trainer",
     "methodology_id": None,
+    "long_run_day": None,
 }
 
 

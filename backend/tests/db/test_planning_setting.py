@@ -33,6 +33,7 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
     assert stored.id.version == 7
     assert (stored.max_sessions_per_day, stored.weekly_minutes_max) == (2, None)
     assert (stored.long_ride_day, stored.rest_day, stored.easy_rides) == (None, None, "trainer")
+    assert stored.long_run_day is None
 
 
 @pytest.mark.parametrize(
@@ -47,6 +48,10 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
         },
         {"long_ride_day": "sun", "rest_day": None},
         {"long_ride_day": None, "rest_day": "fri"},
+        {"long_ride_day": "sat", "rest_day": "mon", "long_run_day": "thu"},
+        # The table does not hold the day after the long ride: the rules do.
+        {"long_ride_day": "sat", "rest_day": None, "long_run_day": "sun"},
+        {"long_ride_day": None, "rest_day": None, "long_run_day": "wed"},
     ],
 )
 def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any]) -> None:
@@ -69,6 +74,12 @@ def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any
         ({"rest_day": "Mon"}, "ck_planning_setting_rest_day"),
         ({"long_ride_day": "sat", "rest_day": "sat"}, "ck_planning_setting_long_ride_not_rest"),
         ({"easy_rides": "gravel"}, "ck_planning_setting_easy_rides"),
+        ({"long_run_day": "thursday"}, "ck_planning_setting_long_run_day"),
+        ({"long_run_day": "mon", "rest_day": "mon"}, "ck_planning_setting_long_run_not_rest"),
+        (
+            {"long_run_day": "sat", "long_ride_day": "sat"},
+            "ck_planning_setting_long_run_not_long_ride",
+        ),
     ],
 )
 def test_what_is_not_a_planning_setting_is_refused(

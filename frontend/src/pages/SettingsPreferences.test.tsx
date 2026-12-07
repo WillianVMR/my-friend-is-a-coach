@@ -38,6 +38,9 @@ const json = (body: unknown) => () => Response.json(body)
 const refused = (status: number, detail: string) => () =>
   Response.json({ detail }, { status })
 
+/** A profile of the bike alone: the long run's day is not shown. */
+const bikeAlone = json({ ...profileExample, sports: ['bike'] })
+
 /** The example with some of its fields changed. */
 const preferences = (changes: Partial<Preferences>): Preferences => ({
   ...preferencesExample,
@@ -89,7 +92,7 @@ afterEach(() => {
 
 describe('the preferences', () => {
   it('say what they are, and what reads them', async () => {
-    const { section } = await open()
+    const { section } = await open({ [PROFILE]: bikeAlone })
 
     expect(
       within(section).getByText(
@@ -126,7 +129,7 @@ describe('the preferences', () => {
   })
 
   it('show the long ride’s day, the rest day and where the easy rides are done, and that the rest day is a wish', async () => {
-    const { section } = await open()
+    const { section } = await open({ [PROFILE]: bikeAlone })
 
     expect(shown(section)).toEqual({
       'Long ride': 'Saturday',
@@ -150,6 +153,7 @@ describe('the preferences', () => {
           long_ride_day: null,
           rest_day: null,
           easy_rides: 'outdoor',
+          long_run_day: null,
         }),
       ),
     })
@@ -157,8 +161,37 @@ describe('the preferences', () => {
     expect(shown(section)).toEqual({
       'Long ride': 'No preference',
       'Rest day': 'No preference',
+      'Long run': 'No preference',
       'Easy rides': 'Outdoors',
     })
+  })
+
+  it('show the long run’s day to an athlete who runs, and that nothing plans by it yet', async () => {
+    const { section } = await open()
+
+    expect(shown(section)).toEqual({
+      'Long ride': 'Saturday',
+      'Rest day': 'Monday',
+      'Long run': 'Thursday',
+      'Easy rides': 'On the trainer',
+    })
+    expect(
+      within(section).getByText(
+        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the day of the long run.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('do not show the long run’s day to an athlete who does not run', async () => {
+    const { section } = await open({ [PROFILE]: bikeAlone })
+
+    expect(shown(section)).not.toHaveProperty('Long run')
+    expect(within(section).queryByText(/long run/)).toBeNull()
   })
 
   it('before anything has come in say to import the history first, and offer nothing', async () => {
@@ -168,6 +201,7 @@ describe('the preferences', () => {
         long_ride_day: null,
         rest_day: null,
         easy_rides: 'trainer',
+        long_run_day: null,
       }),
     })
 
@@ -311,7 +345,8 @@ describe('changing the preferences', () => {
     ]
     const longRide = form.getByRole('combobox', { name: 'Long ride' })
     const restDay = form.getByRole('combobox', { name: 'Rest day' })
-    for (const select of [longRide, restDay]) {
+    const longRun = form.getByRole('combobox', { name: 'Long run' })
+    for (const select of [longRide, restDay, longRun]) {
       expect(
         within(select)
           .getAllByRole('option')
@@ -323,6 +358,10 @@ describe('changing the preferences', () => {
     expect(restDay).toHaveDisplayValue('Monday')
     expect(restDay).toHaveAccessibleDescription(
       'A wish: the plan keeps it when the week allows. It is not a rule.',
+    )
+    expect(longRun).toHaveDisplayValue('Thursday')
+    expect(longRun).toHaveAccessibleDescription(
+      'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.',
     )
     expect(form.getByRole('group', { name: 'Easy rides' })).toBeInTheDocument()
     expect(form.getByRole('radio', { name: 'On the trainer' })).toBeChecked()
@@ -336,7 +375,13 @@ describe('changing the preferences', () => {
 
   it('starts each day at no preference when none is stored', async () => {
     const { form } = await startChanging({
-      [PREFERENCES]: json(preferences({ long_ride_day: null, rest_day: null })),
+      [PREFERENCES]: json(
+        preferences({
+          long_ride_day: null,
+          rest_day: null,
+          long_run_day: null,
+        }),
+      ),
     })
 
     expect(
@@ -345,6 +390,56 @@ describe('changing the preferences', () => {
     expect(form.getByRole('combobox', { name: 'Rest day' })).toHaveDisplayValue(
       'No preference',
     )
+    expect(form.getByRole('combobox', { name: 'Long run' })).toHaveDisplayValue(
+      'No preference',
+    )
+  })
+
+  it('offers no long run’s day to an athlete who does not run, and sends the one stored unchanged', async () => {
+    const { calls, user, form } = await startChanging({
+      [PROFILE]: bikeAlone,
+      [SAVE]: json(preferences({ long_ride_day: 'sun' })),
+    })
+
+    expect(form.queryByRole('combobox', { name: 'Long run' })).toBeNull()
+    expect(form.queryByText(/long run/)).toBeNull()
+    await user.selectOptions(
+      form.getByRole('combobox', { name: 'Long ride' }),
+      'Sunday',
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/v1/preferences',
+        body: {
+          long_ride_day: 'sun',
+          rest_day: 'mon',
+          easy_rides: 'trainer',
+          long_run_day: 'thu',
+        },
+      },
+    ])
+  })
+
+  it('sends no long run’s day when none is stored and it is not shown', async () => {
+    const { calls, user, form } = await startChanging({
+      [PROFILE]: bikeAlone,
+      [PREFERENCES]: json(preferences({ long_run_day: null })),
+      [SAVE]: json(preferences({ long_run_day: null })),
+    })
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toEqual({
+      long_ride_day: 'sat',
+      rest_day: 'mon',
+      easy_rides: 'trainer',
+      long_run_day: null,
+    })
   })
 
   it('sends what was chosen, then shows the answer without asking again and says it is saved', async () => {
@@ -354,6 +449,7 @@ describe('changing the preferences', () => {
           long_ride_day: 'sun',
           rest_day: null,
           easy_rides: 'outdoor',
+          long_run_day: 'wed',
         }),
       ),
     })
@@ -366,6 +462,10 @@ describe('changing the preferences', () => {
       form.getByRole('combobox', { name: 'Rest day' }),
       'No preference',
     )
+    await user.selectOptions(
+      form.getByRole('combobox', { name: 'Long run' }),
+      'Wednesday',
+    )
     await user.click(form.getByRole('radio', { name: 'Outdoors' }))
     expect(writes(calls)).toEqual([])
     await user.click(form.getByRole('button', { name: 'Save' }))
@@ -377,13 +477,19 @@ describe('changing the preferences', () => {
     expect(shown(section)).toEqual({
       'Long ride': 'Sunday',
       'Rest day': 'No preference',
+      'Long run': 'Wednesday',
       'Easy rides': 'Outdoors',
     })
     expect(writes(calls)).toEqual([
       {
         method: 'PUT',
         path: '/api/v1/preferences',
-        body: { long_ride_day: 'sun', rest_day: null, easy_rides: 'outdoor' },
+        body: {
+          long_ride_day: 'sun',
+          rest_day: null,
+          easy_rides: 'outdoor',
+          long_run_day: 'wed',
+        },
       },
     ])
     expect(
@@ -414,7 +520,12 @@ describe('changing the preferences', () => {
       {
         method: 'PUT',
         path: '/api/v1/preferences',
-        body: { long_ride_day: 'sat', rest_day: 'sat', easy_rides: 'trainer' },
+        body: {
+          long_ride_day: 'sat',
+          rest_day: 'sat',
+          easy_rides: 'trainer',
+          long_run_day: 'thu',
+        },
       },
     ])
     expect(
@@ -425,6 +536,71 @@ describe('changing the preferences', () => {
     )
     expect(within(section).getByRole('status')).toHaveTextContent('')
   })
+
+  /** What is sent: the example as stored, with the days chosen. */
+  const stored = {
+    long_ride_day: 'sat',
+    rest_day: 'mon',
+    easy_rides: 'trainer',
+    long_run_day: 'thu',
+  }
+
+  it.each([
+    {
+      what: 'the long run on the rest day',
+      choose: { 'Long run': 'Monday' },
+      sentence: 'The long run and the rest day cannot be the same day',
+      sent: { ...stored, long_run_day: 'mon' },
+    },
+    {
+      what: 'the long run on the long ride’s day',
+      choose: { 'Long run': 'Saturday' },
+      sentence: 'The long run and the long ride cannot be the same day',
+      sent: { ...stored, long_run_day: 'sat' },
+    },
+    {
+      what: 'the long run the day after the long ride',
+      choose: { 'Long run': 'Sunday' },
+      sentence: 'The long run cannot be the day after the long ride',
+      sent: { ...stored, long_run_day: 'sun' },
+    },
+    {
+      // Sunday's day after is Monday: the server says so, not the form.
+      what: 'the long run on the Monday after a long ride on Sunday',
+      choose: {
+        'Long ride': 'Sunday',
+        'Rest day': 'No preference',
+        'Long run': 'Monday',
+      },
+      sentence: 'The long run cannot be the day after the long ride',
+      sent: {
+        ...stored,
+        long_ride_day: 'sun',
+        rest_day: null,
+        long_run_day: 'mon',
+      },
+    },
+  ])(
+    'sends $what, and shows the server’s refusal in its sentence',
+    async ({ choose, sentence, sent }) => {
+      const { section, calls, user, form } = await startChanging({
+        [SAVE]: refused(422, sentence),
+      })
+
+      for (const [name, day] of Object.entries(choose)) {
+        await user.selectOptions(form.getByRole('combobox', { name }), day)
+      }
+      await user.click(form.getByRole('button', { name: 'Save' }))
+
+      expect(await form.findByRole('alert')).toHaveTextContent(
+        new RegExp(`^${sentence}\\.$`),
+      )
+      expect(writes(calls)).toEqual([
+        { method: 'PUT', path: '/api/v1/preferences', body: sent },
+      ])
+      expect(within(section).getByRole('status')).toHaveTextContent('')
+    },
+  )
 
   it('shows a refusal for want of an athlete in the server’s sentence', async () => {
     const { section, user, form } = await startChanging({

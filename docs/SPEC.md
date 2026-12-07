@@ -448,14 +448,28 @@ limits and the single days.
   whether easy rides default to the trainer or outdoors.
 
 **Built so far** (stage 2, decided and built on 2026-12-02): three preferences,
-and the methodology chosen (below).
+and the methodology chosen (below). Step 8 of stage 3 added a fourth, the day of
+the long run.
 
 - The day of the long ride and the rest day, each a weekday or no preference, which
   is how both start. The two cannot be the same day, which is refused with the
   fixed sentence "The long ride and the rest day cannot be the same day".
 - Where easy rides are done, on the trainer or outdoors: on the trainer until the
   athlete says otherwise (10.5).
-- No day for the long run before stage 3, which builds the run.
+- **The day of the long run** (step 8 of stage 3, built on 2026-12-07; the athlete
+  approved the step's plan as written that day): a weekday or no preference, which
+  is how it starts, kept as `planning_setting.long_run_day` (6). The days are
+  checked in this order, and the first that fails is refused with its fixed
+  sentence: the long ride and the rest day on one day, "The long ride and the rest
+  day cannot be the same day"; the long run on the rest day, "The long run and the
+  rest day cannot be the same day"; the long run on the long ride's day, "The long
+  run and the long ride cannot be the same day"; and the long run on the day after
+  the long ride, "The long run cannot be the day after the long ride", Sunday's day
+  after being Monday (10.4). No preference is never refused. `PUT /preferences`
+  takes the long run's day as optional, a body without it meaning none (16).
+  Settings shows and changes it only when the profile names the run, and its form
+  always sends it, the stored day when the line is not shown, so a save never
+  clears it (4.4).
 - **The rest day is a wish** (decided on 2026-12-02): the plan keeps it when the
   week allows, and it is not an invariant (10.3, 11.1). The screen says so.
 - **Where they are kept.** The preferences and the limits on the week (3.3) share
@@ -487,6 +501,10 @@ and the methodology chosen (below).
 - **What reads them.** Generate, since step 11 of stage 2, as stored, the
   defaults included (10.2, "The plan as built"). Where easy rides are done also
   decides whether a week needs an LTHR, so it changes what Generate misses (4.4).
+  The long run's day is stored and answered, and nothing plans by it before the
+  triathlon week builder, step 9 of stage 3: the planner does not read it, and it
+  is not in the copy of a plan's inputs (`parameters`, 10.2), so changing it alone
+  makes no new plan. Step 9 reads it and adds it to that copy.
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -1079,6 +1097,17 @@ thresholds.
 - **Preferences.** The day of the long ride and the rest day, each or no
   preference, and where easy rides are done, changed in one form. The section says
   that the rest day is a wish, kept when the week allows.
+  - **The long run's day** (step 8 of stage 3), a weekday or no preference, is shown
+    and changed only when the profile names the run (decided by the athlete on
+    2026-12-07), as the run's thresholds are. Until the profile is read, or when it
+    cannot be, it is not shown. Shown, it stands after the rest day, in the list
+    and in the form, the opening sentence names it, and the section says "Plans
+    train the bike alone for now: the long run's day is kept for the triathlon
+    weeks.", as the hint of its field too. The form always sends it: the day chosen
+    when shown, and the stored day unchanged when not, so a save never clears it.
+    It checks nothing, and the server's three refusals of the long run (3.4) stand
+    under the form like the first. Where it stands and the sentences are rulings
+    of step 8 of stage 3.
 - **A form checks nothing itself.** The server says what cannot be, in its fixed
   sentence, which stands under the form, and what was typed stays. The one
   exception: Save stays disabled while the event's day, the date of a day being
@@ -1800,7 +1829,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), status (active, set aside) | Section 3.2. The application writes only cycling events so far, and no target. The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
-| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ. Saving the week writes the two limits, saving the preferences the next three, and choosing a methodology its id, each leaving the rest as it is. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
+| `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go and the long run day, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
 | `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series, the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06) |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
@@ -3326,9 +3355,9 @@ the comments beside their numbers still say so.
 | | `min_hours_between_key_sessions` | value | Bounds `W-SPACING` | Yes |
 | | `max_fitness_ramp_per_week` | value | Projected fitness gain per week; bounds `W-RAMP` | Yes |
 | | `max_sessions_per_day` | value | Bounds `S-DAYMAX` | Yes |
-| | `no_key_run_after_key_bike_within_hours` | value | | No |
+| | `no_key_run_after_key_bike_within_hours` | value | Would tighten the 24 hours of `W-CROSS` (10.4) | No: since step 8 of stage 3 `W-CROSS` checks 10.4's default |
 | | `key_bike_power_sessions_on_trainer` | – | Enforces D3; bounds `S-ENV` | Yes |
-| | `long_run_not_after_long_ride` | – | Unless the template is a brick | No |
+| | `long_run_not_after_long_ride` | – | Unless the template is a brick | No: since step 8 of stage 3 `W-CROSS` checks 10.4's rule, with no brick (R50) |
 | | `recovery_week_every` | weeks | Bounds `B-RECOVERY` | Yes |
 
 Each primitive has a typed parameter model, a docstring that states its behavior, and
@@ -3498,7 +3527,8 @@ what its caller gives it (`WeekInputs`), and reads no table:
   missing from it has none;
 - `limits`, the athlete's sessions a day and most of weekly hours (3.3);
 - `preferences`, the long ride's day, the rest day and where easy rides are done
-  (3.4);
+  (3.4). The long run's day, stored since step 8 of stage 3, is not read before
+  step 9;
 - `snapshot`, the thresholds that hold on every day of the week: one snapshot for
   the whole week (decided by the athlete on 2026-12-03);
 - `levels`, by key template id, the index of the level the template stands at. A
@@ -4080,6 +4110,12 @@ which inputs conflict. It never drops a constraint silently.
 **The scheduling as built** (step 10 of stage 2, decided by the athlete on 2026-12-03
 where it says so; `place_keys` in `app/planner/schedule.py` and the easy rides of
 10.2). Items 1, 2 and 4 are built for the bike; item 3, swims, is stage 3's.
+Step 8 of stage 3 built none of the four for a run or a swim: placing swims in
+windows that allow swimming, and runs, is the triathlon week builder's, step 9.
+What step 8 built is the judge's side: `W-CROSS` checks the rules about runs of
+10.4 (below, 11.1), and a test holds that `S-WINDOW` reports a swim in a window
+that names only the bike (`sport_not_allowed`), so the search will give up such a
+place as it does one for a ride.
 
 - **Key sessions** are placed hardest first, each in the earliest window that keeps
   the rules, days from Monday and a day's windows by start; when one finds no
@@ -4126,6 +4162,36 @@ Defaults; each methodology may tighten them:
 - At most two sessions per day. Where the athlete or the methodology sets a lower
   limit, the lowest holds (3.3).
 - At least one day per week with no key session.
+
+**The rules as checked** (step 8 of stage 3, 2026-12-07). The athlete approved the
+step's plan as written that day, and with it the three rules about runs below,
+measured start to start, and the literal reading of the third; a point marked "a
+ruling" is the step's planner's, approved with the plan. All five
+are defaults in code, `W-CROSS` and `S-DAYMAX` of 11.1, checked on every week
+whatever the methodology names; no methodology file tightens one yet, and none
+will until a methodology needs it (Norwegian and Long distance, steps 19 and 20 of
+stage 3, 9.4; a ruling of step 8).
+
+- **No key run within 24 hours after a key ride**: a key run starts at least 24
+  hours after the start of the latest key ride that starts at or before it, start
+  to start on the athlete's clock, as `W-SPACING` measures. The key rides of the
+  week before count.
+- **The long run not the day after the long ride**: no long run on the calendar
+  day after a day with a long ride, a long ride on the Sunday of the week before
+  included. There is no brick yet: a window holds one session (10.3), so no
+  template can be a ride then a run in one window, and the rule has no exception
+  (a ruling; open, R50).
+- **A swim may share a day with a ride or a run**, read literally (decided by the
+  athlete on 2026-12-07): only a swim may, so no day holds both a ride and a run.
+  Bricks aside, which do not exist yet.
+- **At most two sessions a day** is `S-DAYMAX`, as since stage 2 (3.3).
+- **A day with no key session** is `no_day_without_key`, as since stage 2.
+
+The week builder still plans the bike alone, so none of the three new rules can
+fail on a week it builds: the reference weeks of 11.3 are byte for byte what they
+were. They hold once step 9 plans runs. The long run's day of the preferences
+(3.4) is refused on the long ride's day and on the day after it, the same rule
+seen from the athlete's inputs.
 
 ### 10.5 Session environment
 
@@ -4222,8 +4288,9 @@ marked "a ruling" below is the planner's, not the athlete's.
 - **What a week is checked against** (`WeekContext`): the methodology; each day's
   windows as they hold that day, the weekly template's or a single day's, a day
   missing from it having none; the athlete's limits (3.3); fitness on the day before
-  the week; and the planned sessions of the week before, which `W-SPACING` and
-  `W-HARDROW` look back on and never report on their own. A session given as the
+  the week; and the planned sessions of the week before, which `W-SPACING`,
+  `W-HARDROW` and, since step 8 of stage 3, `W-CROSS` look back on and never report
+  on their own. A session given as the
   week before's but dated on or after the week's Monday is ignored (a ruling). Since
   step 10, also `planned_days`, how many of the week's days from its Monday the plan
   plans: seven, the default, or fewer in the event's week (10.2). It is a whole
@@ -4283,10 +4350,33 @@ cases. A check whose rule the week's phase does not name is skipped.
 - **`W-HOURS`**, with the athlete's most of weekly hours (3.3), and nothing to check
   without one. The week's planned time is at most it. Measured is the planned time
   and the bound the most, both in hours. Placed at the week. Case: `above_max`.
-- **`W-CROSS`**, on every week, whatever the methodology names. In stage 2 it is: at
-  least one of the week's seven days has no key session. The rules about runs of
-  10.4 come with the run, in stage 3. Measured is the days without a key session,
-  and the bound 1. Unit: days. Placed at the week. Case: `no_day_without_key`.
+- **`W-CROSS`**, on every week, whatever the methodology names, with the defaults of
+  10.4 in code (`week.py`) and no rule of a file. In stage 2 it was one case; step
+  8 of stage 3 (2026-12-07) added the rules about runs of 10.4 as three more, after
+  it in the table of cases, each with a fixed sentence. It looks back on the week
+  before and reports only what is in the week. Four cases:
+  - `no_day_without_key`: at least one of the week's seven days has no key
+    session. Measured is the days without one, and the bound 1. Unit: days. Placed
+    at the week.
+  - `key_run_after_key_ride`: a key run starts at least 24 hours after the start of
+    the latest key ride that starts at or before it, the week before's included,
+    start to start on the athlete's clock with no time zone, as `W-SPACING`
+    measures. Each key run of the week is reported once at most. Measured is those
+    hours, and the bound 24. Unit: hours. Placed at the run. "This key run starts
+    too soon after a key ride."
+  - `long_run_after_long_ride`: a long run (reason `long`) is not on the calendar
+    day after a day with a long ride, a long ride on the Sunday of the week before
+    included. No number. Placed at the long run. "This long run is on the day after
+    a long ride." No brick passes, since there is none yet (10.4, R50).
+  - `ride_and_run_same_day`: no day of the week holds both a ride and a run. No
+    number. Placed at the day, once. "This day has both a ride and a run, and only a
+    swim may share a day with either."
+
+  The three cases of step 8 were approved by the athlete with the step's plan,
+  start to start and the literal reading of 10.4 included; that no file tightens
+  them yet is a ruling of the step (10.4). The week builder plans the bike alone
+  until step 9, so none of them can fail on a week it builds; tests worked out by
+  hand and properties over weeks with runs hold them (11.2).
 - **`W-LONG`**, with `fill_sessions.long_session.<sport>.max_share_of_week` (added in
   step 10 of stage 2, decided by the athlete on 2026-12-03). For each sport the
   phase names there, over the week's sessions of that sport, key sessions counted
@@ -5650,15 +5740,21 @@ twice.
 
 **`GET /preferences`** answers with `athlete`, whether there is an athlete to hold
 them yet, `long_ride_day` and `rest_day`, each a weekday or null for no preference,
-and `easy_rides`, `trainer` or `outdoor`. Before anything is saved, and before the
+`easy_rides`, `trainer` or `outdoor`, and, since step 8 of stage 3, `long_run_day`,
+a weekday or null for no preference. Before anything is saved, and before the
 first sync, it answers with the defaults: no days and the trainer. It writes
 nothing.
 
 **`PUT /preferences`** takes `{"long_ride_day": ..., "rest_day": ..., "easy_rides":
-...}` and answers with the preferences as they then stand. It is refused with 409
-before the first sync, and with 422 "The long ride and the rest day cannot be the
-same day". It leaves the limits on the week as they are. The defaults sent while
-nothing is stored make no row (6).
+..., "long_run_day": ...}` and answers with the preferences as they then stand.
+`long_run_day` may be left out, which means null, so a body of stage 2 still works
+and clears a stored long run's day; the screen always sends it (4.4). It is
+refused with 409 before the first sync, and with 422 in the first of these fixed
+sentences that applies, in this order (3.4): "The long ride and the rest day cannot
+be the same day", "The long run and the rest day cannot be the same day", "The long
+run and the long ride cannot be the same day" and "The long run cannot be the day
+after the long ride". It leaves the limits on the week as they are. The defaults
+sent while nothing is stored make no row (6).
 
 **The methodologies** (3.4, 9), built in step 8 of stage 2. They are read from the
 files loaded when the application started (9.1), and the choice is one of the
@@ -6665,6 +6761,45 @@ point is ruled on in the plan of the step that needs it.
     templates a week needs (`needed_templates`) must then keep to the sports it
     plans; step 10, which stores and publishes runs and swims, after which the
     athlete walks the run and swim rows of the test matrix (14.5).
+- The cross-sport rules and a day for the long run (step 8; 3.4, 4.4, 6, 9.4, 10.3,
+  10.4, 11.1, 16, 18), on 2026-12-07. `W-CROSS` checks the rules about runs of 10.4
+  beside the day without a key session, as three more cases:
+  `key_run_after_key_ride`, `long_run_after_long_ride` and `ride_and_run_same_day`,
+  looking back on the week before (11.1). The preferences gain the long run's day,
+  `planning_setting.long_run_day` by migration 0017, refused in three fixed
+  sentences after the first, and Settings shows it to an athlete who runs (3.4,
+  4.4, 16). The athlete approved the step's plan as written on 2026-12-07
+  ("Approve as written"), and with it: the three cases of `W-CROSS`, a day with a
+  ride and a run reported because 10.4 is read literally, only a swim sharing a day
+  with either; the 24 hours measured start to start, the week before's key rides
+  included; the long run's three refusals and their order, after the long ride and
+  the rest day on one day, Sunday's day after being Monday; `PUT /preferences`
+  taking the day as optional; and the long run's day shown on Settings only when
+  the profile names the run. Rulings of step 8 of stage 3, approved with the plan:
+  no brick yet, so neither rule about runs has an exception, recorded open (R50);
+  10.4's defaults in code, with no methodology file tightening them until a
+  methodology needs it (steps 19 and 20; 9.4); placing swims in windows that allow
+  swimming left to step 9's builder (10.3), with a test that `S-WINDOW` reports a
+  swim in a window that names only the bike; the long run's day not an input of a
+  plan, nor in its `parameters`, before step 9; and, should lane A's step 3 merge
+  first with a migration of its own, this step's migration renumbered 0018.
+  Rulings of step 8 made after the approval: the section's sentences, the long
+  run's place after the rest day, and the line hidden until the profile is read
+  (4.4).
+  - **What it changed:** for a week the builder makes, nothing. It still plans the
+    bike alone, so none of the three new cases can fail on one of its weeks, and the
+    reference weeks of 11.3 are byte for byte what they were. No primitive or route
+    was added, and no plan's copy of its inputs changed: `PARAMETERS_VERSION` stays
+    1. One column and three checks of the table, with no row changed (6). Of the
+    line for Settings under "Done when", the step meets "a day for the long run can
+    be chosen".
+  - **What is left:** step 9, the triathlon week builder, which reads the long
+    run's day and adds it to a plan's `parameters`, places runs and swims (swims in
+    windows that allow swimming, 10.3), keeps `needed_templates` to the sports it
+    plans, and widens the sentence of the reason `long`, "The week's long ride.",
+    which a long run will carry too; then `W-CROSS` holds on every week it builds.
+    A brick, a ride then a run in one window, against "a window holds one session"
+    (10.3), is open (R50) until Long distance (step 20) needs one.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -6703,7 +6838,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -6744,6 +6879,7 @@ of it: it is stage 2.
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 | R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
 | R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
+| R50 | No brick: a window holds one session (3.3, 10.3), so no template can be a ride then a run in one window, and 10.4's exception for a brick has nothing to apply to. Found in step 8 of stage 3 | Since step 8 of stage 3 `W-CROSS` reports every long run on the day after a long ride, and every day with a ride and a run, a brick included once one exists (11.1); a methodology built on bricks, such as Long distance (9.6), cannot pass | Open. A brick needs a template, or a pair of sessions, that one window can hold, and `S-WINDOW`'s one session a window and the two rules of `W-CROSS` given its exception, in the step that builds bricks (step 20 of stage 3) |
 
 ---
 

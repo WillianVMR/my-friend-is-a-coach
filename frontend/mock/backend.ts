@@ -2560,28 +2560,47 @@ function changeOverride(
 /**
  * The athlete's preferences, under the same scenes:
  *
- *   (none), set   the long ride on Saturday, rest on Monday, easy rides on
- *                 the trainer
- *   earlier       the long ride on Sunday, rest on Friday, easy rides outdoors
- *   first         the defaults: no day for either, easy rides on the trainer
+ *   (none), set   the long ride on Saturday, rest on Monday, the long run on
+ *                 Thursday, easy rides on the trainer
+ *   earlier       the long ride on Sunday, rest on Friday, no day for the long
+ *                 run, easy rides outdoors
+ *   first         the defaults: no day for any, easy rides on the trainer
  *   none          no athlete yet: the defaults, and the write refused
  *
- * Each scene keeps its preferences while this server runs, and refuses the
- * same day for both in the server's sentence.
+ * Settings shows the long run's day only when the profile names the run: with
+ * `sports=all` or `sports=confirmed` in the address. Under the bike alone it is
+ * kept, and sent back unchanged.
+ *
+ * Each scene keeps its preferences while this server runs, and refuses what
+ * the server refuses, in its sentences and in its order: the long ride and the
+ * rest day on one day, then the long run on the rest day, on the long ride's
+ * day and on the day after the long ride (Sunday's being Monday). As on the
+ * server, a body without the long run's day means none.
  */
 
 const DEFAULT_PREFERENCES: PreferencesSent = {
   long_ride_day: null,
   rest_day: null,
   easy_rides: 'trainer',
+  long_run_day: null,
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
   switch (inputs) {
     case 'set':
-      return { long_ride_day: 'sat', rest_day: 'mon', easy_rides: 'trainer' }
+      return {
+        long_ride_day: 'sat',
+        rest_day: 'mon',
+        easy_rides: 'trainer',
+        long_run_day: 'thu',
+      }
     case 'earlier':
-      return { long_ride_day: 'sun', rest_day: 'fri', easy_rides: 'outdoor' }
+      return {
+        long_ride_day: 'sun',
+        rest_day: 'fri',
+        easy_rides: 'outdoor',
+        long_run_day: null,
+      }
     default:
       return { ...DEFAULT_PREFERENCES }
   }
@@ -2608,6 +2627,29 @@ function preferences(inputs: Inputs, history: History): Preferences {
 const isDayOrNone = (day: unknown) =>
   day === null || WEEKDAYS.includes(day as Weekday)
 
+/** The day after a weekday; Sunday's is Monday. */
+const dayAfter = (day: Weekday): Weekday =>
+  WEEKDAYS[(WEEKDAYS.indexOf(day) + 1) % WEEKDAYS.length]!
+
+/** The server's refusal of the days, the first that applies, or null. */
+function refusalOfDays(said: PreferencesSent): string | null {
+  const { long_ride_day, rest_day, long_run_day } = said
+  if (long_ride_day !== null && long_ride_day === rest_day) {
+    return 'The long ride and the rest day cannot be the same day'
+  }
+  if (long_run_day === null) return null
+  if (long_run_day === rest_day) {
+    return 'The long run and the rest day cannot be the same day'
+  }
+  if (long_run_day === long_ride_day) {
+    return 'The long run and the long ride cannot be the same day'
+  }
+  if (long_ride_day !== null && long_run_day === dayAfter(long_ride_day)) {
+    return 'The long run cannot be the day after the long ride'
+  }
+  return null
+}
+
 function savePreferences(
   body: unknown,
   inputs: Inputs,
@@ -2620,23 +2662,24 @@ function savePreferences(
     typeof sent !== 'object' ||
     !isDayOrNone(sent.long_ride_day) ||
     !isDayOrNone(sent.rest_day) ||
-    (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor')
+    (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
+    !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
   }
-  const said = sent as PreferencesSent
-  if (said.long_ride_day !== null && said.long_ride_day === said.rest_day) {
-    return {
-      status: 422,
-      body: { detail: 'The long ride and the rest day cannot be the same day' },
-    }
+  const said: PreferencesSent = {
+    long_ride_day: sent.long_ride_day ?? null,
+    rest_day: sent.rest_day ?? null,
+    easy_rides: sent.easy_rides,
+    // Absent is none, as on the server.
+    long_run_day: sent.long_run_day ?? null,
   }
-  storedPreferences.set(inputs, {
-    long_ride_day: said.long_ride_day,
-    rest_day: said.rest_day,
-    easy_rides: said.easy_rides,
-  })
+  const refusal = refusalOfDays(said)
+  if (refusal !== null) {
+    return { status: 422, body: { detail: refusal } }
+  }
+  storedPreferences.set(inputs, said)
   return { status: 200, body: preferences(inputs, history) }
 }
 

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useProfile } from '../../api/athlete'
 import { explain } from '../../api/explain'
 import { askPlanAgain } from '../../api/plan'
 import {
@@ -30,9 +31,14 @@ const WEEKDAYS = Object.keys(WEEKDAY_NAMES) as Weekday[]
 const dayInWords = (day: Weekday | null) =>
   day === null ? 'No preference' : WEEKDAY_NAMES[day]
 
+/** What the screen says of the long run's day: nothing plans by it yet. */
+const LONG_RUN_LATER =
+  'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.'
+
 /**
  * How the athlete likes their week to go: the day of the long ride, a rest
- * day, and where easy rides are done (spec 3 and 4.4).
+ * day, where easy rides are done and, for an athlete who runs, the day of the
+ * long run (spec 3 and 4.4).
  *
  * The server says whether they can be: the form sends what is chosen, and
  * shows the server's sentence when it cannot.
@@ -41,6 +47,10 @@ export function PreferencesSection() {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = usePreferences()
+  // The long run's day only for an athlete who runs, as the run's thresholds
+  // (step 8 of stage 3). Until the profile is read, or when it cannot be, it
+  // is not shown; the form sends what is stored all the same.
+  const runs = useProfile().data?.sports.includes('run') ?? false
 
   return (
     <section
@@ -52,8 +62,9 @@ export function PreferencesSection() {
         Preferences
       </h2>
       <p className={styles.lede}>
-        How you like your week to go: the day of the long ride, a rest day, and
-        where the easy rides are done.
+        {runs
+          ? 'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the day of the long run.'
+          : 'How you like your week to go: the day of the long ride, a rest day, and where the easy rides are done.'}
       </p>
       <p className={styles.ledeNote}>
         The plan generated on Planning reads the preferences.
@@ -72,7 +83,7 @@ export function PreferencesSection() {
           belong to an athlete, and there is none before anything has come in.
         </p>
       ) : (
-        <Standing preferences={asked.data} heading={heading} />
+        <Standing preferences={asked.data} runs={runs} heading={heading} />
       )}
     </section>
   )
@@ -86,9 +97,12 @@ interface Draft extends PreferencesSent {
 /** The preferences as stored, and the form they are changed in. */
 function Standing({
   preferences,
+  runs,
   heading,
 }: {
   preferences: Preferences
+  /** Whether the profile names the run: the long run's day is shown only then. */
+  runs: boolean
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
@@ -111,6 +125,8 @@ function Standing({
       long_ride_day: preferences.long_ride_day,
       rest_day: preferences.rest_day,
       easy_rides: preferences.easy_rides,
+      // Kept when it is not shown, so that a save never clears it.
+      long_run_day: preferences.long_run_day,
       opened: (before?.opened ?? 0) + 1,
     }))
     setFailure(null)
@@ -133,6 +149,7 @@ function Standing({
         long_ride_day: draft.long_ride_day,
         rest_day: draft.rest_day,
         easy_rides: draft.easy_rides,
+        long_run_day: draft.long_run_day,
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)
@@ -160,6 +177,14 @@ function Standing({
                 value: dayInWords(preferences.long_ride_day),
               },
               { name: 'Rest day', value: dayInWords(preferences.rest_day) },
+              ...(runs
+                ? [
+                    {
+                      name: 'Long run',
+                      value: dayInWords(preferences.long_run_day),
+                    },
+                  ]
+                : []),
               {
                 name: 'Easy rides',
                 value: EASY_RIDES[preferences.easy_rides],
@@ -170,6 +195,7 @@ function Standing({
             The rest day is a wish: the plan keeps it when the week allows. It
             is not a rule.
           </p>
+          {runs && <p className={styles.wish}>{LONG_RUN_LATER}</p>}
           <button
             ref={changeButton}
             type="button"
@@ -182,6 +208,7 @@ function Standing({
       ) : (
         <PreferencesForm
           draft={draft}
+          runs={runs}
           sending={sending}
           failure={failure}
           onType={(changes) =>
@@ -200,11 +227,12 @@ function Standing({
 
 /**
  * The one form the preferences are changed in. It checks nothing itself: the
- * same day for the long ride and the rest day is sent, and the server says
- * why it cannot be.
+ * same day for the long ride and the rest day, or a long run the day after
+ * the long ride, is sent, and the server says why it cannot be.
  */
 function PreferencesForm({
   draft,
+  runs,
   sending,
   failure,
   onType,
@@ -212,6 +240,8 @@ function PreferencesForm({
   onCancel,
 }: {
   draft: Draft
+  /** Whether the long run's day is shown, and so can be changed. */
+  runs: boolean
   sending: boolean
   failure: unknown
   onType: (changes: Partial<PreferencesSent>) => void
@@ -221,6 +251,8 @@ function PreferencesForm({
   const longRideId = useId()
   const restDayId = useId()
   const restHintId = useId()
+  const longRunId = useId()
+  const longRunHintId = useId()
   const easyName = useId()
 
   const days = (
@@ -272,6 +304,25 @@ function PreferencesForm({
           A wish: the plan keeps it when the week allows. It is not a rule.
         </p>
       </div>
+      {runs && (
+        <div className={styles.field}>
+          <label htmlFor={longRunId}>Long run</label>
+          <select
+            id={longRunId}
+            className={`${styles.input} ${styles.select}`}
+            value={draft.long_run_day ?? ''}
+            aria-describedby={longRunHintId}
+            onChange={(event) =>
+              onType({ long_run_day: chosen(event.target.value) })
+            }
+          >
+            {days}
+          </select>
+          <p id={longRunHintId} className={styles.hint}>
+            {LONG_RUN_LATER}
+          </p>
+        </div>
+      )}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
         <legend>Easy rides</legend>
         <div className={styles.choices}>

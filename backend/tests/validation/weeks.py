@@ -119,6 +119,7 @@ def _session(
     key: bool,
     category: Category,
     snapshot: Snapshot,
+    reason: Reason | None = None,
 ) -> PlannedSession:
     return PlannedSession(
         day=day,
@@ -128,7 +129,7 @@ def _session(
         template_id=f"made_up_{sport}",
         level=None,
         key=key,
-        reason="key" if key else "fill",
+        reason=reason if reason is not None else ("key" if key else "fill"),
         category=category,
         steps=steps,
         load=40.0,
@@ -141,11 +142,15 @@ def run(
     day: date = WEDNESDAY,
     start: time = time(6, 0),
     key: bool = False,
+    reason: Reason | None = None,
     category: Category = "low",
     environment: Environment = "outdoor",
     snapshot: Snapshot = PACES,
 ) -> PlannedSession:
-    """A run of one easy hour outdoors unless told otherwise."""
+    """A run of one easy hour outdoors unless told otherwise.
+
+    A key run is there as one (`key`), any other as fill unless `reason` says.
+    """
     return _session(
         "run",
         environment,
@@ -155,6 +160,7 @@ def run(
         key=key,
         category=category,
         snapshot=snapshot,
+        reason=reason,
     )
 
 
