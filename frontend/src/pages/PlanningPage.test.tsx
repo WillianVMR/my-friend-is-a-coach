@@ -1358,6 +1358,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         case: 'fill',
         sentence: 'Easy running that brings the week to its load.',
       },
+      brick: null,
     },
     {
       id: '01938a2e-7c00-7000-8000-000000000012',
@@ -1374,6 +1375,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         case: 'fill',
         sentence: 'Easy swimming that brings the week to its load.',
       },
+      brick: null,
     },
   ],
 }

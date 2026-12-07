@@ -1874,3 +1874,43 @@ def test_a_bike_plan_with_only_another_sports_series_counts_the_bike_as_zero_to_
     # From 0 on Thursday, over Friday's 60: 60 x k, then two days of nothing.
     expected = step_of_fitness(step_of_fitness(step_of_fitness(0.0, 60.0), 0.0), 0.0)
     assert inputs.fitness == pytest.approx(expected, rel=1e-12)
+
+
+# --- bricks (the brick step of stage 3) ------------------------------------------------------
+
+
+def test_a_bricks_legs_are_stored_with_their_places_and_read_back_as_legs(
+    engine: Engine, triathlete_with_a_series: uuid.UUID
+) -> None:
+    athlete_id = triathlete_with_a_series
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        # Sunday 07:00 to 10:00 allows every sport: a ride and then a run.
+        setting.bricks = {"sun": "bike_run"}
+    made = made_from(inputs_of(engine, athlete_id))
+    built_legs = [one for one in made.built.week.sessions if one.brick is not None]
+    assert [(one.day, one.sport, one.brick) for one in built_legs] == [
+        (date(2027, 1, 24), "bike", 1),
+        (date(2027, 1, 24), "run", 2),
+    ]
+
+    plan_id = generated(engine, athlete_id)
+
+    _, read_back = week_read_back(engine, athlete_id, MONDAY)
+    assert read_back == made.built.week.sessions
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert plan.parameters["preferences"]["bricks"] == [["sun", "bike_run"]]
+        rows = session.scalars(
+            select(PlannedSessionRow)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(PlanWeek.plan_id == plan_id)
+            .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time)
+        ).all()
+    assert [(row.local_date, row.sport, row.brick_leg) for row in rows if row.brick_leg] == [
+        (date(2027, 1, 24), "bike", 1),
+        (date(2027, 1, 24), "run", 2),
+    ]
+    assert all(row.brick_leg is None for row in rows if row.local_date != date(2027, 1, 24))

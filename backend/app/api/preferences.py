@@ -32,7 +32,7 @@ class Preferences(BaseModel):
     # Null: no preference. Nothing plans by it before step 9 of stage 3.
     long_run_day: Weekday | None
     # The brick days: a weekday and the kind picked for it, in weekday order;
-    # empty when none. Nothing plans by them yet.
+    # empty when none. The week builder plans by them (`app.planner.bricks`).
     bricks: dict[Weekday, BrickKind]
 
 

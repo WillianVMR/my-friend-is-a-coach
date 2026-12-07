@@ -3564,6 +3564,7 @@ function session(
     level: reason === 'key' ? 0 : null,
     load,
     reason: { case: reason, sentence: REASONS[reason] },
+    brick: null,
   }
 }
 
@@ -3630,6 +3631,7 @@ function plannedWeek(
     },
     above_target: above,
     sessions,
+    left_out: [],
   }
 }
 
@@ -3677,6 +3679,7 @@ function sportSession(
     level: reason === 'key' ? 0 : null,
     load,
     reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
+    brick: null,
   }
 }
 
@@ -3809,6 +3812,7 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
     limited_by: { case: 'windows', sentence: LIMITED_BY_WINDOWS_OF_SEVERAL },
     above_target: false,
     sessions,
+    left_out: [],
   }
 }
 

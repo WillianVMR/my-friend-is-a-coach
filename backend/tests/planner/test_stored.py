@@ -14,10 +14,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.athlete.availability import WEEKDAYS, Weekday
+from app.athlete.bricks import BrickKind
 from app.methodology.schema import Sport
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
+    bricks_planned,
     parameters,
     same_inputs,
     snapshot_from_json,
@@ -769,3 +771,98 @@ def test_a_copy_without_sports_is_of_the_bike_alone() -> None:
 def test_sports_stored_in_another_shape_are_refused(stored: Any) -> None:
     with pytest.raises(ValueError, match="a plan's sports are one or more of bike, run and swim"):
         sports_planned({"sports": stored})
+
+
+# --- the bricks of a plan (the brick step of stage 3) ------------------------------------------
+
+
+def copy_with_bricks(
+    sports: tuple[Sport, ...], bricks: tuple[tuple[Weekday, BrickKind], ...]
+) -> dict[str, Any]:
+    """The parameters of the reference build week planned for `sports`, with these bricks
+    asked."""
+    inputs = sports_inputs(sports)
+    inputs = replace(inputs, preferences=replace(inputs.preferences, bricks=bricks))
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan), answer
+    return parameters(answer)
+
+
+def test_the_copy_of_a_plan_of_the_bike_alone_names_no_brick() -> None:
+    # A brick of the bike and the run is asked; the plan of the bike alone does
+    # not read it, so its copy is as it was.
+    found = copy_with_bricks(("bike",), (("wed", "bike_run"),))
+
+    assert set(found) == KEYS
+    assert found["preferences"] == {
+        "long_ride_day": "sat",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+    }
+
+
+def test_the_copy_of_a_plan_holds_the_bricks_it_reads_in_weekday_order() -> None:
+    found = copy_with_bricks(("bike", "run", "swim"), (("tue", "swim_bike"), ("sat", "bike_run")))
+
+    assert found["preferences"]["bricks"] == [["tue", "swim_bike"], ["sat", "bike_run"]]
+    assert found["version"] == 1
+    assert through_json(found) == found
+    assert bricks_planned(through_json(found)) == (("tue", "swim_bike"), ("sat", "bike_run"))
+
+
+def test_a_brick_of_a_sport_not_planned_is_not_in_the_copy() -> None:
+    found = copy_with_bricks(("bike", "swim"), (("tue", "swim_bike"), ("sat", "bike_run")))
+
+    assert found["preferences"]["bricks"] == [["tue", "swim_bike"]]
+
+
+def test_a_copy_whose_bricks_are_all_of_sports_not_planned_names_none() -> None:
+    found = copy_with_bricks(("bike", "swim"), (("sat", "bike_run"),))
+
+    assert "bricks" not in found["preferences"]
+    assert bricks_planned(found) == ()
+
+
+def test_copies_that_differ_only_by_a_brick_are_not_the_same() -> None:
+    one = copy_with_bricks(("bike", "run", "swim"), (("tue", "swim_bike"),))
+    by_hand = through_json(one)
+    by_hand["preferences"]["bricks"] = [["tue", "swim_run"]]
+    without = through_json(one)
+    del without["preferences"]["bricks"]
+
+    assert not same_inputs(one, by_hand)
+    assert not same_inputs(one, without)
+    assert not same_inputs(without, one)
+    assert same_inputs(one, through_json(one))
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        [],
+        "tue",
+        None,
+        [["tue"]],
+        [["tue", "swim_bike", "x"]],
+        [["someday", "swim_bike"]],
+        [["tue", "ski_run"]],
+        [["tue", ["swim"]]],
+        [["sat", "bike_run"], ["tue", "swim_bike"]],
+        [["tue", "swim_bike"], ["tue", "swim_run"]],
+    ],
+    ids=[
+        "none",
+        "not a list",
+        "null",
+        "one",
+        "three",
+        "no weekday",
+        "no kind",
+        "kind not text",
+        "out of order",
+        "twice",
+    ],
+)
+def test_bricks_stored_in_another_shape_are_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match="a plan's brick"):
+        bricks_planned({"preferences": {"bricks": stored}})

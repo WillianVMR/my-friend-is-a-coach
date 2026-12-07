@@ -319,3 +319,49 @@ def test_an_event_is_none_exactly_when_the_workout_text_is_refused(
     event = event_for(an_id(1), "Made-up session", session)
 
     assert (event is None) is refused
+
+
+# --- bricks (the brick step of stage 3) ------------------------------------------------------
+
+
+def test_the_legs_of_a_brick_are_each_decided_as_their_own_event() -> None:
+    # A ride and then a run, back to back on one day: two legs of a brick. The
+    # publisher is not told of bricks; each leg is an ordinary session.
+    ride = replace(a_session(TODAY, time(7, 0)), brick=1)
+    run = PlannedSession(
+        day=TODAY,
+        start=time(8, 0),
+        sport="run",
+        environment="outdoor",
+        template_id="made_up_easy_run",
+        level=None,
+        key=False,
+        reason="fill",
+        category="low",
+        steps=(step(1_200, anchor="threshold_pace", range=(0.75, 0.85), resolved=(318, 360)),),
+        load=20.0,
+        snapshot=replace(SNAPSHOT, threshold_pace=270.0),
+        brick=2,
+    )
+    legs = [
+        StoredSession(
+            id=an_id(number),
+            title=f"Made-up leg {number}",
+            session=one,
+            newest=True,
+            remote_event_id=None,
+            published_hash=None,
+        )
+        for number, one in ((1, ride), (2, run))
+    ]
+
+    publish = what_to_publish(TODAY, legs)
+
+    assert lists(publish) == only("create", 1, 2)
+    first, second = publish.create
+    assert (first.event.type, second.event.type) == ("Ride", "Run")
+    assert (first.event.external_id, second.event.external_id) == (str(an_id(1)), str(an_id(2)))
+    # The same event as the session's had it been no leg: its place in a brick
+    # changes nothing sent, so no hash moves.
+    for sent, one in zip(publish.create, (ride, run), strict=True):
+        assert sent.event == event_for(sent.stored.id, sent.stored.title, replace(one, brick=None))

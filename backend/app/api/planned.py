@@ -4,15 +4,21 @@
 sessions of each day, both in these words. It is a module of its own because
 the plan's routes read the Calendar's period rules (`app.api.calendar`), so
 the Calendar cannot read the plan's module back (a ruling of step 12).
+
+A session that is a leg of a brick says so (`brick`), worked out from the legs
+of its day in its plan week (`brick_of`), so every route that lists or shows a
+session hands it the rows that hold its day (the brick step of stage 3).
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date
 from typing import cast
 
 from pydantic import BaseModel
 
 from app.athlete.availability import clock_text
+from app.athlete.bricks import BrickKind, kind_of
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.schema import Environment, Sport
 from app.planner.model import Reason, reason_sentence
@@ -23,6 +29,15 @@ class SessionReason(BaseModel):
 
     case: Reason
     sentence: str
+
+
+class SessionBrick(BaseModel):
+    """A leg of a brick: the kind of its day's brick, its place from 1 and how many legs
+    the brick has."""
+
+    kind: BrickKind
+    leg: int
+    legs: int
 
 
 class PlanSession(BaseModel):
@@ -41,10 +56,42 @@ class PlanSession(BaseModel):
     level: int | None
     load: float
     reason: SessionReason
+    # Null for a session that is no leg of a brick.
+    brick: SessionBrick | None
 
 
-def session_fields(row: PlannedSessionRow) -> dict[str, object]:
-    """The stored columns of a session as `PlanSession`'s fields, for it and what extends it."""
+def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> SessionBrick | None:
+    """The brick `row` is a leg of, from `rows`, which hold at least the sessions of its day
+    in its plan week; None for a session that is no leg.
+
+    The kind is that of the day's legs in order of place (`kind_of`). Generate
+    stores no day whose legs make no kind, or whose places are not 1 to their
+    number, and such a day answers None rather than fail.
+    """
+    if row.brick_leg is None:
+        return None
+    legs = sorted(
+        (
+            one
+            for one in rows
+            if one.plan_week_id == row.plan_week_id
+            and one.local_date == row.local_date
+            and one.brick_leg is not None
+        ),
+        key=lambda one: cast(int, one.brick_leg),
+    )
+    if [one.brick_leg for one in legs] != list(range(1, len(legs) + 1)):
+        return None
+    # The table takes only the sports the plan knows.
+    kind = kind_of([cast(Sport, one.sport) for one in legs])
+    if kind is None:
+        return None
+    return SessionBrick(kind=kind, leg=row.brick_leg, legs=len(legs))
+
+
+def session_fields(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> dict[str, object]:
+    """The stored columns of a session as `PlanSession`'s fields, for it and what extends it;
+    `rows` hold at least the sessions of its day in its plan week (`brick_of`)."""
     # The table takes only the sports, environments and reasons the plan knows.
     reason = cast(Reason, row.reason)
     sport = cast(Sport, row.sport)
@@ -62,9 +109,10 @@ def session_fields(row: PlannedSessionRow) -> dict[str, object]:
         # A ride's sentences are `REASONS`'s; a run's and a swim's say a long run
         # or swim and easy running or swimming (step 10 of stage 3).
         "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
+        "brick": brick_of(row, rows),
     }
 
 
-def plan_session(row: PlannedSessionRow) -> PlanSession:
-    """A stored session as a list describes it."""
-    return PlanSession.model_validate(session_fields(row))
+def plan_session(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> PlanSession:
+    """A stored session as a list describes it; `rows` as `session_fields` takes them."""
+    return PlanSession.model_validate(session_fields(row, rows))

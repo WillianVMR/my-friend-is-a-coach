@@ -236,6 +236,9 @@ def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, .
             steps=steps_from_json(row.steps),
             load=row.planned_load,
             snapshot=snapshot_from_json(row.snapshot),
+            # A leg's place in its day's brick, so the week before's legs reach
+            # the next week's checks as legs (the brick step of stage 3).
+            brick=row.brick_leg,
         )
         for row in rows
     )
@@ -702,6 +705,7 @@ def _rows(
             planned_load=one.load,
             time_in_zones=zones_to_json(time_in_zones(one.steps)),
             snapshot=snapshot_to_json(one.snapshot),
+            brick_leg=one.brick,
         )
         for one in sessions
     ]

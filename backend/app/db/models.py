@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     Text,
     UniqueConstraint,
     and_,
@@ -292,7 +293,8 @@ class PlanningSetting(Base):
     long_run_day: Mapped[str | None] = mapped_column(Text)
     # The athlete's brick days (spec 3.4): an object of weekday to the kind of
     # brick picked for it (`app.athlete.bricks.BrickKind`), empty when none.
-    # The rules (`app.athlete.preferences.check`) judge which go together.
+    # The rules (`app.athlete.preferences.check`) judge which go together, and
+    # the week builder plans by them (`app.planner.bricks`).
     bricks: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # The id of the methodology file the athlete chose, or null before a
     # choice. No foreign key: the files are not in the database, and an id no
@@ -471,6 +473,7 @@ class PlannedSession(Base):
         ),
         CheckConstraint("remote_seconds >= 0", name="remote_seconds"),
         CheckConstraint("remote_load >= 0", name="remote_load"),
+        CheckConstraint("brick_leg is null or brick_leg between 1 and 3", name="brick_leg"),
         Index("ix_planned_session_plan_week_id", "plan_week_id"),
     )
 
@@ -502,6 +505,10 @@ class PlannedSession(Base):
     time_in_zones: Mapped[dict[str, int]] = mapped_column(JSONB)
     # The thresholds its targets were resolved against (`snapshot_to_json`).
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # Its place among the legs of its day's brick, from 1, or null for a session
+    # that is no leg (migration 0021, the brick step of stage 3). Generate writes
+    # it with the row; it is not one of the publisher's five.
+    brick_leg: Mapped[int | None] = mapped_column(SmallInteger)
     # What was published of it (spec 14.2), written by the publisher alone. A
     # session never published has all five null. Published, it has Intervals.icu's
     # own id of the event, the hash of what was last sent and when, all three

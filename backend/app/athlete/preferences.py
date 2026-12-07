@@ -45,7 +45,9 @@ class Preferences:
     inputs (`app.planner.stored`) yet.
 
     `bricks` is the athlete's brick days, each a weekday and its kind, in weekday
-    order with Monday first and a day at most once. Nothing plans by them yet.
+    order with Monday first and a day at most once. The week builder plans by
+    them (`app.planner.bricks`), and the copy of a plan's inputs holds those of
+    its sports (`app.planner.stored.parameters`).
     """
 
     long_ride_day: Weekday | None

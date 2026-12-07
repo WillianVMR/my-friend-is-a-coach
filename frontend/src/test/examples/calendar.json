@@ -92,7 +92,8 @@
               "reason": {
                 "case": "key",
                 "sentence": "One of the week's key sessions."
-              }
+              },
+              "brick": null
             }
           ],
           "activities": [
@@ -181,7 +182,8 @@
               "reason": {
                 "case": "fill",
                 "sentence": "Easy riding that brings the week to its load."
-              }
+              },
+              "brick": null
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000103",
@@ -197,7 +199,8 @@
               "reason": {
                 "case": "fill",
                 "sentence": "Easy riding that brings the week to its load."
-              }
+              },
+              "brick": null
             }
           ],
           "activities": []
@@ -220,7 +223,8 @@
               "reason": {
                 "case": "long",
                 "sentence": "The week's long ride."
-              }
+              },
+              "brick": null
             }
           ],
           "activities": []

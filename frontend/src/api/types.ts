@@ -1265,6 +1265,13 @@ export type PlannedSport = 'bike' | 'run' | 'swim'
 export type PlannedEnvironment =
   'trainer' | 'outdoor' | 'treadmill' | 'pool' | 'open_water'
 
+/** A leg of a brick: the kind of its day's brick, its place from 1 and how many legs it has. */
+export interface SessionBrick {
+  kind: BrickKind
+  leg: number
+  legs: number
+}
+
 /** One planned session of a generated week. */
 export interface PlanSession {
   id: string
@@ -1280,6 +1287,8 @@ export interface PlanSession {
   level: number | null
   load: number
   reason: SessionReason
+  /** Null for a session that is no leg of a brick. */
+  brick: SessionBrick | null
 }
 
 /** What one of the plan's sports adds up to in a generated week. */
@@ -1311,6 +1320,15 @@ export interface PlannedWeek {
   above_target: boolean
   /** By day, then start. */
   sessions: PlanSession[]
+  /** The bricks asked of the week that it does not hold, by day; empty when none was left out. */
+  left_out: LeftOut[]
+}
+
+/** A brick asked of a week that the week does not hold, with its fixed sentence. */
+export interface LeftOut {
+  day: string
+  kind: BrickKind
+  sentence: string
 }
 
 /** The generated weeks of a period (GET /plan/weeks). */

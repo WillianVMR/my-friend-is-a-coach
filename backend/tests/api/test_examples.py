@@ -11,7 +11,7 @@ right kind.
 import json
 import math
 import os
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -39,6 +39,8 @@ from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
+from app.methodology.schema import Sport
+from app.planner import bricks
 from app.planner.model import (
     REASONS,
     Item,
@@ -47,11 +49,12 @@ from app.planner.model import (
     PlannedStep,
     Snapshot,
     flat_steps,
+    reason_sentence,
 )
 from app.planner.plan import NOTHING_FITS, empty_phase_text
 from app.planner.shares import shares_against
 from app.planner.targets import nearest_whole
-from app.planner.week import LIMITED_BY
+from app.planner.week import LIMITED_BY, limited_by_sentence
 from app.planner.zones import TimeInZones
 from app.publishing.text import percents, workout_text
 
@@ -316,12 +319,16 @@ def test_the_plan_example_holds_together() -> None:
 
 
 def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
-    """The made-up week's load and seconds are its sessions', and its sentences the planner's.
+    """The made-up weeks' loads and seconds are their sessions', and their sentences the
+    planner's.
 
-    Loads 78.5 + 45.5 + 150.0 = 274.0; seconds 3,600 + 3,600 + 10,800 = 18,000.
+    The first week, of the bike alone: loads 78.5 + 45.5 + 150.0 = 274.0; seconds
+    3,600 + 3,600 + 10,800 = 18,000. The second, of the bike and the run, with a
+    brick on its Sunday (the brick step of stage 3): loads 45.5 + 100.0 + 25.0 =
+    170.5; seconds 3,600 + 7,200 + 1,800 = 12,600, the bike's 10,800 of them.
     """
     example = json.loads((_examples() / "plan-weeks.json").read_text())
-    (week,) = example["weeks"]
+    week, triathlon = example["weeks"]
     sessions = week["sessions"]
 
     assert week["load"] == math.fsum(one["load"] for one in sessions) == 274.0
@@ -337,12 +344,52 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
         assert one["key"] is (one["reason"]["case"] == "key")
         # Until stage 3 every template stands at its first level, index 0 (decided, R33).
         assert one["level"] in (0, None)
+        assert one["brick"] is None
     # A key session, the long ride and a fill, by day, then start.
     assert [one["reason"]["case"] for one in sessions] == ["key", "fill", "long"]
-    assert [(one["day"], one["start"]) for one in sessions] == sorted(
-        (one["day"], one["start"]) for one in sessions
+    assert week["left_out"] == []
+    for each in example["weeks"]:
+        assert [(one["day"], one["start"]) for one in each["sessions"]] == sorted(
+            (one["day"], one["start"]) for one in each["sessions"]
+        )
+        assert all(each["week_start"] <= one["day"] <= each["week_end"] for one in each["sessions"])
+
+    sessions = triathlon["sessions"]
+    sports: tuple[Sport, ...] = ("bike", "run")
+    assert triathlon["load"] == math.fsum(one["load"] for one in sessions) == 170.5
+    assert triathlon["seconds"] == sum(one["seconds"] for one in sessions) == 12_600
+    assert triathlon["by_sport"] == [
+        {
+            "sport": sport,
+            "seconds": sum(one["seconds"] for one in sessions if one["sport"] == sport),
+            "load": math.fsum(one["load"] for one in sessions if one["sport"] == sport),
+            "share": sum(one["seconds"] for one in sessions if one["sport"] == sport)
+            / triathlon["seconds"],
+        }
+        for sport in sports
+    ]
+    assert triathlon["limited_by"]["sentence"] == limited_by_sentence(
+        triathlon["limited_by"]["case"], sports
     )
-    assert all(week["week_start"] <= one["day"] <= week["week_end"] for one in sessions)
+    for one in sessions:
+        assert one["reason"]["sentence"] == reason_sentence(one["reason"]["case"], one["sport"])
+    # A brick of a ride and then a run, back to back, as `brick_of` answers its legs.
+    legs = [one for one in sessions if one["brick"] is not None]
+    assert [(one["sport"], one["brick"]) for one in legs] == [
+        ("bike", {"kind": "bike_run", "leg": 1, "legs": 2}),
+        ("run", {"kind": "bike_run", "leg": 2, "legs": 2}),
+    ]
+    ride, run = legs
+    assert ride["day"] == run["day"]
+    assert date.fromisoformat(ride["day"]).weekday() == 6
+    ends = datetime.combine(date.min, time.fromisoformat(ride["start"])) + timedelta(
+        seconds=ride["seconds"]
+    )
+    assert ends.time() == time.fromisoformat(run["start"])
+    # A brick asked on another day and left out, with the planner's sentence.
+    assert triathlon["left_out"] == [
+        {"day": "2026-12-17", "kind": "bike_run", "sentence": bricks.LEFT_OUT}
+    ]
 
 
 def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_the_rule() -> None:

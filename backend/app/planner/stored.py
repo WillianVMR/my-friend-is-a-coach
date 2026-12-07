@@ -19,14 +19,16 @@ in spec 6). It is read back by `same_inputs`, which compares two copies; by
 the week before to place the week in the cycle; and by `app.api.plan`, which
 reads `today`, `event`, `snapshot`, `reference_load`, `fitness`,
 `series_last_day` and the plan's sports (`sports_planned`) to say when, from
-what and for which sports a plan was made.
+what and for which sports a plan was made, and its bricks (`bricks_planned`)
+to say which a week left out.
 """
 
 import math
 from collections.abc import Iterable, Mapping
 from typing import Any, get_args
 
-from app.athlete.availability import WEEKDAYS, to_stored
+from app.athlete.availability import WEEKDAYS, Weekday, to_stored
+from app.athlete.bricks import BRICKS, BrickKind
 from app.methodology.schema import Sport
 from app.planner.model import (
     Anchor,
@@ -45,7 +47,8 @@ from app.planner.zones import ZONES, TimeInZones
 # is exactly what it was, and a copy whose snapshot holds a threshold pace or a
 # CSS has one more key for each, which `same_inputs` compares like any other.
 # Still 1 after step 9 too, for the same reason: `sports` and the long run's
-# day are written only for a plan that reads them (`parameters`).
+# day are written only for a plan that reads them (`parameters`). Still 1 after
+# the brick step of stage 3: the bricks are written only when the plan reads one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -296,6 +299,13 @@ def parameters(made: MadePlan) -> dict[str, Any]:
       week planned with the run (where the key sessions and the long run go),
       so a plan without the run is the same plan whatever the day, and its copy
       leaves the day out.
+    - `"bricks"` in `"preferences"`, a list of `[weekday, kind]` pairs in
+      weekday order, holding the athlete's bricks whose kind's sports are all
+      among the plan's sports, and only when that list is not empty (the brick
+      step of stage 3), by the same rule: the week builder looks at no other
+      brick (`app.planner.bricks.asked`), so a plan with none it reads, every
+      plan of the bike alone among them, leaves the key out, and two plans that
+      differ by a brick they read never compare equal.
     """
     inputs = made.inputs
     event = inputs.event
@@ -307,6 +317,13 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     }
     if RUN in inputs.sports:
         preferences["long_run_day"] = inputs.preferences.long_run_day
+    bricks = [
+        [day, kind]
+        for day, kind in inputs.preferences.bricks
+        if all(sport in inputs.sports for sport in BRICKS[kind])
+    ]
+    if bricks:
+        preferences["bricks"] = bricks
     copy: dict[str, Any] = {
         "version": PARAMETERS_VERSION,
         "today": inputs.today.isoformat(),
@@ -356,6 +373,34 @@ def sports_planned(copy: Mapping[str, Any]) -> tuple[Sport, ...]:
     ):
         raise ValueError("a plan's sports are one or more of bike, run and swim, in that order")
     return tuple(one for one in SPORTS if one in stored)
+
+
+def bricks_planned(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], ...]:
+    """The bricks a stored plan reads, from its copy of the inputs, as (weekday, kind) in
+    weekday order.
+
+    `parameters` writes `"bricks"` in `"preferences"` only when the plan reads
+    one, so a copy without the key reads none, and so does one without
+    `"preferences"`, as a plan stored by hand in a test may be. A ValueError for
+    a `"bricks"` that is not a list of one or more `[weekday, kind]` pairs, a
+    weekday at most once, in weekday order.
+    """
+    preferences = copy.get("preferences", {})
+    if not isinstance(preferences, Mapping) or "bricks" not in preferences:
+        return ()
+    stored = preferences["bricks"]
+    if not isinstance(stored, list) or not stored:
+        raise ValueError("a plan's bricks are a list of one or more pairs of weekday and kind")
+    found: list[tuple[Weekday, BrickKind]] = []
+    for one in stored:
+        day, kind = _pair(one, "a plan's brick")
+        if day not in WEEKDAYS or not isinstance(kind, str) or kind not in BRICKS:
+            raise ValueError("a plan's brick is a weekday and a kind of brick")
+        found.append((day, kind))
+    places = [WEEKDAYS.index(day) for day, _ in found]
+    if places != sorted(set(places)):
+        raise ValueError("a plan's bricks are in weekday order, a weekday at most once")
+    return tuple(found)
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

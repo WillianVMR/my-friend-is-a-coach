@@ -179,6 +179,14 @@ def _leg(brick: BrickSlots, leg: Leg, after: int, snapshot: Snapshot) -> Planned
     )
 
 
+# The fixed sentence for a brick asked of a week that the week does not hold
+# (`left_out`): it holds no number and nothing of the athlete's.
+LEFT_OUT = (
+    "This brick was left out: no window of its day allows all its sports with room for them,"
+    " a key session took the day, or the week had no room for it."
+)
+
+
 def left_out(
     bricks: Sequence[tuple[Weekday, BrickKind]],
     week: Week,

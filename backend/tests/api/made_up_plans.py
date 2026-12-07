@@ -9,6 +9,7 @@ definition. Every value is invented.
 import uuid
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
@@ -82,6 +83,7 @@ class Made:
         level: int | None = 0,
         snapshot: Snapshot = SNAPSHOT,
         sport: str = "bike",
+        brick: int | None = None,
     ) -> None:
         self.day = day
         self.start = start
@@ -93,6 +95,8 @@ class Made:
         self.level = level
         self.snapshot = snapshot
         self.sport = sport
+        # Its place among the legs of its day's brick, or None for no leg.
+        self.brick = brick
 
 
 def store_plan(
@@ -104,12 +108,14 @@ def store_plan(
     made_at: datetime,
     phase: str = "build",
     methodology_hash: str = POLARIZED_HASH,
+    parameters: dict[str, Any] | None = None,
 ) -> list[uuid.UUID]:
     """Store a plan that generated the week from `monday`, with `sessions` in that week.
 
     Its one phase runs over the week; its copy of the inputs holds only `today`,
     the day of `made_at` in UTC, which nothing here reads beyond the plan's
-    weeks. Answers the sessions' ids, in the order given.
+    weeks, and whatever `parameters` adds. Answers the sessions' ids, in the
+    order given.
     """
     with Session(engine) as session, session.begin():
         plan = Plan(
@@ -118,7 +124,7 @@ def store_plan(
             week_start=monday,
             methodology_id=POLARIZED,
             methodology_hash=methodology_hash,
-            parameters={"today": made_at.date().isoformat()},
+            parameters={"today": made_at.date().isoformat(), **(parameters or {})},
         )
         session.add(plan)
         session.flush()
@@ -158,6 +164,7 @@ def store_plan(
                 planned_load=one.load,
                 time_in_zones=zones_to_json(time_in_zones(one.steps)),
                 snapshot=snapshot_to_json(one.snapshot),
+                brick_leg=one.brick,
             )
             for one in sessions
         ]
