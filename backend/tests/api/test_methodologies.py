@@ -256,6 +256,7 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
         "rest_day": "mon",
         "easy_rides": "outdoor",
         "long_run_day": "wed",
+        "bricks": {"sat": "bike_run"},
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 

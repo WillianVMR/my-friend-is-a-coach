@@ -34,6 +34,7 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
     assert (stored.max_sessions_per_day, stored.weekly_minutes_max) == (2, None)
     assert (stored.long_ride_day, stored.rest_day, stored.easy_rides) == (None, None, "trainer")
     assert stored.long_run_day is None
+    assert stored.bricks == {}
 
 
 @pytest.mark.parametrize(
@@ -52,6 +53,8 @@ def test_a_new_row_holds_the_defaults(engine: Engine) -> None:
         # The table does not hold the day after the long ride: the rules do.
         {"long_ride_day": "sat", "rest_day": None, "long_run_day": "sun"},
         {"long_ride_day": None, "rest_day": None, "long_run_day": "wed"},
+        # The table holds an object; the rules judge its days and kinds.
+        {"bricks": {"sat": "bike_run", "tue": "swim_bike"}},
     ],
 )
 def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any]) -> None:
@@ -80,6 +83,8 @@ def test_limits_and_preferences_are_stored(engine: Engine, values: dict[str, Any
             {"long_run_day": "sat", "long_ride_day": "sat"},
             "ck_planning_setting_long_run_not_long_ride",
         ),
+        ({"bricks": ["sat", "bike_run"]}, "ck_planning_setting_bricks"),
+        ({"bricks": "sat"}, "ck_planning_setting_bricks"),
     ],
 )
 def test_what_is_not_a_planning_setting_is_refused(

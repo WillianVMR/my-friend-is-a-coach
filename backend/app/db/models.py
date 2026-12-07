@@ -246,7 +246,7 @@ class PlanningSetting(Base):
     At most one row per athlete, made by the first save that says something
     other than the defaults; a save of the defaults makes none. The limits
     (sessions a day, weekly time), the preferences (long ride, rest day,
-    easy rides, long run) and the methodology chosen are saved apart, and each save
+    easy rides, long run, bricks) and the methodology chosen are saved apart, and each save
     writes its own columns and leaves the others alone. Before the row exists
     the defaults hold, and no methodology is chosen.
     """
@@ -272,6 +272,7 @@ class PlanningSetting(Base):
             "long_run_day is null or long_ride_day is null or long_run_day <> long_ride_day",
             name="long_run_not_long_ride",
         ),
+        CheckConstraint("jsonb_typeof(bricks) = 'object'", name="bricks"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -289,6 +290,10 @@ class PlanningSetting(Base):
     # (spec 3.4). Nothing plans by it before the triathlon week builder (step 9
     # of stage 3).
     long_run_day: Mapped[str | None] = mapped_column(Text)
+    # The athlete's brick days (spec 3.4): an object of weekday to the kind of
+    # brick picked for it (`app.athlete.bricks.BrickKind`), empty when none.
+    # The rules (`app.athlete.preferences.check`) judge which go together.
+    bricks: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # The id of the methodology file the athlete chose, or null before a
     # choice. No foreign key: the files are not in the database, and an id no
     # longer installed counts as none chosen.

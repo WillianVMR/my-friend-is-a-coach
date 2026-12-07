@@ -5,11 +5,17 @@ import { whenAwake } from './wake'
 
 /**
  * The athlete's preferences for planning: the day of the long ride, the rest
- * day, where easy rides go and the day of the long run (spec 3). Whether they
+ * day, where easy rides go, the day of the long run and the brick days (spec 3). Whether they
  * can be is the server's to say.
  */
 
-export type { EasyRides, Preferences, PreferencesSent } from './types'
+export type {
+  BrickKind,
+  Bricks,
+  EasyRides,
+  Preferences,
+  PreferencesSent,
+} from './types'
 
 /** Where the preferences are kept, once they have been read. */
 export const preferencesKey = ['athlete', 'preferences'] as const

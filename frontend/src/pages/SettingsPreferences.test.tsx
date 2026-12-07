@@ -202,6 +202,7 @@ describe('the preferences', () => {
         rest_day: null,
         easy_rides: 'trainer',
         long_run_day: null,
+        bricks: {},
       }),
     })
 
@@ -419,6 +420,7 @@ describe('changing the preferences', () => {
           rest_day: 'mon',
           easy_rides: 'trainer',
           long_run_day: 'thu',
+          bricks: { sat: 'bike_run' },
         },
       },
     ])
@@ -439,6 +441,7 @@ describe('changing the preferences', () => {
       rest_day: 'mon',
       easy_rides: 'trainer',
       long_run_day: null,
+      bricks: { sat: 'bike_run' },
     })
   })
 
@@ -489,6 +492,7 @@ describe('changing the preferences', () => {
           rest_day: null,
           easy_rides: 'outdoor',
           long_run_day: 'wed',
+          bricks: { sat: 'bike_run' },
         },
       },
     ])
@@ -525,6 +529,7 @@ describe('changing the preferences', () => {
           rest_day: 'sat',
           easy_rides: 'trainer',
           long_run_day: 'thu',
+          bricks: { sat: 'bike_run' },
         },
       },
     ])
@@ -543,6 +548,7 @@ describe('changing the preferences', () => {
     rest_day: 'mon',
     easy_rides: 'trainer',
     long_run_day: 'thu',
+    bricks: { sat: 'bike_run' },
   }
 
   it.each([
@@ -697,5 +703,227 @@ describe('where the focus goes when the form of the preferences closes', () => {
     )
 
     expect(within(section).getByRole('button', { name })).toHaveFocus()
+  })
+})
+
+describe('the bricks', () => {
+  const allThree = json({ ...profileExample, sports: ['bike', 'run', 'swim'] })
+  const bikeAndSwim = json({ ...profileExample, sports: ['bike', 'swim'] })
+  const WEEK = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ]
+
+  async function startChanging(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open(routes)
+    await user.click(
+      within(opened.section).getByRole('button', {
+        name: 'Change the preferences',
+      }),
+    )
+    const form = within(
+      within(opened.section).getByRole('form', {
+        name: 'Change the preferences',
+      }),
+    )
+    return { ...opened, user, form }
+  }
+
+  const offered = (select: HTMLElement) =>
+    within(select)
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+
+  it('are not shown to an athlete of one sport', async () => {
+    const { section } = await open({ [PROFILE]: bikeAlone })
+
+    expect(within(section).queryByText(/brick/i)).toBeNull()
+    expect(
+      within(section).queryByRole('group', { name: 'Your bricks' }),
+    ).toBeNull()
+  })
+
+  it('are not offered to an athlete of one sport, and the stored ones are sent on Save', async () => {
+    const { calls, user, form } = await startChanging({
+      [PROFILE]: bikeAlone,
+      [PREFERENCES]: json(
+        preferences({ bricks: { tue: 'swim_bike', sat: 'bike_run' } }),
+      ),
+      [SAVE]: json(preferencesExample),
+    })
+    expect(form.queryByRole('group', { name: 'Bricks' })).toBeNull()
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      bricks: { tue: 'swim_bike', sat: 'bike_run' },
+    })
+  })
+
+  it('are shown to an athlete of two sports, with what a brick is', async () => {
+    const { section } = await open()
+
+    expect(
+      figures(within(section).getByRole('group', { name: 'Your bricks' })),
+    ).toEqual({ Saturday: 'Bike, then run' })
+    expect(
+      within(section).getByText(
+        'A brick is two or three sessions back to back in one window, in race order.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('say when no day has one', async () => {
+    const { section } = await open({
+      [PROFILE]: allThree,
+      [PREFERENCES]: json(preferences({ bricks: {} })),
+    })
+
+    expect(within(section).getByText('No day has a brick.')).toBeInTheDocument()
+    expect(
+      within(section).queryByRole('group', { name: 'Your bricks' }),
+    ).toBeNull()
+  })
+
+  it('offer a choice for every weekday, Monday first, with what a brick is and when it is planned', async () => {
+    const { form } = await startChanging({ [PROFILE]: allThree })
+
+    const bricks = form.getByRole('group', { name: 'Bricks' })
+    expect(bricks).toHaveAccessibleDescription(
+      [
+        'A brick is two or three sessions back to back in one window, in race order.',
+        'A brick’s day holds the brick alone.',
+        'A brick is planned when one window of its day allows all its sports and has room for them. Otherwise it is left out, and the week says so.',
+      ].join(' '),
+    )
+    const selects = within(bricks).getAllByRole('combobox')
+    expect(
+      selects.map(
+        (select) => (select as HTMLSelectElement).labels[0]?.textContent,
+      ),
+    ).toEqual(WEEK)
+    for (const select of selects) {
+      expect(offered(select)).toEqual([
+        'None',
+        'Bike, then run',
+        'Swim, then bike',
+        'Swim, then run',
+        'Swim, bike, then run',
+      ])
+    }
+    expect(
+      within(bricks).getByRole('combobox', { name: 'Saturday' }),
+    ).toHaveDisplayValue('Bike, then run')
+    expect(
+      within(bricks).getByRole('combobox', { name: 'Monday' }),
+    ).toHaveDisplayValue('None')
+  })
+
+  it('offer only the kinds of the sports practiced', async () => {
+    const { form } = await startChanging({
+      [PROFILE]: bikeAndSwim,
+      [PREFERENCES]: json(preferences({ bricks: {} })),
+    })
+
+    const bricks = form.getByRole('group', { name: 'Bricks' })
+    for (const day of WEEK) {
+      expect(
+        offered(within(bricks).getByRole('combobox', { name: day })),
+      ).toEqual(['None', 'Swim, then bike'])
+    }
+  })
+
+  it('still list a stored kind of a sport no longer practiced, and send it unchanged', async () => {
+    const { calls, user, form } = await startChanging({
+      [PROFILE]: bikeAndSwim,
+      [SAVE]: json(preferencesExample),
+    })
+
+    const bricks = form.getByRole('group', { name: 'Bricks' })
+    const saturday = within(bricks).getByRole('combobox', { name: 'Saturday' })
+    expect(saturday).toHaveDisplayValue('Bike, then run')
+    expect(offered(saturday)).toEqual([
+      'None',
+      'Bike, then run',
+      'Swim, then bike',
+    ])
+    expect(
+      offered(within(bricks).getByRole('combobox', { name: 'Friday' })),
+    ).toEqual(['None', 'Swim, then bike'])
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      bricks: { sat: 'bike_run' },
+    })
+  })
+
+  it('send what was chosen as an object, Monday first, and show the answer', async () => {
+    const { section, calls, user, form } = await startChanging({
+      [PROFILE]: allThree,
+      [SAVE]: json(
+        preferences({
+          bricks: { tue: 'swim_bike_run', sun: 'swim_run' },
+        }),
+      ),
+    })
+
+    const bricks = form.getByRole('group', { name: 'Bricks' })
+    await user.selectOptions(
+      within(bricks).getByRole('combobox', { name: 'Sunday' }),
+      'Swim, then run',
+    )
+    await user.selectOptions(
+      within(bricks).getByRole('combobox', { name: 'Saturday' }),
+      'None',
+    )
+    await user.selectOptions(
+      within(bricks).getByRole('combobox', { name: 'Tuesday' }),
+      'Swim, bike, then run',
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByRole('status')).toHaveTextContent(
+      /^Saved\.$/,
+    )
+    const body = writes(calls)[0]?.body as { bricks: object }
+    expect(Object.entries(body.bricks)).toEqual([
+      ['tue', 'swim_bike_run'],
+      ['sun', 'swim_run'],
+    ])
+    expect(
+      figures(within(section).getByRole('group', { name: 'Your bricks' })),
+    ).toEqual({ Tuesday: 'Swim, bike, then run', Sunday: 'Swim, then run' })
+  })
+
+  it('are sent on the rest day, and the server’s refusal is shown in its sentence', async () => {
+    const sentence = 'A brick cannot be on the rest day'
+    const { section, calls, user, form } = await startChanging({
+      [SAVE]: refused(422, sentence),
+    })
+
+    await user.selectOptions(
+      within(form.getByRole('group', { name: 'Bricks' })).getByRole(
+        'combobox',
+        { name: 'Monday' },
+      ),
+      'Bike, then run',
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^A brick cannot be on the rest day\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({
+      rest_day: 'mon',
+      bricks: { mon: 'bike_run', sat: 'bike_run' },
+    })
+    expect(within(section).getByRole('status')).toHaveTextContent('')
   })
 })

@@ -20,13 +20,20 @@ pytestmark = pytest.mark.db
 PREFERENCES = "/api/v1/preferences"
 AVAILABILITY = "/api/v1/availability"
 
-SATURDAY_LONG = {
+SATURDAY_LONG: dict[str, Any] = {
     "long_ride_day": "sat",
     "rest_day": "mon",
     "easy_rides": "outdoor",
     "long_run_day": "wed",
+    "bricks": {},
 }
-DEFAULTS = {"long_ride_day": None, "rest_day": None, "easy_rides": "trainer", "long_run_day": None}
+DEFAULTS: dict[str, Any] = {
+    "long_ride_day": None,
+    "rest_day": None,
+    "easy_rides": "trainer",
+    "long_run_day": None,
+    "bricks": {},
+}
 
 
 @pytest.fixture
@@ -139,6 +146,7 @@ def test_a_preference_can_be_taken_away(api: TestClient, athlete: Athlete) -> No
         "rest_day": "mon",
         "easy_rides": "trainer",
         "long_run_day": None,
+        "bricks": {},
     }
 
 
@@ -266,6 +274,96 @@ def test_a_long_run_day_that_does_not_go_with_the_others_is_refused(
     assert every_table(engine) == before
 
 
+def test_bricks_go_round_in_weekday_order(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Sent with Sunday first; answered and read with Monday first.
+    bricks = {"sun": "swim_run", "sat": "bike_run", "tue": "swim_bike"}
+
+    after = put(api, SATURDAY_LONG | {"long_run_day": "thu", "bricks": bricks})
+
+    assert list(after["bricks"].items()) == [
+        ("tue", "swim_bike"),
+        ("sat", "bike_run"),
+        ("sun", "swim_run"),
+    ]
+    assert api.get(PREFERENCES).json() == after
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().bricks == bricks
+
+
+def test_the_same_bricks_in_another_order_write_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    first = put(api, SATURDAY_LONG | {"bricks": {"tue": "swim_bike", "sat": "bike_run"}})
+    before = every_table(engine)
+
+    assert put(api, SATURDAY_LONG | {"bricks": {"sat": "bike_run", "tue": "swim_bike"}}) == first
+    assert every_table(engine) == before
+
+
+def test_only_a_brick_makes_the_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
+    assert put(api, DEFAULTS | {"bricks": {"fri": "swim_bike_run"}}) == {
+        "athlete": True,
+        **DEFAULTS,
+        "bricks": {"fri": "swim_bike_run"},
+    }
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().bricks == {"fri": "swim_bike_run"}
+
+
+def test_a_body_without_bricks_takes_them_away(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    put(api, SATURDAY_LONG | {"bricks": {"sat": "bike_run"}})
+    without = {key: value for key, value in SATURDAY_LONG.items() if key != "bricks"}
+
+    assert put(api, without)["bricks"] == {}
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().bricks == {}
+
+
+@pytest.mark.parametrize(
+    ("bricks", "days", "sentence"),
+    [
+        ({"mon": "bike_run"}, {}, "A brick cannot be on the rest day"),
+        ({"sat": "swim_run"}, {}, "A brick on the long ride's day must have a ride in it"),
+        (
+            {"wed": "bike_run"},
+            {},
+            "A brick on the long run's day must be a swim and then a run",
+        ),
+        # The long run's rules come before every brick's.
+        (
+            {"mon": "bike_run"},
+            {"long_run_day": "sun"},
+            "The long run cannot be the day after the long ride",
+        ),
+        # The rest day's rule on every brick, before the long ride's on any.
+        (
+            {"sat": "swim_run", "sun": "bike_run"},
+            {"rest_day": "sun"},
+            "A brick cannot be on the rest day",
+        ),
+    ],
+)
+def test_bricks_that_do_not_go_with_the_days_are_refused(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    bricks: dict[str, str],
+    days: dict[str, str],
+    sentence: str,
+) -> None:
+    put(api, SATURDAY_LONG)
+    before = every_table(engine)
+
+    response = api.put(PREFERENCES, json=SATURDAY_LONG | days | {"bricks": bricks})
+
+    assert (response.status_code, response.json()["detail"]) == (422, sentence)
+    assert every_table(engine) == before
+
+
 def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine) -> None:
     put(api, SATURDAY_LONG)
     before = every_table(engine)
@@ -281,6 +379,9 @@ def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine
         SATURDAY_LONG | {"rest_day": "someday"},
         SATURDAY_LONG | {"easy_rides": "indoor"},
         SATURDAY_LONG | {"long_run_day": "wednesday"},
+        SATURDAY_LONG | {"bricks": {"saturday": "bike_run"}},
+        SATURDAY_LONG | {"bricks": {"sat": "run_bike"}},
+        SATURDAY_LONG | {"bricks": ["sat", "bike_run"]},
         {"long_ride_day": "sat", "rest_day": "mon"},
     ],
 )

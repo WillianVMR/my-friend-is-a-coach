@@ -1,5 +1,5 @@
-"""The athlete's preferences for planning: the long ride, the rest day, easy rides and the long
-run (spec 3, 16).
+"""The athlete's preferences for planning: the long ride, the rest day, easy rides, the long
+run and the brick days (spec 3, 16).
 
 The rules are `app.athlete.preferences`'s; here they become answers. The
 preferences share their stored row with the limits on the week, and saving
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.athlete import NO_ATHLETE
 from app.athlete import preferences as rules
 from app.athlete.availability import Weekday
+from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.auth.session import require_session
 from app.db.models import Athlete
@@ -30,6 +31,9 @@ class Preferences(BaseModel):
     easy_rides: rules.EasyRides
     # Null: no preference. Nothing plans by it before step 9 of stage 3.
     long_run_day: Weekday | None
+    # The brick days: a weekday and the kind picked for it, in weekday order;
+    # empty when none. Nothing plans by them yet.
+    bricks: dict[Weekday, BrickKind]
 
 
 class PreferencesSent(BaseModel):
@@ -38,13 +42,15 @@ class PreferencesSent(BaseModel):
     easy_rides: rules.EasyRides
     # Absent is null, so a body that does not name it still works.
     long_run_day: Weekday | None = None
+    # Absent is none, so a body that does not name it still works.
+    bricks: dict[Weekday, BrickKind] = {}
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {"description": "There is no athlete yet"},
     422: {
-        "description": "The long ride, the rest day and the long run are not on days that "
-        "can go together"
+        "description": "The long ride, the rest day, the long run and the bricks are not on "
+        "days that can go together"
     },
 }
 
@@ -75,6 +81,7 @@ def save_preferences(said: PreferencesSent, request: Request) -> Preferences:
                         rest_day=said.rest_day,
                         easy_rides=said.easy_rides,
                         long_run_day=said.long_run_day,
+                        bricks=rules.in_weekday_order(said.bricks.items()),
                     ),
                 )
             except Refused as refused:
@@ -94,4 +101,5 @@ def _preferences(session: Session, athlete: Athlete | None) -> Preferences:
         rest_day=stored.rest_day,
         easy_rides=stored.easy_rides,
         long_run_day=stored.long_run_day,
+        bricks=dict(stored.bricks),
     )

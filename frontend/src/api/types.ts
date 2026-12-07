@@ -935,6 +935,15 @@ export interface AvailabilityOverrideSent {
 /** Where easy rides go. */
 export type EasyRides = 'trainer' | 'outdoor'
 
+/**
+ * A kind of brick: two or three sessions back to back in one window, in race
+ * order (spec 3.4).
+ */
+export type BrickKind = 'bike_run' | 'swim_bike' | 'swim_run' | 'swim_bike_run'
+
+/** The brick days: a weekday and the kind picked for it, Monday first. */
+export type Bricks = Partial<Record<Weekday, BrickKind>>
+
 /** The athlete's preferences for planning. */
 export interface Preferences {
   /** Whether there is an athlete to hold them yet. */
@@ -946,6 +955,8 @@ export interface Preferences {
   easy_rides: EasyRides
   /** Null: no preference. Nothing plans by it before step 9 of stage 3. */
   long_run_day: Weekday | null
+  /** Empty when none. Nothing plans by them yet. */
+  bricks: Bricks
 }
 
 /** The preferences as sent (PUT /preferences). The server checks them. */
@@ -958,6 +969,11 @@ export interface PreferencesSent {
    * the stored value when the run is not practiced, so a save never clears it.
    */
   long_run_day: Weekday | null
+  /**
+   * The server takes a body without them as none. The screen always sends
+   * them, the stored ones when the part is hidden, so a save never clears them.
+   */
+  bricks: Bricks
 }
 
 /** The sports a methodology may name (spec 9.2). */

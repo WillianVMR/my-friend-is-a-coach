@@ -49,6 +49,8 @@ import type {
   PracticedSport,
   Preferences,
   PreferencesSent,
+  BrickKind,
+  Bricks,
   Profile,
   PublishRun,
   PublishStatus,
@@ -2726,21 +2728,27 @@ function changeOverride(
  * The athlete's preferences, under the same scenes:
  *
  *   (none), set   the long ride on Saturday, rest on Monday, the long run on
- *                 Thursday, easy rides on the trainer
+ *                 Thursday, easy rides on the trainer, and a brick on
+ *                 Saturday: bike, then run
  *   earlier       the long ride on Sunday, rest on Friday, no day for the long
  *                 run, easy rides outdoors
- *   first         the defaults: no day for any, easy rides on the trainer
+ *   first         the defaults: no day for any, easy rides on the trainer,
+ *                 no brick
  *   none          no athlete yet: the defaults, and the write refused
  *
  * Settings shows the long run's day only when the profile names the run: with
  * `sports=all` or `sports=confirmed` in the address. Under the bike alone it is
- * kept, and sent back unchanged.
+ * kept, and sent back unchanged. The bricks are shown only when the profile
+ * names two sports or more, as under `sports=all` (`/settings?sports=all`
+ * shows the three sports and the stored brick); otherwise they too are kept.
  *
  * Each scene keeps its preferences while this server runs, and refuses what
  * the server refuses, in its sentences and in its order: the long ride and the
  * rest day on one day, then the long run on the rest day, on the long ride's
- * day and on the day after the long ride (Sunday's being Monday). As on the
- * server, a body without the long run's day means none.
+ * day and on the day after the long ride (Sunday's being Monday), then a brick
+ * on the rest day, one on the long ride's day with no ride, and one on the long
+ * run's day that is not a swim and then a run. As on the server, a body without
+ * the long run's day or the bricks means none.
  */
 
 const DEFAULT_PREFERENCES: PreferencesSent = {
@@ -2748,6 +2756,7 @@ const DEFAULT_PREFERENCES: PreferencesSent = {
   rest_day: null,
   easy_rides: 'trainer',
   long_run_day: null,
+  bricks: {},
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
@@ -2758,6 +2767,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         rest_day: 'mon',
         easy_rides: 'trainer',
         long_run_day: 'thu',
+        bricks: { sat: 'bike_run' },
       }
     case 'earlier':
       return {
@@ -2765,6 +2775,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         rest_day: 'fri',
         easy_rides: 'outdoor',
         long_run_day: null,
+        bricks: {},
       }
     default:
       return { ...DEFAULT_PREFERENCES }
@@ -2796,21 +2807,66 @@ const isDayOrNone = (day: unknown) =>
 const dayAfter = (day: Weekday): Weekday =>
   WEEKDAYS[(WEEKDAYS.indexOf(day) + 1) % WEEKDAYS.length]!
 
+const BRICK_KINDS: BrickKind[] = [
+  'bike_run',
+  'swim_bike',
+  'swim_run',
+  'swim_bike_run',
+]
+
+/** Whether a body's bricks are an object of weekday to kind, as the server takes. */
+const areBricks = (bricks: unknown) =>
+  bricks !== null &&
+  typeof bricks === 'object' &&
+  !Array.isArray(bricks) &&
+  Object.entries(bricks).every(
+    ([day, kind]) =>
+      WEEKDAYS.includes(day as Weekday) &&
+      BRICK_KINDS.includes(kind as BrickKind),
+  )
+
+/** The bricks Monday first, as the server stores and answers them. */
+const bricksInOrder = (bricks: Bricks): Bricks =>
+  Object.fromEntries(
+    WEEKDAYS.flatMap((day) => {
+      const kind = bricks[day]
+      return kind === undefined ? [] : [[day, kind]]
+    }),
+  )
+
 /** The server's refusal of the days, the first that applies, or null. */
 function refusalOfDays(said: PreferencesSent): string | null {
   const { long_ride_day, rest_day, long_run_day } = said
   if (long_ride_day !== null && long_ride_day === rest_day) {
     return 'The long ride and the rest day cannot be the same day'
   }
-  if (long_run_day === null) return null
-  if (long_run_day === rest_day) {
-    return 'The long run and the rest day cannot be the same day'
+  if (long_run_day !== null) {
+    if (long_run_day === rest_day) {
+      return 'The long run and the rest day cannot be the same day'
+    }
+    if (long_run_day === long_ride_day) {
+      return 'The long run and the long ride cannot be the same day'
+    }
+    if (long_ride_day !== null && long_run_day === dayAfter(long_ride_day)) {
+      return 'The long run cannot be the day after the long ride'
+    }
   }
-  if (long_run_day === long_ride_day) {
-    return 'The long run and the long ride cannot be the same day'
+  // Each rule on every brick before the next rule, as on the server.
+  const bricks = Object.entries(said.bricks) as [Weekday, BrickKind][]
+  if (bricks.some(([day]) => day === rest_day)) {
+    return 'A brick cannot be on the rest day'
   }
-  if (long_ride_day !== null && long_run_day === dayAfter(long_ride_day)) {
-    return 'The long run cannot be the day after the long ride'
+  if (
+    bricks.some(
+      ([day, kind]) => day === long_ride_day && !kind.includes('bike'),
+    )
+  ) {
+    return "A brick on the long ride's day must have a ride in it"
+  }
+  if (
+    bricks.some(([day, kind]) => day === long_run_day && kind !== 'swim_run')
+  ) {
+    return "A brick on the long run's day must be a swim and then a run"
   }
   return null
 }
@@ -2828,7 +2884,8 @@ function savePreferences(
     !isDayOrNone(sent.long_ride_day) ||
     !isDayOrNone(sent.rest_day) ||
     (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
-    !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day))
+    !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day)) ||
+    !(sent.bricks === undefined || areBricks(sent.bricks))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
@@ -2839,6 +2896,7 @@ function savePreferences(
     easy_rides: sent.easy_rides,
     // Absent is none, as on the server.
     long_run_day: sent.long_run_day ?? null,
+    bricks: bricksInOrder(sent.bricks ?? {}),
   }
   const refusal = refusalOfDays(said)
   if (refusal !== null) {
