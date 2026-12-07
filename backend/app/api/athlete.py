@@ -71,6 +71,11 @@ router = APIRouter(
 # A fixed sentence: the frontend repeats it to the athlete.
 NO_ATHLETE = "There is no athlete yet. Sync with Intervals.icu first"
 
+# The thresholds a load of ours is worked out with (`app.athlete.activity_load`).
+_LOAD_THRESHOLDS: frozenset[tuple[str, str]] = frozenset(
+    {(BIKE, "ftp"), ("run", "threshold_pace"), ("swim", "css")}
+)
+
 
 class Profile(BaseModel):
     """The athlete's profile. Units are metric and are not collected."""
@@ -142,9 +147,9 @@ class ThresholdsConfirmed(Thresholds):
     """The thresholds as they are after a confirmation, and what it changed at once."""
 
     # How many activities had their load worked out again by this confirmation:
-    # those the bike's FTP reaches whose load, or the FTP behind it, changed.
-    # Zero for any other threshold: no load is worked out with a heart rate,
-    # and the run's and the swim's loads are not yet (step 3 of stage 3).
+    # those whose load, or the threshold behind it, changed. Only the bike's
+    # FTP, the run's threshold pace and the swim's CSS reach a load; zero for
+    # a heart rate, with which no load is worked out.
     loads_changed: int
 
 
@@ -378,12 +383,12 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
     estimate at this moment answers 409, also with a fixed sentence and having
     written nothing: the rides may make it ours again.
 
-    A confirmed FTP reaches the loads at once: before the answer, the load of
-    every activity is worked out again with the FTP of its day, then the daily
-    series, and the answer says how many loads changed. This happens also when
-    the value already held, so sending it again finishes a first attempt that
-    was cut after the value was stored. Only the bike's FTP: a heart rate, and
-    the run's and the swim's thresholds, change no load.
+    A confirmed FTP, run's threshold pace or swim's CSS reaches the loads at
+    once: before the answer, the load of every activity is worked out again
+    with the threshold of its day, then the daily series, and the answer says
+    how many loads changed. This happens also when the value already held, so
+    sending it again finishes a first attempt that was cut after the value was
+    stored. A heart rate changes no load.
 
     A pace comes as text and is read here, a pace badly written answering 422
     with a fixed sentence, after the athlete is found, like any value that
@@ -412,10 +417,10 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         except NotOurEstimate as not_ours:
             raise HTTPException(status.HTTP_409_CONFLICT, not_ours.sentence) from None
     loads_changed = 0
-    # Only the bike's FTP brings the loads (decided by the athlete on
-    # 2026-12-06, step 2 of stage 3): the run's and the swim's loads are step 3
-    # of stage 3, and no load is worked out with a heart rate.
-    if (said.sport, said.kind) == (BIKE, "ftp"):
+    # The bike's FTP, the run's threshold pace and the swim's CSS bring the
+    # loads (the last two decided by the athlete on 2026-12-07, step 3 of
+    # stage 3); no load is worked out with a heart rate.
+    if (said.sport, said.kind) in _LOAD_THRESHOLDS:
         # Without the sync lock, so a sync that is running refuses nothing: a
         # sync writes nothing that depends on a threshold but these two
         # rebuilds, and they read committed rows. What matters is that neither

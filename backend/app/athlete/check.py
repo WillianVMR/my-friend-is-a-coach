@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, daily_series
-from app.athlete.load import load_brought
+from app.athlete.load import PACED, load_brought
 from app.athlete.power import load as formula_load
 from app.db.models import (
     Activity,
@@ -428,8 +428,14 @@ def day_comparisons(session: Session) -> list[DayComparison]:
         # What the activity brings to the stored series (`app.athlete.daily`),
         # with our formula's load on Intervals.icu's FTP in the place of the
         # stored one. Numbers of older formulas bring Intervals.icu's load, as there.
+        # A run or a swim brings Intervals.icu's own load here, not ours
+        # (decided by the athlete on 2026-12-07, step 3 of stage 3).
+        ours = None if sport in PACED else comparison_load(seconds, watts, their_ftp)
         brought = load_brought(
-            ours=comparison_load(seconds, watts, their_ftp), model_version=version, intervals=theirs
+            sport=sport,
+            ours=ours,
+            model_version=version,
+            intervals=theirs,
         )
         if brought is not None:
             activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))

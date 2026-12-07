@@ -328,7 +328,9 @@ def _stored(
     dedup_group_id: uuid.UUID | None,
     flags: list[FlagKind],
 ) -> _Stored:
-    brought = load_brought(ours=load, model_version=model_version, intervals=intervals_load)
+    brought = load_brought(
+        sport=sport, ours=load, model_version=model_version, intervals=intervals_load
+    )
     return _Stored(
         day=local_date,
         brought=brought,

@@ -13,6 +13,7 @@ from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from app.athlete import thresholds
+from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.power import load
@@ -1593,25 +1594,122 @@ def test_a_confirmed_heart_rate_rebuilds_nothing(
     assert rows(engine) == 1
 
 
+def run_or_swim(engine: Engine, athlete: Athlete, day: str, sport: str, **values: Any) -> uuid.UUID:
+    """A run or a swim on `day` that counts, at 07:00 UTC; `values` sets any other column."""
+    when = date.fromisoformat(day)
+    with Session(engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete.id,
+            intervals_id=f"i{next(NUMBERS)}",
+            sport=sport,
+            type="Run" if sport == "run" else "Swim",
+            start_time=datetime(when.year, when.month, when.day, 7, 0, tzinfo=UTC),
+            local_date=when,
+            raw={},
+            **values,
+        )
+        session.add(activity)
+        session.flush()
+        return activity.id
+
+
+def paced_loaded(engine: Engine, activity_id: uuid.UUID) -> tuple[object, object, object]:
+    """A run's or a swim's load of ours, the threshold pace it was worked out with, and whose."""
+    with Session(engine) as session:
+        activity = session.get_one(Activity, activity_id)
+        return activity.load, activity.load_pace, activity.load_pace_source
+
+
+def test_a_confirmed_threshold_pace_brings_the_load_of_its_runs_before_the_answer(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # An hour over 14,400 m is 4 m/s; Intervals.icu's 4 m/s is 250 s/km: 100.
+    run = run_or_swim(
+        engine,
+        athlete,
+        "2026-11-20",
+        "run",
+        moving_seconds=3600,
+        distance_m=14_400.0,
+        intervals_threshold_pace=4.0,
+        intervals_load=70,
+    )
+    before = run_or_swim(
+        engine,
+        athlete,
+        "2026-10-20",
+        "run",
+        moving_seconds=3600,
+        distance_m=14_400.0,
+        intervals_threshold_pace=4.0,
+    )
+    ride_left = paced(engine, athlete, "2026-11-25")
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=NOW)
+    assert paced_loaded(engine, run) == (pytest.approx(100.0), 250.0, "intervals")
+    assert daily(engine, "2026-11-20") == pytest.approx(100.0)
+
+    after = confirm(api, sport="run", kind="threshold_pace", pace="3:20", valid_from="2026-11-01")
+
+    assert after["loads_changed"] == 1
+    # 200 s/km is 5 m/s: 1 h x (4 / 5)^2 x 100 = 64.
+    assert paced_loaded(engine, run) == (pytest.approx(64.0), 200.0, "ours")
+    assert daily(engine, "2026-11-20") == pytest.approx(64.0)
+    # Before the first day, and the ride, as they were.
+    assert paced_loaded(engine, before) == (pytest.approx(100.0), 250.0, "intervals")
+    assert loaded(engine, ride_left) == (pytest.approx(64.0), 250, "intervals")
+
+
+def test_a_confirmed_css_brings_the_load_of_its_swims_before_the_answer(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # An hour over 4,050 m is 1.125 m/s. Intervals.icu's 1.25 m/s is 80 s per
+    # 100 m: 1 h x (1.125 / 1.25)^3 x 100 = 72.9.
+    swim = run_or_swim(
+        engine,
+        athlete,
+        "2026-11-20",
+        "swim",
+        moving_seconds=3600,
+        distance_m=4050.0,
+        intervals_threshold_pace=1.25,
+        intervals_load=40,
+    )
+    rebuild_activity_loads(engine)
+    rebuild_daily_load(engine, now=NOW)
+    assert daily(engine, "2026-11-20") == pytest.approx(72.9)
+
+    after = confirm(api, sport="swim", kind="css", pace="1:40", valid_from="2026-11-01")
+
+    assert after["loads_changed"] == 1
+    # 100 s per 100 m is 1 m/s: 1 h x 1.125^3 x 100 = 142.3828125.
+    assert paced_loaded(engine, swim) == (pytest.approx(142.3828125), 100.0, "ours")
+    assert daily(engine, "2026-11-20") == pytest.approx(142.3828125)
+
+
 @pytest.mark.parametrize(
     "said",
     [
-        {"sport": "run", "kind": "threshold_pace", "pace": "4:05", "valid_from": "2026-11-01"},
         {"sport": "run", "kind": "lthr", "value": 172, "valid_from": "2026-11-01"},
         {"sport": "run", "kind": "max_hr", "value": 192, "valid_from": "2026-11-01"},
-        {"sport": "swim", "kind": "css", "pace": "1:40.5", "valid_from": "2026-11-01"},
     ],
 )
-def test_a_run_or_swim_threshold_rebuilds_nothing(
+def test_a_runs_heart_rate_rebuilds_nothing(
     api: TestClient, engine: Engine, athlete: Athlete, said: dict[str, Any]
 ) -> None:
-    # Decided by the athlete on 2026-12-06, step 2 of stage 3: only the bike's
-    # FTP rebuilds loads; the run's and the swim's loads are step 3 of stage 3.
-    # A rebuild would write both: one ride's load is not what the numbers give
-    # with Intervals.icu's FTP, another's is what a bike FTP from 2026-11-01
-    # would change, and the daily series was never built.
+    # A rebuild would write both: the run's load is not what its numbers give
+    # with Intervals.icu's threshold, the ride's is not what they give with its
+    # FTP, and the daily series was never built.
+    run_or_swim(
+        engine,
+        athlete,
+        "2026-11-20",
+        "run",
+        moving_seconds=3600,
+        distance_m=14_400.0,
+        intervals_threshold_pace=4.0,
+    )
     paced(engine, athlete, "2026-11-20", load=None, load_ftp=None, load_ftp_source=None)
-    paced(engine, athlete, "2026-11-25")
     before = every_table(engine)
 
     after = confirm(api, **said)

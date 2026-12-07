@@ -228,6 +228,7 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
     measured = stored["measured_power"] is True
     current = stored["model_version"] == MODEL_VERSION
     brought = load_brought(
+        sport=stored["sport"],
         ours=stored["load"],
         model_version=stored["model_version"],
         intervals=stored["intervals_load"],
