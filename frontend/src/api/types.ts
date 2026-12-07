@@ -904,6 +904,11 @@ export interface PreferencesSent {
   long_ride_day: Weekday | null
   rest_day: Weekday | null
   easy_rides: EasyRides
+  /**
+   * The server takes a body without it as none. The screen always sends it,
+   * the stored value when the run is not practiced, so a save never clears it.
+   */
+  long_run_day: Weekday | null
 }
 
 /** The sports a methodology may name (spec 9.2). */

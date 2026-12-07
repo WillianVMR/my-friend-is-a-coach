@@ -5,8 +5,8 @@ import { whenAwake } from './wake'
 
 /**
  * The athlete's preferences for planning: the day of the long ride, the rest
- * day, and where easy rides go (spec 3). Whether they can be is the server's
- * to say.
+ * day, where easy rides go and the day of the long run (spec 3). Whether they
+ * can be is the server's to say.
  */
 
 export type { EasyRides, Preferences, PreferencesSent } from './types'
