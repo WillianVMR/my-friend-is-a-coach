@@ -15,7 +15,7 @@ spec 11.1 says each check, and which points the athlete decided.
 
 import math
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
@@ -59,6 +59,10 @@ DAYS_WITHOUT_KEY_MIN = 1
 # W-CROSS: no key run within this many hours after a key ride, start to start
 # (spec 10.4). A default of the spec; no methodology file tightens it yet.
 KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN = 24
+# W-CROSS: the sports that never share a day (spec 10.4 read literally, bricks
+# aside): a day holds a ride or a run, not both; only a swim may share a day with
+# either. The week builder plans its easy sessions by it too.
+NEVER_ON_ONE_DAY: frozenset[Sport] = frozenset({"bike", "run"})
 
 # The sane bounds of a resolved target (S-TARGET), both ends included. 2,000 W
 # and 30 bpm are the numbers the stream checks of spec 7.4 use for a power and
@@ -96,6 +100,13 @@ _TARGET_BOUNDS: dict[Anchor, _TargetBounds] = {
 SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
+
+
+def after_a_long_ride(day: date, long_ride_days: Collection[date]) -> bool:
+    """Whether `day` is the calendar day after one of `long_ride_days`: where W-CROSS
+    allows no long run (spec 10.4). The week builder leaves such a day to other
+    sessions when it chooses where the long run goes."""
+    return day - timedelta(days=1) in long_ride_days
 
 
 def long_session_sessions_min(share: float) -> int:
@@ -378,7 +389,6 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
     long_ride_days = {
         session.day for session in every if session.sport == "bike" and session.reason == "long"
     }
-    one_day = timedelta(days=1)
     for run in in_week:
         if run.sport != "run":
             continue
@@ -394,13 +404,13 @@ def _cross_sport(week: PlannedWeek, before: Sequence[PlannedSession]) -> Iterato
                         measured=hours,
                         bound=KEY_RUN_AFTER_KEY_RIDE_HOURS_MIN,
                     )
-        if run.reason == "long" and run.day - one_day in long_ride_days:
+        if run.reason == "long" and after_a_long_ride(run.day, long_ride_days):
             yield violation("W-CROSS", "long_run_after_long_ride", _at(week, run))
     sports_of: dict[date, set[Sport]] = defaultdict(set)
     for session in in_week:
         sports_of[session.day].add(session.sport)
     for day in week.week.days:
-        if {"bike", "run"} <= sports_of[day]:
+        if NEVER_ON_ONE_DAY.issubset(sports_of[day]):
             yield violation("W-CROSS", "ride_and_run_same_day", Where(week.week.first_day, day))
 
 

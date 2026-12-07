@@ -34,9 +34,10 @@ EasyRides = Literal["trainer", "outdoor"]
 class Preferences:
     """The athlete's preferences; a day is None when they have none.
 
-    `long_run_day` is stored and answered. Of the planner, only the placement
-    of key sessions reads it, leaving the day free of them in a week planned
-    with the run (`app.planner.schedule`); it is not in the copy of a plan's
+    `long_run_day` is stored and answered. Of the planner, the placement of key
+    sessions reads it, leaving the day free of them in a week planned with the
+    run (`app.planner.schedule`), and so does where the long run goes
+    (`app.planner.fill.slots_by_sport`); it is not in the copy of a plan's
     inputs (`app.planner.stored`) yet.
     """
 

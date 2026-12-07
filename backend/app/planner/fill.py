@@ -1,46 +1,97 @@
-"""Where a week's easy rides go and how long each is (spec 9.2, 10.2 item 5, 10.3, 10.5).
+"""Where a week's easy sessions go and how long each is (spec 9.2, 10.2 item 5, 10.3, 10.5).
 
-Pure functions. `fill_slots` finds the windows an easy ride may take, each with
-the fill template it would be made of and the least and most it may last, in
-the order they are filled: the long ride's first, then one on each day that has
-none yet, then the rest. `allocate` lays an amount of easy riding out over the
-first of them, as few rides as hold it, the long ride as long as it may be and
-the rest even. `fill_sessions` makes the rides. How much easy riding a week
-gets is the caller's.
+Pure functions. `slots_by_sport` finds, for each sport the week is planned for,
+the windows an easy session of it may take, each with the fill template it
+would be made of and the least and most it may last, in the order they are
+filled: the long ride's first, then the long run's, then a slot at a time to
+the sport furthest behind its share of the week (`SHARES`). `fill_slots` is the
+bike's slots of a week planned for the bike alone, the default. `allocate` lays
+an amount of one sport's easy training out over the first of its slots, as few
+sessions as hold it, the long one as long as it may be and the rest even.
+`fill_sessions` makes the sessions. How much easy training a week gets is the
+caller's.
 
-Every length is in whole seconds and a multiple of `STEP`: easy rides are
+Every length is in whole seconds and a multiple of `STEP`: easy sessions are
 planned in steps of five minutes.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, time
+from fractions import Fraction
+from typing import get_args
 
 from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
 from app.athlete.preferences import Preferences
-from app.methodology.schema import FillTemplate, Methodology
+from app.methodology.schema import Environment, FillTemplate, Methodology, Sport
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.sessions import can_resolve, fill_session
-from app.validation.week import ON_THE_BOUND, long_session_sessions_min, sessions_per_day_max
+from app.validation.week import (
+    NEVER_ON_ONE_DAY,
+    ON_THE_BOUND,
+    after_a_long_ride,
+    long_session_sessions_min,
+    sessions_per_day_max,
+)
 
-# Easy rides are planned in steps of five minutes, in seconds.
+# Easy sessions are planned in steps of five minutes, in seconds.
 STEP = 300
 
-# The sport of the easy rides of stage 2.
-BIKE = "bike"
+BIKE: Sport = "bike"
+RUN: Sport = "run"
+SWIM: Sport = "swim"
+# Every sport, in the order a week's sports are given: bike, run, swim.
+SPORTS: tuple[Sport, ...] = get_args(Sport)
+
+# Each sport's share of a week's planned time, key sessions counted in their
+# sport. When fewer sports are planned, the shares of those planned are rescaled
+# to add up to one; rescaling changes no comparison made here, so the raw shares
+# are compared. Defaults the athlete has not reviewed, read from no published
+# source (spec R9), until the event's split and the athlete's weights replace
+# them (a later step of stage 3).
+SHARES: dict[Sport, float] = {"bike": 0.50, "run": 0.30, "swim": 0.20}
+# The shares as exact fractions, so that two sports equally behind tie exactly.
+_EXACT_SHARES: dict[Sport, Fraction] = {
+    sport: Fraction(str(share)) for sport, share in SHARES.items()
+}
+
+# The sports whose first easy session is the week's long one, when the sport has
+# two easy sessions or more. There is never a long swim.
+LONG_SPORTS: frozenset[Sport] = frozenset({"bike", "run"})
+
+# The environments of the easy runs and swims, in the order they are tried: a
+# run outdoors, and on the treadmill only where no outdoor template fits; a
+# swim in the pool alone, since open water is not planned yet. A ride goes
+# where the athlete prefers first, then the other way (`_templates`).
+RUN_FILL_ENVIRONMENTS: tuple[Environment, ...] = ("outdoor", "treadmill")
+SWIM_FILL_ENVIRONMENTS: tuple[Environment, ...] = ("pool",)
 
 
 @dataclass(frozen=True)
 class Slot:
-    """A window an easy ride may take: its day, the template it would be made of, and the
-    least and most it may last there, in seconds and multiples of `STEP`."""
+    """A window an easy session may take: its day, the template it would be made of, and
+    the least and most it may last there, in seconds and multiples of `STEP`."""
 
     day: date
     window: Window
     template: FillTemplate
     least: int
     most: int
+
+
+def furthest_behind(seconds: Mapping[Sport, int], among: Iterable[Sport]) -> Sport:
+    """Of `among`, the sport furthest behind its share of the week: the lowest of its
+    `seconds` over its share (`SHARES`), a tie going to the earlier in the order bike,
+    run, swim. `among` holds at least one sport, or ValueError."""
+    return min(
+        among,
+        key=lambda sport: (
+            Fraction(seconds.get(sport, 0)) / _EXACT_SHARES[sport],
+            SPORTS.index(sport),
+        ),
+    )
 
 
 def _seconds(moment: time) -> int:
@@ -56,17 +107,26 @@ def _down(seconds: int) -> int:
 
 
 def _templates(
-    phase: Methodology, preferences: Preferences, snapshot: Snapshot
+    phase: Methodology, preferences: Preferences, snapshot: Snapshot, sport: Sport = BIKE
 ) -> list[FillTemplate]:
-    """The phase's fill templates of the bike the snapshot can resolve: those of the
-    preferred environment first, then the others, each group in the file's order."""
+    """The phase's fill templates of the sport that the snapshot can resolve, in the order
+    they are tried.
+
+    A ride: those of the environment the athlete prefers first, then the others,
+    each group in the file's order. A run or a swim: by the environments of
+    `RUN_FILL_ENVIRONMENTS` or `SWIM_FILL_ENVIRONMENTS`, in that order, each
+    group in the file's order; any other environment is not used.
+    """
     usable = [
         one
         for one in phase.fill_sessions.templates
-        if one.sport == BIKE and can_resolve(one, snapshot)
+        if one.sport == sport and can_resolve(one, snapshot)
     ]
-    preferred = [one for one in usable if one.environment == preferences.easy_rides]
-    return preferred + [one for one in usable if one.environment != preferences.easy_rides]
+    if sport == BIKE:
+        preferred = [one for one in usable if one.environment == preferences.easy_rides]
+        return preferred + [one for one in usable if one.environment != preferences.easy_rides]
+    environments = RUN_FILL_ENVIRONMENTS if sport == RUN else SWIM_FILL_ENVIRONMENTS
+    return [one for environment in environments for one in usable if one.environment == environment]
 
 
 def _slot(day: date, window: Window, templates: Sequence[FillTemplate]) -> Slot | None:
@@ -89,6 +149,201 @@ def _largest(slot: Slot) -> tuple[int, int, int]:
     return (-slot.most, slot.day.toordinal(), _seconds(slot.window.start))
 
 
+def _allows(window: Window, sport: Sport) -> bool:
+    """Whether the window allows the sport: a window naming no sports allows any."""
+    return window.sports is None or sport in window.sports
+
+
+def _candidates(
+    *,
+    sport: Sport,
+    phase: Methodology,
+    days: Sequence[date],
+    windows: Mapping[date, Sequence[Window]],
+    keys: Sequence[PlannedSession],
+    preferences: Preferences,
+    snapshot: Snapshot,
+) -> list[Slot]:
+    """Every window of `days` an easy session of the sport may take, were it free: not on
+    the rest day, holding no key session (a key session sits in the window of its day
+    that starts when it starts), allowing the sport, and fitted by one of the sport's
+    templates (`_templates`, `_slot`). Days in order, a day's windows as given."""
+    templates = _templates(phase, preferences, snapshot, sport)
+    found: list[Slot] = []
+    if not templates:
+        return found
+    for day in days:
+        if WEEKDAYS[day.weekday()] == preferences.rest_day:
+            continue
+        starts = {_seconds(one.start) for one in keys if one.day == day}
+        for window in windows.get(day, ()):
+            if not _allows(window, sport) or _seconds(window.start) in starts:
+                continue
+            slot = _slot(day, window, templates)
+            if slot is not None:
+                found.append(slot)
+    return found
+
+
+def _long_one(
+    options: Sequence[Slot],
+    days: Sequence[date],
+    long_day: str | None,
+    key_days: Collection[date],
+) -> Slot:
+    """The long session's slot among `options`, which are not empty: the largest
+    (`_largest`) on the long session's day when that day is planned and has one;
+    otherwise the largest of all, and among equals one on a day without a key session
+    before one on a day with one."""
+    long_days = [day for day in days if WEEKDAYS[day.weekday()] == long_day]
+    on_long_day = [one for one in options if one.day in long_days]
+    if on_long_day:
+        return min(on_long_day, key=_largest)
+    return min(options, key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]))
+
+
+class _Taking:
+    """What the slots taken so far leave: the windows taken, how many sessions each day
+    holds and of which sports, and each sport's seconds."""
+
+    def __init__(self, keys: Sequence[PlannedSession], most_a_day: int) -> None:
+        self.most_a_day = most_a_day
+        self.windows: set[tuple[date, int]] = set()
+        self.held: dict[date, int] = defaultdict(int)
+        self.sports_on: dict[date, set[Sport]] = defaultdict(set)
+        self.seconds: dict[Sport, int] = defaultdict(int)
+        self.taken: dict[Sport, list[Slot]] = defaultdict(list)
+        for one in keys:
+            self.held[one.day] += 1
+            self.sports_on[one.day].add(one.sport)
+            self.seconds[one.sport] += one.seconds
+
+    def available(self, slot: Slot, sport: Sport) -> bool:
+        """Whether the sport may still take the slot: its window is not taken, its day
+        holds fewer than the most sessions, and no session on it is of a sport that never
+        shares a day with this one (W-CROSS, `NEVER_ON_ONE_DAY`)."""
+        if (slot.day, _seconds(slot.window.start)) in self.windows:
+            return False
+        if self.held[slot.day] >= self.most_a_day:
+            return False
+        apart = NEVER_ON_ONE_DAY - {sport} if sport in NEVER_ON_ONE_DAY else frozenset()
+        return not apart & self.sports_on[slot.day]
+
+    def take(self, slot: Slot, sport: Sport) -> None:
+        self.windows.add((slot.day, _seconds(slot.window.start)))
+        self.held[slot.day] += 1
+        self.sports_on[slot.day].add(sport)
+        self.seconds[sport] += slot.most
+        self.taken[sport].append(slot)
+
+
+def slots_by_sport(
+    *,
+    phase: Methodology,
+    days: Sequence[date],
+    windows: Mapping[date, Sequence[Window]],
+    keys: Sequence[PlannedSession],
+    limits: Limits,
+    preferences: Preferences,
+    snapshot: Snapshot,
+    sports: Sequence[Sport],
+    before: Sequence[PlannedSession] = (),
+) -> dict[Sport, tuple[Slot, ...]]:
+    """For each sport of `sports`, the windows of the week an easy session of it may take,
+    in the order they are filled; an empty tuple for a sport that has none.
+
+    `phase` is the merged view of the week's phase, `days` the week's planned
+    days in order, `keys` its key sessions as placed, of every sport, and
+    `before` the sessions of the week before. Only the windows of `days` are
+    read.
+
+    A candidate of a sport is a window that is not on the athlete's rest day,
+    holds no key session (a key session sits in the window of its day that
+    starts when it starts), allows the sport (a window naming no sports allows
+    any) and that one of the sport's templates fits (`_templates`, `_slot`).
+    The rest day is a wish (spec 3.4): it gives way to a key session that fits
+    nowhere else, never to an easy session.
+
+    Slots are handed out one at a time, and a candidate is available while its
+    window is not taken, its day holds fewer than `sessions_per_day_max`
+    sessions, key sessions and slots of every sport counted (spec 3.3), and,
+    for a ride or a run, its day holds no run or ride (W-CROSS,
+    `NEVER_ON_ONE_DAY`): only a swim shares a day with either. In this order:
+
+    1. The long ride's slot, when the bike is planned and has a candidate: the
+       largest (`_largest`) of the long ride's day when that day is planned and
+       has one; otherwise the largest of all, and among equals one on a day
+       without a key session before one on a day with one (`_long_one`).
+    2. The long run's slot, when the run is planned and has a candidate left:
+       the same rule with the long run's day, leaving out the days after a
+       long ride (`after_a_long_ride`): the day of step 1's slot, and of a long
+       ride of `before`. When that leaves none, all the run's candidates left:
+       the validator then refuses the weeks that break the rule.
+    3. Then, while a planned sport has a candidate available, the sport
+       furthest behind its share (`furthest_behind`, its seconds being its key
+       sessions' and the most of each slot it took) takes the first of its
+       available candidates in this order: a window no other planned sport may
+       take before one another may; then one on a day that holds no session
+       yet, key or slot, before one on a day that holds one; then `_largest`.
+
+    For the bike alone, the default, that is the long ride's slot, then the
+    largest of each day that has neither a key session nor the long ride's
+    slot, then every slot left, each part by `_largest`; a day keeps as many of
+    its slots as its most of sessions leaves, the largest first (spec 10.3: the
+    long session on the longest window, honouring the preferred day, and the
+    rest spread across the week). Only a tie looks at the key sessions for a
+    long session: a larger window on a key session's day still wins over a
+    smaller one on a free day.
+    """
+    planned = [sport for sport in SPORTS if sport in sports]
+    candidates = {
+        sport: _candidates(
+            sport=sport,
+            phase=phase,
+            days=days,
+            windows=windows,
+            keys=keys,
+            preferences=preferences,
+            snapshot=snapshot,
+        )
+        for sport in planned
+    }
+    taking = _Taking(keys, sessions_per_day_max(phase, limits))
+    key_days = {one.day for one in keys}
+
+    def open_to(sport: Sport) -> list[Slot]:
+        return [one for one in candidates[sport] if taking.available(one, sport)]
+
+    long_ride_days = {one.day for one in before if one.sport == BIKE and one.reason == "long"}
+    if BIKE in candidates:
+        options = open_to(BIKE)
+        if options:
+            long_ride = _long_one(options, days, preferences.long_ride_day, key_days)
+            taking.take(long_ride, BIKE)
+            long_ride_days.add(long_ride.day)
+    if RUN in candidates:
+        options = open_to(RUN)
+        if options:
+            apart = [one for one in options if not after_a_long_ride(one.day, long_ride_days)]
+            long_run = _long_one(apart or options, days, preferences.long_run_day, key_days)
+            taking.take(long_run, RUN)
+
+    while True:
+        open_now = {sport: open_to(sport) for sport in planned}
+        able = [sport for sport in planned if open_now[sport]]
+        if not able:
+            break
+        sport = furthest_behind(taking.seconds, able)
+        others = [one for one in planned if one != sport]
+
+        def order(slot: Slot, others: Sequence[Sport] = others) -> tuple[bool, bool, int, int, int]:
+            shared = any(_allows(slot.window, one) for one in others)
+            return (shared, taking.held[slot.day] > 0, *_largest(slot))
+
+        taking.take(min(open_now[sport], key=order), sport)
+    return {sport: tuple(taking.taken[sport]) for sport in planned}
+
+
 def fill_slots(
     *,
     phase: Methodology,
@@ -99,7 +354,8 @@ def fill_slots(
     preferences: Preferences,
     snapshot: Snapshot,
 ) -> tuple[Slot, ...]:
-    """Every window of the week an easy ride may take, in the order they are filled.
+    """Every window of a week planned for the bike alone, the default, that an easy ride
+    may take, in the order they are filled: `slots_by_sport`'s slots of the bike.
 
     `phase` is the merged view of the week's phase, `days` the week's planned
     days in order, and `keys` its key sessions as placed. Only the windows of
@@ -125,55 +381,23 @@ def fill_slots(
     Only a tie looks at the key sessions for the long ride: a larger window on
     a key session's day still wins over a smaller one on a free day.
     """
-    templates = _templates(phase, preferences, snapshot)
-    most_a_day = sessions_per_day_max(phase, limits)
-    candidates: list[Slot] = []
-    for day in days:
-        if WEEKDAYS[day.weekday()] == preferences.rest_day:
-            continue
-        on_day = [one for one in keys if one.day == day]
-        starts = {_seconds(one.start) for one in on_day}
-        of_day: list[Slot] = []
-        for window in windows.get(day, ()):
-            if window.sports is not None and BIKE not in window.sports:
-                continue
-            if _seconds(window.start) in starts:
-                continue
-            slot = _slot(day, window, templates)
-            if slot is not None:
-                of_day.append(slot)
-        room = max(most_a_day - len(on_day), 0)
-        candidates.extend(sorted(of_day, key=_largest)[:room])
-
-    if not candidates:
-        return ()
-    key_days = {one.day for one in keys}
-    long_days = [day for day in days if WEEKDAYS[day.weekday()] == preferences.long_ride_day]
-    on_long_day = [one for one in candidates if one.day in long_days]
-    if on_long_day:
-        long = min(on_long_day, key=_largest)
-    else:
-        # Among equals, a day without a key session first.
-        long = min(
-            candidates,
-            key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]),
-        )
-
-    firsts: dict[date, Slot] = {}
-    for slot in sorted(candidates, key=_largest):
-        if slot.day not in key_days and slot.day != long.day:
-            firsts.setdefault(slot.day, slot)
-    second = sorted(firsts.values(), key=_largest)
-    # Two slots of a day are two windows, which never overlap: no two slots are equal.
-    rest = sorted((one for one in candidates if one != long and one not in second), key=_largest)
-    return (long, *second, *rest)
+    return slots_by_sport(
+        phase=phase,
+        days=days,
+        windows=windows,
+        keys=keys,
+        limits=limits,
+        preferences=preferences,
+        snapshot=snapshot,
+        sports=(BIKE,),
+    )[BIKE]
 
 
 def _longest_allowed(share: float, total: int) -> int:
-    """The longest ride, a multiple of `STEP`, that W-LONG allows in a week of `total`
-    seconds of the sport: share x total, rounded down to a step.
+    """The longest easy session, a multiple of `STEP`, that W-LONG allows in a week of
+    `total` seconds of the sport: share x total, rounded down to a step.
 
-    W-LONG refuses a ride of more than share x total with its allowance of
+    W-LONG refuses a session of more than share x total with its allowance of
     `ON_THE_BOUND` (spec 11.1), and this asks the same question of each step, so
     a product on a step on paper that falls a hair under it in floating point
     (0.7 x 21,000 is 14,699.999999999998) is the step, as W-LONG takes it.
@@ -202,7 +426,7 @@ def _lay_out(slots: Sequence[Slot], seconds: int, cap: int | None) -> tuple[int,
         under = [at for at in range(len(rest)) if rest[at] < mosts[at + 1]]
         if not under:
             return None
-        # The shortest ride still under its most, the earlier among equals.
+        # The shortest session still under its most, the earlier among equals.
         shortest = min(under, key=lambda at: (rest[at], at))
         rest[shortest] += STEP
         left -= STEP
@@ -220,21 +444,22 @@ def allocate(
     """The lengths of the first n slots, in order, for the fewest n that hold `seconds`;
     None when no n does. The lengths sum to `seconds`.
 
-    `seconds` is a positive multiple of `STEP`, or ValueError. `other_sessions`
-    and `other_seconds` are the week's other sessions of the bike, its key
+    The slots are of one sport, the bike's for the easy rides. `seconds` is a
+    positive multiple of `STEP`, or ValueError. `other_sessions` and
+    `other_seconds` are the week's other sessions of that sport, its key
     sessions, and their time; `long_share` is the phase's long session share
-    for the bike, or None.
+    for that sport, or None.
 
     For each n from 1: when the week's `other_sessions + n` sessions are enough
-    for W-LONG to check the share (`long_session_sessions_min`), no ride may be
-    longer than the share of the week's `other_seconds + seconds`, rounded down
-    to a step (`_longest_allowed`), so each slot's most is the lower of its own
-    and that; a slot whose most falls under its least fails this n. The first
-    slot, the long ride, takes as much as it may: the lower of its most and
-    `seconds` less the other slots' leasts, and fails this n under its own
-    least. The others start at their leasts, and what is left is handed out a
-    step at a time, each to the shortest ride still under its most, the earlier
-    among equals; what cannot be handed out fails this n.
+    for W-LONG to check the share (`long_session_sessions_min`), no session may
+    be longer than the share of the week's `other_seconds + seconds`, rounded
+    down to a step (`_longest_allowed`), so each slot's most is the lower of its
+    own and that; a slot whose most falls under its least fails this n. The
+    first slot, the long ride or run, takes as much as it may: the lower of its
+    most and `seconds` less the other slots' leasts, and fails this n under its
+    own least. The others start at their leasts, and what is left is handed out
+    a step at a time, each to the shortest session still under its most, the
+    earlier among equals; what cannot be handed out fails this n.
     """
     if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
         raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
@@ -253,14 +478,20 @@ def allocate(
 
 
 def fill_sessions(
-    slots: Sequence[Slot], lengths: Sequence[int], snapshot: Snapshot
+    slots: Sequence[Slot],
+    lengths: Sequence[int],
+    snapshot: Snapshot,
+    *,
+    can_be_long: bool = True,
 ) -> tuple[PlannedSession, ...]:
     """One easy session a length, in the slots' order: on the slot's day, starting when its
     window starts (spec 10.3), of the slot's template (`fill_session`).
 
-    The first is the week's long ride when there are at least two; a week's
-    only easy ride is not called its long ride. More lengths than slots is a
-    ValueError.
+    The slots are of one sport. With `can_be_long`, as for the bike and the run
+    (`LONG_SPORTS`), the first is the week's long ride or run when there are at
+    least two; a week's only easy session of the sport is not called its long
+    one. Without it, as for the swim, none is long. More lengths than slots is
+    a ValueError.
     """
     if len(lengths) > len(slots):
         raise ValueError("there is one slot for each length, and there are more lengths")
@@ -271,7 +502,7 @@ def fill_sessions(
             day=slot.day,
             start=slot.window.start,
             snapshot=snapshot,
-            long=at == 0 and len(lengths) >= 2,
+            long=can_be_long and at == 0 and len(lengths) >= 2,
         )
         for at, (slot, length) in enumerate(zip(slots, lengths, strict=False))
     )

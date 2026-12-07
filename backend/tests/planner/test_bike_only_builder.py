@@ -1,13 +1,14 @@
 """The week builder keeps to the bike in a file of three sports (steps 6 and 7 of stage 3).
 
 The shipped Polarized file holds runs and swims since step 7 of stage 3 (spec
-9.3), and the week builder plans the bike alone until the triathlon week builder
-(step 9). Until then a file of three sports must plan the same weeks as its bike
-alone: the reference cyclist (spec 11.3, `tests.planner.reference`) on the
-shipped file, with its run and swim templates and `per_sport_max` naming the
-three sports, gets every week of the plan that the same file narrowed to the
-bike gives. Its run fill is outdoors, as the cyclist's easy rides are, so the
-builder meets it.
+9.3), and the week builder plans the bike alone by default; since step 9 it
+plans runs and swims only for a week planned with them (`WeekInputs.sports`),
+and the reference cyclist's weeks are planned for the bike alone. So a file of
+three sports must plan the same weeks as its bike alone: the reference cyclist
+(spec 11.3, `tests.planner.reference`) on the shipped file, with its run and
+swim templates and `per_sport_max` naming the three sports, gets every week of
+the plan that the same file narrowed to the bike gives. Its run fill is
+outdoors, as the cyclist's easy rides are, so the builder meets it.
 """
 
 from pathlib import Path

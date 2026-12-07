@@ -6,9 +6,9 @@ The shipped Polarized file's build phase and the usual week of
 the file's order: bike_short_intervals, bike_long_intervals,
 run_short_intervals, run_long_intervals, swim_short_intervals,
 swim_long_intervals; at most two key sessions a week, two of the bike, one run
-and one swim. Easy sessions of the run and the swim are not planned yet, so no
-test here pins a whole week of several sports: only the key sessions as made
-(`CountWeek.keys`), which come before anything is placed.
+and one swim. The tests here pin the key sessions as made (`CountWeek.keys`),
+which come before anything is placed; the easy sessions across sports and whole
+weeks of several sports are in `test_week_easy_sports.py`.
 """
 
 from datetime import date, time

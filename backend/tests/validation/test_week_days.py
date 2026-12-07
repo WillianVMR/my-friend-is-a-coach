@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from app.methodology.loader import LoadedMethodology
+from app.validation.week import NEVER_ON_ONE_DAY, after_a_long_ride
 from tests.validation.weeks import (
     BEFORE,
     DAYS,
@@ -458,3 +459,15 @@ def test_the_cases_of_w_cross_come_by_where_then_by_case(tmp_path: Path) -> None
         ("ride_and_run_same_day", THURSDAY, None, None, None),
         ("long_run_after_long_ride", THURSDAY, time(14, 0), None, None),
     ]
+
+
+def test_the_rules_the_week_builder_reads_from_w_cross() -> None:
+    # The two sports that never share a day, and the day after a long ride: what
+    # `_cross_sport` and the week builder's slots both read.
+    assert set(NEVER_ON_ONE_DAY) == {"bike", "run"}
+    assert after_a_long_ride(SUNDAY, {SATURDAY})
+    # The Sunday of the week before and the Monday after it.
+    assert after_a_long_ride(MONDAY, {BEFORE[6]})
+    assert not after_a_long_ride(SATURDAY, {SATURDAY})
+    assert not after_a_long_ride(MONDAY, {SATURDAY})
+    assert not after_a_long_ride(MONDAY, set())

@@ -211,7 +211,7 @@ def place_keys(
 
     The rest day, the long ride's day and the long run's day are wishes (spec
     3.4), kept by passes (`_passes`) by the sports the week is planned for
-    (`sports`, the bike alone unless told otherwise): the first pass that
+    (`sports`, the bike alone by default): the first pass that
     places every session is the answer.
     """
     ordered = sorted(keys, key=lambda one: -one.load)

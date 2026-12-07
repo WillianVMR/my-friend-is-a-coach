@@ -3,10 +3,10 @@
 One pure function, `build_week`, puts together what the planner's other parts
 make: the key sessions (`app.planner.sessions`), of every sport the week is
 planned for (`WeekInputs.sports`, `key_cycle`), where they go
-(`app.planner.schedule`), where the easy rides go and how long each is
-(`app.planner.fill`), and the checks of a finished week
-(`app.validation.week`). It writes none of their rules again. The easy
-sessions are rides alone so far, whatever sports the week is planned for.
+(`app.planner.schedule`), where the easy sessions of each of those sports go
+and how long each is (`app.planner.fill`), and the checks of a finished week
+(`app.validation.week`). It writes none of their rules again. A week is planned
+for the bike alone by default.
 
 It answers a week whose every session passes the checks of spec 11.1, or a
 refusal that says why there is none, in a fixed sentence with no number and
@@ -18,25 +18,38 @@ with the week's own target and chooses between the counts.
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, time
-from itertools import pairwise
-from typing import Literal, get_args
+from itertools import chain, pairwise
+from typing import Literal
 
 from app.athlete.availability import Limits, Window, length_seconds
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import (
-    Environment,
     FillTemplate,
     KeyTemplate,
     Methodology,
     PhaseName,
     Sport,
 )
-from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots
+from app.planner.fill import BIKE as BIKE
+from app.planner.fill import (
+    LONG_SPORTS,
+    STEP,
+    Slot,
+    allocate,
+    fill_sessions,
+    furthest_behind,
+    slots_by_sport,
+)
+from app.planner.fill import RUN as RUN
+from app.planner.fill import RUN_FILL_ENVIRONMENTS as RUN_FILL_ENVIRONMENTS
+from app.planner.fill import SPORTS as SPORTS
+from app.planner.fill import SWIM as SWIM
+from app.planner.fill import SWIM_FILL_ENVIRONMENTS as SWIM_FILL_ENVIRONMENTS
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.schedule import place_keys
@@ -45,7 +58,7 @@ from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
 from app.validation.week import ON_THE_BOUND, WeekContext, validate_week
 
-# What stopped the easy riding from being five minutes longer.
+# What stopped the easy training from being longer.
 LimitedBy = Literal["target", "hours", "windows", "distribution", "ramp"]
 # Why a week has no plan.
 RefusalCase = Literal[
@@ -88,20 +101,40 @@ LIMITED_BY: dict[LimitedBy, str] = {
     "ramp": "The easy riding stops at the most fitness may rise in a week.",
 }
 
-# The sport of stage 2's key sessions and easy rides, and the sport a week is
-# planned for unless told otherwise.
-BIKE: Sport = "bike"
-RUN: Sport = "run"
-SWIM: Sport = "swim"
-# Every sport, in the order a week's sports are given: bike, run, swim.
-SPORTS: tuple[Sport, ...] = get_args(Sport)
 
-# The environments of the easy runs and swims a week cannot do without. A run
-# goes outdoors first and on the treadmill where the outdoor template does not
-# fit, so both are needed; a swim goes to the pool alone, since open water is
-# not planned yet.
-RUN_FILL_ENVIRONMENTS: frozenset[Environment] = frozenset({"outdoor", "treadmill"})
-SWIM_FILL_ENVIRONMENTS: frozenset[Environment] = frozenset({"pool"})
+def _limited_by_of(subject: str, stops: str) -> dict[LimitedBy, str]:
+    """The five sentences of `LIMITED_BY` said of another subject."""
+    return {
+        "target": f"{subject} {stops} at the week's target load.",
+        "hours": f"{subject} {stops} at the weekly hours.",
+        "windows": f"{subject} {stops} at what the windows hold.",
+        "distribution": (
+            f"{subject} {stops} where the methodology's shares of time in each zone allow no more."
+        ),
+        "ramp": f"{subject} {stops} at the most fitness may rise in a week.",
+    }
+
+
+# The same sentences for a week of one sport, of each sport, and for a week of
+# several sports: a ruling of the planner of step 9 of stage 3. The bike's are
+# `LIMITED_BY` itself.
+_LIMITED_BY_OF_SPORT: dict[Sport, dict[LimitedBy, str]] = {
+    "bike": LIMITED_BY,
+    "run": _limited_by_of("The easy running", "stops"),
+    "swim": _limited_by_of("The easy swimming", "stops"),
+}
+_LIMITED_BY_OF_SEVERAL: dict[LimitedBy, str] = _limited_by_of("The easy sessions", "stop")
+
+
+def limited_by_sentence(case: LimitedBy, sports: Sequence[Sport]) -> str:
+    """The fixed sentence of what stopped the easy training of a week planned for `sports`:
+    for one sport, `LIMITED_BY`'s sentence said of easy riding, running or swimming; for
+    several, of the easy sessions. No sport is a ValueError."""
+    if not sports:
+        raise ValueError("a week is planned for one sport or more")
+    if len(sports) == 1:
+        return _LIMITED_BY_OF_SPORT[sports[0]][case]
+    return _LIMITED_BY_OF_SEVERAL[case]
 
 
 def _in_sport_order(sports: object) -> bool:
@@ -163,12 +196,13 @@ class BuiltWeek:
     """A week built: its sessions in order of day and start, and what they come to.
 
     `load` is the sum of its sessions' planned loads. `limited_by` says what
-    stopped the easy riding from being longer, judged on the next amount the
-    slots can lay out (spec 10.2 item 5). `above_target` says that the week's
-    load is over its target: no amount of easy riding within the target passed
-    the checks for the chosen count of key sessions, and the week planned is the
-    key sessions alone, or with the first amount from the top up that passes,
-    the target not looked at (`_count_week`).
+    stopped the easy training from being longer, judged on the next state of
+    the easy training (`_Easy`), for the bike alone the next amount of easy
+    riding the slots can lay out (spec 10.2 item 5). `above_target` says that
+    the week's load is over its target: no state of the easy training within
+    the target passed the checks for the chosen count of key sessions, and the
+    week planned is the key sessions alone, or with the first state from the
+    top up that passes, the target not looked at (`_count_week`).
     """
 
     week: PlannedWeek
@@ -238,8 +272,8 @@ def needed_templates(
     bike, those of the environment the athlete prefers; of the run, those of
     `RUN_FILL_ENVIRONMENTS`, every one; of the swim, those of
     `SWIM_FILL_ENVIRONMENTS`, the pool. A ride of the other environment is not
-    needed: one that cannot be resolved is simply not used (`fill_slots` passes
-    it over).
+    needed: one that cannot be resolved is simply not used (`slots_by_sport`
+    passes it over).
     """
     return (
         *(one for one in phase.key_sessions.templates if one.sport in sports),
@@ -309,7 +343,7 @@ TIED = 1e-9
 # the session is, never its day and start.
 _MADE_AT = time(0, 0)
 
-# What a finding of the checks says stopped the easy riding (spec 11.1): any
+# What a finding of the checks says stopped the easy training (spec 11.1): any
 # invariant not named here is about where the sessions go, which the windows
 # decide.
 _LIMITED_BY: dict[InvariantId, LimitedBy] = {
@@ -463,29 +497,53 @@ def _each_once(found: Iterable[Violation]) -> tuple[InvariantId, ...]:
     return tuple(named)
 
 
+# A state of the easy training: an amount of easy seconds for each sport that has
+# slots, in the order of `_Easy.sports`.
+State = tuple[int, ...]
+
+
 @dataclass(frozen=True)
 class _Easy:
-    """The easy riding of one count of key sessions, as placed (spec 10.2 item 5).
+    """The easy training of one count of key sessions, as placed (spec 10.2 item 5).
 
-    Amounts are searched from the top down within the target, no easy riding
+    Each sport's amounts are the multiples of `STEP`, from `STEP` to what its
+    slots hold, that `allocate` lays out over its slots. The states of the
+    easy training are a fixed walk: the first is no easy session at all; from
+    a state, among the sports that have an amount above their current one, the
+    sport furthest behind its share (`furthest_behind`, its seconds being its
+    key sessions' and its current easy seconds) moves up to its next amount.
+    The walk ends when no sport has a next amount, and a state's total of easy
+    seconds grows along it. For one sport, as the bike alone by default, the
+    states are no easy riding and every amount of it the slots lay out.
+
+    States are searched from the top down within the target, no easy session
     being tried even above it; when none passes, from the top up with the
     target not looked at, and the first that passes is planned, even above the
-    target (`_count_week`). With every easy ride of one template the load grows
-    with the amount, so no amount below the top is over the target and that
-    first one is the least easy riding that passes. With two easy-ride
-    templates of different load a second in one week, an amount below the top
-    can be over the target: it is skipped on the way down and not tried again,
-    so less easy riding that passes can exist.
+    target (`_count_week`). With every easy session of one template the load
+    grows with the total, so no state below the top is over the target and
+    that first one is the least easy training that passes. With templates of
+    different load a second in one week, a state below the top can be over the
+    target: it is skipped on the way down and not tried again, so less easy
+    training that passes can exist.
     """
 
     inputs: WeekInputs
     phase_name: PhaseName
     context: WeekContext
     keys: tuple[PlannedSession, ...]
-    slots: tuple[Slot, ...]
+    slots: Mapping[Sport, tuple[Slot, ...]]
     target: float | None
     judge_ramp: bool
-    long_share: float | None
+    long_shares: Mapping[Sport, float | None]
+    _lengths: dict[tuple[Sport, int], tuple[int, ...] | None] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+    _walk: list[State] = field(default_factory=list, compare=False, repr=False)
+
+    @property
+    def sports(self) -> tuple[Sport, ...]:
+        """The sports that have slots, in the order bike, run, swim."""
+        return tuple(one for one in SPORTS if self.slots.get(one))
 
     @property
     def key_seconds(self) -> int:
@@ -497,8 +555,11 @@ class _Easy:
 
     @property
     def room(self) -> int:
-        """What the slots hold: their mosts, added up."""
-        return sum(one.most for one in self.slots)
+        """What the slots of every sport hold: their mosts, added up."""
+        return sum(one.most for slots in self.slots.values() for one in slots)
+
+    def room_of(self, sport: Sport) -> int:
+        return sum(one.most for one in self.slots[sport])
 
     @property
     def hours_most(self) -> int | None:
@@ -506,21 +567,117 @@ class _Easy:
         minutes = self.inputs.limits.weekly_minutes_max
         return None if minutes is None else minutes * 60
 
-    def sessions(self, seconds: int) -> tuple[PlannedSession, ...] | None:
-        """The week's sessions with `seconds` of easy riding, or None when the slots cannot
-        lay it out."""
-        if seconds == 0:
-            return self.keys
-        lengths = allocate(
-            self.slots,
-            seconds,
-            other_sessions=len(self.keys),
-            other_seconds=self.key_seconds,
-            long_share=self.long_share,
-        )
-        if lengths is None:
+    def lengths(self, sport: Sport, seconds: int) -> tuple[int, ...] | None:
+        """The lengths `allocate` gives `seconds` of the sport over its slots, or None when
+        they cannot lay it out; the sport's key sessions are its other sessions."""
+        if (sport, seconds) not in self._lengths:
+            of_sport = [one for one in self.keys if one.sport == sport]
+            self._lengths[(sport, seconds)] = allocate(
+                self.slots[sport],
+                seconds,
+                other_sessions=len(of_sport),
+                other_seconds=sum(one.seconds for one in of_sport),
+                long_share=self.long_shares.get(sport),
+            )
+        return self._lengths[(sport, seconds)]
+
+    def next_amount(self, sport: Sport, seconds: int) -> int | None:
+        """The sport's least amount above `seconds`, or None."""
+        more = seconds + STEP
+        while more <= self.room_of(sport):
+            if self.lengths(sport, more) is not None:
+                return more
+            more += STEP
+        return None
+
+    def after(self, state: State) -> State | None:
+        """The state the walk takes after `state`, or None at its end."""
+        sports = self.sports
+        nexts = {
+            sport: self.next_amount(sport, amount)
+            for sport, amount in zip(sports, state, strict=True)
+        }
+        able = [sport for sport in sports if nexts[sport] is not None]
+        if not able:
             return None
-        return (*self.keys, *fill_sessions(self.slots, lengths, self.inputs.snapshot))
+        seconds = {
+            sport: amount + sum(one.seconds for one in self.keys if one.sport == sport)
+            for sport, amount in zip(sports, state, strict=True)
+        }
+        moving = furthest_behind(seconds, able)
+        return tuple(
+            nexts[sport] or 0 if sport == moving else amount
+            for sport, amount in zip(sports, state, strict=True)
+        )
+
+    def _walked(self, upto: int | None) -> list[State]:
+        """The walk from its first state, as far as the first state past `upto` seconds
+        (None: to its end)."""
+        walk = self._walk
+        if not walk:
+            walk.append((0,) * len(self.sports))
+        while upto is None or sum(walk[-1]) <= upto:
+            following = self.after(walk[-1])
+            if following is None:
+                break
+            walk.append(following)
+        return walk
+
+    def down(self, top: int) -> Iterator[State]:
+        """The states whose total is at most `top`, the highest total first.
+
+        For one sport or none, the amounts from `top` down that the slots lay
+        out, and none: the same states, found without walking from none.
+        """
+        if len(self.sports) <= 1:
+            for seconds in range(top, 0, -STEP):
+                if self.lengths(self.sports[0], seconds) is not None:
+                    yield (seconds,)
+            yield (0,) * len(self.sports)
+            return
+        yield from reversed([one for one in self._walked(top) if sum(one) <= top])
+
+    def up(self, top: int) -> Iterator[State]:
+        """The states whose total is at least `top`, the lowest total first."""
+        if len(self.sports) <= 1:
+            if top == 0:
+                yield (0,) * len(self.sports)
+            for seconds in range(max(top, STEP), self.room + 1, STEP):
+                if self.lengths(self.sports[0], seconds) is not None:
+                    yield (seconds,)
+            return
+        for one in self._walked(None):
+            if sum(one) >= top:
+                yield one
+
+    def at(self, seconds: int) -> State | None:
+        """The state whose total is `seconds`, or None when there is none."""
+        if len(self.sports) <= 1:
+            if seconds == 0:
+                return (0,) * len(self.sports)
+            return (seconds,) if self.lengths(self.sports[0], seconds) is not None else None
+        return next((one for one in self._walked(seconds) if sum(one) == seconds), None)
+
+    def sessions(self, state: State) -> tuple[PlannedSession, ...]:
+        """The week's sessions in a state: the key sessions, then each sport's easy sessions
+        in its slots' order."""
+        easy: list[PlannedSession] = []
+        for sport, seconds in zip(self.sports, state, strict=True):
+            if seconds == 0:
+                continue
+            lengths = self.lengths(sport, seconds)
+            if lengths is None:
+                # Cannot happen: a state holds only amounts the slots lay out.
+                raise ValueError("a state holds only amounts the slots lay out")
+            easy.extend(
+                fill_sessions(
+                    self.slots[sport],
+                    lengths,
+                    self.inputs.snapshot,
+                    can_be_long=sport in LONG_SPORTS,
+                )
+            )
+        return (*self.keys, *easy)
 
     def week(self, sessions: Iterable[PlannedSession]) -> PlannedWeek:
         return PlannedWeek(self.inputs.week.week, self.phase_name, _in_order(sessions))
@@ -532,48 +689,45 @@ class _Easy:
         return _found(self.week(sessions), self.context, self.judge_ramp)
 
     def top(self) -> int:
-        """The most easy riding searched: the lowest of what the slots hold, the weekly hours
-        less the key sessions' time, and what the target leaves of load over the lowest load
-        a second of the slots' templates, rounded up to a step; then rounded down to a step,
-        and never under 0.
+        """The most easy training searched: the lowest of what the slots hold, the weekly
+        hours less the key sessions' time, and what the target leaves of load over the lowest
+        load a second of the slots' templates, rounded up to a step; then rounded down to a
+        step, and never under 0.
 
-        Every easy ride holds one steady step, so its load grows in proportion to
-        its length, and no amount above the target's part can be within the
-        target: that part is rounded up so as never to fall under what the target
-        allows.
+        Every easy session holds one steady step, so its load grows in
+        proportion to its length, and no total above the target's part can be
+        within the target: that part is rounded up so as never to fall under
+        what the target allows.
         """
         bounds = [self.room]
         hours = self.hours_most
         if hours is not None:
             bounds.append(hours - self.key_seconds)
-        if self.target is not None and self.slots:
+        every = [one for slots in self.slots.values() for one in slots]
+        if self.target is not None and every:
             monday = self.inputs.week.week.first_day
             per_second = min(
                 fill_session(
                     one.template, 3_600, day=monday, start=_MADE_AT, snapshot=self.inputs.snapshot
                 ).load
                 / 3_600
-                for one in self.slots
+                for one in every
             )
             bounds.append(_up((self.target - self.key_load) / per_second))
         return max(_down(min(bounds)), 0)
 
     def passes(
-        self, seconds: int, *, within_target: bool = True
+        self, state: State, *, within_target: bool = True
     ) -> tuple[PlannedSession, ...] | None:
-        """The week's sessions with `seconds` of easy riding when that attempt passes, or
-        None.
+        """The week's sessions in a state when that attempt passes, or None.
 
-        It passes when the slots lay it out (no easy riding needs none), its load
-        is at most the target when `within_target` (no easy riding is tried even
-        above it), and the checks find nothing.
+        It passes when its load is at most the target when `within_target` (no
+        easy session is tried even above it), and the checks find nothing.
         """
-        sessions = self.sessions(seconds)
-        if sessions is None:
-            return None
+        sessions = self.sessions(state)
         if (
             within_target
-            and seconds > 0
+            and sum(state) > 0
             and self.over_target(math.fsum(one.load for one in sessions))
         ):
             return None
@@ -581,41 +735,38 @@ class _Easy:
             return None
         return sessions
 
-    def limited_by(self, seconds: int) -> LimitedBy:
-        """What stopped the easy riding at `seconds`, judged on the next amount above it,
-        going up by `STEP` to what the slots hold, that the slots lay out.
+    def limited_by(self, state: State) -> LimitedBy:
+        """What stopped the easy training at `state`, judged on the next state of the walk
+        (`after`): for one sport, the next amount above it, going up by `STEP` to what the
+        slots hold, that the slots lay out.
 
-        With none: `windows`. Otherwise the first that holds of that amount:
+        With none: `windows`. Otherwise the first that holds of that state:
         `hours` (over the athlete's most of weekly hours), `target` (its load over
         the target), and then what the checks find first in it, in the table's
         order (`_LIMITED_BY`, `windows` for any other invariant). An amount the
-        slots cannot lay out, below a ride's least or between one ride at its most
-        and two at their leasts, says nothing of what stopped the week.
+        slots cannot lay out, below a session's least or between one session at
+        its most and two at their leasts, is no state and says nothing of what
+        stopped the week.
         """
-        more = seconds + STEP
-        sessions = None
-        while more <= self.room:
-            sessions = self.sessions(more)
-            if sessions is not None:
-                break
-            more += STEP
-        if sessions is None:
+        following = self.after(state)
+        if following is None:
             return "windows"
+        sessions = self.sessions(following)
         hours = self.hours_most
-        if hours is not None and self.key_seconds + more > hours:
+        if hours is not None and self.key_seconds + sum(following) > hours:
             return "hours"
         if self.over_target(math.fsum(one.load for one in sessions)):
             return "target"
         for one in self.found(sessions):
             return _LIMITED_BY.get(one.invariant, "windows")
-        # Cannot happen. The amount judged lays out and is above `seconds`. If it
-        # is at most the top, `seconds` was found from the top down, which tried
-        # that amount first and saw it fail: its load was over the target or the
-        # checks found something, and one of those is named above. If it is
-        # above the top (always so when `seconds` was found from the top up, at
-        # the top or above it) and at most what the slots hold, the top is below
-        # what the slots hold, so the weekly hours or the target set it, and any
-        # amount past the top breaks that bound (`top`).
+        # Cannot happen. The state judged is the next after `state`, so its
+        # total is higher. If it is at most the top, `state` was found from the
+        # top down, which tried that state first and saw it fail: its load was
+        # over the target or the checks found something, and one of those is
+        # named above. If it is above the top (always so when `state` was found
+        # from the top up, at the top or above it) and at most what the slots
+        # hold, the top is below what the slots hold, so the weekly hours or the
+        # target set it, and any total past the top breaks that bound (`top`).
         return "windows"
 
 
@@ -651,13 +802,13 @@ def _count_week(
     )
     if placed is None:
         return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
-    long = phase.fill_sessions.long_session.get(BIKE)
+    long_session = phase.fill_sessions.long_session
     easy = _Easy(
         inputs=inputs,
         phase_name=phase_name,
         context=context,
         keys=placed,
-        slots=fill_slots(
+        slots=slots_by_sport(
             phase=phase,
             days=days,
             windows=context.windows,
@@ -665,35 +816,40 @@ def _count_week(
             limits=inputs.limits,
             preferences=inputs.preferences,
             snapshot=inputs.snapshot,
+            sports=inputs.sports,
+            # Only the week before is looked back on, as the checks do.
+            before=[one for one in inputs.before if one.day < monday],
         ),
         target=target,
         judge_ramp=judge_ramp,
-        long_share=long.max_share_of_week if long is not None else None,
+        long_shares={
+            sport: long_session[sport].max_share_of_week if sport in long_session else None
+            for sport in inputs.sports
+        },
     )
     top = easy.top()
     # From the top down within the target; then, when nothing passes, from the
     # top up to what the slots hold with the target not looked at: the first
-    # amount that makes the key sessions pass the checks, the least that does
-    # when every easy ride is of one template (`_Easy`).
-    tries = [
-        *((seconds, True) for seconds in range(top, -1, -STEP)),
-        *((seconds, False) for seconds in range(top, easy.room + 1, STEP)),
-    ]
-    for seconds, within_target in tries:
-        sessions = easy.passes(seconds, within_target=within_target)
+    # state that makes the key sessions pass the checks, the least that does
+    # when every easy session is of one template (`_Easy`).
+    tries = chain(
+        ((state, True) for state in easy.down(top)),
+        ((state, False) for state in easy.up(top)),
+    )
+    for state, within_target in tries:
+        sessions = easy.passes(state, within_target=within_target)
         if sessions is None:
             continue
         load = math.fsum(one.load for one in sessions)
         built = BuiltWeek(
             week=easy.week(sessions),
             load=load,
-            limited_by=easy.limited_by(seconds),
+            limited_by=easy.limited_by(state),
             above_target=easy.over_target(load),
         )
         return CountWeek(count=count, keys=keys, placed=placed, built=built, broken=())
-    fullest = easy.sessions(top)
-    if fullest is None:
-        fullest = placed
+    at_top = easy.at(top)
+    fullest = placed if at_top is None else easy.sessions(at_top)
     return CountWeek(
         count=count,
         keys=keys,
@@ -728,21 +884,26 @@ def weeks_by_count(
        order, k of them from `first` on.
     4. They are placed by `place_keys`; a count whose sessions cannot all be
        placed has no week.
-    5. Easy riding (`_Easy`): an amount of it, a multiple of `STEP`, gives the
-       week of the key sessions and the rides `allocate` and `fill_sessions`
-       make of it. Amounts are tried from the top (`_Easy.top`) down by
-       `STEP`, and the first that passes (`_Easy.passes`) is the count's week.
-       When none passes, down to none, amounts are tried from the top up by
-       `STEP` to what the slots hold, the target not looked at, and the first
-       that passes is the count's week, marked above its target when its load
-       is over it. With every easy ride of one template that is the lightest
-       week of the count that passes the checks; with two templates of
-       different load a second, a lighter one can exist (`_Easy`).
+    5. Easy training (`_Easy`): the slots of each planned sport
+       (`slots_by_sport`), and the states of a walk over the sports, each an
+       amount of each sport's easy training, a multiple of `STEP`, which gives
+       the week of the key sessions and the sessions `allocate` and
+       `fill_sessions` make of each amount. For the bike alone the states are
+       the amounts of easy riding the slots lay out. States are tried from the
+       top (`_Easy.top`) down by their totals, and the first that passes
+       (`_Easy.passes`) is the count's week. When none passes, down to none,
+       states are tried from the top up to what the slots hold, the target not
+       looked at, and the first that passes is the count's week, marked above
+       its target when its load is over it. With every easy session of one
+       template that is the lightest week of the count that passes the checks;
+       with templates of different load a second, a lighter one can exist
+       (`_Easy`).
     6. What stopped it (`_Easy.limited_by`).
 
     When that finds nothing too, the count has no week, and `broken` names
-    what the checks found in the attempt at the top, or with no easy riding
-    when the slots cannot lay the top out; it is never empty (`CountWeek`).
+    what the checks found in the attempt at the top, the state whose total is
+    the top, or with no easy session when no state has that total; it is
+    never empty (`CountWeek`).
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
@@ -852,9 +1013,9 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
       a planned day that allows its sport and is as long as it:
       `no_window_for_a_key_session`;
     - they could not be placed otherwise: `key_sessions_cannot_be_placed`;
-    - they were placed and no amount of easy riding passed: `no_week_passes`,
-      with the invariants its attempt at the top broke, or its key sessions
-      alone when the slots cannot lay the top out.
+    - they were placed and no state of the easy training passed:
+      `no_week_passes`, with the invariants its attempt at the top broke, or
+      its key sessions alone when no state has the top's total.
 
     A week within its target comes before any week above it. When every
     count's week is above its target, the one of the lowest load is chosen, a
@@ -863,7 +1024,7 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     (`BuiltWeek.above_target`).
 
     A week of no planned days is built with no session (spec 10.2): only no
-    key session and no easy riding are left, and the checks find nothing in
+    key session and no easy session are left, and the checks find nothing in
     an empty week.
     """
     answer = weeks_by_count(inputs, target=inputs.week.target_load, judge_ramp=True, first=None)
