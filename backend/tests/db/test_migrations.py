@@ -670,6 +670,74 @@ def test_downgrade_from_0017_removes_the_long_run_day_and_upgrade_works_again(
     }
 
 
+def _store_activities_at_0017(engine: Engine) -> None:
+    """Activities as revision 0017 holds them, with made-up payloads."""
+    payloads = {
+        "swim with both": '{"threshold_pace": 1.0869565217391304, "pace_load": 38.7}',
+        "run with whole numbers": '{"threshold_pace": 4, "pace_load": 47}',
+        "null": '{"threshold_pace": null, "pace_load": null}',
+        "absent": "{}",
+        "text": '{"threshold_pace": "1.2", "pace_load": "38"}',
+        "true or false": '{"threshold_pace": true, "pace_load": false}',
+        "a list or an object": '{"threshold_pace": [1.2], "pace_load": {"x": 1}}',
+    }
+    with engine.begin() as connection:
+        athlete_id = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        for name, payload in payloads.items():
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw) values (:id, :athlete, :name, 'swim', 'Swim', now(), "
+                    "current_date, cast(:raw as jsonb))"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, "name": name, "raw": payload},
+            )
+
+
+def test_migration_0018_takes_intervals_icus_threshold_pace_and_pace_load_from_the_payload(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0017")
+    _store_activities_at_0017(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0018")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "select intervals_id, intervals_threshold_pace, intervals_pace_load, load_pace, "
+                "load_pace_source from activity"
+            )
+        ).all()
+    stored = {row.intervals_id: tuple(row)[1:] for row in rows}
+    # Only JSON numbers, as they were sent; no load of ours, so no pace behind one.
+    assert stored == {
+        "swim with both": (1.0869565217391304, 38.7, None, None),
+        "run with whole numbers": (4.0, 47.0, None, None),
+        "null": (None, None, None, None),
+        "absent": (None, None, None, None),
+        "text": (None, None, None, None),
+        "true or false": (None, None, None, None),
+        "a list or an object": (None, None, None, None),
+    }
+
+
+def test_downgrade_from_0018_leaves_the_activity_table_as_it_was(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0017")
+    _store_activities_at_0017(engine)
+    before = _activity_table(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0018")
+    command.downgrade(alembic_config(migrated_database), "0017")
+
+    assert _activity_table(engine) == before
+
+
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:
     inspector = inspect(engine)
 

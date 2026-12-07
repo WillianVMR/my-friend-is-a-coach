@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from alembic import command
 from sqlalchemy import Engine, select, text, update
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from app.ingestion.sync import (
     run_backfill,
     run_sync,
 )
+from tests.conftest import alembic_config
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
 
@@ -111,6 +113,75 @@ def test_the_ftp_intervals_used_for_a_ride_is_stored(
 
     assert activity(engine, "i100001").intervals_ftp == 250
     assert activity(engine, "i100002").intervals_ftp is None  # the payload has none
+
+
+def test_the_threshold_pace_and_pace_load_intervals_used_are_stored_as_sent(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [payloads.POOL_SWIM, payloads.EASY_RUN, payloads.TRAINER_RIDE], [])
+
+    sync(engine, client)
+
+    swim, run, ride = (activity(engine, one) for one in ("i100004", "i100005", "i100001"))
+    assert (swim.intervals_threshold_pace, swim.intervals_pace_load) == (1.0869565217391304, 38.7)
+    assert (run.intervals_threshold_pace, run.intervals_pace_load) == (4.0, 47.0)
+    assert (ride.intervals_threshold_pace, ride.intervals_pace_load) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param({"threshold_pace": None, "pace_load": None}, id="null"),
+        pytest.param({"threshold_pace": "1.2", "pace_load": "38"}, id="text"),
+        pytest.param({"threshold_pace": True, "pace_load": False}, id="true or false"),
+        pytest.param({"threshold_pace": [1.2], "pace_load": {"x": 1}}, id="a list or an object"),
+    ],
+)
+def test_a_threshold_pace_or_pace_load_that_is_no_json_number_is_not_kept(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, sent: dict[str, Any]
+) -> None:
+    # As migration 0018 reads the stored payload: a JSON number or nothing.
+    serve(server, [{**payloads.POOL_SWIM, **sent}], [])
+
+    sync(engine, client)
+
+    swim = activity(engine, "i100004")
+    assert (swim.intervals_threshold_pace, swim.intervals_pace_load) == (None, None)
+
+
+def test_what_the_sync_stores_is_what_migration_0018_fills_from_the_same_payload(
+    migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    sent = [
+        payloads.POOL_SWIM,
+        payloads.EASY_RUN,
+        payloads.TRAINER_RIDE,
+        {**payloads.OUTDOOR_RIDE, "threshold_pace": "n/a", "pace_load": None},
+        # A speed with every digit a double holds, and a load with a long tail.
+        {
+            **payloads.POOL_SWIM,
+            "id": "i100006",
+            "threshold_pace": 0.1 + 0.2,
+            "pace_load": 1 / 3,
+        },
+    ]
+    serve(server, sent, [])
+    sync(engine, client)
+    read = text("select intervals_id, intervals_threshold_pace, intervals_pace_load from activity")
+    with engine.connect() as connection:
+        synced = set(connection.execute(read).all())
+
+    # The stored rows as they were before the columns existed, filled again by the upgrade.
+    command.downgrade(alembic_config(migrated_database), "0017")
+    command.upgrade(alembic_config(migrated_database), "head")
+    with engine.connect() as connection:
+        filled = set(connection.execute(read).all())
+
+    assert filled == synced
+    assert ("i100006", 0.1 + 0.2, 1 / 3) in filled
+    # And the first sync after the upgrade writes nothing.
+    serve(server, sent, [])
+    assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=5)
 
 
 def test_every_activity_belongs_to_the_athlete(

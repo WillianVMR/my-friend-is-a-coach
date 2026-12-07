@@ -523,6 +523,12 @@ class Activity(Base):
             "(load_ftp is null) = (load_ftp_source is null)", name="load_ftp_with_source"
         ),
         CheckConstraint("load_ftp > 0", name="load_ftp"),
+        CheckConstraint("load_pace_source in ('ours', 'intervals')", name="load_pace_source"),
+        CheckConstraint(
+            "(load_pace is null) = (load_pace_source is null)", name="load_pace_with_source"
+        ),
+        CheckConstraint("load_pace > 0", name="load_pace"),
+        CheckConstraint("load_pace is null or load_ftp is null", name="load_pace_or_ftp"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -545,6 +551,12 @@ class Activity(Base):
     # The FTP Intervals.icu used for this activity, in watts. Our load uses it
     # on a day where none of the athlete's own FTPs holds (spec 8.5).
     intervals_ftp: Mapped[int | None]
+    # The threshold pace Intervals.icu used for a run or a swim, a speed in
+    # metres per second, as it was sent. Our load uses it on a day where none
+    # of the athlete's own holds (spec 8.5).
+    intervals_threshold_pace: Mapped[float | None]
+    # Intervals.icu's load from pace, kept to compare ours against (spec 8.8).
+    intervals_pace_load: Mapped[float | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -571,9 +583,11 @@ class Activity(Base):
     # Our own normalized power, from the stored streams (spec 8.2), next to
     # Intervals.icu's so the two can be compared.
     normalized_watts: Mapped[float | None]
-    # Our own load (spec 8.5). Derived, never set on its own: it follows from
-    # the stored normalized power, the moving time and the FTP of the
-    # activity's day, and is rebuilt whole by `app.athlete.activity_load`.
+    # Our own load (spec 8.5). Derived, never set on its own: for a ride it
+    # follows from the stored normalized power, the moving time and the FTP
+    # of the activity's day; for a run or a swim from the moving time, the
+    # distance and the threshold pace of the day. Rebuilt whole by
+    # `app.athlete.activity_load`.
     load: Mapped[float | None]
     # The FTP, in whole watts, that our load was worked out with, and whose it
     # was: the athlete's own ("ours") or the one Intervals.icu recorded on the
@@ -581,10 +595,17 @@ class Activity(Base):
     # the same rebuild; both empty when there is no load of ours.
     load_ftp: Mapped[int | None]
     load_ftp_source: Mapped[str | None] = mapped_column(Text)
+    # For a run or a swim, the threshold pace our load was worked out with,
+    # in seconds per kilometre for a run and per 100 m for a swim, and whose
+    # it was, as `app.athlete.load` chooses. Set with the load by the same
+    # rebuild; both empty when there is no load of ours, and never next to
+    # an FTP.
+    load_pace: Mapped[float | None]
+    load_pace_source: Mapped[str | None] = mapped_column(Text)
     # The version of the formulas that produced the normalized power, the
     # activity's curve and its flags from the streams (`app.athlete.compute`).
-    # Empty means they are still to be computed. A load of ours is used only
-    # next to the current version (`app.athlete.load`).
+    # Empty means they are still to be computed. A ride's load of ours is
+    # used only next to the current version (`app.athlete.load`).
     model_version: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

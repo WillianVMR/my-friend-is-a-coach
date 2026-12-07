@@ -87,6 +87,45 @@ OUTDOOR_RIDE: dict[str, Any] = {
     "device_name": "Garmin fenix 6",
 }
 
+# A pool swim, with the threshold pace Intervals.icu used, a speed in metres
+# per second, and its load from pace.
+POOL_SWIM: dict[str, Any] = {
+    "id": "i100004",
+    "start_date_local": "2026-11-20T06:30:00",
+    "start_date": "2026-11-20T09:30:00Z",
+    "type": "Swim",
+    "name": "Pool swim",
+    "moving_time": 2400,
+    "elapsed_time": 3100,
+    "distance": 2150.0,
+    "average_heartrate": 128,
+    "icu_training_load": 41,
+    "threshold_pace": 1.0869565217391304,
+    "pace_load": 38.7,
+    "trainer": False,
+    "source": "GARMIN_CONNECT",
+    "device_name": "Garmin fenix 6",
+}
+
+# A run whose threshold pace and pace load came as whole numbers.
+EASY_RUN: dict[str, Any] = {
+    "id": "i100005",
+    "start_date_local": "2026-11-19T06:00:00",
+    "start_date": "2026-11-19T09:00:00Z",
+    "type": "Run",
+    "name": "Easy run",
+    "moving_time": 2700,
+    "elapsed_time": 2760,
+    "distance": 8100.0,
+    "average_heartrate": 140,
+    "icu_training_load": 45,
+    "threshold_pace": 4,
+    "pace_load": 47,
+    "trainer": False,
+    "source": "GARMIN_CONNECT",
+    "device_name": "Garmin fenix 6",
+}
+
 # What the API returns for an activity that reached Intervals.icu through Strava.
 STRAVA_STUB: dict[str, Any] = {
     "id": "9000000001",
