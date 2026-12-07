@@ -5,6 +5,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, func, inspect, select, table, text
+from sqlalchemy.exc import IntegrityError
 
 from app.db.base import Base
 from tests.conftest import alembic_config
@@ -736,6 +737,92 @@ def test_downgrade_from_0018_leaves_the_activity_table_as_it_was(
     command.downgrade(alembic_config(migrated_database), "0017")
 
     assert _activity_table(engine) == before
+
+
+def _add_a_session(engine: Engine, sport: str, environment: str) -> None:
+    """One more made-up session in the week `_store_a_planned_session_at_0014` stored."""
+    with engine.begin() as connection:
+        week_id = connection.execute(text("select id from plan_week")).scalar_one()
+        connection.execute(
+            text(
+                "insert into planned_session (id, plan_week_id, local_date, start_time, sport, "
+                "environment, template_id, title, is_key, reason, category, steps, seconds, "
+                "planned_load, time_in_zones, snapshot) values (:id, :week, '2027-02-04', "
+                "'18:30', :sport, :environment, 'made_up_easy', 'Made-up easy session', false, "
+                "'fill', 'low', '[]', 1800, 20.0, '{}', '{}')"
+            ),
+            {"id": uuid.uuid7(), "week": week_id, "sport": sport, "environment": environment},
+        )
+
+
+def _session_checks(engine: Engine) -> dict[str, str]:
+    return {
+        check["name"]: check["sqltext"]
+        for check in inspect(engine).get_check_constraints("planned_session")
+        if check["name"] in ("ck_planned_session_sport", "ck_planned_session_environment")
+    }
+
+
+def test_migration_0019_takes_every_sport_and_environment_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0018")
+    _store_a_planned_session_at_0014(engine)
+    with pytest.raises(IntegrityError):
+        _add_a_session(engine, "run", "treadmill")
+    before = _planned_session_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0019")
+
+    assert _planned_session_rows(engine) == before
+    for sport, environment in (
+        ("run", "outdoor"),
+        ("run", "treadmill"),
+        ("swim", "pool"),
+        ("swim", "open_water"),
+    ):
+        _add_a_session(engine, sport, environment)
+    with pytest.raises(IntegrityError):
+        _add_a_session(engine, "walk", "outdoor")
+    with pytest.raises(IntegrityError):
+        _add_a_session(engine, "run", "track")
+
+
+def test_downgrade_from_0019_puts_the_bike_checks_back_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0018")
+    _store_a_planned_session_at_0014(engine)
+    before = _planned_session_rows(engine)
+    checks_before = _session_checks(engine)
+    command.upgrade(alembic_config(migrated_database), "0019")
+
+    command.downgrade(alembic_config(migrated_database), "0018")
+
+    assert _session_checks(engine) == checks_before
+    assert _planned_session_rows(engine) == before
+    with pytest.raises(IntegrityError):
+        _add_a_session(engine, "swim", "pool")
+
+    command.upgrade(alembic_config(migrated_database), "0019")
+
+    _add_a_session(engine, "swim", "pool")
+
+
+def test_downgrade_from_0019_is_refused_while_a_run_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0018")
+    _store_a_planned_session_at_0014(engine)
+    command.upgrade(alembic_config(migrated_database), "0019")
+    _add_a_session(engine, "run", "outdoor")
+    before = _planned_session_rows(engine)
+
+    # A stored plan is never changed or deleted to make room for the old checks.
+    with pytest.raises(IntegrityError):
+        command.downgrade(alembic_config(migrated_database), "0018")
+
+    assert _planned_session_rows(engine) == before
 
 
 def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine) -> None:

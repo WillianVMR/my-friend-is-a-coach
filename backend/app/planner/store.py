@@ -28,9 +28,11 @@ from sqlalchemy.orm import Session
 from app.athlete import goals
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import overrides_from, stored_limits, stored_week
+from app.athlete.fitness import ALL_SPORTS
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.methodology import standing, stored_choice
 from app.athlete.preferences import stored_preferences
+from app.athlete.profile import sports_of
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.db.models import Athlete, DailyLoad, Plan, PlanPhase, PlanWeek, SyncState
@@ -52,6 +54,8 @@ from app.planner.reads import (
     asked_week,
     cycle_weeks,
     fitness_carried,
+    fitness_of,
+    loads_done,
     next_week,
     reference_load,
     week_windows,
@@ -66,7 +70,7 @@ from app.planner.stored import (
     steps_to_json,
     zones_to_json,
 )
-from app.planner.week import BIKE, Refusal
+from app.planner.week import BIKE, RUN, SWIM, Refusal
 from app.planner.zones import time_in_zones
 
 # The fixed sentence of a Generate refused because its week is already planned.
@@ -253,46 +257,70 @@ def planned_loads(
     return {day: math.fsum(loads) for day, loads in sorted(by_day.items())}
 
 
-# --- the bike's series ----------------------------------------------------------------------
+# --- the series of the plan's sports --------------------------------------------------------
 #
-# Decided: the bike's series, not all sports', for both the load done and the
-# fitness.
+# Decided by the athlete on 2026-12-07 (R31, step 10 of stage 3): the load done
+# and the fitness come from the series of the sports the plan is made for,
+# added up by the pure rules `loads_done` and `fitness_of`; for the bike alone
+# that is the bike's series, as decided on 2026-12-04. These functions only
+# read the rows those rules take.
 
 
-def bike_last_day(session: Session, athlete_id: uuid.UUID) -> date | None:
-    """The last day of the bike's daily series, or None when it has no day."""
+def series_last_day(session: Session, athlete_id: uuid.UUID) -> date | None:
+    """The last day of the daily series of all sports together, or None when it has no day.
+
+    A ruling approved with the plan of step 10 of stage 3: every sport that has
+    an activity has a series over the same days as the one of all sports
+    (`app.athlete.fitness.daily_series`), so this is the last day of each
+    planned sport's series too, and a planned sport with no series adds zero
+    up to it.
+    """
     return session.scalars(
         select(DailyLoad.local_date)
-        .where(DailyLoad.athlete_id == athlete_id, DailyLoad.sport == BIKE)
+        .where(DailyLoad.athlete_id == athlete_id, DailyLoad.sport == ALL_SPORTS)
         .order_by(DailyLoad.local_date.desc())
         .limit(1)
     ).first()
 
 
-def bike_loads(
-    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
-) -> dict[date, float]:
-    """The load done on each day of the bike's series from `first_day` to `last_day`."""
+def loads_by_sport(
+    session: Session,
+    athlete_id: uuid.UUID,
+    sports: Sequence[Sport],
+    first_day: date,
+    last_day: date,
+) -> dict[Sport, dict[date, float]]:
+    """The load done on each day from `first_day` to `last_day` of each of `sports`' series;
+    a sport with no row in the period is not named."""
     rows = session.execute(
-        select(DailyLoad.local_date, DailyLoad.load).where(
+        select(DailyLoad.sport, DailyLoad.local_date, DailyLoad.load).where(
             DailyLoad.athlete_id == athlete_id,
-            DailyLoad.sport == BIKE,
+            DailyLoad.sport.in_(sports),
             DailyLoad.local_date >= first_day,
             DailyLoad.local_date <= last_day,
         )
     )
-    return {row.local_date: row.load for row in rows}
+    found: dict[Sport, dict[date, float]] = {}
+    for row in rows:
+        # Only the sports asked for are read.
+        found.setdefault(cast(Sport, row.sport), {})[row.local_date] = row.load
+    return found
 
 
-def bike_fitness_on(session: Session, athlete_id: uuid.UUID, day: date) -> float | None:
-    """The fitness the bike's series holds on `day`, or None when it holds no row for it."""
-    return session.scalars(
-        select(DailyLoad.fitness).where(
+def fitness_by_sport(
+    session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], day: date
+) -> dict[Sport, float]:
+    """The fitness each of `sports`' series holds on `day`; a sport whose series holds no
+    row for it is not named."""
+    rows = session.execute(
+        select(DailyLoad.sport, DailyLoad.fitness).where(
             DailyLoad.athlete_id == athlete_id,
-            DailyLoad.sport == BIKE,
+            DailyLoad.sport.in_(sports),
             DailyLoad.local_date == day,
         )
-    ).first()
+    )
+    # Only the sports asked for are read.
+    return {cast(Sport, row.sport): row.fitness for row in rows}
 
 
 # --- the last sync --------------------------------------------------------------------------
@@ -350,27 +378,31 @@ def _event_and_closed(
 
 
 def _fitness_before(
-    session: Session, athlete_id: uuid.UUID, week: Week, series_last_day: date | None
+    session: Session,
+    athlete_id: uuid.UUID,
+    week: Week,
+    sports: Sequence[Sport],
+    last_day: date | None,
 ) -> float:
-    """Fitness on the Sunday before the week (decided; the cases are a ruling).
+    """Fitness on the Sunday before the week, of the series of `sports` added up by
+    `fitness_of` (decided; the cases are a ruling).
 
-    With no series, 0.0. When the series reaches that Sunday or beyond, the
-    fitness it holds on that Sunday, 0.0 when it holds no row for it.
-    Otherwise the fitness it holds on its last day, carried to that Sunday over
-    the planned loads by `fitness_carried`.
+    `last_day` is the series' last day. With no series, 0.0. When the series
+    reaches that Sunday or beyond, the fitness held on that Sunday, a sport
+    whose series holds no row for it adding 0.0. Otherwise the fitness held on
+    its last day, carried to that Sunday over the planned loads by
+    `fitness_carried`.
     """
     sunday = week.first_day - timedelta(days=1)
-    if series_last_day is None:
+    if last_day is None:
         return 0.0
-    if series_last_day >= sunday:
-        held = bike_fitness_on(session, athlete_id, sunday)
-        return 0.0 if held is None else held
-    last = bike_fitness_on(session, athlete_id, series_last_day)
+    if last_day >= sunday:
+        return fitness_of(sports, fitness_by_sport(session, athlete_id, sports, sunday))
     return fitness_carried(
-        0.0 if last is None else last,
-        from_day=series_last_day,
+        fitness_of(sports, fitness_by_sport(session, athlete_id, sports, last_day)),
+        from_day=last_day,
         to_day=sunday,
-        planned=planned_loads(session, athlete_id, series_last_day + timedelta(days=1), sunday),
+        planned=planned_loads(session, athlete_id, last_day + timedelta(days=1), sunday),
     )
 
 
@@ -397,19 +429,52 @@ def _reference_load(
     athlete_id: uuid.UUID,
     week: Week,
     methodology: LoadedMethodology,
-    series_last_day: date | None,
+    sports: Sequence[Sport],
+    last_day: date | None,
 ) -> float:
-    """`reference_load` over the step cycle's weeks before the week, with the bike's loads
-    done, the series' last day and the planned loads of those weeks (decided)."""
+    """`reference_load` over the step cycle's weeks before the week, with the loads done of
+    `sports` added up by `loads_done`, the series' last day `last_day` and the planned
+    loads of those weeks (decided)."""
     weeks = cycle_weeks(methodology)
     first_day = week.first_day - timedelta(days=DAYS_IN_A_WEEK * weeks)
-    last_day = week.first_day - timedelta(days=1)
+    sunday = week.first_day - timedelta(days=1)
     return reference_load(
         week,
         weeks=weeks,
-        done=bike_loads(session, athlete_id, first_day, last_day),
-        series_last_day=series_last_day,
-        planned=planned_loads(session, athlete_id, first_day, last_day),
+        done=loads_done(sports, loads_by_sport(session, athlete_id, sports, first_day, sunday)),
+        series_last_day=last_day,
+        planned=planned_loads(session, athlete_id, first_day, sunday),
+    )
+
+
+def _in_force(
+    session: Session,
+    athlete_id: uuid.UUID,
+    sport: Sport,
+    kind: stored_thresholds.Kind,
+    monday: date,
+) -> float | None:
+    held = stored_thresholds.confirmed(session, athlete_id, sport)
+    found = stored_thresholds.in_force(held.get(kind, []), monday)
+    return None if found is None else found.value
+
+
+def _snapshot(
+    session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], monday: date
+) -> Snapshot:
+    """The thresholds of the planned `sports` in force on `monday`.
+
+    The bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
+    read only when its sport is planned, so a snapshot holds a threshold of a
+    sport only for a plan of it.
+    """
+    return Snapshot(
+        ftp=_in_force(session, athlete_id, BIKE, "ftp", monday) if BIKE in sports else None,
+        lthr=_in_force(session, athlete_id, BIKE, "lthr", monday) if BIKE in sports else None,
+        threshold_pace=(
+            _in_force(session, athlete_id, RUN, "threshold_pace", monday) if RUN in sports else None
+        ),
+        css=_in_force(session, athlete_id, SWIM, "css", monday) if SWIM in sports else None,
     )
 
 
@@ -440,28 +505,30 @@ def week_reading(
     application's installed methodologies (`app.state.methodologies`). Each
     input is read as the step decided:
 
+    - the sports of the athlete's profile, in the order bike, run, swim
+      (decided by the athlete on 2026-12-07, step 10 of stage 3), whatever the
+      event;
     - the methodology chosen if it is installed, else none;
-    - the FTP and the LTHR in force on the week's Monday (a ruling: plans read
-      the value that holds on the plan date, spec 6);
+    - the thresholds of the planned sports in force on the week's Monday (a
+      ruling: plans read the value that holds on the plan date, spec 6): the
+      bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
+      read only when its sport is planned; no heart rate of the run;
     - the weekly template, the limits and the preferences as stored, defaults
       included;
     - the event from the event in force today (`_event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
     - no levels: every template at its first until stage 3 (decided, R33);
-    - the reference load and the fitness (`_reference_load`, `_fitness_before`);
+    - the reference load and the fitness (`_reference_load`, `_fitness_before`),
+      from the series of the planned sports added up (R31), up to the last day
+      of the series of all sports (`series_last_day`);
     - the week before (`_before`).
     """
     athlete_id = athlete.id
+    sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    # The bike's: the planner plans the bike alone until step 9 of stage 3.
-    held = stored_thresholds.confirmed(session, athlete_id, stored_thresholds.BIKE)
-    ftp = stored_thresholds.in_force(held.get("ftp", []), week.first_day)
-    lthr = stored_thresholds.in_force(held.get("lthr", []), week.first_day)
-    snapshot = Snapshot(
-        ftp=None if ftp is None else ftp.value, lthr=None if lthr is None else lthr.value
-    )
+    snapshot = _snapshot(session, athlete_id, sports, week.first_day)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(
@@ -471,13 +538,14 @@ def week_reading(
         template=template,
         last_sync=last_sync_day(session, athlete),
         today=today,
+        sports=sports,
     )
     planned = week.first_day in mondays
     if found or methodology is None:
         return GenerateReading(today=today, week=week, planned=planned, missing=found, inputs=None)
     event, closed = _event_and_closed(session, athlete_id, today, week)
     overrides = {one.day: one.windows for one in overrides_from(session, athlete_id, today)}
-    series_last_day = bike_last_day(session, athlete_id)
+    last_day = series_last_day(session, athlete_id)
     inputs = PlanInputs(
         today=today,
         week=week,
@@ -489,10 +557,11 @@ def week_reading(
         preferences=preferences,
         snapshot=snapshot,
         levels={},
-        reference_load=_reference_load(session, athlete_id, week, methodology, series_last_day),
-        fitness=_fitness_before(session, athlete_id, week, series_last_day),
-        series_last_day=series_last_day,
+        reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
+        fitness=_fitness_before(session, athlete_id, week, sports, last_day),
+        series_last_day=last_day,
         before=_before(session, athlete_id, week),
+        sports=sports,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
 

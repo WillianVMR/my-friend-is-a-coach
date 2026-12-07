@@ -44,16 +44,16 @@ from app.planner.store import (
     ALREADY_PLANNED,
     NOT_THE_WEEK,
     GenerateReading,
-    bike_fitness_on,
-    bike_last_day,
-    bike_loads,
+    fitness_by_sport,
     generate,
     generated_weeks,
     last_sync_day,
+    loads_by_sport,
     newest_plan,
     newest_plan_of_week,
     planned_loads,
     planned_mondays,
+    series_last_day,
     session_values,
     sessions_to_publish,
     what_generate_reads,
@@ -199,6 +199,12 @@ def a_day(
     fitness: float = 30.0,
     sport: str = "bike",
 ) -> None:
+    """A day of one sport's series, added to the day of the series of all sports too.
+
+    The series of all sports holds every sport's days, as the stored series does
+    (`app.athlete.fitness.daily_series`); its load and fitness are the sports'
+    added up. `sport="all"` writes that series alone.
+    """
     session.add(
         DailyLoad(
             athlete_id=athlete.id,
@@ -211,6 +217,23 @@ def a_day(
             form=fitness,
         )
     )
+    session.flush()
+    if sport == "all":
+        return
+    every = session.scalars(
+        select(DailyLoad).where(
+            DailyLoad.athlete_id == athlete.id,
+            DailyLoad.local_date == day,
+            DailyLoad.sport == "all",
+        )
+    ).first()
+    if every is None:
+        a_day(session, athlete, day, load, fitness=fitness, sport="all")
+        return
+    every.load += load
+    every.fitness_load += load
+    every.fitness += fitness
+    every.form += fitness
     session.flush()
 
 
@@ -642,22 +665,53 @@ def test_planned_loads_are_summed_by_day_from_the_newest_plan_of_each_week(
     assert found == {date(2027, 1, 16): 60.0, date(2027, 1, 19): 55.0, date(2027, 1, 21): 45.0}
 
 
-def test_the_bikes_series_leaves_out_all_sports_and_the_other_sports(engine: Engine) -> None:
+def test_the_series_are_read_by_sport_and_end_where_all_sports_end(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)
-        assert bike_last_day(session, athlete.id) is None
-        a_day(session, athlete, date(2027, 1, 10), 50.0, fitness=30.0)
-        a_day(session, athlete, date(2027, 1, 11), 0.0, fitness=29.25)
-        a_day(session, athlete, date(2027, 1, 12), 80.0, fitness=40.0, sport="all")
-        a_day(session, athlete, date(2027, 1, 12), 30.0, fitness=12.0, sport="run")
+        assert series_last_day(session, athlete.id) is None
+        # Rows written one by one, so each series is exactly what is written.
+        for day, sport, load, fitness in (
+            (date(2027, 1, 10), "bike", 50.0, 30.0),
+            (date(2027, 1, 11), "bike", 0.0, 29.25),
+            (date(2027, 1, 11), "swim", 20.0, 5.0),
+            (date(2027, 1, 12), "run", 30.0, 12.0),
+            (date(2027, 1, 13), "all", 0.0, 46.0),
+        ):
+            session.add(
+                DailyLoad(
+                    athlete_id=athlete.id,
+                    local_date=day,
+                    sport=sport,
+                    load=load,
+                    fitness_load=load,
+                    fitness=fitness,
+                    fatigue=0.0,
+                    form=fitness,
+                )
+            )
+        session.flush()
 
-        assert bike_last_day(session, athlete.id) == date(2027, 1, 11)
-        assert bike_loads(session, athlete.id, date(2027, 1, 10), date(2027, 1, 12)) == {
-            date(2027, 1, 10): 50.0,
-            date(2027, 1, 11): 0.0,
+        assert series_last_day(session, athlete.id) == date(2027, 1, 13)
+        between = (date(2027, 1, 10), date(2027, 1, 12))
+        assert loads_by_sport(session, athlete.id, ("bike",), *between) == {
+            "bike": {date(2027, 1, 10): 50.0, date(2027, 1, 11): 0.0}
         }
-        assert bike_fitness_on(session, athlete.id, date(2027, 1, 11)) == 29.25
-        assert bike_fitness_on(session, athlete.id, date(2027, 1, 12)) is None
+        # The run is not asked for, and the series of all sports is never read.
+        assert loads_by_sport(session, athlete.id, ("bike", "swim"), *between) == {
+            "bike": {date(2027, 1, 10): 50.0, date(2027, 1, 11): 0.0},
+            "swim": {date(2027, 1, 11): 20.0},
+        }
+        assert (
+            loads_by_sport(session, athlete.id, ("run",), date(2027, 1, 10), date(2027, 1, 11))
+            == {}
+        )
+        assert fitness_by_sport(
+            session, athlete.id, ("bike", "run", "swim"), date(2027, 1, 11)
+        ) == {
+            "bike": 29.25,
+            "swim": 5.0,
+        }
+        assert fitness_by_sport(session, athlete.id, ("bike",), date(2027, 1, 12)) == {}
 
 
 def test_the_last_syncs_day_is_on_the_athletes_calendar(engine: Engine) -> None:
@@ -931,8 +985,8 @@ def test_the_reference_load_is_the_heaviest_of_the_cycles_weeks_done_then_planne
             (THURSDAY, 0.0),
         ):
             a_day(session, athlete, day, load)
-        # The series of all sports is not read.
-        a_day(session, athlete, date(2027, 1, 2), 900.0, sport="all")
+        # A sport not planned is not read, nor the series of all sports that holds it.
+        a_day(session, athlete, date(2027, 1, 2), 900.0, sport="run")
         # A day the series holds counts with what was done, not what was planned.
         a_stored_week(
             session,
@@ -1544,3 +1598,279 @@ def test_an_athletes_plans_are_their_own(engine: Engine) -> None:
         assert planned_mondays(session, one) == [MONDAY]
         assert planned_mondays(session, other) == []
         assert newest_plan(session, other) is None
+
+
+# --- the sports of the profile (step 10 of stage 3) ----------------------------------------
+
+
+def a_ready_triathlete(
+    session: Session,
+    *,
+    sports: Sequence[str] = ("bike", "run", "swim"),
+    paces: bool = True,
+    template: dict[Weekday, tuple[Window, ...]] = reference.TRIATHLON_TEMPLATE,
+) -> Athlete:
+    """The reference triathlete of `tests.planner.reference` with everything Generate needs
+    and no event: the profile's sports, the bike's FTP and LTHR, the run's threshold pace
+    and the swim's CSS (unless `paces` is false), the triathlete's weekly template, limits
+    and preferences, the Polarized file chosen, and a fresh sync."""
+    athlete = an_athlete(session)
+    athlete.sports = list(sports)
+    a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
+    a_threshold(session, athlete, "lthr", 160.0, THRESHOLDS_FROM)
+    if paces:
+        a_threshold(session, athlete, "threshold_pace", 270.0, THRESHOLDS_FROM, sport="run")
+        a_threshold(session, athlete, "css", 105.0, THRESHOLDS_FROM, sport="swim")
+    the_template(session, athlete, template)
+    preferences = reference.TRIATHLON_PREFERENCES
+    session.add(
+        PlanningSetting(
+            athlete_id=athlete.id,
+            max_sessions_per_day=reference.TRIATHLON_LIMITS.max_sessions_per_day,
+            weekly_minutes_max=reference.TRIATHLON_LIMITS.weekly_minutes_max,
+            long_ride_day=preferences.long_ride_day,
+            rest_day=preferences.rest_day,
+            easy_rides=preferences.easy_rides,
+            long_run_day=preferences.long_run_day,
+            methodology_id=POLARIZED,
+        )
+    )
+    synced(session, athlete)
+    return athlete
+
+
+@pytest.fixture
+def triathlete_id(engine: Engine) -> uuid.UUID:
+    with Session(engine) as session, session.begin():
+        return a_ready_triathlete(session).id
+
+
+@pytest.fixture
+def triathlete_with_a_series(engine: Engine) -> uuid.UUID:
+    """The ready triathlete with a series of the three sports to today, Wednesday the
+    13th: 450 a week over the four weeks before the 18th (250 of the bike, 130 of the
+    run, 70 of the swim), and a fitness of 35 + 17 + 8 = 60 today, as the reference
+    triathlete's (all made up)."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session)
+        for monday in (date(2026, 12, 21), date(2026, 12, 28), JAN_4):
+            a_day(session, athlete, monday + timedelta(days=1), 250.0, sport="bike")
+            a_day(session, athlete, monday + timedelta(days=2), 130.0, sport="run")
+            a_day(session, athlete, monday + timedelta(days=3), 70.0, sport="swim")
+        a_day(session, athlete, date(2027, 1, 12), 250.0, sport="bike")
+        a_day(session, athlete, TODAY, 130.0, fitness=17.0, sport="run")
+        a_day(session, athlete, TODAY, 0.0, fitness=35.0, sport="bike")
+        a_day(session, athlete, TODAY, 0.0, fitness=8.0, sport="swim")
+        return athlete.id
+
+
+def test_generate_reads_the_profiles_sports_and_their_thresholds(
+    engine: Engine, triathlete_id: uuid.UUID
+) -> None:
+    inputs = inputs_of(engine, triathlete_id)
+
+    assert inputs.sports == ("bike", "run", "swim")
+    assert inputs.snapshot == reference.TRIATHLON_SNAPSHOT
+    assert inputs.preferences == reference.TRIATHLON_PREFERENCES
+    assert inputs.limits == reference.TRIATHLON_LIMITS
+
+
+def test_the_paces_are_those_in_force_on_the_weeks_monday(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session)
+        # Written by hand from days to come: from Saturday the 16th, which holds on
+        # the Monday, and from the week's Wednesday, which does not.
+        a_threshold(session, athlete, "threshold_pace", 265.0, date(2027, 1, 16), sport="run")
+        a_threshold(session, athlete, "threshold_pace", 250.0, date(2027, 1, 20), sport="run")
+        a_threshold(session, athlete, "css", 102.5, date(2027, 1, 16), sport="swim")
+        a_threshold(session, athlete, "css", 95.0, date(2027, 1, 20), sport="swim")
+        athlete_id = athlete.id
+
+    snapshot = inputs_of(engine, athlete_id).snapshot
+
+    assert (snapshot.threshold_pace, snapshot.css) == (265.0, 102.5)
+
+
+def test_a_sport_not_planned_puts_no_threshold_in_the_snapshot(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        # The bike alone in the profile, with a threshold pace and a CSS confirmed.
+        athlete = a_ready_triathlete(session, sports=("bike",))
+        bike_alone = athlete.id
+        # The run and the swim, with the bike's FTP and LTHR confirmed.
+        athlete = a_ready_triathlete(session, sports=("run", "swim"))
+        no_bike = athlete.id
+
+    assert inputs_of(engine, bike_alone).snapshot == Snapshot(ftp=250.0, lthr=160.0)
+    assert inputs_of(engine, bike_alone).sports == ("bike",)
+    assert inputs_of(engine, no_bike).snapshot == Snapshot(
+        ftp=None, lthr=None, threshold_pace=270.0, css=105.0
+    )
+
+
+def test_a_triathletes_week_is_stored_with_runs_and_swims_and_read_back(
+    engine: Engine, triathlete_with_a_series: uuid.UUID
+) -> None:
+    athlete_id = triathlete_with_a_series
+    inputs = inputs_of(engine, athlete_id)
+    # 450 in each of the four weeks: 250 + 130 + 70, the last 250 + 130 done to today.
+    assert inputs.reference_load == 450.0
+    made = made_from(inputs)
+
+    plan_id = generated(engine, athlete_id)
+
+    _, read_back = week_read_back(engine, athlete_id, MONDAY)
+    assert read_back == made.built.week.sessions
+    assert {one.sport for one in read_back} == {"bike", "run", "swim"}
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert plan.parameters == parameters(made)
+        assert plan.parameters["sports"] == ["bike", "run", "swim"]
+        rows = session.scalars(
+            select(PlannedSessionRow)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(PlanWeek.plan_id == plan_id)
+        ).all()
+    environments = {(row.sport, row.environment) for row in rows}
+    assert {sport for sport, _ in environments} == {"bike", "run", "swim"}
+    # A swim goes to the pool alone (spec R51).
+    assert {environment for sport, environment in environments if sport == "swim"} == {"pool"}
+    for row in rows:
+        assert row.steps == steps_to_json(
+            next(
+                one
+                for one in read_back
+                if one.start == row.start_time and one.day == row.local_date
+            ).steps
+        )
+        assert row.snapshot == snapshot_to_json(reference.TRIATHLON_SNAPSHOT)
+        flat = [
+            step for item in row.steps for step in (item["steps"] if "repeat" in item else [item])
+        ]
+        if row.sport == "swim":
+            # Against the CSS: an offset, never a fraction.
+            assert all(step["anchor"] == "css" and "offset" in step for step in flat)
+            assert not any("fraction" in step for step in flat)
+        if row.sport == "run":
+            assert all(step["anchor"] == "threshold_pace" for step in flat)
+
+
+def test_missing_paces_and_windows_of_planned_sports_refuse_generate(engine: Engine) -> None:
+    bike_only = {
+        weekday: tuple(Window(start=one.start, end=one.end, sports=("bike",)) for one in windows)
+        for weekday, windows in reference.TEMPLATE.items()
+    }
+    with Session(engine) as session, session.begin():
+        athlete_id = a_ready_triathlete(session, paces=False, template=bike_only).id
+
+    sentence = refusal_of(engine, athlete_id)
+
+    assert sentence == (
+        "A week with runs cannot be planned without a threshold pace."
+        " A week with swims cannot be planned without a CSS."
+        " No window of the weekly template allows the run."
+        " No window of the weekly template allows the swim."
+    )
+    assert nothing_stored(engine)
+
+
+def test_the_load_and_fitness_are_of_the_planned_sports_series_added_up(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        # The bike and the run planned; the swim is not, and its series is not read.
+        athlete = a_ready_triathlete(session, sports=("bike", "run"))
+        synced(session, athlete, THURSDAY_NOW)
+        for day, sport, load in (
+            (date(2026, 12, 22), "bike", 100.0),
+            (date(2026, 12, 26), "run", 50.0),
+            (date(2026, 12, 29), "bike", 120.0),
+            (date(2027, 1, 2), "run", 80.0),
+            (date(2027, 1, 2), "swim", 500.0),
+            (date(2027, 1, 5), "bike", 90.0),
+            (date(2027, 1, 9), "run", 100.0),
+            (date(2027, 1, 12), "bike", 80.0),
+        ):
+            a_day(session, athlete, day, load, sport=sport)
+        # Thursday the 14th, the series' last day.
+        a_day(session, athlete, THURSDAY, 0.0, fitness=30.0, sport="bike")
+        a_day(session, athlete, THURSDAY, 30.0, fitness=10.0, sport="run")
+        a_day(session, athlete, THURSDAY, 0.0, fitness=20.0, sport="swim")
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            # Tuesday is in the series and is not counted.
+            (
+                ride(date(2027, 1, 12), 99.0),
+                ride(date(2027, 1, 15), 60.0),
+                ride(date(2027, 1, 16), 70.0),
+            ),
+            made_at=datetime(2027, 1, 11, 9, 0, tzinfo=UTC),
+        )
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, THURSDAY_NOW)
+
+    assert inputs.series_last_day == THURSDAY
+    # The 4 weeks before the 18th, the bike's and the run's loads added up:
+    # 21 to 27 December: 100 + 50 = 150.
+    # 28 December to 3 January: 120 + 80 = 200 (the swim's 500 is not read).
+    # 4 to 10 January: 90 + 100 = 190.
+    # 11 to 17 January: 80 + 0 + 30 done to Thursday, then 60 + 70 planned = 240.
+    assert inputs.reference_load == 240.0
+    # Fitness on Thursday 30 + 10 = 40 (the swim's 20 is not read), carried over
+    # Friday's 60, Saturday's 70 and nothing on Sunday:
+    # Friday   40.0      + (60 - 40.0)      x k = 40.470566
+    # Saturday 40.470566 + (70 - 40.470566) x k = 41.165340
+    # Sunday   41.165340 + (0  - 41.165340) x k = 40.196793
+    expected = step_of_fitness(step_of_fitness(step_of_fitness(40.0, 60.0), 70.0), 0.0)
+    assert expected == pytest.approx(40.196793, abs=1e-6)
+    assert inputs.fitness == pytest.approx(expected, rel=1e-12)
+
+
+def test_a_series_that_reaches_the_sunday_adds_the_planned_sports_fitness(
+    engine: Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session)
+        synced(session, athlete, MONDAY_NOW)
+        a_day(session, athlete, date(2027, 1, 17), 100.0, fitness=42.5, sport="bike")
+        a_day(session, athlete, date(2027, 1, 17), 20.0, fitness=12.0, sport="run")
+        a_day(session, athlete, date(2027, 1, 17), 10.0, fitness=4.5, sport="swim")
+        a_day(session, athlete, MONDAY, 0.0, fitness=41.5, sport="bike")
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, MONDAY_NOW)
+
+    # 42.5 + 12.0 + 4.5 on Sunday the 17th.
+    assert inputs.fitness == 59.0
+    assert inputs.series_last_day == MONDAY
+
+
+def test_a_bike_plan_with_only_another_sports_series_counts_the_bike_as_zero_to_its_end(
+    engine: Engine,
+) -> None:
+    # The bike alone is planned and only the run has a series, to Thursday. The bike
+    # adds nothing up to the series' last day, and what is planned after it is counted.
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, THURSDAY_NOW)
+        a_day(session, athlete, date(2027, 1, 12), 300.0, fitness=40.0, sport="run")
+        a_day(session, athlete, THURSDAY, 0.0, fitness=38.0, sport="run")
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 12), 99.0), ride(date(2027, 1, 15), 60.0)),
+            made_at=datetime(2027, 1, 11, 9, 0, tzinfo=UTC),
+        )
+        athlete_id = athlete.id
+
+    inputs = inputs_of(engine, athlete_id, THURSDAY_NOW)
+
+    assert inputs.series_last_day == THURSDAY
+    # 11 to 17 January: nothing of the bike done to Thursday, then 60 planned on Friday.
+    assert inputs.reference_load == 60.0
+    # From 0 on Thursday, over Friday's 60: 60 x k, then two days of nothing.
+    expected = step_of_fitness(step_of_fitness(step_of_fitness(0.0, 60.0), 0.0), 0.0)
+    assert inputs.fitness == pytest.approx(expected, rel=1e-12)

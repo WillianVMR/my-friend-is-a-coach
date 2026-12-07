@@ -2,9 +2,9 @@
 
 The sports practiced are any of bike, run and swim, at least one, and start as
 the bike alone. A save takes effect at once and is just the new set: no history
-is kept. Nothing plans by them yet: until the triathlon week builder (step 9 of
-stage 3) the planner plans the bike alone and the base goal keeps saying bike
-(decided by the athlete on 2026-12-05, step 1 of stage 3).
+is kept (decided by the athlete on 2026-12-05, step 1 of stage 3). Generate
+plans these sports, and the base goal names them (decided by the athlete on
+2026-12-07, step 10 of stage 3).
 
 The time zone is part of the profile too, but it is not set here: the sync
 copies it from Intervals.icu's profile at each sync, and the athlete changes

@@ -23,6 +23,10 @@ export const WHERE: Record<MissingCase, SectionId> = {
   stale_sync: 'intervals',
   no_ftp: 'thresholds',
   no_lthr: 'thresholds',
+  no_threshold_pace: 'thresholds',
+  no_css: 'thresholds',
   no_window: 'availability',
+  no_run_window: 'availability',
+  no_swim_window: 'availability',
   no_methodology: 'methodology',
 }

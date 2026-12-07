@@ -231,18 +231,21 @@ def an_event(session: Session, athlete: Athlete, day: date) -> None:
 
 
 def a_day(session: Session, athlete: Athlete, day: date, load: float, fitness: float) -> None:
-    session.add(
-        DailyLoad(
-            athlete_id=athlete.id,
-            local_date=day,
-            sport="bike",
-            load=load,
-            fitness_load=load,
-            fitness=fitness,
-            fatigue=0.0,
-            form=fitness,
+    """A day of the bike's series and the same day of the series of all sports, which
+    holds every sport's days as the stored series does."""
+    for sport in ("bike", "all"):
+        session.add(
+            DailyLoad(
+                athlete_id=athlete.id,
+                local_date=day,
+                sport=sport,
+                load=load,
+                fitness_load=load,
+                fitness=fitness,
+                fatigue=0.0,
+                form=fitness,
+            )
         )
-    )
     session.flush()
 
 

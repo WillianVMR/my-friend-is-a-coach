@@ -1106,7 +1106,15 @@ export interface NextWeek {
 
 /** What can still stand in the way of Generate. */
 export type MissingCase =
-  'stale_sync' | 'no_ftp' | 'no_lthr' | 'no_window' | 'no_methodology'
+  | 'stale_sync'
+  | 'no_ftp'
+  | 'no_lthr'
+  | 'no_threshold_pace'
+  | 'no_css'
+  | 'no_window'
+  | 'no_run_window'
+  | 'no_swim_window'
+  | 'no_methodology'
 
 /** What still stands in the way of Generate, with its fixed sentence. */
 export interface Missing {

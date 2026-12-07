@@ -3430,7 +3430,12 @@ const MISSING_SENTENCES: Record<MissingCase, string> = {
   no_ftp: 'A week cannot be planned without an FTP.',
   no_lthr:
     'Easy rides outdoors and sessions by heart rate cannot be planned without an LTHR.',
+  no_threshold_pace:
+    'A week with runs cannot be planned without a threshold pace.',
+  no_css: 'A week with swims cannot be planned without a CSS.',
   no_window: 'No window of the weekly template allows the bike.',
+  no_run_window: 'No window of the weekly template allows the run.',
+  no_swim_window: 'No window of the weekly template allows the swim.',
   no_methodology: 'No methodology is chosen.',
 }
 const NOTHING_FITS =

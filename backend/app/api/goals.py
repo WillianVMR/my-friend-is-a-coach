@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.athlete import NO_ATHLETE
 from app.athlete import goals as rules
 from app.athlete.inputs import the_athlete
+from app.athlete.profile import sports_of
 from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.db.models import Athlete
@@ -110,6 +111,7 @@ BOUNDS = GoalBounds(
     name_length=Range(min=1, max=rules.NAME_LENGTH_MAX),
 )
 
+# The base as the bike alone sees it; `_base` names the athlete's sports in it.
 BASE = Goal(
     id=None,
     type="base",
@@ -221,9 +223,15 @@ def _goals(session: Session, athlete: Athlete | None, now: dt.datetime) -> Goals
         today=today,
         last_day=rules.last_day(today),
         bounds=BOUNDS,
-        in_force=_goal(current, stored, today) if current is not None else BASE,
+        in_force=_goal(current, stored, today) if current is not None else _base(athlete),
         earlier=[_goal(one, stored, today) for one in stored if one is not current],
     )
+
+
+def _base(athlete: Athlete) -> Goal:
+    """The base, naming the sports of the athlete's profile, which Generate plans
+    (decided by the athlete on 2026-12-07, step 10 of stage 3)."""
+    return BASE.model_copy(update={"sports": list(sports_of(athlete))})
 
 
 def _goal(one: StoredGoal, stored: list[StoredGoal], today: dt.date) -> Goal:

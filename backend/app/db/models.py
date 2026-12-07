@@ -72,8 +72,8 @@ class Athlete(Base):
     )
     # The sports practiced, stored in the order bike, run, swim (spec 3.1). The
     # bike alone until the athlete says otherwise, for one a sync creates too.
-    # Nothing plans by them yet: until the triathlon week builder the planner
-    # plans the bike alone (decided by the athlete on 2026-12-05, step 1 of stage 3).
+    # Generate plans these sports (decided by the athlete on 2026-12-07, step 10
+    # of stage 3).
     sports: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{bike}'"))
 
 
@@ -443,8 +443,11 @@ class PlannedSession(Base):
 
     __tablename__ = "planned_session"
     __table_args__ = (
-        CheckConstraint("sport in ('bike')", name="sport"),
-        CheckConstraint("environment in ('trainer', 'outdoor')", name="environment"),
+        CheckConstraint("sport in ('bike', 'run', 'swim')", name="sport"),
+        CheckConstraint(
+            "environment in ('trainer', 'outdoor', 'treadmill', 'pool', 'open_water')",
+            name="environment",
+        ),
         CheckConstraint("level >= 0", name="level"),
         CheckConstraint("reason in ('key', 'long', 'fill')", name="reason"),
         CheckConstraint("is_key = (reason = 'key')", name="key_reason"),
@@ -471,7 +474,8 @@ class PlannedSession(Base):
     # The day and the start, on the athlete's own clock, kept without a zone.
     local_date: Mapped[date]
     start_time: Mapped[time]
-    # The sports a plan knows: the bike alone so far.
+    # The sports a plan knows, and the environments of the methodology's schema
+    # (`ENVIRONMENTS`); migration 0019 widened both (step 10 of stage 3).
     sport: Mapped[str] = mapped_column(Text)
     environment: Mapped[str] = mapped_column(Text)
     # The template of the methodology file, its level (an index from 0, null
