@@ -1,6 +1,8 @@
-"""The reference weeks (spec 11.3): the plan of one made-up cyclist on the Polarized file.
+"""The reference weeks (spec 11.3): the plans of two made-up athletes on the Polarized file.
 
-Everything about the cyclist is invented; nothing is taken from a real athlete.
+Everything about both athletes is invented; nothing is taken from a real athlete.
+
+The cyclist (`CYCLIST`), planned for the bike alone:
 
 - Thresholds: an FTP of 250 W and an LTHR of 160 bpm.
 - The weekly template of windows, each for any sport: Monday none; Tuesday,
@@ -15,26 +17,51 @@ Everything about the cyclist is invented; nothing is taken from a real athlete.
   load of the last build week before the plan is 350, and the fitness on the
   day before it 50.
 
-The plan is built in order with the code that exists, and nothing here works
+The triathlete (`TRIATHLETE`), planned for the bike, the run and the swim:
+
+- Thresholds: an FTP of 250 W and an LTHR of 160 bpm, as the cyclist's; a
+  threshold pace of 4:30 per km (270 s/km) and a CSS of 1:45 per 100 m (105 s
+  per 100 m).
+- The weekly template: Monday none; Tuesday 06:00 to 07:30 for any sport and
+  18:30 to 19:30 for the swim only; Wednesday 06:00 to 07:30 for any sport;
+  Thursday 06:00 to 07:30 for any sport and 18:30 to 19:30 for the swim only;
+  Friday 06:00 to 07:00, Saturday 07:00 to 12:00 and Sunday 07:00 to 10:00,
+  each for any sport.
+- At most 2 sessions a day and 12 hours a week.
+- The long ride on Saturday, the long run on Wednesday, Monday to rest, easy
+  rides outdoors.
+- The bike's short intervals at level 2 and long intervals at level 1, as the
+  cyclist's; the run's and the swim's key templates at their first level.
+- The cyclist's calendar: the same event, the same first week, so the same 12
+  weeks. The completed load of the last build week before the plan is 450, and
+  the fitness on the day before it 60.
+
+Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
 
-1. the ceilings of the phases from the weekly template (`ceilings`, spec 10.2);
+1. the ceilings of the phases from the weekly template, for the athlete's
+   sports (`ceilings`, spec 10.2);
 2. the outline with those ceilings (`build_outline`, spec 10.1, 10.2);
-3. each week of the outline in order (`build_week`, spec 10.2, 10.3): its
-   windows are the template's for each planned day, the event's day having
-   none; the snapshot and the levels are the same every week; the fitness
-   before a week is the one the outline carries to it, from the fitness before
-   the plan, stepped by `fitness_after` over `spread` of each earlier week's
-   target, as `build_outline` steps it; the week before is the week built just
-   before it, none for the first.
+3. each week of the outline in order (`build_week`, spec 10.2, 10.3), for the
+   athlete's sports: its windows are the template's for each planned day, the
+   event's day having none; the snapshot and the levels are the same every
+   week; the fitness before a week is the one the outline carries to it, from
+   the fitness before the plan, stepped by `fitness_after` over `spread` of
+   each earlier week's target, as `build_outline` steps it; the week before is
+   the week built just before it, none for the first.
 
-Three of those weeks are the reference weeks: the last build week of the build
-phase that a recovery week follows, that recovery week, and the event's week.
+Three of each plan's weeks are its reference weeks: the last build week of the
+build phase that a recovery week follows, that recovery week, and the event's
+week.
 
-`fixture` gives them as plain data, ready for JSON, with no number rounded.
-Run from `backend/`:
+`fixture` gives them as plain data, ready for JSON, with no number rounded. A
+week planned for the bike alone keeps the form of stage 2, byte for byte; a
+week of other sports adds each session's `sport`, writes a step against CSS
+with its `offset` in place of `fraction`, and a step by distance with its
+`metres`. The cyclist's weeks are in `reference_weeks.json`, the triathlete's
+in `reference_triathlon_weeks.json`. Run from `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes reference_weeks.json anew
+    uv run python -m tests.planner.reference --write   # writes both files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -51,8 +78,9 @@ from app.athlete.availability import DAY_NAMES, WEEKDAYS, Limits, Weekday, Windo
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.schema import PhaseName
+from app.methodology.schema import PhaseName, Sport
 from app.planner.ceiling import ceilings
+from app.planner.fill import SHARES
 from app.planner.model import Item, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.outline import (
     Outline,
@@ -64,17 +92,19 @@ from app.planner.outline import (
 )
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.planner.zones import ZONES, time_in_zones
+from app.publishing.text import PACE_UNITS, pace_text
 from app.validation.week import WeekContext
 
 FIXTURE = Path(__file__).with_name("reference_weeks.json")
+TRIATHLON_FIXTURE = Path(__file__).with_name("reference_triathlon_weeks.json")
 
 MINUTE = 60
 
 SNAPSHOT = Snapshot(ftp=250.0, lthr=160.0)
 
 
-def _window(start: time, end: time) -> Window:
-    return Window(start=start, end=end, sports=None)
+def _window(start: time, end: time, sports: tuple[str, ...] | None = None) -> Window:
+    return Window(start=start, end=end, sports=sports)
 
 
 TEMPLATE: dict[Weekday, tuple[Window, ...]] = {
@@ -96,6 +126,78 @@ FIRST_MONDAY = date(2027, 1, 4)
 EVENT_DAY = date(2027, 3, 28)
 REFERENCE_LOAD = 350.0
 FITNESS = 50.0
+
+# The triathlete's: the cyclist's FTP and LTHR, a threshold pace of 4:30 per km
+# and a CSS of 1:45 per 100 m.
+TRIATHLON_SNAPSHOT = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=105.0)
+SWIM_ONLY: tuple[str, ...] = ("swim",)
+TRIATHLON_TEMPLATE: dict[Weekday, tuple[Window, ...]] = {
+    "mon": (),
+    "tue": (_window(time(6, 0), time(7, 30)), _window(time(18, 30), time(19, 30), SWIM_ONLY)),
+    "wed": (_window(time(6, 0), time(7, 30)),),
+    "thu": (_window(time(6, 0), time(7, 30)), _window(time(18, 30), time(19, 30), SWIM_ONLY)),
+    "fri": (_window(time(6, 0), time(7, 0)),),
+    "sat": (_window(time(7, 0), time(12, 0)),),
+    "sun": (_window(time(7, 0), time(10, 0)),),
+}
+# 12 hours a week is 720 minutes.
+TRIATHLON_LIMITS = Limits(max_sessions_per_day=2, weekly_minutes_max=720)
+TRIATHLON_PREFERENCES = Preferences(
+    long_ride_day="sat", rest_day="mon", easy_rides="outdoor", long_run_day="wed"
+)
+# The bike's levels as the cyclist's; the run's and the swim's key templates are
+# not named, so each stands at its first level.
+TRIATHLON_LEVELS: dict[str, int] = LEVELS
+TRIATHLON_SPORTS: tuple[Sport, ...] = ("bike", "run", "swim")
+TRIATHLON_REFERENCE_LOAD = 450.0
+TRIATHLON_FITNESS = 60.0
+
+
+# Identity is what tells two athletes apart: `plan` is cached by athlete.
+@dataclass(frozen=True, eq=False)
+class Athlete:
+    """A made-up athlete whose plan gives reference weeks: what the plan is built from,
+    and the file its reference weeks are stored in. Both start on `FIRST_MONDAY` and
+    have their event on `EVENT_DAY`. The methodology is never held here: every step
+    reads it through `polarized`, so a test may put another file in its place."""
+
+    name: str
+    snapshot: Snapshot
+    template: dict[Weekday, tuple[Window, ...]]
+    limits: Limits
+    preferences: Preferences
+    levels: dict[str, int]
+    sports: tuple[Sport, ...]
+    reference_load: float
+    fitness: float
+    fixture: Path
+
+
+CYCLIST = Athlete(
+    name="cyclist",
+    snapshot=SNAPSHOT,
+    template=TEMPLATE,
+    limits=LIMITS,
+    preferences=PREFERENCES,
+    levels=LEVELS,
+    sports=("bike",),
+    reference_load=REFERENCE_LOAD,
+    fitness=FITNESS,
+    fixture=FIXTURE,
+)
+TRIATHLETE = Athlete(
+    name="triathlete",
+    snapshot=TRIATHLON_SNAPSHOT,
+    template=TRIATHLON_TEMPLATE,
+    limits=TRIATHLON_LIMITS,
+    preferences=TRIATHLON_PREFERENCES,
+    levels=TRIATHLON_LEVELS,
+    sports=TRIATHLON_SPORTS,
+    reference_load=TRIATHLON_REFERENCE_LOAD,
+    fitness=TRIATHLON_FITNESS,
+    fixture=TRIATHLON_FIXTURE,
+)
+ATHLETES: tuple[Athlete, ...] = (CYCLIST, TRIATHLETE)
 
 
 @cache
@@ -119,35 +221,37 @@ class Planned:
     answer: BuiltWeek | Refusal
 
 
-def phase_ceilings() -> dict[PhaseName, float]:
-    """The ceiling of each phase, from the weekly template (spec 10.2)."""
+def phase_ceilings(athlete: Athlete = CYCLIST) -> dict[PhaseName, float]:
+    """The ceiling of each phase, from the weekly template, for the athlete's sports
+    (spec 10.2)."""
     return ceilings(
         methodology=polarized(),
-        template=TEMPLATE,
-        limits=LIMITS,
-        preferences=PREFERENCES,
-        snapshot=SNAPSHOT,
-        levels=LEVELS,
+        template=athlete.template,
+        limits=athlete.limits,
+        preferences=athlete.preferences,
+        snapshot=athlete.snapshot,
+        levels=athlete.levels,
+        sports=athlete.sports,
     )
 
 
-def outline(ceilings_by_phase: dict[PhaseName, float]) -> Outline:
+def outline(ceilings_by_phase: dict[PhaseName, float], athlete: Athlete = CYCLIST) -> Outline:
     return build_outline(
         OutlineInputs(
             methodology=polarized(),
             first_week=week_of(FIRST_MONDAY),
             event_day=EVENT_DAY,
-            reference_load=REFERENCE_LOAD,
-            fitness=FITNESS,
+            reference_load=athlete.reference_load,
+            fitness=athlete.fitness,
             ceilings=ceilings_by_phase,
         )
     )
 
 
-def windows_of(week: OutlineWeek) -> dict[date, tuple[Window, ...]]:
+def windows_of(week: OutlineWeek, athlete: Athlete = CYCLIST) -> dict[date, tuple[Window, ...]]:
     """The template's windows for each planned day of the week; none for a day not planned."""
     return {
-        day: TEMPLATE[WEEKDAYS[at]] if at < week.planned_days else ()
+        day: athlete.template[WEEKDAYS[at]] if at < week.planned_days else ()
         for at, day in enumerate(week.week.days)
     }
 
@@ -179,29 +283,31 @@ def _which(weeks: Sequence[OutlineWeek]) -> dict[int, str]:
 
 
 @cache
-def plan() -> tuple[Planned, ...]:
-    """Every week of the plan, in order, each built from the one before.
+def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
+    """Every week of the athlete's plan, the cyclist's unless told otherwise, in order,
+    each built from the one before.
 
     A week the builder refuses is a ValueError naming its Monday and the case:
     a reference is built from a plan with no refusal.
     """
-    by_phase = phase_ceilings()
-    weeks = outline(by_phase).weeks
+    by_phase = phase_ceilings(athlete)
+    weeks = outline(by_phase, athlete).weeks
     which = _which(weeks)
-    fitness = FITNESS
+    fitness = athlete.fitness
     before: tuple[PlannedSession, ...] = ()
     planned: list[Planned] = []
     for index, week in enumerate(weeks):
         inputs = WeekInputs(
             methodology=polarized(),
             week=week,
-            windows=windows_of(week),
-            limits=LIMITS,
-            preferences=PREFERENCES,
-            snapshot=SNAPSHOT,
-            levels=LEVELS,
+            windows=windows_of(week, athlete),
+            limits=athlete.limits,
+            preferences=athlete.preferences,
+            snapshot=athlete.snapshot,
+            levels=athlete.levels,
             fitness_before=fitness,
             before=before,
+            sports=athlete.sports,
         )
         answer = build_week(inputs)
         if isinstance(answer, Refusal):
@@ -221,9 +327,9 @@ def plan() -> tuple[Planned, ...]:
     return tuple(planned)
 
 
-def reference_weeks() -> tuple[Planned, ...]:
+def reference_weeks(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
     """The three reference weeks, in the plan's order: build, recovery, event."""
-    return tuple(one for one in plan() if one.which is not None)
+    return tuple(one for one in plan(athlete) if one.which is not None)
 
 
 def _built(planned: Planned) -> BuiltWeek:
@@ -231,6 +337,11 @@ def _built(planned: Planned) -> BuiltWeek:
     if not isinstance(planned.answer, BuiltWeek):
         raise ValueError("a week of the plan is refused")
     return planned.answer
+
+
+def _bike_alone(planned: Planned) -> bool:
+    """Whether the week is planned for the bike alone, whose form is stage 2's."""
+    return planned.inputs.sports == ("bike",)
 
 
 def _minutes(seconds: int) -> int | float:
@@ -245,23 +356,29 @@ def _step_data(item: Item) -> dict[str, Any]:
             "count": item.count,
             "steps": [_step_data(one) for one in item.steps],
         }
-    return {
+    # A step against CSS is an offset, not a fraction; a ride's step keeps stage 2's keys.
+    data: dict[str, Any] = {
         "kind": item.kind,
         "seconds": item.seconds,
         "anchor": item.anchor,
-        "fraction": list(item.range),
+        ("offset" if item.anchor == "css" else "fraction"): list(item.range),
         "power_equivalent": (
             None if item.power_equivalent is None else list(item.power_equivalent)
         ),
         "resolved": list(item.resolved),
     }
+    if item.metres is not None:
+        data["metres"] = item.metres
+    return data
 
 
-def _session_data(one: PlannedSession) -> dict[str, Any]:
+def _session_data(one: PlannedSession, bike_alone: bool) -> dict[str, Any]:
+    sport: dict[str, Any] = {} if bike_alone else {"sport": one.sport}
     return {
         "date": one.day.isoformat(),
         "weekday": DAY_NAMES[WEEKDAYS[one.day.weekday()]],
         "start": one.start.strftime("%H:%M"),
+        **sport,
         "template_id": one.template_id,
         "level": one.level,
         "environment": one.environment,
@@ -279,6 +396,7 @@ def _week_data(planned: Planned) -> dict[str, Any]:
     in_zones = [time_in_zones(one.steps) for one in sessions]
     total = sum(one.total for one in in_zones)
     seconds = {zone: sum(one.seconds(zone) for one in in_zones) for zone in ZONES}
+    bike_alone = _bike_alone(planned)
     return {
         "which": planned.which,
         "monday": week.week.first_day.isoformat(),
@@ -295,19 +413,19 @@ def _week_data(planned: Planned) -> dict[str, Any]:
         "minutes": _minutes(total),
         "zone_minutes": {zone: _minutes(seconds[zone]) for zone in ZONES},
         "zone_shares": {zone: seconds[zone] / total if total else 0.0 for zone in ZONES},
-        "sessions": [_session_data(one) for one in sessions],
+        "sessions": [_session_data(one, bike_alone) for one in sessions],
     }
 
 
-def fixture() -> list[dict[str, Any]]:
+def fixture(athlete: Athlete = CYCLIST) -> list[dict[str, Any]]:
     """The three reference weeks as plain data: strings, whole numbers, floats, booleans,
     None, lists and dicts with keys in a fixed order."""
-    return [_week_data(one) for one in reference_weeks()]
+    return [_week_data(one) for one in reference_weeks(athlete)]
 
 
-def fixture_text() -> str:
+def fixture_text(athlete: Athlete = CYCLIST) -> str:
     """The fixture as written to its file: indented, a newline at the end."""
-    return json.dumps(fixture(), indent=2) + "\n"
+    return json.dumps(fixture(athlete), indent=2) + "\n"
 
 
 # --- for a person to read -----------------------------------------------------------------
@@ -323,13 +441,20 @@ def _length(seconds: int) -> str:
 
 
 def _step_text(step: PlannedStep) -> str:
-    unit = "W" if step.anchor == "ftp" else "bpm"
     low, high = step.resolved
+    unit = PACE_UNITS.get(step.anchor)
+    if unit is not None:
+        # A pace as the workout text writes it, the faster end (the smaller number) first.
+        length = _length(step.seconds) if step.metres is None else f"{step.metres} m"
+        return f"{length} at {pace_text(low, unit)} to {pace_text(high, unit)}"
+    unit = "W" if step.anchor == "ftp" else "bpm"
     return f"{_length(step.seconds)} at {low} to {high} {unit}"
 
 
 def described_item(item: Item) -> str:
-    """A step or a repeat in words: `20 min at 140 to 188 W`, `3 x (8 min at ..., 2 min at ...)`."""
+    """A step or a repeat in words: `20 min at 140 to 188 W`, `3 x (8 min at ..., 2 min at ...)`;
+    a pace `4 min at 4:05/km to 4:20/km`, a swim step by distance `100 m at 1:41/100m to
+    1:44/100m`."""
     if isinstance(item, PlannedRepeat):
         return f"{item.count} x ({', '.join(_step_text(one) for one in item.steps)})"
     return _step_text(item)
@@ -361,21 +486,49 @@ def _week_lines(planned: Planned) -> list[str]:
     )
     last_planned = week.week.first_day + timedelta(days=week.planned_days - 1)
     marked = ", above target" if built.above_target else ""
+    bike_alone = _bike_alone(planned)
+    stopped = "easy riding" if bike_alone else "easy sessions"
     lines = [
         f"{(planned.which or '').capitalize()} week, {_day(week.week.first_day)} to "
         f"{_day(last_planned)} {last_planned.year}: {week.phase} phase, {week.kind} week; "
         f"target {week.target_load:.1f} ({week.set_by}), load {built.load:.1f}{marked}; "
-        f"easy riding stopped by {built.limited_by}; {_minutes(total)} min; {shares}"
+        f"{stopped} stopped by {built.limited_by}; {_minutes(total)} min; {shares}"
     ]
+    if not bike_alone:
+        lines.append(f"  By sport: {_by_sport(planned)}")
     names = _names()
     for one in sessions:
         level = "" if one.level is None else f", level {one.level}"
-        lines.append(
-            f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {names[one.template_id]}{level}"
-            f"  {_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
-        )
+        if bike_alone:
+            lines.append(
+                f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {names[one.template_id]}{level}"
+                f"  {_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
+            )
+        else:
+            lines.append(
+                f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {one.sport:<4}  "
+                f"{names[one.template_id]}{level} ({one.template_id}, {one.environment})"
+                f"  {_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
+            )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
     return lines
+
+
+def _by_sport(planned: Planned) -> str:
+    """Each planned sport's minutes and share of the week's time, beside its default share
+    (`SHARES`), rescaled over the planned sports."""
+    sessions = _built(planned).week.sessions
+    total = sum(one.seconds for one in sessions)
+    sports = planned.inputs.sports
+    shares = sum(SHARES[sport] for sport in sports)
+    parts = []
+    for sport in sports:
+        seconds = sum(one.seconds for one in sessions if one.sport == sport)
+        share = seconds / total if total else 0.0
+        parts.append(
+            f"{sport} {_minutes(seconds)} min, {share:.1%} (default {SHARES[sport] / shares:.0%})"
+        )
+    return "; ".join(parts)
 
 
 def _plan_line(planned: Planned) -> str:
@@ -395,28 +548,49 @@ def _plan_line(planned: Planned) -> str:
     )
 
 
-def shown() -> str:
-    """The three weeks, then the whole plan a line a week; loads to one decimal, shares to
-    tenths of a percent."""
+def _sports_plan_line(planned: Planned) -> str:
+    """A week of several sports in one line, with its key templates in order of day."""
+    week = planned.outline_week
+    built = _built(planned)
+    sessions = built.week.sessions
+    keys = ", ".join(one.template_id for one in sessions if one.key) or "none"
+    marked = "  above target" if built.above_target else ""
+    return (
+        f"{week.week.first_day}  {week.phase:<5}  {week.kind:<8}  {week.planned_days} days  "
+        f"target {week.target_load:.1f} ({week.set_by})  load {built.load:.1f}  "
+        f"{_minutes(sum(one.seconds for one in sessions))} min  "
+        f"limited by {built.limited_by}{marked}  keys: {keys}"
+    )
+
+
+def shown(athlete: Athlete = CYCLIST) -> str:
+    """The athlete's three weeks, then the whole plan a line a week; loads to one decimal,
+    shares to tenths of a percent."""
     lines: list[str] = []
-    for planned in reference_weeks():
+    for planned in reference_weeks(athlete):
         lines.extend(_week_lines(planned))
         lines.append("")
     lines.append("The whole plan:")
-    lines.extend(_plan_line(one) for one in plan())
+    line = _plan_line if athlete.sports == ("bike",) else _sports_plan_line
+    lines.extend(line(one) for one in plan(athlete))
     return "\n".join(lines) + "\n"
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the fixture file anew")
+    what.add_argument("--write", action="store_true", help="write both fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
-        FIXTURE.write_text(fixture_text(), encoding="utf-8")
+        for athlete in ATHLETES:
+            athlete.fixture.write_text(fixture_text(athlete), encoding="utf-8")
     else:
-        print(shown(), end="")
+        print(shown(CYCLIST), end="")
+        print()
+        print("The triathlete:")
+        print()
+        print(shown(TRIATHLETE), end="")
 
 
 if __name__ == "__main__":
