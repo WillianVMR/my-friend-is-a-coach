@@ -182,7 +182,7 @@ describe('the preferences', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.',
+        'Weeks with runs keep this day for the long run.',
       ),
     ).toBeInTheDocument()
   })
@@ -361,7 +361,7 @@ describe('changing the preferences', () => {
     )
     expect(longRun).toHaveDisplayValue('Thursday')
     expect(longRun).toHaveAccessibleDescription(
-      'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.',
+      'Weeks with runs keep this day for the long run.',
     )
     expect(form.getByRole('group', { name: 'Easy rides' })).toBeInTheDocument()
     expect(form.getByRole('radio', { name: 'On the trainer' })).toBeChecked()

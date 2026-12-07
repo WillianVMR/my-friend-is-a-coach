@@ -6,7 +6,12 @@ import {
   type SessionRepeat,
   type SessionStep,
 } from '../api/plan'
-import type { Anchor, PlannedEnvironment, StepKind } from '../api/types'
+import type {
+  Anchor,
+  PlannedEnvironment,
+  SessionSnapshot,
+  StepKind,
+} from '../api/types'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
@@ -23,6 +28,7 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
+import { SESSION_SPORTS } from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -106,8 +112,8 @@ const KIND_WORDS: Record<StepKind, string> = {
 const ANCHORS: Record<Anchor, { unit: string; of: string; pace: boolean }> = {
   ftp: { unit: ' W', of: 'FTP', pace: false },
   lthr: { unit: ' bpm', of: 'LTHR', pace: false },
-  threshold_pace: { unit: ' /km', of: 'threshold speed', pace: true },
-  css: { unit: ' /100 m', of: 'CSS', pace: true },
+  threshold_pace: { unit: '/km', of: 'threshold speed', pace: true },
+  css: { unit: '/100 m', of: 'CSS', pace: true },
 }
 
 /**
@@ -122,11 +128,10 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
   const what = [
-    'Planned',
+    `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
     `${formatWeekday(session.day)} ${formatDay(session.day)}, ${session.start}`,
     WHERE[session.environment],
   ].join(' · ')
-  const { ftp, lthr } = session.snapshot
 
   return (
     <>
@@ -159,14 +164,12 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         >
           <p className={own.from}>Targets worked out from</p>
           <dl className={styles.numbers}>
-            <div className={styles.number}>
-              <dt>FTP</dt>
-              <dd>{ftp === null ? 'None' : formatWatts(ftp)}</dd>
-            </div>
-            <div className={styles.number}>
-              <dt>LTHR</dt>
-              <dd>{lthr === null ? 'None' : formatHeartRate(lthr)}</dd>
-            </div>
+            {thresholdsOf(session).map(({ name, value }) => (
+              <div key={name} className={styles.number}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
         {/*
@@ -219,6 +222,44 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       </section>
     </>
   )
+}
+
+/**
+ * The thresholds of the session's own sport that its targets came from: the
+ * bike's FTP and LTHR for a ride, the threshold pace for a run, the CSS for a
+ * swim. A plan of several sports holds them all; a session reads its own.
+ */
+function thresholdsOf(session: PlannedSessionDetail) {
+  const {
+    ftp,
+    lthr,
+    threshold_pace: pace,
+    css,
+  }: SessionSnapshot = session.snapshot
+  switch (session.sport) {
+    case 'bike':
+      return [
+        { name: 'FTP', value: ftp === null ? 'None' : formatWatts(ftp) },
+        {
+          name: 'LTHR',
+          value: lthr === null ? 'None' : formatHeartRate(lthr),
+        },
+      ]
+    case 'run':
+      return [
+        {
+          name: 'Threshold pace',
+          value: pace === null ? 'None' : `${formatPace(pace)}/km`,
+        },
+      ]
+    case 'swim':
+      return [
+        {
+          name: 'CSS',
+          value: css === null ? 'None' : `${formatPace(css)}/100 m`,
+        },
+      ]
+  }
 }
 
 /** One step: its kind in words, its length, its target and the share of its threshold. */

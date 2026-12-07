@@ -31,9 +31,8 @@ const WEEKDAYS = Object.keys(WEEKDAY_NAMES) as Weekday[]
 const dayInWords = (day: Weekday | null) =>
   day === null ? 'No preference' : WEEKDAY_NAMES[day]
 
-/** What the screen says of the long run's day: nothing plans by it yet. */
-const LONG_RUN_LATER =
-  'Plans train the bike alone for now: the long run’s day is kept for the triathlon weeks.'
+/** What the screen says of the long run's day: the weeks with runs read it. */
+const LONG_RUN_DAY = 'Weeks with runs keep this day for the long run.'
 
 /**
  * How the athlete likes their week to go: the day of the long ride, a rest
@@ -195,7 +194,7 @@ function Standing({
             The rest day is a wish: the plan keeps it when the week allows. It
             is not a rule.
           </p>
-          {runs && <p className={styles.wish}>{LONG_RUN_LATER}</p>}
+          {runs && <p className={styles.wish}>{LONG_RUN_DAY}</p>}
           <button
             ref={changeButton}
             type="button"
@@ -319,7 +318,7 @@ function PreferencesForm({
             {days}
           </select>
           <p id={longRunHintId} className={styles.hint}>
-            {LONG_RUN_LATER}
+            {LONG_RUN_DAY}
           </p>
         </div>
       )}

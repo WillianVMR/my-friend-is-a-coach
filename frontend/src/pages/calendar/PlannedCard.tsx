@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { PlanSession } from '../../api/types'
 import { formatDuration, formatNumber } from '../../format'
+import { SESSION_SPORTS } from '../planning/words'
 import styles from './calendar.module.css'
 
 /**
@@ -8,7 +9,8 @@ import styles from './calendar.module.css'
  * which leads to the session's own page, how long it is planned to last and
  * its planned load, and "Key session" for a key one.
  *
- * It says "Planned" in words, not only in its outline, and is drawn apart
+ * It says "Planned" and its sport in words ("Planned ride", "Planned run",
+ * "Planned swim"), not only in its outline and colour, and is drawn apart
  * from an activity: dashed and unfilled where an activity is filled. Nothing
  * pairs it with an activity, so a session whose day has passed stays planned.
  *
@@ -27,6 +29,9 @@ export function PlannedCard({
       <span className={styles.kind}>
         {!compact && <span className={styles.time}>{session.start}</span>}
         <span className={styles.plannedWord}>Planned</span>
+        <span className={styles.plannedSport}>
+          {SESSION_SPORTS[session.sport].toLowerCase()}
+        </span>
         {session.key && <span>Key session</span>}
       </span>
       <Link

@@ -1,4 +1,4 @@
-import type { PhaseName, SetBy, WeekKind } from '../../api/types'
+import type { PhaseName, PlannedSport, SetBy, WeekKind } from '../../api/types'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
@@ -23,4 +23,22 @@ export const SET_BY_NAMES: Record<SetBy, string> = {
   progression: 'The progression',
   ramp: 'The ramp limit',
   ceiling: 'The ceiling',
+}
+
+/**
+ * The sport of a planned session, as a word beside its title, so that it is
+ * read without the colour of its card: Ride, Run, Swim. "Planned ride" on the
+ * Calendar and on the session's page takes it in small letters.
+ */
+export const SESSION_SPORTS: Record<PlannedSport, string> = {
+  bike: 'Ride',
+  run: 'Run',
+  swim: 'Swim',
+}
+
+/** One of a plan's sports, as a row of what a week adds up to by sport. */
+export const SPORT_NAMES: Record<PlannedSport, string> = {
+  bike: 'Bike',
+  run: 'Run',
+  swim: 'Swim',
 }
