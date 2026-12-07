@@ -20,6 +20,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.athlete.availability import Window
+from app.methodology.schema import Sport
 from app.planner.week import SENTENCES, BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.violation import INVARIANTS
 from app.validation.week import WeekContext, validate_week
@@ -62,6 +63,28 @@ def seconds(moment: time) -> int:
 @given(week_inputs())
 def test_the_answer_is_a_week_or_a_refusal_and_never_an_exception(inputs: WeekInputs) -> None:
     assert isinstance(build_week(inputs), BuiltWeek | Refusal)
+
+
+# Every set of sports a week may be planned for, the bike alone first: a failing
+# example shrinks towards it.
+EVERY_SET_OF_SPORTS = [
+    ("bike",),
+    ("bike", "run"),
+    ("bike", "swim"),
+    ("bike", "run", "swim"),
+    ("run",),
+    ("swim",),
+    ("run", "swim"),
+]
+
+
+@given(week_inputs(), st.sampled_from(EVERY_SET_OF_SPORTS))
+def test_the_answer_is_a_week_or_a_refusal_whatever_the_sports(
+    inputs: WeekInputs, sports: tuple[Sport, ...]
+) -> None:
+    # The snapshot of `week_inputs` holds a threshold pace and a CSS, so weeks
+    # of the run and the swim get past their thresholds.
+    assert isinstance(build_week(replace(inputs, sports=sports)), BuiltWeek | Refusal)
 
 
 @given(week_inputs())

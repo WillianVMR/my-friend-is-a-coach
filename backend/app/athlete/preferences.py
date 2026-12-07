@@ -34,9 +34,10 @@ EasyRides = Literal["trainer", "outdoor"]
 class Preferences:
     """The athlete's preferences; a day is None when they have none.
 
-    `long_run_day` is stored and answered, and nothing plans by it before the
-    triathlon week builder (step 9 of stage 3): the planner does not read it,
-    and it is not in the copy of a plan's inputs (`app.planner.stored`).
+    `long_run_day` is stored and answered. Of the planner, only the placement
+    of key sessions reads it, leaving the day free of them in a week planned
+    with the run (`app.planner.schedule`); it is not in the copy of a plan's
+    inputs (`app.planner.stored`) yet.
     """
 
     long_ride_day: Weekday | None

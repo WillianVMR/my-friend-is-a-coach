@@ -14,7 +14,6 @@ import pytest
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.planner.model import Snapshot
-from app.planner.sessions import anchors
 from app.planner.week import Refusal, build_week, needed_templates
 from tests.methodology.documents import lthr
 from tests.planner.week_inputs import (
@@ -116,29 +115,17 @@ def test_no_lthr_with_a_key_session_by_heart_rate_is_refused(tmp_path: Path) -> 
 
 
 def test_the_templates_a_week_needs_are_its_key_ones_and_its_easy_rides_where_preferred() -> None:
-    # The Polarized file's build phase: its two key templates, then the easy
-    # ride of the environment the athlete prefers.
+    # The Polarized file's build phase, the bike alone: its two key templates of
+    # the bike, then the easy ride of the environment the athlete prefers. The
+    # runs and swims the file holds since step 7 of stage 3 are not needed by a
+    # week planned for the bike alone (step 9).
     phase = polarized().phase("build")
 
     outdoors = needed_templates(phase, USUAL_WISHES)
     indoors = needed_templates(phase, INDOOR_WISHES)
 
-    assert [one.id for one in outdoors if one.sport == "bike"] == [SHORT, LONG, OUTDOORS]
-    assert [one.id for one in indoors if one.sport == "bike"] == [SHORT, LONG, INDOORS]
-    # Since step 7 of stage 3 the file holds runs and swims, and the list takes
-    # their templates of the phase too: every key one, and the run outdoors
-    # beside the outdoor ride. None has a target by heart rate, so what the list
-    # is read for, whether a week needs an LTHR (`needs_lthr`), is as it was
-    # until the triathlon week builder (step 9) reads the sports.
-    others = [one for one in (*outdoors, *indoors) if one.sport != "bike"]
-    assert [one.id for one in outdoors if one.sport != "bike"] == [
-        "run_short_intervals",
-        "run_long_intervals",
-        "swim_short_intervals",
-        "swim_long_intervals",
-        "run_endurance_outdoor",
-    ]
-    assert all("lthr" not in anchors(one) for one in others)
+    assert [one.id for one in outdoors] == [SHORT, LONG, OUTDOORS]
+    assert [one.id for one in indoors] == [SHORT, LONG, INDOORS]
 
 
 def test_no_lthr_with_easy_rides_indoors_builds_the_week_on_the_trainer() -> None:

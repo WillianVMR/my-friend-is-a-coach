@@ -16,7 +16,7 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, PhaseName
 from app.planner.model import Snapshot
 from app.planner.outline import OutlineWeek
-from app.planner.week import BIKE, Refusal, WeekInputs, build_week, weeks_by_count
+from app.planner.week import Refusal, WeekInputs, build_week, key_cycle, weeks_by_count
 
 # The Monday the ceiling's week starts on. Any Monday gives the same answer: the
 # builder reads a day through its weekday (the rest day, the long ride's day,
@@ -78,12 +78,12 @@ def heaviest(inputs: WeekInputs) -> float:
 
     No target and W-RAMP not judged. Which key templates a week holds depends
     on where the week before stopped, so every start is tried: each index of
-    the phase's key templates of the bike, and for each the week of every
-    count of key sessions the builder tries. A refusal (a threshold missing)
-    or no count with a week gives 0.0.
+    the cycle of the key templates of the week's sports (`key_cycle`), and for
+    each the week of every count of key sessions the builder tries. A refusal
+    (a threshold missing) or no count with a week gives 0.0.
     """
     phase = inputs.methodology.phase(inputs.week.phase)
-    starts = sum(one.sport == BIKE for one in phase.key_sessions.templates)
+    starts = len(key_cycle(phase, inputs.sports))
     most = 0.0
     for first in range(starts):
         answer = weeks_by_count(inputs, target=None, judge_ramp=False, first=first)
