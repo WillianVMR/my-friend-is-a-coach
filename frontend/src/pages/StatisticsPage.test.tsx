@@ -1328,6 +1328,231 @@ describe('the data check of the rides', () => {
   })
 })
 
+describe('the data check of the runs and swims', () => {
+  async function pacedSection() {
+    return screen.findByRole('region', { name: 'Data check: runs and swims' })
+  }
+
+  const GROUP = 'Runs and swims that agree with Intervals.icu'
+
+  /** The cells of each row of a table's body, as text. */
+  const rows = (table: HTMLElement) =>
+    [...table.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent),
+    )
+
+  const headers = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent)
+
+  async function open(routes = {}) {
+    backend(routes)
+    renderApp('/statistics')
+    const section = await pacedSection()
+    await within(section).findByRole('group', { name: GROUP })
+    return section
+  }
+
+  const paced = dataCheckExample.runs_and_swims
+  const withPaced = (changes: Partial<typeof paced>) => ({
+    [DATA_CHECK]: json({
+      ...dataCheckExample,
+      runs_and_swims: { ...paced, ...changes },
+    }),
+  })
+
+  it('stands after the data check of the rides', async () => {
+    await open()
+
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+    expect(headings.slice(-2)).toEqual([
+      'Data check: rides',
+      'Data check: runs and swims',
+    ])
+  })
+
+  it('counts the runs and the swims apart, in the tolerance the backend gives', async () => {
+    const section = await open()
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      Runs: '0 of 1 within 3% or 2 points',
+      Swims: '2 of 2 within 3% or 2 points',
+    })
+  })
+
+  it('writes another tolerance as the backend gives it', async () => {
+    const section = await open(
+      withPaced({ load_tolerance_share: 0.05, load_tolerance_points: 3 }),
+    )
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })).Runs,
+    ).toBe('0 of 1 within 5% or 3 points')
+  })
+
+  it('says so of a sport with none compared', async () => {
+    const section = await open(
+      withPaced({
+        runs: { compared: 0, agreeing: 0 },
+        activities: paced.activities.filter((one) => one.sport === 'swim'),
+      }),
+    )
+
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({
+      Runs: 'No run compared',
+      Swims: '2 of 2 within 3% or 2 points',
+    })
+  })
+
+  it('says what is compared, and why not Intervals.icu’s training load', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        "Each run and swim is compared with Intervals.icu's load from pace, our formula worked out with the threshold pace Intervals.icu recorded on it, so that what is compared is the formula. Load agrees within 3% or 2 points of Intervals.icu's, whichever is more. It is counted, and nothing is asked of it.",
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        "Intervals.icu's training load for runs and swims is worked out from heart rate, a different formula, so it is not what is compared here.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says how many compared use another threshold of yours', async () => {
+    const section = await open()
+
+    expect(
+      within(section).getByText(
+        '1 run or swim compared uses another threshold pace or CSS of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says when several compared use another threshold of yours', async () => {
+    const section = await open(withPaced({ on_another_threshold: 3 }))
+    expect(
+      within(section).getByText(
+        '3 runs and swims compared use another threshold pace or CSS of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says when none compared uses another threshold of yours', async () => {
+    const section = await open(withPaced({ on_another_threshold: 0 }))
+
+    expect(
+      within(section).getByText(
+        'No run or swim compared uses another threshold pace or CSS of yours.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('lists those outside the tolerance, the difference first and the sport last, with a way to each', async () => {
+    const section = await open()
+
+    const table = within(section).getByRole('table', {
+      name: 'Runs and swims outside the tolerance',
+    })
+    expect(headers(table)).toEqual([
+      'Day',
+      'Activity',
+      'Load difference',
+      'Load',
+      'Intervals.icu, from pace',
+      'Sport',
+    ])
+    expect(rows(table)).toEqual([
+      ['28 Nov 2026', 'Easy run by the river', '+4.2', '48.2', '44.0', 'Run'],
+    ])
+    expect(within(table).getByText('+4.2').tagName).toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Easy run by the river' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000006')
+  })
+
+  it('shows every one when asked, newest first', async () => {
+    const user = userEvent.setup()
+    const section = await open()
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show all 3 runs and swims',
+      }),
+    )
+
+    const table = within(section).getByRole('table', {
+      name: 'All runs and swims compared',
+    })
+    expect(rows(table)).toEqual([
+      ['28 Nov 2026', 'Easy run by the river', '+4.2', '48.2', '44.0', 'Run'],
+      ['27 Nov 2026', 'Pool, 1500 m', '−0.1', '28.9', '29.0', 'Swim'],
+      // One without a name still has a way to it.
+      ['24 Nov 2026', 'Untitled swim', '+1.5', '33.5', '32.0', 'Swim'],
+    ])
+    // Which disagree is marked from the server's verdict, as on the rides' table.
+    expect(within(table).getByText('+4.2').tagName).toBe('STRONG')
+    expect(within(table).getByText('−0.1').tagName).not.toBe('STRONG')
+    expect(within(table).getByText('+1.5').tagName).not.toBe('STRONG')
+    expect(
+      within(table).getByRole('link', { name: 'Untitled swim' }),
+    ).toHaveAttribute('href', 'https://intervals.icu/activities/i9000004')
+
+    await user.click(
+      within(section).getByRole('button', {
+        name: 'Show only the runs and swims outside the tolerance',
+      }),
+    )
+    expect(
+      within(section).getByRole('table', {
+        name: 'Runs and swims outside the tolerance',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('says so when none is outside the tolerance', async () => {
+    const section = await open(
+      withPaced({
+        activities: paced.activities.filter((one) => one.load_agrees),
+      }),
+    )
+
+    expect(
+      within(section).getByText('No run or swim is outside the tolerance.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('table')).toBeNull()
+  })
+
+  it('says so when there is no run or swim to compare', async () => {
+    const section = await open(
+      withPaced({
+        runs: { compared: 0, agreeing: 0 },
+        swims: { compared: 0, agreeing: 0 },
+        on_another_threshold: 0,
+        activities: [],
+      }),
+    )
+
+    expect(
+      within(section).getByText('No run or swim to compare yet.'),
+    ).toBeInTheDocument()
+    expect(
+      figures(within(section).getByRole('group', { name: GROUP })),
+    ).toEqual({ Runs: 'No run compared', Swims: 'No swim compared' })
+    expect(
+      within(section).queryByRole('button', { name: /^Show all/ }),
+    ).toBeNull()
+    expect(within(section).queryByText(/another threshold pace/)).toBeNull()
+  })
+})
+
 describe('when the server sleeps', () => {
   it('says it is waking up when an answer takes long, and shows the answer when it comes', async () => {
     timing.slowMs = 10

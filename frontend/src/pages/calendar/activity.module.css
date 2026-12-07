@@ -61,14 +61,15 @@
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
+  /* Whatever is in it wraps inside its own column, never over the next. */
+  overflow-wrap: break-word;
 }
 
-/* Intervals.icu's number beside ours: quieter, and never broken in two. */
+/* Intervals.icu's number beside ours: quieter, wrapping where its words do. */
 .theirs {
   color: var(--ink-soft);
   font-size: 0.875rem;
   font-weight: 400;
-  white-space: nowrap;
 }
 
 /* A sentence under the numbers that says how to read two of them. */

@@ -251,6 +251,14 @@ stage 3.
 - **Nothing reads them yet.** A run or swim confirmation rebuilds no load
   (`loads_changed` is 0): their loads are step 3 of stage 3, and reading them
   into a plan is step 10. Only the bike's FTP rebuilds the loads, as before.
+  - **Since step 3 of stage 3** (2026-12-07) the run's threshold pace and the
+    swim's CSS are what a run's and a swim's load of ours are worked out with
+    (8.5), and confirming either rebuilds the loads and the daily series before
+    the answer, as the bike's FTP does (16; decided by the athlete with the
+    step's plan on 2026-12-07). A run's or a swim's load of ours is brought to
+    the daily series only from the first day of the athlete's own value on
+    (8.9). The run's LTHR and maximum heart rate still rebuild nothing, and
+    reading the run's and the swim's thresholds into a plan is still step 10.
 - **No migration.** The `threshold` table already took these sports and kinds (6).
 
 ### 3.2 Goals
@@ -668,6 +676,21 @@ panel over the month, and the Calendar stays marked in the navigation.
     ride. When it is the athlete's and Intervals.icu's load stands beside ours,
     a sentence under the numbers says that Intervals.icu worked its load out
     with its own FTP, so the two loads differ where the FTPs do.
+  - **A run or a swim** (since step 3 of stage 3, 2026-12-07). Its load of ours
+    is worked out from pace (8.5), so what stands beside it is Intervals.icu's
+    load from pace (`pace_load`), never Intervals.icu's training load, which
+    for a run or a swim comes from heart rate: set beside ours it would mislead
+    (a ruling of step 3 of stage 3). The threshold pace or CSS the load used is
+    shown as a pace, to the nearest half second, with whose it was, as the FTP
+    is. A load of ours worked out with Intervals.icu's threshold is shown as
+    "Our load from pace" with Intervals.icu's load from pace beside it, and a
+    sentence says that it is not counted until the athlete's own threshold
+    pace, or CSS, holds on that day, and to set it under Settings; the load
+    above it is then Intervals.icu's, which counts, and says so (8.9). When
+    the load of ours is on the athlete's own and Intervals.icu's load from pace
+    stands beside it, a sentence says that Intervals.icu worked its load from
+    pace out with its own threshold pace, or CSS, so the two differ where those
+    do.
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -907,11 +930,27 @@ held before the one in force (4.4).
   rides' part also says how many of the rides compared use another FTP of the
   athlete's on the other screens, from the server's count, and judges nothing
   by it.
+- Since step 3 of stage 3 (2026-12-07), a section "Data check: runs and swims",
+  after the rides' part: how many runs and how many swims agree with
+  Intervals.icu's load from pace, each counted apart and judged against
+  nothing, in the tolerance the server gives; how many of those compared use
+  another threshold pace or CSS of the athlete's on the other screens, from the
+  server's count; and the runs and swims outside the tolerance, with every one
+  on request, each named by its day and title and leading to the same activity
+  at Intervals.icu (8.8). The section says that ours is worked out with the
+  threshold Intervals.icu recorded, so that what is compared is the formula,
+  and that Intervals.icu's training load for runs and swims comes from heart
+  rate, a different formula, and is not what is compared. In its table the
+  difference stands right after the activity, in bold where the server says it
+  is outside the tolerance, and the sport last. The section's sentences and
+  layout are rulings of step 3 of stage 3.
 
 How the screen behaves:
 
-- Until a sport has a model of its own, its series is built from Intervals.icu's
-  loads (8.9), and the screen says how many activities bring a load of ours.
+- An activity that counts and brings no load of ours brings Intervals.icu's
+  (8.9), and the screen says how many activities bring a load of ours. Since
+  step 3 of stage 3 that includes a run or a swim whose load of ours is not on
+  the athlete's own threshold.
 - The series ends on the day of the last sync, and the screen says which day that
   is. It is not carried forward to today: a fitness that fades over days nobody
   synced would change again as soon as the sync runs.
@@ -1334,6 +1373,30 @@ below.
   after a heart rate, the plan and what the rides show are asked for again, and
   the Calendar, Statistics and the pages of activities are not: only the bike's
   FTP rebuilds the loads (16).
+
+**Built in step 3 of stage 3** (2026-12-07): the run's threshold pace and the
+swim's CSS reach the loads (8.5), so the section treats them as it treats the FTP.
+That a confirmation of either rebuilds the loads, and that a run's or a swim's
+load of ours counts only on the athlete's own threshold, were decided by the
+athlete on 2026-12-07 (step 3 of stage 3); the sentences are rulings of the step.
+What step 2 said above stands unless changed here.
+
+- The second sentence under the heading is now: "The load of a ride is worked out
+  with the FTP that holds on its day, of a run with the threshold pace and of a
+  swim with the CSS, and with the one Intervals.icu recorded on the days before
+  your first. A run’s or a swim’s load counts towards your fitness only from the
+  first day of yours on: before it, Intervals.icu’s own load counts. The plan
+  generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum
+  heart rate yet, nor the run’s heart rates: the run’s and the swim’s sessions
+  come later, with the triathlon weeks."
+- **The first day** of a threshold pace or a CSS says, as the FTP's does, that the
+  load of every run, or swim, from that day on is worked out again with it.
+- **After a confirmation** of a threshold pace or a CSS, "Confirmed." also says
+  how many runs, or swims, had their load worked out again, from the server's
+  `loads_changed`, or that none did; and the Calendar, Statistics and the pages
+  of activities are asked for again, as after an FTP. A heart rate, the run's
+  included, is still "Confirmed." alone and asks for none of them. The reminder
+  of Zwift stays the FTP's alone.
 
 ### 4.5 Main flows
 
@@ -1827,7 +1890,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 |---|---|---|
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`) | One row in v1. The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
-| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns. Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
+| `activity` | Intervals.icu id, sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
@@ -1947,11 +2010,11 @@ account, so that case stays marked **Verify**.
 | Data | Call | Notes |
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
-| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
+| Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
 | Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
 | Original file | `GET /activity/{id}/file` | Gzipped FIT, GPX or TCX; fallback when streams are missing. Not available for Strava imports |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
-| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it: **Verify** for the run and for the swim in our own account (below, R49) |
+| Sport settings | `GET /athlete/0/sport-settings` | One entry per group of sports (`types`): `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `pace_units`, zones. A new account already has four groups (rides, runs, swims, other) with default values. A threshold pace is read as a speed in metres per second, whatever `pace_units` names, on the account of a thread on Intervals.icu's forum and because the read of 2026-12-06 fits it. Settled for the swim on 2026-12-07, by the swims' own threshold pace (below, R49); **Verify** for the run in our own account |
 | Power curves | `GET /athlete/{id}/activity-power-curves?oldest=&newest=&type=Ride&secs=` | Each ride's best power at the durations asked for, in one reply: `secs`, and per ride an `id` and `watts` in step with it, null where the ride is too short. `type=Ride` includes virtual rides. For the data check (section 8.8). Needs the athlete's own id, not `0` |
 | Events | `GET /athlete/0/events?oldest=&newest=` | The events on the athlete's calendar for the days asked for, both included; both days are always sent, `category` and `fields` only when asked for. The description lists `end_date_local`; how a real event over several days fills it, its last day or the day after, is not yet seen. The preview of 14.2 takes every day from an event's start to its end as taken, both included; if the end is the day after, that only makes it pass over a free day. A run does not rely on the preview's choice: it reads its day again and writes only when that read finds no event. Built on 2026-12-02 with the writes of 14.2. Read once with the real key on 2026-12-02, by the preview of 14.2, point 4, which says what it showed and what is still unseen; read again, a single day at a time, by the run of 2026-12-04. The publisher never reads it |
 
@@ -1996,7 +2059,8 @@ the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were se
 - So **a threshold pace is read as a speed in metres per second, whatever
   `pace_units` names**, for the run and for the swim, on the forum thread's
   account and because our read fits it.
-- **Verify, for both sports** in our own account. For the swim our read ruled
+- **Verify, for both sports** in our own account, as step 2 of stage 3 left it;
+  for the swim it is settled since (next point). For the swim our read ruled
   out the unit `pace_units` names and fits a speed, without ruling out minutes
   per 100 m. For the run nothing was seen, because the account holds none (R49).
   It is settled by the athlete's eyes: "What Intervals.icu holds" on Settings
@@ -2004,6 +2068,18 @@ the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were se
   Intervals.icu's own settings page shows. When the athlete says it is, the
   statement is confirmed for that sport and this section is brought up to date.
   For the run, also the check command, once a run threshold pace is set.
+- **Settled for the swim on 2026-12-07** (step 3 of stage 3), by a measurement on
+  the local copy of a year, read only, counts only. Each swim's record carries
+  the threshold pace Intervals.icu used for it (`threshold_pace`) and its load
+  from pace (`pace_load`). Of the 65 swims with both, our swim load of 8.5 with
+  that threshold read as a speed in metres per second agreed with `pace_load`
+  within 3% or 2 points on 64; read as minutes or as seconds per 100 m, on at most
+  1. So an activity's `threshold_pace` on a swim is a speed in metres per second,
+  and no other reading agrees. The sport settings' field of the same name, the one
+  Settings offers (above), is read in the same unit; the athlete seeing the CSS
+  offered equal to the one Intervals.icu's settings page shows would confirm it
+  for that field too. **The run's stays Verify**: no run in the copy carries a
+  threshold pace or a load from pace.
 - What stands between a wrong reading and a stored value: nothing is taken over
   until the athlete confirms it, having seen it; and a pace outside its
   threshold's bounds (3.1) is not offered. That leaves out a number kept in
@@ -2497,7 +2573,10 @@ athlete, typed or taken from Intervals.icu, in whole seconds per kilometre from
 estimate of ours for the run (decided by the athlete on 2026-12-06), and which
 step builds it is left to the plan of step 3 of stage 3. The run's LTHR and
 maximum heart rate are its own, held against each other and never against the
-bike's.
+bike's. The plan of step 3 of stage 3, approved by the athlete on 2026-12-07,
+moved the proposal from critical speed to stage 5, with automatic threshold
+detection (17). Since that step the threshold pace is what a run's load of ours
+is worked out with (8.5).
 - Pace is used as recorded. Grade-adjusted pace is a later improvement (R12).
 
 ### 8.4 Swim
@@ -2553,6 +2632,10 @@ scores 100.
   (8.9). Measured on 2026-12-01 on the local copy of a year, that is 38% of all
   load: 11% of the bike's, from 9 outdoor rides, and all of the swims', the runs'
   and the other activities'. Every one of those activities has a heart-rate stream.
+  Since step 3 of stage 3 a run or a swim brings our load from pace on a day the
+  athlete's own threshold pace or CSS holds, and Intervals.icu's own load
+  otherwise (below, "Built in step 3 of stage 3"); outdoor rides and the other
+  activities still bring Intervals.icu's until heart-rate load (step 4 of stage 3).
 - So through stage 2 the completed load of an outdoor ride is Intervals.icu's while
   its planned load is ours. The card says whose load it shows (4.1).
 - **The planned load of a session** (decided on 2026-12-01).
@@ -2602,17 +2685,24 @@ scores 100.
     - A session of no steps has no load, in every sport.
     - Should step 3 of stage 3 fix the completed load of a run or a swim on
       another variant, by matching Intervals.icu (8.8, below), the planned load is
-      to follow it, so that planned and completed load share a formula.
+      to follow it, so that planned and completed load share a formula. It did
+      not: step 3 of stage 3 kept the table's variant for the swim, measured
+      (below), and for the run, not measured, so the planned load of a run and
+      of a swim is unchanged.
 
 Source priority within a session: power, then pace, then heart rate. The exact
 variants (for example, moving time against elapsed time for swims) are fixed by
 matching Intervals.icu (8.8) as each model arrives: for rides with power in stage 1,
-for everything else in stage 3. Fixed so far, for rides with power: the hours
-are moving time. With it the load agreed within tolerance on 133 of 134 rides; with
-the time from start to finish, on 67.
+for runs and swims with pace in step 3 of stage 3, and for heart rate in step 4 of
+stage 3. Fixed so far, for rides with power: the hours are moving time. With it the
+load agreed within tolerance on 133 of 134 rides; with the time from start to
+finish, on 67. For swims: moving time and distance ÷ moving time (below, "Built in
+step 3 of stage 3"). For runs nothing could be measured, and the table is followed
+as written, as for the swim.
 
 The threshold of a session is the one valid on its day. Thresholds are kept in this
-application since stage 2 (3.1), and the load of a ride reads the FTP.
+application since stage 2 (3.1). The load of a ride reads the FTP, and since step 3
+of stage 3 that of a run the threshold pace and that of a swim the CSS.
 
 **A ride's load by the athlete's own FTP.** Built in stage 2 (decided on
 2026-12-01, after counts taken that day on the local copy of a year, read-only).
@@ -2648,7 +2738,8 @@ application since stage 2 (3.1), and the load of a ride reads the FTP.
   stored load the FTP Intervals.icu recorded on its ride, which is what every
   load until then was worked out with, and copied no FTP of zero or less. It
   changed no load.
-- **A confirmation reaches the loads at once.** Confirming the bike's FTP
+- **A confirmation reaches the loads at once.** Confirming the bike's FTP, and
+  since step 3 of stage 3 the run's threshold pace or the swim's CSS (below),
   rebuilds the loads and then the daily series in the same request, before the
   answer, which says how many loads changed (16).
   - It takes no sync lock, so a confirmation is never refused because a sync is
@@ -2670,6 +2761,83 @@ application since stage 2 (3.1), and the load of a ride reads the FTP.
   Intervals.icu's FTP, from the stored normalized power, for the rides and for
   the days. It also counts the rides whose load here used another FTP than
   Intervals.icu's, which makes R11 something that is measured.
+
+**Built in step 3 of stage 3** (2026-12-07): our own load for runs and swims. The
+athlete approved the step's plan on 2026-12-07, with twelve decisions, and decided
+once more that day after the counts below, on which of these loads counts. What
+follows is what was decided, unless it says it is a ruling of step 3 of stage 3.
+
+- **The formulas** are the table's, as written (`app/athlete/paced.py`, pure
+  functions): a run's load is hours × (v ÷ v_t)² × 100, a swim's hours × (v ÷
+  v_t)³ × 100, so an hour at threshold speed scores 100. The hours are the moving
+  time, v is the distance ÷ the moving time, and v_t the threshold speed, which
+  comes in as a pace, seconds per kilometre for a run and per 100 m for a swim,
+  as the thresholds are stored (3.1). No stream is read.
+- **Which threshold.** The athlete's own, as it holds on the activity's day: the
+  run's threshold pace or the swim's CSS (3.1). Otherwise the threshold pace
+  Intervals.icu recorded on the activity, read as a speed in metres per second
+  (R49) and turned into a pace, 1000 ÷ speed seconds per kilometre for a run and
+  100 ÷ speed per 100 m for a swim, unrounded; a speed missing, zero or below is
+  none. Exactly like the FTP of a ride above, and chosen in the same place
+  (`load_pace` in `app/athlete/load.py`).
+- **No load of ours** when the distance or the moving time is missing or zero, or
+  when neither side has a threshold. Stream flags change nothing.
+- **Not held to the formulas' version.** A run's or a swim's load needs no streams,
+  so it is used whatever the version of the numbers from streams says (8.9). A
+  ride's still waits for the current version.
+- **What is kept** (migration 0018, 6): the threshold pace Intervals.icu used and
+  its load from pace, as sent, and for a load of ours the threshold pace it was
+  worked out with and whose it was, `ours` or `intervals`, a pair never set beside
+  an FTP. The load is derived and rebuilt with the rides' (8.9).
+- **Measured on 2026-12-07** on the local copy of a year, read only, counts only:
+  - 7 runs and 66 swims count. Intervals.icu's training load equals its
+    heart-rate load (`hr_load`) on all 7 runs and all 66 swims. Every swim
+    carries a threshold pace and 65 a load from pace; no run carries either (7.1).
+  - Of the 65 swims with both, our swim load worked out with the moving time,
+    distance ÷ moving time, Intervals.icu's threshold read as metres per second
+    and exponent 3 is within 3% or 2 points of `pace_load` on 64. Every variant
+    on the time from start to finish agreed on 16 or fewer; Intervals.icu's
+    `average_speed` in place of distance ÷ moving time on 40 of 62; exponent 2 on
+    36; the threshold read as minutes or seconds per 100 m on at most 1.
+  - So the table's variant holds for the swim, and the planned load of a swim
+    does not change (above). The run's variant is **not measured**, since no run
+    carries a load from pace: it follows the table and the swim's (R52).
+  - The same counts settled the unit of a swim's threshold pace (7.1, R49).
+  - Our swim load on Intervals.icu's threshold is above Intervals.icu's
+    heart-rate load on all 65 swims: from 1.5 to 2 times on 4, from 2 to 3 times
+    on 26, 3 times or more on 35. That is the systematic difference 8.8 says is
+    documented and not chased.
+  - The daily series against Intervals.icu's daily values after the 90-day
+    warm-up, within 1.0: the series the check builds, 275 of 275 days for fitness
+    and for fatigue; the stored series before this step, 275 and 275; a stored
+    series in which every swim brought our load on Intervals.icu's threshold, 0
+    of 275 for fitness and 58 for fatigue, the swims then making 44% of all load.
+- **Which of these loads counts** (decided by the athlete on 2026-12-07 after
+  those counts, "1, own threshold only", which changed the plan's second
+  decision for runs and swims). A run's or a swim's load of ours is brought to the
+  daily series, the Calendar, a week's sums and the count of loads that are ours
+  only when it was worked out with the athlete's own threshold, as it holds on the
+  activity's day; otherwise the activity brings Intervals.icu's own load, as
+  before (8.9). On Intervals.icu's threshold it is still worked out, stored,
+  compared (8.8) and shown on the activity's page as not counted (4.1). A ride is
+  unchanged: its load on Intervals.icu's FTP is brought. With no CSS or threshold
+  pace of the athlete's, as on the copy, the stored series stays as it was (275
+  and 275 above).
+- **A confirmation reaches the loads.** Confirming the run's threshold pace or the
+  swim's CSS rebuilds the loads and then the daily series before the answer, which
+  counts them in `loads_changed` (16), as the bike's FTP does above. This reverses
+  what step 2 of stage 3 decided, that they rebuild nothing (3.1). The run's heart
+  rates still rebuild nothing.
+- **The proposal of a run's threshold pace from critical speed** (8.3) goes to
+  stage 5, with automatic threshold detection.
+- Rulings of step 3 of stage 3: the activity's page never sets Intervals.icu's
+  heart-rate load beside our load from pace (4.1); a stored load counts as on
+  another threshold than Intervals.icu's when the two differ by half a second or
+  more (8.8); the sentences of Settings, of the activity's page and of the
+  Statistics section (4.1, 4.3, 4.4); and a pace on the screens written to the
+  nearest half second.
+- **What it changed for a ride:** nothing. No ride's load, FTP or comparison moved,
+  and the formulas' version was not raised.
 
 ### 8.6 Fitness, fatigue and form
 
@@ -2738,7 +2906,7 @@ Stage 1 is accepted only when our numbers match Intervals.icu's.
 | Load, rides with power | Activity training load | Within 3% or 2 points for 95% of rides |
 | Fitness and fatigue | Daily values from Intervals.icu | Within 1.0 on every day after a 90-day warm-up |
 | Power curve | Intervals.icu power curve at 5 s, 1, 5, 20 and 60 min | Within 1% |
-| Load, run and swim | Activity training load | Reported; a systematic difference is documented, not chased |
+| Load, run and swim | Intervals.icu's load from pace (`pace_load`), ours worked out with the threshold pace Intervals.icu recorded (since step 3 of stage 3; it was the activity training load) | Within 3% or 2 points, counted per sport and reported; a systematic difference is documented, not chased |
 | Load, HR only | Activity training load | Reported only |
 
 Real rides are health data and may not be committed to a public repository, so the
@@ -2792,6 +2960,30 @@ comparison is not an automated test against a stored extract. It has two parts:
       command. It is reported and judged against nothing: it is what measures
       R11.
     - The tolerances, the warm-up and every verdict are as before.
+  - **Runs and swims** (since step 3 of stage 3, 2026-12-07; 8.5). Intervals.icu's
+    training load for a run or a swim is its heart-rate load, a different formula
+    from ours, so a run or a swim is held against Intervals.icu's load from pace,
+    `pace_load`, instead. Our side is our formula worked out with the threshold
+    pace Intervals.icu recorded on the activity, whatever threshold the stored
+    load used, as a ride's is with Intervals.icu's FTP.
+    - A run or a swim is compared when it counts and has Intervals.icu's load from
+      pace, and a threshold pace, a moving time and a distance above zero. It
+      agrees within 3% or 2 points, the rides' rule.
+    - Runs and swims are counted apart, and reported: nothing is asked of them, so
+      they play no part in whether the check is met.
+    - A count says how many of those compared have a stored load worked out with
+      another threshold than Intervals.icu's: the athlete's own, differing from
+      Intervals.icu's by half a second or more. An athlete's pace is whole or half
+      seconds, and Intervals.icu's, which comes from a speed, seldom is (a ruling
+      of step 3 of stage 3). It is judged against nothing.
+    - The command prints those counts; `GET /stats/data-check` answers them as
+      `runs_and_swims` (16), with each activity compared; the Statistics screen
+      shows them in "Data check: runs and swims" (4.3).
+    - The days keep Intervals.icu's own load for runs and swims in the series the
+      check builds, so that series is what it was before the step. The stored
+      series uses ours where it counts (8.5, 8.9).
+    - The gap to Intervals.icu's heart-rate load is the systematic difference the
+      row above says is documented, not chased (8.5, measured on 2026-12-07).
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
@@ -2809,6 +3001,13 @@ Any formula variant chosen to close a gap is recorded in the code next to the fo
 
 So the rows for load on rides with power, for the power curve and for fitness and
 fatigue are met. The rows for the other sports are reported once their models exist.
+
+**Measured on 2026-12-07** (step 3 of stage 3), on the local copy of a year, read
+only, counts only: of the 65 swims with Intervals.icu's load from pace, 64 agree
+with ours worked out on Intervals.icu's threshold; no run carries a load from pace,
+so no run is compared. The variants measured, and what the stored series would
+have done with every swim on our load, are in 8.5. Fitness and fatigue: 275 of 275
+days each, on the series the check builds.
 
 **Counted again on 2026-12-01**, on the same copy, when the comparison moved to
 Intervals.icu's FTP (8.5):
@@ -2834,6 +3033,12 @@ run and swim models and heart-rate load arrive in stage 3.
 Since stage 2 the row tests a series built with Intervals.icu's FTP, not the one
 the screens show: our load formula and the formulas of 8.6, and not the athlete's
 FTP, whose difference from Intervals.icu's is counted instead.
+
+Since step 3 of stage 3 the runs and swims in that series bring Intervals.icu's own
+load, so our run and swim loads are tested by their own row and not by this one.
+The stored series brings ours where the athlete's own threshold holds, and from
+then on can part from Intervals.icu's daily values by design, as it does for an FTP
+of the athlete's (8.5, R19).
 
 ### 8.9 Computing and recomputing
 
@@ -2869,12 +3074,16 @@ below).
 moving time and the FTP of each activity's day, and are rebuilt like the daily
 series below. Every activity's load, whether it counts or not, is worked out again
 and compared with what is stored, and only the activities whose load, FTP or whose
-FTP it is differ are written. A second run writes nothing.
+FTP it is differ are written. A second run writes nothing. Since step 3 of stage 3
+the same rebuild works out a run's and a swim's load from the moving time, the
+distance and the threshold pace of its day, and writes it with the threshold pace
+and whose it is in the same way (8.5).
 
 - The order is numbers, loads, daily series: after every batch of numbers, also
   when another batch was found running, the loads are rebuilt and then the daily
   series, which is made of them. A confirmed FTP runs the same two rebuilds before
-  its answer (16), and so does a history import (7.2).
+  its answer (16), and so does a history import (7.2). Since step 3 of stage 3 so
+  does a confirmed threshold pace of the run or CSS of the swim.
 - A rebuild of the loads waits for one that is running instead of skipping, and
   reads the thresholds once it holds the lock: one that skipped could leave out an
   FTP confirmed while the other was already reading. After a confirmed FTP or a
@@ -2895,6 +3104,15 @@ all reach it this way, and a second run writes nothing.
   The choice is made in one place, for the daily series and for the Calendar, which
   shows that load on each activity and says whose it is (4.1). The FTP a load of
   ours is worked out with is chosen in the same place (8.5).
+  - Since step 3 of stage 3 (2026-12-07): a ride brings its load of ours when the
+    current formulas produced it, as before. A run or a swim brings its load of
+    ours whatever the formulas' version, since it reads no stream, but only when
+    it was worked out with the athlete's own threshold pace or CSS as it holds on
+    the activity's day (`load_pace_source` is `ours`); one on Intervals.icu's
+    threshold is stored, compared and shown, and the activity brings
+    Intervals.icu's own load (decided by the athlete on 2026-12-07, 8.5). The
+    count of loads that are ours (4.3) follows the same rule. The threshold pace
+    a load of ours uses is chosen in the same place as the FTP (`load_pace`).
 - A year is a few hundred activities and under two thousand rows.
 
 What a week adds up to on the Calendar is not stored either. Its time and load are
@@ -5723,7 +5941,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview`, `POST /commands/apply`, `GET /changes`, `POST /changes/{id}/revert` |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
@@ -5776,6 +5994,16 @@ stored, with a fixed sentence the frontend repeats. `ftp` is the FTP stored with
 the load of ours (8.5), and `ftp_source` whose it was, `ours` or `intervals`. Both
 are given only with a load of ours and are null together otherwise, also when
 Intervals.icu recorded an FTP for the ride.
+
+Since step 3 of stage 3 (2026-12-07) the detail also has `intervals_pace_load`,
+Intervals.icu's load from pace, for a run or a swim only and null on any other
+activity; and `pace_load`, `threshold_pace` and `threshold_pace_source`: a run's or
+a swim's stored load of ours, whichever threshold it used, with that threshold as
+stored, seconds per kilometre or per 100 m, and whose it was. The three are null
+together on a run or a swim with no load of ours, and on any other activity, which
+has `ftp` instead. `load` and `load_source` stay what the activity brings (8.9):
+for a run or a swim whose load of ours is on Intervals.icu's threshold, that is
+Intervals.icu's own load, while `pace_load` still gives ours (4.1).
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -5856,6 +6084,11 @@ keeps its source, so it is safe to send again.
   and neither does a heart rate, nor any of the run's and the swim's thresholds,
   whose loads are step 3 of stage 3 (decided by the athlete on 2026-12-06, step 2
   of stage 3); their `loads_changed` is 0.
+  - Since step 3 of stage 3 (decided by the athlete on 2026-12-07) a confirmed
+    threshold pace of the run or CSS of the swim does the same: both rebuilds
+    before the answer, and `loads_changed` counts the activities whose load, or
+    the threshold behind it, changed. A heart rate, the run's included, and a
+    refusal still rebuild nothing, and their `loads_changed` is 0.
 - It takes no sync lock, so it is never refused because a sync is running: a
   sync writes nothing that depends on a threshold but these two rebuilds, and
   they read committed rows. Instead, both rebuilds wait for one that is running.
@@ -6759,6 +6992,8 @@ manual commands, impact panel, warnings and history.
 Moved here from stage 1 on 2026-12-01: heart-rate load (8.5), for outdoor rides and
 for every activity that has neither power nor pace. With it and the two models, a
 load is borrowed only where nothing was recorded to compute one from (R8, R19).
+Since step 3 of stage 3 a run's or a swim's is also borrowed until the athlete's own
+threshold pace or CSS holds (decided by the athlete on 2026-12-07, 8.5).
 
 Moved here on 2026-12-01: thresholds over time on the Statistics screen (4.3). No
 stage owned them before, and they belong with the run threshold pace and the CSS.
@@ -6910,7 +7145,8 @@ point is ruled on in the plan of the step that needs it.
   everything that reads the LTHR still reading the bike's; the bounds of 3.1; no
   proposal for the run or the swim; the seven always answered, in the order bike,
   run, swim, and the run's and the swim's groups shown only for a sport practiced,
-  which keeps its values otherwise; a run or swim confirmation rebuilding no load;
+  which keeps its values otherwise; a run or swim confirmation rebuilding no load
+  (reversed by step 3, below);
   no migration; and one real read of Intervals.icu's sport settings by the
   checker, which printed names and yes or no facts only (7.1). Rulings of step 2
   of stage 3: the fixed sentences and the form of a pace (3.1, 16); the fields
@@ -6928,8 +7164,75 @@ point is ruled on in the plan of the step that needs it.
   per second until the athlete has seen it right on Settings (7.1, R49); no
   proposal for the run, from critical speed (8.3), whose place comes back with
   the plan of step 3; their loads, in step 3, and reading them into a plan's
-  snapshot, in step 10. Of the line for Settings under "Done when", the step
+  snapshot, in step 10. Step 3 built the loads, settled the unit for the swim,
+  and moved the proposal from critical speed to stage 5 (below). Of the line for Settings under "Done when", the step
   meets "The run and swim thresholds are confirmed like the bike's."
+- Our own run and swim load, and their rows in the data check (step 3; 3.1, 4.1,
+  4.3, 4.4, 6, 7.1, 8.3, 8.5, 8.8, 8.9, 16, 18), on 2026-12-07. A run's load of
+  ours is hours × (v ÷ v_t)² × 100 and a swim's hours × (v ÷ v_t)³ × 100, from the
+  moving time, the distance and the threshold pace of the day, rebuilt with the
+  rides' loads; confirming a threshold pace or a CSS rebuilds them; the data check
+  holds each run and swim against Intervals.icu's load from pace, in the command,
+  in `GET /stats/data-check` and on Statistics; an activity's page shows the
+  threshold pace or CSS behind a load of ours and whose. Migration 0018 adds four
+  columns to `activity` (6): step 8 of lane B merged first and kept 0017, so this
+  step's migration is 0018, as the stage's rule for two lanes says.
+  - **Decided by the athlete** with the step's plan, approved on 2026-12-07 with
+    twelve decisions (planned on Opus): the formulas of 8.5's table, from stored
+    columns and no stream; the athlete's own threshold as it holds on the
+    activity's day, else the one Intervals.icu recorded on the activity, read as
+    a speed in metres per second; the columns of migration 0018, filled from the
+    stored payload and kept by the sync; a run's or a swim's load not held to the
+    formulas' version; no load of ours without a distance, a moving time or a
+    threshold; a confirmed threshold pace or CSS rebuilding the loads and the
+    daily series, which reverses step 2's decision; each run and swim compared
+    with Intervals.icu's load from pace, ours on Intervals.icu's threshold, within
+    3% or 2 points and reported with no pass mark; the day comparison keeping
+    Intervals.icu's load for runs and swims; where it shows, in the command, the
+    route, Statistics and the activity's page; and the proposal from critical
+    speed (8.3) moved to stage 5, with automatic threshold detection.
+  - **Measured on 2026-12-07**, on the local copy of a year, read only, counts
+    only (8.5, 8.8): Intervals.icu's training load is its heart-rate load on all
+    7 runs and 66 swims; of the 65 swims with a load from pace, the table's
+    variant agrees with it on 64, and no other variant on more than 40; no run
+    carries a load from pace, so the run's variant is not measured (R52); a
+    swim's threshold pace is a speed in metres per second (R49, settled for the
+    swim); our swim load on Intervals.icu's threshold is 1.5 times Intervals.icu's
+    heart-rate load or more on all 65 swims; and a stored series with every swim
+    on our load would have agreed with Intervals.icu's on 0 of 275 days for
+    fitness and 58 for fatigue, the swims then 44% of all load.
+  - **Decided by the athlete after those counts**, on 2026-12-07 ("1, own
+    threshold only"), changing the plan's second decision for runs and swims: a
+    run's or a swim's load of ours counts, in the daily series, the Calendar, a
+    week's sums and the count of loads that are ours, only when it was worked out
+    with the athlete's own threshold as it holds on the day; on Intervals.icu's it
+    is stored, compared and shown as not counted (8.5, 8.9). With no CSS or
+    threshold pace of the athlete's, as on the copy, the stored series stays as
+    it was, 275 and 275 days.
+  - **Rulings of step 3 of stage 3:** the activity's page never sets
+    Intervals.icu's heart-rate load beside our load from pace (4.1); a stored load
+    on another threshold than Intervals.icu's when the two differ by half a second
+    or more (8.8); the names and shapes of the detail's and the data check's new
+    fields (16); the checks of the four columns and their names (6); a pace on the
+    screens written to the nearest half second; and every sentence of Settings,
+    the activity's page and the section "Data check: runs and swims" (4.1, 4.3,
+    4.4).
+  - **What it changed:** for a ride, nothing: no ride's load, FTP or comparison
+    moved, and `MODEL_VERSION` was not raised. For runs and swims, a load of ours
+    counts only from the first day of a threshold pace or CSS of the athlete's.
+    Where there is none, as on the copy measured, every stored load of ours is on
+    Intervals.icu's threshold and counts for nothing, so the daily series, the
+    Calendar and the count of loads that are ours are as they were. The planned
+    load of a run and a swim is unchanged (8.5). The first sync after the deploy
+    writes nothing, since the migration filled the two new columns of Intervals.icu
+    as the sync keeps them.
+  - **What is left:** the run's variant and the unit of a run's threshold pace,
+    both unmeasured until a run carries a threshold pace and a load from pace at
+    Intervals.icu (R49, R52); the athlete's look at the swim's CSS offered on
+    Settings against Intervals.icu's settings page, which would confirm the unit
+    for the sport settings' field too (7.1); heart-rate load, step 4, for outdoor
+    rides and the activities with neither power nor pace (R8, R19); and reading
+    the run's and the swim's thresholds into a plan's snapshot, step 10.
 - The methodology widened for run and swim (step 6; 6, 8.1, 8.5, 9.2, 9.3, 10.2,
   11.1, 14.2, 14.3, 16), on 2026-12-06. A methodology file may name the bike, the
   run and the swim, each template held to its sport's environments and anchors,
@@ -7048,7 +7351,8 @@ point is ruled on in the plan of the step that needs it.
   swimming left to step 9's builder (10.3), with a test that `S-WINDOW` reports a
   swim in a window that names only the bike; the long run's day not an input of a
   plan, nor in its `parameters`, before step 9; and, should lane A's step 3 merge
-  first with a migration of its own, this step's migration renumbered 0018.
+  first with a migration of its own, this step's migration renumbered 0018 (step 8
+  merged first and kept 0017; step 3's is 0018).
   Rulings of step 8 made after the approval: the section's sentences, the long
   run's place after the rest day, and the line hidden until the profile is read
   (4.4).
@@ -7155,7 +7459,9 @@ signals; chat provider, tools and panel.
 
 ### Stage 5 — Later
 
-Automatic threshold detection (including CSS from lap data), race-day plan, own Google
+Automatic threshold detection (including CSS from lap data, and the proposal of a
+run's threshold pace from critical speed of 8.3, moved here by the plan of step 3 of
+stage 3 on 2026-12-07), race-day plan, own Google
 Calendar integration (14.6), grade-adjusted run pace, and the groundwork for more than
 one user (OAuth with Intervals.icu, per-user credentials).
 
@@ -7176,7 +7482,7 @@ of it: it is stage 2.
 | R5 | Free tiers change or disappear | Redeploy elsewhere | Standard container and plain PostgreSQL; nothing provider-specific |
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
-| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19) |
+| R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Report the difference; calibrate the weighting in stage 3, when heart-rate load is built (8.5). Until then those activities bring Intervals.icu's own load, so the two cannot differ (R19). Runs and swims are not among them since step 3 of stage 3: on the athlete's own threshold they bring our load from pace (8.5). Intervals.icu's training load for a run or a swim is a heart-rate load, and ours on its threshold was 1.5 times it or more on every one of 65 swims measured on 2026-12-07; that gap is between two formulas, documented and not chased (8.8) |
 | R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17) |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
@@ -7187,7 +7493,7 @@ of it: it is stage 2.
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
-| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8) |
+| R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved |
 | R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). Where readiness is shown is open until stage 4 |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
@@ -7217,9 +7523,10 @@ of it: it is stage 2.
 | R46 | One target kind per workout (14.3), but the methodology loader does not refuse every template whose steps mix targets against FTP and against LTHR. It holds an outdoor bike ride to LTHR and a bike key session above low intensity to FTP (10.5, `S-ENV`), and nothing more: a low-intensity template on the trainer may mix the two. Found in step 12 of stage 2 | A session made from such a template has no workout text: `GET /plan/sessions/{id}` answers `text` null and its page says so (4.1, 16), and the publisher would have nothing to send for it. The shipped Polarized file has no such template, and a test holds the text of each of its templates (14.3) | Closed on 2026-12-04, decided by the athlete in the plan of step 13 of stage 2: the methodology loader refuses every template whose steps mix the two, with a fixed sentence (9.2), so no such session is planned from then on. A session stored before with both kinds is counted as one that cannot be sent, with a sentence on Planning, and nothing is sent for it (4.2, 14.2) |
 | R47 | Whether Intervals.icu's bulk delete ignores an `id` it does not find is known from the API's description only (14.2, reading of 2026-12-02), not tried on the real service. The publisher relies on it when it removes the event of a replaced week's session that the athlete already deleted in Intervals.icu (14.2, "Outside edits"). Found in step 13 of stage 2 | If the service refused such a delete, every publish with that removal to make would fail at the delete with "Intervals.icu could not be reached" and send nothing, until the removal is cleared some other way. Since step 14 of stage 2 that includes every daily run of the publish job, each failing with `502` (5.5) | Open. A ruling of step 13 relies on the description; the stand-in calendar of the tests ignores such an id as the description says. To be tried when the athlete next allows a run of the command of 14.2, or seen in use |
 | R48 | A target resolved against an absurdly large threshold, or a threshold pace over a vanishing fraction, overflows to infinity, and the nearest whole number of infinity raises (`nearest_whole`, 10.2). Found in step 6 of stage 3 | `resolve` raises instead of answering, and so does the validator (`S-TARGET`), which is to report and never raise on what the constructors accepted (11.1) | Open; not fixed in step 6 of stage 3. The bike has had it since stage 2. The plan's model accepts any finite threshold above zero, and no confirmed threshold can reach it |
-| R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
+| R49 | The unit of Intervals.icu's threshold pace is not settled in our own account, for the run or for the swim. The read of 2026-12-06 (7.1) found the swims' below 30, with 100 over it, 1000 over it and 60 times it whole numbers: that rules out the unit `pace_units` names, seconds per 100 m, and fits a speed in metres per second made from whole seconds per 100 m, but it also fits minutes per 100 m whenever the seconds divide 6000, so the read alone does not tell the two apart. The account holds no run threshold pace, so nothing was seen for the run. A thread on Intervals.icu's forum (<https://forum.intervals.icu/t/not-a-bug-run-threshold-pace-units/123710>, March 2026) shows a run's kept as a speed in metres per second whatever `pace_units` names, and is answered that Intervals.icu always stores SI units; it is a forum thread, not the API's description. Found in step 2 of stage 3 | If a threshold pace were kept in another unit, what Intervals.icu holds for it would be read as a wrong pace | Closed for the swim on 2026-12-07 (step 3 of stage 3): of the 65 swims carrying Intervals.icu's threshold pace and load from pace, our swim load with that threshold read as metres per second agreed with the load from pace on 64, and read as minutes or seconds per 100 m on at most 1, so a swim's `threshold_pace` is a speed in metres per second (7.1, 8.5). The sport settings' field of the same name is read in the same unit; the athlete seeing the CSS offered on Settings equal to Intervals.icu's settings page would confirm it for that field. **Open for the run**, still **Verify** in 7.1: no run carries a threshold pace. Since step 3 a run's load of ours on Intervals.icu's threshold reads it as a speed too, and such a load is stored and compared but never counted (8.5), so a wrong unit would show in the data check and move no fitness. As found in step 2: open, marked **Verify** in 7.1 for both sports. A threshold pace is read as a speed in metres per second, on the forum thread's account and because our read fits it, and a pace outside its bounds, 2:30 to 10:00 per kilometre or 0:50 to 5:00 per 100 m, is not offered (a ruling of step 2 of stage 3). That catches a number kept in seconds, per kilometre or per 100 m, which read as a speed comes out at a few seconds, far below the bounds; it does not catch one kept in minutes, per kilometre or per 100 m, which read as a speed can fall inside the bounds as a wrong pace. Nothing offered is taken over: the athlete sees it before confirming it, and can always type the value. Settled by the athlete's eyes: "What Intervals.icu holds" on Settings (4.4) offers the pace as we read it, and it is right when it is the pace Intervals.icu's own settings page shows; when the athlete says it is, the statement is confirmed for that sport and 7.1 is brought up to date. For the run, also the check command once a run threshold pace is set in Intervals.icu |
 | R50 | No brick: a window holds one session (3.3, 10.3), so no template can be a ride then a run in one window, and 10.4's exception for a brick has nothing to apply to. Found in step 8 of stage 3 | Since step 8 of stage 3 `W-CROSS` reports every long run on the day after a long ride, and every day with a ride and a run, a brick included once one exists (11.1); a methodology built on bricks, such as Long distance (9.6), cannot pass | Open. A brick needs a template, or a pair of sessions, that one window can hold, and `S-WINDOW`'s one session a window and the two rules of `W-CROSS` given its exception, in the step that builds bricks (step 20 of stage 3). Since step 9 of stage 3 the week builder plans runs, and a ride and a run never share a day in a week it builds (`NEVER_ON_ONE_DAY`, 10.2) |
 | R51 | Open water is never planned: nothing tells the week builder when the athlete swims there. Found in step 9 of stage 3 | The Polarized file's `swim_endurance_open_water` template is unused, and a triathlete's swims are all planned in the pool (10.2) | Open. A preference, or the window's own kind, would be needed to say where and when open water is possible |
+| R52 | The variant of a run's load is not measured. 8.5's table is followed as written, the hours as moving time and the speed as distance ÷ moving time, because that variant agreed on 64 of 65 swims on 2026-12-07; no run in the account carries Intervals.icu's load from pace or threshold pace, so nothing could be compared. Found in step 3 of stage 3 | A run's load of ours could part from Intervals.icu's load from pace by a variant, which on the athlete's own threshold pace would reach fitness and fatigue | Open. The data check compares every run that carries a load from pace and a threshold pace (8.8), counted apart from the swims; once runs are compared, the counts say whether the variant holds. A variant chosen then is recorded next to the formula (`app/athlete/paced.py`), and the planned load of a run follows it (8.5). Grade-adjusted pace stays R12 |
 
 ---
 

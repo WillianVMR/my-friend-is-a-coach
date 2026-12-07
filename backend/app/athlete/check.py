@@ -15,13 +15,18 @@ fatigue are compared with the daily values the sync already stored.
 The comparison tests the formulas, so it works out each ride's load with the
 FTP Intervals.icu used, for the rides and for the days, whatever FTP the
 stored load used (spec 8.5). How many rides used another FTP here is counted.
+
+Runs and swims are compared the same way, each with Intervals.icu's pace load
+and our formula worked out with the threshold pace Intervals.icu recorded on
+the activity. That is reported and judged against nothing: spec 8.8 asks for
+no share of them.
 """
 
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import TextIO
+from typing import Literal, TextIO, cast
 
 from sqlalchemy import ColumnElement, Engine, and_, exists, func, or_, select
 from sqlalchemy.engine import make_url
@@ -29,7 +34,8 @@ from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION, POWER_CURVE
 from app.athlete.fitness import ALL_SPORTS, ActivityLoad, daily_series
-from app.athlete.load import load_brought
+from app.athlete.load import PACED, load_brought, load_pace
+from app.athlete.paced import run_load, swim_load
 from app.athlete.power import load as formula_load
 from app.db.models import (
     Activity,
@@ -50,6 +56,11 @@ LOAD_SHARE = 0.03
 LOAD_POINTS = 2.0
 LOAD_RIDES_REQUIRED = 0.95
 CURVE_SHARE = 0.01
+# The athlete's threshold paces are whole or half seconds (`app.athlete.pace`).
+# Intervals.icu's comes as a speed, and turned into a pace it is seldom whole:
+# a gap smaller than half a second is the speed's rounding, not another
+# threshold.
+SAME_PACE_SECONDS = 0.5
 DAILY_POINTS = 1.0
 WARM_UP_DAYS = 90
 
@@ -151,6 +162,53 @@ class RideComparison:
     @property
     def load_agrees(self) -> bool:
         return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_load)
+
+
+PacedSport = Literal["run", "swim"]
+
+
+@dataclass(frozen=True)
+class PacedComparison:
+    """Our load of one run or swim next to Intervals.icu's pace load."""
+
+    day: date
+    name: str | None
+    intervals_id: str
+    sport: PacedSport
+    # Our formula's load with the threshold pace Intervals.icu recorded
+    # (`paced_comparison_load`), whatever threshold the stored load used:
+    # what tests the formula.
+    load: float
+    intervals_pace_load: float
+    # Intervals.icu's threshold as a pace, as `load_pace` turns it into one:
+    # seconds per kilometre for a run, per 100 m for a swim. And the one the
+    # stored load was worked out with, and whose, if there is a stored load.
+    intervals_pace: float
+    stored_load_pace: float | None
+    stored_load_pace_source: str | None
+
+    @property
+    def stored_load_on_another_threshold(self) -> bool:
+        """The stored load used the athlete's own threshold, and it is not Intervals.icu's.
+
+        The same measure as `RideComparison.stored_load_on_another_ftp` (R11).
+        A stored load on Intervals.icu's own threshold is on the same one.
+        """
+        return (
+            self.stored_load_pace_source == "ours"
+            and self.stored_load_pace is not None
+            and abs(self.stored_load_pace - self.intervals_pace) >= SAME_PACE_SECONDS
+        )
+
+    @property
+    def load_difference(self) -> float:
+        """Ours minus theirs."""
+        return self.load - self.intervals_pace_load
+
+    @property
+    def load_agrees(self) -> bool:
+        """The rule of the rides' load (`RideComparison.load_agrees`)."""
+        return abs(self.load_difference) <= max(LOAD_POINTS, LOAD_SHARE * self.intervals_pace_load)
 
 
 @dataclass(frozen=True)
@@ -256,6 +314,102 @@ def ride_comparisons(session: Session) -> list[RideComparison]:
             )
         )
     return rides
+
+
+def paced_comparison_load(
+    sport: str,
+    moving_seconds: int | None,
+    distance_m: float | None,
+    intervals_threshold_pace: float | None,
+) -> tuple[float, float] | None:
+    """Our formula's load of a run or a swim with the threshold Intervals.icu recorded.
+
+    With the threshold pace as `load_pace` turns Intervals.icu's speed into
+    one, the athlete's own left out: the comparison tests the formula, like
+    `comparison_load` for a ride. The load and that pace; None for another
+    sport, or without a moving time, a distance or Intervals.icu's threshold
+    above zero.
+    """
+    pace = load_pace(sport, (), date.min, intervals=intervals_threshold_pace)
+    if pace is None:
+        return None
+    formula = run_load if sport == "run" else swim_load
+    load = formula(moving_seconds, distance_m, pace.pace)
+    if load is None:
+        return None
+    return load, pace.pace
+
+
+def paced_comparisons(session: Session) -> list[PacedComparison]:
+    """Every run and swim compared (`_paced_compared`), newest first."""
+    compared = []
+    for (
+        day,
+        name,
+        intervals_id,
+        sport,
+        seconds,
+        distance,
+        their_speed,
+        their_load,
+        stored_pace,
+        stored_source,
+    ) in session.execute(
+        select(
+            Activity.local_date,
+            Activity.name,
+            Activity.intervals_id,
+            Activity.sport,
+            Activity.moving_seconds,
+            Activity.distance_m,
+            Activity.intervals_threshold_pace,
+            Activity.intervals_pace_load,
+            Activity.load_pace,
+            Activity.load_pace_source,
+        )
+        .where(_paced_compared())
+        .order_by(Activity.start_time.desc(), Activity.id.desc())
+    ):
+        worked_out = paced_comparison_load(sport, seconds, distance, their_speed)
+        # The query already leaves out the pace load missing; said again for
+        # the type checker. A speed that is not a number is left out here.
+        if worked_out is None or their_load is None:
+            continue
+        ours, their_pace = worked_out
+        compared.append(
+            PacedComparison(
+                day=day,
+                name=name,
+                intervals_id=intervals_id,
+                sport=cast(PacedSport, sport),
+                load=ours,
+                intervals_pace_load=their_load,
+                intervals_pace=their_pace,
+                stored_load_pace=stored_pace,
+                stored_load_pace_source=stored_source,
+            )
+        )
+    return compared
+
+
+def count_agreeing_paced(activities: list[PacedComparison]) -> dict[PacedSport, Agreement]:
+    """For runs and for swims apart: how many were compared, and how many agree.
+
+    Reported, not judged: spec 8.8 asks for no share of them.
+    """
+    counted: dict[PacedSport, Agreement] = {}
+    for sport in cast(tuple[PacedSport, ...], PACED):
+        of_sport = [activity for activity in activities if activity.sport == sport]
+        counted[sport] = Agreement(len(of_sport), sum(one.load_agrees for one in of_sport))
+    return counted
+
+
+def count_paced_on_another_threshold(activities: list[PacedComparison]) -> int:
+    """Of the runs and swims compared, how many have a stored load on another threshold.
+
+    Counted, not judged, like `count_rides_on_another_ftp`.
+    """
+    return sum(activity.stored_load_on_another_threshold for activity in activities)
 
 
 def compare_numbers(session: Session) -> tuple[Agreement, Agreement]:
@@ -428,8 +582,16 @@ def day_comparisons(session: Session) -> list[DayComparison]:
         # What the activity brings to the stored series (`app.athlete.daily`),
         # with our formula's load on Intervals.icu's FTP in the place of the
         # stored one. Numbers of older formulas bring Intervals.icu's load, as there.
+        # A run or a swim brings Intervals.icu's own load here, not ours
+        # (decided by the athlete on 2026-12-07, step 3 of stage 3).
+        ours = None if sport in PACED else comparison_load(seconds, watts, their_ftp)
         brought = load_brought(
-            ours=comparison_load(seconds, watts, their_ftp), model_version=version, intervals=theirs
+            sport=sport,
+            ours=ours,
+            model_version=version,
+            intervals=theirs,
+            # No load of ours is passed for a run or a swim, so no threshold either.
+            pace_source=None,
         )
         if brought is not None:
             activities.append(ActivityLoad(day=day, sport=sport, type=kind, load=brought.load))
@@ -508,8 +670,15 @@ def count_load_sources(session: Session) -> tuple[int, int]:
     """
     ours, either = session.execute(
         select(
+            # The condition of `load_brought`: a ride's load of ours holds
+            # next to the current formulas only, a run's or a swim's only on
+            # the athlete's own threshold.
             func.count().filter(
-                Activity.load.is_not(None), Activity.model_version == MODEL_VERSION
+                Activity.load.is_not(None),
+                or_(
+                    and_(Activity.sport.in_(PACED), Activity.load_pace_source == "ours"),
+                    and_(Activity.sport.not_in(PACED), Activity.model_version == MODEL_VERSION),
+                ),
             ),
             func.count(),
         ).where(
@@ -523,6 +692,8 @@ def run_check(engine: Engine, client: IntervalsClient, *, today: date, out: Text
     """Print the comparison. True when every tolerance of spec 8.8 that is built is met."""
     with Session(engine) as session:
         rides_met = _check_rides(session, client, today, out)
+        # Reported only: nothing here changes what the check returns.
+        _check_runs_and_swims(session, out)
         days_met = _check_days(session, out)
     return rides_met and days_met
 
@@ -541,6 +712,24 @@ def _check_days(session: Session, out: TextIO) -> bool:
         )
         met = met and this_met
     return met
+
+
+def _check_runs_and_swims(session: Session, out: TextIO) -> None:
+    compared = paced_comparisons(session)
+    counted = count_agreeing_paced(compared)
+    named: tuple[tuple[PacedSport, str], ...] = (("run", "Runs"), ("swim", "Swims"))
+    for sport, plural in named:
+        # Ours worked out with Intervals.icu's threshold, as the rides' with its FTP.
+        print(
+            f"{plural} compared with Intervals.icu's pace load, within {LOAD_SHARE:.0%} "
+            f"or {LOAD_POINTS:.0f} points: {counted[sport]}; reported, judged against nothing",
+            file=out,
+        )
+    print(
+        "Runs and swims whose stored load used another threshold than Intervals.icu's: "
+        f"{count_paced_on_another_threshold(compared)}",
+        file=out,
+    )
 
 
 def _check_rides(session: Session, client: IntervalsClient, today: date, out: TextIO) -> bool:
@@ -633,6 +822,23 @@ def _compared() -> ColumnElement[bool]:
         Activity.intervals_ftp > 0,
         Activity.intervals_weighted_watts.is_not(None),
         Activity.intervals_load.is_not(None),
+    )
+
+
+def _paced_compared() -> ColumnElement[bool]:
+    """Runs and swims that count, with Intervals.icu's pace load and what our formula needs.
+
+    Ours is worked out with Intervals.icu's threshold (`paced_comparison_load`),
+    so it needs that threshold, a moving time and a distance above zero. The
+    stored load plays no part.
+    """
+    return and_(
+        Activity.counts,
+        Activity.sport.in_(PACED),
+        Activity.intervals_pace_load.is_not(None),
+        Activity.intervals_threshold_pace > 0,
+        Activity.moving_seconds > 0,
+        Activity.distance_m > 0,
     )
 
 

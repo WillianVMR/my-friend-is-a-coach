@@ -110,6 +110,48 @@ def test_our_load_is_used_where_we_have_one_and_intervals_load_otherwise(
     assert rows(engine, "swim")[november(22)].load == pytest.approx(30.0)
 
 
+def test_a_swim_on_intervals_icus_css_brings_intervals_icus_load(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # Our load on Intervals.icu's CSS is stored and compared, never counted
+    # (the athlete's decision of 2026-12-07).
+    add(
+        engine,
+        athlete,
+        22,
+        theirs=30,
+        sport="swim",
+        type="Swim",
+        ours=72.9,
+        load_pace=80.0,
+        load_pace_source="intervals",
+    )
+
+    rebuild_daily_load(engine, now=NOW)
+
+    assert rows(engine, "swim")[november(22)].load == pytest.approx(30.0)
+
+
+def test_a_swim_on_the_athletes_css_brings_ours(engine: Engine, athlete: Athlete) -> None:
+    # Stored as ours on the athlete's own CSS, held on the swim's day.
+    add(
+        engine,
+        athlete,
+        22,
+        theirs=30,
+        sport="swim",
+        type="Swim",
+        ours=72.9,
+        load_pace=100.0,
+        load_pace_source="ours",
+    )
+
+    rebuild_daily_load(engine, now=NOW)
+
+    assert rows(engine, "swim")[november(22)].load == pytest.approx(72.9)
+    assert rows(engine)[november(22)].load == pytest.approx(72.9)
+
+
 def test_a_load_of_ours_from_older_formulas_is_not_used(engine: Engine, athlete: Athlete) -> None:
     add(engine, athlete, 22, theirs=62, ours=64.0)
     with engine.begin() as connection:

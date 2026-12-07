@@ -124,5 +124,50 @@
         "load_agrees": true
       }
     ]
+  },
+  "runs_and_swims": {
+    "load_tolerance_share": 0.03,
+    "load_tolerance_points": 2.0,
+    "runs": {
+      "compared": 1,
+      "agreeing": 0
+    },
+    "swims": {
+      "compared": 2,
+      "agreeing": 2
+    },
+    "on_another_threshold": 1,
+    "activities": [
+      {
+        "day": "2026-11-28",
+        "name": "Easy run by the river",
+        "intervals_id": "i9000006",
+        "sport": "run",
+        "load": 48.2,
+        "intervals_pace_load": 44.0,
+        "load_difference": 4.2,
+        "load_agrees": false
+      },
+      {
+        "day": "2026-11-27",
+        "name": "Pool, 1500 m",
+        "intervals_id": "i9000005",
+        "sport": "swim",
+        "load": 28.9,
+        "intervals_pace_load": 29.0,
+        "load_difference": -0.1,
+        "load_agrees": true
+      },
+      {
+        "day": "2026-11-24",
+        "name": null,
+        "intervals_id": "i9000004",
+        "sport": "swim",
+        "load": 33.5,
+        "intervals_pace_load": 32.0,
+        "load_difference": 1.5,
+        "load_agrees": true
+      }
+    ]
   }
 }

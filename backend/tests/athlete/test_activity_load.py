@@ -1,7 +1,8 @@
 """Rebuilding the stored load of every activity from its stored numbers (spec 8.5 and 8.9).
 
-Every value is made up. A load is hours x (normalized power / FTP)^2 x 100,
-worked out by hand next to each test.
+Every value is made up. A ride's load is hours x (normalized power / FTP)^2 x
+100, a run's hours x (speed / threshold speed)^2 x 100 and a swim's hours x
+(speed / CSS speed)^3 x 100, worked out by hand next to each test.
 """
 
 import threading
@@ -315,7 +316,9 @@ def test_a_confirmed_heart_rate_changes_no_load(engine: Engine, athlete: Athlete
     assert stored(engine, ride) == (pytest.approx(64.0), 250, "intervals")
 
 
-def test_the_runs_and_the_swims_thresholds_change_no_load(engine: Engine, athlete: Athlete) -> None:
+def test_the_runs_and_the_swims_thresholds_change_no_rides_load(
+    engine: Engine, athlete: Athlete
+) -> None:
     ride = add(engine, athlete, 20)
     rebuild_activity_loads(engine)
     before = updated(engine)
@@ -358,6 +361,218 @@ def test_a_rides_load_reads_the_bikes_ftp_and_no_other_sports(
     assert stored(engine, on_the_day) == (pytest.approx(100.0), 200, "ours")
 
 
+# --- runs and swims -------------------------------------------------------------------------
+
+
+def add_paced(
+    engine: Engine,
+    athlete: Athlete,
+    day: int,
+    sport: str,
+    *,
+    moving_seconds: int | None = 3600,
+    distance_m: float | None,
+    intervals_threshold_pace: float | None = None,
+    **values: Any,
+) -> str:
+    """A run or a swim on a day of November 2026."""
+    name = f"i{uuid.uuid4().hex[:8]}"
+    with Session(engine) as session, session.begin():
+        session.add(
+            Activity(
+                athlete_id=athlete.id,
+                intervals_id=name,
+                sport=sport,
+                type={"run": "Run", "swim": "Swim"}.get(sport, "Walk"),
+                start_time=datetime(2026, 11, day, 7, 0, tzinfo=UTC),
+                local_date=date(2026, 11, day),
+                raw={},
+                moving_seconds=moving_seconds,
+                distance_m=distance_m,
+                intervals_threshold_pace=intervals_threshold_pace,
+                **values,
+            )
+        )
+    return name
+
+
+def paced(engine: Engine, name: str) -> tuple[object, ...]:
+    """An activity's load of ours, its FTP and whose, its threshold pace and whose."""
+    with Session(engine) as session:
+        activity = session.scalars(select(Activity).where(Activity.intervals_id == name)).one()
+        return (
+            activity.load,
+            activity.load_ftp,
+            activity.load_ftp_source,
+            activity.load_pace,
+            activity.load_pace_source,
+        )
+
+
+def test_a_swim_with_only_intervals_icus_threshold_goes_by_it(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # Intervals.icu's 1.25 m/s is 100 / 1.25 = 80 s per 100 m. An hour over
+    # 4,050 m is 1.125 m/s: 1 x (1.125 / 1.25)^3 x 100 = 0.9^3 x 100 = 72.9.
+    swim = add_paced(engine, athlete, 20, "swim", distance_m=4050.0, intervals_threshold_pace=1.25)
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert paced(engine, swim) == (pytest.approx(72.9), None, None, 80.0, "intervals")
+
+
+def test_a_run_goes_by_the_athletes_threshold_pace_over_intervals_icus(
+    engine: Engine, athlete: Athlete
+) -> None:
+    confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
+    # 250 s/km is 4 m/s. 45 minutes over 9,720 m is 3.6 m/s:
+    # 0.75 x (3.6 / 4)^2 x 100 = 0.75 x 0.81 x 100 = 60.75.
+    run = add_paced(
+        engine,
+        athlete,
+        20,
+        "run",
+        moving_seconds=2700,
+        distance_m=9720.0,
+        intervals_threshold_pace=3.0,
+    )
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert paced(engine, run) == (pytest.approx(60.75), None, None, 250.0, "ours")
+
+
+def test_a_swim_goes_by_the_athletes_css(engine: Engine, athlete: Athlete) -> None:
+    confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    # 1,800 m in 1,809 s is exactly 100.5 s per 100 m: 1809 / 3600 x 1^3 x 100.
+    swim = add_paced(engine, athlete, 20, "swim", moving_seconds=1809, distance_m=1800.0)
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert paced(engine, swim) == (pytest.approx(1809 / 36), None, None, 100.5, "ours")
+
+
+def test_a_run_without_a_threshold_from_either_side_has_no_load_of_ours(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # A heart rate of the run, and a swim's CSS, are no threshold for its load.
+    confirm(engine, athlete, 172, november(1), sport="run", kind="lthr")
+    confirm(engine, athlete, 100.5, november(1), sport="swim", kind="css")
+    never = add_paced(engine, athlete, 20, "run", distance_m=10_000.0)
+    zero = add_paced(engine, athlete, 21, "run", distance_m=10_000.0, intervals_threshold_pace=0.0)
+
+    assert rebuild_activity_loads(engine) == 0
+
+    assert paced(engine, never) == (None, None, None, None, None)
+    assert paced(engine, zero) == (None, None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        pytest.param({"distance_m": None}, id="no distance"),
+        pytest.param({"distance_m": 0.0}, id="a distance of zero"),
+        pytest.param({"distance_m": 2000.0, "moving_seconds": None}, id="no moving time"),
+        pytest.param({"distance_m": 2000.0, "moving_seconds": 0}, id="a moving time of zero"),
+    ],
+)
+def test_a_swim_without_a_distance_or_a_moving_time_has_no_load_of_ours(
+    engine: Engine, athlete: Athlete, numbers: dict[str, Any]
+) -> None:
+    # A value left from before, so that clearing it shows.
+    swim = add_paced(
+        engine,
+        athlete,
+        20,
+        "swim",
+        intervals_threshold_pace=1.25,
+        load=50.0,
+        load_pace=80.0,
+        load_pace_source="intervals",
+        **numbers,
+    )
+
+    assert rebuild_activity_loads(engine) == 1
+
+    assert paced(engine, swim) == (None, None, None, None, None)
+
+
+def test_a_threshold_pace_confirmed_later_for_an_earlier_day_reaches_the_runs_from_that_day(
+    engine: Engine, athlete: Athlete
+) -> None:
+    # An hour over 14,400 m is 4 m/s. Intervals.icu's 4 m/s is 250 s/km: 100.
+    before = add_paced(engine, athlete, 9, "run", distance_m=14_400.0, intervals_threshold_pace=4.0)
+    reached = [
+        add_paced(engine, athlete, day, "run", distance_m=14_400.0, intervals_threshold_pace=4.0)
+        for day in (10, 21)
+    ]
+    rebuild_activity_loads(engine)
+    confirm(engine, athlete, 240, november(15), sport="run", kind="threshold_pace", now=NOW)
+    # Confirmed after the one above, for an earlier first day.
+    confirm(
+        engine,
+        athlete,
+        200,
+        november(10),
+        sport="run",
+        kind="threshold_pace",
+        now=NOW + timedelta(minutes=1),
+    )
+
+    assert rebuild_activity_loads(engine) == 2
+
+    assert paced(engine, before) == (pytest.approx(100.0), None, None, 250.0, "intervals")
+    # From the 10th, 200 s/km is 5 m/s: 1 x (4 / 5)^2 x 100 = 64.
+    assert paced(engine, reached[0]) == (pytest.approx(64.0), None, None, 200.0, "ours")
+    # From the 15th, 240 s/km is 1000 / 240 m/s: 1 x (4 x 240 / 1000)^2 x 100 = 92.16.
+    assert paced(engine, reached[1]) == (pytest.approx(92.16), None, None, 240.0, "ours")
+
+
+def test_a_ride_is_unchanged_beside_runs_and_swims(engine: Engine, athlete: Athlete) -> None:
+    confirm(engine, athlete, 250, november(1), sport="run", kind="threshold_pace")
+    confirm(engine, athlete, 100.0, november(1), sport="swim", kind="css")
+    ride = add(engine, athlete, 20)
+    add_paced(engine, athlete, 20, "run", distance_m=14_400.0)
+    add_paced(engine, athlete, 21, "swim", distance_m=3600.0)
+
+    assert rebuild_activity_loads(engine) == 3
+
+    # 1 h x (200 / 250)^2 x 100 = 64, with no pace beside it.
+    assert paced(engine, ride) == (pytest.approx(64.0), 250, "intervals", None, None)
+
+
+def test_a_second_rebuild_of_runs_and_swims_writes_nothing(
+    engine: Engine, athlete: Athlete
+) -> None:
+    confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
+    add_paced(engine, athlete, 20, "run", moving_seconds=3001, distance_m=12_345.6)
+    add_paced(
+        engine,
+        athlete,
+        21,
+        "swim",
+        moving_seconds=2003,
+        distance_m=2222.2,
+        intervals_threshold_pace=1.17,
+    )
+    add_paced(engine, athlete, 22, "swim", distance_m=None, intervals_threshold_pace=1.17)
+    assert rebuild_activity_loads(engine) == 2
+    before = updated(engine)
+
+    assert rebuild_activity_loads(engine) == 0
+
+    assert updated(engine) == before
+
+
+def test_another_sport_has_no_load_of_ours(engine: Engine, athlete: Athlete) -> None:
+    confirm(engine, athlete, 245, november(1), sport="run", kind="threshold_pace")
+    other = add_paced(engine, athlete, 20, "other", distance_m=5000.0, intervals_threshold_pace=2.0)
+
+    assert rebuild_activity_loads(engine) == 0
+
+    assert paced(engine, other) == (None, None, None, None, None)
+
+
 # --- one at a time -----------------------------------------------------------------------------
 
 
@@ -397,7 +612,7 @@ def test_a_rebuild_waits_for_one_running_and_then_reads_what_it_left(
     assert stored(engine, ride) == (pytest.approx(100.0), 200, "ours")
 
 
-def test_it_writes_nothing_but_the_three_columns(engine: Engine, athlete: Athlete) -> None:
+def test_it_writes_nothing_but_the_load_columns(engine: Engine, athlete: Athlete) -> None:
     ride = add(engine, athlete, 20, intervals_load=58)
     with engine.begin() as connection:
         connection.execute(update(Activity).values(model_version=None))

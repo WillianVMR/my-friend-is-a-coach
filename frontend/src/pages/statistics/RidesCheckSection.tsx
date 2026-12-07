@@ -416,7 +416,7 @@ function Met({ met }: { met: boolean }) {
 }
 
 /** A value, set in bold when it is outside the tolerance. */
-function Marked({
+export function Marked({
   outside,
   children,
 }: {

@@ -178,6 +178,201 @@ describe('the page of an activity', () => {
     expect(screen.queryByText(/the two loads differ/)).toBeNull()
   })
 
+  /** A run or a swim: no power, a load of ours from pace unless a test says otherwise. */
+  const paced = (changes: Partial<ActivityDetail>) =>
+    ride({
+      type: changes.sport === 'swim' ? 'Swim' : 'Run',
+      indoor: null,
+      device: 'Garmin fenix 6',
+      average_watts: null,
+      normalized_watts: null,
+      intervals_normalized_watts: null,
+      ftp: null,
+      ftp_source: null,
+      duplicate_group: null,
+      copies: [],
+      ...changes,
+    })
+
+  it("counts Intervals.icu's load for a swim on its CSS, and shows ours beside its load from pace as not counted", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'swim',
+        distance_m: 2400,
+        // What the swim brings: Intervals.icu's own.
+        load: 38,
+        load_source: 'intervals',
+        intervals_load: 38,
+        intervals_pace_load: 29,
+        pace_load: 28.9,
+        // Intervals.icu's 1.05 m/s, as seconds per 100 m: 100 / 1.05.
+        threshold_pace: 100 / 1.05,
+        threshold_pace_source: 'intervals',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(await numbers()).toEqual({
+      'Moving time': '1 h',
+      'Start to finish': '1 h 2 min',
+      Distance: '2,400 m',
+      'Average heart rate': '141 bpm',
+      Load: '38.0, from Intervals.icu',
+      'Our load from pace': '28.9 (Intervals.icu’s load from pace 29.0)',
+      'CSS used': '1:35/100 m, from Intervals.icu',
+    })
+    expect(
+      screen.getByText(
+        'Our load from pace is not counted until your own CSS holds on this day. Set it under Settings.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it("says a run's load of ours on Intervals.icu's threshold pace is not counted", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'run',
+        distance_m: 12000,
+        load: 55,
+        load_source: 'intervals',
+        intervals_load: 55,
+        intervals_pace_load: null,
+        pace_load: 74,
+        threshold_pace: 250,
+        threshold_pace_source: 'intervals',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('55.0, from Intervals.icu')
+    expect(shown['Our load from pace']).toBe('74.0')
+    expect(shown['Threshold pace used']).toBe('4:10/km, from Intervals.icu')
+    expect(
+      screen.getByText(
+        'Our load from pace is not counted until your own threshold pace holds on this day. Set it under Settings.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("shows a run's threshold pace as yours, and says why the two loads differ", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'run',
+        distance_m: 12000,
+        load: 79,
+        load_source: 'ours',
+        pace_load: 79,
+        intervals_load: 55,
+        intervals_pace_load: 74.5,
+        threshold_pace: 300,
+        threshold_pace_source: 'ours',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('79.0 (Intervals.icu’s load from pace 74.5)')
+    expect(shown['Threshold pace used']).toBe('5:00/km, yours')
+    expect(shown).not.toHaveProperty('FTP used')
+    expect(
+      screen.getByText(
+        'Intervals.icu worked its load from pace out with its own threshold pace, so the two loads differ where the threshold paces do.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("sets nothing beside a run's load when Intervals.icu has no load from pace, never its load from heart rate", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'run',
+        distance_m: 12000,
+        load: 79,
+        load_source: 'ours',
+        pace_load: 79,
+        intervals_load: 55,
+        intervals_pace_load: null,
+        threshold_pace: 300,
+        threshold_pace_source: 'ours',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('79.0')
+    expect(shown['Threshold pace used']).toBe('5:00/km, yours')
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it("says a swim's two loads differ where the CSS values do when the CSS is yours", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'swim',
+        distance_m: 2400,
+        load: 31.2,
+        load_source: 'ours',
+        pace_load: 31.2,
+        intervals_load: 38,
+        intervals_pace_load: 29,
+        threshold_pace: 98.5,
+        threshold_pace_source: 'ours',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect((await numbers())['CSS used']).toBe('1:38.5/100 m, yours')
+    expect(
+      screen.getByText(
+        'Intervals.icu worked its load from pace out with its own CSS, so the two loads differ where the two CSS values do.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("shows no threshold pace and nothing beside a run's load that is Intervals.icu's", async () => {
+    backend({
+      [RIDE]: paced({
+        sport: 'run',
+        distance_m: 12000,
+        load: 55,
+        load_source: 'intervals',
+        intervals_load: 55,
+        intervals_pace_load: 74.5,
+        pace_load: null,
+        threshold_pace: null,
+        threshold_pace_source: null,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('55.0, from Intervals.icu')
+    expect(shown).not.toHaveProperty('Our load from pace')
+    expect(shown).not.toHaveProperty('Threshold pace used')
+    expect(screen.queryByText(/load from pace/)).toBeNull()
+    expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it("sets a ride's load beside Intervals.icu's training load, as before", async () => {
+    backend({ [RIDE]: ride({ intervals_pace_load: null }) })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('61.5 (Intervals.icu 64.0)')
+    expect(shown).not.toHaveProperty('Threshold pace used')
+    expect(shown).not.toHaveProperty('CSS used')
+    expect(shown).not.toHaveProperty('Our load from pace')
+    expect(shown['FTP used']).toBe('250 W, from Intervals.icu')
+    expect(screen.queryByText(/not counted until/)).toBeNull()
+  })
+
   it('shows no normalized power that is not ours', async () => {
     // The ride still waits for its numbers: Intervals.icu's stand alone.
     backend({

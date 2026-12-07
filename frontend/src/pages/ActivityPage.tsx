@@ -15,6 +15,7 @@ import {
   formatDistance,
   formatDuration,
   formatNumber,
+  formatPace,
   formatTimeOfDay,
   formatWatts,
   formatWeekday,
@@ -123,7 +124,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
 
       <div role="group" aria-label="Numbers" className={styles.section}>
         <dl className={styles.numbers}>
-          {numbersOf(activity).map(({ name, value, theirs }) => (
+          {numbersOf(activity).map(({ name, value, theirs, theirsAs }) => (
             <div key={name} className={styles.number}>
               <dt>{name}</dt>
               <dd>
@@ -132,7 +133,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
                   <>
                     {' '}
                     <span className={styles.theirs}>
-                      (Intervals.icu {theirs})
+                      ({theirsAs ?? 'Intervals.icu'} {theirs})
                     </span>
                   </>
                 )}
@@ -144,6 +145,20 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           <p className={styles.note}>
             Intervals.icu worked its load out with its own FTP, so the two loads
             differ where the FTPs do.
+          </p>
+        )}
+        {paceLoadNotCounted(activity) && (
+          <p className={styles.note}>
+            {activity.sport === 'swim'
+              ? 'Our load from pace is not counted until your own CSS holds on this day. Set it under Settings.'
+              : 'Our load from pace is not counted until your own threshold pace holds on this day. Set it under Settings.'}
+          </p>
+        )}
+        {loadsOnTwoPaces(activity) && (
+          <p className={styles.note}>
+            {activity.sport === 'swim'
+              ? 'Intervals.icu worked its load from pace out with its own CSS, so the two loads differ where the two CSS values do.'
+              : 'Intervals.icu worked its load from pace out with its own threshold pace, so the two loads differ where the threshold paces do.'}
           </p>
         )}
       </div>
@@ -201,7 +216,17 @@ interface NumberRow {
   value: string
   /** Intervals.icu's own for the same thing, set beside ours. */
   theirs?: string
+  /** What `theirs` is called beside ours, when it is not just Intervals.icu's. */
+  theirsAs?: string
 }
+
+/**
+ * Whether the activity is a run or a swim, whose load of ours is worked out
+ * from pace. Intervals.icu's training load for those comes from heart rate,
+ * a different formula, so what stands beside ours is its load from pace.
+ */
+const isPaced = (activity: ActivityDetail) =>
+  activity.sport === 'run' || activity.sport === 'swim'
 
 /**
  * The numbers there are, in the order they are read. A number that was not
@@ -257,27 +282,57 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
             name: 'Load',
             value: `${formatNumber(activity.load)}, from Intervals.icu`,
           }
-        : {
-            name: 'Load',
-            value: formatNumber(activity.load),
-            theirs:
-              activity.intervals_load === null
-                ? undefined
-                : formatNumber(activity.intervals_load),
-          },
+        : isPaced(activity)
+          ? {
+              // Never the heart-rate load beside our load from pace.
+              name: 'Load',
+              value: formatNumber(activity.load),
+              theirs:
+                activity.intervals_pace_load === null
+                  ? undefined
+                  : formatNumber(activity.intervals_pace_load),
+              theirsAs: 'Intervals.icu’s load from pace',
+            }
+          : {
+              name: 'Load',
+              value: formatNumber(activity.load),
+              theirs:
+                activity.intervals_load === null
+                  ? undefined
+                  : formatNumber(activity.intervals_load),
+            },
     )
+  }
+  if (paceLoadNotCounted(activity) && activity.pace_load !== null) {
+    // Worked out with Intervals.icu's threshold: shown, not counted.
+    rows.push({
+      name: 'Our load from pace',
+      value: formatNumber(activity.pace_load),
+      theirs:
+        activity.intervals_pace_load === null
+          ? undefined
+          : formatNumber(activity.intervals_pace_load),
+      theirsAs: 'Intervals.icu’s load from pace',
+    })
   }
   if (activity.ftp !== null) {
     rows.push({
       name: 'FTP used',
-      value: `${formatWatts(activity.ftp)}${WHOSE_FTP[activity.ftp_source ?? 'none']}`,
+      value: `${formatWatts(activity.ftp)}${WHOSE[activity.ftp_source ?? 'none']}`,
+    })
+  }
+  if (activity.threshold_pace !== null) {
+    const swim = activity.sport === 'swim'
+    rows.push({
+      name: swim ? 'CSS used' : 'Threshold pace used',
+      value: `${formatPace(activity.threshold_pace)}${swim ? '/100 m' : '/km'}${WHOSE[activity.threshold_pace_source ?? 'none']}`,
     })
   }
   return rows
 }
 
-/** Whose the FTP behind the load was, as the server says. */
-const WHOSE_FTP = {
+/** Whose the FTP or the threshold pace behind the load was, as the server says. */
+const WHOSE = {
   ours: ', yours',
   intervals: ', from Intervals.icu',
   none: '',
@@ -294,6 +349,33 @@ function loadsOnTwoFtps(activity: ActivityDetail): boolean {
     activity.load !== null &&
     activity.load_source !== 'intervals' &&
     activity.intervals_load !== null
+  )
+}
+
+/**
+ * Whether a run or a swim has a load of ours that it does not bring: one
+ * worked out with Intervals.icu's threshold, which counts only once the
+ * athlete's own holds on the day. The server says which load it brings.
+ */
+function paceLoadNotCounted(activity: ActivityDetail): boolean {
+  return (
+    isPaced(activity) &&
+    activity.pace_load !== null &&
+    activity.load_source !== 'ours'
+  )
+}
+
+/**
+ * The same for a run or a swim: Intervals.icu's load from pace is set beside
+ * ours while ours was worked out with the athlete's threshold pace or CSS.
+ */
+function loadsOnTwoPaces(activity: ActivityDetail): boolean {
+  return (
+    isPaced(activity) &&
+    activity.threshold_pace_source === 'ours' &&
+    activity.load !== null &&
+    activity.load_source !== 'intervals' &&
+    activity.intervals_pace_load !== null
   )
 }
 

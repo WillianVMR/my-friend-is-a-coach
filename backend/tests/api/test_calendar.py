@@ -361,6 +361,39 @@ def test_the_load_is_intervals_icus_where_we_have_none_and_says_so(
     assert swim["load_source"] == "intervals"
 
 
+@pytest.mark.parametrize(
+    ("css", "source", "load"),
+    [
+        # Ours on Intervals.icu's CSS is stored and not counted (the athlete's
+        # decision of 2026-12-07): its own 38 is shown and summed.
+        (80.0, "intervals", 38.0),
+        # On the athlete's own CSS, held on the swim's day, ours is.
+        (100.0, "ours", 72.9),
+    ],
+)
+def test_a_swims_load_of_ours_is_shown_and_summed_only_on_the_athletes_own_css(
+    api: TestClient, engine: Engine, athlete: Athlete, css: float, source: str, load: float
+) -> None:
+    add(
+        engine,
+        athlete,
+        WEDNESDAY,
+        sport="swim",
+        type="Swim",
+        intervals_load=38,
+        load=72.9,
+        load_pace=css,
+        load_pace_source=source,
+    )
+
+    week = the_week(api)
+    (swim,) = on(week, WEDNESDAY)
+
+    assert (swim["load"], swim["load_source"]) == (load, source)
+    assert week["summary"]["load"] == load
+    assert week["summary"]["load_sources"] == {"ours": int(source == "ours"), "total": 1}
+
+
 def test_a_load_of_ours_from_older_formulas_is_not_shown_as_ours(
     api: TestClient, engine: Engine, athlete: Athlete
 ) -> None:

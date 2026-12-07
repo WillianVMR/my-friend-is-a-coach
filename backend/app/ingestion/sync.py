@@ -471,6 +471,8 @@ def _activity_values(item: schemas.Activity, athlete: Athlete) -> dict[str, Any]
         "average_heartrate": item.average_heartrate,
         "intervals_load": item.training_load,
         "intervals_ftp": item.ftp,
+        "intervals_threshold_pace": item.threshold_pace,
+        "intervals_pace_load": item.pace_load,
         "indoor": item.trainer,
         "measured_power": item.device_watts,
         "source": clean_text(item.source),

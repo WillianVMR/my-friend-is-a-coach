@@ -1,12 +1,14 @@
-"""Which load an activity brings (spec 8.9), and which FTP a ride's load uses (spec 8.5).
+"""Which load an activity brings (spec 8.9), and which threshold a load of ours uses (spec 8.5).
 
 Every number is made up.
 """
 
 from datetime import UTC, date, datetime
 
+import pytest
+
 from app.athlete.compute import MODEL_VERSION
-from app.athlete.load import Brought, LoadFtp, load_brought, load_ftp
+from app.athlete.load import Brought, LoadFtp, LoadPace, load_brought, load_ftp, load_pace
 from app.athlete.thresholds import Confirmed
 
 DAY = date(2026, 6, 10)
@@ -22,31 +24,107 @@ def ftp(value: float, valid_from: date, confirmed_on: date) -> Confirmed:
 
 
 def test_our_load_is_brought_when_the_current_formulas_produced_it() -> None:
-    brought = load_brought(ours=61.5, model_version=MODEL_VERSION, intervals=64)
+    brought = load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+    )
 
     assert brought == Brought(load=61.5, source="ours")
 
 
 def test_without_a_load_of_ours_intervals_icus_is_brought() -> None:
     # Looked at by the current formulas, which found no power to compute from.
-    brought = load_brought(ours=None, model_version=MODEL_VERSION, intervals=40)
+    brought = load_brought(
+        sport="bike", ours=None, model_version=MODEL_VERSION, intervals=40, pace_source=None
+    )
 
     assert brought == Brought(load=40.0, source="intervals")
     assert isinstance(brought.load, float)
 
 
 def test_a_load_from_older_formulas_gives_way_to_intervals_icus() -> None:
-    brought = load_brought(ours=61.5, model_version=MODEL_VERSION - 1, intervals=64)
+    brought = load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION - 1, intervals=64, pace_source=None
+    )
 
     assert brought == Brought(load=64.0, source="intervals")
 
 
 def test_a_load_from_older_formulas_is_not_brought_on_its_own() -> None:
-    assert load_brought(ours=61.5, model_version=MODEL_VERSION - 1, intervals=None) is None
+    assert (
+        load_brought(
+            sport="bike",
+            ours=61.5,
+            model_version=MODEL_VERSION - 1,
+            intervals=None,
+            pace_source=None,
+        )
+        is None
+    )
 
 
 def test_an_activity_with_no_load_from_either_side_brings_none() -> None:
-    assert load_brought(ours=None, model_version=None, intervals=None) is None
+    assert (
+        load_brought(sport="bike", ours=None, model_version=None, intervals=None, pace_source=None)
+        is None
+    )
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+@pytest.mark.parametrize("version", [None, MODEL_VERSION - 1, MODEL_VERSION])
+def test_a_load_of_ours_on_the_athletes_own_threshold_is_brought_whatever_the_formulas_version(
+    sport: str, version: int | None
+) -> None:
+    # It needs no streams, so nothing waits for them to be computed.
+    assert load_brought(
+        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="ours"
+    ) == Brought(load=55.0, source="ours")
+
+
+def test_a_swim_on_the_athletes_css_brings_ours() -> None:
+    assert load_brought(
+        sport="swim", ours=55.0, model_version=None, intervals=40, pace_source="ours"
+    ) == Brought(load=55.0, source="ours")
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+@pytest.mark.parametrize("version", [None, MODEL_VERSION])
+def test_a_load_of_ours_on_intervals_icus_threshold_gives_way_to_intervals_icus(
+    sport: str, version: int | None
+) -> None:
+    # Stored and compared, never counted (the athlete's decision of 2026-12-07).
+    assert load_brought(
+        sport=sport, ours=55.0, model_version=version, intervals=40, pace_source="intervals"
+    ) == Brought(load=40.0, source="intervals")
+
+
+def test_a_swim_on_intervals_icus_css_with_no_load_of_theirs_brings_none() -> None:
+    assert (
+        load_brought(
+            sport="swim", ours=55.0, model_version=None, intervals=None, pace_source="intervals"
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+def test_a_run_or_a_swim_without_a_load_of_ours_brings_intervals_icus(sport: str) -> None:
+    assert load_brought(
+        sport=sport, ours=None, model_version=None, intervals=40, pace_source=None
+    ) == Brought(load=40.0, source="intervals")
+
+
+def test_a_rides_load_still_waits_for_the_current_formulas() -> None:
+    assert load_brought(
+        sport="bike", ours=55.0, model_version=None, intervals=40, pace_source=None
+    ) == Brought(load=40.0, source="intervals")
+
+
+def test_a_rides_load_on_intervals_icus_ftp_is_still_brought() -> None:
+    # A ride's threshold source is its FTP's, which `load_brought` does not
+    # look at: ours on Intervals.icu's FTP counts, as before.
+    assert load_brought(
+        sport="bike", ours=61.5, model_version=MODEL_VERSION, intervals=64, pace_source=None
+    ) == Brought(load=61.5, source="ours")
 
 
 # --- which FTP a ride's load uses -----------------------------------------------------------
@@ -125,3 +203,46 @@ def test_the_athletes_ftp_comes_back_as_whole_watts() -> None:
     assert found is not None
     assert found.ftp == 244
     assert isinstance(found.ftp, int)
+
+
+# --- which threshold pace a run's or a swim's load uses ------------------------------------
+
+
+def test_without_a_confirmed_threshold_a_run_uses_intervals_icus_speed_as_a_pace() -> None:
+    # 4 m/s is 1000 / 4 = 250 seconds per kilometre.
+    assert load_pace("run", [], DAY, intervals=4.0) == LoadPace(pace=250.0, source="intervals")
+
+
+def test_without_a_confirmed_css_a_swim_uses_intervals_icus_speed_as_a_pace() -> None:
+    # 1.2 m/s is 100 / 1.2 = 83.33... seconds per 100 m, unrounded.
+    assert load_pace("swim", [], DAY, intervals=1.2) == LoadPace(pace=100 / 1.2, source="intervals")
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+def test_the_athletes_threshold_in_force_on_the_day_is_used(sport: str) -> None:
+    confirmed = [
+        ftp(245, valid_from=date(2026, 3, 1), confirmed_on=date(2026, 3, 1)),
+        # Confirmed later, for an earlier first day: it reaches the days from then on.
+        ftp(250, valid_from=date(2026, 2, 1), confirmed_on=date(2026, 6, 1)),
+    ]
+
+    assert load_pace(sport, confirmed, date(2026, 1, 31), intervals=4.0) == LoadPace(
+        pace=(1000 if sport == "run" else 100) / 4.0, source="intervals"
+    )
+    assert load_pace(sport, confirmed, date(2026, 2, 1), intervals=4.0) == LoadPace(
+        pace=250.0, source="ours"
+    )
+    assert load_pace(sport, confirmed, DAY, intervals=None) == LoadPace(pace=245.0, source="ours")
+
+
+@pytest.mark.parametrize("sport", ["run", "swim"])
+@pytest.mark.parametrize("intervals", [None, 0.0, -1.5])
+def test_without_a_threshold_from_either_side_there_is_none(
+    sport: str, intervals: float | None
+) -> None:
+    assert load_pace(sport, [], DAY, intervals=intervals) is None
+
+
+@pytest.mark.parametrize("sport", ["bike", "other"])
+def test_no_other_sport_has_a_threshold_pace(sport: str) -> None:
+    assert load_pace(sport, [ftp(245, DAY, DAY)], DAY, intervals=4.0) is None

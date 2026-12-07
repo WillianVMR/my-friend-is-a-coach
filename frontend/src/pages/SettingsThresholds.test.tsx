@@ -148,7 +148,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, and with the one Intervals.icu recorded on the days before your first. The plan generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum heart rate yet, nor the run’s and the swim’s thresholds: their loads and sessions come later, with the triathlon weeks.',
+        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum heart rate yet, nor the run’s heart rates: the run’s and the swim’s sessions come later, with the triathlon weeks.',
       ),
     ).toBeInTheDocument()
   })
@@ -527,6 +527,106 @@ describe('confirming a threshold', () => {
     expect(within(section).queryByText(/worked out again/)).toBeNull()
   })
 
+  /** Open the form of the run's threshold pace or the swim's CSS, for an athlete of all three. */
+  async function openPaced(
+    section: HTMLElement,
+    which: 'Threshold pace' | 'CSS',
+  ) {
+    const user = userEvent.setup()
+    const run = which === 'Threshold pace'
+    await user.click(
+      await within(section).findByRole('button', {
+        name: run ? 'Change the run’s threshold pace' : 'Change the swim’s CSS',
+      }),
+    )
+    const threshold = within(
+      within(sportOf(section, run ? 'Run' : 'Swim')).getByRole('group', {
+        name: which,
+      }),
+    )
+    return { user, threshold }
+  }
+
+  it('says at the day of a run’s threshold pace that every run’s load from it on is worked out again', async () => {
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+
+    const { threshold } = await openPaced(section, 'Threshold pace')
+
+    expect(threshold.getByLabelText('Holds from')).toHaveAccessibleDescription(
+      'The load of every run from this day on is worked out again with this threshold pace.',
+    )
+  })
+
+  it('says at the day of a swim’s CSS that every swim’s load from it on is worked out again', async () => {
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+
+    const { threshold } = await openPaced(section, 'CSS')
+
+    expect(threshold.getByLabelText('Holds from')).toHaveAccessibleDescription(
+      'The load of every swim from this day on is worked out again with this CSS.',
+    )
+  })
+
+  it('says nothing of loads at the day of a run’s heart rate', async () => {
+    const user = userEvent.setup()
+    const { section } = await open({ [PROFILE]: json(ALL_THREE) })
+
+    await user.click(
+      await within(section).findByRole('button', {
+        name: 'Change the run’s LTHR',
+      }),
+    )
+
+    const lthr = within(
+      within(sportOf(section, 'Run')).getByRole('group', { name: 'LTHR' }),
+    )
+    expect(lthr.getByLabelText('Holds from')).toHaveAccessibleDescription('')
+  })
+
+  it('after a run’s threshold pace is confirmed, says how many runs had their load worked out again, and nothing of Zwift', async () => {
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(answer(thresholdsExample, 7)),
+    })
+
+    const { user, threshold } = await openPaced(section, 'Threshold pace')
+    await user.click(threshold.getByRole('button', { name: 'Confirm' }))
+
+    expect(await threshold.findByRole('status')).toHaveTextContent(
+      /^Confirmed\. The load of 7 runs was worked out again\.$/,
+    )
+    expect(within(section).queryByText(ZWIFT_TOO)).toBeNull()
+  })
+
+  it('after a swim’s CSS is confirmed, says when the load of one swim was worked out again', async () => {
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(answer(thresholdsExample, 1)),
+    })
+
+    const { user, threshold } = await openPaced(section, 'CSS')
+    await user.click(threshold.getByRole('button', { name: 'Confirm' }))
+
+    expect(await threshold.findByRole('status')).toHaveTextContent(
+      /^Confirmed\. The load of 1 swim was worked out again\.$/,
+    )
+    expect(within(section).queryByText(ZWIFT_TOO)).toBeNull()
+  })
+
+  it('after a swim’s CSS is confirmed, says when no swim’s load changed', async () => {
+    const { section } = await open({
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(answer(thresholdsExample, 0)),
+    })
+
+    const { user, threshold } = await openPaced(section, 'CSS')
+    await user.click(threshold.getByRole('button', { name: 'Confirm' }))
+
+    expect(await threshold.findByRole('status')).toHaveTextContent(
+      /^Confirmed\. No swim’s load changed\.$/,
+    )
+  })
+
   it('sends an earlier day when one is chosen', async () => {
     const user = userEvent.setup()
     const { section, calls } = await open({ [CONFIRM]: json(earlierFtp(4)) })
@@ -888,24 +988,63 @@ describe('the other screens after a confirmation', () => {
     0,
   )
 
+  /** A threshold to confirm: its sport's group, its row's name and its button's. */
+  interface Target {
+    sport: 'Bike' | 'Run' | 'Swim'
+    name: string
+    button: string
+  }
+  const FTP: Target = { sport: 'Bike', name: 'FTP', button: 'Change FTP' }
+  const LTHR: Target = { sport: 'Bike', name: 'LTHR', button: 'Change LTHR' }
+  const THRESHOLD_PACE: Target = {
+    sport: 'Run',
+    name: 'Threshold pace',
+    button: 'Change the run’s threshold pace',
+  }
+  const CSS: Target = {
+    sport: 'Swim',
+    name: 'CSS',
+    button: 'Change the swim’s CSS',
+  }
+  const RUN_LTHR: Target = {
+    sport: 'Run',
+    name: 'LTHR',
+    button: 'Change the run’s LTHR',
+  }
+
+  /** What the server answers to a run's or a swim's threshold: the loads it worked out again. */
+  const pacedAnswer = answer(thresholdsExample, 3)
+
   /** Go to Settings and confirm the value that stands in the threshold's form. */
-  async function confirmIn(name: 'FTP' | 'LTHR') {
+  async function confirmIn(target: Target) {
     const user = userEvent.setup()
     const navigation = screen.getByRole('navigation', { name: 'Screens' })
     await user.click(within(navigation).getByRole('link', { name: 'Settings' }))
     const section = await screen.findByRole('region', { name: 'Thresholds' })
     await user.click(
-      await within(section).findByRole('button', { name: `Change ${name}` }),
+      await within(section).findByRole('button', { name: target.button }),
     )
-    const threshold = group(section, name)
+    const threshold = within(
+      within(sportOf(section, target.sport)).getByRole('group', {
+        name: target.name,
+      }),
+    )
     await user.click(threshold.getByRole('button', { name: 'Confirm' }))
-    await threshold.findByText('Confirmed.')
+    await threshold.findByText(/^Confirmed\./)
     return { user, navigation }
   }
 
+  /** The backend of these tests: an athlete of all three sports. */
+  const screens = (answered: unknown) =>
+    backend({
+      ...SCREENS,
+      [PROFILE]: json(ALL_THREE),
+      [CONFIRM]: json(answered),
+    })
+
   /** Read the Statistics screen, confirm a value, and go back to it. */
-  async function statisticsAfter(name: 'FTP' | 'LTHR', answered: unknown) {
-    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+  async function statisticsAfter(name: Target, answered: unknown) {
+    const calls = screens(answered)
     const asked = () => calls.filter((call) => call.path === STATS_LOAD).length
     renderApp('/statistics')
     await screen.findByRole('group', { name: 'Day shown' })
@@ -921,9 +1060,9 @@ describe('the other screens after a confirmation', () => {
   }
 
   /** Read the Calendar, confirm a value, and go back to it. */
-  async function calendarAfter(name: 'FTP' | 'LTHR', answered: unknown) {
+  async function calendarAfter(name: Target, answered: unknown) {
     itIs('2026-11-26')
-    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+    const calls = screens(answered)
     const asked = () => calls.filter((call) => call.path === MONTH).length
     renderApp('/calendar')
     await screen.findByRole('table', { name: 'November 2026' })
@@ -937,9 +1076,9 @@ describe('the other screens after a confirmation', () => {
   }
 
   /** Read the page of an activity, confirm a value, and go back to it. */
-  async function activityAfter(name: 'FTP' | 'LTHR', answered: unknown) {
+  async function activityAfter(name: Target, answered: unknown) {
     itIs('2026-11-26')
-    const calls = backend({ ...SCREENS, [CONFIRM]: json(answered) })
+    const calls = screens(answered)
     const asked = () => calls.filter((call) => call.path === RIDE).length
     renderApp('/calendar/activity/019ab2c0-0000-7000-8000-000000000002')
     await screen.findByRole('group', { name: 'Numbers' })
@@ -957,27 +1096,65 @@ describe('the other screens after a confirmation', () => {
 
   // Within a minute each would have kept what it had, had nothing changed.
   it('has the Statistics screen ask for its numbers again after an FTP', async () => {
-    expect(await statisticsAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+    expect(await statisticsAfter(FTP, thresholdsConfirmedExample)).toBe(2)
   })
 
   it('has the Calendar ask for its activities again after an FTP', async () => {
-    expect(await calendarAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+    expect(await calendarAfter(FTP, thresholdsConfirmedExample)).toBe(2)
   })
 
   it('has the page of an activity ask for it again after an FTP', async () => {
-    expect(await activityAfter('FTP', thresholdsConfirmedExample)).toBe(2)
+    expect(await activityAfter(FTP, thresholdsConfirmedExample)).toBe(2)
+  })
+
+  it('has the Statistics screen ask for its numbers again after a run’s threshold pace', async () => {
+    expect(await statisticsAfter(THRESHOLD_PACE, pacedAnswer)).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again after a run’s threshold pace', async () => {
+    expect(await calendarAfter(THRESHOLD_PACE, pacedAnswer)).toBe(2)
+  })
+
+  it('has the page of an activity ask for it again after a run’s threshold pace', async () => {
+    expect(await activityAfter(THRESHOLD_PACE, pacedAnswer)).toBe(2)
+  })
+
+  it('has the Statistics screen ask for its numbers again after a swim’s CSS', async () => {
+    expect(await statisticsAfter(CSS, pacedAnswer)).toBe(2)
+  })
+
+  it('has the Calendar ask for its activities again after a swim’s CSS', async () => {
+    expect(await calendarAfter(CSS, pacedAnswer)).toBe(2)
+  })
+
+  it('has the page of an activity ask for it again after a swim’s CSS', async () => {
+    expect(await activityAfter(CSS, pacedAnswer)).toBe(2)
   })
 
   it('leaves the Statistics screen as it was after a heart rate', async () => {
-    expect(await statisticsAfter('LTHR', newLthr)).toBe(1)
+    expect(await statisticsAfter(LTHR, newLthr)).toBe(1)
   })
 
   it('leaves the Calendar as it was after a heart rate', async () => {
-    expect(await calendarAfter('LTHR', newLthr)).toBe(1)
+    expect(await calendarAfter(LTHR, newLthr)).toBe(1)
   })
 
   it('leaves the page of an activity as it was after a heart rate', async () => {
-    expect(await activityAfter('LTHR', newLthr)).toBe(1)
+    expect(await activityAfter(LTHR, newLthr)).toBe(1)
+  })
+
+  it('leaves the Statistics screen as it was after a run’s heart rate', async () => {
+    expect(await statisticsAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(
+      1,
+    )
+  })
+
+  it('leaves the Calendar as it was after a run’s heart rate', async () => {
+    expect(await calendarAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(1)
+  })
+
+  it('leaves the page of an activity as it was after a run’s heart rate', async () => {
+    expect(await activityAfter(RUN_LTHR, answer(thresholdsExample, 0))).toBe(1)
   })
 })
 
@@ -1148,7 +1325,9 @@ describe('the thresholds of each sport', () => {
     await user.click(pace.getByRole('button', { name: 'Confirm' }))
 
     expect(await pace.findByText('4:05/km')).toBeInTheDocument()
-    expect(pace.getByRole('status')).toHaveTextContent(/^Confirmed\.$/)
+    expect(pace.getByRole('status')).toHaveTextContent(
+      /^Confirmed\. No run’s load changed\.$/,
+    )
     expect(pace.queryByRole('form')).toBeNull()
     expect(confirmations(calls)).toEqual([
       {

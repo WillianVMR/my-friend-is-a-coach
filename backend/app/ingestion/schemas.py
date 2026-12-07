@@ -50,6 +50,12 @@ class Activity(_ApiModel):
     training_load: int | None = Field(default=None, alias="icu_training_load")
     # The FTP Intervals.icu used for the activity, in watts.
     ftp: int | None = Field(default=None, alias="icu_ftp")
+    # The threshold pace Intervals.icu used for a run or a swim, a speed in
+    # metres per second, and its load from pace (spec 8.5 and 8.8). Kept only
+    # when sent as a JSON number, as migration 0018 fills them from a stored
+    # payload, so the sync after it changes nothing.
+    threshold_pace: float | None = None
+    pace_load: float | None = None
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None
@@ -65,6 +71,13 @@ class Activity(_ApiModel):
     def _keep_the_payload(cls, value: Any) -> Any:
         if isinstance(value, dict) and "raw" not in value:
             return {**value, "raw": value}
+        return value
+
+    @field_validator("threshold_pace", "pace_load", mode="before")
+    @classmethod
+    def _a_json_number_or_none(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
         return value
 
     @property

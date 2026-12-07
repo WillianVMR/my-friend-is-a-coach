@@ -20,6 +20,7 @@ import type {
   FlaggedStretch,
   FlagKind,
   Goal,
+  LoadSource,
   GoalPriority,
   Goals,
   GoalState,
@@ -44,6 +45,7 @@ import type {
   StoredPlan,
   PowerCurve,
   PowerCurveCheck,
+  PacedActivityCheck,
   PracticedSport,
   Preferences,
   PreferencesSent,
@@ -189,6 +191,34 @@ function rideCheck(index: number): RideCheck {
   }
 }
 
+/**
+ * Invented run or swim number `index` of the data check, newest first: a run
+ * every week from the third day back, a swim every week from the fifth. One
+ * of each is off, on purpose; a swim has no name.
+ */
+function pacedCheck(index: number, sport: 'run' | 'swim'): PacedActivityCheck {
+  const run = sport === 'run'
+  const theirs = run ? 40 + ((index * 17) % 50) : 25 + ((index * 11) % 20)
+  const off = index === (run ? 2 : 4)
+  const difference = round(off ? (run ? -4.8 : 3.6) : 0.4 * Math.sin(index))
+  return {
+    day: dayBefore(index * 7 + (run ? 3 : 5)),
+    name: run
+      ? index % 2 === 0
+        ? 'Easy run'
+        : 'Long run'
+      : index === 6
+        ? null
+        : 'Squad swim',
+    intervals_id: `i${(run ? 8_800_000 : 8_900_000) + index}`,
+    sport,
+    load: round(theirs + difference),
+    intervals_pace_load: theirs,
+    load_difference: difference,
+    load_agrees: !off,
+  }
+}
+
 function dataCheck(scene: Scene): DataCheck {
   const days = Array.from({ length: DAYS }, (_, index) => dayCheck(index))
   const counted = days.filter((day) => !day.in_warm_up)
@@ -200,6 +230,18 @@ function dataCheck(scene: Scene): DataCheck {
     ftp === null || ftp.value === 250
       ? 0
       : Math.max(1, rides.filter((ride) => ride.day >= ftp.valid_from).length)
+  // Under `?rides=none` no run was compared, so the empty state can be seen.
+  const runs =
+    scene === 'none'
+      ? []
+      : Array.from({ length: 6 }, (_, index) => pacedCheck(index, 'run'))
+  const swims = Array.from({ length: 9 }, (_, index) =>
+    pacedCheck(index, 'swim'),
+  )
+  const countOf = (compared: PacedActivityCheck[]) => ({
+    compared: compared.length,
+    agreeing: compared.filter((one) => one.load_agrees).length,
+  })
   const agreement = (agreeing: number) => ({
     compared: counted.length,
     agreeing,
@@ -231,6 +273,18 @@ function dataCheck(scene: Scene): DataCheck {
       },
       rides_on_another_ftp: onAnotherFtp,
       rides,
+    },
+    runs_and_swims: {
+      load_tolerance_share: 0.03,
+      load_tolerance_points: 2,
+      runs: countOf(runs),
+      swims: countOf(swims),
+      // The runs are worked out with the athlete's own threshold pace on the
+      // other screens, and the swims with Intervals.icu's CSS.
+      on_another_threshold: runs.length,
+      activities: [...runs, ...swims].sort((a, b) =>
+        b.day.localeCompare(a.day),
+      ),
     },
   }
 }
@@ -717,8 +771,15 @@ interface Invented {
   minutes: number
   km: number | null
   load: number | null
-  /** A load of ours: only rides on the trainer have one so far. */
+  /** A load of ours worked out from power: the rides on the trainer. */
   ours?: boolean
+  /**
+   * A run's or a swim's load of ours, worked out from its pace with this
+   * threshold pace (seconds per km for a run, per 100 m for a swim) and whose
+   * it was. Intervals.icu's load from pace stands beside it, `theirs` points
+   * from ours.
+   */
+  paced?: { pace: number; whose: LoadSource; theirs: number }
 }
 
 /** What is done on each day of a week, Monday first. */
@@ -732,6 +793,8 @@ const WEEKLY: Invented[][] = [
       minutes: 55,
       km: 2.6,
       load: 38,
+      // On the CSS Intervals.icu recorded, 1.05 m/s: 100 / 1.05 s per 100 m.
+      paced: { pace: 100 / 1.05, whose: 'intervals', theirs: -0.6 },
     },
   ],
   [
@@ -755,6 +818,8 @@ const WEEKLY: Invented[][] = [
       minutes: 45,
       km: 8.1,
       load: 41,
+      // On the athlete's own threshold pace, which Intervals.icu does not use.
+      paced: { pace: 258, whose: 'ours', theirs: -4.5 },
     },
     {
       at: '21:30',
@@ -900,10 +965,72 @@ function afterChoices(done: Done[]): Done[] {
 interface Done {
   card: CalendarActivity
   one: Invented
+  /** A run's or a swim's loads, when it has one of ours. */
+  paced?: PacedLoads
+}
+
+/**
+ * A run's or a swim's load of ours, the threshold it was worked out with and
+ * whose, and Intervals.icu's two loads beside it. Ours is brought only on the
+ * athlete's own threshold, as the server decides (`load_brought`).
+ */
+interface PacedLoads {
+  ours: number
+  pace: number
+  whose: LoadSource
+  intervalsLoad: number
+  intervalsPaceLoad: number
+}
+
+/**
+ * The loads of an invented run or swim whose listed load is `base`. The run
+ * is on the athlete's own threshold pace whatever the scene. The swim is on
+ * the CSS Intervals.icu recorded, where `base` is Intervals.icu's own load
+ * and ours is well above it, until a CSS of the athlete's holds on its day in
+ * the scene of the sports (`?sports=confirmed`, or one confirmed under
+ * Settings): then ours, worked out again with it, is brought.
+ */
+function pacedLoads(
+  one: Invented,
+  day: string,
+  base: number | null,
+  sports: SportScene,
+): PacedLoads | undefined {
+  if (one.paced === undefined || base === null) return undefined
+  const { pace, whose, theirs } = one.paced
+  if (whose === 'ours') {
+    return {
+      ours: base,
+      pace,
+      whose,
+      // Intervals.icu's training load for a run is its load from heart rate.
+      intervalsLoad: Math.round(base + 6),
+      intervalsPaceLoad: round(base + theirs),
+    }
+  }
+  const onTheirs = round(base * 1.9)
+  const kind = one.sport === 'swim' ? 'css' : 'threshold_pace'
+  const yours = holdingOn(
+    otherThresholdsOf(sports).find(
+      (each) => each.sport === one.sport && each.kind === kind,
+    ),
+    day,
+  )
+  return {
+    // Speed goes as one over pace: squared for a run, cubed for a swim.
+    ours:
+      yours === null
+        ? onTheirs
+        : round(onTheirs * (pace / yours) ** (kind === 'css' ? 3 : 2)),
+    pace: yours ?? pace,
+    whose: yours === null ? 'intervals' : 'ours',
+    intervalsLoad: base,
+    intervalsPaceLoad: round(onTheirs + theirs),
+  }
 }
 
 /** The invented activities of one day; none on a day to come or before the history. */
-function doneOn(day: string): Done[] {
+function doneOn(day: string, sports: SportScene = 'bike'): Done[] {
   const number = startOf(day) / DAY_MS
   const ago = startOf(dayBefore(0)) / DAY_MS - number
   if (ago < 0 || ago >= DAYS) return []
@@ -921,13 +1048,24 @@ function doneOn(day: string): Done[] {
   // The last Thursday that is at least two days old was recorded twice.
   const twice = weekday === 3 && ago >= 2 && ago < 9
 
-  const cards = done.map((one, slot) => ({
-    one,
-    card: card(day, number * 10 + slot, week + slot, one, {
+  const cards = done.map((one, slot): Done => {
+    const listed = card(day, number * 10 + slot, week + slot, one, {
       counts: true,
       group: twice && slot === 0 ? number * 10 : null,
-    }),
-  }))
+    })
+    const paced = pacedLoads(one, day, listed.load, sports)
+    return {
+      one,
+      paced,
+      card: paced
+        ? {
+            ...listed,
+            load: paced.whose === 'ours' ? paced.ours : paced.intervalsLoad,
+            load_source: paced.whose,
+          }
+        : listed,
+    }
+  })
   if (twice) {
     cards.splice(1, 0, {
       one: WATCH_COPY,
@@ -940,7 +1078,8 @@ function doneOn(day: string): Done[] {
   return afterChoices(cards)
 }
 
-const activitiesOn = (day: string) => doneOn(day).map((done) => done.card)
+const activitiesOn = (day: string, sports: SportScene) =>
+  doneOn(day, sports).map((done) => done.card)
 
 const inventedId = (serial: number) =>
   `019ab2c0-0000-7000-8000-${String(serial).padStart(12, '0')}`
@@ -964,6 +1103,7 @@ function card(
     seconds: Math.round(one.minutes * vary) * 60,
     distance_m: one.km === null ? null : Math.round(one.km * vary * 1000),
     load: one.load === null ? null : round(one.load * vary),
+    // A run's or a swim's is settled by `pacedLoads`.
     load_source: one.load === null ? null : one.ours ? 'ours' : 'intervals',
     counts,
     duplicate_group: group === null ? null : inventedId(group),
@@ -1009,14 +1149,18 @@ function flagged(serial: number, one: Invented): FlaggedStretch[] {
 }
 
 /** The week that starts on `monday`, added up the way the real server does. */
-function calendarWeek(monday: number, planScene: PlanScene): CalendarWeek {
+function calendarWeek(
+  monday: number,
+  planScene: PlanScene,
+  sports: SportScene,
+): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
   const days = Array.from({ length: 7 }, (_, offset) => {
     const day = dayAt(monday + offset * DAY_MS)
     return {
       day,
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
-      activities: activitiesOn(day),
+      activities: activitiesOn(day, sports),
     }
   })
   const counted = days
@@ -1050,7 +1194,12 @@ function calendarWeek(monday: number, planScene: PlanScene): CalendarWeek {
 }
 
 /** Every week that shares a day with the period, Monday to Sunday, as the real server answers. */
-function calendar(from: string, to: string, planScene: PlanScene): Calendar {
+function calendar(
+  from: string,
+  to: string,
+  planScene: PlanScene,
+  sports: SportScene,
+): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
     return (number - ((number + 3) % 7)) * DAY_MS
@@ -1061,7 +1210,7 @@ function calendar(from: string, to: string, planScene: PlanScene): Calendar {
     monday <= startOf(to);
     monday += 7 * DAY_MS
   ) {
-    weeks.push(calendarWeek(monday, planScene))
+    weeks.push(calendarWeek(monday, planScene, sports))
   }
   return {
     timezone: 'America/Sao_Paulo',
@@ -1081,15 +1230,19 @@ const AN_INVENTED_ID = /^019ab2c0-0000-7000-8000-(\d{12})$/
 const deviceOf = (one: Invented) => (one.ours ? 'Zwift' : 'Garmin fenix 6')
 
 /** The detail of the invented activity with this id, if there is one. */
-function activity(id: string, scene: Scene): ActivityDetail | undefined {
+function activity(
+  id: string,
+  scene: Scene,
+  sports: SportScene = 'bike',
+): ActivityDetail | undefined {
   const serial = Number(AN_INVENTED_ID.exec(id)?.[1] ?? Number.NaN)
   if (Number.isNaN(serial)) return undefined
   // The id holds the day it was invented for.
   const day = dayAt(Math.floor(serial / 10) * DAY_MS)
-  const all = doneOn(day)
+  const all = doneOn(day, sports)
   const found = all.find((done) => done.card.id === id)
   if (!found) return undefined
-  const { card: listed, one } = found
+  const { card: listed, one, paced } = found
   const seconds = listed.seconds ?? 0
   const watts = one.ours ? 150 + (serial % 60) : null
   // The athlete's FTP from the first day of the one in force, and before it
@@ -1135,12 +1288,19 @@ function activity(id: string, scene: Scene): ActivityDetail | undefined {
     intervals_normalized_watts: watts === null ? null : watts + 13,
     load: listed.load,
     load_source: listed.load_source,
-    intervals_load:
-      listed.load === null
+    // For a run or a swim, Intervals.icu's training load is its load from heart rate.
+    intervals_load: paced
+      ? paced.intervalsLoad
+      : listed.load === null
         ? null
         : Math.round(listed.load + (one.ours ? 2 : 0)),
+    intervals_pace_load: paced?.intervalsPaceLoad ?? null,
     ftp: one.ours ? (yours ? held.value : 250) : null,
     ftp_source: one.ours ? (yours ? 'ours' : 'intervals') : null,
+    // Ours whether it counts or not, with the threshold it used.
+    pace_load: paced?.ours ?? null,
+    threshold_pace: paced?.pace ?? null,
+    threshold_pace_source: paced?.whose ?? null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
@@ -1391,18 +1551,21 @@ const ftpInForce = (scene: Scene): ThresholdValue | null =>
   thresholdsOf(scene).find((one) => one.kind === 'ftp')?.in_force ?? null
 
 /**
- * How many loads a confirmed FTP works out again, roughly as the server
- * counts them: the trainer rides from its first day to today. None when the
- * same value already held from the same day.
+ * How many loads a confirmed FTP, run's threshold pace or swim's CSS works
+ * out again, roughly as the server counts them: the trainer rides, or the
+ * runs or swims with a load of ours, from its first day to today. None when
+ * the same value already held from the same day.
  */
-function loadsChangedFrom(validFrom: string): number {
-  let rides = 0
+function loadsChangedFrom(validFrom: string, sport: Sport): number {
+  let reached = 0
   for (let back = 0; back < DAYS; back += 1) {
     const day = dayBefore(back)
     if (day < validFrom) break
-    rides += doneOn(day).filter((done) => done.one.ours).length
+    reached += doneOn(day).filter(({ one }) =>
+      sport === 'bike' ? one.ours : one.sport === sport && one.paced,
+    ).length
   }
-  return rides
+  return reached
 }
 
 /** All seven, in the server's order: the bike's, the run's, the swim's. */
@@ -1647,11 +1810,13 @@ function confirmThreshold(
       confirmed,
     ].sort((a, b) => b.valid_from.localeCompare(a.valid_from))
   }
+  // The bike's FTP, the run's threshold pace and the swim's CSS bring loads;
+  // no load is worked out with a heart rate.
+  const bringsLoads = ftp || one.kind === 'threshold_pace' || one.kind === 'css'
   const answered: ThresholdsConfirmed = {
     ...athleteThresholds(scene, sports),
-    // Only the bike's FTP brings loads: no load is worked out with a heart
-    // rate, and the run's and the swim's loads come later.
-    loads_changed: !ftp || again ? 0 : loadsChangedFrom(validFrom),
+    loads_changed:
+      !bringsLoads || again ? 0 : loadsChangedFrom(validFrom, one.sport),
   }
   return { status: 200, body: answered }
 }
@@ -4352,7 +4517,7 @@ function answer(
   if (!url.pathname.startsWith('/api/')) return undefined
   const asked = AN_ACTIVITY.exec(route)
   if (asked) {
-    const found = activity(asked[1] ?? '', scene)
+    const found = activity(asked[1] ?? '', scene, sportScene)
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
   }
   const aSession = A_PLANNED_SESSION.exec(route)
@@ -4397,7 +4562,7 @@ function answer(
       const from = url.searchParams.get('from') ?? ''
       const to = url.searchParams.get('to') ?? ''
       return A_DAY.test(from) && A_DAY.test(to) && from <= to
-        ? { status: 200, body: calendar(from, to, planScene) }
+        ? { status: 200, body: calendar(from, to, planScene, sportScene) }
         : { status: 422, body: { detail: 'The period is not one' } }
     }
     case 'GET /api/v1/sync/status':
