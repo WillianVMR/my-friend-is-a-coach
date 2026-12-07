@@ -148,7 +148,7 @@ describe('the thresholds', () => {
     ).toBeInTheDocument()
     expect(
       within(section).getByText(
-        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR. Nothing reads its maximum heart rate yet, nor the run’s heart rates: the run’s and the swim’s sessions come later, with the triathlon weeks.',
+        'The load of a ride is worked out with the FTP that holds on its day, of a run with the threshold pace and of a swim with the CSS, and with the one Intervals.icu recorded on the days before your first. A run’s or a swim’s load counts towards your fitness only from the first day of yours on: before it, Intervals.icu’s own load counts. The plan generated on Planning reads the bike’s FTP and LTHR, the run’s threshold pace and the swim’s CSS, for the sports it plans. Nothing reads a maximum heart rate yet, nor the run’s LTHR.',
       ),
     ).toBeInTheDocument()
   })

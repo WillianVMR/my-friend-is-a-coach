@@ -1106,7 +1106,15 @@ export interface NextWeek {
 
 /** What can still stand in the way of Generate. */
 export type MissingCase =
-  'stale_sync' | 'no_ftp' | 'no_lthr' | 'no_window' | 'no_methodology'
+  | 'stale_sync'
+  | 'no_ftp'
+  | 'no_lthr'
+  | 'no_threshold_pace'
+  | 'no_css'
+  | 'no_window'
+  | 'no_run_window'
+  | 'no_swim_window'
+  | 'no_methodology'
 
 /** What still stands in the way of Generate, with its fixed sentence. */
 export interface Missing {
@@ -1160,14 +1168,22 @@ export interface PlanWeek {
 
 /** What a plan was made from, as its copy of the inputs holds it. */
 export interface MadeFrom {
-  ftp: number
+  /**
+   * The bike's FTP and LTHR, null in a plan without the bike; the run's
+   * threshold pace in seconds per kilometre and the swim's CSS in seconds per
+   * 100 m, each null unless the plan holds it.
+   */
+  ftp: number | null
   lthr: number | null
+  threshold_pace: number | null
+  css: number | null
   reference_load: number
   fitness: number
   series_last_day: string | null
   /**
-   * On some day of the plan's generated week, the FTP or the LTHR that holds,
-   * as the thresholds stand now, is not the one the plan was made with.
+   * On some day of the plan's generated week, a threshold the plan is made with
+   * (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by the
+   * plan's sports), as the thresholds stand now, is not the one it was made with.
    */
   thresholds_changed: boolean
 }
@@ -1212,7 +1228,7 @@ export interface GenerateSent {
   replace: boolean
 }
 
-/** What stopped the easy riding from being longer. */
+/** What stopped the easy training from being longer. */
 export type LimitedBy = 'target' | 'hours' | 'windows' | 'distribution' | 'ramp'
 
 export interface WeekLimitedBy {
@@ -1228,13 +1244,10 @@ export interface SessionReason {
   sentence: string
 }
 
-/**
- * A planned session is a ride until step 10 of stage 3 stores runs and swims,
- * and widens these with the page of a planned session. The server's model
- * already names the three sports and their environments.
- */
-export type PlannedSport = 'bike'
-export type PlannedEnvironment = 'trainer' | 'outdoor'
+/** The sports and environments a planned session may have. */
+export type PlannedSport = 'bike' | 'run' | 'swim'
+export type PlannedEnvironment =
+  'trainer' | 'outdoor' | 'treadmill' | 'pool' | 'open_water'
 
 /** One planned session of a generated week. */
 export interface PlanSession {
@@ -1253,6 +1266,16 @@ export interface PlanSession {
   reason: SessionReason
 }
 
+/** What one of the plan's sports adds up to in a generated week. */
+export interface SportShare {
+  sport: PlannedSport
+  /** The sum of its sessions' seconds and of their planned loads. */
+  seconds: number
+  load: number
+  /** Its seconds over the week's, a fraction; 0 when the week has no seconds. */
+  share: number
+}
+
 /** A generated week, as the newest plan that generated it stored it. */
 export interface PlannedWeek {
   week_start: string
@@ -1266,6 +1289,8 @@ export interface PlannedWeek {
   /** The sum of its sessions' planned loads, and of their seconds. */
   load: number
   seconds: number
+  /** Each of the plan's sports in the order bike, run, swim, with zeros for one with no session. */
+  by_sport: SportShare[]
   limited_by: WeekLimitedBy
   above_target: boolean
   /** By day, then start. */
@@ -1278,8 +1303,8 @@ export interface PlanWeeks {
   weeks: PlannedWeek[]
 }
 
-/** What a target is a fraction of. */
-export type Anchor = 'ftp' | 'lthr'
+/** What a target is worked out against. */
+export type Anchor = 'ftp' | 'lthr' | 'threshold_pace' | 'css'
 
 /** What a step of a planned session is for. */
 export type StepKind = 'warmup' | 'work' | 'recovery' | 'cooldown'
@@ -1289,10 +1314,16 @@ export interface SessionStep {
   kind: StepKind
   seconds: number
   anchor: Anchor
-  /** Whole watts against FTP, whole beats per minute against LTHR, low end first. */
+  /**
+   * Whole numbers: watts against FTP and beats per minute against LTHR, low end
+   * first; seconds per kilometre against threshold pace and seconds per 100 m
+   * against CSS, the faster end (the smaller number) first.
+   */
   target: [number, number]
-  /** The same ends as whole percentages of the anchor. */
-  percent: [number, number]
+  /** The same ends as whole percentages of the anchor; null against CSS. */
+  percent: [number, number] | null
+  /** The distance of a swim step measured by distance, in metres; else null. */
+  metres: number | null
 }
 
 /** Steps done `count` times over. */
@@ -1301,13 +1332,24 @@ export interface SessionRepeat {
   steps: SessionStep[]
 }
 
+/**
+ * The thresholds a session's targets were worked out from; null for one there
+ * was none of. A threshold pace in seconds per kilometre, a CSS per 100 m.
+ */
+export interface SessionSnapshot {
+  ftp: number | null
+  lthr: number | null
+  threshold_pace: number | null
+  css: number | null
+}
+
 /** One planned session, as its own page shows it (GET /plan/sessions/{id}). */
 export interface PlannedSessionDetail extends PlanSession {
   /** The Monday of its week. */
   week_start: string
   /** The thresholds its targets were worked out from; null for one there was none of. */
-  snapshot: { ftp: number | null; lthr: number | null }
-  /** In the order they are ridden, a repeat once with its count. */
+  snapshot: SessionSnapshot
+  /** In the order they are done, a repeat once with its count. */
   steps: (SessionStep | SessionRepeat)[]
   /** Intervals.icu's plain-text workout; null for a session with two target kinds. */
   text: string | null

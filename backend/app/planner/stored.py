@@ -17,8 +17,9 @@ threshold pace and a CSS only when it has them.
 in spec 6). It is read back by `same_inputs`, which compares two copies; by
 `app.planner.store`, which reads `first_position` and `event` of the plan of
 the week before to place the week in the cycle; and by `app.api.plan`, which
-reads `today`, `event`, `snapshot`, `reference_load`, `fitness` and
-`series_last_day` to say when and from what a plan was made.
+reads `today`, `event`, `snapshot`, `reference_load`, `fitness`,
+`series_last_day` and the plan's sports (`sports_planned`) to say when, from
+what and for which sports a plan was made.
 """
 
 import math
@@ -26,6 +27,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any, get_args
 
 from app.athlete.availability import WEEKDAYS, to_stored
+from app.methodology.schema import Sport
 from app.planner.model import (
     Anchor,
     Item,
@@ -35,7 +37,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.plan import MadePlan
-from app.planner.week import BIKE, RUN
+from app.planner.week import BIKE, RUN, SPORTS
 from app.planner.zones import ZONES, TimeInZones
 
 # The version of the shape of `parameters`. Still 1 after step 6 of stage 3:
@@ -333,6 +335,27 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     if inputs.sports != (BIKE,):
         copy["sports"] = list(inputs.sports)
     return copy
+
+
+def sports_planned(copy: Mapping[str, Any]) -> tuple[Sport, ...]:
+    """The sports a stored plan was made for, read from its copy of the inputs, in the
+    order bike, run, swim.
+
+    `parameters` writes `"sports"` only when they are not the bike alone, so a
+    copy without the key is of the bike alone. A ValueError for a `"sports"`
+    that is not a list of one or more of the sports, each once, in that order.
+    """
+    if "sports" not in copy:
+        return (BIKE,)
+    stored = copy["sports"]
+    if (
+        not isinstance(stored, list)
+        or not stored
+        or not all(isinstance(one, str) and one in SPORTS for one in stored)
+        or stored != [one for one in SPORTS if one in stored]
+    ):
+        raise ValueError("a plan's sports are one or more of bike, run and swim, in that order")
+    return tuple(one for one in SPORTS if one in stored)
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

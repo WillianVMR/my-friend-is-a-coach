@@ -195,6 +195,18 @@ def test_without_an_event_the_athlete_trains_for_a_base(api: TestClient, athlete
     }
 
 
+@pytest.mark.parametrize(
+    "sports", [["run"], ["bike", "swim"], ["bike", "run", "swim"], ["run", "swim"]]
+)
+def test_the_base_names_the_sports_of_the_profile(
+    api: TestClient, athlete: Athlete, engine: Engine, sports: list[str]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).sports = sports
+
+    assert api.get(GOALS).json()["in_force"] == BASE | {"sports": sports}
+
+
 def test_today_is_today_where_the_athlete_lives(
     api: TestClient, athlete: Athlete, clock: Clock
 ) -> None:

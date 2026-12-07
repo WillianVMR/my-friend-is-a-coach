@@ -218,10 +218,9 @@ export function ThresholdsSection() {
         one Intervals.icu recorded on the days before your first. A run&rsquo;s
         or a swim&rsquo;s load counts towards your fitness only from the first
         day of yours on: before it, Intervals.icu&rsquo;s own load counts. The
-        plan generated on Planning reads the bike&rsquo;s FTP and LTHR. Nothing
-        reads its maximum heart rate yet, nor the run&rsquo;s heart rates: the
-        run&rsquo;s and the swim&rsquo;s sessions come later, with the triathlon
-        weeks.
+        plan generated on Planning reads the bike&rsquo;s FTP and LTHR, the
+        run&rsquo;s threshold pace and the swim&rsquo;s CSS, for the sports it
+        plans. Nothing reads a maximum heart rate yet, nor the run&rsquo;s LTHR.
       </p>
       {asked.isPending ? (
         <Pending />

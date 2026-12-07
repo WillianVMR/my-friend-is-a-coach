@@ -80,6 +80,8 @@
     "made_from": {
       "ftp": 250.0,
       "lthr": 160.0,
+      "threshold_pace": null,
+      "css": null,
       "reference_load": 350.0,
       "fitness": 41.5,
       "series_last_day": "2026-12-02",

@@ -152,8 +152,7 @@ function Standing({
           </div>
         </fieldset>
         <p className={`${styles.aside} ${styles.whole}`}>
-          Plans train the bike alone for now: run and swim sessions come later,
-          with the triathlon weeks.
+          Generate plans the sports ticked here.
         </p>
         <div className={styles.confirmingButtons}>
           <button

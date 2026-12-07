@@ -147,6 +147,29 @@ describe('what is still missing before a week can be generated', () => {
     expect(within(block()).queryByRole('link', { name: /Planning/ })).toBeNull()
   })
 
+  it('lists what a week of runs and swims misses, each a link to its section', async () => {
+    await open({
+      [PLAN]: json(
+        missing(
+          {
+            case: 'no_threshold_pace',
+            sentence: 'Made-up: no threshold pace.',
+          },
+          { case: 'no_css', sentence: 'Made-up: no CSS.' },
+          { case: 'no_run_window', sentence: 'Made-up: no run window.' },
+          { case: 'no_swim_window', sentence: 'Made-up: no swim window.' },
+        ),
+      ),
+    })
+
+    expect(listed()).toEqual([
+      ['Made-up: no threshold pace.', '#thresholds'],
+      ['Made-up: no CSS.', '#thresholds'],
+      ['Made-up: no run window.', '#availability'],
+      ['Made-up: no swim window.', '#availability'],
+    ])
+  })
+
   it('stands under the links to the sections, above the first section', async () => {
     await open({ [PLAN]: json(missing(NO_FTP)) })
 

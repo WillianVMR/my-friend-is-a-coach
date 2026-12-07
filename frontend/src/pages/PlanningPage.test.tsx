@@ -1322,3 +1322,187 @@ describe('the Publish block', () => {
     )
   })
 })
+
+/**
+ * A made-up week of three sports (step 10 of stage 3): the example's key
+ * ride on Wednesday, a run on the treadmill on Thursday and a swim on
+ * Saturday. Its sums by sport are the server's, as it would send them.
+ */
+const SEVERAL: Partial<PlannedWeek> = {
+  load: 190.5,
+  seconds: 9000,
+  by_sport: [
+    // 3,600 s is 1 h 0 min, 2,700 s is 45 min; 3,600 / 9,000 = 0.4, 2,700 / 9,000 = 0.3.
+    { sport: 'bike', seconds: 3600, load: 78.5, share: 0.4 },
+    { sport: 'run', seconds: 2700, load: 72, share: 0.3 },
+    { sport: 'swim', seconds: 2700, load: 40, share: 0.3 },
+  ],
+  limited_by: {
+    case: 'windows',
+    sentence: 'The easy sessions stop at what the windows hold.',
+  },
+  sessions: [
+    planWeeksExample.weeks[0]!.sessions[0]!,
+    {
+      id: '01938a2e-7c00-7000-8000-000000000011',
+      day: '2026-12-10',
+      start: '18:30',
+      seconds: 2700,
+      title: 'Endurance run on the treadmill',
+      sport: 'run',
+      environment: 'treadmill',
+      key: false,
+      level: null,
+      load: 72,
+      reason: {
+        case: 'fill',
+        sentence: 'Easy running that brings the week to its load.',
+      },
+    },
+    {
+      id: '01938a2e-7c00-7000-8000-000000000012',
+      day: '2026-12-12',
+      start: '07:00',
+      seconds: 2700,
+      title: 'Endurance swim in the pool',
+      sport: 'swim',
+      environment: 'pool',
+      key: false,
+      level: null,
+      load: 40,
+      reason: {
+        case: 'fill',
+        sentence: 'Easy swimming that brings the week to its load.',
+      },
+    },
+  ],
+}
+
+describe('a week of several sports', () => {
+  it('shows each sport’s time, load and share of the time, as the server sends them', async () => {
+    await open({ [WEEKS]: json(weeks(SEVERAL)) })
+
+    const region = await weekRegion()
+    expect(
+      figures(within(region).getByRole('group', { name: 'The week by sport' })),
+    ).toEqual([
+      ['Bike', '1 h 0 minLoad 78.540% of the time'],
+      ['Run', '45 minLoad 72.030% of the time'],
+      ['Swim', '45 minLoad 40.030% of the time'],
+    ])
+    expect(
+      within(region).getByText(
+        'The easy sessions stop at what the windows hold.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says the sport of each session in a word', async () => {
+    await open({ [WEEKS]: json(weeks(SEVERAL)) })
+
+    const region = await weekRegion()
+    const days = within(
+      within(region).getByRole('list', { name: 'Days of the week' }),
+    ).getAllByRole('listitem', { name: /./ })
+    const [, , wednesday, thursday, , saturday] = days
+    expect(within(wednesday!).getByText('Ride')).toBeInTheDocument()
+    const run = within(thursday!)
+    expect(run.getByText('Run')).toBeInTheDocument()
+    expect(run.getByText('Endurance run on the treadmill')).toBeInTheDocument()
+    expect(
+      run.getByText('Easy running that brings the week to its load.'),
+    ).toBeInTheDocument()
+    const swim = within(saturday!)
+    expect(swim.getByText('Swim')).toBeInTheDocument()
+    expect(swim.getByText('Load 40.0')).toBeInTheDocument()
+  })
+
+  it('shows neither the sums by sport nor a sport beside a session in a week of the bike alone', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(
+      within(region).queryByRole('group', { name: 'The week by sport' }),
+    ).toBeNull()
+    expect(within(region).queryByText('Ride')).toBeNull()
+  })
+
+  it('says the sport of each session in a week of the run alone, with no sums by sport', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          ...SEVERAL,
+          by_sport: [{ sport: 'run', seconds: 2700, load: 72, share: 1 }],
+          sessions: [SEVERAL.sessions![1]!],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(within(region).getByText('Run')).toBeInTheDocument()
+    expect(
+      within(region).queryByRole('group', { name: 'The week by sport' }),
+    ).toBeNull()
+  })
+})
+
+describe('what a plan of several sports was made from', () => {
+  const madeFrom = () =>
+    figures(
+      within(screen.getByRole('region', { name: 'Made from' })).getByRole(
+        'group',
+        { name: 'What the plan was made from' },
+      ),
+    )
+
+  it('names the threshold pace and the CSS besides the FTP and the LTHR, and the series of its sports', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            // Made up: 270 s per km is 4:30, 100.5 s per 100 m is 1:40.5.
+            threshold_pace: 270,
+            css: 100.5,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom()).toEqual([
+      ['Made on', '2 Dec 2026'],
+      ['Methodology', 'Polarized 80/20'],
+      ['FTP', '250 W'],
+      ['LTHR', '160 bpm'],
+      ['Threshold pace', '4:30/km'],
+      ['CSS', '1:40.5/100 m'],
+      ['Reference load', '350.0'],
+      ['Fitness before the week', '41.5'],
+      ['Series up to', '2 Dec 2026'],
+    ])
+  })
+
+  it('has no FTP or LTHR row in a plan without the bike', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            ftp: null,
+            lthr: null,
+            threshold_pace: 270,
+            css: null,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(2, 4)).toEqual([
+      ['Threshold pace', '4:30/km'],
+      ['Reference load', '350.0'],
+    ])
+    expect(madeFrom().map(([name]) => name)).not.toContain('FTP')
+    expect(madeFrom().map(([name]) => name)).not.toContain('LTHR')
+    expect(madeFrom().map(([name]) => name)).not.toContain('CSS')
+  })
+})

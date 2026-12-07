@@ -16,7 +16,7 @@ import math
 import uuid
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
@@ -37,13 +37,14 @@ from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import PhaseName
+from app.methodology.schema import PhaseName, Sport
 from app.planner import store
 from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import empty_phase_text
 from app.planner.ready import MISSING, MissingCase
-from app.planner.week import LIMITED_BY, LimitedBy
+from app.planner.stored import sports_planned
+from app.planner.week import LimitedBy, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
@@ -115,13 +116,20 @@ class PlanWeek(BaseModel):
 class MadeFrom(BaseModel):
     """What the plan was made from, as its copy of the inputs holds it."""
 
-    ftp: float
+    # The bike's FTP and LTHR, null in a plan without the bike; the run's
+    # threshold pace in seconds per kilometre and the swim's CSS in seconds per
+    # 100 m, each null unless the plan's snapshot holds it.
+    ftp: float | None
     lthr: float | None
+    threshold_pace: float | None
+    css: float | None
     reference_load: float
     fitness: float
     series_last_day: date | None
-    # On some day of the plan's generated week, the FTP or the LTHR that holds,
-    # as the thresholds stand now, is not the one the plan was made with.
+    # On some day of the plan's generated week, a threshold the plan is made
+    # with, as the thresholds stand now, is not the one the plan was made with:
+    # the bike's FTP and LTHR when the bike is planned, the run's threshold pace
+    # when the run is, the swim's CSS when the swim is.
     thresholds_changed: bool
 
 
@@ -165,10 +173,22 @@ class GenerateSent(BaseModel):
 
 
 class WeekLimitedBy(BaseModel):
-    """What stopped the easy riding from being longer, with its fixed sentence."""
+    """What stopped the easy training from being longer, with its fixed sentence, said of
+    the plan's sports."""
 
     case: LimitedBy
     sentence: str
+
+
+class SportShare(BaseModel):
+    """What one of the plan's sports adds up to in a generated week."""
+
+    sport: Sport
+    # The sum of its sessions' seconds and of their planned loads.
+    seconds: int
+    load: float
+    # Its seconds over the week's, a fraction; 0.0 when the week has no seconds.
+    share: float
 
 
 class PlannedWeek(BaseModel):
@@ -185,6 +205,10 @@ class PlannedWeek(BaseModel):
     # The sum of its sessions' planned loads, and of their seconds.
     load: float
     seconds: int
+    # Each of the plan's sports in the order bike, run, swim, one with no session
+    # in the week with zeros (decided by the athlete on 2026-12-07, step 10 of
+    # stage 3).
+    by_sport: list[SportShare]
     limited_by: WeekLimitedBy
     above_target: bool
     # By day, then start.
@@ -196,27 +220,25 @@ class PlanWeeks(BaseModel):
     weeks: list[PlannedWeek]
 
 
-# The page of a planned session shows a ride's steps, as the frontend's type
-# `Anchor` has it. The step that stores a run and a swim (step 10 of stage 3)
-# widens this model, its example and the frontend's type together.
-ShownAnchor = Literal["ftp", "lthr"]
-SHOWN_ANCHORS: dict[Anchor, ShownAnchor] = {"ftp": "ftp", "lthr": "lthr"}
-# No stored session reaches it yet: the plan's tables hold rides only.
-NOT_A_RIDES_STEP = "the page of a planned session shows a ride's steps only so far"
-
-
 class SessionStep(BaseModel):
     """A stretch of a planned session at one target."""
 
     kind: StepKind
     seconds: int
-    anchor: ShownAnchor
-    # Whole watts against FTP, whole beats per minute against LTHR, low end
-    # first: the numbers stored when the session was planned.
+    anchor: Anchor
+    # The numbers stored when the session was planned, whole as `resolve` gives
+    # them (`app.planner.targets`, a half going up): watts against FTP and beats
+    # per minute against LTHR, low end first; seconds per kilometre against
+    # threshold pace and seconds per 100 m against CSS, the faster end (the
+    # smaller number) first.
     target: tuple[int, int]
     # The same ends as whole percentages of the anchor, rounded as the workout
-    # text rounds them (`app.publishing.text.percents`).
-    percent: tuple[int, int]
+    # text rounds them (`app.publishing.text.percents`); against threshold pace
+    # of threshold speed. Null against CSS, whose range is an offset in seconds
+    # per 100 m and no percentage.
+    percent: tuple[int, int] | None
+    # The distance of a swim step measured by distance, in metres; else null.
+    metres: int | None
 
 
 class SessionRepeat(BaseModel):
@@ -231,6 +253,9 @@ class SessionSnapshot(BaseModel):
 
     ftp: float | None
     lthr: float | None
+    # Seconds per kilometre and seconds per 100 m.
+    threshold_pace: float | None
+    css: float | None
 
 
 class PlannedSessionDetail(PlanSession):
@@ -239,7 +264,7 @@ class PlannedSessionDetail(PlanSession):
     # The Monday of its week.
     week_start: date
     snapshot: SessionSnapshot
-    # In the order they are ridden, a repeat once with its count.
+    # In the order they are done, a repeat once with its count.
     steps: list[SessionStep | SessionRepeat]
     # Intervals.icu's plain-text workout (spec 14.3), null for a session whose
     # steps have both target kinds, which the text refuses.
@@ -389,7 +414,12 @@ def get_planned_session(
         {
             **session_fields(row),
             "week_start": plan.week_start,
-            "snapshot": SessionSnapshot(ftp=value.snapshot.ftp, lthr=value.snapshot.lthr),
+            "snapshot": SessionSnapshot(
+                ftp=value.snapshot.ftp,
+                lthr=value.snapshot.lthr,
+                threshold_pace=value.snapshot.threshold_pace,
+                css=value.snapshot.css,
+            ),
             "steps": [_session_item(item) for item in value.steps],
             "text": text,
             "published": published,
@@ -497,29 +527,44 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
     Decided (spec 12.1): a value confirmed later leaves the week's targets as
     they were, and Planning says so. A ruling of step 11: the thresholds
     changed when, on any day of the plan's generated week, Monday to Sunday,
-    the FTP or the LTHR in force by what is confirmed now is not the one in the
-    plan's snapshot; one that appears where the snapshot had none, or the
-    reverse, counts. Nothing changes the week by itself.
+    a threshold in force by what is confirmed now is not the one in the plan's
+    snapshot; one that appears where the snapshot had none, or the reverse,
+    counts. Nothing changes the week by itself. The thresholds compared are
+    those the plan is made with, by its sports (`_MADE_WITH`, decided by the
+    athlete on 2026-12-07, step 10 of stage 3): another sport's are not read.
     """
     snapshot = copy["snapshot"]
-    # The bike's, which the snapshot holds.
-    held = stored_thresholds.confirmed(session, plan.athlete_id, stored_thresholds.BIKE)
-    now_held = [
-        (kind, stored_thresholds.in_force(held.get(kind, []), day))
-        for day in week_of(plan.week_start).days
-        for kind in ("ftp", "lthr")
-    ]
+    days = week_of(plan.week_start).days
+    changed = False
+    for sport in sports_planned(copy):
+        held = stored_thresholds.confirmed(session, plan.athlete_id, sport)
+        for kind in _MADE_WITH[sport]:
+            for day in days:
+                one = stored_thresholds.in_force(held.get(kind, []), day)
+                # A threshold pace or a CSS is in the snapshot only when held.
+                if (None if one is None else one.value) != snapshot.get(kind):
+                    changed = True
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
         lthr=snapshot["lthr"],
+        threshold_pace=snapshot.get("threshold_pace"),
+        css=snapshot.get("css"),
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
-        thresholds_changed=any(
-            (None if one is None else one.value) != snapshot[kind] for kind, one in now_held
-        ),
+        thresholds_changed=changed,
     )
+
+
+# The thresholds a plan is made with, by its sports: what `store` reads into a
+# plan's snapshot for each sport planned (`store._snapshot`). The run's heart
+# rates are not among them: no plan reads them.
+_MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
+    "bike": ("ftp", "lthr"),
+    "run": ("threshold_pace",),
+    "swim": ("css",),
+}
 
 
 # --- GET /plan/weeks ----------------------------------------------------------------------
@@ -528,6 +573,8 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
 def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
     week = generated.week
     rows = generated.rows
+    sports = sports_planned(generated.plan.parameters)
+    seconds = sum(row.seconds for row in rows)
     return PlannedWeek(
         week_start=week.week_start,
         week_end=week_of(week.week_start).last_day,
@@ -537,32 +584,47 @@ def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         planned_days=week.planned_days,
         target_load=week.target_load,
         load=math.fsum(row.planned_load for row in rows),
-        seconds=sum(row.seconds for row in rows),
+        seconds=seconds,
+        by_sport=[_sport_share(sport, rows, seconds) for sport in sports],
         # The generated week of a plan always says what limited it.
-        limited_by=_limited_by(cast(LimitedBy, week.limited_by)),
+        limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
         sessions=[plan_session(row) for row in rows],
     )
 
 
-def _limited_by(case: LimitedBy) -> WeekLimitedBy:
-    return WeekLimitedBy(case=case, sentence=LIMITED_BY[case])
+def _sport_share(
+    sport: Sport, rows: tuple[PlannedSessionRow, ...], week_seconds: int
+) -> SportShare:
+    """What the sessions of `sport` add up to in a week of `week_seconds` seconds."""
+    own = [row for row in rows if row.sport == sport]
+    seconds = sum(row.seconds for row in own)
+    return SportShare(
+        sport=sport,
+        seconds=seconds,
+        load=math.fsum(row.planned_load for row in own),
+        share=0.0 if week_seconds == 0 else seconds / week_seconds,
+    )
+
+
+def _limited_by(case: LimitedBy, sports: tuple[Sport, ...]) -> WeekLimitedBy:
+    # A plan of the bike alone says `LIMITED_BY`'s sentence, as before.
+    return WeekLimitedBy(case=case, sentence=limited_by_sentence(case, sports))
 
 
 # --- GET /plan/sessions/{id} --------------------------------------------------------------
 
 
 def _session_step(step: PlannedStep) -> SessionStep:
-    """A ride's step as the page shows it; a ValueError for a step against another anchor."""
-    anchor = SHOWN_ANCHORS.get(step.anchor)
-    if anchor is None:
-        raise ValueError(NOT_A_RIDES_STEP)
+    """A step as the page shows it, against any anchor."""
     return SessionStep(
         kind=step.kind,
         seconds=step.seconds,
-        anchor=anchor,
+        anchor=step.anchor,
         target=step.resolved,
-        percent=percents(step),
+        # `percents` refuses a step against CSS, which has no percentage.
+        percent=None if step.anchor == "css" else percents(step),
+        metres=step.metres,
     )
 
 

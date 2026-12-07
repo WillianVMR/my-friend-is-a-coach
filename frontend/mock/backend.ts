@@ -3394,6 +3394,12 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *   begun            the plan's week is the running one, with no event;
  *                    next week is not planned
  *   no-athlete       nothing has come in yet
+ *   triathlon        a plan of the bike, the run and the swim whose week is
+ *                    next week: rides, runs outdoors and on the treadmill and
+ *                    swims in the pool, its by-sport sums and the threshold
+ *                    pace and CSS it was made with; Generate again makes it
+ *                    anew. Its sessions' pages show paces, and one swim step
+ *                    by distance (`/calendar/planned/<id>?plan=triathlon`)
  *
  * Each scene keeps its plan while this server runs. The numbers are invented,
  * and a week's load and time are the sums of its sessions', as on the server.
@@ -3409,6 +3415,7 @@ const PLAN_SCENES = [
   'marked',
   'begun',
   'no-athlete',
+  'triathlon',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -3430,7 +3437,12 @@ const MISSING_SENTENCES: Record<MissingCase, string> = {
   no_ftp: 'A week cannot be planned without an FTP.',
   no_lthr:
     'Easy rides outdoors and sessions by heart rate cannot be planned without an LTHR.',
+  no_threshold_pace:
+    'A week with runs cannot be planned without a threshold pace.',
+  no_css: 'A week with swims cannot be planned without a CSS.',
   no_window: 'No window of the weekly template allows the bike.',
+  no_run_window: 'No window of the weekly template allows the run.',
+  no_swim_window: 'No window of the weekly template allows the swim.',
   no_methodology: 'No methodology is chosen.',
 }
 const NOTHING_FITS =
@@ -3540,6 +3552,8 @@ function plannedWeek(
       64.5,
     ),
   ]
+  const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
+  const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
   return {
     week_start: monday,
     week_end: daysAfter(monday, 6),
@@ -3548,14 +3562,222 @@ function plannedWeek(
     kind: 'build',
     planned_days: 7,
     target_load: above ? 360 : 380,
-    load: round(sessions.reduce((sum, one) => sum + one.load, 0)),
-    seconds: sessions.reduce((sum, one) => sum + one.seconds, 0),
+    load,
+    seconds,
+    // A plan of the bike alone: the bike holds the whole week.
+    by_sport: [{ sport: 'bike', seconds, load, share: 1 }],
     limited_by: {
       case: above ? 'target' : 'windows',
       sentence: above ? LIMITED_BY_TARGET : LIMITED_BY_WINDOWS,
     },
     above_target: above,
     sessions,
+  }
+}
+
+/** The server's sentences of a run and a swim, copied from `app/planner/model.py`. */
+const REASONS_BY_SPORT = {
+  bike: REASONS,
+  run: {
+    key: "One of the week's key sessions.",
+    long: "The week's long run.",
+    fill: 'Easy running that brings the week to its load.',
+  },
+  swim: {
+    key: "One of the week's key sessions.",
+    long: "The week's long swim.",
+    fill: 'Easy swimming that brings the week to its load.',
+  },
+} as const
+
+/** The server's sentence for a week of several sports, copied from `app/planner/week.py`. */
+const LIMITED_BY_WINDOWS_OF_SEVERAL =
+  'The easy sessions stop at what the windows hold.'
+
+/** One invented session of any sport on the day `offset` days after the Monday. */
+function sportSession(
+  monday: string,
+  serial: number,
+  offset: number,
+  start: string,
+  seconds: number,
+  title: string,
+  sport: PlanSession['sport'],
+  environment: PlanSession['environment'],
+  reason: keyof typeof REASONS,
+  load: number,
+): PlanSession {
+  return {
+    id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
+    day: daysAfter(monday, offset),
+    start,
+    seconds,
+    title,
+    sport,
+    environment,
+    key: reason === 'key',
+    level: reason === 'key' ? 0 : null,
+    load,
+    reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
+  }
+}
+
+/**
+ * The triathlete's week from `monday`, invented, with the lengths the
+ * thresholds of TRIATHLON_SNAPSHOT give:
+ *
+ *   bike  Long intervals 75 min + Endurance ride outdoors 180 min = 15,300 s,
+ *         load 82.5 + 150 = 232.5
+ *   run   Short run intervals 53 min + Endurance run on the treadmill 45 min
+ *         + Endurance run outdoors 75 min = 10,380 s, load 70 + 38 + 72.5 = 180.5
+ *   swim  Endurance swim in the pool 50 min + Short swim intervals 1,590 s
+ *         = 4,590 s, load 40 + 35.5 = 75.5
+ *
+ * 30,270 s and a load of 488.5 in all; shares 15,300/30,270, 10,380/30,270
+ * and 4,590/30,270, which add up to 1. No ride and run share a day, and the long ride is on Friday: no long run the day after a long ride (W-CROSS).
+ */
+function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      2,
+      '07:00',
+      3180,
+      'Short run intervals',
+      'run',
+      'outdoor',
+      'key',
+      70,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      3,
+      '06:30',
+      1590,
+      'Short swim intervals',
+      'swim',
+      'pool',
+      'key',
+      35.5,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      3,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    sportSession(
+      monday,
+      serial + 6,
+      4,
+      '07:00',
+      10800,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'long',
+      150,
+    ),
+    sportSession(
+      monday,
+      serial + 7,
+      6,
+      '08:00',
+      4500,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'long',
+      72.5,
+    ),
+  ]
+  const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
+  const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
+  const sports = ['bike', 'run', 'swim'] as const
+  return {
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    made_on: madeOn,
+    phase: 'base',
+    kind: 'build',
+    planned_days: 7,
+    target_load: 500,
+    load,
+    seconds,
+    // As the server works it out from the stored sessions.
+    by_sport: sports.map((sport) => {
+      const own = sessions.filter((one) => one.sport === sport)
+      const sportSeconds = own.reduce((sum, one) => sum + one.seconds, 0)
+      return {
+        sport,
+        seconds: sportSeconds,
+        load: round(own.reduce((sum, one) => sum + one.load, 0)),
+        share: sportSeconds / seconds,
+      }
+    }),
+    limited_by: { case: 'windows', sentence: LIMITED_BY_WINDOWS_OF_SEVERAL },
+    above_target: false,
+    sessions,
+  }
+}
+
+/** The triathlete's plan: the plan towards an event, made with every threshold. */
+function triathlonPlan(monday: string, madeOn: string): StoredPlan {
+  const plan = planTowardsEvent(monday, madeOn, false)
+  return {
+    ...plan,
+    event: { name: 'Made-up Fondo of the Lakes', day: daysAfter(monday, 33) },
+    weeks: outlineWeeks(
+      monday,
+      [
+        ['base', 'build', 500, 'progression'],
+        ['base', 'recovery', 375, 'progression'],
+        ['build', 'build', 540, 'ramp'],
+        ['taper', 'taper', 340, 'ceiling'],
+        ['taper', 'taper', 200, 'ceiling'],
+      ],
+      5,
+    ),
+    made_from: {
+      ...plan.made_from,
+      threshold_pace: TRIATHLON_SNAPSHOT.threshold_pace,
+      css: TRIATHLON_SNAPSHOT.css,
+      reference_load: 462.5,
+      fitness: 55.5,
+    },
   }
 }
 
@@ -3637,6 +3859,8 @@ function planTowardsEvent(
     made_from: {
       ftp: 250,
       lthr: 165,
+      threshold_pace: null,
+      css: null,
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
@@ -3690,6 +3914,11 @@ function freshPlan(scene: PlanScene): PlanState {
     case 'begun':
       // Made on the Friday before its week.
       return keep(planOfBase(thisMonday, daysAfter(thisMonday, -3)), false)
+    case 'triathlon': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, triathlonWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     default:
       return { plan: null, weeks }
   }
@@ -3788,8 +4017,15 @@ function generate(
   state.plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : planTowardsEvent(monday, dayBefore(0), false)
-  state.weeks.set(monday, plannedWeek(monday, dayBefore(0), false))
+      : scene === 'triathlon'
+        ? triathlonPlan(monday, dayBefore(0))
+        : planTowardsEvent(monday, dayBefore(0), false)
+  state.weeks.set(
+    monday,
+    scene === 'triathlon'
+      ? triathlonWeek(monday, dayBefore(0))
+      : plannedWeek(monday, dayBefore(0), false),
+  )
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
 }
 
@@ -3858,6 +4094,10 @@ const HARDER_MINUTES: Record<string, { moderate: number; high: number }> = {
   'Long intervals': { moderate: 0, high: 24 },
   // Four times 8 minutes up to FTP, none above it (see OVER_UNDERS).
   'Over-unders': { moderate: 32, high: 0 },
+  // Four times 4 minutes faster than threshold pace (see SHORT_RUN_INTERVALS).
+  'Short run intervals': { moderate: 0, high: 16 },
+  // Six times 98 s faster than CSS (see SHORT_SWIM_INTERVALS).
+  'Short swim intervals': { moderate: 0, high: 9.8 },
 }
 
 /** The base phase of the made-up polarized file, which every week here is of. */
@@ -4053,7 +4293,18 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
  * heart rate. Reach it from `/calendar?plan=marked` or `/planning?plan=marked`.
  * The Over-unders of this week, under every scene, has one kind.
  */
-const SNAPSHOT = { ftp: 250, lthr: 165 }
+const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
+
+/**
+ * The `triathlon` scene's plan holds every threshold: a threshold pace of
+ * 4:30/km (270 s) and a CSS of 1:40/100 m (100 s) besides the bike's.
+ */
+const TRIATHLON_SNAPSHOT = {
+  ftp: 250,
+  lthr: 165,
+  threshold_pace: 270,
+  css: 100,
+}
 
 const by = (
   kind: SessionStep['kind'],
@@ -4061,22 +4312,32 @@ const by = (
   anchor: SessionStep['anchor'],
   target: [number, number],
   percent: [number, number],
-): SessionStep => ({ kind, seconds: minutes * 60, anchor, target, percent })
+): SessionStep => ({
+  kind,
+  seconds: minutes * 60,
+  anchor,
+  target,
+  percent,
+  metres: null,
+})
+
+/** A ride's target and its percentages. */
+type ByPower = { target: [number, number]; percent: [number, number] }
 
 /** An easy step by power: 250 × 0.56 = 140 W; 250 × 0.75 = 187.5, a half up, 188 W. */
-const EASY_BY_POWER: Pick<SessionStep, 'target' | 'percent'> = {
+const EASY_BY_POWER: ByPower = {
   target: [140, 188],
   percent: [56, 75],
 }
 
 /** A recovery: 250 × 0.45 = 112.5, a half up, 113 W; 250 × 0.55 = 137.5, 138 W. */
-const RECOVERY: Pick<SessionStep, 'target' | 'percent'> = {
+const RECOVERY: ByPower = {
   target: [113, 138],
   percent: [45, 55],
 }
 
 /** A cool-down: 113 W as above; 250 × 0.65 = 162.5, a half up, 163 W. */
-const COOL_DOWN: Pick<SessionStep, 'target' | 'percent'> = {
+const COOL_DOWN: ByPower = {
   target: [113, 163],
   percent: [45, 65],
 }
@@ -4149,6 +4410,98 @@ const TRAINER_TEXT: Record<number, string> = {
   5400: '- 1h30m 56-75%',
 }
 
+/**
+ * A run's step by pace: the threshold pace over the fraction, a half up, the
+ * faster end first; its percentages are the fraction's (of threshold speed).
+ * Easy: 270 / 0.88 = 306.8, 307 s (5:07); 270 / 0.78 = 346.2, 346 s (5:46).
+ */
+const byPace = (
+  kind: SessionStep['kind'],
+  seconds: number,
+  target: [number, number],
+  percent: [number, number],
+): SessionStep => ({
+  kind,
+  seconds,
+  anchor: 'threshold_pace',
+  target,
+  percent,
+  metres: null,
+})
+const EASY_RUN: [[number, number], [number, number]] = [
+  [307, 346],
+  [78, 88],
+]
+
+/**
+ * Short run intervals, 53 min: 15 min easy, four times 4 min at 104–110%
+ * (270 / 1.10 = 245.5, 245 s; 270 / 1.04 = 259.6, 260 s) with 3 min at
+ * 65–78% (346 s; 270 / 0.65 = 415.4, 415 s), and 10 min easy.
+ */
+const SHORT_RUN_INTERVALS: PlannedSessionDetail['steps'] = [
+  byPace('warmup', 900, ...EASY_RUN),
+  {
+    count: 4,
+    steps: [
+      byPace('work', 240, [245, 260], [104, 110]),
+      byPace('recovery', 180, [346, 415], [65, 78]),
+    ],
+  },
+  byPace('cooldown', 600, ...EASY_RUN),
+]
+const SHORT_RUN_INTERVALS_TEXT =
+  'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 4m 4:05/km-4:20/km Pace\n- 3m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace'
+
+/**
+ * A swim's step against CSS: CSS plus the offsets, the faster end first, and
+ * no percentage. By distance, its time is the metres at the middle of the
+ * offsets, a half up: 400 m at 111 s per 100 m is 444 s.
+ */
+const byCss = (
+  kind: SessionStep['kind'],
+  seconds: number,
+  target: [number, number],
+  metres: number | null,
+): SessionStep => ({
+  kind,
+  seconds,
+  anchor: 'css',
+  target,
+  percent: null,
+  metres,
+})
+
+/**
+ * Short swim intervals, 1,590 s: 400 m easy at +8 to +14 s (108–114 s,
+ * 444 s), six times 100 m at −4 to −1 s (96–99 s; 97.5 s, 98 s) with 50 m
+ * easy (55.5 s, 56 s), and 200 m easy (222 s). 444 + 6 × (98 + 56) + 222 =
+ * 1,590 s.
+ */
+const SHORT_SWIM_INTERVALS: PlannedSessionDetail['steps'] = [
+  byCss('warmup', 444, [108, 114], 400),
+  {
+    count: 6,
+    steps: [
+      byCss('work', 98, [96, 99], 100),
+      byCss('recovery', 56, [108, 114], 50),
+    ],
+  },
+  byCss('cooldown', 222, [108, 114], 200),
+]
+const SHORT_SWIM_INTERVALS_TEXT =
+  'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n6x\n- 100mtr 1:36/100m-1:39/100m Pace\n- 50mtr 1:48/100m-1:54/100m Pace\n\nCool-down\n- 200mtr 1:48/100m-1:54/100m Pace'
+
+/** An easy run is one step at 78–88%, its text by length. */
+const EASY_RUN_TEXT: Record<number, string> = {
+  2700: '- 45m 5:07/km-5:46/km Pace',
+  4500: '- 1h15m 5:07/km-5:46/km Pace',
+}
+
+/** An easy swim is one step by time at +8 to +15 s (108–115 s); its text by length. */
+const EASY_SWIM_TEXT: Record<number, string> = {
+  3000: '- 50m 1:48/100m-1:55/100m Pace',
+}
+
 /** The steps and text of a session, by its title and length. */
 function stepsOf(
   one: PlanSession,
@@ -4158,11 +4511,28 @@ function stepsOf(
   const said = (texts: Record<number, string>) => {
     const text = texts[one.seconds]
     if (text === undefined) {
-      throw new Error(`The stand-in has no text for a ride of ${minutes} min`)
+      throw new Error(
+        `The stand-in has no text for a session of ${minutes} min`,
+      )
     }
     return text
   }
   switch (one.title) {
+    case 'Short run intervals':
+      return { steps: SHORT_RUN_INTERVALS, text: SHORT_RUN_INTERVALS_TEXT }
+    case 'Short swim intervals':
+      return { steps: SHORT_SWIM_INTERVALS, text: SHORT_SWIM_INTERVALS_TEXT }
+    case 'Endurance run outdoors':
+    case 'Endurance run on the treadmill':
+      return {
+        steps: [byPace('work', one.seconds, ...EASY_RUN)],
+        text: said(EASY_RUN_TEXT),
+      }
+    case 'Endurance swim in the pool':
+      return {
+        steps: [byCss('work', one.seconds, [108, 115], null)],
+        text: said(EASY_SWIM_TEXT),
+      }
     case 'Long intervals':
       return { steps: LONG_INTERVALS, text: LONG_INTERVALS_TEXT }
     case 'Over-unders':
@@ -4217,7 +4587,7 @@ function plannedSession(
         body: {
           ...one,
           week_start: monday,
-          snapshot: SNAPSHOT,
+          snapshot: scene === 'triathlon' ? TRIATHLON_SNAPSHOT : SNAPSHOT,
           ...stepsOf(one, twoKindsOf(scene, monday, one)),
           published: sent !== undefined,
           published_at: sent?.at ?? null,

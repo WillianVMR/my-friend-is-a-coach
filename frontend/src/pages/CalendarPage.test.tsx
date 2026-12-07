@@ -764,6 +764,44 @@ describe('what is planned', () => {
   const firstWeek = () =>
     screen.findByRole('group', { name: 'Week of 23 Nov 2026' })
 
+  /**
+   * The example with Thursday's two easy rides made a run on the treadmill
+   * and a swim in the pool, made up: the same lengths and loads.
+   */
+  function withRunAndSwim(calendar: Calendar): Calendar {
+    const [first, ...rest] = calendar.weeks
+    return {
+      ...calendar,
+      weeks: [
+        {
+          ...first!,
+          days: first!.days.map((one) =>
+            one.day !== '2026-11-26'
+              ? one
+              : {
+                  ...one,
+                  planned: [
+                    {
+                      ...one.planned[0]!,
+                      title: 'Endurance run on the treadmill',
+                      sport: 'run',
+                      environment: 'treadmill',
+                    },
+                    {
+                      ...one.planned[1]!,
+                      title: 'Endurance swim in the pool',
+                      sport: 'swim',
+                      environment: 'pool',
+                    },
+                  ],
+                },
+          ),
+        },
+        ...rest,
+      ],
+    }
+  }
+
   describe('in the month', () => {
     it("puts a day's planned session before what was done, and says Planned in words", async () => {
       backend({ [NOVEMBER]: json(calendarExample) })
@@ -796,6 +834,33 @@ describe('what is planned', () => {
       ).toHaveAttribute('href', SHORT_INTERVALS)
       // The month has no room for the start.
       expect(planned).not.toHaveTextContent('17:00')
+    })
+
+    it('says the sport of a planned session in a word beside Planned', async () => {
+      backend({ [NOVEMBER]: json(withRunAndSwim(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const ride = card(
+        await day('Tuesday 24 November 2026'),
+        'Short intervals',
+      )
+      expect(within(ride).getByText('ride')).toBeInTheDocument()
+      const thursday = await day('Thursday 26 November 2026')
+      const run = card(thursday, 'Endurance run on the treadmill')
+      const swim = card(thursday, 'Endurance swim in the pool')
+      // In words, to the eye and to a screen reader alike.
+      for (const [one, word] of [
+        [run, 'run'],
+        [swim, 'swim'],
+      ] as const) {
+        const said = within(one).getByText(word)
+        expect(said).not.toHaveAttribute('aria-hidden')
+        expect(said.closest('[aria-hidden="true"]')).toBeNull()
+        expect(one).toHaveTextContent('Planned')
+      }
+      expect(run).toHaveTextContent('45 min')
+      expect(swim).toHaveTextContent('Load 20.5')
     })
 
     it("opens a planned session's page when its title is followed", async () => {
@@ -1057,6 +1122,27 @@ describe('what is planned', () => {
       expect(
         within(planned!).getByRole('link', { name: 'Short intervals' }),
       ).toHaveAttribute('href', SHORT_INTERVALS)
+    })
+
+    it('says the sport of a planned session in a word beside Planned', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withRunAndSwim(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await listed('Tue 24 Nov')
+      expect(
+        within(card(tuesday, 'Short intervals')).getByText('ride'),
+      ).toBeInTheDocument()
+      const thursday = await listed('Thu 26 Nov')
+      expect(
+        within(card(thursday, 'Endurance run on the treadmill')).getByText(
+          'run',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        within(card(thursday, 'Endurance swim in the pool')).getByText('swim'),
+      ).toBeInTheDocument()
     })
 
     it('still says No activity on a day with something planned and nothing done', async () => {

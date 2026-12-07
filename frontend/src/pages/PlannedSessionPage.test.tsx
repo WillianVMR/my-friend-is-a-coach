@@ -53,9 +53,103 @@ const OUTDOORS: Partial<PlannedSessionDetail> = {
       // 160 × 0.70 = 112 and 160 × 0.83 = 132.8, which is 133.
       target: [112, 133],
       percent: [70, 83],
+      metres: null,
     },
   ],
   text: '- 1h30m 70-83% LTHR',
+}
+
+/** Made up: a plan that holds every threshold, 270 s per km and 100 s per 100 m. */
+const EVERY = { ftp: 250, lthr: 160, threshold_pace: 270, css: 100 }
+
+/**
+ * A run on the treadmill, made up: targets of 270 s per km over the fraction,
+ * the faster end first; 270 / 0.88 = 306.8, 307 (5:07); 270 / 0.78 = 346.2,
+ * 346 (5:46). 15 + 4 × (4 + 3) + 10 = 53 min.
+ */
+const RUN: Partial<PlannedSessionDetail> = {
+  title: 'Short run intervals',
+  start: '07:00',
+  seconds: 3180,
+  sport: 'run',
+  environment: 'treadmill',
+  key: false,
+  level: null,
+  load: 70,
+  reason: { case: 'long', sentence: "The week's long run." },
+  snapshot: EVERY,
+  steps: [
+    {
+      kind: 'warmup',
+      seconds: 900,
+      anchor: 'threshold_pace',
+      target: [307, 346],
+      percent: [78, 88],
+      metres: null,
+    },
+    {
+      count: 4,
+      steps: [
+        {
+          kind: 'work',
+          seconds: 240,
+          anchor: 'threshold_pace',
+          target: [245, 260],
+          percent: [104, 110],
+          metres: null,
+        },
+        {
+          kind: 'recovery',
+          seconds: 180,
+          anchor: 'threshold_pace',
+          target: [346, 415],
+          percent: [65, 78],
+          metres: null,
+        },
+      ],
+    },
+    {
+      kind: 'cooldown',
+      seconds: 600,
+      anchor: 'threshold_pace',
+      target: [307, 346],
+      percent: [78, 88],
+      metres: null,
+    },
+  ],
+  text: 'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 4m 4:05/km-4:20/km Pace\n- 3m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace',
+}
+
+/** A swim in the pool, made up: CSS 100 s plus 8 to 14 s, and 100 s less 4 to 1 s. */
+const SWIM: Partial<PlannedSessionDetail> = {
+  title: 'Short swim intervals',
+  start: '06:30',
+  seconds: 744,
+  sport: 'swim',
+  environment: 'pool',
+  key: true,
+  level: 0,
+  load: 20,
+  snapshot: EVERY,
+  steps: [
+    {
+      kind: 'warmup',
+      seconds: 444,
+      anchor: 'css',
+      target: [108, 114],
+      percent: null,
+      metres: 400,
+    },
+    {
+      kind: 'work',
+      seconds: 300,
+      anchor: 'css',
+      target: [96, 99],
+      percent: null,
+      metres: null,
+    },
+  ],
+  text: 'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n- 5m 1:36/100m-1:39/100m Pace',
 }
 
 async function heading(name = 'Short intervals') {
@@ -80,7 +174,9 @@ describe('the page of a planned session', () => {
 
     await heading()
     expect(
-      screen.getByText('Planned · Tue 24 Nov 2026, 17:00 · On the trainer'),
+      screen.getByText(
+        'Planned ride · Tue 24 Nov 2026, 17:00 · On the trainer',
+      ),
     ).toBeInTheDocument()
     expect(figures(screen.getByRole('group', { name: 'Numbers' }))).toEqual({
       Length: '1 h 3 min',
@@ -108,7 +204,9 @@ describe('the page of a planned session', () => {
 
   it('says None for a threshold it was made without', async () => {
     backend({
-      [SESSION]: session({ snapshot: { ftp: 250, lthr: null } }),
+      [SESSION]: session({
+        snapshot: { ftp: 250, lthr: null, threshold_pace: null, css: null },
+      }),
     })
 
     renderApp(PAGE)
@@ -150,7 +248,7 @@ describe('the page of a planned session', () => {
 
     await heading('Endurance ride outdoors')
     expect(
-      screen.getByText('Planned · Tue 24 Nov 2026, 07:00 · Outdoors'),
+      screen.getByText('Planned ride · Tue 24 Nov 2026, 07:00 · Outdoors'),
     ).toBeInTheDocument()
     expect(lines(screen.getByRole('list', { name: 'Steps' }))).toEqual([
       'Work · 1 h 30 min · 112–133 bpm · 70–83% of LTHR',
@@ -171,6 +269,7 @@ describe('the page of a planned session', () => {
             anchor: 'ftp',
             target: [250, 250],
             percent: [100, 100],
+            metres: null,
           },
         ],
       }),
@@ -181,6 +280,133 @@ describe('the page of a planned session', () => {
     expect(lines(await screen.findByRole('list', { name: 'Steps' }))).toEqual([
       'Work · 10 min · 250 W · 100% of FTP',
     ])
+  })
+
+  it('gives a run step its paces and share of threshold speed, and a swim step by distance its paces alone', async () => {
+    backend({
+      [SESSION]: session({
+        steps: [
+          {
+            kind: 'work',
+            seconds: 600,
+            anchor: 'threshold_pace',
+            // Made up: seconds per kilometre, the faster end first.
+            target: [307, 338],
+            percent: [80, 88],
+            metres: null,
+          },
+          {
+            kind: 'work',
+            seconds: 464,
+            anchor: 'css',
+            // Made up: seconds per 100 m; against CSS there is no percentage.
+            target: [113, 119],
+            percent: null,
+            metres: 400,
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(lines(await screen.findByRole('list', { name: 'Steps' }))).toEqual([
+      'Work · 10 min · 5:07–5:38/km · 80–88% of threshold speed',
+      'Work · 400 m · 1:53–1:59/100 m',
+    ])
+  })
+
+  it('says a run is a run and where it is done, its paces with their share of threshold speed, and the threshold pace it was planned with', async () => {
+    backend({ [SESSION]: session(RUN) })
+
+    renderApp(PAGE)
+
+    await heading('Short run intervals')
+    expect(
+      screen.getByText(
+        'Planned run · Tue 24 Nov 2026, 07:00 · On the treadmill',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      figures(
+        screen.getByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ 'Threshold pace': '4:30/km' })
+    const steps = screen.getByRole('list', { name: 'Steps' })
+    expect(lines(steps)).toEqual([
+      'Warm-up · 15 min · 5:07–5:46/km · 78–88% of threshold speed',
+      '4 ×',
+      'Cool-down · 10 min · 5:07–5:46/km · 78–88% of threshold speed',
+    ])
+    expect(lines(within(steps).getByRole('list', { name: '4 ×' }))).toEqual([
+      'Work · 4 min · 4:05–4:20/km · 104–110% of threshold speed',
+      'Recovery · 3 min · 5:46–6:55/km · 65–78% of threshold speed',
+    ])
+    expect(screen.getByText("The week's long run.")).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'To be sent' }).querySelector('pre')
+        ?.textContent,
+    ).toBe(RUN.text)
+  })
+
+  it('says a swim is in the pool, gives a step by distance its metres and paces with no percentage, and the CSS it was planned with', async () => {
+    backend({ [SESSION]: session(SWIM) })
+
+    renderApp(PAGE)
+
+    await heading('Short swim intervals')
+    expect(
+      screen.getByText('Planned swim · Tue 24 Nov 2026, 06:30 · In the pool'),
+    ).toBeInTheDocument()
+    expect(
+      figures(
+        screen.getByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ CSS: '1:40/100 m' })
+    expect(lines(screen.getByRole('list', { name: 'Steps' }))).toEqual([
+      'Warm-up · 400 m · 1:48–1:54/100 m',
+      // A step by time, against CSS too.
+      'Work · 5 min · 1:36–1:39/100 m',
+    ])
+    expect(screen.queryByText(/%/)).toBeNull()
+    expect(screen.queryByText(/FTP|LTHR|Threshold pace/)).toBeNull()
+  })
+
+  it('names only the bike’s thresholds for a ride of a plan that holds every threshold', async () => {
+    backend({ [SESSION]: session({ snapshot: EVERY }) })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ FTP: '250 W', LTHR: '160 bpm' })
+  })
+
+  it('says None for a run planned without a threshold pace', async () => {
+    backend({
+      [SESSION]: session({
+        ...RUN,
+        snapshot: { ...EVERY, threshold_pace: null },
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ 'Threshold pace': 'None' })
   })
 
   it('shows the workout text to be sent exactly as the server wrote it, and that it is not published', async () => {

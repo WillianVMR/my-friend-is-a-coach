@@ -327,6 +327,10 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
     assert week["load"] == math.fsum(one["load"] for one in sessions) == 274.0
     assert week["seconds"] == sum(one["seconds"] for one in sessions) == 18_000
     assert week["above_target"] is (week["load"] > week["target_load"]) is False
+    # A plan of the bike alone: the bike holds the whole week.
+    assert week["by_sport"] == [
+        {"sport": "bike", "seconds": week["seconds"], "load": week["load"], "share": 1.0}
+    ]
     assert week["limited_by"]["sentence"] == LIMITED_BY[week["limited_by"]["case"]]
     for one in sessions:
         assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]

@@ -94,8 +94,7 @@ const writes = (calls: RecordedCall[]) =>
     .filter((call) => call.method !== 'GET')
     .map(({ method, path, body }) => ({ method, path, body }))
 
-const PLANS_THE_BIKE =
-  'Plans train the bike alone for now: run and swim sessions come later, with the triathlon weeks.'
+const PLANS_THE_SPORTS = 'Generate plans the sports ticked here.'
 
 const defaultTiming = { ...timing }
 
@@ -125,7 +124,7 @@ describe('the profile', () => {
     ])
   })
 
-  it('ticks the sports practiced, bike, run and swim in that order, and says that plans train the bike alone', async () => {
+  it('ticks the sports practiced, bike, run and swim in that order, and says that Generate plans the sports ticked', async () => {
     const { section } = await open({ [PROFILE]: json(profileExample) })
 
     expect(ticked(section)).toEqual({ Bike: true, Run: true, Swim: false })
@@ -133,7 +132,7 @@ describe('the profile', () => {
       Object.keys(ticked(section)),
       'the boxes stand in the order bike, run, swim',
     ).toEqual(['Bike', 'Run', 'Swim'])
-    expect(within(section).getByText(PLANS_THE_BIKE)).toBeInTheDocument()
+    expect(within(section).getByText(PLANS_THE_SPORTS)).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(within(section).queryByText('Choose at least one sport.')).toBeNull()
   })

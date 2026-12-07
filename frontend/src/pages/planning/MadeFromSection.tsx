@@ -4,6 +4,7 @@ import {
   formatDay,
   formatHeartRate,
   formatNumber,
+  formatPace,
   formatWatts,
 } from '../../format'
 import styles from './planning.module.css'
@@ -11,27 +12,47 @@ import styles from './planning.module.css'
 /**
  * What the newest plan was made from, as its copy of the inputs holds it
  * (spec 6): the day, the methodology, the thresholds, the reference load, the
- * fitness before the plan's week and the last day of the bike's series when
- * the plan was made. Loads are written as the other screens write a load,
+ * fitness before the plan's week and the last day of the series of the plan's
+ * sports when the plan was made. Loads are written as the other screens write a load,
  * fitness as Statistics does.
  */
 export function MadeFromSection({ plan }: { plan: StoredPlan }) {
   const headingId = useId()
   const { made_from: from } = plan
+  const bikeAlone = from.threshold_pace === null && from.css === null
   const figures = [
     { name: 'Made on', value: formatDay(plan.made_on) },
     { name: 'Methodology', value: methodologyInWords(plan.methodology) },
-    { name: 'FTP', value: formatWatts(from.ftp) },
-    {
-      name: 'LTHR',
-      value: from.lthr === null ? 'None' : formatHeartRate(from.lthr),
-    },
+    // The thresholds of the plan's sports: the bike's FTP and LTHR when the
+    // plan has an FTP, the run's threshold pace and the swim's CSS when it
+    // holds them. A row is chosen by whether the server gave a value.
+    ...(from.ftp === null
+      ? []
+      : [
+          { name: 'FTP', value: formatWatts(from.ftp) },
+          {
+            name: 'LTHR',
+            value: from.lthr === null ? 'None' : formatHeartRate(from.lthr),
+          },
+        ]),
+    ...(from.threshold_pace === null
+      ? []
+      : [
+          {
+            name: 'Threshold pace',
+            value: `${formatPace(from.threshold_pace)}/km`,
+          },
+        ]),
+    ...(from.css === null
+      ? []
+      : [{ name: 'CSS', value: `${formatPace(from.css)}/100 m` }]),
     { name: 'Reference load', value: formatNumber(from.reference_load) },
     // The fitness on the Sunday before the plan's week, as the server worked
     // it out; the series' last day is another day, said on its own row.
     { name: 'Fitness before the week', value: formatNumber(from.fitness) },
     {
-      name: 'Bike series up to',
+      // The series of the plan's sports added up; a bike plan's is the bike's.
+      name: bikeAlone ? 'Bike series up to' : 'Series up to',
       value:
         from.series_last_day === null
           ? 'No series'

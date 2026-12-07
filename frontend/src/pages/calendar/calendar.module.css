@@ -284,6 +284,12 @@
   font-weight: 700;
 }
 
+/* The sport beside "Planned", in its colour: "Planned ride" reads as one. */
+.plannedSport {
+  color: var(--lane);
+  font-weight: 700;
+}
+
 /* In a narrow cell "Key session" goes under "Planned" whole, not word by word. */
 .planned .kind {
   flex-wrap: wrap;

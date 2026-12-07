@@ -12,6 +12,7 @@ from typing import Any
 from app.athlete.availability import Weekday, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
+from app.methodology.schema import Sport
 from app.planner.model import Snapshot
 from app.planner.ready import MISSING, MissingCase, missing
 from app.planner.week import SENTENCES
@@ -23,6 +24,8 @@ TODAY = date(2027, 1, 6)
 YESTERDAY = TODAY - timedelta(days=1)
 
 BOTH = Snapshot(ftp=250.0, lthr=160.0)
+EVERY = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=105.0)
+ALL_THREE: tuple[Sport, ...] = ("bike", "run", "swim")
 OUTDOORS = Preferences(long_ride_day="sat", rest_day="fri", easy_rides="outdoor")
 INDOORS = Preferences(long_ride_day="sat", rest_day="fri", easy_rides="trainer")
 
@@ -43,15 +46,29 @@ def what_is_missing(
     template: dict[Weekday, list[Window]] | None = None,
     last_sync: date | None = TODAY,
     today: date = TODAY,
+    sports: tuple[Sport, ...] | None = None,
 ) -> tuple[MissingCase, ...]:
-    """What `missing` answers; the Polarized file unless a test gives another or none."""
+    """What `missing` answers; the Polarized file unless a test gives another or none, and
+    the bike alone by `missing`'s default unless a test names the sports."""
+    methodology = None if no_methodology else (loaded or polarized())
+    template = template if template is not None else ANY_SPORT
+    if sports is None:
+        return missing(
+            methodology=methodology,
+            snapshot=snapshot,
+            preferences=preferences,
+            template=template,
+            last_sync=last_sync,
+            today=today,
+        )
     return missing(
-        methodology=None if no_methodology else (loaded or polarized()),
+        methodology=methodology,
         snapshot=snapshot,
         preferences=preferences,
-        template=template if template is not None else ANY_SPORT,
+        template=template,
         last_sync=last_sync,
         today=today,
+        sports=sports,
     )
 
 
@@ -65,15 +82,31 @@ def test_each_case_has_its_fixed_sentence() -> None:
         "no_lthr": (
             "Easy rides outdoors and sessions by heart rate cannot be planned without an LTHR."
         ),
+        "no_threshold_pace": "A week with runs cannot be planned without a threshold pace.",
+        "no_css": "A week with swims cannot be planned without a CSS.",
         "no_window": "No window of the weekly template allows the bike.",
+        "no_run_window": "No window of the weekly template allows the run.",
+        "no_swim_window": "No window of the weekly template allows the swim.",
         "no_methodology": "No methodology is chosen.",
     }
-    assert list(MISSING) == ["stale_sync", "no_ftp", "no_lthr", "no_window", "no_methodology"]
+    assert list(MISSING) == [
+        "stale_sync",
+        "no_ftp",
+        "no_lthr",
+        "no_threshold_pace",
+        "no_css",
+        "no_window",
+        "no_run_window",
+        "no_swim_window",
+        "no_methodology",
+    ]
 
 
 def test_the_threshold_sentences_are_the_builders_own() -> None:
     assert MISSING["no_ftp"] is SENTENCES["no_ftp"]
     assert MISSING["no_lthr"] is SENTENCES["no_lthr"]
+    assert MISSING["no_threshold_pace"] is SENTENCES["no_threshold_pace"]
+    assert MISSING["no_css"] is SENTENCES["no_css"]
 
 
 # --- each case ---------------------------------------------------------------------------
@@ -199,3 +232,97 @@ def test_a_key_session_by_heart_rate_in_one_phase_alone_needs_the_lthr(tmp_path:
         loaded=loaded, snapshot=Snapshot(ftp=250.0, lthr=None), preferences=INDOORS
     ) == ("no_lthr",)
     assert what_is_missing(loaded=loaded, snapshot=BOTH, preferences=INDOORS) == ()
+
+
+# --- the run and the swim -------------------------------------------------------------------
+
+
+def test_the_bike_alone_named_answers_as_the_default() -> None:
+    cases: tuple[tuple[Snapshot, dict[Weekday, list[Window]] | None], ...] = (
+        (BOTH, None),
+        (Snapshot(ftp=None, lthr=None), {}),
+        (Snapshot(ftp=250.0, lthr=None), {"mon": [window("run")]}),
+    )
+    for snapshot, template in cases:
+        assert what_is_missing(snapshot=snapshot, template=template, sports=("bike",)) == (
+            what_is_missing(snapshot=snapshot, template=template)
+        )
+
+
+def test_every_sport_with_every_threshold_misses_nothing() -> None:
+    assert what_is_missing(snapshot=EVERY, sports=ALL_THREE) == ()
+
+
+def test_the_bike_alone_misses_no_threshold_of_the_run_or_the_swim() -> None:
+    # BOTH holds neither a threshold pace nor a CSS.
+    assert what_is_missing(snapshot=BOTH) == ()
+
+
+def test_no_threshold_pace_when_the_run_is_planned() -> None:
+    # The Polarized file's runs are by threshold pace.
+    snapshot = Snapshot(ftp=250.0, lthr=160.0, css=105.0)
+
+    assert what_is_missing(snapshot=snapshot, sports=ALL_THREE) == ("no_threshold_pace",)
+    assert what_is_missing(snapshot=snapshot, sports=("run",)) == ("no_threshold_pace",)
+    assert what_is_missing(snapshot=snapshot, sports=("bike", "swim")) == ()
+
+
+def test_no_css_when_the_swim_is_planned() -> None:
+    # The Polarized file's swims are against the CSS.
+    snapshot = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0)
+
+    assert what_is_missing(snapshot=snapshot, sports=ALL_THREE) == ("no_css",)
+    assert what_is_missing(snapshot=snapshot, sports=("swim",)) == ("no_css",)
+    assert what_is_missing(snapshot=snapshot, sports=("bike", "run")) == ()
+
+
+def test_a_plan_without_the_bike_needs_no_ftp_no_lthr_and_no_window_for_the_bike() -> None:
+    template: dict[Weekday, list[Window]] = {"mon": [window("run")], "tue": [window("swim")]}
+    snapshot = Snapshot(ftp=None, lthr=None, threshold_pace=270.0, css=105.0)
+
+    assert what_is_missing(snapshot=snapshot, template=template, sports=("run", "swim")) == ()
+
+
+def test_the_paces_are_not_listed_without_a_methodology() -> None:
+    answer = what_is_missing(no_methodology=True, snapshot=BOTH, sports=ALL_THREE)
+
+    assert answer == ("no_methodology",)
+
+
+def test_a_window_for_each_planned_sport() -> None:
+    template: dict[Weekday, list[Window]] = {"mon": [window("bike")]}
+
+    assert what_is_missing(snapshot=EVERY, template=template, sports=ALL_THREE) == (
+        "no_run_window",
+        "no_swim_window",
+    )
+    assert what_is_missing(snapshot=EVERY, template=template, sports=("bike", "run")) == (
+        "no_run_window",
+    )
+    assert what_is_missing(
+        snapshot=EVERY, template={"mon": [window("swim", "run")]}, sports=ALL_THREE
+    ) == ("no_window",)
+
+
+def test_a_window_naming_no_sports_allows_every_sport() -> None:
+    assert what_is_missing(snapshot=EVERY, template=ANY_SPORT, sports=ALL_THREE) == ()
+
+
+def test_everything_missing_for_every_sport_comes_in_the_fixed_order() -> None:
+    answer = what_is_missing(
+        snapshot=Snapshot(ftp=None, lthr=None),
+        template={},
+        last_sync=None,
+        sports=ALL_THREE,
+    )
+
+    assert answer == (
+        "stale_sync",
+        "no_ftp",
+        "no_lthr",
+        "no_threshold_pace",
+        "no_css",
+        "no_window",
+        "no_run_window",
+        "no_swim_window",
+    )

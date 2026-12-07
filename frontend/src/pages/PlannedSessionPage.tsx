@@ -6,21 +6,29 @@ import {
   type SessionRepeat,
   type SessionStep,
 } from '../api/plan'
-import type { StepKind } from '../api/types'
+import type {
+  Anchor,
+  PlannedEnvironment,
+  SessionSnapshot,
+  StepKind,
+} from '../api/types'
 import { Pending } from '../components/Pending'
 import { Problem } from '../components/Problem'
 import {
   formatDateTime,
   formatDay,
+  formatDistance,
   formatDuration,
   formatHeartRate,
   formatNumber,
+  formatPace,
   formatRange,
   formatWatts,
   formatWeekday,
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
+import { SESSION_SPORTS } from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -79,11 +87,14 @@ export function PlannedSessionPage() {
   )
 }
 
-/** Where the session is ridden, in words. */
-const WHERE = {
+/** Where the session is done, in words. */
+const WHERE: Record<PlannedEnvironment, string> = {
   trainer: 'On the trainer',
   outdoor: 'Outdoors',
-} as const
+  treadmill: 'On the treadmill',
+  pool: 'In the pool',
+  open_water: 'In open water',
+}
 
 /** What a step is for, in words: the screen's, not the server's. */
 const KIND_WORDS: Record<StepKind, string> = {
@@ -93,11 +104,17 @@ const KIND_WORDS: Record<StepKind, string> = {
   cooldown: 'Cool-down',
 }
 
-/** The unit of a target, and the threshold its percentage is of, by its anchor. */
-const ANCHORS = {
-  ftp: { unit: ' W', of: 'FTP' },
-  lthr: { unit: ' bpm', of: 'LTHR' },
-} as const
+/**
+ * The unit of a target, the threshold its percentage is of, and whether it is
+ * a pace (seconds written as minutes and seconds), by its anchor. A step
+ * against CSS has no percentage.
+ */
+const ANCHORS: Record<Anchor, { unit: string; of: string; pace: boolean }> = {
+  ftp: { unit: ' W', of: 'FTP', pace: false },
+  lthr: { unit: ' bpm', of: 'LTHR', pace: false },
+  threshold_pace: { unit: '/km', of: 'threshold speed', pace: true },
+  css: { unit: '/100 m', of: 'CSS', pace: true },
+}
 
 /**
  * What is said in place of the text when the server wrote none: a session
@@ -111,11 +128,10 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
   const what = [
-    'Planned',
+    `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
     `${formatWeekday(session.day)} ${formatDay(session.day)}, ${session.start}`,
     WHERE[session.environment],
   ].join(' · ')
-  const { ftp, lthr } = session.snapshot
 
   return (
     <>
@@ -148,14 +164,12 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         >
           <p className={own.from}>Targets worked out from</p>
           <dl className={styles.numbers}>
-            <div className={styles.number}>
-              <dt>FTP</dt>
-              <dd>{ftp === null ? 'None' : formatWatts(ftp)}</dd>
-            </div>
-            <div className={styles.number}>
-              <dt>LTHR</dt>
-              <dd>{lthr === null ? 'None' : formatHeartRate(lthr)}</dd>
-            </div>
+            {thresholdsOf(session).map(({ name, value }) => (
+              <div key={name} className={styles.number}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
         {/*
@@ -210,22 +224,72 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   )
 }
 
+/**
+ * The thresholds of the session's own sport that its targets came from: the
+ * bike's FTP and LTHR for a ride, the threshold pace for a run, the CSS for a
+ * swim. A plan of several sports holds them all; a session reads its own.
+ */
+function thresholdsOf(session: PlannedSessionDetail) {
+  const {
+    ftp,
+    lthr,
+    threshold_pace: pace,
+    css,
+  }: SessionSnapshot = session.snapshot
+  switch (session.sport) {
+    case 'bike':
+      return [
+        { name: 'FTP', value: ftp === null ? 'None' : formatWatts(ftp) },
+        {
+          name: 'LTHR',
+          value: lthr === null ? 'None' : formatHeartRate(lthr),
+        },
+      ]
+    case 'run':
+      return [
+        {
+          name: 'Threshold pace',
+          value: pace === null ? 'None' : `${formatPace(pace)}/km`,
+        },
+      ]
+    case 'swim':
+      return [
+        {
+          name: 'CSS',
+          value: css === null ? 'None' : `${formatPace(css)}/100 m`,
+        },
+      ]
+  }
+}
+
 /** One step: its kind in words, its length, its target and the share of its threshold. */
 function Step({ step }: { step: SessionStep }) {
-  const { unit, of } = ANCHORS[step.anchor]
+  const { unit, of, pace } = ANCHORS[step.anchor]
   const [low, high] = step.target
-  const [lowPercent, highPercent] = step.percent
+  // A pace's ends come from the server, the faster first.
+  const target = pace
+    ? low === high
+      ? `${formatPace(low)}${unit}`
+      : `${formatPace(low)}–${formatPace(high)}${unit}`
+    : formatRange(low, high, unit)
   return (
     <li className={own.step}>
       <span className={own.kind}>{KIND_WORDS[step.kind]}</span>
       {' · '}
-      {formatDuration(step.seconds)}
+      {step.metres === null
+        ? formatDuration(step.seconds)
+        : // Only a swim's step is by distance.
+          formatDistance(step.metres, 'swim')}
       {' · '}
-      {formatRange(low, high, unit)}
-      {' · '}
-      <span className={own.share}>
-        {formatRange(lowPercent, highPercent, '%')} of {of}
-      </span>
+      {target}
+      {step.percent !== null && (
+        <>
+          {' · '}
+          <span className={own.share}>
+            {formatRange(step.percent[0], step.percent[1], '%')} of {of}
+          </span>
+        </>
+      )}
     </li>
   )
 }
