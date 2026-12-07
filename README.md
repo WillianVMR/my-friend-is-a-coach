@@ -343,8 +343,9 @@ now: no number of ours reads those channels yet.
 
 After a sync or a stream batch, the application computes its own normalized power
 and power curve for every ride with trainer power, then each ride's load from its
-normalized power, its moving time and the FTP of its day, and from the loads its
-daily fitness, fatigue and form. To see how they compare with what Intervals.icu
+normalized power, its moving time and the FTP of its day, each run's and swim's from
+its moving time, its distance and the threshold pace or CSS of its day, and from the
+loads its daily fitness, fatigue and form. To see how they compare with what Intervals.icu
 computed for the same rides and the same days, on a development database:
 
 ```bash
@@ -364,13 +365,21 @@ compares from those loads: what it tests is the formulas, not your FTP. It also
 says how many of the rides compared have a load worked out with another FTP than
 Intervals.icu's, and judges nothing by that count.
 
-Until the run and swim models exist, an activity without a load of our own brings
-Intervals.icu's into the daily series. The command says how many activities bring
-ours.
+Runs and swims are compared with Intervals.icu's load from pace, ours worked out with
+the threshold pace Intervals.icu recorded on each, and counted apart: the command
+reports how many agree and judges nothing by it. Intervals.icu's training load for a
+run or a swim comes from heart rate, a different formula, so it is not what is
+compared.
+
+An activity without a load of our own brings Intervals.icu's into the daily series.
+So does a run or a swim whose load of ours is not worked out with your own threshold
+pace or CSS: it counts only from the first day of yours on (spec 8.5). The command
+says how many activities bring ours.
 
 The **Statistics** screen shows the same comparison, on whatever database the
 application runs on, the deployed one included: how many days and rides agree, how
-far apart the two sides are, and the days and rides outside a tolerance. Unlike the
+far apart the two sides are, and the days, rides, runs and swims outside a
+tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the screen,
 so it needs `INTERVALS_API_KEY` and says so when Intervals.icu cannot be reached.
@@ -403,9 +412,10 @@ server reads it, and says how it is written when it cannot. Units are metric. Th
 CSS's form can also work it out from an all-out 400 m and 200 m timed on the same
 day: **Work out the CSS** puts the answer into the form, where you confirm it like
 any value, and the times are not kept. The run's LTHR and maximum heart rate are
-its own, apart from the bike's; the swim has no heart rates. Nothing reads the
-run's or the swim's thresholds yet: their loads and sessions come later in stage
-3. There is no estimate of ours for them, and confirming one changes no load.
+its own, apart from the bike's; the swim has no heart rates. There is no estimate
+of ours for them. The threshold pace is what a run's load of our own is worked out
+with, and the CSS a swim's, as the FTP is for a ride (below); their sessions come
+later in stage 3.
 
 Under the thresholds, **What your rides show** gives the application's own estimate
 of the FTP: 95% of the best 20 minutes of the last 90 days, with the ride it comes
@@ -428,10 +438,14 @@ the ride's day, and the one Intervals.icu recorded on the ride for the days befo
 your first (spec 8.5). Confirming an FTP works out again the load of every ride from
 its first day on, and then the daily fitness, fatigue and form, before the screen
 says "Confirmed."; it then says how many rides had their load worked out again, and
-the Calendar and Statistics show the new numbers. A week generated on Planning reads
-the FTP and the LTHR that hold on its Monday; a week already generated keeps the
-ones it was made with, and Planning says so. Nothing reads the maximum heart rate
-yet, and no load reads the LTHR before heart-rate load, in stage 3.
+the Calendar and Statistics show the new numbers. A threshold pace or a CSS does the
+same for runs or swims. A run's or a swim's load of our own counts only from the
+first day of your own threshold pace or CSS on: before it, Intervals.icu's own load
+counts, and the activity's page shows ours as not counted. A week generated on
+Planning reads the FTP and the LTHR that hold on its Monday; a week already
+generated keeps the ones it was made with, and Planning says so. Nothing reads the
+maximum heart rate yet, and no load reads the LTHR before heart-rate load, in stage
+3.
 
 When you confirm an FTP, set the same value in Zwift and in Intervals.icu: the
 application changes neither.

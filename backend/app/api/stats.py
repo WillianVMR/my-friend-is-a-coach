@@ -223,7 +223,9 @@ class Agreement(BaseModel):
 class LoadSources(BaseModel):
     """Of the activities behind the daily series, how many bring a load of ours.
 
-    The others bring Intervals.icu's own, until their sport has a model (spec 8.9).
+    The others bring Intervals.icu's own: those with no load of ours, a ride's
+    of older formulas, and a run's or a swim's not on the athlete's own
+    threshold (spec 8.9).
     """
 
     ours: int
