@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from typing import Literal, get_args
 
+from app.athlete.bricks import BRICKS
 from app.athlete.week import Week, week_of
 from app.methodology.schema import (
     ANCHORS,
@@ -47,6 +48,8 @@ Fractions = tuple[float, float]
 Resolved = tuple[int, int]
 
 SECONDS_IN_A_DAY = 86_400
+# The most legs a brick has, three: swim, bike and run (`app.athlete.bricks.BRICKS`).
+BRICK_LEGS_MAX = max(len(legs) for legs in BRICKS.values())
 
 # Why a session is in its week (spec 10.1: a rationale for every session): one of
 # the week's key sessions, its long ride, or easy riding that fills the rest.
@@ -228,6 +231,11 @@ class PlannedSession:
     which the week builder works out (step 10) and the validator only reads.
     `snapshot` holds the thresholds the targets were resolved against (spec
     10.2 step 7).
+
+    `brick` is the session's place among the legs of its day's brick, from 1,
+    or None for a session that is no leg (`app.athlete.bricks`; the athlete,
+    2026-12-07, the brick step of stage 3). A brick has at most three legs.
+    Whether the legs of a day make a brick is the validator's (`S-BRICK`).
     """
 
     day: date
@@ -242,6 +250,7 @@ class PlannedSession:
     steps: tuple[Item, ...]
     load: float
     snapshot: Snapshot
+    brick: int | None = None
 
     def __post_init__(self) -> None:
         if self.start.tzinfo is not None or self.start.microsecond:
@@ -270,6 +279,10 @@ class PlannedSession:
             raise ValueError("a session's steps are against its sport's anchors")
         if not (math.isfinite(self.load) and self.load >= 0):
             raise ValueError("a session's load is a number from zero")
+        if self.brick is not None and (
+            not _whole(self.brick) or not 1 <= self.brick <= BRICK_LEGS_MAX
+        ):
+            raise ValueError("a session's place in a brick is a whole number from 1 to 3, or none")
 
     @property
     def seconds(self) -> int:

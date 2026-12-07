@@ -1358,6 +1358,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         case: 'fill',
         sentence: 'Easy running that brings the week to its load.',
       },
+      brick: null,
     },
     {
       id: '01938a2e-7c00-7000-8000-000000000012',
@@ -1374,6 +1375,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         case: 'fill',
         sentence: 'Easy swimming that brings the week to its load.',
       },
+      brick: null,
     },
   ],
 }
@@ -1443,6 +1445,68 @@ describe('a week of several sports', () => {
     expect(
       within(region).queryByRole('group', { name: 'The week by sport' }),
     ).toBeNull()
+  })
+})
+
+describe('bricks', () => {
+  /**
+   * The example's plan of the week of 14 December, the example's second
+   * week: a brick of a ride then a run on Sunday 20 December, and a brick of
+   * a ride then a run on Thursday 17 December that the week left out.
+   */
+  const WITH_BRICK = {
+    [PLAN]: json(storedPlan({ week_start: '2026-12-14' })),
+    'GET /api/v1/plan/weeks?from=2026-12-14&to=2026-12-14':
+      json(planWeeksExample),
+  }
+
+  /** The days of the week, each a list item named by its heading. */
+  const daysOf = (region: HTMLElement) =>
+    within(
+      within(region).getByRole('list', { name: 'Days of the week' }),
+    ).getAllByRole('listitem', { name: /./ })
+
+  it('holds the legs of a brick under one line naming it, in the order the server gives, each leg saying its place', async () => {
+    await open(WITH_BRICK)
+
+    const region = await weekRegion()
+    const sunday = daysOf(region)[6]!
+    expect(within(sunday).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Sun 20 Dec',
+    )
+    expect(
+      within(sunday).getByText('Brick: bike, then run'),
+    ).toBeInTheDocument()
+    const legs = within(
+      within(sunday).getByRole('list', { name: 'Brick: bike, then run' }),
+    ).getAllByRole('listitem')
+    expect(legs).toHaveLength(2)
+    expect(legs[0]).toHaveTextContent('Endurance ride outdoors')
+    expect(within(legs[0]!).getByText('Brick, leg 1 of 2')).toBeInTheDocument()
+    expect(within(legs[0]!).getByText('07:00')).toBeInTheDocument()
+    expect(legs[1]).toHaveTextContent('Endurance run outdoors')
+    expect(within(legs[1]!).getByText('Brick, leg 2 of 2')).toBeInTheDocument()
+    expect(within(legs[1]!).getByText('09:00')).toBeInTheDocument()
+    // A session that is no leg says nothing of a brick.
+    expect(daysOf(region)[2]).not.toHaveTextContent(/brick/i)
+  })
+
+  it('says each brick left out, its day and kind in words, with the server’s sentence', async () => {
+    await open(WITH_BRICK)
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'Thursday’s brick (bike, then run) is not in this week. This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a brick in a week without one', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/brick/i)).toBeNull()
   })
 })
 

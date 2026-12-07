@@ -400,7 +400,7 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
-                planned=[plan_session(row) for row in rows if row.local_date == day],
+                planned=[plan_session(row, rows) for row in rows if row.local_date == day],
                 activities=_in_order([one.card for one in activities]),
             )
             for day, activities in days.items()

@@ -7,7 +7,8 @@ import styles from './calendar.module.css'
 /**
  * One planned session of a generated week (spec 4.1, step 12): its title,
  * which leads to the session's own page, how long it is planned to last and
- * its planned load, and "Key session" for a key one.
+ * its planned load, "Key session" for a key one and, for a leg of a brick,
+ * its place among the legs ("Brick 1 of 2"), as the server numbers it.
  *
  * It says "Planned" and its sport in words ("Planned ride", "Planned run",
  * "Planned swim"), not only in its outline and colour, and is drawn apart
@@ -33,6 +34,11 @@ export function PlannedCard({
           {SESSION_SPORTS[session.sport].toLowerCase()}
         </span>
         {session.key && <span>Key session</span>}
+        {session.brick !== null && (
+          <span>
+            Brick {session.brick.leg} of {session.brick.legs}
+          </span>
+        )}
       </span>
       <Link
         className={styles.name}

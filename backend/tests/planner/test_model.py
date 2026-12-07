@@ -521,3 +521,28 @@ def test_a_session_refuses_a_step_against_another_sports_anchor_inside_a_repeat(
         a_session("swim", "pool", SWIM_STEP, repeat(4, SWIM_STEP, RUN_STEP))
     with pytest.raises(ValueError, match="anchors"):
         a_session("bike", "trainer", step(), repeat(3, step(), SWIM_STEP))
+
+
+# --- a leg of a brick (the brick step of stage 3) ----------------------------------------
+
+
+def test_a_session_is_no_leg_of_a_brick_unless_told() -> None:
+    assert session().brick is None
+
+
+@pytest.mark.parametrize("place", [1, 2, 3])
+def test_a_session_may_be_the_first_second_or_third_leg_of_a_brick(place: int) -> None:
+    assert replace(session(), brick=place).brick == place
+
+
+@pytest.mark.parametrize("place", [0, -1, 4])
+def test_a_session_refuses_a_place_in_a_brick_outside_one_to_three(place: int) -> None:
+    with pytest.raises(ValueError, match="brick"):
+        replace(session(), brick=place)
+
+
+@pytest.mark.parametrize("place", [True, False, 1.0, "1"])
+def test_a_session_refuses_a_place_in_a_brick_that_is_not_a_whole_number(place: Any) -> None:
+    # True and False are ints to Python, and never a place.
+    with pytest.raises(ValueError, match="brick"):
+        replace(session(), brick=place)

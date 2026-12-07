@@ -1011,6 +1011,15 @@ export interface AvailabilityOverrideSent {
 /** Where easy rides go. */
 export type EasyRides = 'trainer' | 'outdoor'
 
+/**
+ * A kind of brick: two or three sessions back to back in one window, in race
+ * order (spec 3.4).
+ */
+export type BrickKind = 'bike_run' | 'swim_bike' | 'swim_run' | 'swim_bike_run'
+
+/** The brick days: a weekday and the kind picked for it, Monday first. */
+export type Bricks = Partial<Record<Weekday, BrickKind>>
+
 /** The athlete's preferences for planning. */
 export interface Preferences {
   /** Whether there is an athlete to hold them yet. */
@@ -1022,6 +1031,8 @@ export interface Preferences {
   easy_rides: EasyRides
   /** Null: no preference. Nothing plans by it before step 9 of stage 3. */
   long_run_day: Weekday | null
+  /** Empty when none. Nothing plans by them yet. */
+  bricks: Bricks
 }
 
 /** The preferences as sent (PUT /preferences). The server checks them. */
@@ -1034,6 +1045,11 @@ export interface PreferencesSent {
    * the stored value when the run is not practiced, so a save never clears it.
    */
   long_run_day: Weekday | null
+  /**
+   * The server takes a body without them as none. The screen always sends
+   * them, the stored ones when the part is hidden, so a save never clears them.
+   */
+  bricks: Bricks
 }
 
 /** The sports a methodology may name (spec 9.2). */
@@ -1325,6 +1341,13 @@ export type PlannedSport = 'bike' | 'run' | 'swim'
 export type PlannedEnvironment =
   'trainer' | 'outdoor' | 'treadmill' | 'pool' | 'open_water'
 
+/** A leg of a brick: the kind of its day's brick, its place from 1 and how many legs it has. */
+export interface SessionBrick {
+  kind: BrickKind
+  leg: number
+  legs: number
+}
+
 /** One planned session of a generated week. */
 export interface PlanSession {
   id: string
@@ -1340,6 +1363,8 @@ export interface PlanSession {
   level: number | null
   load: number
   reason: SessionReason
+  /** Null for a session that is no leg of a brick. */
+  brick: SessionBrick | null
 }
 
 /** What one of the plan's sports adds up to in a generated week. */
@@ -1371,6 +1396,15 @@ export interface PlannedWeek {
   above_target: boolean
   /** By day, then start. */
   sessions: PlanSession[]
+  /** The bricks asked of the week that it does not hold, by day; empty when none was left out. */
+  left_out: LeftOut[]
+}
+
+/** A brick asked of a week that the week does not hold, with its fixed sentence. */
+export interface LeftOut {
+  day: string
+  kind: BrickKind
+  sentence: string
 }
 
 /** The generated weeks of a period (GET /plan/weeks). */

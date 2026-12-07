@@ -26,7 +26,8 @@ from hypothesis import strategies as st
 
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
 from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
-from app.athlete.preferences import EasyRides, Preferences
+from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.preferences import EasyRides, Preferences, check, in_weekday_order
 from app.athlete.week import Week, week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
@@ -39,6 +40,7 @@ from app.methodology.schema import (
     Sport,
 )
 from app.planner.model import (
+    SECONDS_IN_A_DAY,
     Anchor,
     Item,
     PlannedRepeat,
@@ -571,11 +573,15 @@ def sessions(
     every: bool = False,
     key: bool | None = None,
     sports: Sequence[Sport] = SPORTS,
+    bricks: bool = False,
 ) -> PlannedSession:
     """A session of one of `sports` on one of `days`, starting on a quarter hour, or at
     the start of one of its day's `windows`, so that some sessions lie inside a window.
     Its environment is one of its sport's and its steps are against its sport's
-    anchors. `key` makes it a key session or not; None draws it."""
+    anchors. `key` makes it a key session or not; None draws it.
+
+    `bricks` also draws its place among the legs of a brick, none or 1 to 3, after
+    everything else, so a draw without it is drawn as it was before bricks."""
     sport: Sport = draw(st.sampled_from(tuple(sports)))
     snapshot = draw(snapshots(every=every))
     day = draw(st.sampled_from(days))
@@ -585,7 +591,7 @@ def sessions(
         start = draw(st.sampled_from(in_reach)).start
     else:
         start = time(draw(st.integers(0, 23)), draw(st.sampled_from((0, 15, 30, 45))))
-    return PlannedSession(
+    drawn = PlannedSession(
         day=day,
         start=start,
         sport=sport,
@@ -606,6 +612,34 @@ def sessions(
         load=draw(LOADS),
         snapshot=snapshot,
     )
+    if not bricks:
+        return drawn
+    return replace(drawn, brick=draw(st.none() | st.integers(1, 3)))
+
+
+@st.composite
+def a_brick(
+    draw: st.DrawFn,
+    days: Sequence[date],
+    windows: Mapping[date, Sequence[Window]] | None = None,
+    *,
+    exact: bool = False,
+    every: bool = False,
+) -> tuple[PlannedSession, ...]:
+    """The legs of one brick of a kind of `BRICKS` on one of `days`, none of them a key
+    session, each starting when the one before it ends while that is before midnight:
+    a brick S-BRICK may pass, though its legs may lie outside a window or share a
+    day with other sessions."""
+    kind = draw(st.sampled_from(tuple(BRICKS)))
+    day = draw(st.sampled_from(days))
+    legs: list[PlannedSession] = []
+    for place, sport in enumerate(BRICKS[kind], start=1):
+        one = draw(sessions([day], windows, exact=exact, every=every, key=False, sports=(sport,)))
+        if legs and legs[-1].end_seconds < SECONDS_IN_A_DAY:
+            end = legs[-1].end_seconds
+            one = replace(one, start=time(end // 3_600, end % 3_600 // 60, end % 60))
+        legs.append(replace(one, brick=place))
+    return tuple(legs)
 
 
 @st.composite
@@ -644,12 +678,15 @@ def checked_weeks(
     exact: bool = False,
     every: bool = False,
     sports: Sequence[Sport] = SPORTS,
+    bricks: bool = False,
 ) -> CheckedWeek:
     """A planned week of up to ten sessions of `sports` and a context for it, which
     plans all seven days or fewer.
 
     `exact` draws every step resolved as `resolve` gives it; `every`, every
-    snapshot with every threshold.
+    snapshot with every threshold. `bricks` draws each session's place in a brick
+    anyhow and, last, may add the legs of a brick of every sport (`a_brick`); without
+    it every value is drawn as before bricks.
     """
     methodology = draw(methodologies())
     week: Week = week_of(draw(mondays()))
@@ -658,7 +695,7 @@ def checked_weeks(
     windows = {day: draw(day_windows()) for day in days}
     drawn = draw(
         st.lists(
-            sessions(days, windows, exact=exact, every=every, sports=sports),
+            sessions(days, windows, exact=exact, every=every, sports=sports, bricks=bricks),
             min_size=0,
             max_size=10,
         )
@@ -667,7 +704,11 @@ def checked_weeks(
     # and which sessions drawn one by one almost never make.
     if draw(st.integers(0, 9)) == 0:
         drawn += [
-            draw(sessions([day], windows, exact=exact, every=every, key=True, sports=sports))
+            draw(
+                sessions(
+                    [day], windows, exact=exact, every=every, key=True, sports=sports, bricks=bricks
+                )
+            )
             for day in days
         ]
     planned = PlannedWeek(
@@ -686,6 +727,9 @@ def checked_weeks(
         # last, so that every value drawn before it is drawn as it was.
         planned_days=draw(st.just(7) | st.integers(0, 6)),
     )
+    if bricks and draw(st.booleans()):
+        brick = draw(a_brick(days, windows, exact=exact, every=every))
+        planned = replace(planned, sessions=(*planned.sessions, *brick))
     return CheckedWeek(planned, context)
 
 
@@ -1054,6 +1098,70 @@ def sports_week_inputs(draw: st.DrawFn) -> WeekInputs:
         preferences=replace(wishes, long_run_day=long_run_day),
         before=before,
     )
+
+
+def _kinds_allowed(day: Weekday, wishes: Preferences) -> list[BrickKind]:
+    """The kinds of brick `check` of `app.athlete.preferences` lets the athlete pick for the
+    day: none on the rest day, one with a ride on the long ride's day, the swim and then
+    the run on the long run's day."""
+    if day == wishes.rest_day:
+        return []
+    kinds: list[BrickKind] = list(BRICKS)
+    if day == wishes.long_ride_day:
+        kinds = [one for one in kinds if "bike" in BRICKS[one]]
+    if day == wishes.long_run_day:
+        kinds = [one for one in kinds if one == "swim_run"]
+    return kinds
+
+
+@st.composite
+def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week with bricks is built from: `sports_week_inputs`, then, drawn after it so
+    that what it draws is drawn as it was, one or two brick days.
+
+    By a drawn boolean, the first choice, the week is made one of the shipped
+    Polarized file, the only one with easy runs and swims, and of all three sports:
+    a brick needs two sports or more and their easy templates, which the weeks of
+    `sports_week_inputs` seldom have together. Its snapshot already holds every
+    threshold. Each brick is on a weekday drawn among those it may be on, of a kind `check` of
+    `app.athlete.preferences` allows there (`_kinds_allowed`): by a drawn boolean, the
+    first choice, one whose sports are all planned when there is one, so that the
+    brick is asked; otherwise any. By a drawn boolean, the first choice, the brick's day
+    is given one window of 3 to 6 hours from 05:00 to 14:00, on quarter hours, that
+    names no sport or exactly the brick's sports, in place of its windows: long enough
+    and allowing every sport of the brick, so that bricks are often held.
+    """
+    base = draw(sports_week_inputs())
+    if draw(st.booleans()):
+        base = replace(base, methodology=shown_polarized(), sports=("bike", "run", "swim"))
+    wishes = base.preferences
+    week = base.week.week
+    windows = dict(base.windows)
+    bricks: dict[Weekday, BrickKind] = {}
+    for _ in range(draw(st.integers(1, 2))):
+        days = [one for one in WEEKDAYS if one not in bricks and _kinds_allowed(one, wishes)]
+        if not days:
+            break
+        day = draw(st.sampled_from(days))
+        kinds = _kinds_allowed(day, wishes)
+        planned = [one for one in kinds if set(BRICKS[one]) <= set(base.sports)]
+        among = planned if bool(planned) and draw(st.booleans()) else kinds
+        kind = draw(st.sampled_from(among))
+        bricks[day] = kind
+        if draw(st.booleans()):
+            start = draw(st.integers(20, 56))
+            end = start + draw(st.integers(12, 24))
+            windows[week.days[WEEKDAYS.index(day)]] = (
+                _window(start, end, draw(st.none() | st.just(BRICKS[kind]))),
+            )
+    ordered = in_weekday_order(bricks.items())
+    check(
+        long_ride_day=wishes.long_ride_day,
+        rest_day=wishes.rest_day,
+        long_run_day=wishes.long_run_day,
+        bricks=ordered,
+    )
+    return replace(base, windows=windows, preferences=replace(wishes, bricks=ordered))
 
 
 # The sets of two or three sports whose loads `loads_by_sport` draws.

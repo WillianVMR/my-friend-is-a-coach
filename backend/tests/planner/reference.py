@@ -1,6 +1,6 @@
-"""The reference weeks (spec 11.3): the plans of two made-up athletes on the Polarized file.
+"""The reference weeks (spec 11.3): the plans of three made-up athletes on the Polarized file.
 
-Everything about both athletes is invented; nothing is taken from a real athlete.
+Everything about the athletes is invented; nothing is taken from a real athlete.
 
 The cyclist (`CYCLIST`), planned for the bike alone:
 
@@ -36,6 +36,10 @@ The triathlete (`TRIATHLETE`), planned for the bike, the run and the swim:
   weeks. The completed load of the last build week before the plan is 450, and
   the fitness on the day before it 60.
 
+The triathlete with a brick (`BRICK_TRIATHLETE`), there to show a brick as the
+week builder places it: the triathlete exactly as she is, with one more
+preference, a brick of bike then run on Saturday, her long ride's day.
+
 Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
 
@@ -58,27 +62,34 @@ week.
 week planned for the bike alone keeps the form of stage 2, byte for byte; a
 week of other sports adds each session's `sport`, writes a step against CSS
 with its `offset` in place of `fraction`, and a step by distance with its
-`metres`. The cyclist's weeks are in `reference_weeks.json`, the triathlete's
-in `reference_triathlon_weeks.json`. Run from `backend/`:
+`metres`; a session that is a leg of a brick adds `brick`, its place among the
+legs, and a session that is no leg writes nothing of it. The cyclist's weeks
+are in `reference_weeks.json`, the triathlete's in
+`reference_triathlon_weeks.json`, the triathlete with a brick's in
+`reference_brick_weeks.json`. `--show` says a leg as a leg, and each week the
+bricks it left out (`app.planner.bricks.left_out`) when there are any. Run from
+`backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes both files anew
+    uv run python -m tests.planner.reference --write   # writes the three files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
 import argparse
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from app.athlete.availability import DAY_NAMES, WEEKDAYS, Limits, Weekday, Window
+from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import PhaseName, Sport
+from app.planner.bricks import left_out
 from app.planner.ceiling import ceilings
 from app.planner.fill import SHARES
 from app.planner.model import Item, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
@@ -97,6 +108,7 @@ from app.validation.week import WeekContext
 
 FIXTURE = Path(__file__).with_name("reference_weeks.json")
 TRIATHLON_FIXTURE = Path(__file__).with_name("reference_triathlon_weeks.json")
+BRICK_FIXTURE = Path(__file__).with_name("reference_brick_weeks.json")
 
 MINUTE = 60
 
@@ -152,6 +164,10 @@ TRIATHLON_SPORTS: tuple[Sport, ...] = ("bike", "run", "swim")
 TRIATHLON_REFERENCE_LOAD = 450.0
 TRIATHLON_FITNESS = 60.0
 
+# The triathlete's preferences with a brick of bike then run on Saturday, her
+# long ride's day.
+BRICK_PREFERENCES = replace(TRIATHLON_PREFERENCES, bricks=(("sat", "bike_run"),))
+
 
 # Identity is what tells two athletes apart: `plan` is cached by athlete.
 @dataclass(frozen=True, eq=False)
@@ -197,7 +213,19 @@ TRIATHLETE = Athlete(
     fitness=TRIATHLON_FITNESS,
     fixture=TRIATHLON_FIXTURE,
 )
-ATHLETES: tuple[Athlete, ...] = (CYCLIST, TRIATHLETE)
+BRICK_TRIATHLETE = Athlete(
+    name="triathlete with a brick",
+    snapshot=TRIATHLON_SNAPSHOT,
+    template=TRIATHLON_TEMPLATE,
+    limits=TRIATHLON_LIMITS,
+    preferences=BRICK_PREFERENCES,
+    levels=TRIATHLON_LEVELS,
+    sports=TRIATHLON_SPORTS,
+    reference_load=TRIATHLON_REFERENCE_LOAD,
+    fitness=TRIATHLON_FITNESS,
+    fixture=BRICK_FIXTURE,
+)
+ATHLETES: tuple[Athlete, ...] = (CYCLIST, TRIATHLETE, BRICK_TRIATHLETE)
 
 
 @cache
@@ -374,6 +402,8 @@ def _step_data(item: Item) -> dict[str, Any]:
 
 def _session_data(one: PlannedSession, bike_alone: bool) -> dict[str, Any]:
     sport: dict[str, Any] = {} if bike_alone else {"sport": one.sport}
+    # A leg writes its place; a session that is no leg writes nothing of it.
+    brick: dict[str, Any] = {} if one.brick is None else {"brick": one.brick}
     return {
         "date": one.day.isoformat(),
         "weekday": DAY_NAMES[WEEKDAYS[one.day.weekday()]],
@@ -386,6 +416,7 @@ def _session_data(one: PlannedSession, bike_alone: bool) -> dict[str, Any]:
         "reason": one.reason,
         "load": one.load,
         "steps": [_step_data(item) for item in one.steps],
+        **brick,
     }
 
 
@@ -504,9 +535,27 @@ def _week_lines(planned: Planned) -> list[str]:
     ]
     if not bike_alone:
         lines.append(f"  By sport: {_by_sport(planned)}")
+    inputs = planned.inputs
+    kinds = dict(inputs.preferences.bricks)
+    missing = left_out(
+        inputs.preferences.bricks,
+        week.week,
+        week.planned_days,
+        inputs.preferences.rest_day,
+        inputs.sports,
+        sessions,
+    )
+    if missing:
+        lines.append(
+            "  Bricks left out: "
+            + "; ".join(f"{_day(day)} ({_kind_words(kind)})" for day, kind in missing)
+        )
     names = _names()
     for one in sessions:
         level = "" if one.level is None else f", level {one.level}"
+        if one.brick is not None:
+            kind = kinds[WEEKDAYS[one.day.weekday()]]
+            level += f", brick, leg {one.brick} of {len(BRICKS[kind])}: {_kind_words(kind)}"
         if bike_alone:
             lines.append(
                 f"  {_day(one.day)} {one.start.strftime('%H:%M')}  {names[one.template_id]}{level}"
@@ -520,6 +569,11 @@ def _week_lines(planned: Planned) -> list[str]:
             )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
     return lines
+
+
+def _kind_words(kind: BrickKind) -> str:
+    """A kind of brick in words, its legs in race order: `bike, then run`."""
+    return ", then ".join(BRICKS[kind])
 
 
 def _by_sport(planned: Planned) -> str:
@@ -586,7 +640,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write both fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the three fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -598,6 +652,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete:")
         print()
         print(shown(TRIATHLETE), end="")
+        print()
+        print("The triathlete with a brick:")
+        print()
+        print(shown(BRICK_TRIATHLETE), end="")
 
 
 if __name__ == "__main__":

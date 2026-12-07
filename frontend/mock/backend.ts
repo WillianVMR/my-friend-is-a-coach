@@ -52,6 +52,8 @@ import type {
   PracticedSport,
   Preferences,
   PreferencesSent,
+  BrickKind,
+  Bricks,
   Profile,
   PublishRun,
   PublishStatus,
@@ -2926,21 +2928,27 @@ function changeOverride(
  * The athlete's preferences, under the same scenes:
  *
  *   (none), set   the long ride on Saturday, rest on Monday, the long run on
- *                 Thursday, easy rides on the trainer
+ *                 Thursday, easy rides on the trainer, and a brick on
+ *                 Saturday: bike, then run
  *   earlier       the long ride on Sunday, rest on Friday, no day for the long
  *                 run, easy rides outdoors
- *   first         the defaults: no day for any, easy rides on the trainer
+ *   first         the defaults: no day for any, easy rides on the trainer,
+ *                 no brick
  *   none          no athlete yet: the defaults, and the write refused
  *
  * Settings shows the long run's day only when the profile names the run: with
  * `sports=all` or `sports=confirmed` in the address. Under the bike alone it is
- * kept, and sent back unchanged.
+ * kept, and sent back unchanged. The bricks are shown only when the profile
+ * names two sports or more, as under `sports=all` (`/settings?sports=all`
+ * shows the three sports and the stored brick); otherwise they too are kept.
  *
  * Each scene keeps its preferences while this server runs, and refuses what
  * the server refuses, in its sentences and in its order: the long ride and the
  * rest day on one day, then the long run on the rest day, on the long ride's
- * day and on the day after the long ride (Sunday's being Monday). As on the
- * server, a body without the long run's day means none.
+ * day and on the day after the long ride (Sunday's being Monday), then a brick
+ * on the rest day, one on the long ride's day with no ride, and one on the long
+ * run's day that is not a swim and then a run. As on the server, a body without
+ * the long run's day or the bricks means none.
  */
 
 const DEFAULT_PREFERENCES: PreferencesSent = {
@@ -2948,6 +2956,7 @@ const DEFAULT_PREFERENCES: PreferencesSent = {
   rest_day: null,
   easy_rides: 'trainer',
   long_run_day: null,
+  bricks: {},
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
@@ -2958,6 +2967,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         rest_day: 'mon',
         easy_rides: 'trainer',
         long_run_day: 'thu',
+        bricks: { sat: 'bike_run' },
       }
     case 'earlier':
       return {
@@ -2965,6 +2975,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         rest_day: 'fri',
         easy_rides: 'outdoor',
         long_run_day: null,
+        bricks: {},
       }
     default:
       return { ...DEFAULT_PREFERENCES }
@@ -2996,21 +3007,66 @@ const isDayOrNone = (day: unknown) =>
 const dayAfter = (day: Weekday): Weekday =>
   WEEKDAYS[(WEEKDAYS.indexOf(day) + 1) % WEEKDAYS.length]!
 
+const BRICK_KINDS: BrickKind[] = [
+  'bike_run',
+  'swim_bike',
+  'swim_run',
+  'swim_bike_run',
+]
+
+/** Whether a body's bricks are an object of weekday to kind, as the server takes. */
+const areBricks = (bricks: unknown) =>
+  bricks !== null &&
+  typeof bricks === 'object' &&
+  !Array.isArray(bricks) &&
+  Object.entries(bricks).every(
+    ([day, kind]) =>
+      WEEKDAYS.includes(day as Weekday) &&
+      BRICK_KINDS.includes(kind as BrickKind),
+  )
+
+/** The bricks Monday first, as the server stores and answers them. */
+const bricksInOrder = (bricks: Bricks): Bricks =>
+  Object.fromEntries(
+    WEEKDAYS.flatMap((day) => {
+      const kind = bricks[day]
+      return kind === undefined ? [] : [[day, kind]]
+    }),
+  )
+
 /** The server's refusal of the days, the first that applies, or null. */
 function refusalOfDays(said: PreferencesSent): string | null {
   const { long_ride_day, rest_day, long_run_day } = said
   if (long_ride_day !== null && long_ride_day === rest_day) {
     return 'The long ride and the rest day cannot be the same day'
   }
-  if (long_run_day === null) return null
-  if (long_run_day === rest_day) {
-    return 'The long run and the rest day cannot be the same day'
+  if (long_run_day !== null) {
+    if (long_run_day === rest_day) {
+      return 'The long run and the rest day cannot be the same day'
+    }
+    if (long_run_day === long_ride_day) {
+      return 'The long run and the long ride cannot be the same day'
+    }
+    if (long_ride_day !== null && long_run_day === dayAfter(long_ride_day)) {
+      return 'The long run cannot be the day after the long ride'
+    }
   }
-  if (long_run_day === long_ride_day) {
-    return 'The long run and the long ride cannot be the same day'
+  // Each rule on every brick before the next rule, as on the server.
+  const bricks = Object.entries(said.bricks) as [Weekday, BrickKind][]
+  if (bricks.some(([day]) => day === rest_day)) {
+    return 'A brick cannot be on the rest day'
   }
-  if (long_ride_day !== null && long_run_day === dayAfter(long_ride_day)) {
-    return 'The long run cannot be the day after the long ride'
+  if (
+    bricks.some(
+      ([day, kind]) => day === long_ride_day && !kind.includes('bike'),
+    )
+  ) {
+    return "A brick on the long ride's day must have a ride in it"
+  }
+  if (
+    bricks.some(([day, kind]) => day === long_run_day && kind !== 'swim_run')
+  ) {
+    return "A brick on the long run's day must be a swim and then a run"
   }
   return null
 }
@@ -3028,7 +3084,8 @@ function savePreferences(
     !isDayOrNone(sent.long_ride_day) ||
     !isDayOrNone(sent.rest_day) ||
     (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
-    !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day))
+    !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day)) ||
+    !(sent.bricks === undefined || areBricks(sent.bricks))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
@@ -3039,6 +3096,7 @@ function savePreferences(
     easy_rides: sent.easy_rides,
     // Absent is none, as on the server.
     long_run_day: sent.long_run_day ?? null,
+    bricks: bricksInOrder(sent.bricks ?? {}),
   }
   const refusal = refusalOfDays(said)
   if (refusal !== null) {
@@ -3626,6 +3684,12 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    pace and CSS it was made with; Generate again makes it
  *                    anew. Its sessions' pages show paces, and one swim step
  *                    by distance (`/calendar/planned/<id>?plan=triathlon`)
+ *   brick            the triathlon scene's plan whose week has a brick of a
+ *                    ride then a run on Saturday, the long ride and a 30
+ *                    minute run that starts the minute it ends, the long run
+ *                    on Friday, and a swim then run brick on Wednesday that
+ *                    the week left out; the legs' pages say they are legs
+ *                    (`/calendar/planned/<id>?plan=brick`)
  *
  * Each scene keeps its plan while this server runs. The numbers are invented,
  * and a week's load and time are the sums of its sessions', as on the server.
@@ -3642,6 +3706,7 @@ const PLAN_SCENES = [
   'begun',
   'no-athlete',
   'triathlon',
+  'brick',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -3732,6 +3797,7 @@ function session(
     level: reason === 'key' ? 0 : null,
     load,
     reason: { case: reason, sentence: REASONS[reason] },
+    brick: null,
   }
 }
 
@@ -3798,6 +3864,7 @@ function plannedWeek(
     },
     above_target: above,
     sessions,
+    left_out: [],
   }
 }
 
@@ -3832,6 +3899,7 @@ function sportSession(
   environment: PlanSession['environment'],
   reason: keyof typeof REASONS,
   load: number,
+  brick: PlanSession['brick'] = null,
 ): PlanSession {
   return {
     id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
@@ -3845,6 +3913,7 @@ function sportSession(
     level: reason === 'key' ? 0 : null,
     load,
     reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
+    brick,
   }
 }
 
@@ -3950,6 +4019,19 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
       72.5,
     ),
   ]
+  return severalSportsWeek(monday, madeOn, sessions, [])
+}
+
+/**
+ * A week of the bike, the run and the swim from its sessions, with the sums,
+ * the by-sport shares and the bricks left out as the server works them out.
+ */
+function severalSportsWeek(
+  monday: string,
+  madeOn: string,
+  sessions: PlanSession[],
+  leftOut: PlannedWeek['left_out'],
+): PlannedWeek {
   const load = round(sessions.reduce((sum, one) => sum + one.load, 0))
   const seconds = sessions.reduce((sum, one) => sum + one.seconds, 0)
   const sports = ['bike', 'run', 'swim'] as const
@@ -3977,7 +4059,136 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
     limited_by: { case: 'windows', sentence: LIMITED_BY_WINDOWS_OF_SEVERAL },
     above_target: false,
     sessions,
+    left_out: leftOut,
   }
+}
+
+/** The server's sentence of a brick left out, copied from `app/planner`. */
+const BRICK_LEFT_OUT =
+  'This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it.'
+
+/**
+ * The `brick` scene's week from `monday`, invented: the triathlete's week
+ * with the long ride on Saturday as the first leg of a brick of a ride then a
+ * run, from 07:00 to 10:00, and its second leg an easy run outdoors from
+ * 10:00 for 30 minutes; the long run moves to Friday, so that no long run
+ * follows a long ride (W-CROSS). Wednesday's brick, a swim then a run, is
+ * left out: a key session took the day.
+ *
+ *   bike  Long intervals 75 min + Endurance ride outdoors 180 min = 15,300 s,
+ *         load 82.5 + 150 = 232.5
+ *   run   Short run intervals 53 min + Endurance run on the treadmill 45 min
+ *         + Endurance run outdoors 75 min + Endurance run outdoors 30 min
+ *         = 12,180 s, load 70 + 38 + 72.5 + 25 = 205.5
+ *   swim  as the triathlete's week, 4,590 s, load 75.5
+ *
+ * 32,070 s and a load of 513.5 in all.
+ */
+function brickWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 200
+  const sessions = [
+    sportSession(
+      monday,
+      serial + 1,
+      0,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+    sportSession(
+      monday,
+      serial + 2,
+      1,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      2,
+      '07:00',
+      3180,
+      'Short run intervals',
+      'run',
+      'outdoor',
+      'key',
+      70,
+    ),
+    sportSession(
+      monday,
+      serial + 4,
+      3,
+      '06:30',
+      1590,
+      'Short swim intervals',
+      'swim',
+      'pool',
+      'key',
+      35.5,
+    ),
+    sportSession(
+      monday,
+      serial + 5,
+      3,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    sportSession(
+      monday,
+      serial + 6,
+      4,
+      '07:00',
+      4500,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'long',
+      72.5,
+    ),
+    sportSession(
+      monday,
+      serial + 7,
+      5,
+      '07:00',
+      10800,
+      'Endurance ride outdoors',
+      'bike',
+      'outdoor',
+      'long',
+      150,
+      { kind: 'bike_run', leg: 1, legs: 2 },
+    ),
+    sportSession(
+      monday,
+      serial + 8,
+      5,
+      '10:00',
+      1800,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'fill',
+      25,
+      { kind: 'bike_run', leg: 2, legs: 2 },
+    ),
+  ]
+  return severalSportsWeek(monday, madeOn, sessions, [
+    { day: daysAfter(monday, 2), kind: 'swim_run', sentence: BRICK_LEFT_OUT },
+  ])
 }
 
 /** The triathlete's plan: the plan towards an event, made with every threshold. */
@@ -4145,6 +4356,11 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, triathlonWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'brick': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, brickWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     default:
       return { plan: null, weeks }
   }
@@ -4243,14 +4459,16 @@ function generate(
   state.plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : scene === 'triathlon'
+      : scene === 'triathlon' || scene === 'brick'
         ? triathlonPlan(monday, dayBefore(0))
         : planTowardsEvent(monday, dayBefore(0), false)
   state.weeks.set(
     monday,
     scene === 'triathlon'
       ? triathlonWeek(monday, dayBefore(0))
-      : plannedWeek(monday, dayBefore(0), false),
+      : scene === 'brick'
+        ? brickWeek(monday, dayBefore(0))
+        : plannedWeek(monday, dayBefore(0), false),
   )
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
 }
@@ -4522,7 +4740,7 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
 const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
 
 /**
- * The `triathlon` scene's plan holds every threshold: a threshold pace of
+ * The `triathlon` and `brick` scenes' plans hold every threshold: a threshold pace of
  * 4:30/km (270 s) and a CSS of 1:40/100 m (100 s) besides the bike's.
  */
 const TRIATHLON_SNAPSHOT = {
@@ -4719,6 +4937,7 @@ const SHORT_SWIM_INTERVALS_TEXT =
 
 /** An easy run is one step at 78–88%, its text by length. */
 const EASY_RUN_TEXT: Record<number, string> = {
+  1800: '- 30m 5:07/km-5:46/km Pace',
   2700: '- 45m 5:07/km-5:46/km Pace',
   4500: '- 1h15m 5:07/km-5:46/km Pace',
 }
@@ -4813,7 +5032,10 @@ function plannedSession(
         body: {
           ...one,
           week_start: monday,
-          snapshot: scene === 'triathlon' ? TRIATHLON_SNAPSHOT : SNAPSHOT,
+          snapshot:
+            scene === 'triathlon' || scene === 'brick'
+              ? TRIATHLON_SNAPSHOT
+              : SNAPSHOT,
           ...stepsOf(one, twoKindsOf(scene, monday, one)),
           published: sent !== undefined,
           published_at: sent?.at ?? null,

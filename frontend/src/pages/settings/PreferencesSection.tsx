@@ -7,14 +7,17 @@ import {
   preferencesKey,
   savePreferences,
   usePreferences,
+  type BrickKind,
+  type Bricks,
   type EasyRides,
   type Preferences,
   type PreferencesSent,
 } from '../../api/preferences'
-import type { Weekday } from '../../api/types'
+import type { PracticedSport, Weekday } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { BRICK_NAMES } from '../planning/words'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -35,9 +38,62 @@ const dayInWords = (day: Weekday | null) =>
 const LONG_RUN_DAY = 'Weeks with runs keep this day for the long run.'
 
 /**
+ * The kinds of brick in words, in the order they are offered, with the sports
+ * of their legs: a kind is offered when the athlete practices all of them.
+ */
+const BRICK_KINDS: Record<
+  BrickKind,
+  { name: string; legs: readonly PracticedSport[] }
+> = {
+  bike_run: { name: BRICK_NAMES.bike_run, legs: ['bike', 'run'] },
+  swim_bike: { name: BRICK_NAMES.swim_bike, legs: ['swim', 'bike'] },
+  swim_run: { name: BRICK_NAMES.swim_run, legs: ['swim', 'run'] },
+  swim_bike_run: {
+    name: BRICK_NAMES.swim_bike_run,
+    legs: ['swim', 'bike', 'run'],
+  },
+}
+
+/** What the screen says of the bricks. */
+const BRICK_IS =
+  'A brick is two or three sessions back to back in one window, in race order.'
+const BRICK_ALONE = 'A brick’s day holds the brick alone.'
+const BRICK_PLANNED =
+  'A brick is planned when one window of its day allows all its sports and has room for them. Otherwise it is left out, and the week says so.'
+
+/** The brick days in weekday order, Monday first, as they are sent. */
+const inWeekdayOrder = (bricks: Bricks): Bricks =>
+  Object.fromEntries(
+    WEEKDAYS.flatMap((day) => {
+      const kind = bricks[day]
+      return kind === undefined ? [] : [[day, kind]]
+    }),
+  )
+
+/** The bricks are shown only to an athlete of two sports or more. */
+const showsBricks = (sports: readonly PracticedSport[]) => sports.length >= 2
+
+/**
+ * What the section opens with: the things it holds, the long run's day only
+ * when that line is shown and the bricks only when they are.
+ */
+function lede(runs: boolean, bricksShown: boolean): string {
+  const things = [
+    'the day of the long ride',
+    'a rest day',
+    'where the easy rides are done',
+    ...(runs ? ['the day of the long run'] : []),
+    ...(bricksShown ? ['the days of the bricks'] : []),
+  ]
+  const last = things.pop()
+  return `How you like your week to go: ${things.join(', ')}, and ${last}.`
+}
+
+/**
  * How the athlete likes their week to go: the day of the long ride, a rest
- * day, where easy rides are done and, for an athlete who runs, the day of the
- * long run (spec 3 and 4.4).
+ * day, where easy rides are done, for an athlete who runs the day of the long
+ * run and, for one of two sports or more, the days of the bricks (spec 3 and
+ * 4.4).
  *
  * The server says whether they can be: the form sends what is chosen, and
  * shows the server's sentence when it cannot.
@@ -49,7 +105,8 @@ export function PreferencesSection() {
   // The long run's day only for an athlete who runs, as the run's thresholds
   // (step 8 of stage 3). Until the profile is read, or when it cannot be, it
   // is not shown; the form sends what is stored all the same.
-  const runs = useProfile().data?.sports.includes('run') ?? false
+  const sports = useProfile().data?.sports ?? []
+  const runs = sports.includes('run')
 
   return (
     <section
@@ -60,11 +117,7 @@ export function PreferencesSection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Preferences
       </h2>
-      <p className={styles.lede}>
-        {runs
-          ? 'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the day of the long run.'
-          : 'How you like your week to go: the day of the long ride, a rest day, and where the easy rides are done.'}
-      </p>
+      <p className={styles.lede}>{lede(runs, showsBricks(sports))}</p>
       <p className={styles.ledeNote}>
         The plan generated on Planning reads the preferences.
       </p>
@@ -82,7 +135,12 @@ export function PreferencesSection() {
           belong to an athlete, and there is none before anything has come in.
         </p>
       ) : (
-        <Standing preferences={asked.data} runs={runs} heading={heading} />
+        <Standing
+          preferences={asked.data}
+          runs={runs}
+          sports={sports}
+          heading={heading}
+        />
       )}
     </section>
   )
@@ -97,11 +155,14 @@ interface Draft extends PreferencesSent {
 function Standing({
   preferences,
   runs,
+  sports,
   heading,
 }: {
   preferences: Preferences
   /** Whether the profile names the run: the long run's day is shown only then. */
   runs: boolean
+  /** The sports practiced: the bricks are shown only for two or more. */
+  sports: PracticedSport[]
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
@@ -112,6 +173,14 @@ function Standing({
   const [failure, setFailure] = useState<unknown>(null)
   const [done, setDone] = useState(false)
   const returnFocus = useReturnFocus(preferencesKey, preferences)
+  // The bricks only for an athlete of two sports or more. Until the profile
+  // is read, or when it cannot be, they are not shown; the form sends what
+  // is stored all the same.
+  const bricksShown = showsBricks(sports)
+  const stored = WEEKDAYS.flatMap((day) => {
+    const kind = preferences.bricks[day]
+    return kind === undefined ? [] : [{ day, kind }]
+  })
   /** The form closes: the focus goes back to the button that opens it. */
   const closed = () =>
     returnFocus(
@@ -126,6 +195,8 @@ function Standing({
       easy_rides: preferences.easy_rides,
       // Kept when it is not shown, so that a save never clears it.
       long_run_day: preferences.long_run_day,
+      // Kept when they are not shown, likewise.
+      bricks: preferences.bricks,
       opened: (before?.opened ?? 0) + 1,
     }))
     setFailure(null)
@@ -149,6 +220,7 @@ function Standing({
         rest_day: draft.rest_day,
         easy_rides: draft.easy_rides,
         long_run_day: draft.long_run_day,
+        bricks: inWeekdayOrder(draft.bricks),
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)
@@ -195,6 +267,19 @@ function Standing({
             is not a rule.
           </p>
           {runs && <p className={styles.wish}>{LONG_RUN_DAY}</p>}
+          {bricksShown &&
+            (stored.length === 0 ? (
+              <p className={styles.wish}>No day has a brick.</p>
+            ) : (
+              <Figures
+                label="Your bricks"
+                figures={stored.map(({ day, kind }) => ({
+                  name: WEEKDAY_NAMES[day],
+                  value: BRICK_KINDS[kind].name,
+                }))}
+              />
+            ))}
+          {bricksShown && <p className={styles.wish}>{BRICK_IS}</p>}
           <button
             ref={changeButton}
             type="button"
@@ -208,6 +293,7 @@ function Standing({
         <PreferencesForm
           draft={draft}
           runs={runs}
+          sports={bricksShown ? sports : null}
           sending={sending}
           failure={failure}
           onType={(changes) =>
@@ -226,12 +312,14 @@ function Standing({
 
 /**
  * The one form the preferences are changed in. It checks nothing itself: the
- * same day for the long ride and the rest day, or a long run the day after
- * the long ride, is sent, and the server says why it cannot be.
+ * same day for the long ride and the rest day, a long run the day after the
+ * long ride, or a brick on the rest day, is sent, and the server says why it
+ * cannot be.
  */
 function PreferencesForm({
   draft,
   runs,
+  sports,
   sending,
   failure,
   onType,
@@ -241,6 +329,8 @@ function PreferencesForm({
   draft: Draft
   /** Whether the long run's day is shown, and so can be changed. */
   runs: boolean
+  /** The sports practiced when the bricks are shown, and null when not. */
+  sports: PracticedSport[] | null
   sending: boolean
   failure: unknown
   onType: (changes: Partial<PreferencesSent>) => void
@@ -253,6 +343,8 @@ function PreferencesForm({
   const longRunId = useId()
   const longRunHintId = useId()
   const easyName = useId()
+  const bricksId = useId()
+  const bricksHintId = useId()
 
   const days = (
     <>
@@ -321,6 +413,59 @@ function PreferencesForm({
             {LONG_RUN_DAY}
           </p>
         </div>
+      )}
+      {sports !== null && (
+        <fieldset
+          className={`${styles.priorities} ${styles.whole}`}
+          aria-describedby={bricksHintId}
+        >
+          <legend>Bricks</legend>
+          <div id={bricksHintId}>
+            <p className={styles.hint}>{BRICK_IS}</p>
+            <p className={styles.hint}>{BRICK_ALONE}</p>
+            <p className={styles.hint}>{BRICK_PLANNED}</p>
+          </div>
+          <div className={styles.bricks}>
+            {WEEKDAYS.map((day) => {
+              const stored = draft.bricks[day]
+              // The kinds of the sports practiced, and the one stored even
+              // when it is not among them, so that nothing stored is lost.
+              const offered = (Object.keys(BRICK_KINDS) as BrickKind[]).filter(
+                (kind) =>
+                  kind === stored ||
+                  BRICK_KINDS[kind].legs.every((leg) => sports.includes(leg)),
+              )
+              const id = `${bricksId}-${day}`
+              return (
+                <div key={day} className={styles.brick}>
+                  <label htmlFor={id}>{WEEKDAY_NAMES[day]}</label>
+                  <select
+                    id={id}
+                    className={`${styles.input} ${styles.select}`}
+                    value={stored ?? ''}
+                    onChange={(event) => {
+                      const { [day]: _left, ...others } = draft.bricks
+                      const kind = event.target.value
+                      onType({
+                        bricks:
+                          kind === ''
+                            ? others
+                            : { ...others, [day]: kind as BrickKind },
+                      })
+                    }}
+                  >
+                    <option value="">None</option>
+                    {offered.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {BRICK_KINDS[kind].name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )
+            })}
+          </div>
+        </fieldset>
       )}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
         <legend>Easy rides</legend>

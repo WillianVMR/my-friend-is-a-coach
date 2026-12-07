@@ -16,6 +16,7 @@ from app.db.base import Base
 from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad
 from app.main import create_app
 from app.methodology.loader import Installed
+from app.planner.model import PlannedStep, Snapshot
 from tests.api.made_up_plans import ANOTHER_HASH, Made, ftp_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 
@@ -681,6 +682,7 @@ def card(
         "level": 0,
         "load": made.load,
         "reason": reason,
+        "brick": None,
     }
 
 
@@ -949,3 +951,48 @@ def every_table(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
             table.name: sorted((tuple(row) for row in session.execute(select(table))), key=repr)
             for table in Base.metadata.sorted_tables
         }
+
+
+def test_the_legs_of_a_brick_say_their_brick_on_their_day(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Saturday's long ride is the first leg of a ride and then a run, the run
+    # starting when the ride ends (the brick step of stage 3).
+    ride = Made(
+        SATURDAY,
+        time(8, 0),
+        "Long ride",
+        150.0,
+        ftp_step("work", 10_800, (0.56, 0.75), (140, 188)),
+        reason="long",
+        environment="outdoor",
+        brick=1,
+    )
+    run = Made(
+        SATURDAY,
+        time(11, 0),
+        "Endurance run outdoors",
+        20.0,
+        PlannedStep(
+            kind="work",
+            seconds=1_200,
+            anchor="threshold_pace",
+            range=(0.75, 0.85),
+            power_equivalent=None,
+            resolved=(318, 360),
+        ),
+        environment="outdoor",
+        level=None,
+        snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+        sport="run",
+        brick=2,
+    )
+    store(engine, athlete, MONDAY, [EASY, ride, run])
+
+    week = the_week(api)
+
+    assert [one["brick"] for one in planned_on(week, THURSDAY)] == [None]
+    assert [one["brick"] for one in planned_on(week, SATURDAY)] == [
+        {"kind": "bike_run", "leg": 1, "legs": 2},
+        {"kind": "bike_run", "leg": 2, "legs": 2},
+    ]

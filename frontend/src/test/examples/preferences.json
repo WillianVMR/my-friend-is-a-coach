@@ -3,5 +3,6 @@
   "long_ride_day": "sat",
   "rest_day": "mon",
   "easy_rides": "trainer",
-  "long_run_day": "thu"
+  "long_run_day": "thu",
+  "bricks": { "sat": "bike_run" }
 }

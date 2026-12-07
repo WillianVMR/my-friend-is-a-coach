@@ -13,6 +13,7 @@
     "case": "key",
     "sentence": "One of the week's key sessions."
   },
+  "brick": null,
   "week_start": "2026-11-23",
   "snapshot": {
     "ftp": 250.0,

@@ -9,6 +9,12 @@
   text-transform: uppercase;
 }
 
+/* A leg of a brick says so near the top, before any of its numbers. */
+.leg {
+  max-width: 34rem;
+  margin: 0 0 1rem;
+}
+
 /* --- the thresholds and the steps ----------------------------------------- */
 
 .thresholds {

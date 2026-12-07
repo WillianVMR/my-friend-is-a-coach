@@ -1,7 +1,13 @@
 import { useId, type Ref } from 'react'
 import { Link } from 'react-router'
 import { usePlanWeeks } from '../../api/plan'
-import type { PlannedWeek, PlanSession, StoredPlan } from '../../api/types'
+import type {
+  LeftOut,
+  PlannedWeek,
+  PlanSession,
+  SessionBrick,
+  StoredPlan,
+} from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
@@ -11,10 +17,17 @@ import {
   formatHours,
   formatNumber,
   formatShare,
+  formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
 import styles from './planning.module.css'
-import { KIND_NAMES, PHASE_NAMES, SESSION_SPORTS, SPORT_NAMES } from './words'
+import {
+  BRICK_NAMES,
+  KIND_NAMES,
+  PHASE_NAMES,
+  SESSION_SPORTS,
+  SPORT_NAMES,
+} from './words'
 
 /**
  * The week the newest plan generated, day by day (spec 4.2), or that none has
@@ -109,9 +122,48 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
           {plan.is_next && ' Generate again to plan it with the ones in force.'}
         </p>
       )}
+      {week.left_out.map((one) => (
+        <p key={one.day} className={styles.says}>
+          {leftOutSentence(one)}
+        </p>
+      ))}
       <Days week={week} />
     </>
   )
+}
+
+/**
+ * A brick asked of the week that the week does not hold: its day and kind in
+ * words, then the server's sentence of why.
+ */
+const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
+  `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
+
+/** A brick's legs in words: "Brick: bike, then run". */
+const brickName = (brick: SessionBrick) =>
+  `Brick: ${BRICK_NAMES[brick.kind].toLowerCase()}`
+
+/** The legs of one brick, in the order the server gives them, and the brick they make. */
+interface BrickLegs {
+  brick: SessionBrick
+  legs: PlanSession[]
+}
+
+/**
+ * A day's sessions as the server gives them, the legs of a brick held
+ * together: a run of sessions that each say they are a leg is one brick. The
+ * screen finds a leg by its `brick` alone, never by its start or its sport.
+ */
+function grouped(sessions: PlanSession[]): (PlanSession | BrickLegs)[] {
+  const items: (PlanSession | BrickLegs)[] = []
+  for (const one of sessions) {
+    const last = items[items.length - 1]
+    if (one.brick === null) items.push(one)
+    else if (last !== undefined && 'legs' in last && one.brick.leg > 1) {
+      last.legs.push(one)
+    } else items.push({ brick: one.brick, legs: [one] })
+  }
+  return items
 }
 
 /**
@@ -174,19 +226,53 @@ function Days({ week }: { week: PlannedWeek }) {
               <p className={styles.none}>No session</p>
             ) : (
               <ul className={styles.sessions}>
-                {sessions.map((one) => (
-                  <Session
-                    key={one.id}
-                    session={one}
-                    sayTheSport={sayTheSport}
-                  />
-                ))}
+                {grouped(sessions).map((item) =>
+                  'legs' in item ? (
+                    <Brick
+                      key={item.legs.map((one) => one.id).join(' ')}
+                      brick={item}
+                      sayTheSport={sayTheSport}
+                    />
+                  ) : (
+                    <Session
+                      key={item.id}
+                      session={item}
+                      sayTheSport={sayTheSport}
+                    />
+                  ),
+                )}
               </ul>
             )}
           </li>
         )
       })}
     </ol>
+  )
+}
+
+/**
+ * The legs of a brick as one thing: a line naming the brick, and the legs
+ * under it in the order the server gives them.
+ */
+function Brick({
+  brick: { brick, legs },
+  sayTheSport,
+}: {
+  brick: BrickLegs
+  sayTheSport: boolean
+}) {
+  const nameId = useId()
+  return (
+    <li className={styles.brick}>
+      <p id={nameId} className={styles.brickName}>
+        {brickName(brick)}
+      </p>
+      <ul aria-labelledby={nameId} className={styles.sessions}>
+        {legs.map((one) => (
+          <Session key={one.id} session={one} sayTheSport={sayTheSport} />
+        ))}
+      </ul>
+    </li>
   )
 }
 
@@ -211,6 +297,11 @@ function Session({
       <p className={styles.sessionNumbers}>
         {sayTheSport && (
           <span className={styles.sport}>{SESSION_SPORTS[session.sport]}</span>
+        )}
+        {session.brick !== null && (
+          <span className={styles.leg}>
+            Brick, leg {session.brick.leg} of {session.brick.legs}
+          </span>
         )}
         <span>{session.start}</span>
         <span>{formatDuration(session.seconds)}</span>

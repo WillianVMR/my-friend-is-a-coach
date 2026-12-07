@@ -9,6 +9,7 @@ import {
 import type {
   Anchor,
   PlannedEnvironment,
+  SessionBrick,
   SessionSnapshot,
   StepKind,
 } from '../api/types'
@@ -28,7 +29,7 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
-import { SESSION_SPORTS } from './planning/words'
+import { BRICK_NAMES, SESSION_SPORTS } from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -124,6 +125,10 @@ const ANCHORS: Record<Anchor, { unit: string; of: string; pace: boolean }> = {
 const NO_TEXT =
   'This session has targets of two kinds, so no workout text can be written for it.'
 
+/** What the page says of a leg of a brick: its place and the brick's kind, the server's. */
+const legSentence = ({ kind, leg, legs }: SessionBrick) =>
+  `Leg ${leg} of ${legs} of a brick: ${BRICK_NAMES[kind].toLowerCase()}. Each leg starts when the one before it ends.`
+
 function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
@@ -137,6 +142,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
     <>
       <h1 className={titles.title}>{session.title}</h1>
       <p className={styles.what}>{what}</p>
+      {session.brick !== null && (
+        <p className={own.leg}>{legSentence(session.brick)}</p>
+      )}
 
       <div role="group" aria-label="Numbers" className={styles.section}>
         <dl className={styles.numbers}>

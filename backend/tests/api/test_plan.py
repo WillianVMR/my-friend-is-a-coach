@@ -1017,9 +1017,12 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 "level": one.level,
                 "load": one.load,
                 "reason": {"case": one.reason, "sentence": REASONS[one.reason]},
+                # A plan of the bike alone has no brick.
+                "brick": None,
             }
             for id, one in zip(ids, sessions, strict=True)
         ],
+        "left_out": [],
     }
 
 
@@ -1199,6 +1202,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "level": 0,
         "load": 70.0,
         "reason": {"case": "key", "sentence": "One of the week's key sessions."},
+        "brick": None,
         "week_start": "2027-01-18",
         "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
         "steps": [
@@ -1854,3 +1858,147 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
         },
     ]
     assert answer["text"] is not None
+
+
+# --- bricks (the brick step of stage 3) ------------------------------------------------------
+
+# Sunday 24 January 2027: a ride from 07:00 for 5,400 s, then a run from 08:30, the
+# second leg; the run's step at 0.75-0.85 of threshold speed against 4:30 per km:
+# 270 / 0.85 = 317.6, 318 s; 270 / 0.75 = 360 s, the faster end first.
+RIDE_LEG = Made(
+    SUNDAY,
+    time(7, 0),
+    "Endurance outdoors",
+    90.0,
+    lthr_step("work", 5_400, (0.69, 0.83), (110, 133)),
+    reason="long",
+    environment="outdoor",
+    level=None,
+    brick=1,
+)
+RUN_LEG = Made(
+    SUNDAY,
+    time(8, 30),
+    "Endurance run outdoors",
+    20.0,
+    PlannedStep(
+        kind="work",
+        seconds=1_200,
+        anchor="threshold_pace",
+        range=(0.75, 0.85),
+        power_equivalent=None,
+        resolved=(318, 360),
+    ),
+    environment="outdoor",
+    level=None,
+    snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+    sport="run",
+    brick=2,
+)
+# The plan's copy asks a brick on the rest day (not looked at), on Wednesday (left
+# out: no leg that day) and on Sunday (held).
+WITH_BRICKS = {
+    "sports": ["bike", "run"],
+    "preferences": {
+        "long_ride_day": "sun",
+        "rest_day": "mon",
+        "easy_rides": "outdoor",
+        "long_run_day": None,
+        "bricks": [["mon", "bike_run"], ["wed", "bike_run"], ["sun", "bike_run"]],
+    },
+}
+LEFT_OUT_SENTENCE = (
+    "This brick was left out: no window of its day allows all its sports with room for them,"
+    " a key session took the day, or the week had no room for it."
+)
+
+
+def test_a_weeks_legs_say_their_brick_and_a_brick_it_does_not_hold_is_left_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters=WITH_BRICKS,
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert [one["brick"] for one in week["sessions"]] == [
+        None,
+        {"kind": "bike_run", "leg": 1, "legs": 2},
+        {"kind": "bike_run", "leg": 2, "legs": 2},
+    ]
+    assert week["left_out"] == [
+        {"day": "2027-01-20", "kind": "bike_run", "sentence": LEFT_OUT_SENTENCE}
+    ]
+
+
+def test_a_week_of_a_plan_that_reads_no_brick_leaves_none_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(engine, athlete_id, MONDAY, [INTERVALS], made_at=NOW)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == []
+    assert week["sessions"][0]["brick"] is None
+
+
+def test_the_page_of_a_leg_says_its_brick_from_the_other_legs_of_its_day(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    intervals, ride, run = store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters=WITH_BRICKS,
+    )
+
+    assert a_planned_session(api, str(ride))["brick"] == {"kind": "bike_run", "leg": 1, "legs": 2}
+    assert a_planned_session(api, str(run))["brick"] == {"kind": "bike_run", "leg": 2, "legs": 2}
+    assert a_planned_session(api, str(intervals))["brick"] is None
+
+
+def test_a_day_whose_legs_make_no_kind_answers_no_brick(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # A run and then a ride is no kind of brick; Generate stores no such day, and
+    # the routes answer null rather than fail.
+    run_first = Made(
+        SUNDAY,
+        time(6, 0),
+        "Endurance run outdoors",
+        20.0,
+        *RUN_LEG.steps,
+        environment="outdoor",
+        level=None,
+        snapshot=RUN_LEG.snapshot,
+        sport="run",
+        brick=1,
+    )
+    ride_second = Made(
+        SUNDAY,
+        time(6, 20),
+        "Endurance outdoors",
+        90.0,
+        *RIDE_LEG.steps,
+        reason="long",
+        environment="outdoor",
+        level=None,
+        brick=2,
+    )
+    run, ride = store_plan(
+        engine, athlete_id, MONDAY, [run_first, ride_second], made_at=NOW, parameters=WITH_BRICKS
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert [one["brick"] for one in week["sessions"]] == [None, None]
+    assert a_planned_session(api, str(run))["brick"] is None
+    assert a_planned_session(api, str(ride))["brick"] is None

@@ -456,6 +456,7 @@ def test_the_limits_leave_the_preferences_as_they_were(
         "rest_day": "mon",
         "easy_rides": "outdoor",
         "long_run_day": "wed",
+        "bricks": {"sat": "bike_run"},
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 

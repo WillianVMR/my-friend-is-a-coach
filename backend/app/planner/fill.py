@@ -9,7 +9,8 @@ bike's slots of a week planned for the bike alone, the default. `allocate` lays
 an amount of one sport's easy training out over the first of its slots, as few
 sessions as hold it, the long one as long as it may be and the rest even.
 `fill_sessions` makes the sessions. How much easy training a week gets is the
-caller's.
+caller's. A held brick's main leg is a slot too (`Slot.after`, `Slot.brick`), and
+its other legs are `Leg`s (`app.planner.bricks`).
 
 Every length is in whole seconds and a multiple of `STEP`: easy sessions are
 planned in steps of five minutes.
@@ -24,6 +25,7 @@ from fractions import Fraction
 from typing import get_args
 
 from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
+from app.athlete.bricks import BrickKind
 from app.athlete.preferences import Preferences
 from app.methodology.schema import Environment, FillTemplate, Methodology, Sport
 from app.planner.model import PlannedSession, Snapshot
@@ -72,13 +74,56 @@ SWIM_FILL_ENVIRONMENTS: tuple[Environment, ...] = ("pool",)
 @dataclass(frozen=True)
 class Slot:
     """A window an easy session may take: its day, the template it would be made of, and
-    the least and most it may last there, in seconds and multiples of `STEP`."""
+    the least and most it may last there, in seconds and multiples of `STEP`.
+
+    `after` is how many seconds after its window's start the session starts, and
+    `brick` its place among the legs of its day's brick, or None for a session
+    that is no leg. Every slot but a brick's main leg starts when its window
+    starts and is no leg (`app.planner.bricks`).
+    """
 
     day: date
     window: Window
     template: FillTemplate
     least: int
     most: int
+    after: int = 0
+    brick: int | None = None
+
+
+@dataclass(frozen=True)
+class Leg:
+    """A leg of a brick that is not its main one: its sport, the template it is made of,
+    how long it lasts (the template's least rounded up to `STEP`) and its place among the
+    brick's legs, from 1."""
+
+    sport: Sport
+    template: FillTemplate
+    seconds: int
+    brick: int
+
+
+@dataclass(frozen=True)
+class BrickSlots:
+    """A brick of a day as the week builder plans it (`app.planner.bricks.brick_slots`):
+    its main leg as a slot, of its window, and its other legs, those before the main leg
+    and those after it, in race order."""
+
+    day: date
+    kind: BrickKind
+    main: Slot
+    before: tuple[Leg, ...]
+    after: tuple[Leg, ...]
+
+    @property
+    def sport(self) -> Sport:
+        """The main leg's sport."""
+        return self.main.template.sport
+
+    @property
+    def legs(self) -> tuple[Leg, ...]:
+        """The legs that are not the main one, in race order."""
+        return (*self.before, *self.after)
 
 
 def furthest_behind(seconds: Mapping[Sport, int], among: Iterable[Sport]) -> Sport:
@@ -129,18 +174,38 @@ def _templates(
     return [one for environment in environments for one in usable if one.environment == environment]
 
 
-def _slot(day: date, window: Window, templates: Sequence[FillTemplate]) -> Slot | None:
-    """The window as a slot of the first template that fits it, or None when none does.
+def _fit(room: int, templates: Sequence[FillTemplate]) -> tuple[FillTemplate, int, int] | None:
+    """The first template that fits `room` seconds, with its least and most there; None when
+    none does.
 
     A template fits when its least, rounded up to a step, is at most the lower of
-    the window's length and its most, rounded down to a step.
+    `room` and its most, rounded down to a step. A slot (`_slot`) and a brick's
+    main leg (`app.planner.bricks`) both ask it.
     """
     for template in templates:
         least = _up(template.duration.min)
-        most = _down(min(length_seconds(window), template.duration.max))
+        most = _down(min(room, template.duration.max))
         if least <= most:
-            return Slot(day=day, window=window, template=template, least=least, most=most)
+            return template, least, most
     return None
+
+
+def _slot(day: date, window: Window, templates: Sequence[FillTemplate]) -> Slot | None:
+    """The window as a slot of the first template that fits it (`_fit`), or None when none
+    does."""
+    found = _fit(length_seconds(window), templates)
+    if found is None:
+        return None
+    template, least, most = found
+    return Slot(day=day, window=window, template=template, least=least, most=most)
+
+
+def later(moment: time, seconds: int) -> time:
+    """The time `seconds` after `moment` on the same day; `moment` itself for 0."""
+    if seconds == 0:
+        return moment
+    total = _seconds(moment) + seconds
+    return time(total // 3_600, total % 3_600 // 60, total % 60)
 
 
 def _largest(slot: Slot) -> tuple[int, int, int]:
@@ -206,7 +271,12 @@ class _Taking:
     """What the slots taken so far leave: the windows taken, how many sessions each day
     holds and of which sports, and each sport's seconds."""
 
-    def __init__(self, keys: Sequence[PlannedSession], most_a_day: int) -> None:
+    def __init__(
+        self,
+        keys: Sequence[PlannedSession],
+        most_a_day: int,
+        legs: Sequence[Leg] = (),
+    ) -> None:
         self.most_a_day = most_a_day
         self.windows: set[tuple[date, int]] = set()
         self.held: dict[date, int] = defaultdict(int)
@@ -217,6 +287,10 @@ class _Taking:
             self.held[one.day] += 1
             self.sports_on[one.day].add(one.sport)
             self.seconds[one.sport] += one.seconds
+        # A brick's legs that are not its main one are time of their sport, and are
+        # neither counted on their day nor among its sports: the day is the brick's.
+        for leg in legs:
+            self.seconds[leg.sport] += leg.seconds
 
     def available(self, slot: Slot, sport: Sport) -> bool:
         """Whether the sport may still take the slot: its window is not taken, its day
@@ -248,6 +322,7 @@ def slots_by_sport(
     snapshot: Snapshot,
     sports: Sequence[Sport],
     before: Sequence[PlannedSession] = (),
+    bricks: Sequence[BrickSlots] = (),
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
     in the order they are filled; an empty tuple for a sport that has none.
@@ -286,6 +361,16 @@ def slots_by_sport(
        take before one another may; then one on a day that holds no session
        yet, key or slot, before one on a day that holds one; then `_largest`.
 
+    `bricks` are the week's held bricks (`app.planner.bricks`), none by default:
+    each asked, with a window, on a day that holds no key session. A held
+    brick's day is closed: none of its windows is a candidate of any sport but
+    the brick's main slot, which is a candidate of the main leg's sport alone.
+    Its other legs count as time of their sport (in `furthest_behind`), but are
+    not sessions of their day. Steps 1 and 2 run over the candidates as they
+    are, so a brick on the long ride's day makes its main leg the long ride's
+    slot. Between steps 2 and 3, each held brick's main slot not taken yet is
+    taken by its sport, bricks in day order.
+
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's
     slot, then every slot left, each part by `_largest`; a day keeps as many of
@@ -296,19 +381,33 @@ def slots_by_sport(
     smaller one on a free day.
     """
     planned = [sport for sport in SPORTS if sport in sports]
+    closed = {one.day for one in bricks}
     candidates = {
-        sport: _candidates(
-            sport=sport,
-            phase=phase,
-            days=days,
-            windows=windows,
-            keys=keys,
-            preferences=preferences,
-            snapshot=snapshot,
-        )
+        sport: [
+            one
+            for one in _candidates(
+                sport=sport,
+                phase=phase,
+                days=days,
+                windows=windows,
+                keys=keys,
+                preferences=preferences,
+                snapshot=snapshot,
+            )
+            if one.day not in closed
+        ]
         for sport in planned
     }
-    taking = _Taking(keys, sessions_per_day_max(phase, limits))
+    for brick in bricks:
+        if brick.sport in candidates:
+            candidates[brick.sport] = sorted(
+                (*candidates[brick.sport], brick.main), key=lambda one: one.day
+            )
+    taking = _Taking(
+        keys,
+        sessions_per_day_max(phase, limits),
+        [leg for brick in bricks for leg in brick.legs],
+    )
     key_days = {one.day for one in keys}
 
     def open_to(sport: Sport) -> list[Slot]:
@@ -327,6 +426,9 @@ def slots_by_sport(
             apart = [one for one in options if not after_a_long_ride(one.day, long_ride_days)]
             long_run = _long_one(apart or options, days, preferences.long_run_day, key_days)
             taking.take(long_run, RUN)
+    for brick in sorted(bricks, key=lambda one: one.day):
+        if brick.sport in candidates and taking.available(brick.main, brick.sport):
+            taking.take(brick.main, brick.sport)
 
     while True:
         open_now = {sport: open_to(sport) for sport in planned}
@@ -440,17 +542,20 @@ def allocate(
     other_sessions: int,
     other_seconds: int,
     long_share: float | None,
+    at_least: int = 1,
 ) -> tuple[int, ...] | None:
-    """The lengths of the first n slots, in order, for the fewest n that hold `seconds`;
-    None when no n does. The lengths sum to `seconds`.
+    """The lengths of the first n slots, in order, for the fewest n from `at_least` that
+    hold `seconds`; None when no n does. The lengths sum to `seconds`.
 
     The slots are of one sport, the bike's for the easy rides. `seconds` is a
     positive multiple of `STEP`, or ValueError. `other_sessions` and
     `other_seconds` are the week's other sessions of that sport, its key
     sessions, and their time; `long_share` is the phase's long session share
-    for that sport, or None.
+    for that sport, or None. `at_least`, 1 by default, is the fewest slots
+    tried: a held brick's main leg is one of them whenever the sport has easy
+    time.
 
-    For each n from 1: when the week's `other_sessions + n` sessions are enough
+    For each n from `at_least`: when the week's `other_sessions + n` sessions are enough
     for W-LONG to check the share (`long_session_sessions_min`), no session may
     be longer than the share of the week's `other_seconds + seconds`, rounded
     down to a step (`_longest_allowed`), so each slot's most is the lower of its
@@ -466,7 +571,7 @@ def allocate(
     if seconds % STEP:
         raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
     total = other_seconds + seconds
-    for n in range(1, len(slots) + 1):
+    for n in range(at_least, len(slots) + 1):
         checked = long_share is not None and other_sessions + n >= long_session_sessions_min(
             long_share
         )
@@ -485,7 +590,8 @@ def fill_sessions(
     can_be_long: bool = True,
 ) -> tuple[PlannedSession, ...]:
     """One easy session a length, in the slots' order: on the slot's day, starting when its
-    window starts (spec 10.3), of the slot's template (`fill_session`).
+    window starts (spec 10.3) and its `after` seconds later, of the slot's template
+    (`fill_session`), its place in a brick the slot's `brick`.
 
     The slots are of one sport. With `can_be_long`, as for the bike and the run
     (`LONG_SPORTS`), the first is the week's long ride or run when there are at
@@ -500,9 +606,10 @@ def fill_sessions(
             slot.template,
             length,
             day=slot.day,
-            start=slot.window.start,
+            start=later(slot.window.start, slot.after),
             snapshot=snapshot,
             long=can_be_long and at == 0 and len(lengths) >= 2,
+            brick=slot.brick,
         )
         for at, (slot, length) in enumerate(zip(slots, lengths, strict=False))
     )

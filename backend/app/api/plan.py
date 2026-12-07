@@ -27,6 +27,7 @@ from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.api.planned import PlanSession, plan_session, session_fields
 from app.athlete import thresholds as stored_thresholds
+from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.week import week_of, weeks_touching
 from app.auth.session import require_session
@@ -38,12 +39,12 @@ from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
-from app.planner import store
+from app.planner import bricks, store
 from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import empty_phase_text
 from app.planner.ready import MISSING, MissingCase
-from app.planner.stored import sports_planned
+from app.planner.stored import bricks_planned, sports_planned
 from app.planner.week import LimitedBy, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
@@ -191,6 +192,14 @@ class SportShare(BaseModel):
     share: float
 
 
+class LeftOut(BaseModel):
+    """A brick asked of a week that the week does not hold, with its fixed sentence."""
+
+    day: date
+    kind: BrickKind
+    sentence: str
+
+
 class PlannedWeek(BaseModel):
     """A generated week, as the newest plan that generated it stored it."""
 
@@ -213,6 +222,9 @@ class PlannedWeek(BaseModel):
     above_target: bool
     # By day, then start.
     sessions: list[PlanSession]
+    # The bricks asked of the week that it does not hold, by day; empty when
+    # none was left out. Worked out when read (the brick step of stage 3).
+    left_out: list[LeftOut]
 
 
 class PlanWeeks(BaseModel):
@@ -401,6 +413,20 @@ def get_planned_session(
     newest = store.newest_plan_of_week(session, athlete.id, plan.week_start)
     if newest is None or newest.id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+    # The other legs of its day, which say the kind of its brick.
+    day_legs = (
+        ()
+        if row.brick_leg is None
+        else tuple(
+            session.scalars(
+                select(PlannedSessionRow).where(
+                    PlannedSessionRow.plan_week_id == row.plan_week_id,
+                    PlannedSessionRow.local_date == row.local_date,
+                    PlannedSessionRow.brick_leg.is_not(None),
+                )
+            )
+        )
+    )
     (value,) = store.session_values([row])
     try:
         text: str | None = workout_text(value)
@@ -412,7 +438,7 @@ def get_planned_session(
     published = row.remote_event_id is not None
     return PlannedSessionDetail.model_validate(
         {
-            **session_fields(row),
+            **session_fields(row, day_legs),
             "week_start": plan.week_start,
             "snapshot": SessionSnapshot(
                 ftp=value.snapshot.ftp,
@@ -589,8 +615,27 @@ def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
-        sessions=[plan_session(row) for row in rows],
+        sessions=[plan_session(row, rows) for row in rows],
+        left_out=_left_out(generated),
     )
+
+
+def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
+    """The bricks the plan's copy asks of the week that its stored sessions do not hold, by
+    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence."""
+    copy = generated.plan.parameters
+    asked = bricks_planned(copy)
+    if not asked:
+        return []
+    found = bricks.left_out(
+        asked,
+        week_of(generated.week.week_start),
+        generated.week.planned_days,
+        copy["preferences"]["rest_day"],
+        sports_planned(copy),
+        store.session_values(generated.rows),
+    )
+    return [LeftOut(day=day, kind=kind, sentence=bricks.LEFT_OUT) for day, kind in found]
 
 
 def _sport_share(
