@@ -1,0 +1,964 @@
+"""The commands that edit a generated week (spec 12.1, step 11 of stage 3).
+
+A made-up week of the made-up file of three sports (`tests.methodology.documents`),
+in its base phase, from Monday 23 to Sunday 29 November 2026, with today the
+Wednesday. The thresholds are made up: an FTP of 250 W, an LTHR of 160 bpm, a
+threshold pace of 270 s/km and a CSS of 100 s/100 m. Every expected session is
+written out by hand from the template's numbers, with its load worked out beside it.
+"""
+
+import dataclasses
+from datetime import UTC, date, datetime, time
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from app.athlete.week import Week, week_of
+from app.editing.commands import (
+    SENTENCES,
+    AddSession,
+    ChangeLevel,
+    Command,
+    DeleteSession,
+    Editing,
+    Held,
+    LockSession,
+    MoveSession,
+    Refusal,
+    ReplaceSession,
+    ResizeSession,
+    SkipSession,
+    SwapSessions,
+    UnlockSession,
+    apply,
+)
+from app.methodology.loader import LoadedMethodology, load_file
+from app.methodology.schema import FillTemplate, KeyTemplate
+from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.sessions import fill_session, key_session
+from tests.methodology.documents import three_sports, write
+
+SNAPSHOT = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, css=100.0)
+SPORTS = ("bike", "run", "swim")
+
+MONDAY = date(2026, 11, 23)
+TUESDAY = date(2026, 11, 24)
+TODAY = date(2026, 11, 25)
+THURSDAY = date(2026, 11, 26)
+FRIDAY = date(2026, 11, 27)
+SATURDAY = date(2026, 11, 28)
+SUNDAY = date(2026, 11, 29)
+WEEK = week_of(MONDAY)
+
+TOLERANCE = 1e-9  # as in the planner's tests: a load carries the float error of a sum
+
+
+def an_id(number: int) -> UUID:
+    return UUID(int=number)
+
+
+EASY_RIDE = an_id(1)  # Thursday, easy ride indoors, an hour
+REPEATS = an_id(2)  # Friday, run repeats at level 0
+PAST = an_id(3)  # Monday, an easy swim
+SKIPPED = an_id(4)  # Saturday, easy ride, skipped
+DELETED = an_id(5)  # Sunday, easy ride, deleted
+LONG_LEG = an_id(6)  # Sunday, the long ride, first leg of a brick
+RUN_LEG = an_id(7)  # Sunday, easy run, second leg of the brick
+LOCKED = an_id(8)  # Saturday, easy run, changed by hand already
+SKIPPED_PAST = an_id(9)  # Tuesday, easy run, skipped
+DELETED_PAST = an_id(10)  # Monday, easy run, deleted
+NOWHERE = an_id(99)
+
+
+@pytest.fixture(scope="module")
+def three(tmp_path_factory: pytest.TempPathFactory) -> LoadedMethodology:
+    return load_file(write(tmp_path_factory.mktemp("three_sports"), three_sports()))
+
+
+def editing(
+    methodology: LoadedMethodology,
+    *,
+    snapshot: Snapshot = SNAPSHOT,
+    sports: tuple[str, ...] = SPORTS,
+) -> Editing:
+    return Editing(
+        week=WEEK,
+        today=TODAY,
+        methodology=methodology,
+        phase="base",
+        snapshot=snapshot,
+        sports=sports,  # type: ignore[arg-type]
+    )
+
+
+def key_template(methodology: LoadedMethodology, template_id: str) -> KeyTemplate:
+    (found,) = [
+        one for one in methodology.methodology.key_sessions.templates if one.id == template_id
+    ]
+    return found
+
+
+def fill_template(methodology: LoadedMethodology, template_id: str) -> FillTemplate:
+    (found,) = [
+        one for one in methodology.methodology.fill_sessions.templates if one.id == template_id
+    ]
+    return found
+
+
+def easy(
+    methodology: LoadedMethodology,
+    template_id: str,
+    seconds: int,
+    day: date,
+    start: time,
+    *,
+    long: bool = False,
+    brick: int | None = None,
+) -> PlannedSession:
+    # The sessions given are made as the week builder makes them; what a command
+    # makes is written out by hand in each test.
+    return fill_session(
+        fill_template(methodology, template_id),
+        seconds,
+        day=day,
+        start=start,
+        snapshot=SNAPSHOT,
+        long=long,
+        brick=brick,
+    )
+
+
+def held(
+    number: int,
+    session: PlannedSession,
+    title: str,
+    *,
+    origin: str = "engine",
+    locked: bool = False,
+    status: str = "planned",
+) -> Held:
+    return Held(
+        id=an_id(number),
+        session=session,
+        title=title,
+        origin=origin,  # type: ignore[arg-type]
+        locked=locked,
+        status=status,  # type: ignore[arg-type]
+    )
+
+
+@pytest.fixture(scope="module")
+def week(three: LoadedMethodology) -> tuple[Held, ...]:
+    six = time(6, 0)
+    return (
+        held(
+            1,
+            easy(three, "bike_made_up_easy_trainer", 3_600, THURSDAY, time(18, 0)),
+            "Made-up easy ride indoors",
+        ),
+        held(
+            2,
+            key_session(
+                key_template(three, "run_made_up_repeats"),
+                0,
+                day=FRIDAY,
+                start=time(7, 0),
+                snapshot=SNAPSHOT,
+            ),
+            "Made-up run repeats",
+        ),
+        held(3, easy(three, "swim_made_up_easy", 1_800, MONDAY, six), "Made-up easy swim"),
+        held(
+            4,
+            easy(three, "bike_made_up_easy_trainer", 3_600, SATURDAY, six),
+            "Made-up easy ride indoors",
+            status="skipped",
+        ),
+        held(
+            5,
+            easy(three, "bike_made_up_easy_trainer", 3_600, SUNDAY, time(18, 0)),
+            "Made-up easy ride indoors",
+            status="deleted",
+        ),
+        held(
+            6,
+            easy(three, "bike_made_up_easy_trainer", 7_200, SUNDAY, time(8, 0), long=True, brick=1),
+            "Made-up easy ride indoors",
+        ),
+        held(
+            7,
+            easy(three, "run_made_up_easy", 1_800, SUNDAY, time(10, 0), brick=2),
+            "Made-up easy run",
+        ),
+        held(
+            8,
+            easy(three, "run_made_up_easy", 1_800, SATURDAY, time(18, 0)),
+            "Made-up easy run",
+            origin="manual",
+            locked=True,
+        ),
+        held(
+            9,
+            easy(three, "run_made_up_easy", 1_800, TUESDAY, six),
+            "Made-up easy run",
+            status="skipped",
+        ),
+        held(
+            10,
+            easy(three, "run_made_up_easy", 1_800, MONDAY, six),
+            "Made-up easy run",
+            status="deleted",
+        ),
+    )
+
+
+def by_id(answer: tuple[Held, ...] | Refusal, number: int) -> Held:
+    assert isinstance(answer, tuple), answer
+    (found,) = [one for one in answer if one.id == an_id(number)]
+    return found
+
+
+def changed_only(
+    answer: tuple[Held, ...] | Refusal, given: tuple[Held, ...], *numbers: int
+) -> None:
+    """Every session given but those numbered is answered as it was, in its place."""
+    assert isinstance(answer, tuple), answer
+    assert [one.id for one in answer[: len(given)]] == [one.id for one in given]
+    for before, after in zip(given, answer, strict=False):
+        if before.id not in {an_id(number) for number in numbers}:
+            assert after == before
+
+
+def same_but_load(made: PlannedSession, expected: PlannedSession, load: float) -> None:
+    """The session is the one written out, its load within the float error of the hand's."""
+    assert made == dataclasses.replace(expected, load=made.load)
+    assert made.load == pytest.approx(load, rel=TOLERANCE)
+
+
+def refused(answer: tuple[Held, ...] | Refusal, at: int, case: str) -> None:
+    assert answer == Refusal(at=at, case=case)  # type: ignore[arg-type]
+
+
+# The run repeats at their first and second level, written out from the template:
+# warm-up 15 min at (0.7, 0.8), a repeat of 3 min at (1.0, 1.05) and 2 min at
+# (0.6, 0.7), 4 times at level 0 and 5 at level 1, cool-down 10 min at (0.7, 0.8).
+# Paces in s/km, 270 / fraction, the faster end first, a half going up:
+# 270 / 0.8 = 337.5 -> 338, 270 / 0.7 = 385.71 -> 386; 270 / 1.05 = 257.14 -> 257,
+# 270 / 1.0 = 270; 270 / 0.6 = 450.
+WARM = PlannedStep("warmup", 900, "threshold_pace", (0.7, 0.8), None, (338, 386))
+WORK = PlannedStep("work", 180, "threshold_pace", (1.0, 1.05), None, (257, 270))
+REST = PlannedStep("recovery", 120, "threshold_pace", (0.6, 0.7), None, (386, 450))
+COOL = PlannedStep("cooldown", 600, "threshold_pace", (0.7, 0.8), None, (338, 386))
+
+
+def repeats(level: int, day: date, start: time, brick: int | None = None) -> PlannedSession:
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport="run",
+        environment="outdoor",
+        template_id="run_made_up_repeats",
+        level=level,
+        key=True,
+        reason="key",
+        category="high",
+        steps=(WARM, PlannedRepeat(count=4 + level, steps=(WORK, REST)), COOL),
+        load=0.0,
+        snapshot=SNAPSHOT,
+        brick=brick,
+    )
+
+
+# Level 0: 2,700 s; seconds x middle 675 + 4 x 184.5 + 4 x 78 + 450 = 2,175;
+# mean 29 / 36; load 0.75 x (29 / 36)^2 x 100 = 21,025 / 432 = 48.67.
+REPEATS_0_LOAD = 21_025 / 432
+# Level 1: 3,000 s; 675 + 5 x 184.5 + 5 x 78 + 450 = 2,437.5; mean 13 / 16;
+# load 5 / 6 x (13 / 16)^2 x 100 = 55.01.
+REPEATS_1_LOAD = 5 / 6 * 169 / 256 * 100
+
+
+def easy_ride(
+    seconds: int,
+    day: date,
+    start: time,
+    *,
+    reason: str = "fill",
+    brick: int | None = None,
+) -> PlannedSession:
+    # One work step at FTP (0.5, 0.7): 0.5 x 250 = 125 W, 0.7 x 250 = 175 W.
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport="bike",
+        environment="trainer",
+        template_id="bike_made_up_easy_trainer",
+        level=None,
+        key=False,
+        reason=reason,  # type: ignore[arg-type]
+        category="low",
+        steps=(PlannedStep("work", seconds, "ftp", (0.5, 0.7), None, (125, 175)),),
+        load=0.0,
+        snapshot=SNAPSHOT,
+        brick=brick,
+    )
+
+
+def easy_run(
+    seconds: int,
+    day: date,
+    start: time,
+    *,
+    reason: str = "fill",
+    brick: int | None = None,
+) -> PlannedSession:
+    # One work step at threshold pace (0.65, 0.75): 270 / 0.75 = 360,
+    # 270 / 0.65 = 415.38 -> 415.
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport="run",
+        environment="treadmill",
+        template_id="run_made_up_easy",
+        level=None,
+        key=False,
+        reason=reason,  # type: ignore[arg-type]
+        category="low",
+        steps=(PlannedStep("work", seconds, "threshold_pace", (0.65, 0.75), None, (360, 415)),),
+        load=0.0,
+        snapshot=SNAPSHOT,
+        brick=brick,
+    )
+
+
+# --- MoveSession ------------------------------------------------------------------------------
+
+
+def test_a_move_takes_the_day_and_the_start_and_is_by_hand(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [MoveSession(EASY_RIDE, SATURDAY, time(7, 30))], editing(three))
+
+    moved = by_id(answer, 1)
+    # An hour at the middle 0.6 of FTP: 1 x 0.6^2 x 100 = 36, unchanged by a move.
+    same_but_load(moved.session, easy_ride(3_600, SATURDAY, time(7, 30)), 36)
+    assert (moved.origin, moved.locked, moved.status) == ("manual", True, "planned")
+    assert moved.title == "Made-up easy ride indoors"
+    changed_only(answer, week, 1)
+
+
+def test_a_moved_leg_keeps_its_place_in_the_brick(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [MoveSession(LONG_LEG, SATURDAY, time(9, 0))], editing(three))
+
+    moved = by_id(answer, 6).session
+    # Two hours at 0.6: 2 x 0.36 x 100 = 72; still the long ride and the first leg.
+    same_but_load(moved, easy_ride(7_200, SATURDAY, time(9, 0), reason="long", brick=1), 72)
+
+
+def test_a_move_stays_in_the_week_and_off_the_days_that_passed(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    after = date(2026, 11, 30)
+    before = date(2026, 11, 22)
+    refused(
+        apply(week, [MoveSession(EASY_RIDE, after, time(6))], editing(three)), 0, "outside_the_week"
+    )
+    refused(apply(week, [MoveSession(EASY_RIDE, TUESDAY, time(6))], editing(three)), 0, "past_day")
+    # A day before the week has passed too: outside the week is checked first.
+    refused(
+        apply(week, [MoveSession(EASY_RIDE, before, time(6))], editing(three)),
+        0,
+        "outside_the_week",
+    )
+    # Today itself is not a day that has passed.
+    assert isinstance(apply(week, [MoveSession(EASY_RIDE, TODAY, time(6))], editing(three)), tuple)
+
+
+# --- what every command naming a session checks first ----------------------------------------
+
+
+def test_a_session_named_must_be_one_of_the_week_and_not_deleted(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(apply(week, [SkipSession(NOWHERE)], editing(three)), 0, "no_such_session")
+    refused(apply(week, [LockSession(DELETED)], editing(three)), 0, "no_such_session")
+    refused(apply(week, [DeleteSession(DELETED)], editing(three)), 0, "no_such_session")
+
+
+def test_a_skipped_session_is_not_changed_but_may_be_deleted(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(
+        apply(week, [MoveSession(SKIPPED, SUNDAY, time(6))], editing(three)), 0, "skipped_session"
+    )
+    refused(apply(week, [SkipSession(SKIPPED)], editing(three)), 0, "skipped_session")
+    refused(apply(week, [UnlockSession(SKIPPED)], editing(three)), 0, "skipped_session")
+
+    answer = apply(week, [DeleteSession(SKIPPED)], editing(three))
+    assert by_id(answer, 4) == dataclasses.replace(week[3], status="deleted")
+    changed_only(answer, week, 4)
+
+
+def test_a_session_of_a_day_that_has_passed_is_not_changed(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(apply(week, [DeleteSession(PAST)], editing(three)), 0, "past_session")
+    refused(apply(week, [LockSession(PAST)], editing(three)), 0, "past_session")
+
+
+def test_the_first_checks_go_in_their_order(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    # Deleted and past: no such session. Skipped and past: skipped.
+    refused(apply(week, [SkipSession(DELETED_PAST)], editing(three)), 0, "no_such_session")
+    refused(apply(week, [SkipSession(SKIPPED_PAST)], editing(three)), 0, "skipped_session")
+    # A skipped session of a day that passed is not deleted either.
+    refused(apply(week, [DeleteSession(SKIPPED_PAST)], editing(three)), 0, "past_session")
+    # A past session moved outside the week: the session's own checks come first.
+    move = MoveSession(PAST, date(2026, 12, 1), time(6))
+    refused(apply(week, [move], editing(three)), 0, "past_session")
+    # A skipped session replaced by a template that does not exist.
+    replace = ReplaceSession(SKIPPED, "no_such_template", None)
+    refused(apply(week, [replace], editing(three)), 0, "skipped_session")
+
+
+# --- SwapSessions -----------------------------------------------------------------------------
+
+
+def test_a_swap_exchanges_the_slots_and_the_places_in_a_brick(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [SwapSessions(EASY_RIDE, RUN_LEG)], editing(three))
+
+    ride, run = by_id(answer, 1), by_id(answer, 7)
+    # The ride takes Sunday 10:00 and the second leg; the run Thursday 18:00 and none.
+    same_but_load(ride.session, easy_ride(3_600, SUNDAY, time(10, 0), brick=2), 36)
+    # Half an hour at 0.70 of threshold speed: 0.5 x 0.49 x 100 = 24.5.
+    same_but_load(run.session, easy_run(1_800, THURSDAY, time(18, 0)), 24.5)
+    assert (ride.origin, ride.locked, run.origin, run.locked) == ("manual", True, "manual", True)
+    changed_only(answer, week, 1, 7)
+
+
+def test_a_swap_checks_one_then_the_other_then_that_they_differ(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(apply(week, [SwapSessions(NOWHERE, PAST)], editing(three)), 0, "no_such_session")
+    refused(apply(week, [SwapSessions(EASY_RIDE, PAST)], editing(three)), 0, "past_session")
+    refused(apply(week, [SwapSessions(PAST, SKIPPED)], editing(three)), 0, "past_session")
+    refused(apply(week, [SwapSessions(EASY_RIDE, SKIPPED)], editing(three)), 0, "skipped_session")
+    refused(apply(week, [SwapSessions(EASY_RIDE, EASY_RIDE)], editing(three)), 0, "same_session")
+    refused(apply(week, [SwapSessions(PAST, PAST)], editing(three)), 0, "past_session")
+
+
+# --- ReplaceSession ---------------------------------------------------------------------------
+
+
+def test_a_replace_by_a_key_template_takes_its_first_level(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ReplaceSession(EASY_RIDE, "run_made_up_repeats", None)], editing(three))
+
+    replaced = by_id(answer, 1)
+    same_but_load(replaced.session, repeats(0, THURSDAY, time(18, 0)), REPEATS_0_LOAD)
+    assert (replaced.title, replaced.origin, replaced.locked) == (
+        "Made-up run repeats",
+        "manual",
+        True,
+    )
+    changed_only(answer, week, 1)
+
+
+def test_a_replace_by_a_key_template_at_a_level_keeps_the_place_in_the_brick(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ReplaceSession(RUN_LEG, "run_made_up_repeats", 1)], editing(three))
+
+    same_but_load(
+        by_id(answer, 7).session, repeats(1, SUNDAY, time(10, 0), brick=2), REPEATS_1_LOAD
+    )
+
+
+def test_a_replace_by_a_key_template_without_levels(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ReplaceSession(EASY_RIDE, "swim_made_up_sets", None)], editing(three))
+
+    swim = by_id(answer, 1)
+    # The sets of the template at CSS 100: 400 m at (6, 10), 4 x (200 m at (-2, 2),
+    # 30 s at (10, 15)), 5 min at (8, 12). A step by distance lasts its metres at the
+    # middle of its pace: 400 x 108 / 100 = 432 s, 200 x 100 / 100 = 200 s.
+    # Paces CSS + offsets: 106-110, 98-102, 110-115, 108-112.
+    warm = PlannedStep("warmup", 432, "css", (6, 10), None, (106, 110), metres=400)
+    work = PlannedStep("work", 200, "css", (-2, 2), None, (98, 102), metres=200)
+    rest = PlannedStep("recovery", 30, "css", (10, 15), None, (110, 115))
+    cool = PlannedStep("cooldown", 300, "css", (8, 12), None, (108, 112))
+    expected = PlannedSession(
+        day=THURSDAY,
+        start=time(18, 0),
+        sport="swim",
+        environment="pool",
+        template_id="swim_made_up_sets",
+        level=None,
+        key=True,
+        reason="key",
+        category="moderate",
+        steps=(warm, PlannedRepeat(count=4, steps=(work, rest)), cool),
+        load=0.0,
+        snapshot=SNAPSHOT,
+    )
+    # 432 + 4 x 230 + 300 = 1,652 s. Metres 400 + 800 + 4 x 100 x 30 / 112.5
+    # + 100 x 300 / 110 = 52,120 / 33. Load = hours x (speed / CSS speed)^3 x 100.
+    load = 1_652 / 3_600 * (52_120 / 33 / 1_652) ** 3 * 100
+    same_but_load(swim.session, expected, load)
+    assert swim.title == "Made-up swim sets"
+
+
+def test_a_replace_by_a_fill_template_keeps_the_length(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ReplaceSession(REPEATS, "run_made_up_easy", None)], editing(three))
+
+    replaced = by_id(answer, 2)
+    # The repeats lasted 2,700 s: 0.75 h x 0.70^2 x 100 = 36.75.
+    same_but_load(replaced.session, easy_run(2_700, FRIDAY, time(7, 0)), 36.75)
+    assert replaced.title == "Made-up easy run"
+
+
+def test_a_replace_of_the_long_ride_by_a_ride_is_the_long_ride(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(
+        week, [ReplaceSession(LONG_LEG, "bike_made_up_easy_outdoor", None)], editing(three)
+    )
+
+    replaced = by_id(answer, 6)
+    # At LTHR (0.7, 0.8): 0.7 x 160 = 112, 0.8 x 160 = 128 bpm; its power equivalent
+    # (0.55, 0.7), middle 0.625: 2 h x 0.625^2 x 100 = 78.125.
+    expected = PlannedSession(
+        day=SUNDAY,
+        start=time(8, 0),
+        sport="bike",
+        environment="outdoor",
+        template_id="bike_made_up_easy_outdoor",
+        level=None,
+        key=False,
+        reason="long",
+        category="low",
+        steps=(PlannedStep("work", 7_200, "lthr", (0.7, 0.8), (0.55, 0.7), (112, 128)),),
+        load=0.0,
+        snapshot=SNAPSHOT,
+        brick=1,
+    )
+    same_but_load(replaced.session, expected, 78.125)
+    assert replaced.title == "Made-up easy ride outdoors"
+
+
+def test_a_replace_of_the_long_ride_by_a_run_is_easy_running(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ReplaceSession(LONG_LEG, "run_made_up_easy", None)], editing(three))
+
+    # Two hours at 0.70: 2 x 0.49 x 100 = 98; fill, since the sport changed.
+    same_but_load(by_id(answer, 6).session, easy_run(7_200, SUNDAY, time(8, 0), brick=1), 98)
+
+
+def test_a_replace_refuses_in_its_order(three: LoadedMethodology, week: tuple[Held, ...]) -> None:
+    def replacing(template: str, level: int | None, **kwargs: object) -> tuple[Held, ...] | Refusal:
+        return apply(week, [ReplaceSession(EASY_RIDE, template, level)], editing(three, **kwargs))  # type: ignore[arg-type]
+
+    refused(replacing("no_such_template", None), 0, "no_such_template")
+    refused(replacing("swim_made_up_sets", None, sports=("bike", "run")), 0, "sport_not_planned")
+    no_pace = Snapshot(ftp=250.0, lthr=160.0, css=100.0)
+    refused(replacing("run_made_up_easy", None, snapshot=no_pace), 0, "no_threshold")
+    refused(replacing("run_made_up_repeats", 0, snapshot=no_pace), 0, "no_threshold")
+    refused(replacing("swim_made_up_sets", 0), 0, "no_levels")
+    refused(replacing("run_made_up_easy", 0), 0, "no_levels")
+    refused(replacing("run_made_up_repeats", 2), 0, "no_such_level")
+    refused(replacing("run_made_up_repeats", -1), 0, "no_such_level")
+    # A sport not planned, which the snapshot could not make either: the sport first.
+    no_css = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0)
+    refused(
+        replacing("swim_made_up_sets", None, sports=("bike", "run"), snapshot=no_css),
+        0,
+        "sport_not_planned",
+    )
+    # The snapshot cannot make it, and a level it has not: the thresholds first.
+    refused(replacing("run_made_up_repeats", 7, snapshot=no_pace), 0, "no_threshold")
+
+
+# --- ResizeSession ----------------------------------------------------------------------------
+
+
+def test_a_resize_gives_the_easy_session_its_length(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ResizeSession(EASY_RIDE, 5_400)], editing(three))
+
+    resized = by_id(answer, 1)
+    # An hour and a half at 0.6: 1.5 x 0.36 x 100 = 54.
+    same_but_load(resized.session, easy_ride(5_400, THURSDAY, time(18, 0)), 54)
+    assert (resized.origin, resized.locked, resized.title) == (
+        "manual",
+        True,
+        "Made-up easy ride indoors",
+    )
+    changed_only(answer, week, 1)
+
+
+def test_a_resized_long_ride_stays_the_long_ride_and_a_leg(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ResizeSession(LONG_LEG, 3_600)], editing(three))
+
+    same_but_load(
+        by_id(answer, 6).session, easy_ride(3_600, SUNDAY, time(8, 0), reason="long", brick=1), 36
+    )
+
+
+def test_a_length_is_whole_minutes_from_one_minute_to_a_day(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    for seconds in (0, 59, 61, 3_630, 86_460, -60):
+        refused(apply(week, [ResizeSession(EASY_RIDE, seconds)], editing(three)), 0, "not_a_length")
+    for seconds in (60, 86_400):
+        answer = apply(week, [ResizeSession(EASY_RIDE, seconds)], editing(three))
+        assert by_id(answer, 1).session.seconds == seconds
+
+
+def test_a_key_session_is_not_resized(three: LoadedMethodology, week: tuple[Held, ...]) -> None:
+    refused(apply(week, [ResizeSession(REPEATS, 3_600)], editing(three)), 0, "key_length")
+    # Both broken: the key session's rule first.
+    refused(apply(week, [ResizeSession(REPEATS, 59)], editing(three)), 0, "key_length")
+
+
+def test_a_resize_needs_its_template_and_its_thresholds(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    gone = dataclasses.replace(week[0].session, template_id="not_in_the_file")
+    made_up = (dataclasses.replace(week[0], session=gone), *week[1:])
+    refused(
+        apply(made_up, [ResizeSession(EASY_RIDE, 5_400)], editing(three)), 0, "no_such_template"
+    )
+    # A length that cannot be is refused before the template is looked for.
+    refused(apply(made_up, [ResizeSession(EASY_RIDE, 59)], editing(three)), 0, "not_a_length")
+    no_ftp = Snapshot(ftp=None, lthr=160.0, threshold_pace=270.0, css=100.0)
+    refused(
+        apply(week, [ResizeSession(EASY_RIDE, 5_400)], editing(three, snapshot=no_ftp)),
+        0,
+        "no_threshold",
+    )
+
+
+# --- ChangeLevel ------------------------------------------------------------------------------
+
+
+def test_a_change_of_level_makes_the_key_session_at_that_level(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(week, [ChangeLevel(REPEATS, 1)], editing(three))
+
+    changed = by_id(answer, 2)
+    same_but_load(changed.session, repeats(1, FRIDAY, time(7, 0)), REPEATS_1_LOAD)
+    assert (changed.origin, changed.locked, changed.title) == (
+        "manual",
+        True,
+        "Made-up run repeats",
+    )
+    changed_only(answer, week, 2)
+
+
+def test_a_change_of_level_refuses_in_its_order(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(apply(week, [ChangeLevel(EASY_RIDE, 0)], editing(three)), 0, "no_levels")
+    refused(apply(week, [ChangeLevel(REPEATS, 2)], editing(three)), 0, "no_such_level")
+    refused(apply(week, [ChangeLevel(REPEATS, -1)], editing(three)), 0, "no_such_level")
+    # A key session of a template without levels.
+    tempo = key_session(
+        key_template(three, "bike_made_up_tempo"),
+        None,
+        day=FRIDAY,
+        start=time(18),
+        snapshot=SNAPSHOT,
+    )
+    with_tempo = (*week, held(11, tempo, "Made-up tempo"))
+    refused(apply(with_tempo, [ChangeLevel(an_id(11), 0)], editing(three)), 0, "no_levels")
+    # A key session whose template is not in the file (a made-up week).
+    gone = dataclasses.replace(week[1].session, template_id="not_in_the_file")
+    made_up = (week[0], dataclasses.replace(week[1], session=gone), *week[2:])
+    refused(apply(made_up, [ChangeLevel(REPEATS, 1)], editing(three)), 0, "no_such_template")
+    no_pace = Snapshot(ftp=250.0, lthr=160.0, css=100.0)
+    refused(
+        apply(week, [ChangeLevel(REPEATS, 1)], editing(three, snapshot=no_pace)), 0, "no_threshold"
+    )
+    # A level it has not, and no threshold: the level first.
+    refused(
+        apply(week, [ChangeLevel(REPEATS, 5)], editing(three, snapshot=no_pace)), 0, "no_such_level"
+    )
+
+
+# --- SkipSession, DeleteSession, LockSession, UnlockSession -----------------------------------
+
+
+def test_a_skip_and_a_delete_change_the_status_alone(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    skipped = apply(week, [SkipSession(LOCKED)], editing(three))
+    assert by_id(skipped, 8) == dataclasses.replace(week[7], status="skipped")
+    assert (by_id(skipped, 8).origin, by_id(skipped, 8).locked) == ("manual", True)
+    changed_only(skipped, week, 8)
+
+    deleted = apply(week, [DeleteSession(EASY_RIDE)], editing(three))
+    assert by_id(deleted, 1) == dataclasses.replace(week[0], status="deleted")
+    assert (by_id(deleted, 1).origin, by_id(deleted, 1).locked) == ("engine", False)
+    changed_only(deleted, week, 1)
+
+
+def test_a_lock_and_an_unlock_change_the_lock_alone(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    locked = apply(week, [LockSession(EASY_RIDE)], editing(three))
+    assert by_id(locked, 1) == dataclasses.replace(week[0], locked=True)
+    assert by_id(locked, 1).origin == "engine"
+
+    unlocked = apply(week, [UnlockSession(LOCKED)], editing(three))
+    assert by_id(unlocked, 8) == dataclasses.replace(week[7], locked=False)
+    assert by_id(unlocked, 8).origin == "manual"
+
+    # One that changes nothing is not refused by itself.
+    both = apply(week, [LockSession(LOCKED), LockSession(EASY_RIDE)], editing(three))
+    assert by_id(both, 8) == week[7]
+    assert by_id(both, 1).locked
+
+
+# --- AddSession -------------------------------------------------------------------------------
+
+
+def test_an_easy_session_added_comes_last_by_hand(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    answer = apply(
+        week, [AddSession(SATURDAY, time(6, 0), "run_made_up_easy", None, 1_800)], editing(three)
+    )
+
+    assert isinstance(answer, tuple)
+    assert answer[: len(week)] == week
+    (added,) = answer[len(week) :]
+    assert (added.id, added.origin, added.locked, added.status, added.title) == (
+        None,
+        "manual",
+        True,
+        "planned",
+        "Made-up easy run",
+    )
+    # Half an hour at 0.70: 24.5. Its reason is fill and it is no leg.
+    same_but_load(added.session, easy_run(1_800, SATURDAY, time(6, 0)), 24.5)
+
+
+def test_a_key_session_added_takes_its_level(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    first = AddSession(THURSDAY, time(6, 0), "run_made_up_repeats", None, None)
+    second = AddSession(SATURDAY, time(7, 0), "run_made_up_repeats", 1, None)
+    answer = apply(week, [first, second], editing(three))
+
+    assert isinstance(answer, tuple)
+    one, other = answer[len(week) :]
+    same_but_load(one.session, repeats(0, THURSDAY, time(6, 0)), REPEATS_0_LOAD)
+    same_but_load(other.session, repeats(1, SATURDAY, time(7, 0)), REPEATS_1_LOAD)
+    assert one.title == other.title == "Made-up run repeats"
+
+
+def test_an_add_refuses_in_its_order(three: LoadedMethodology, week: tuple[Held, ...]) -> None:
+    def adding(
+        day: date, template: str, level: int | None, seconds: int | None, **kwargs: object
+    ) -> tuple[Held, ...] | Refusal:
+        command = AddSession(day, time(6, 0), template, level, seconds)
+        return apply(week, [command], editing(three, **kwargs))  # type: ignore[arg-type]
+
+    refused(adding(date(2026, 11, 30), "run_made_up_easy", None, 1_800), 0, "outside_the_week")
+    refused(adding(TUESDAY, "run_made_up_easy", None, 1_800), 0, "past_day")
+    refused(adding(TUESDAY, "no_such_template", None, None), 0, "past_day")
+    refused(adding(SATURDAY, "no_such_template", None, None), 0, "no_such_template")
+    refused(
+        adding(SATURDAY, "swim_made_up_easy", None, 1_800, sports=("bike",)), 0, "sport_not_planned"
+    )
+    no_css = Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0)
+    refused(adding(SATURDAY, "swim_made_up_easy", None, 1_800, snapshot=no_css), 0, "no_threshold")
+    # A key template: its length follows its level, and then the level.
+    refused(adding(SATURDAY, "run_made_up_repeats", 9, 1_800), 0, "key_length")
+    refused(adding(SATURDAY, "run_made_up_repeats", 9, None), 0, "no_such_level")
+    refused(adding(SATURDAY, "swim_made_up_sets", 0, None), 0, "no_levels")
+    # A fill template: no level, and then a length.
+    refused(adding(SATURDAY, "run_made_up_easy", 0, None), 0, "no_levels")
+    refused(adding(SATURDAY, "run_made_up_easy", None, None), 0, "not_a_length")
+    refused(adding(SATURDAY, "run_made_up_easy", None, 90), 0, "not_a_length")
+
+
+# --- a list of commands -----------------------------------------------------------------------
+
+
+def test_each_command_works_on_what_the_ones_before_it_left(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    commands: list[Command] = [
+        MoveSession(EASY_RIDE, SATURDAY, time(7, 30)),
+        ResizeSession(EASY_RIDE, 5_400),
+    ]
+    answer = apply(week, commands, editing(three))
+
+    # Moved to Saturday, then an hour and a half: 54.
+    same_but_load(by_id(answer, 1).session, easy_ride(5_400, SATURDAY, time(7, 30)), 54)
+    changed_only(answer, week, 1)
+
+
+def test_a_session_skipped_by_one_command_is_not_changed_by_the_next(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    commands: list[Command] = [SkipSession(EASY_RIDE), ResizeSession(EASY_RIDE, 5_400)]
+    refused(apply(week, commands, editing(three)), 1, "skipped_session")
+
+
+def test_a_second_command_refused_refuses_the_whole_list(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    commands: list[Command] = [SkipSession(EASY_RIDE), MoveSession(NOWHERE, SATURDAY, time(6))]
+    answer = apply(week, commands, editing(three))
+
+    # A refusal and nothing else: nothing of the first command is answered.
+    refused(answer, 1, "no_such_session")
+
+
+def test_the_answer_keeps_the_order_given_then_the_sessions_added(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    commands: list[Command] = [
+        AddSession(SATURDAY, time(5, 0), "run_made_up_easy", None, 1_800),
+        SwapSessions(RUN_LEG, EASY_RIDE),
+        AddSession(THURSDAY, time(5, 0), "bike_made_up_easy_trainer", None, 3_600),
+        DeleteSession(REPEATS),
+    ]
+    answer = apply(week, commands, editing(three))
+
+    assert isinstance(answer, tuple)
+    assert [one.id for one in answer] == [*(one.id for one in week), None, None]
+    assert [one.session.template_id for one in answer[len(week) :]] == [
+        "run_made_up_easy",
+        "bike_made_up_easy_trainer",
+    ]
+    changed_only(answer, week, 1, 2, 7)
+
+
+def test_a_list_that_changes_nothing_is_refused(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    refused(apply(week, [], editing(three)), 0, "changes_nothing")
+    refused(apply(week, [LockSession(LOCKED)], editing(three)), 0, "changes_nothing")
+    refused(
+        apply(week, [LockSession(EASY_RIDE), UnlockSession(EASY_RIDE)], editing(three)),
+        1,
+        "changes_nothing",
+    )
+    # Moved where it already is, by hand already: nothing changes.
+    refused(
+        apply(week, [MoveSession(LOCKED, SATURDAY, time(18, 0))], editing(three)),
+        0,
+        "changes_nothing",
+    )
+    # Moved where it already is, by the engine: it becomes the athlete's, which is a change.
+    assert isinstance(
+        apply(week, [MoveSession(EASY_RIDE, THURSDAY, time(18, 0))], editing(three)), tuple
+    )
+
+
+def test_every_case_has_a_fixed_sentence_with_no_number_and_no_full_stop() -> None:
+    assert len(SENTENCES) == 14
+    for sentence in SENTENCES.values():
+        assert sentence.strip()
+        assert not sentence.endswith(".")
+        assert not any(character.isdigit() for character in sentence)
+
+
+# --- what the constructors refuse -------------------------------------------------------------
+
+
+def test_a_held_session_refuses_what_cannot_be(week: tuple[Held, ...]) -> None:
+    one = week[0]
+    with pytest.raises(ValueError, match="by its id"):
+        dataclasses.replace(one, id="not-an-id")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="planned session"):
+        dataclasses.replace(one, session="a ride")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="title"):
+        dataclasses.replace(one, title="  ")
+    with pytest.raises(ValueError, match="origin"):
+        dataclasses.replace(one, origin="robot")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="locked"):
+        dataclasses.replace(one, locked=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="status"):
+        dataclasses.replace(one, status="done")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="no id"):
+        dataclasses.replace(one, id=None)
+    with pytest.raises(ValueError, match="no id"):
+        dataclasses.replace(one, id=None, origin="manual", locked=True, status="skipped")
+    assert dataclasses.replace(one, id=None, origin="manual", locked=True).id is None
+
+
+def test_the_commands_refuse_what_cannot_be() -> None:
+    zoned = time(6, 0, tzinfo=UTC)
+    with pytest.raises(ValueError, match="by its id"):
+        SkipSession("1")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="by its id"):
+        SwapSessions(EASY_RIDE, 2)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="no zone"):
+        MoveSession(EASY_RIDE, SATURDAY, zoned)
+    with pytest.raises(ValueError, match="no zone"):
+        MoveSession(EASY_RIDE, SATURDAY, time(6, 0, 0, 500))
+    with pytest.raises(ValueError, match="a day is a date"):
+        MoveSession(EASY_RIDE, datetime(2026, 11, 28, 6), time(6))
+    with pytest.raises(ValueError, match="level"):
+        ReplaceSession(EASY_RIDE, "run_made_up_repeats", True)
+    with pytest.raises(ValueError, match="template"):
+        ReplaceSession(EASY_RIDE, 3, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="level"):
+        ChangeLevel(REPEATS, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="seconds"):
+        ResizeSession(EASY_RIDE, 60.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="seconds"):
+        AddSession(SATURDAY, time(6), "run_made_up_easy", None, False)
+    with pytest.raises(ValueError, match="no zone"):
+        AddSession(SATURDAY, zoned, "run_made_up_easy", None, 1_800)
+
+
+def test_an_editing_refuses_what_cannot_be(three: LoadedMethodology) -> None:
+    good = editing(three)
+    with pytest.raises(ValueError, match="Monday"):
+        dataclasses.replace(good, week=Week(TUESDAY, date(2026, 11, 30)))
+    with pytest.raises(ValueError, match="a day is a date"):
+        dataclasses.replace(good, today=datetime(2026, 11, 25, 6))
+    with pytest.raises(ValueError, match="phase"):
+        dataclasses.replace(good, phase="race")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="snapshot"):
+        dataclasses.replace(good, snapshot=None)  # type: ignore[arg-type]
+    for sports in ((), ("run", "bike"), ("bike", "bike"), ("rowing",), ["bike"]):
+        with pytest.raises(ValueError, match="sport"):
+            dataclasses.replace(good, sports=sports)  # type: ignore[arg-type]
+
+
+def test_the_made_up_file_is_where_the_tests_say(tmp_path: Path) -> None:
+    # The base phase of the made-up file holds the templates the tests name.
+    loaded = load_file(write(tmp_path, three_sports()))
+    phase = loaded.phase("base")
+    assert [one.id for one in phase.key_sessions.templates] == [
+        "bike_made_up_intervals",
+        "bike_made_up_tempo",
+        "run_made_up_repeats",
+        "swim_made_up_sets",
+    ]
+    assert [one.id for one in phase.fill_sessions.templates] == [
+        "bike_made_up_easy_trainer",
+        "bike_made_up_easy_outdoor",
+        "run_made_up_easy",
+        "swim_made_up_easy",
+    ]

@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any, get_args
+from uuid import UUID
 
 from hypothesis import strategies as st
 
@@ -29,6 +30,23 @@ from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import EasyRides, Preferences, check, in_weekday_order
 from app.athlete.week import Week, week_of
+from app.editing.commands import (
+    AddSession,
+    ChangeLevel,
+    Command,
+    DeleteSession,
+    Editing,
+    Held,
+    LockSession,
+    MoveSession,
+    Origin,
+    ReplaceSession,
+    ResizeSession,
+    SkipSession,
+    Status,
+    SwapSessions,
+    UnlockSession,
+)
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
     ANCHORS,
@@ -36,6 +54,8 @@ from app.methodology.schema import (
     PHASE_NAMES,
     Category,
     Environment,
+    FillTemplate,
+    KeyTemplate,
     PhaseName,
     Sport,
 )
@@ -1182,3 +1202,227 @@ def loads_by_sport(draw: st.DrawFn) -> tuple[tuple[Sport, ...], dict[Sport, dict
         sport: {A_MONDAY + timedelta(days=at): draw(LOADS) for at in range(days)}
         for sport in sports
     }
+
+
+# --- commands that edit a week (step 11 of stage 3) -------------------------------------
+
+# Ids of stored sessions: the n-th session drawn is `UUID(int=n)`, from 1, so that a
+# failing example reads short; `NO_SUCH_ID` is the id of no session.
+NO_SUCH_ID = UUID(int=10_000)
+# A template id that no methodology file has.
+NO_SUCH_TEMPLATE = "no_such_template"
+ORIGINS: tuple[Origin, ...] = get_args(Origin)
+# Planned two times in four, skipped or deleted one each.
+STATUSES: tuple[Status, ...] = ("planned", "planned", "skipped", "deleted")
+# The most sessions `checked_weeks` draws: ten, seven key sessions and a brick's three.
+_SESSIONS_MAX = 20
+
+# What a week is edited with is drawn before the week, and resolved against it once
+# it is drawn. A week is a large draw, and Hypothesis draws what comes after a large
+# draw far less varied: drawn after it, nine lists of commands in ten began with the
+# first kind.
+
+# A pick among options not yet known: (side, index). Side 3, one time in four, picks
+# among the unlikely options (an id of no session, a template the file may not have,
+# a day outside the week), any other side among the likely ones; the index is taken
+# modulo how many there are.
+Pick = tuple[int, int]
+_PICKS: st.SearchStrategy[Pick] = st.tuples(st.integers(0, 3), st.integers(0, 999))
+
+
+def _picked[T](pick: Pick, likely: Sequence[T], unlikely: Sequence[T]) -> T:
+    side, index = pick
+    options = unlikely if side == 3 or not likely else likely
+    return options[index % len(options)]
+
+
+@dataclass(frozen=True)
+class _Drawn:
+    """A command drawn before its week: its kind, one of ten, and every value any kind
+    reads. Levels run from -1 to 4, past the ends of a template's levels on both
+    sides; a length is whole minutes up to five hours (three times in four) or the
+    bounds of a length and either side of them, or none."""
+
+    kind: int
+    session: Pick
+    other: Pick
+    template: Pick
+    day: Pick
+    start: time
+    level: int | None
+    seconds: int | None
+
+
+_DRAWN: st.SearchStrategy[_Drawn] = st.builds(
+    _Drawn,
+    kind=st.integers(0, 9),
+    session=_PICKS,
+    other=_PICKS,
+    template=_PICKS,
+    day=_PICKS,
+    start=st.builds(time, st.integers(0, 23), st.sampled_from((0, 15, 30, 45))),
+    level=st.none() | st.integers(-1, 4),
+    seconds=st.integers(0, 3).flatmap(
+        lambda side: (
+            st.integers(1, 300).map(lambda minutes: minutes * 60)
+            if side < 3
+            else st.none() | st.sampled_from((0, 59, 60, 61, 86_400, 86_460))
+        )
+    ),
+)
+
+
+def _command(
+    drawn: _Drawn, ids: Sequence[UUID], templates: Sequence[str], others: Sequence[str], week: Week
+) -> Command:
+    """The command drawn, its picks among the week's ids (else the id of none), the
+    file's templates (else `others`) and the week's days (else two either side)."""
+    outside = [week.first_day + timedelta(days=offset) for offset in (-2, -1, 7, 8)]
+    session = _picked(drawn.session, ids, (NO_SUCH_ID,))
+    template = _picked(drawn.template, templates, others)
+    day = _picked(drawn.day, week.days, outside)
+    level = drawn.level
+    # A length is a number of seconds to every kind but AddSession, which takes none too.
+    seconds = drawn.seconds if drawn.seconds is not None else 0
+    commands: tuple[Command, ...] = (
+        MoveSession(session, day, drawn.start),
+        SwapSessions(session, _picked(drawn.other, ids, (NO_SUCH_ID,))),
+        ReplaceSession(session, template, level),
+        ResizeSession(session, seconds),
+        ChangeLevel(session, level if level is not None else 0),
+        SkipSession(session),
+        DeleteSession(session),
+        LockSession(session),
+        UnlockSession(session),
+        AddSession(day, drawn.start, template, level, drawn.seconds),
+    )
+    return commands[drawn.kind]
+
+
+@dataclass(frozen=True)
+class _Remade:
+    """Whether a session drawn is made anew from a template of the file, which one, at
+    which level and of how many minutes, picks taken modulo what the file has."""
+
+    remade: bool
+    template: int
+    level: int
+    minutes: int
+
+
+_REMADE: st.SearchStrategy[_Remade] = st.builds(
+    _Remade, st.booleans(), st.integers(0, 999), st.integers(0, 999), st.integers(1, 300)
+)
+
+
+def _of_the_file(
+    session: PlannedSession,
+    remade: _Remade,
+    templates: Sequence[KeyTemplate | FillTemplate],
+    snapshot: Snapshot,
+) -> PlannedSession:
+    """The session drawn, or one made from a template of the file with the editing's
+    snapshot on its day, at its start and in its place in a brick, so that a resize or
+    a change of level finds its template: the sessions of a drawn week name templates
+    no file has. The session drawn stays when the snapshot cannot make the template."""
+    if not remade.remade or not templates:
+        return session
+    template = templates[remade.template % len(templates)]
+    if not can_resolve(template, snapshot):
+        return session
+    if isinstance(template, KeyTemplate):
+        levels = template.levels
+        level = None if levels is None else remade.level % len(levels)
+        made = key_session(template, level, day=session.day, start=session.start, snapshot=snapshot)
+    else:
+        made = fill_session(
+            template,
+            remade.minutes * 60,
+            day=session.day,
+            start=session.start,
+            snapshot=snapshot,
+            long=session.reason == "long",
+        )
+    return replace(made, brick=session.brick)
+
+
+@dataclass(frozen=True)
+class EditCase:
+    """The stored sessions of a week, a list of commands and what they are applied in."""
+
+    sessions: tuple[Held, ...]
+    commands: tuple[Command, ...]
+    editing: Editing
+
+
+@st.composite
+def edit_cases(draw: st.DrawFn) -> EditCase:
+    """A week of sessions as stored and a list of one to four commands to apply to it
+    (the empty list's refusal is a test of its own). Drawn first, before the week:
+
+    - the commands (`_Drawn`), each of any of the ten kinds;
+    - today: most often from the Monday to the Thursday, else from three days before
+      the week to three days after it, so that every day, none or some of the week
+      has passed;
+    - the sports planned: any of `SETS_OF_SPORTS`, so that a template of a sport not
+      planned is drawn;
+    - the snapshot: every threshold (the first choice), or any, each there or not,
+      so that a template the snapshot cannot make is drawn;
+    - the methodology: the shipped Polarized file, whose templates are of the three
+      sports, or the made-up file of the bike alone the week is drawn with;
+    - each session's origin and lock, any of them, and its status, planned most
+      often, so that skipped and deleted sessions are named too;
+    - for each session, whether it is made anew from a template of the file
+      (`_of_the_file`), about half of them.
+
+    Then the week: `checked_weeks` with bricks and every sport, so that legs, key
+    sessions and every environment are there, and template ids that no file has.
+    """
+    drawn = draw(st.lists(_DRAWN, min_size=1, max_size=4))
+    today = draw(st.integers(0, 3) | st.integers(-3, 9))
+    sports = draw(st.sampled_from(SETS_OF_SPORTS))
+    snapshot = draw(snapshots(every=True) | snapshots())
+    polarized = draw(st.booleans())
+    flags = draw(
+        st.lists(
+            st.tuples(st.sampled_from(ORIGINS), st.booleans(), st.sampled_from(STATUSES)),
+            min_size=_SESSIONS_MAX,
+            max_size=_SESSIONS_MAX,
+        )
+    )
+    remakes = draw(st.lists(_REMADE, min_size=_SESSIONS_MAX, max_size=_SESSIONS_MAX))
+    checked = draw(checked_weeks(bricks=True))
+    week = checked.week
+    assert len(week.sessions) <= _SESSIONS_MAX, "a flag and a remake for every session"
+    methodology = shown_polarized() if polarized else checked.context.methodology
+    phase = methodology.phase(week.phase)
+    file_templates: tuple[KeyTemplate | FillTemplate, ...] = (
+        *phase.key_sessions.templates,
+        *phase.fill_sessions.templates,
+    )
+    held = tuple(
+        Held(
+            id=UUID(int=number),
+            session=_of_the_file(session, remade, file_templates, snapshot),
+            title="A made-up title",
+            origin=origin,
+            locked=locked,
+            status=status,
+        )
+        for number, session, (origin, locked, status), remade in zip(
+            range(1, _SESSIONS_MAX + 1), week.sessions, flags, remakes, strict=False
+        )
+    )
+    editing = Editing(
+        week=week.week,
+        today=week.week.first_day + timedelta(days=today),
+        methodology=methodology,
+        phase=week.phase,
+        snapshot=snapshot,
+        sports=sports,
+    )
+    ids = [one.id for one in held if one.id is not None]
+    templates = [one.id for one in file_templates]
+    others = (*(session.template_id for session in week.sessions), NO_SUCH_TEMPLATE)
+    commands = tuple(_command(one, ids, templates, others, week.week) for one in drawn)
+    return EditCase(held, commands, editing)
