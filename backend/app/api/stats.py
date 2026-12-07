@@ -32,18 +32,22 @@ from app.athlete.check import (
     LOAD_SHARE,
     NORMALIZED_POWER_WATTS,
     WARM_UP_DAYS,
+    PacedSport,
     RideCurves,
     best_of_each_side,
     count_agreeing_curves,
     count_agreeing_days,
+    count_agreeing_paced,
     count_agreeing_rides,
     count_load_sources,
+    count_paced_on_another_threshold,
     count_rides_on_another_ftp,
     curve_is_met,
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
     not_set_aside,
+    paced_comparisons,
     ride_comparisons,
     ride_curves,
 )
@@ -307,6 +311,42 @@ class RidesCheck(BaseModel):
     rides: list[RideCheck]
 
 
+class PacedActivityCheck(BaseModel):
+    day: date
+    name: str | None
+    # The activity's id at Intervals.icu, to find it there.
+    intervals_id: str
+    sport: PacedSport
+    # Our formula's load worked out with the threshold pace Intervals.icu
+    # recorded on the activity, not the stored load, which may use the
+    # athlete's own.
+    load: float
+    intervals_pace_load: float
+    # Ours minus theirs.
+    load_difference: float
+    load_agrees: bool
+
+
+class RunsAndSwimsCheck(BaseModel):
+    """The load of runs and swims against Intervals.icu's pace load.
+
+    Reported only: spec 8.8 asks for no share of them, so there is no `met`.
+    """
+
+    # Load agrees within this share of Intervals.icu's or this many points,
+    # whichever is more: the rides' rule.
+    load_tolerance_share: float
+    load_tolerance_points: float
+    runs: Count
+    swims: Count
+    # Of the runs and swims compared, how many have a stored load worked out
+    # with another threshold than Intervals.icu's. Reported only: it measures
+    # how far the two thresholds part, which the comparison above leaves out.
+    on_another_threshold: int
+    # Every run and swim compared, newest first.
+    activities: list[PacedActivityCheck]
+
+
 class DataCheck(BaseModel):
     """Our numbers next to Intervals.icu's (spec 8.8)."""
 
@@ -315,11 +355,14 @@ class DataCheck(BaseModel):
     load_sources: LoadSources
     daily: DailyCheck
     rides: RidesCheck
+    runs_and_swims: RunsAndSwimsCheck
 
 
 @router.get("/data-check")
 def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noqa: B008
     """Our numbers next to Intervals.icu's: fitness and fatigue by day, power and load by ride.
+
+    And the load of each run and swim, reported against nothing.
 
     Everything here is compared from what is stored. The power curve needs
     Intervals.icu itself and has a route of its own.
@@ -329,6 +372,8 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
     ours, total = count_load_sources(session)
     rides = ride_comparisons(session)
     normalized_power, load = count_agreeing_rides(rides)
+    paced = paced_comparisons(session)
+    paced_counted = count_agreeing_paced(paced)
     return DataCheck(
         model_version=MODEL_VERSION,
         load_sources=LoadSources(ours=ours, total=total),
@@ -382,7 +427,31 @@ def get_data_check(session: Session = Depends(get_session)) -> DataCheck:  # noq
                 for ride in rides
             ],
         ),
+        runs_and_swims=RunsAndSwimsCheck(
+            load_tolerance_share=LOAD_SHARE,
+            load_tolerance_points=LOAD_POINTS,
+            runs=_count(paced_counted["run"]),
+            swims=_count(paced_counted["swim"]),
+            on_another_threshold=count_paced_on_another_threshold(paced),
+            activities=[
+                PacedActivityCheck(
+                    day=one.day,
+                    name=one.name,
+                    intervals_id=one.intervals_id,
+                    sport=one.sport,
+                    load=one.load,
+                    intervals_pace_load=one.intervals_pace_load,
+                    load_difference=one.load_difference,
+                    load_agrees=one.load_agrees,
+                )
+                for one in paced
+            ],
+        ),
     )
+
+
+def _count(counted: Counted) -> Count:
+    return Count(compared=counted.compared, agreeing=counted.agreeing)
 
 
 def _every_day(counted: Counted) -> Agreement:

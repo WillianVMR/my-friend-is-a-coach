@@ -102,6 +102,12 @@ class ActivityDetail(BaseModel):
     # every ride, used for our load or not.
     ftp: int | None
     ftp_source: Source | None
+    # The threshold pace a run's or a swim's load of ours was worked out
+    # with, as stored with it: seconds per kilometre for a run, per 100 m for
+    # a swim (the CSS). Whose it was, as for the FTP. Both null with a load
+    # that is not ours, and on a ride, which has an FTP instead.
+    threshold_pace: float | None
+    threshold_pace_source: Source | None
     # False for a copy that is set aside because another recording counts.
     counts: bool
     # Shared by the recordings of one workout; null for an activity with no copy.
@@ -213,6 +219,8 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
             Activity.intervals_load,
             Activity.load_ftp,
             Activity.load_ftp_source,
+            Activity.load_pace,
+            Activity.load_pace_source,
             Activity.is_canonical,
             Activity.dedup_group_id,
             DedupChoice.choice,
@@ -238,6 +246,10 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
     ours = brought is not None and brought.source == "ours"
     ftp: int | None = stored["load_ftp"] if ours else None
     ftp_source = cast(Source | None, stored["load_ftp_source"]) if ours else None
+    # The same for a run's or a swim's threshold pace; the table never holds
+    # one next to an FTP.
+    threshold_pace: float | None = stored["load_pace"] if ours else None
+    threshold_pace_source = cast(Source | None, stored["load_pace_source"]) if ours else None
     return ActivityDetail(
         id=stored["id"],
         intervals_id=stored["intervals_id"],
@@ -262,6 +274,8 @@ def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
         intervals_load=stored["intervals_load"],
         ftp=ftp,
         ftp_source=ftp_source,
+        threshold_pace=threshold_pace,
+        threshold_pace_source=threshold_pace_source,
         counts=stored["is_canonical"],
         duplicate_group=stored["dedup_group_id"],
         choice=stored["choice"],

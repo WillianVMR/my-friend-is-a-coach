@@ -127,6 +127,39 @@ export interface RidesCheck {
   rides: RideCheck[]
 }
 
+export interface PacedActivityCheck {
+  day: string
+  name: string | null
+  /** The activity's id at Intervals.icu, to find it there. */
+  intervals_id: string
+  sport: 'run' | 'swim'
+  /**
+   * Our formula's load worked out with the threshold pace Intervals.icu recorded on the
+   * activity, not the stored load, which may use the athlete's own.
+   */
+  load: number
+  intervals_pace_load: number
+  /** Ours minus theirs. */
+  load_difference: number
+  load_agrees: boolean
+}
+
+/** The load of runs and swims against Intervals.icu's pace load. Reported only: no `met`. */
+export interface RunsAndSwimsCheck {
+  /** Load agrees within this share of Intervals.icu's or this many points, whichever is more. */
+  load_tolerance_share: number
+  load_tolerance_points: number
+  runs: Count
+  swims: Count
+  /**
+   * Of the runs and swims compared, how many have a stored load worked out with another
+   * threshold than Intervals.icu's. Reported only: it measures how far the two thresholds part.
+   */
+  on_another_threshold: number
+  /** Every run and swim compared, newest first. */
+  activities: PacedActivityCheck[]
+}
+
 export interface DataCheck {
   model_version: number
   /** Of the activities behind the daily series, how many bring a load of ours. */
@@ -144,6 +177,7 @@ export interface DataCheck {
     days: DayCheck[]
   }
   rides: RidesCheck
+  runs_and_swims: RunsAndSwimsCheck
 }
 
 export interface CurveDuration {
@@ -500,6 +534,13 @@ export interface ActivityDetail {
    */
   ftp: number | null
   ftp_source: LoadSource | null
+  /**
+   * The threshold pace a run's or a swim's load of ours was worked out with, in seconds per
+   * kilometre for a run and per 100 m for a swim (the CSS), and whose it was. Both null with
+   * a load that is not ours, and on a ride.
+   */
+  threshold_pace: number | null
+  threshold_pace_source: LoadSource | null
   /** False for a copy that is set aside because another recording counts. */
   counts: boolean
   duplicate_group: string | null

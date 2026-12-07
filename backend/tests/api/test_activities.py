@@ -165,6 +165,9 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         "intervals_load": 64,
         "ftp": 250,
         "ftp_source": "intervals",
+        # A ride's load is worked out with an FTP, never a threshold pace.
+        "threshold_pace": None,
+        "threshold_pace_source": None,
         "counts": True,
         "duplicate_group": None,
         "choice": None,
@@ -350,6 +353,65 @@ def test_an_ftp_kept_with_a_load_from_older_formulas_is_not_given(
 
     assert body["load_source"] == "intervals"
     assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_runs_load_of_ours_names_the_threshold_pace_it_was_worked_out_with(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # The athlete's threshold pace of 300 s/km held on the run's day. No streams
+    # behind it, so no formulas version: the load is ours all the same.
+    run = add(
+        engine,
+        athlete,
+        sport="run",
+        type="Run",
+        intervals_load=55,
+        load=79.0,
+        load_pace=300.0,
+        load_pace_source="ours",
+    )
+
+    body = detail(api, run)
+
+    assert (body["load"], body["load_source"]) == (79.0, "ours")
+    assert (body["threshold_pace"], body["threshold_pace_source"]) == (300.0, "ours")
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_swims_load_on_intervals_icus_threshold_names_the_css_as_theirs(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Intervals.icu's 1.25 m/s is a CSS of 100 / 1.25 = 80 s per 100 m.
+    swim = add(
+        engine,
+        athlete,
+        sport="swim",
+        type="Swim",
+        intervals_load=38,
+        intervals_threshold_pace=1.25,
+        load=28.9,
+        load_pace=80.0,
+        load_pace_source="intervals",
+    )
+
+    body = detail(api, swim)
+
+    assert (body["threshold_pace"], body["threshold_pace_source"]) == (80.0, "intervals")
+    assert (body["ftp"], body["ftp_source"]) == (None, None)
+
+
+def test_a_run_whose_load_is_intervals_icus_gives_no_threshold_pace(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    # Intervals.icu recorded a threshold, but no load of ours was worked out.
+    run = add(
+        engine, athlete, sport="run", type="Run", intervals_load=55, intervals_threshold_pace=3.5
+    )
+
+    body = detail(api, run)
+
+    assert body["load_source"] == "intervals"
+    assert (body["threshold_pace"], body["threshold_pace_source"]) == (None, None)
 
 
 # --- copies of one workout --------------------------------------------------------------------

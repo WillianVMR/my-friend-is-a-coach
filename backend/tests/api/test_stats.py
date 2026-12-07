@@ -499,6 +499,14 @@ def test_with_nothing_stored_the_data_check_compares_nothing_and_is_not_met(
             "rides_on_another_ftp": 0,
             "rides": [],
         },
+        "runs_and_swims": {
+            "load_tolerance_share": 0.03,
+            "load_tolerance_points": 2.0,
+            "runs": {"compared": 0, "agreeing": 0},
+            "swims": {"compared": 0, "agreeing": 0},
+            "on_another_threshold": 0,
+            "activities": [],
+        },
     }
 
 
@@ -762,6 +770,116 @@ def test_the_data_check_compares_rides_and_days_on_intervals_ftp_and_counts_anot
     assert stored[-1]["day"] == "2026-04-01"
     assert stored[-1]["fitness"] - THEIRS_ON_DAY_90[0] == pytest.approx(72 * FITNESS_STEP)
     assert stored[-1]["fatigue"] - THEIRS_ON_DAY_90[1] == pytest.approx(72 * FATIGUE_STEP)
+
+
+def add_paced(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str,
+    day: date,
+    seconds: int,
+    distance: float,
+    speed: float,
+    pace_load: float,
+    stored: tuple[float, str] | None = None,
+    **values: object,
+) -> None:
+    """A made-up run or swim with Intervals.icu's threshold `speed` (m/s) and pace load."""
+    session.add(
+        Activity(
+            athlete_id=athlete.id,
+            intervals_id=intervals_id,
+            sport=sport,
+            type="Swim" if sport == "swim" else "Run",
+            start_time=datetime.combine(day, datetime.min.time(), tzinfo=UTC),
+            local_date=day,
+            raw={},
+            moving_seconds=seconds,
+            distance_m=distance,
+            intervals_threshold_pace=speed,
+            intervals_pace_load=pace_load,
+            load=30.0 if stored is not None else None,
+            load_pace=stored[0] if stored is not None else None,
+            load_pace_source=stored[1] if stored is not None else None,
+            **values,
+        )
+    )
+
+
+def test_the_data_check_gives_each_run_and_swim_against_intervals_pace_load_newest_first(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        # 1500 m in 1800 s on Intervals.icu's 1.0 m/s, a CSS of 100 s per 100 m:
+        # 0.5 h x ((1500 / 1800) / 1.0)^3 x 100 = 0.5 x 125 / 216 x 100 = 28.935.
+        # Stored with the athlete's CSS of 93: another threshold.
+        add_paced(
+            session,
+            athlete,
+            "swim",
+            sport="swim",
+            day=date(2026, 11, 19),
+            seconds=1800,
+            distance=1500.0,
+            speed=1.0,
+            pace_load=29.0,
+            stored=(93.0, "ours"),
+            name="Pool",
+        )
+        # 10 km in an hour on Intervals.icu's 3.125 m/s, a threshold pace of 320 s/km:
+        # 1 h x ((10000 / 3600) / 3.125)^2 x 100 = (8 / 9)^2 x 100 = 79.012,
+        # against 70: 9.012 points off, where max(2, 3% of 70) = 2.1 is allowed.
+        add_paced(
+            session,
+            athlete,
+            "run",
+            sport="run",
+            day=date(2026, 11, 21),
+            seconds=3600,
+            distance=10000.0,
+            speed=3.125,
+            pace_load=70.0,
+        )
+        # Not compared: Intervals.icu recorded no threshold.
+        add_paced(
+            session,
+            athlete,
+            "no threshold",
+            sport="run",
+            day=date(2026, 11, 20),
+            seconds=3600,
+            distance=10000.0,
+            speed=0.0,
+            pace_load=70.0,
+        )
+
+    body = api.get(DATA_CHECK).json()["runs_and_swims"]
+
+    activities = body.pop("activities")
+    assert body == {
+        "load_tolerance_share": 0.03,
+        "load_tolerance_points": 2.0,
+        "runs": {"compared": 1, "agreeing": 0},
+        "swims": {"compared": 1, "agreeing": 1},
+        "on_another_threshold": 1,
+    }
+    assert [one["intervals_id"] for one in activities] == ["run", "swim"]
+    run, swim = activities
+    assert run["load"] == pytest.approx(6400 / 81)
+    assert run["load_difference"] == pytest.approx(6400 / 81 - 70)
+    assert run["load_agrees"] is False
+    assert swim == {
+        "day": "2026-11-19",
+        "name": "Pool",
+        "intervals_id": "swim",
+        "sport": "swim",
+        "load": pytest.approx(6250 / 216),
+        "intervals_pace_load": 29.0,
+        "load_difference": pytest.approx(6250 / 216 - 29),
+        "load_agrees": True,
+    }
 
 
 def what_is_stored(engine: Engine) -> dict[str, list[tuple[object, ...]]]:

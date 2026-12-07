@@ -16,18 +16,23 @@ from app.athlete.check import (
     Agreement,
     CurveValue,
     DayComparison,
+    PacedComparison,
     RideComparison,
     best_of_each_side,
     compare_curves,
     compare_days,
     compare_numbers,
     compare_series,
+    count_agreeing_paced,
     count_load_sources,
+    count_paced_on_another_threshold,
     count_rides_on_another_ftp,
     curve_is_met,
     day_comparisons,
     enough_rides_agree,
     every_day_agrees,
+    paced_comparison_load,
+    paced_comparisons,
     ride_comparisons,
     ride_curves,
     run_check,
@@ -558,6 +563,223 @@ def test_the_curve_is_met_when_every_best_there_is_agrees() -> None:
     assert not curve_is_met({5: None, 60: None})
 
 
+# --- runs and swims ----------------------------------------------------------------------------
+
+
+def add_paced(
+    session: Session,
+    athlete: Athlete,
+    intervals_id: str,
+    *,
+    sport: str = "swim",
+    seconds: int | None = 1800,
+    distance: float | None = 1500.0,
+    speed: float | None = 1.0,
+    pace_load: float | None = 29.0,
+    stored: tuple[float, str] | None = None,
+    day: int = 21,
+    **values: Any,
+) -> None:
+    """A made-up run or swim with Intervals.icu's threshold `speed` (m/s) and pace load.
+
+    By default a swim of 1500 m in 1800 s on Intervals.icu's threshold of
+    1.0 m/s, a CSS of 100 / 1.0 = 100 s per 100 m: our load is
+    0.5 h x ((1500 / 1800) / 1.0)^3 x 100 = 0.5 x 125 / 216 x 100 = 28.935,
+    against a pace load of 29. With `stored`, its stored load was worked out
+    with that threshold pace and source; its value plays no part here.
+    """
+    local_date = date(2026, 11, day)
+    activity = Activity(
+        athlete_id=athlete.id,
+        intervals_id=intervals_id,
+        sport=sport,
+        type="Swim" if sport == "swim" else "Run",
+        start_time=datetime.combine(local_date, time(7, 0), tzinfo=UTC),
+        local_date=local_date,
+        raw={},
+        moving_seconds=seconds,
+        distance_m=distance,
+        intervals_threshold_pace=speed,
+        intervals_pace_load=pace_load,
+        intervals_load=40,
+        load=30.0 if stored is not None else None,
+        load_pace=stored[0] if stored is not None else None,
+        load_pace_source=stored[1] if stored is not None else None,
+        **values,
+    )
+    session.add(activity)
+
+
+def a_run(**values: Any) -> dict[str, Any]:
+    """10 km in an hour on Intervals.icu's 3.125 m/s, a threshold pace of 1000 / 3.125 = 320 s/km.
+
+    1 h x ((10000 / 3600) / 3.125)^2 x 100 = (8 / 9)^2 x 100 = 79.012.
+    """
+    return {"sport": "run", "seconds": 3600, "distance": 10000.0, "speed": 3.125} | values
+
+
+def test_runs_and_swims_are_compared_with_our_formula_on_intervals_threshold_newest_first(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "swim", day=19, name="Pool")
+        # Stored with the athlete's own threshold pace: that plays no part in the load compared.
+        add_paced(session, athlete, "run", day=21, stored=(300.0, "ours"), **a_run(pace_load=79.0))
+        add_paced(session, athlete, "slow run", day=20, **a_run(pace_load=70.0))
+
+    with Session(engine) as session:
+        compared = paced_comparisons(session)
+
+    assert [one.intervals_id for one in compared] == ["run", "slow run", "swim"]
+    run, slow, swim = compared
+    assert run.sport == "run"
+    assert run.load == pytest.approx(79.0123, abs=0.0001)
+    assert run.intervals_pace == pytest.approx(320.0)
+    assert run.load_difference == pytest.approx(0.0123, abs=0.0001)
+    assert run.load_agrees
+    # 79.012 - 70 = 9.012 points, where max(2, 3% of 70 = 2.1) is allowed.
+    assert slow.load_difference == pytest.approx(9.0123, abs=0.0001)
+    assert not slow.load_agrees
+    assert swim == PacedComparison(
+        day=date(2026, 11, 19),
+        name="Pool",
+        intervals_id="swim",
+        sport="swim",
+        load=pytest.approx(28.9352, abs=0.0001),  # type: ignore[arg-type]
+        intervals_pace_load=29.0,
+        intervals_pace=100.0,
+        stored_load_pace=None,
+        stored_load_pace_source=None,
+    )
+    assert swim.load_agrees
+
+
+def test_runs_and_swims_are_counted_apart(engine: Engine, athlete: Athlete) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "swim 1")
+        # 28.935 against 32: 3.065 points off, over 2 and 3% of 32 (0.96).
+        add_paced(session, athlete, "swim 2", pace_load=32.0)
+        add_paced(session, athlete, "run", **a_run(pace_load=80.0))
+        # A ride is not among them, whatever it holds.
+        add_ride(session, athlete, "ride")
+
+    with Session(engine) as session:
+        counted = count_agreeing_paced(paced_comparisons(session))
+
+    assert counted == {
+        "run": Agreement(compared=1, agreeing=1),
+        "swim": Agreement(compared=2, agreeing=1),
+    }
+
+
+def test_with_nothing_to_compare_both_sports_are_counted_as_none(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session:
+        assert count_agreeing_paced(paced_comparisons(session)) == {
+            "run": Agreement(0, 0),
+            "swim": Agreement(0, 0),
+        }
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"pace_load": None},
+        {"speed": None},
+        {"speed": 0.0},
+        {"speed": -1.0},
+        {"speed": math.nan},
+        {"seconds": None},
+        {"seconds": 0},
+        {"distance": None},
+        {"distance": 0.0},
+        {"is_canonical": False, "dedup_group_id": uuid.UUID(int=1)},
+        {"deleted_at": datetime(2026, 11, 22, tzinfo=UTC)},
+        {"sport": "other"},
+    ],
+    ids=[
+        "no pace load",
+        "no threshold",
+        "a threshold of zero",
+        "a threshold below zero",
+        "a threshold that is not a number",
+        "no moving time",
+        "no time moving",
+        "no distance",
+        "a distance of zero",
+        "a copy",
+        "deleted",
+        "another sport",
+    ],
+)
+def test_a_run_or_swim_without_what_the_comparison_needs_is_not_compared(
+    engine: Engine, athlete: Athlete, values: dict[str, Any]
+) -> None:
+    with Session(engine) as session, session.begin():
+        add_paced(session, athlete, "i1", **values)
+
+    with Session(engine) as session:
+        assert paced_comparisons(session) == []
+
+
+def test_runs_and_swims_whose_stored_load_used_another_threshold_are_counted(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        # The athlete's CSS of 95 s per 100 m, where Intervals.icu's is 100.
+        add_paced(session, athlete, "another", day=21, stored=(95.0, "ours"))
+        # Stored on Intervals.icu's own threshold.
+        add_paced(session, athlete, "intervals", day=20, stored=(100.0, "intervals"))
+        # The athlete's own, and the same 320 s/km as Intervals.icu's 3.125 m/s.
+        add_paced(session, athlete, "the same", day=19, stored=(320.0, "ours"), **a_run())
+        # No stored load.
+        add_paced(session, athlete, "none", day=18)
+
+    with Session(engine) as session:
+        compared = paced_comparisons(session)
+
+    assert [(one.intervals_id, one.stored_load_on_another_threshold) for one in compared] == [
+        ("another", True),
+        ("intervals", False),
+        ("the same", False),
+        ("none", False),
+    ]
+    assert count_paced_on_another_threshold(compared) == 1
+
+
+def test_a_pace_less_than_half_a_second_from_intervals_is_the_same_threshold() -> None:
+    def swim(stored: float) -> PacedComparison:
+        # Intervals.icu's 1.003 m/s is 100 / 1.003 = 99.70 s per 100 m.
+        return PacedComparison(
+            day=date(2026, 11, 21),
+            name=None,
+            intervals_id="i1",
+            sport="swim",
+            load=29.0,
+            intervals_pace_load=29.0,
+            intervals_pace=100 / 1.003,
+            stored_load_pace=stored,
+            stored_load_pace_source="ours",
+        )
+
+    # The athlete's paces are whole or half seconds: 100 is the same as 99.70.
+    assert not swim(100.0).stored_load_on_another_threshold
+    assert swim(100.5).stored_load_on_another_threshold
+    assert swim(99.0).stored_load_on_another_threshold
+
+
+def test_the_load_compared_needs_a_paced_sport_and_what_the_formula_needs() -> None:
+    # 1 h x ((10000 / 3600) / 3.125)^2 x 100 = 79.012, on 1000 / 3.125 = 320 s/km.
+    worked_out = paced_comparison_load("run", 3600, 10000.0, 3.125)
+    assert worked_out is not None
+    assert worked_out[0] == pytest.approx(79.0123, abs=0.0001)
+    assert worked_out[1] == pytest.approx(320.0)
+    assert paced_comparison_load("bike", 3600, 10000.0, 3.125) is None
+    assert paced_comparison_load("run", 3600, 10000.0, None) is None
+    assert paced_comparison_load("swim", None, 1500.0, 1.0) is None
+
+
 # --- fitness and fatigue -----------------------------------------------------------------------
 
 FIRST_DAY = date(2026, 1, 1)
@@ -967,6 +1189,21 @@ def test_load_sources_count_the_activities_whose_load_is_our_own(
         assert count_load_sources(session) == (1, 3)
 
 
+def test_load_sources_count_a_run_or_swim_load_of_ours_whatever_the_formulas_version(
+    engine: Engine, athlete: Athlete
+) -> None:
+    with Session(engine) as session, session.begin():
+        # No streams behind it, so no formulas version: it is ours all the same,
+        # as the daily series takes it (`load_brought`).
+        add_paced(session, athlete, "swim of ours", stored=(100.0, "intervals"))
+        add_paced(session, athlete, "run of ours", stored=(320.0, "ours"), **a_run())
+        add_paced(session, athlete, "theirs only")
+        add_ride(session, athlete, "from older formulas", model_version_override=True)
+
+    with Session(engine) as session:
+        assert count_load_sources(session) == (2, 4)
+
+
 # --- the command -------------------------------------------------------------------------------
 
 
@@ -1011,6 +1248,11 @@ def test_the_check_reports_agreement_as_counts(
         "  60 min: nothing to compare",
         "Best power over all rides within 1%: 5 s yes, 1 min yes, 5 min yes, 20 min -, 60 min -;"
         " spec 8.8: met",
+        "Runs compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
         "Activities whose load is our own: 2 of 2",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
         "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1141,6 +1383,11 @@ def test_the_check_with_no_ride_to_compare_says_so_and_asks_intervals_nothing(
     assert lines == [
         "Rides with our numbers and Intervals.icu's: 0",
         "No ride to compare yet.",
+        "Runs compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
         "Activities whose load is our own: 0 of 0",
         "Fitness within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
         "Fatigue within 1.0 after 90 days: nothing to compare; spec 8.8: not met",
@@ -1202,6 +1449,11 @@ def test_the_check_compares_rides_and_days_on_intervals_ftp_and_prints_counts_on
         "  60 min: nothing to compare",
         "Best power over all rides within 1%: 5 s -, 1 min -, 5 min -, 20 min -, 60 min -;"
         " spec 8.8: not met",
+        "Runs compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Swims compared with Intervals.icu's pace load, within 3% or 2 points: nothing to compare;"
+        " reported, judged against nothing",
+        "Runs and swims whose stored load used another threshold than Intervals.icu's: 0",
         "Activities whose load is our own: 1 of 2",
         # Day 90 agrees on the series built with 128, where the stored one does not.
         "Fitness within 1.0 after 90 days: 1 of 1 (100%); spec 8.8: met",
@@ -1212,3 +1464,35 @@ def test_the_check_compares_rides_and_days_on_intervals_ftp_and_prints_counts_on
     output = "\n".join(lines)
     for value in ("3.1", "17.0", "4.8", "26.6", "128"):
         assert value not in output, value
+
+
+def test_the_check_counts_runs_and_swims_apart_and_prints_no_measurement(
+    engine: Engine, athlete: Athlete, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    with Session(engine) as session, session.begin():
+        # 28.935 against 29, and against 32 (3.065 points off).
+        add_paced(session, athlete, "swim 1", name="Morning pool", stored=(93.0, "ours"))
+        add_paced(session, athlete, "swim 2", pace_load=32.0)
+        # 79.012 against 79.
+        add_paced(session, athlete, "run 1", **a_run(pace_load=79.0))
+        add_ride(session, athlete, "i1", curve={5: 600.0})
+    serve_curves(server, ("i1", [600, None, None, None, None]))
+
+    met, lines = report(engine, client)
+
+    start = lines.index("Activities whose load is our own: 2 of 4") - 3
+    assert lines[start : start + 3] == [
+        "Runs compared with Intervals.icu's pace load, within 3% or 2 points: 1 of 1 (100%);"
+        " reported, judged against nothing",
+        "Swims compared with Intervals.icu's pace load, within 3% or 2 points: 1 of 2 (50%);"
+        " reported, judged against nothing",
+        # The first swim's CSS of 93 against Intervals.icu's 100.
+        "Runs and swims whose stored load used another threshold than Intervals.icu's: 1",
+    ]
+    # The runs and swims change nothing in what the check returns: the ride
+    # meets its rows, and there are no days.
+    assert met is False
+    assert lines[2].endswith(": met")
+    output = "\n".join(lines)
+    for measurement in ("28", "29", "32", "79", "93", "320", "Morning", "swim 1", "run 1"):
+        assert not re.search(rf"\b{re.escape(measurement)}\b", output), measurement

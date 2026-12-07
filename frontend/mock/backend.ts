@@ -232,6 +232,36 @@ function dataCheck(scene: Scene): DataCheck {
       rides_on_another_ftp: onAnotherFtp,
       rides,
     },
+    // Invented, only so the answer has the part: the Statistics screen does not show it yet.
+    runs_and_swims: {
+      load_tolerance_share: 0.03,
+      load_tolerance_points: 2,
+      runs: { compared: 1, agreeing: 1 },
+      swims: { compared: 1, agreeing: 0 },
+      on_another_threshold: 0,
+      activities: [
+        {
+          day: dayBefore(3),
+          name: 'Easy run',
+          intervals_id: 'i8800002',
+          sport: 'run',
+          load: 41.3,
+          intervals_pace_load: 41,
+          load_difference: 0.3,
+          load_agrees: true,
+        },
+        {
+          day: dayBefore(5),
+          name: 'Pool',
+          intervals_id: 'i8800001',
+          sport: 'swim',
+          load: 30.6,
+          intervals_pace_load: 27,
+          load_difference: 3.6,
+          load_agrees: false,
+        },
+      ],
+    },
   }
 }
 
@@ -1141,6 +1171,9 @@ function activity(id: string, scene: Scene): ActivityDetail | undefined {
         : Math.round(listed.load + (one.ours ? 2 : 0)),
     ftp: one.ours ? (yours ? held.value : 250) : null,
     ftp_source: one.ours ? (yours ? 'ours' : 'intervals') : null,
+    // Only rides carry a load of ours in the mock, and a ride has no threshold pace.
+    threshold_pace: null,
+    threshold_pace_source: null,
     counts: listed.counts,
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
