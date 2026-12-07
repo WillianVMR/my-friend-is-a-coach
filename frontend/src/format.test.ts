@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDayOfInstant,
   formatKilometres,
   formatPace,
   formatRange,
@@ -95,5 +96,13 @@ describe('a weekday in full', () => {
   it('names the weekday of the day, and nothing else', () => {
     expect(formatWeekdayInFull('2026-12-19')).toBe('Saturday')
     expect(formatWeekdayInFull('2026-12-14')).toBe('Monday')
+  })
+})
+
+describe('the day of an instant', () => {
+  // The tests are in UTC (vite.config.ts).
+  it('writes the day it fell on in the viewer’s zone, as a day is written', () => {
+    expect(formatDayOfInstant('2026-11-10T21:14:00Z')).toBe('10 Nov 2026')
+    expect(formatDayOfInstant('2026-09-01T23:59:00Z')).toBe('1 Sept 2026')
   })
 })

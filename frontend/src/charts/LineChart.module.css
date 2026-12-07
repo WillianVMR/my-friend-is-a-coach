@@ -50,3 +50,9 @@
   stroke: var(--surface);
   stroke-width: 2;
 }
+
+/* A dot at every point, smaller than the one at the point shown. */
+.mark {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}

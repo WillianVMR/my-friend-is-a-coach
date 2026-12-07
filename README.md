@@ -9,8 +9,9 @@ week of workouts under a methodology you choose. The full specification is in
 
 **Status:** stage 1 (data) is built and deployed, and waits for its last checks on
 the deployed data; stage 2 (the first methodology, bike only) is built. The
-Calendar shows completed activities, Statistics shows fitness, fatigue and form, the
-power curve and a data check against Intervals.icu, and Settings holds the sync, the
+Calendar shows completed activities, Statistics shows thresholds over time (since
+step 5 of stage 3), fitness, fatigue and form, the power curve and a data check
+against Intervals.icu, and Settings holds the sync, the
 history import, the thresholds, the goal, the availability, the preferences and the
 methodology, the last built in step 8 of stage 2. Step 9 built the outline of a plan
 and the checks every plan must pass, and step 10 the week: key sessions and easy
@@ -30,7 +31,9 @@ since its step 2 the run's threshold pace, LTHR and maximum heart rate and the
 swim's CSS, for the sports you practice. Since its step 3 runs and swims have a load
 of our own from pace, and since its step 4 every activity can have a load of our own
 from heart rate, with the swim's LTHR and maximum heart rate on Settings and a
-heart-rate weighting in your profile.
+heart-rate weighting in your profile. Since its step 5 **Statistics** opens on your
+thresholds over time: one at a time, each value you confirmed from the first to
+today, with a table of them.
 
 ## Run it locally
 

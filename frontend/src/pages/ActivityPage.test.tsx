@@ -417,16 +417,41 @@ describe('the page of an activity', () => {
       'Start to finish': '1 h 2 min',
       Distance: '31.3 km',
       'Average heart rate': '141 bpm',
-      // Intervals.icu's load from heart rate stands beside ours on its row.
-      Load: '72.4',
-      'Our load from heart rate':
-        '72.4 (Intervals.icu’s load from heart rate 71.0)',
+      // Counted: one row, Intervals.icu's load from heart rate beside it.
+      Load: '72.4 (Intervals.icu’s load from heart rate 71.0)',
       'LTHR used': '162 bpm, yours',
       'Maximum heart rate used': '186 bpm, yours',
       'Resting heart rate used': '48 bpm, from the day’s wellness',
     })
     expect(screen.queryByText(HR_NOT_COUNTED)).toBeNull()
     expect(screen.queryByText(/the two loads differ/)).toBeNull()
+  })
+
+  it('sets nothing beside a counted load from heart rate when Intervals.icu has none', async () => {
+    backend({
+      [RIDE]: byHeartRate({
+        sport: 'bike',
+        type: 'Ride',
+        indoor: false,
+        load: 72.4,
+        load_source: 'ours',
+        intervals_load: null,
+        hr_load: 72.4,
+        load_lthr: 162,
+        load_max_hr: 186,
+        load_rest_hr: 48,
+        hr_source: 'ours',
+        hr_load_counts: true,
+        intervals_hr_load: null,
+      }),
+    })
+
+    renderApp(PAGE)
+
+    const shown = await numbers()
+    expect(shown.Load).toBe('72.4')
+    expect(shown).not.toHaveProperty('Our load from heart rate')
+    expect(screen.queryByText(/load from heart rate/)).toBeNull()
   })
 
   it('shows a Pilates session’s load from heart rate on Intervals.icu’s heart rates as not counted', async () => {
@@ -490,10 +515,8 @@ describe('the page of an activity', () => {
     renderApp(PAGE)
 
     const shown = await numbers()
-    expect(shown.Load).toBe('41.3')
-    expect(shown['Our load from heart rate']).toBe(
-      '41.3 (Intervals.icu’s load from heart rate 39.5)',
-    )
+    expect(shown.Load).toBe('41.3 (Intervals.icu’s load from heart rate 39.5)')
+    expect(shown).not.toHaveProperty('Our load from heart rate')
     expect(shown['LTHR used']).toBe('150 bpm, yours')
     expect(shown['Maximum heart rate used']).toBe('172 bpm, yours')
     expect(shown).not.toHaveProperty('CSS used')

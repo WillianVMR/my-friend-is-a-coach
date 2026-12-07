@@ -66,6 +66,7 @@ const PLANNING = {
 
 /** What the Statistics screen reads as soon as it opens. */
 const STATISTICS = {
+  'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
   'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
   'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
   'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),

@@ -291,14 +291,19 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
           }
         : activity.hr_load !== null
           ? {
-              // Ours from heart rate: Intervals.icu's load from heart rate
-              // stands beside it on its own row, never beside the load.
+              // Ours from heart rate, counted: Intervals.icu's load from heart
+              // rate stands beside it, as its load from pace beside ours from pace.
               name: 'Load',
               value: formatNumber(activity.load),
+              theirs:
+                activity.intervals_hr_load === null
+                  ? undefined
+                  : formatNumber(activity.intervals_hr_load),
+              theirsAs: 'Intervals.icu’s load from heart rate',
             }
           : isPaced(activity)
             ? {
-                // Never the heart-rate load beside our load from pace.
+                // Never Intervals.icu's heart-rate load beside our load from pace.
                 name: 'Load',
                 value: formatNumber(activity.load),
                 theirs:
@@ -329,8 +334,9 @@ function numbersOf(activity: ActivityDetail): NumberRow[] {
       theirsAs: 'Intervals.icu’s load from pace',
     })
   }
-  if (activity.hr_load !== null) {
-    // Shown whether it counts or not; the page says when it does not.
+  if (activity.hr_load !== null && activity.hr_load_counts === false) {
+    // Worked out on Intervals.icu's heart rates: shown, not counted. When it
+    // counts, it is the load above and has no row of its own.
     rows.push({
       name: 'Our load from heart rate',
       value: formatNumber(activity.hr_load),

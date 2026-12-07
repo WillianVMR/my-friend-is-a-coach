@@ -31,42 +31,22 @@ import {
 } from '../../api/thresholds'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import {
-  countOf,
-  formatDay,
-  formatHeartRate,
-  formatPace,
-  formatWatts,
-} from '../../format'
+import { countOf, formatDay, formatPace } from '../../format'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
+import {
+  isPace,
+  NAMES,
+  SOURCES,
+  SPOKEN,
+  SPORT_NAMES,
+  written,
+} from './thresholdWords'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 
 /** The sports, in the order their groups stand (decided, point 7), and their names. */
-const SPORTS: Record<PracticedSport, string> = {
-  bike: 'Bike',
-  run: 'Run',
-  swim: 'Swim',
-}
+const SPORTS = SPORT_NAMES
 const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
-
-/** A threshold's name, as its row is headed. */
-const NAMES: Record<ThresholdKind, string> = {
-  ftp: 'FTP',
-  lthr: 'LTHR',
-  max_hr: 'Maximum heart rate',
-  threshold_pace: 'Threshold pace',
-  css: 'CSS',
-}
-
-/** A threshold's name inside a sentence, after the sport whose it is. */
-const SPOKEN: Record<ThresholdKind, string> = {
-  ftp: 'FTP',
-  lthr: 'LTHR',
-  max_hr: 'maximum heart rate',
-  threshold_pace: 'threshold pace',
-  css: 'CSS',
-}
 
 /** The unit a value is typed in, as its field's label says it. */
 const UNITS: Record<ThresholdKind, string> = {
@@ -85,32 +65,6 @@ const UNITS: Record<ThresholdKind, string> = {
 const PACE_FORMS: Record<PaceThresholdKind, string> = {
   threshold_pace: 'Minutes and two digits of seconds, like 4:05',
   css: 'Minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5',
-}
-
-const SOURCES: Record<ThresholdSource, string> = {
-  manual: 'typed by hand',
-  imported: 'from Intervals.icu',
-  estimated: 'from our estimate',
-}
-
-const isPace = (kind: ThresholdKind): kind is PaceThresholdKind =>
-  kind === 'threshold_pace' || kind === 'css'
-
-/**
- * A value as it is shown: watts, beats per minute, or a pace per kilometre
- * or per 100 m. The pace's seconds are the server's; they are only written.
- */
-function written(kind: ThresholdKind, value: number): string {
-  switch (kind) {
-    case 'ftp':
-      return formatWatts(value)
-    case 'threshold_pace':
-      return `${formatPace(value)}/km`
-    case 'css':
-      return `${formatPace(value)}/100 m`
-    default:
-      return formatHeartRate(value)
-  }
 }
 
 /**
