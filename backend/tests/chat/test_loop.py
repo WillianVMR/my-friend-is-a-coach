@@ -46,7 +46,7 @@ from app.chat.loop import (
     TurnEvent,
     run_turn,
 )
-from app.chat.sentences import BAD_ARGUMENTS, NOT_RUN, TOOL_FAILED, UNKNOWN_TOOL
+from app.chat.sentences import BAD_ARGUMENTS, NOT_RUN, ONE_BRIEF, TOOL_FAILED, UNKNOWN_TOOL
 from app.chat.shown import started_line
 from app.chat.store import StoredMessage
 from app.chat.tool import Registry, Tool, ToolContext, ToolRefusal
@@ -110,6 +110,10 @@ class Tools:
         self.ran.append(("get_plan", ""))
         raise RuntimeError("a made-up private detail 4321")
 
+    def draft(self, context: ToolContext, arguments: DayArguments) -> Week:
+        self.ran.append(("draft", arguments.day.isoformat()))
+        return Week(day=arguments.day, load=300)
+
     def registry(self) -> Registry:
         return Registry(
             [
@@ -118,6 +122,14 @@ class Tools:
                 ),
                 Tool("get_session", "A session.", IdArguments, "Reading a session", self.session),
                 Tool("get_plan", "The plan.", NoArguments, "Reading your plan", self.plan),
+                Tool(
+                    "draft",
+                    "A draft, at most once an answer.",
+                    DayArguments,
+                    "Drafting",
+                    self.draft,
+                    once_an_answer=True,
+                ),
             ]
         )
 
@@ -701,6 +713,76 @@ def test_a_tools_refusal_is_an_error_result_with_its_sentence(world: World) -> N
     world.run(StandIn([asks("Let me look.", call), says("No such session.")]))
 
     assert results(world.stored()) == [ToolResult("c1", error_result("No such session"), True)]
+
+
+def draft_call(id_: str, day: str = "2027-02-08") -> ToolCall:
+    return ToolCall(id=id_, name="draft", arguments={"day": day})
+
+
+def draft_result(day: str = "2027-02-08") -> str:
+    return Week(day=date.fromisoformat(day), load=300).model_dump_json()
+
+
+def test_a_tool_run_once_an_answer_runs_its_first_call_and_answers_the_next_without_running(
+    world: World,
+) -> None:
+    events = world.run(
+        StandIn(
+            [
+                asks(
+                    "Two drafts.",
+                    draft_call("c1"),
+                    week_call("c2"),
+                    draft_call("c3", "2027-02-15"),
+                ),
+                asks("One more.", draft_call("c4", "2027-02-22")),
+                says("Done."),
+            ]
+        )
+    )
+
+    assert [event for event in events if isinstance(event, Reading)] == [
+        Reading("Drafting"),
+        Reading("Reading your week"),
+        # The draft that does not run (c3) is not read out; the next answer's (c4) is.
+        Reading("Drafting"),
+    ]
+    assert results(world.stored()) == [
+        ToolResult("c1", draft_result(), False),
+        ToolResult("c2", week_result(), False),
+        ToolResult("c3", error_result(ONE_BRIEF), True),
+        # A call in the next answer runs.
+        ToolResult("c4", draft_result("2027-02-22"), False),
+    ]
+    assert world.tools.ran == [
+        ("draft", "2027-02-08"),
+        ("get_week", "2027-02-03"),
+        ("draft", "2027-02-22"),
+    ]
+
+
+def test_a_tool_run_once_an_answer_is_judged_on_the_whole_answer_when_a_turn_goes_on(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The request is cut while the second draft's result is stored, after the first ran.
+    cut_after(monkeypatch, 3)
+    with pytest.raises(Cut):
+        world.run(StandIn([asks("Two drafts.", draft_call("c1"), draft_call("c2", "2027-02-15"))]))
+    monkeypatch.undo()
+    world.tools.ran.clear()
+
+    world.run(StandIn([says("Done.")]))
+
+    # The second call of the same answer is still the second, and does not run.
+    assert results(world.stored()) == [
+        ToolResult("c1", draft_result(), False),
+        ToolResult("c2", error_result(ONE_BRIEF), True),
+    ]
+    assert world.tools.ran == []
+
+
+def test_a_tool_is_run_any_number_of_times_an_answer_unless_marked() -> None:
+    assert Tools().registry()["get_week"].once_an_answer is False
 
 
 def test_any_other_failure_of_a_tool_is_one_fixed_error_logged_by_its_type_only(
