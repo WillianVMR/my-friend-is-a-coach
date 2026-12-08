@@ -279,6 +279,10 @@ describe('the forms and what their preview sends', () => {
     expect(start).toHaveAccessibleDescription(
       'Windows that day: 17:00 to 20:00, any sport.',
     )
+    // The sentence is about the day chosen, so the Day says it too.
+    expect(day).toHaveAccessibleDescription(
+      'Windows that day: 17:00 to 20:00, any sport.',
+    )
     await user.clear(start)
     // Held while the start is empty.
     expect(previewButton).toBeDisabled()
@@ -547,9 +551,12 @@ describe('the forms and what their preview sends', () => {
     )
     const form = within(region).getByRole('form', { name: 'Add a session' })
     const previewButton = within(form).getByRole('button', { name: 'Preview' })
-    await user.selectOptions(
-      within(form).getByRole('combobox', { name: 'Day' }),
-      '2027-01-22',
+    const day = within(form).getByRole('combobox', { name: 'Day' })
+    // No day chosen: no sentence of its windows, and nothing describes the Day.
+    expect(day).not.toHaveAttribute('aria-describedby')
+    await user.selectOptions(day, '2027-01-22')
+    expect(day).toHaveAccessibleDescription(
+      'Windows that day: 17:00 to 20:00, any sport.',
     )
     await user.type(within(form).getByLabelText('Start'), '17:15')
     expect(previewButton).toBeDisabled()
@@ -1028,6 +1035,346 @@ describe('applying a change', () => {
   })
 })
 
+const A004 = '0195f3a0-7c00-7000-8000-00000000a004'
+const REMOVE = 'Remove this week'
+const QUESTION =
+  'Remove the sessions of the week of 18 Jan 2027 to 24 Jan 2027?'
+const HOW =
+  'Every session from today on is deleted, as one change. You see what it changes before it is applied.'
+const PASSED = 'Sessions of days that have passed stay.'
+const PUBLISHED =
+  'If a session was published, its event is removed from Intervals.icu at the next Publish.'
+
+/** A delete for each session of the options example that takes one, in its order. */
+const REMOVAL = [A004, A002, A003].map((session) => ({
+  type: 'delete_session',
+  session,
+}))
+
+/**
+ * The preview of the removal: before, the two sessions from today on marked
+ * changed; after, Tuesday's intervals alone, unchanged, and an empty week's
+ * figures. Made up.
+ */
+const REMOVAL_PREVIEW = preview(
+  {
+    sessions: commandsPreviewExample.before.sessions.map((one) => ({
+      ...one,
+      changed: one.id !== A001,
+    })),
+    violations: [],
+  },
+  {
+    sessions: [
+      { ...commandsPreviewExample.before.sessions[0]!, changed: false },
+    ],
+    load: 0,
+    seconds: 0,
+    by_sport: [{ sport: 'bike', seconds: 0, load: 0, share: 0 }],
+    intensity: null,
+    violations: [],
+  },
+)
+
+/** The week as the apply of a removal answers it: no listed session. */
+const EMPTIED: PlannedWeek = {
+  ...commandsAppliedExample.week,
+  load: 0,
+  seconds: 0,
+  by_sport: [{ sport: 'bike', seconds: 0, load: 0, share: 0 }],
+  sessions: [],
+  edited: true,
+  warnings: [],
+}
+
+const question = (region: HTMLElement) =>
+  within(region).getByRole('group', { name: QUESTION })
+
+describe('removing a week', () => {
+  it('offers "Remove this week" beside "Add a session" when a session takes a delete', async () => {
+    const { region } = await openEditable()
+    expect(within(region).getByRole('button', { name: REMOVE })).toBeEnabled()
+    expect(
+      within(region).getByRole('button', { name: 'Add a session' }),
+    ).toBeEnabled()
+  })
+
+  it('does not offer it when no session of the options takes a delete', async () => {
+    const { region } = await openWeek({
+      [OPTIONS]: json(
+        options({
+          sessions: commandsOptionsExample.sessions.map((one) => ({
+            ...one,
+            takes: one.takes.filter((each) => each !== 'delete_session'),
+          })),
+        }),
+      ),
+    })
+
+    await within(region).findByRole('button', { name: CHANGE_WEDNESDAY })
+    expect(within(region).queryByRole('button', { name: REMOVE })).toBeNull()
+    expect(
+      within(region).getByRole('button', { name: 'Add a session' }),
+    ).toBeInTheDocument()
+  })
+
+  it('asks first, says that the sessions of days that have passed stay, and takes the focus', async () => {
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable()
+
+    const remove = within(region).getByRole('button', { name: REMOVE })
+    expect(remove).toHaveAttribute('aria-expanded', 'false')
+    await user.click(remove)
+
+    expect(remove).toHaveAttribute('aria-expanded', 'true')
+    const asking = question(region)
+    expect(asking).toHaveFocus()
+    expect(asking).toHaveAccessibleDescription(`${HOW} ${PASSED} ${PUBLISHED}`)
+    expect(
+      within(asking)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Preview the removal', 'Keep the week'])
+    expect(sent(calls, PREVIEW)).toEqual([])
+  })
+
+  it('leaves out the sentence of the days that have passed when every session takes a delete', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable({
+      [OPTIONS]: json(
+        options({
+          sessions: commandsOptionsExample.sessions.filter(
+            (one) => one.id !== A001,
+          ),
+        }),
+      ),
+    })
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+
+    const asking = question(region)
+    expect(asking).toHaveAccessibleDescription(`${HOW} ${PUBLISHED}`)
+    expect(within(asking).queryByText(PASSED)).toBeNull()
+  })
+
+  it('"Keep the week" closes the question and puts the focus back on "Remove this week"', async () => {
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable()
+
+    const remove = within(region).getByRole('button', { name: REMOVE })
+    await user.click(remove)
+    await user.click(
+      within(question(region)).getByRole('button', { name: 'Keep the week' }),
+    )
+
+    expect(within(region).queryByRole('group', { name: QUESTION })).toBeNull()
+    expect(remove).toHaveFocus()
+    expect(remove).toHaveAttribute('aria-expanded', 'false')
+    expect(sent(calls, PREVIEW)).toEqual([])
+  })
+
+  it('previews a delete of each session that takes one, in the options’ order, and shows the panel', async () => {
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable({
+      [PREVIEW]: json(REMOVAL_PREVIEW),
+    })
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+    const shown = await panel(region)
+
+    expect(sent(calls, PREVIEW)).toEqual([
+      { week_start: '2027-01-18', commands: REMOVAL },
+    ])
+    expect(
+      within(shown).getByRole('heading', { name: 'What this changes' }),
+    ).toHaveFocus()
+    expect(
+      within(within(shown).getByRole('list', { name: 'Now' }))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Endurance ride indoorsWednesday 20 Jan17:301 hLoad 42.9',
+      'Endurance ride outdoorsSaturday 23 Jan07:303 hLoad 128.7',
+    ])
+    const sessions = within(shown).getByRole('group', { name: 'Sessions' })
+    expect(within(sessions).getByText('None.')).toBeInTheDocument()
+    const table = within(shown).getByRole('table')
+    expect(
+      within(within(table).getByRole('row', { name: /^Load/ }))
+        .getAllByRole('cell')
+        .map((one) => one.textContent),
+    ).toEqual(['242.1', '0.0'])
+    expect(
+      within(within(table).getByRole('row', { name: /^Time/ }))
+        .getAllByRole('cell')
+        .map((one) => one.textContent),
+    ).toEqual(['5 h 5 min', '0 min'])
+    const zones = within(shown).getByRole('group', {
+      name: 'Time in the zones',
+    })
+    expect(
+      within(zones).getByRole('group', { name: 'Now' }),
+    ).toBeInTheDocument()
+    expect(within(zones).getByText('No planned time.')).toBeInTheDocument()
+  })
+
+  it('applies the same commands with the token, shows the empty week, says "Changed." and puts the focus on the week’s heading', async () => {
+    const user = userEvent.setup()
+    let applied = false
+    const { calls, region } = await openEditable({
+      [PREVIEW]: json(REMOVAL_PREVIEW),
+      [APPLY]: () => {
+        applied = true
+        return Response.json({ ...commandsAppliedExample, week: EMPTIED })
+      },
+      // Asked again after the apply, the weeks do not answer: what shows is the apply's own.
+      [WEEKS]: () =>
+        applied
+          ? new Promise<Response>(() => {})
+          : Response.json({ weeks: [WEEK] }),
+    })
+    const plans = asked(calls, '/api/v1/plan')
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+    const shown = await panel(region)
+    await user.click(within(shown).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(region).findByRole('status')).toHaveTextContent(
+      'Changed.',
+    )
+    expect(sent(calls, APPLY)).toEqual([
+      {
+        week_start: '2027-01-18',
+        commands: REMOVAL,
+        token: commandsPreviewExample.token,
+      },
+    ])
+    expect(
+      within(region).queryByRole('region', { name: 'What this changes' }),
+    ).toBeNull()
+    expect(within(region).queryByRole('group', { name: QUESTION })).toBeNull()
+    expect(
+      within(region).getByRole('heading', {
+        name: 'Week of 18 Jan 2027 to 24 Jan 2027',
+      }),
+    ).toHaveFocus()
+    expect(
+      within(region).queryByRole('list', { name: 'Days of the week' }),
+    ).toBeNull()
+    expect(
+      within(region).getByText('No session is planned in this week.'),
+    ).toBeInTheDocument()
+    // GET /plan names this week as the one Generate makes.
+    expect(
+      within(region).getByText('To plan it again, generate this week again.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(asked(calls, '/api/v1/plan')).toBe(plans + 1))
+  })
+
+  it('a week with no listed session that Generate does not make has begun: it says so, and still offers "Add a session"', async () => {
+    const weeksPath = '/api/v1/plan/weeks?from=2027-01-20&to=2027-01-31'
+    const { region } = await openWeek({
+      [PLAN]: json({
+        ...PLAN_OF_THE_WEEK,
+        next: {
+          week_start: '2027-01-25',
+          week_end: '2027-01-31',
+          planned: false,
+          edited: false,
+        },
+        plan: { ...PLAN_OF_THE_WEEK.plan!, is_next: false },
+      }),
+      [`GET ${weeksPath}`]: json({ weeks: [EMPTIED] }),
+      [OPTIONS]: json(options({ sessions: [] })),
+    })
+
+    expect(
+      await within(region).findByRole('button', { name: 'Add a session' }),
+    ).toBeEnabled()
+    expect(
+      within(region).getByText('No session is planned in this week.'),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByText(
+        'This week has begun, so it cannot be generated again. Add sessions by hand.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(region).queryByText('To plan it again, generate this week again.'),
+    ).toBeNull()
+    expect(within(region).queryByRole('button', { name: REMOVE })).toBeNull()
+  })
+
+  it('waits, and says why, while another change is previewed', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable()
+
+    await choose(user, region, 'Skip')
+    await panel(region)
+
+    const remove = within(region).getByRole('button', { name: REMOVE })
+    expect(remove).toBeDisabled()
+    expect(remove).toHaveAccessibleDescription(
+      'One change at a time: apply or cancel the change previewed first.',
+    )
+  })
+
+  it('while the removal is previewed, the sessions’ "Change" and "Add a session" wait', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable({
+      [PREVIEW]: json(REMOVAL_PREVIEW),
+    })
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+    await panel(region)
+
+    expect(
+      within(region).getByRole('button', { name: CHANGE_WEDNESDAY }),
+    ).toBeDisabled()
+    expect(
+      within(region).getByRole('button', { name: 'Add a session' }),
+    ).toBeDisabled()
+    expect(within(region).getByRole('button', { name: REMOVE })).toBeEnabled()
+  })
+
+  it('shows a refused preview’s sentence in the question', async () => {
+    const user = userEvent.setup()
+    const { region } = await openEditable({
+      [PREVIEW]: () =>
+        Response.json(
+          { detail: 'Made-up: this change cannot be' },
+          { status: 422 },
+        ),
+    })
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+
+    expect(
+      await within(question(region)).findByRole('alert'),
+    ).toHaveTextContent('Made-up: this change cannot be.')
+  })
+})
+
 describe('on a phone', () => {
   it('moves a session, previews it and applies it the same way', async () => {
     onAPhone()
@@ -1059,6 +1406,35 @@ describe('on a phone', () => {
             start: '17:30',
           },
         ],
+        token: commandsPreviewExample.token,
+      },
+    ])
+  })
+
+  it('removes the week the same way', async () => {
+    onAPhone()
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable({
+      [PREVIEW]: json(REMOVAL_PREVIEW),
+      [APPLY]: json({ ...commandsAppliedExample, week: EMPTIED }),
+    })
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+    const shown = await panel(region)
+    await user.click(within(shown).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(region).findByRole('status')).toHaveTextContent(
+      'Changed.',
+    )
+    expect(sent(calls, APPLY)).toEqual([
+      {
+        week_start: '2027-01-18',
+        commands: REMOVAL,
         token: commandsPreviewExample.token,
       },
     ])

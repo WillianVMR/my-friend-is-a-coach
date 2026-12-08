@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   addCommand,
   asksLength,
@@ -25,6 +26,7 @@ import { useEditor } from './weekEditor'
  */
 export function AddSession() {
   const editor = useEditor()
+  const windowsId = useId()
   const options = editor?.options
   if (editor === null || options == null || !options.adds) return null
   const isOpen = editor.opened?.kind === 'add'
@@ -35,7 +37,7 @@ export function AddSession() {
   const template = templateOf(options.templates, draft)
 
   return (
-    <div className={styles.add}>
+    <>
       <button
         id={editor.addButtonId}
         type="button"
@@ -57,10 +59,12 @@ export function AddSession() {
               days={options.days}
               value={draft.day}
               onChange={(day) => set({ day })}
+              windowsId={windowsId}
             />
             <StartField
               days={options.days}
               day={draft.day}
+              windowsId={windowsId}
               value={draft.start}
               onChange={(start) => set({ start })}
             />
@@ -97,6 +101,6 @@ export function AddSession() {
           </button>
         </div>
       )}
-    </div>
+    </>
   )
 }

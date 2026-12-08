@@ -40,14 +40,21 @@ import {
  * date, a status or a key flag of its own (a ruling approved with the plan).
  * One action at a time (decided by the athlete on 2026-12-08, step 12 of
  * stage 3): a preview shows one change, and while it is shown, or a request
- * is out, no other session's actions and no add can be opened.
+ * is out, no other session's actions, no add and no removal can be opened.
+ * "Remove this week" is one more thing it opens, and its preview and apply
+ * are those of any change (decided by the athlete on 2026-12-08, step 12 of
+ * stage 3).
  */
 
-/** What is open under the week: one session's actions, or the form of a session added. */
-export type Opened = { kind: 'session'; id: string } | { kind: 'add' }
+/**
+ * What is open under the week: one session's actions, the form of a session
+ * added, or the question before the week's sessions are removed.
+ */
+export type Opened =
+  { kind: 'session'; id: string } | { kind: 'add' } | { kind: 'remove' }
 
 /** The button whose request is out, so that it alone says so. */
-export type Pressed = 'preview' | 'apply' | 'again' | SessionCommand
+export type Pressed = 'preview' | 'apply' | 'again' | 'remove' | SessionCommand
 
 /** A preview answered: the commands it shows, the server's answer and the button that asked. */
 export interface Shown {
@@ -76,10 +83,12 @@ export interface Editor {
   waitsId: string
   changeButtonId: (session: string) => string
   addButtonId: string
+  removeButtonId: string
   /** No other session's actions and no add may be opened now. */
   oneAtATime: boolean
   toggleSession: (session: string) => void
   toggleAdd: () => void
+  toggleRemove: () => void
   close: () => void
   choose: (
     action: SessionCommand,
@@ -132,6 +141,7 @@ export function useWeekEditor(
 
   const changeButtonId = (session: string) => `${ids}-change-${session}`
   const addButtonId = `${ids}-add`
+  const removeButtonId = `${ids}-remove`
   const byId = (id: string) => () => document.getElementById(id)
 
   const reset = () => {
@@ -149,7 +159,11 @@ export function useWeekEditor(
     reset()
     if (was !== null) {
       focusNext.current = byId(
-        was.kind === 'add' ? addButtonId : changeButtonId(was.id),
+        was.kind === 'add'
+          ? addButtonId
+          : was.kind === 'remove'
+            ? removeButtonId
+            : changeButtonId(was.id),
       )
     }
   }
@@ -170,6 +184,12 @@ export function useWeekEditor(
     if (out.current) return
     if (opened?.kind === 'add') close()
     else open({ kind: 'add' })
+  }
+
+  const toggleRemove = () => {
+    if (out.current) return
+    if (opened?.kind === 'remove') close()
+    else open({ kind: 'remove' })
   }
 
   async function preview(
@@ -283,9 +303,11 @@ export function useWeekEditor(
     waitsId: `${ids}-waits`,
     changeButtonId,
     addButtonId,
+    removeButtonId,
     oneAtATime: shown !== null || pressed !== null,
     toggleSession,
     toggleAdd,
+    toggleRemove,
     close,
     choose,
     setDraft,

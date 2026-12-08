@@ -78,16 +78,23 @@ function Choice({
   )
 }
 
-/** The days the options list as open, in words. */
+/**
+ * The days the options list as open, in words. The sentence of the chosen
+ * day's windows, which `StartField` says under the start with the id
+ * `windowsId`, describes the day too, so a screen reader hears it on both.
+ */
 export function DayField({
   days,
   value,
   onChange,
+  windowsId,
 }: {
   days: EditDay[]
   value: string
   onChange: (day: string) => void
+  windowsId: string
 }) {
+  const said = days.some((one) => one.date === value)
   return (
     <Choice
       label="Day"
@@ -100,6 +107,7 @@ export function DayField({
           name: formatWeekdayAndDay(one.date),
         }))}
       onChange={onChange}
+      describedBy={said ? windowsId : undefined}
     />
   )
 }
@@ -114,14 +122,16 @@ export function StartField({
   day,
   value,
   onChange,
+  windowsId,
 }: {
   days: EditDay[]
   day: string
   value: string
   onChange: (start: string) => void
+  /** The id of the sentence of the day's windows, which the Day refers to too. */
+  windowsId: string
 }) {
   const id = useId()
-  const windowsId = useId()
   const chosen = days.find((one) => one.date === day)
   return (
     <Field id={id} label="Start">

@@ -140,6 +140,7 @@ function ActionForm({
   editor: Editor
 }) {
   const helpId = useId()
+  const windowsId = useId()
   const { draft } = editor
   const all = editor.options
   if (all === null) return null
@@ -156,10 +157,12 @@ function ActionForm({
             days={all.days}
             value={draft.day}
             onChange={(day) => set({ day })}
+            windowsId={windowsId}
           />
           <StartField
             days={all.days}
             day={draft.day}
+            windowsId={windowsId}
             value={draft.start}
             onChange={(start) => set({ start })}
           />

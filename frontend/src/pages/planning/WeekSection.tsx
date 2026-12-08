@@ -28,6 +28,7 @@ import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { AddSession } from './AddSession'
 import { ImpactPanel } from './ImpactPanel'
+import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
 import { ChangeButton, SessionActions } from './SessionActions'
 import { ViolationList } from './violations'
@@ -100,6 +101,7 @@ export function WeekSections({
           week={week}
           plan={newest}
           newest={week.week_start === newest.week_start}
+          nextMonday={plan.next?.week_start ?? null}
           focus={focus === week.week_start}
           onFocused={onFocused}
         />
@@ -143,12 +145,15 @@ function WeekSection({
   week,
   plan,
   newest,
+  nextMonday,
   focus,
   onFocused,
 }: {
   week: PlannedWeek
   plan: StoredPlan
   newest: boolean
+  /** The Monday of the week Generate makes, as GET /plan gave it. */
+  nextMonday: string | null
   focus: boolean
   onFocused: () => void
 }) {
@@ -185,8 +190,17 @@ function WeekSection({
         </p>
       )}
       <EditorContext.Provider value={editor}>
-        <Week week={week} plan={plan} newest={newest} />
-        <AddSession />
+        <Week
+          week={week}
+          plan={plan}
+          newest={newest}
+          generatesIt={week.week_start === nextMonday}
+        />
+        {/* The buttons in a row; what one opens goes under them. */}
+        <div className={styles.weekEdits}>
+          <AddSession />
+          <RemoveWeek />
+        </div>
         <ImpactPanel />
       </EditorContext.Provider>
       <p id={editor.waitsId} className={styles.unseen}>
@@ -203,10 +217,13 @@ function Week({
   week,
   plan,
   newest,
+  generatesIt,
 }: {
   week: PlannedWeek
   plan: StoredPlan
   newest: boolean
+  /** The week is the one Generate makes: comparing two Mondays the server gave. */
+  generatesIt: boolean
 }) {
   const figures = [
     { name: 'Phase', value: PHASE_NAMES[week.phase] },
@@ -262,8 +279,32 @@ function Week({
         </p>
       ))}
       {week.warnings.length > 0 && <Warnings warnings={week.warnings} />}
-      <Days week={week} />
+      {week.sessions.length === 0 ? (
+        <NoSession generatesIt={generatesIt} />
+      ) : (
+        <Days week={week} />
+      )}
     </>
+  )
+}
+
+/**
+ * Where the days were, in a week with no listed session, however it came to
+ * have none (a removal, decided by the athlete on 2026-12-08, step 12 of
+ * stage 3, or every session deleted one by one): that nothing is planned,
+ * and how to plan it again, by whether GET /plan names it as the week
+ * Generate makes (`next.week_start`), and nothing the screen works out.
+ */
+function NoSession({ generatesIt }: { generatesIt: boolean }) {
+  return (
+    <div className={styles.noSession}>
+      <p className={styles.says}>No session is planned in this week.</p>
+      <p className={styles.says}>
+        {generatesIt
+          ? 'To plan it again, generate this week again.'
+          : 'This week has begun, so it cannot be generated again. Add sessions by hand.'}
+      </p>
+    </div>
   )
 }
 
