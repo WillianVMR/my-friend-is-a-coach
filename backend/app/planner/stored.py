@@ -13,13 +13,19 @@ against threshold pace in the same six keys, a swim's step against CSS with
 its range as `offset` and, by distance, its `metres`; a snapshot holds a
 threshold pace and a CSS only when it has them.
 
+A heart rate ceiling (the Norwegian step of stage 3) is written only where
+there is one: a step with one has one more key, `hr_ceiling`, and a snapshot
+holds the run's LTHR (`run_lthr`) only when it has it, so a plan made with a
+file that has no heart rate ceiling is stored exactly as before.
+
 `parameters` is the copy of the inputs a plan was made from (`plan.parameters`
 in spec 6). It is read back by `same_inputs`, which compares two copies; by
 `app.planner.store`, which reads `first_position` and `event` of the plan of
 the week before to place the week in the cycle; and by `app.api.plan`, which
 reads `today`, `event`, `snapshot`, `reference_load`, `fitness`,
-`series_last_day` and the plan's sports (`sports_planned`) to say when, from
-what and for which sports a plan was made, and the bricks its week was asked to
+`series_last_day`, the plan's sports (`sports_planned`) and whether it read the
+run's LTHR (`reads_run_lthr`) to say when, from what and for which sports a
+plan was made, and the bricks its week was asked to
 hold (`bricks_asked`) to say which it left out. The brief a plan was made with
 is read back by `brief_planned`, who filled it and why by `brief_filled` (the
 week brief, stage 3).
@@ -36,12 +42,14 @@ from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import (
     Anchor,
     Item,
+    PlannedHrCeiling,
     PlannedRepeat,
     PlannedStep,
     Snapshot,
     StepKind,
 )
 from app.planner.plan import BriefBy, MadePlan
+from app.planner.reads import reads_run_lthr as plan_reads_run_lthr
 from app.planner.week import BIKE, RUN, SPORTS
 from app.planner.zones import ZONES, TimeInZones
 
@@ -55,6 +63,9 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after the week brief of stage 3: the brief, who filled it and why are
 # written only for a plan made with a brief, and the bricks asked only when the
 # plan reads a brick, so a copy with none of them is exactly what it was.
+# Still 1 after the Norwegian step of stage 3: `reads_run_lthr` is written only
+# for a plan that reads the run's LTHR, and the snapshot's `run_lthr` only when
+# it holds one.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -74,10 +85,15 @@ _STEP_KEYS = frozenset({"kind", "seconds", "anchor", "fraction", "power_equivale
 # and a step by distance has its metres too (a ruling of step 6 of stage 3).
 _CSS_STEP_KEYS = frozenset({"kind", "seconds", "anchor", "offset", "power_equivalent", "resolved"})
 _CSS_DISTANCE_KEYS = _CSS_STEP_KEYS | {"metres"}
+# Written beside a step's own keys only when the step has a heart rate ceiling
+# (the Norwegian step of stage 3).
+_HR_CEILING = "hr_ceiling"
+_HR_CEILING_KEYS = frozenset({"below_lthr", "beats"})
 _REPEAT_KEYS = frozenset({"repeat", "steps"})
 _SNAPSHOT_KEYS = frozenset({"ftp", "lthr"})
-# Written only when the snapshot holds them (a ruling of step 6 of stage 3).
-_SNAPSHOT_OPTIONAL_KEYS = ("threshold_pace", "css")
+# Written only when the snapshot holds them (a ruling of step 6 of stage 3; the
+# run's LTHR, the Norwegian step of stage 3).
+_SNAPSHOT_OPTIONAL_KEYS = ("threshold_pace", "css", "run_lthr")
 _ZONE_KEYS = frozenset(ZONES)
 
 # Text read back, to the names it stands for.
@@ -115,6 +131,16 @@ def _pair(value: Any, what: str) -> list[Any]:
 
 
 def _step_to_json(one: PlannedStep) -> dict[str, Any]:
+    stored = _own_keys(one)
+    if one.hr_ceiling is not None:
+        stored[_HR_CEILING] = {
+            "below_lthr": one.hr_ceiling.below_lthr,
+            "beats": one.hr_ceiling.beats,
+        }
+    return stored
+
+
+def _own_keys(one: PlannedStep) -> dict[str, Any]:
     if one.anchor == "css":
         stored: dict[str, Any] = {
             "kind": one.kind,
@@ -146,7 +172,9 @@ def steps_to_json(items: Iterable[Item]) -> list[dict[str, Any]]:
     `{"kind", "seconds", "anchor", "offset", "power_equivalent", "resolved"}`,
     `offset` its range in seconds per 100 m from the CSS pace and
     `power_equivalent` null, with `"metres"` as well only when it is measured by
-    distance (a ruling of step 6 of stage 3)."""
+    distance (a ruling of step 6 of stage 3). A step with a heart rate ceiling
+    has `"hr_ceiling": {"below_lthr": ..., "beats": ...}` as well, `beats` null
+    when there were none, and only then (the Norwegian step of stage 3)."""
     return [
         {"repeat": one.count, "steps": [_step_to_json(each) for each in one.steps]}
         if isinstance(one, PlannedRepeat)
@@ -175,7 +203,20 @@ def _shaped_step(data: Any) -> tuple[Mapping[str, Any], Anchor]:
     return data, _ANCHORS[anchor]
 
 
+def _hr_ceiling_from_json(data: Any) -> PlannedHrCeiling:
+    stored = _shaped(data, _HR_CEILING_KEYS, "a step's heart rate ceiling")
+    beats = stored["beats"]
+    return PlannedHrCeiling(
+        below_lthr=_whole(stored["below_lthr"], "a heart rate ceiling's beats below LTHR"),
+        beats=None if beats is None else _whole(beats, "a heart rate ceiling's beats"),
+    )
+
+
 def _step_from_json(data: Any) -> PlannedStep:
+    hr_ceiling: PlannedHrCeiling | None = None
+    if isinstance(data, Mapping) and _HR_CEILING in data:
+        hr_ceiling = _hr_ceiling_from_json(data[_HR_CEILING])
+        data = {key: value for key, value in data.items() if key != _HR_CEILING}
     stored, anchor = _shaped_step(data)
     kind = stored["kind"]
     if not isinstance(kind, str) or kind not in _KINDS:
@@ -201,6 +242,7 @@ def _step_from_json(data: Any) -> PlannedStep:
             _whole(high, "a step's resolved number"),
         ),
         metres=metres,
+        hr_ceiling=hr_ceiling,
     )
 
 
@@ -233,22 +275,26 @@ def steps_from_json(data: Any) -> tuple[Item, ...]:
 def snapshot_to_json(snapshot: Snapshot) -> dict[str, Any]:
     """The thresholds a session was resolved against: `{"ftp": ..., "lthr": ...}`, null
     for one there was none of, as in stage 2; and `"threshold_pace"` (seconds per
-    kilometre) and `"css"` (seconds per 100 m) each only when the snapshot holds
-    it, so a ride's snapshot is stored as it always was (a ruling of step 6 of
-    stage 3)."""
+    kilometre), `"css"` (seconds per 100 m) and `"run_lthr"` (beats per minute)
+    each only when the snapshot holds it, so a ride's snapshot is stored as it
+    always was (a ruling of step 6 of stage 3; the run's LTHR, the Norwegian
+    step of stage 3)."""
     stored: dict[str, Any] = {"ftp": snapshot.ftp, "lthr": snapshot.lthr}
     if snapshot.threshold_pace is not None:
         stored["threshold_pace"] = snapshot.threshold_pace
     if snapshot.css is not None:
         stored["css"] = snapshot.css
+    if snapshot.run_lthr is not None:
+        stored["run_lthr"] = snapshot.run_lthr
     return stored
 
 
 def snapshot_from_json(data: Any) -> Snapshot:
     """A snapshot from what `snapshot_to_json` stored; a ValueError for any other shape.
 
-    `ftp` and `lthr` are always there, a number or null; `threshold_pace` and
-    `css` may be left out, and one that is there is a number, never null."""
+    `ftp` and `lthr` are always there, a number or null; `threshold_pace`,
+    `css` and `run_lthr` may be left out, and one that is there is a number,
+    never null."""
     if not isinstance(data, Mapping) or not (
         _SNAPSHOT_KEYS <= set(data) <= _SNAPSHOT_KEYS | set(_SNAPSHOT_OPTIONAL_KEYS)
     ):
@@ -264,6 +310,7 @@ def snapshot_from_json(data: Any) -> Snapshot:
         if "threshold_pace" in data
         else None,
         css=_number(data["css"], "a snapshot's css") if "css" in data else None,
+        run_lthr=_number(data["run_lthr"], "a snapshot's run_lthr") if "run_lthr" in data else None,
     )
 
 
@@ -332,6 +379,12 @@ def parameters(made: MadePlan) -> dict[str, Any]:
       to hold (`MadePlan.bricks_asked`), in weekday order, when `"preferences"`
       holds `"bricks"` or when it is not empty: the empty list says the week was
       asked to hold none. It is compared, since the week before changes it.
+
+    `"reads_run_lthr": true` only for a plan that read the run's LTHR (the
+    Norwegian step of stage 3, `app.planner.reads.reads_run_lthr`: the run is
+    planned and a run key template of the methodology has a heart rate
+    ceiling), whether or not one was confirmed, by the same rule. Read back by
+    `reads_run_lthr`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -383,6 +436,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["brief_why"] = inputs.brief_why
     if bricks or made.bricks_asked:
         copy["bricks_asked"] = [[day, kind] for day, kind in made.bricks_asked]
+    if plan_reads_run_lthr(inputs.methodology, inputs.sports):
+        copy["reads_run_lthr"] = True
     return copy
 
 
@@ -430,6 +485,20 @@ def sports_planned(copy: Mapping[str, Any]) -> tuple[Sport, ...]:
     ):
         raise ValueError("a plan's sports are one or more of bike, run and swim, in that order")
     return tuple(one for one in SPORTS if one in stored)
+
+
+def reads_run_lthr(copy: Mapping[str, Any]) -> bool:
+    """Whether a stored plan read the run's LTHR, from its copy of the inputs (the
+    Norwegian step of stage 3).
+
+    `parameters` writes `"reads_run_lthr": true` only for a plan that read it, so
+    a copy without the key did not. A ValueError for any other value of the key.
+    """
+    if "reads_run_lthr" not in copy:
+        return False
+    if copy["reads_run_lthr"] is not True:
+        raise ValueError("a plan that read the run's LTHR says so with true, and only then")
+    return True
 
 
 def bricks_planned(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], ...]:

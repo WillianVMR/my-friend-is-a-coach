@@ -116,7 +116,9 @@ class Snapshot:
 
     `ftp` in watts and `lthr` in beats per minute, both the bike's;
     `threshold_pace` the run's threshold pace in seconds per kilometre; `css`
-    the swim's critical swim speed as a pace, in seconds per 100 m.
+    the swim's critical swim speed as a pace, in seconds per 100 m; `run_lthr`
+    the run's LTHR in beats per minute, which only a run's heart rate ceiling
+    reads (`PlannedHrCeiling`; the Norwegian step of stage 3).
 
     Any may be missing: an athlete who has confirmed no LTHR yet can still be
     given rides by power. Whether a step's own anchor is there is the
@@ -127,12 +129,36 @@ class Snapshot:
     lthr: float | None
     threshold_pace: float | None = None
     css: float | None = None
+    run_lthr: float | None = None
 
     def __post_init__(self) -> None:
         _positive(self.ftp, "ftp")
         _positive(self.lthr, "lthr")
         _positive(self.threshold_pace, "threshold_pace")
         _positive(self.css, "css")
+        _positive(self.run_lthr, "run_lthr")
+
+
+@dataclass(frozen=True)
+class PlannedHrCeiling:
+    """A heart rate a work step stays at or below (spec 9.5; the Norwegian step of stage 3).
+
+    `below_lthr` is how many beats below the LTHR of the session's sport, as
+    its template says: a whole number, at least 1. `beats` is the ceiling in
+    beats per minute against the snapshot's LTHR of that sport
+    (`app.planner.targets.hr_ceiling_beats`), a whole number, or None when the
+    snapshot holds no such LTHR. Whether `beats` is what the snapshot gives and
+    within sane bounds is the validator's (`S-TARGET`), not checked here.
+    """
+
+    below_lthr: int
+    beats: int | None
+
+    def __post_init__(self) -> None:
+        if not _whole(self.below_lthr) or self.below_lthr < 1:
+            raise ValueError("a heart rate ceiling is a whole number of beats below LTHR, from 1")
+        if self.beats is not None and not _whole(self.beats):
+            raise ValueError("a heart rate ceiling's beats are a whole number, or none")
 
 
 @dataclass(frozen=True)
@@ -150,6 +176,10 @@ class PlannedStep:
     `metres` is the length of a step measured by distance, which only a step
     against CSS may be; `seconds` is then the time the step takes
     (`app.planner.targets.seconds_by_distance`). Every step has its seconds.
+
+    `hr_ceiling` is the heart rate the step stays at or below, or None: only a
+    work step has one, and never one against CSS or LTHR (a swim has none, and
+    a target by heart rate needs none), as in a methodology file (spec 9.5).
     """
 
     kind: StepKind
@@ -159,6 +189,7 @@ class PlannedStep:
     power_equivalent: Fractions | None
     resolved: Resolved
     metres: int | None = None
+    hr_ceiling: PlannedHrCeiling | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in get_args(StepKind):
@@ -185,6 +216,13 @@ class PlannedStep:
                 raise ValueError("a step's metres are a whole number, at least 1, or none")
             if self.anchor != "css":
                 raise ValueError("only a step at css is measured in metres")
+        if self.hr_ceiling is not None:
+            if not isinstance(self.hr_ceiling, PlannedHrCeiling):
+                raise ValueError("a step's heart rate ceiling is a PlannedHrCeiling, or none")
+            if self.kind != "work":
+                raise ValueError("only a work step has a heart rate ceiling")
+            if self.anchor in ("css", "lthr"):
+                raise ValueError("a step at css or lthr has no heart rate ceiling")
 
 
 @dataclass(frozen=True)

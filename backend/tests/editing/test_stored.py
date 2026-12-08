@@ -7,6 +7,7 @@ commands and the preview.
 """
 
 import json
+from dataclasses import replace
 from datetime import date, time
 from typing import Any
 from uuid import UUID
@@ -40,7 +41,7 @@ from app.editing.stored import (
     violation_from_json,
     violation_to_json,
 )
-from app.planner.model import PlannedSession, PlannedStep, Snapshot
+from app.planner.model import PlannedHrCeiling, PlannedSession, PlannedStep, Snapshot
 from app.validation.violation import Where, violation
 from tests.strategies import EditCase, PreviewCase, edit_cases, preview_cases
 
@@ -280,6 +281,46 @@ def test_an_added_session_is_stored_with_a_null_id() -> None:
 
     assert held_to_json(added) == stored
     assert held_from_json(through_json(stored)) == added
+
+
+def test_a_held_run_with_a_heart_rate_ceiling_is_stored_with_it_and_read_back() -> None:
+    # The Norwegian step of stage 3: the stored shapes of a held session go through
+    # `steps_to_json` and `snapshot_to_json`, so a work step's ceiling and the run's
+    # LTHR are carried through. A run's LTHR of 170 less 5 is 165 bpm.
+    work = PlannedStep(
+        kind="work",
+        seconds=180,
+        anchor="threshold_pace",
+        range=(1.0, 1.05),
+        power_equivalent=None,
+        # 270 / 1.05 = 257.14 -> 257 and 270 / 1.0 = 270 s/km.
+        resolved=(257, 270),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=165),
+    )
+    run = Held(
+        id=ONE,
+        session=replace(
+            SWIM.session,
+            sport="run",
+            environment="outdoor",
+            template_id="run_made_up_repeats",
+            key=True,
+            reason="key",
+            category="high",
+            steps=(work,),
+            snapshot=Snapshot(ftp=None, lthr=None, threshold_pace=270.0, run_lthr=170.0),
+        ),
+        title="Made-up run repeats",
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+
+    stored = held_to_json(run)
+
+    assert stored["session"]["steps"][0]["hr_ceiling"] == {"below_lthr": 5, "beats": 165}
+    assert stored["session"]["snapshot"]["run_lthr"] == 170.0
+    assert held_from_json(through_json(stored)) == run
 
 
 @pytest.mark.parametrize(

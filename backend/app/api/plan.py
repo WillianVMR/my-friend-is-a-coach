@@ -76,7 +76,13 @@ from app.planner.plan import (
     refusal_text,
 )
 from app.planner.ready import MISSING, MissingCase
-from app.planner.stored import bricks_asked, brief_filled, brief_planned, sports_planned
+from app.planner.stored import (
+    bricks_asked,
+    brief_filled,
+    brief_planned,
+    reads_run_lthr,
+    sports_planned,
+)
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
@@ -942,6 +948,9 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
     counts. Nothing changes the week by itself. The thresholds compared are
     those the plan is made with, by its sports (`_MADE_WITH`, decided by the
     athlete on 2026-12-07, step 10 of stage 3): another sport's are not read.
+    The run's LTHR is compared with the snapshot's `run_lthr` (none when the
+    key is absent) only for a plan that read it (`reads_run_lthr`, the
+    Norwegian step of stage 3).
     """
     snapshot = copy["snapshot"]
     days = week_of(plan.week_start).days
@@ -954,6 +963,12 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
                 # A threshold pace or a CSS is in the snapshot only when held.
                 if (None if one is None else one.value) != snapshot.get(kind):
                     changed = True
+    if reads_run_lthr(copy):
+        held = stored_thresholds.confirmed(session, plan.athlete_id, "run")
+        for day in days:
+            one = stored_thresholds.in_force(held.get("lthr", []), day)
+            if (None if one is None else one.value) != snapshot.get("run_lthr"):
+                changed = True
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
@@ -968,8 +983,10 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
 
 
 # The thresholds a plan is made with, by its sports: what `store` reads into a
-# plan's snapshot for each sport planned (`store._snapshot`). The run's heart
-# rates are not among them: no plan reads them.
+# plan's snapshot for each sport planned (`store._snapshot`). The run's LTHR is
+# not among them: a plan reads it only when a run key template of its file has a
+# heart rate ceiling, which its copy says (`reads_run_lthr`), and `_made_from`
+# compares it then. No plan reads a maximum heart rate.
 _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
     "bike": ("ftp", "lthr"),
     "run": ("threshold_pace",),

@@ -135,7 +135,8 @@ def test_the_units_are_those_the_cases_count_in() -> None:
 def test_a_target_fails_by_its_anchor_in_its_own_unit() -> None:
     # The cases of S-TARGET in their order: the threshold missing, then by
     # anchor what the snapshot gives, then the sane bounds, then the time of a
-    # swim step by distance.
+    # swim step by distance, then a work step's heart rate ceiling (the
+    # Norwegian step of stage 3), after every case that was there before it.
     assert [(one.name, one.unit) for one in CASES if one.invariant == "S-TARGET"] == [
         ("threshold_missing", None),
         ("low_watts_not_derived", "watts"),
@@ -155,6 +156,9 @@ def test_a_target_fails_by_its_anchor_in_its_own_unit() -> None:
         ("swim_pace_below_min", "seconds per 100 m"),
         ("swim_pace_above_max", "seconds per 100 m"),
         ("seconds_not_derived", "seconds"),
+        ("hr_ceiling_not_derived", "beats per minute"),
+        ("hr_ceiling_below_min", "beats per minute"),
+        ("hr_ceiling_above_max", "beats per minute"),
     ]
 
 

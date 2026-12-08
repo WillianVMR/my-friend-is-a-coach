@@ -55,6 +55,7 @@ from app.planner.week import SENTENCES
 from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
+from tests.planner.hr_ceilings import CEILINGED_ID, ceilinged
 from tests.validation.weeks import methodology as made_up_methodology
 
 pytestmark = pytest.mark.db
@@ -1631,7 +1632,10 @@ LIMITED_BY_OF_SEVERAL = {
 
 
 def a_ready_triathlete(
-    session: Session, sports: tuple[str, ...] = ("bike", "run", "swim")
+    session: Session,
+    sports: tuple[str, ...] = ("bike", "run", "swim"),
+    *,
+    methodology_id: str = POLARIZED,
 ) -> Athlete:
     athlete = an_athlete(session)
     athlete.sports = list(sports)
@@ -1650,7 +1654,7 @@ def a_ready_triathlete(
             rest_day=preferences.rest_day,
             easy_rides=preferences.easy_rides,
             long_run_day=preferences.long_run_day,
-            methodology_id=POLARIZED,
+            methodology_id=methodology_id,
         )
     )
     synced(session, athlete.id, datetime(2027, 1, 13, 10, 0, tzinfo=UTC))
@@ -1774,6 +1778,9 @@ def test_a_new_pace_for_a_day_of_the_week_changes_a_triathletes_thresholds(
 def test_the_same_paces_again_and_the_runs_heart_rate_leave_the_thresholds_unchanged(
     api: TestClient, engine: Engine, triathlete: uuid.UUID
 ) -> None:
+    # On the Polarized file, which has no heart rate ceiling, the plan does not read
+    # the run's LTHR, so a new one changes nothing; a plan of a file with a run's
+    # ceiling does (`test_a_runs_lthr_changes_the_thresholds_of_a_plan_that_read_it`).
     generate(api)
     with Session(engine) as session, session.begin():
         a_threshold(session, triathlete, "threshold_pace", 270.0, TODAY, sport="run")
@@ -2981,3 +2988,53 @@ def test_everything_the_reading_suggests_is_taken_by_generate_at_once(
     assert set(stored_copy(engine)["brief"]) == {"load", "split", "keys", "long", "bricks"}
     assert week["brief"]["load"] == week["target_load"] == answer["load"]["methodology"]
     assert week["set_by"] == "brief"
+
+
+# --- the run's LTHR of a heart rate ceiling (the Norwegian step of stage 3) ------------------
+
+
+def on_ceilings(api: TestClient, engine: Engine, run_lthr: float | None) -> uuid.UUID:
+    """The ready triathlete planned with the Polarized file with a heart rate ceiling on its
+    key templates of the bike and the run, installed beside the shipped one, with the
+    run's LTHR confirmed or not."""
+    api.app.state.methodologies = Installed(  # type: ignore[attr-defined]
+        [reference.polarized(), ceilinged(methodology_id=CEILINGED_ID)]
+    )
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session, methodology_id=CEILINGED_ID)
+        if run_lthr is not None:
+            a_threshold(session, athlete.id, "lthr", run_lthr, THRESHOLDS_FROM, sport="run")
+        return athlete.id
+
+
+def test_a_runs_lthr_changes_the_thresholds_of_a_plan_that_read_it(
+    api: TestClient, engine: Engine
+) -> None:
+    athlete_id = on_ceilings(api, engine, None)
+    generate(api)
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+    # One where the snapshot had none.
+    with Session(engine) as session, session.begin():
+        a_threshold(session, athlete_id, "lthr", 170.0, TODAY, sport="run")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_a_new_runs_lthr_for_a_day_of_the_week_changes_the_thresholds(
+    api: TestClient, engine: Engine
+) -> None:
+    athlete_id = on_ceilings(api, engine, 170.0)
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # The same value again, and another from the Monday after the plan's week.
+        a_threshold(session, athlete_id, "lthr", 170.0, TODAY, sport="run")
+        a_threshold(session, athlete_id, "lthr", 175.0, NEXT_MONDAY, sport="run")
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+    with Session(engine) as session, session.begin():
+        # Written by hand from the week's Wednesday: the application stores no value
+        # from a day to come.
+        a_threshold(session, athlete_id, "lthr", 172.0, date(2027, 1, 20), sport="run")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True

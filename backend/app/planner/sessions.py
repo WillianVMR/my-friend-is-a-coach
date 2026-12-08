@@ -11,6 +11,12 @@ A swim step measured by distance keeps its metres, and its seconds are the time
 it takes at the middle of its offsets from the CSS
 (`app.planner.targets.seconds_by_distance`).
 
+A key template with a heart rate ceiling (spec 9.5) gives every `work` step of
+its session, inside a repeat or not, a `PlannedHrCeiling`: its beats below the
+LTHR of the session's sport and, when the snapshot holds that LTHR, the ceiling
+in beats per minute (`app.planner.targets.hr_ceiling_beats`); None otherwise. A
+ceiling never makes a session impossible, and a fill session never has one.
+
 A snapshot that cannot make the session is refused: one without the threshold
 of one of the template's anchors, a target against CSS whose pace at the middle
 of its range is not above zero, or a step by distance that would last less than
@@ -26,6 +32,7 @@ from app.methodology.schema import (
     AnyTarget,
     CssTarget,
     FillTemplate,
+    HrCeiling,
     KeyTemplate,
     LevelRef,
     LthrTarget,
@@ -36,13 +43,14 @@ from app.planner.load import planned_load
 from app.planner.model import (
     Anchor,
     Item,
+    PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
     Snapshot,
     StepKind,
 )
-from app.planner.targets import resolve, seconds_by_distance
+from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 
 
 def _targets(steps: Sequence[Step | Repeat]) -> Iterator[AnyTarget]:
@@ -135,6 +143,7 @@ def _step(
     target: AnyTarget,
     snapshot: Snapshot,
     metres: int | None = None,
+    hr_ceiling: PlannedHrCeiling | None = None,
 ) -> PlannedStep:
     resolved = resolve(target.anchor, target.range, snapshot)
     if resolved is None:
@@ -148,6 +157,7 @@ def _step(
         power_equivalent=target.power_equivalent if isinstance(target, LthrTarget) else None,
         resolved=resolved,
         metres=metres,
+        hr_ceiling=hr_ceiling if kind == "work" else None,
     )
 
 
@@ -155,32 +165,62 @@ def _value(value: int | LevelRef, values: dict[str, int]) -> int:
     return values[value.level] if isinstance(value, LevelRef) else value
 
 
-def _plain(step: Step, values: dict[str, int], snapshot: Snapshot) -> PlannedStep:
+def _plain(
+    step: Step,
+    values: dict[str, int],
+    snapshot: Snapshot,
+    hr_ceiling: PlannedHrCeiling | None = None,
+) -> PlannedStep:
+    # `hr_ceiling` is the session's, held on its work steps alone (`_step`).
     if step.distance_m is not None:
         if snapshot.css is None:
             # Cannot happen: only a swim step is by distance, against CSS, and the
             # callers refuse a snapshot without one first.
             raise ValueError("the snapshot holds no css")
         seconds = seconds_by_distance(step.distance_m, step.target.range, snapshot.css)
-        return _step(step.type, seconds, step.target, snapshot, metres=step.distance_m)
+        return _step(
+            step.type,
+            seconds,
+            step.target,
+            snapshot,
+            metres=step.distance_m,
+            hr_ceiling=hr_ceiling,
+        )
     if step.duration is None:
         # Cannot happen: a step of a file has a duration or a distance_m.
         raise ValueError("a step has a duration or a distance_m")
-    return _step(step.type, _value(step.duration, values), step.target, snapshot)
+    return _step(
+        step.type, _value(step.duration, values), step.target, snapshot, hr_ceiling=hr_ceiling
+    )
 
 
 def _items(
-    steps: Sequence[Step | Repeat], values: dict[str, int], snapshot: Snapshot
+    steps: Sequence[Step | Repeat],
+    values: dict[str, int],
+    snapshot: Snapshot,
+    hr_ceiling: PlannedHrCeiling | None = None,
 ) -> tuple[Item, ...]:
     return tuple(
         PlannedRepeat(
             count=_value(step.count, values),
             # A repeat holds plain steps only (spec 9.2).
-            steps=tuple(_plain(inner, values, snapshot) for inner in step.steps),
+            steps=tuple(_plain(inner, values, snapshot, hr_ceiling) for inner in step.steps),
         )
         if isinstance(step, Repeat)
-        else _plain(step, values, snapshot)
+        else _plain(step, values, snapshot, hr_ceiling)
         for step in steps
+    )
+
+
+def _hr_ceiling(template: KeyTemplate, snapshot: Snapshot) -> PlannedHrCeiling | None:
+    """The heart rate ceiling the template holds its work steps to, against the snapshot,
+    or None for a template without one."""
+    ceiling: HrCeiling | None = template.hr_ceiling
+    if ceiling is None:
+        return None
+    return PlannedHrCeiling(
+        below_lthr=ceiling.below_lthr,
+        beats=hr_ceiling_beats(template.sport, ceiling.below_lthr, snapshot),
     )
 
 
@@ -208,13 +248,15 @@ def key_session(
     The steps are the template's, a repeat staying a repeat; a duration or a
     count that names a level takes that level's value; a step by distance
     keeps its metres and takes the seconds of its distance at its pace.
-    `level` is None exactly for a template without levels. Raises ValueError
+    `level` is None exactly for a template without levels. A template with a
+    heart rate ceiling gives it to every work step (`_hr_ceiling`), with its
+    beats None when the snapshot holds no LTHR of the sport. Raises ValueError
     for a level the template does not have, and for a snapshot that cannot
     make the session (`can_resolve`).
     """
     values = _level_values(template, level)
     _refuse_unresolvable(template, snapshot)
-    steps = _items(template.steps, values, snapshot)
+    steps = _items(template.steps, values, snapshot, _hr_ceiling(template, snapshot))
     return PlannedSession(
         day=day,
         start=start,

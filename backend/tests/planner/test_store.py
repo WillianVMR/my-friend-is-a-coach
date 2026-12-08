@@ -88,6 +88,8 @@ from app.planner.store import (
 from app.planner.stored import parameters, snapshot_to_json, steps_to_json
 from app.validation.week import WeekContext, validate_week
 from tests.planner import reference
+from tests.planner.hr_ceilings import CEILINGED_ID
+from tests.planner.hr_ceilings import ceilinged as hr_ceilinged_file
 from tests.planner.plans import session as a_session_value
 from tests.validation.weeks import methodology as made_up_methodology
 
@@ -372,14 +374,26 @@ def athlete_id(engine: Engine) -> uuid.UUID:
         return a_ready_athlete(session).id
 
 
-def reading(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> GenerateReading:
+def reading(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    now: datetime = NOW,
+    *,
+    installed: Installed = INSTALLED,
+) -> GenerateReading:
     with Session(engine) as session:
         athlete = session.get_one(Athlete, athlete_id)
-        return what_generate_reads(session, athlete, INSTALLED, now)
+        return what_generate_reads(session, athlete, installed, now)
 
 
-def inputs_of(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> PlanInputs:
-    found = reading(engine, athlete_id, now)
+def inputs_of(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    now: datetime = NOW,
+    *,
+    installed: Installed = INSTALLED,
+) -> PlanInputs:
+    found = reading(engine, athlete_id, now, installed=installed)
     assert found.inputs is not None, found.missing
     return found.inputs
 
@@ -936,6 +950,9 @@ def test_the_runs_heart_rates_are_not_the_lthr_a_week_misses(engine: Engine) -> 
 
 
 def test_the_runs_lthr_is_not_in_the_plans_snapshot(engine: Engine) -> None:
+    # A plan of the bike alone: the run's LTHR is read only for a plan with the run on
+    # a file whose run key templates have a heart rate ceiling (the Norwegian step of
+    # stage 3, `test_a_file_with_a_runs_ceiling_reads_the_runs_lthr` below).
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)
         a_threshold(session, athlete, "ftp", 250.0, THRESHOLDS_FROM)
@@ -1798,6 +1815,7 @@ def a_ready_triathlete(
     sports: Sequence[str] = ("bike", "run", "swim"),
     paces: bool = True,
     template: dict[Weekday, tuple[Window, ...]] = reference.TRIATHLON_TEMPLATE,
+    methodology_id: str = POLARIZED,
 ) -> Athlete:
     """The reference triathlete of `tests.planner.reference` with everything Generate needs
     and no event: the profile's sports, the bike's FTP and LTHR, the run's threshold pace
@@ -1821,7 +1839,7 @@ def a_ready_triathlete(
             rest_day=preferences.rest_day,
             easy_rides=preferences.easy_rides,
             long_run_day=preferences.long_run_day,
-            methodology_id=POLARIZED,
+            methodology_id=methodology_id,
         )
     )
     synced(session, athlete)
@@ -2932,3 +2950,129 @@ def test_a_level_a_brief_set_is_the_level_of_that_template_in_later_weeks_with_n
         copies = [session.get_one(Plan, one).parameters for one in plans]
     assert [one["levels"] for one in copies] == [{SHORT: 2}, {SHORT: 2}]
     assert all("brief" not in one for one in copies)
+
+
+# --- the heart rate ceiling (the Norwegian step of stage 3) ----------------------------------
+
+# The Polarized file with a heart rate ceiling 5 below LTHR on its key templates of the
+# bike and the run, under an id of its own, installed beside the shipped file.
+CEILINGED = hr_ceilinged_file(methodology_id=CEILINGED_ID)
+WITH_CEILINGS = Installed([reference.polarized(), CEILINGED])
+
+
+# The first week of the made-up triathlete has one key session, of the bike: a brief asks
+# for a run's too, so that the week has a key session of each sport with a ceiling.
+BOTH_KEYS = WeekBrief(keys=(KeyChoice("bike_short_intervals"), KeyChoice("run_short_intervals")))
+
+
+def a_triathlete_on_ceilings(session: Session, run_lthr: float | None) -> Athlete:
+    """The ready triathlete planned with the file with ceilings, with the run's LTHR
+    confirmed or not."""
+    athlete = a_ready_triathlete(session, methodology_id=CEILINGED_ID)
+    if run_lthr is not None:
+        a_threshold(session, athlete, "lthr", run_lthr, THRESHOLDS_FROM, sport="run")
+    return athlete
+
+
+def stored_steps(engine: Engine, plan_id: uuid.UUID) -> list[tuple[str, str, list[Any]]]:
+    """Each stored key session of the plan as (sport, template, flat steps as stored)."""
+    with Session(engine) as session:
+        rows = session.scalars(
+            select(PlannedSessionRow)
+            .join(PlanWeek, PlannedSessionRow.plan_week_id == PlanWeek.id)
+            .where(PlanWeek.plan_id == plan_id, PlannedSessionRow.is_key.is_(True))
+        ).all()
+        return [
+            (
+                row.sport,
+                row.template_id,
+                [
+                    one
+                    for item in row.steps
+                    for one in (item["steps"] if "repeat" in item else [item])
+                ],
+            )
+            for row in rows
+        ]
+
+
+def the_copy(engine: Engine, plan_id: uuid.UUID) -> dict[str, Any]:
+    with Session(engine) as session:
+        copy: dict[str, Any] = session.get_one(Plan, plan_id).parameters
+        return copy
+
+
+def test_a_file_with_a_runs_ceiling_reads_the_runs_lthr(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = a_triathlete_on_ceilings(session, 170.0).id
+
+    inputs = inputs_of(engine, athlete_id, installed=WITH_CEILINGS)
+    assert inputs.snapshot == dataclasses.replace(reference.TRIATHLON_SNAPSHOT, run_lthr=170.0)
+
+    plan_id = generated(engine, athlete_id, installed=WITH_CEILINGS, brief=BOTH_KEYS)
+
+    copy = the_copy(engine, plan_id)
+    assert copy["reads_run_lthr"] is True
+    assert copy["snapshot"]["run_lthr"] == 170.0
+    keys = stored_steps(engine, plan_id)
+    # A ride's ceiling: 160 - 5 = 155 bpm; a run's: 170 - 5 = 165 bpm.
+    beats = {"bike": 155, "run": 165}
+    assert {sport for sport, _, _ in keys} >= {"bike", "run"}
+    for sport, _, steps in keys:
+        for one in steps:
+            if sport in beats and one["kind"] == "work":
+                assert one["hr_ceiling"] == {"below_lthr": 5, "beats": beats[sport]}
+            else:
+                assert "hr_ceiling" not in one
+    # Read back as stored.
+    _, sessions = week_read_back(engine, athlete_id, MONDAY)
+    runs = [one for one in sessions if one.key and one.sport == "run"]
+    assert runs
+    assert all(one.snapshot.run_lthr == 170.0 for one in sessions)
+
+
+def test_without_the_runs_lthr_the_week_is_made_with_no_beats(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = a_triathlete_on_ceilings(session, None).id
+
+    found = reading(engine, athlete_id, installed=WITH_CEILINGS)
+    assert found.missing == ()
+    assert found.inputs is not None
+    assert found.inputs.snapshot == reference.TRIATHLON_SNAPSHOT
+
+    plan_id = generated(engine, athlete_id, installed=WITH_CEILINGS, brief=BOTH_KEYS)
+
+    copy = the_copy(engine, plan_id)
+    # The plan read the run's LTHR, and there was none.
+    assert copy["reads_run_lthr"] is True
+    assert "run_lthr" not in copy["snapshot"]
+    works = [
+        one
+        for sport, _, steps in stored_steps(engine, plan_id)
+        if sport == "run"
+        for one in steps
+        if one["kind"] == "work"
+    ]
+    assert works
+    assert {(one["hr_ceiling"]["below_lthr"], one["hr_ceiling"]["beats"]) for one in works} == {
+        (5, None)
+    }
+
+
+def test_on_a_shipped_file_the_runs_lthr_is_never_read(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        # The triathlete on the Polarized file, which has no ceiling, with the run's LTHR.
+        athlete = a_ready_triathlete(session)
+        a_threshold(session, athlete, "lthr", 170.0, THRESHOLDS_FROM, sport="run")
+        athlete_id = athlete.id
+
+    assert inputs_of(engine, athlete_id).snapshot == reference.TRIATHLON_SNAPSHOT
+
+    plan_id = generated(engine, athlete_id)
+
+    copy = the_copy(engine, plan_id)
+    assert "reads_run_lthr" not in copy
+    assert "run_lthr" not in copy["snapshot"]
+    assert all(
+        "hr_ceiling" not in one for _, _, steps in stored_steps(engine, plan_id) for one in steps
+    )
