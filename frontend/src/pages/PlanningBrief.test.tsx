@@ -214,6 +214,56 @@ describe('the brief of the week', () => {
     ).toBeNull()
   })
 
+  it('says the shares it starts from are your own split, set on Settings, when the server says they are', async () => {
+    const user = userEvent.setup()
+    await open({
+      [BRIEF]: json(
+        options({
+          split: {
+            ...planBriefExample.split,
+            methodology: [
+              { sport: 'bike', share: 0.7 },
+              { sport: 'run', share: 0.3 },
+            ],
+            suggested: [
+              { sport: 'bike', percent: 70 },
+              { sport: 'run', percent: 30 },
+            ],
+            source: 'athlete',
+          },
+        }),
+      ),
+    })
+    await openBrief(user)
+
+    expect(group('Split')).toHaveTextContent(
+      'SplitSet the splitYour own split, set on Settings: Bike 70%, Run 30%.',
+    )
+    expect(
+      within(group('Split')).getByRole('link', { name: 'Settings' }),
+    ).toHaveAttribute('href', '/settings#preferences')
+    await turn(user, 'Split', 'Set the split')
+    expect(
+      within(group('Split')).getByText(
+        /^The shares start from your own split, set on/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(group('Split')).getByRole('spinbutton', { name: 'Bike, in %' }),
+    ).toHaveValue(70)
+  })
+
+  it('says nothing of your own split when the shares are the default’s', async () => {
+    const user = userEvent.setup()
+    await open()
+    await openBrief(user)
+
+    expect(within(group('Split')).queryByText(/own split/)).toBeNull()
+    await turn(user, 'Split', 'Set the split')
+    expect(within(group('Split')).queryByText(/own split/)).toBeNull()
+    expect(within(group('Split')).queryByRole('link')).toBeNull()
+  })
+
   it('says a brick day holds none this week when the methodology plans none there', async () => {
     const user = userEvent.setup()
     await open({
