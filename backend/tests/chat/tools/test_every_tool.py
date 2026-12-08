@@ -15,6 +15,7 @@ from sqlalchemy import Engine
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
 from app.methodology.loader import Installed
+from tests.chat.tools.test_plan import BRIEF
 from tests.chat.tools.world import (
     MONDAY,
     TODAY,
@@ -130,6 +131,7 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_planned_session.seconds",
             "get_planned_session.steps.seconds",
             "get_planned_session.steps.steps.seconds",
+            "get_plan.plan.brief.long.seconds",
             "get_activity.moving_seconds",
             "get_activity.elapsed_seconds",
             "get_activity.flags.start_seconds",
@@ -168,8 +170,11 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
     """On rows that hold a stream, a raw payload with a position, ids of Intervals.icu, the
-    athlete's name, a heart-rate weighting and a resting heart rate, and a week generated."""
-    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    athlete's name, a heart-rate weighting and a resting heart rate, and a week generated
+    with a brief."""
+    generated = api.post(
+        "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
+    )
     assert generated.status_code == 200, generated.text
     planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
     (session_id, *_) = [one["id"] for day in planned["days"] for one in day["planned"]]
@@ -191,6 +196,8 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
         )
     ]
 
+    # The plan's result holds the brief, its reason too.
+    assert results[4]["plan"]["brief"]["why"] == BRIEF["why"]
     for result in results:
         assert_nothing_never_returned(result)
 
@@ -200,11 +207,13 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
     """With 180 days of series written as stored series are, at full precision, a week
-    generated and a week of three activities. Nothing is rounded in a tool: the model reads
-    the numbers the Statistics screen reads."""
+    generated with a brief and a week of three activities. Nothing is rounded in a tool: the
+    model reads the numbers the Statistics screen reads."""
     first = TODAY - timedelta(days=179)
     a_long_series(engine, rows.athlete_id, TODAY, 180)
-    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    generated = api.post(
+        "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
+    )
     assert generated.status_code == 200, generated.text
     planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
     (session_id, *_) = [one["id"] for day in planned["days"] for one in day["planned"]]

@@ -808,6 +808,18 @@ def read_plan(
     return _plan(session, athlete, installed, now)
 
 
+def read_generated_week(
+    session: Session, athlete: Athlete, installed: Mapping[str, LoadedMethodology]
+) -> PlannedWeek | None:
+    """The week the newest plan generated, as `GET /plan/weeks` answers it (`planned_week`),
+    for the coach's tools; None while no plan has been generated. The newest plan is the
+    newest of its own week too, so this is that week's answer on Planning."""
+    newest = store.newest_plan(session, athlete.id)
+    if newest is None:
+        return None
+    return planned_week(store.generated_week(session, newest), installed)
+
+
 def _plan(
     session: Session,
     athlete: Athlete | None,

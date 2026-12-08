@@ -86,7 +86,8 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
-        "event's name and day, and what the plan was made from."
+        "event's name and day, what the plan was made from, and the brief its generated "
+        "week was made with, with the reason you gave."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
