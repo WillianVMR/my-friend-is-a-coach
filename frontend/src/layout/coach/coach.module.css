@@ -222,8 +222,16 @@
   cursor: pointer;
 }
 
-.open:hover .title {
+/* The title is what is pressed: in the color of the links and the quiet buttons. */
+.title {
   color: var(--lane);
+  font-weight: 600;
+}
+
+.open:hover .title,
+.open:focus-visible .title {
+  color: var(--lane-deep);
+  text-decoration: underline;
 }
 
 .day {
