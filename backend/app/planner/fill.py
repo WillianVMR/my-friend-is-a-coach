@@ -5,7 +5,7 @@ the windows an easy session of it may take, each with the fill template it
 would be made of and the least and most it may last, in the order they are
 filled: the long ride's first, then the long run's, then a slot at a time to
 the sport furthest behind its share of the week (`SHARES`, or a week brief's
-split). `fill_slots` is the bike's slots of a week planned for the bike alone,
+split, or the athlete's own). `fill_slots` is the bike's slots of a week planned for the bike alone,
 the default. `allocate` lays an amount of one sport's easy training out over
 the first of its slots, as few sessions as hold it, the long one as long as it
 may be, or exactly as long as a week brief asks, and the rest even.
@@ -54,8 +54,9 @@ SPORTS: tuple[Sport, ...] = get_args(Sport)
 # sport. When fewer sports are planned, the shares of those planned are rescaled
 # to add up to one (`planned_shares`); rescaling changes no comparison made here.
 # Defaults the athlete has not reviewed, read from no published
-# source (spec R9), until the event's split and the athlete's weights replace
-# them (a later step of stage 3).
+# source (spec R9). A week brief's split or the athlete's own split takes their
+# place when there is one (`app.planner.week.WeekInputs`); an event's format
+# changes none of them (decided by the athlete on 2026-12-08).
 SHARES: dict[Sport, float] = {"bike": 0.50, "run": 0.30, "swim": 0.20}
 # The shares as exact fractions, so that two sports equally behind tie exactly.
 _EXACT_SHARES: dict[Sport, Fraction] = {
@@ -160,7 +161,8 @@ def furthest_behind(
 
     The shares are `SHARES` rescaled over `among` (`planned_shares`), which changes no
     comparison, unless `shares` gives them: a week brief's split
-    (`app.planner.brief.shares`; the week brief, stage 3). A sport of `among` that
+    (`app.planner.brief.shares`; the week brief, stage 3) or the athlete's own
+    (`WeekInputs.shares`; events, stage 3). A sport of `among` that
     `shares` does not name, or names with a share that is not above 0, is a
     ValueError: the caller's fault, which the brief's check refuses first.
     """
@@ -417,7 +419,8 @@ def slots_by_sport(
     taken by its sport, bricks in day order.
 
     `shares` are the shares `furthest_behind` reads in step 3, `SHARES` unless
-    given: a week brief's split (the week brief, stage 3).
+    given: a week brief's split (the week brief, stage 3) or the athlete's own
+    (events, stage 3).
 
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's

@@ -188,6 +188,13 @@ class WeekInputs:
     template does not have, and a long session of a sport not planned, with no
     long session or no easy template in the phase, or not a multiple of `STEP`.
     Its load is not read here: the outline's target carries it.
+
+    `shares` is the athlete's own split (events, stage 3) as exact fractions by
+    sport, None by default: the shares a sport is furthest behind by when the
+    brief sets no split, in place of `SHARES` (`planned_shares`). A brief's split
+    comes first, then `shares`, then `SHARES`. Shares that do not name exactly the
+    week's sports, hold one that is not a `Fraction` above 0, or do not add up to
+    1 exactly are a ValueError.
     """
 
     methodology: LoadedMethodology
@@ -201,6 +208,7 @@ class WeekInputs:
     before: Sequence[PlannedSession] = ()
     sports: tuple[Sport, ...] = (BIKE,)
     brief: WeekBrief | None = None
+    shares: Mapping[Sport, Fraction] | None = None
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -222,6 +230,19 @@ class WeekInputs:
             if not isinstance(self.brief, WeekBrief):
                 raise ValueError("a week's brief is a WeekBrief")
             _hold_to_the_week(self.brief, self)
+        if self.shares is not None:
+            _hold_shares(self.shares, self.sports)
+
+
+def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) -> None:
+    """Refuse, with a ValueError, shares of the athlete's own split that no week can read
+    (`WeekInputs.shares`)."""
+    if not isinstance(shares, Mapping) or set(shares) != set(sports):
+        raise ValueError("the athlete's shares name every sport of the week, and no other")
+    if not all(isinstance(share, Fraction) and share > 0 for share in shares.values()):
+        raise ValueError("the athlete's shares are fractions above 0")
+    if sum(shares.values(), Fraction(0)) != 1:
+        raise ValueError("the athlete's shares add up to 1")
 
 
 def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
@@ -592,7 +613,8 @@ class _Easy:
     states are no easy riding and every amount of it the slots lay out.
 
     A week brief (the week brief, stage 3) changes two things. Its split gives
-    the shares `furthest_behind` reads (`shares`, `SHARES` when None). A long
+    the shares `furthest_behind` reads (`shares`: the brief's split, else the
+    athlete's own, else `SHARES` when None). A long
     session it asks of a sport (`long`) makes the sport's first slot last
     exactly that in every amount (`allocate`'s `first`), and the sport never
     stands at no easy time: its lowest amount is the least its slots lay out
@@ -955,9 +977,9 @@ def _count_week(
     key session is left out of this count's week; the others are held.
 
     With a brief (the week brief, stage 3), its split gives the shares of the
-    slots and of the walk, and its long sessions their first slots' lengths
-    (`_Easy`). When a long session asked cannot be laid out, the count has no
-    week (`CountWeek.long_fits`).
+    slots and of the walk, else the athlete's own (`WeekInputs.shares`), and its
+    long sessions their first slots' lengths (`_Easy`). When a long session
+    asked cannot be laid out, the count has no week (`CountWeek.long_fits`).
     """
     phase_name = inputs.week.phase
     monday = inputs.week.week.first_day
@@ -980,7 +1002,9 @@ def _count_week(
     held = tuple(one for one in bricks if one.day not in key_days)
     long_session = phase.fill_sessions.long_session
     brief = inputs.brief
-    shares = None if brief is None or brief.split is None else brief_shares(brief.split)
+    # The one place the week's split is decided: the brief's, else the athlete's own
+    # (`WeekInputs.shares`), else None, which `furthest_behind` reads as `SHARES`.
+    shares = inputs.shares if brief is None or brief.split is None else brief_shares(brief.split)
     easy = _Easy(
         inputs=inputs,
         phase_name=phase_name,
@@ -1158,7 +1182,8 @@ def weeks_by_count(
       preferences' (`_bricks_wished`), through `asked` as before; the empty
       tuple asks for none.
     - `split`: the shares a sport is furthest behind by, in the slots and in
-      the walk (`_count_week`, `_Easy`).
+      the walk (`_count_week`, `_Easy`). Without it, the athlete's own split
+      (`WeekInputs.shares`) when there is one, else `SHARES`.
     - `keys`: one count, of exactly the key sessions asked, each at the level
       asked or, when it asks none, at its level (`level_of`), in place of the
       counts and the cycle (`_asked_keys`); `first` is not read. The empty

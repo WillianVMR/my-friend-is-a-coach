@@ -19,6 +19,7 @@ minutes unless it says otherwise.
 
 from dataclasses import replace
 from datetime import date, time
+from fractions import Fraction
 from typing import Any
 
 import pytest
@@ -382,6 +383,116 @@ def test_a_split_turned_toward_the_run_gives_more_easy_running_and_less_easy_rid
         ("Fri", time(6, 0), "swim", "swim_endurance_pool", None, 45, "fill", None),
     ]
     assert without.limited_by == toward_the_run.limited_by == "hours"
+
+
+# --- the athlete's own split (events, stage 3) ----------------------------------------
+
+TOWARD_THE_RUN: dict[Sport, Fraction] = {
+    "bike": Fraction(3, 10),
+    "run": Fraction(1, 2),
+    "swim": Fraction(1, 5),
+}
+
+
+def test_the_athletes_own_split_builds_the_week_a_briefs_split_of_the_same_shares_builds() -> None:
+    # The week above, its brief asking the same key sessions and no split, and the
+    # athlete's own split of 30 %, 50 % and 20 % as shares. They must give the week
+    # the brief's split of 30 %, 50 % and 20 % gives: 30 / 100 = 3 / 10, 50 / 100 =
+    # 1 / 2 and 20 / 100 = 1 / 5 are the same exact shares, and the builder reads
+    # one split, the brief's when it sets one, else the athlete's. So the walk is
+    # the one worked out above: (0, 55, 45), the run on Wednesday 55 and the swim on
+    # Friday 45, and no easy ride.
+    keys = (SHORT_RIDE, SHORT_RUN)
+    week = given(WeekBrief(keys=keys), windows=SPLIT_WINDOWS, limits=FOUR_HOURS_AND_A_HALF)
+    from_the_brief = built(
+        replace(week, brief=WeekBrief(keys=keys, split={"bike": 30, "run": 50, "swim": 20}))
+    )
+
+    own = built(replace(week, shares=TOWARD_THE_RUN))
+
+    assert own == from_the_brief
+    assert lines(own.week.sessions) == [
+        ("Tue", time(6, 0), "bike", "bike_short_intervals", 0, 63, "key", None),
+        ("Wed", time(6, 0), "run", "run_endurance_outdoor", None, 55, "fill", None),
+        ("Thu", time(6, 0), "run", "run_short_intervals", 0, 53, "key", None),
+        ("Fri", time(6, 0), "swim", "swim_endurance_pool", None, 45, "fill", None),
+    ]
+
+
+def test_a_briefs_split_comes_before_the_athletes_own() -> None:
+    # The athlete's split toward the run, and a brief whose split is the default's,
+    # 50 %, 30 % and 20 %: the brief's is read, so the week is the one built with no
+    # split at all, (65, 30, 55) as worked out above: the ride 65, the run 30, the
+    # swim 55 of easy training.
+    keys = (SHORT_RIDE, SHORT_RUN)
+    week = given(WeekBrief(keys=keys), windows=SPLIT_WINDOWS, limits=FOUR_HOURS_AND_A_HALF)
+    without = built(week)
+
+    answer = built(
+        replace(
+            week,
+            brief=WeekBrief(keys=keys, split={"bike": 50, "run": 30, "swim": 20}),
+            shares=TOWARD_THE_RUN,
+        )
+    )
+
+    assert answer.week == without.week
+    easy = [
+        sum(one.seconds for one in answer.week.sessions if one.sport == sport and not one.key)
+        for sport in EVERY
+    ]
+    assert easy == [3_900, 1_800, 3_300]
+
+
+def test_the_default_shares_as_the_athletes_own_build_the_week_none_builds() -> None:
+    # 50 %, 30 % and 20 % of the bike, the run and the swim are `SHARES` itself.
+    week = given(None)
+
+    assert build_week(
+        replace(
+            week, shares={"bike": Fraction(1, 2), "run": Fraction(3, 10), "swim": Fraction(1, 5)}
+        )
+    ) == build_week(week)
+
+
+@pytest.mark.parametrize(
+    ("shares", "match"),
+    [
+        # A sport of the week left out, or another named.
+        ({"bike": Fraction(1, 2), "run": Fraction(1, 2)}, "every sport of the week"),
+        (
+            {
+                "bike": Fraction(1, 2),
+                "run": Fraction(1, 5),
+                "swim": Fraction(1, 5),
+                "rowing": Fraction(1, 10),
+            },
+            "every sport of the week",
+        ),
+        # A share of 0, or below.
+        ({"bike": Fraction(1, 2), "run": Fraction(1, 2), "swim": Fraction(0)}, "above 0"),
+        ({"bike": Fraction(1), "run": Fraction(1, 5), "swim": Fraction(-1, 5)}, "above 0"),
+        # A share that is not an exact fraction.
+        ({"bike": 0.5, "run": Fraction(3, 10), "swim": Fraction(1, 5)}, "fractions above 0"),
+        # Shares that do not add up to 1 exactly.
+        ({"bike": Fraction(1, 2), "run": Fraction(3, 10), "swim": Fraction(1, 10)}, "add up to 1"),
+        ({"bike": Fraction(1, 2), "run": Fraction(3, 10), "swim": Fraction(3, 10)}, "add up to 1"),
+    ],
+)
+def test_shares_no_week_can_read_are_a_value_error(shares: Any, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        replace(given(None), shares=shares)
+
+
+def test_shares_that_are_not_a_mapping_are_a_value_error() -> None:
+    with pytest.raises(ValueError, match="every sport of the week"):
+        replace(given(None), shares=[("bike", Fraction(1))])  # type: ignore[arg-type]
+
+
+def test_one_sport_takes_the_whole_week() -> None:
+    week = given(None, sports=("bike",))
+
+    assert replace(week, shares={"bike": Fraction(1)}).shares == {"bike": Fraction(1)}
 
 
 # --- the key sessions -----------------------------------------------------------------
