@@ -11313,7 +11313,10 @@ review (decided by the athlete on 2026-12-08; 9.6).
     `CountsThinking` (`afab1d4`) and the question (`6c86a1e`); the coach's routes in
     the test of the routes a screen reads (`df3c637`); and the notes in the image's
     build context (`a3330e4`). Then this record, in the spec, `CLAUDE.md` and the
-    README.
+    README. After it, main merged in again for the faster backend CI (PR 54, the
+    merge `8f082eb`), for which none of the step's tests needed a change; and the
+    test that pins a citation's year supporting that year in a reply (`5d22187`),
+    with its sentences in 15.4 (`c737d5b`).
   - **The look at the mock.** The checker looked at the panel and the section on
     the mock (`pnpm dev:mock`), never on real data, at desktop and phone width. It
     found the column too wide for the Calendar's month, the running turn out of the
@@ -11324,8 +11327,12 @@ review (decided by the athlete on 2026-12-08; 9.6).
     and 375 px.
   - **How it was checked:** each piece's diff read by the checker and its checks
     run again at its hand-back. The two whole suites at the end, by the checker:
-    `<the checker fills this in>`. The second question of the check has not been
-    run for real (15.5). No test reaches a model or Intervals.icu.
+    the backend on `839a014`, the branch with `main` merged in and the notes
+    committed, where `ruff check`, `ruff format --check` and `mypy` were clean and
+    6,020 tests passed. The frontend on `2b133f1`, after the fix round, where lint,
+    format check, type check and 887 tests in 31 files passed; no file under
+    `frontend/` changed after that commit. The second question of the check has not
+    been run for real (15.5). No test reaches a model or Intervals.icu.
   - **What it changed** for the rest of the application: every screen's header has
     a Coach button, and from 80rem the header stays at the top of the window;
     Settings has one more section; `GET /coach`'s second sentence of what is sent;
