@@ -2,8 +2,8 @@
 notes (step C2 of the coach).
 
 They live next to the code, so the image has them if it copies the code and
-the build context keeps them. No notes file ships yet: the patterns are tested
-against the path the first one would have, beside the Polarized file.
+the build context keeps them. The patterns are tested against the path of the notes
+that ship, beside the Polarized file.
 """
 
 from fnmatch import fnmatch
@@ -65,6 +65,7 @@ def test_the_build_context_keeps_the_methodology_files() -> None:
 
 def test_the_notes_path_is_where_the_loader_looks() -> None:
     assert notes_path(REPOSITORY / SHIPPED) == REPOSITORY / NOTES
+    assert (REPOSITORY / NOTES).is_file()
 
 
 def test_the_build_context_keeps_coach_notes() -> None:

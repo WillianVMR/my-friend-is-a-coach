@@ -1,15 +1,19 @@
 """The coach notes that ship beside the methodology files (step C2 of the coach).
 
-None ships yet: the first, Polarized's, is committed once the athlete accepts it. These
-tests see every `.coach.md` of the installed directory as soon as one is there.
+One ships: Polarized's, accepted by the athlete on 2026-12-08. Pyramidal has none. The
+first test sees every `.coach.md` of the installed directory, so notes added later are
+checked as soon as they are there.
 """
 
+from datetime import date
 from pathlib import Path
 
-from app.chat.notes import unsupported_in_notes
-from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
-from app.methodology.notes import SUFFIX, methodology_of_notes
+from app.chat.notes import check_notes, unsupported_in_notes
+from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file, load_installed
+from app.methodology.notes import MOST_WORDS, SUFFIX, methodology_of_notes, notes_path
 from tests.methodology.documents import FILE_NAME, document, write
+
+RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-08. -->"
 
 
 def with_notes(directory: Path) -> list[LoadedMethodology]:
@@ -37,3 +41,31 @@ def test_the_check_of_the_shipped_notes_sees_a_notes_file_when_one_is_there(
     )
 
     assert [one.file_name for one in with_notes(tmp_path)] == [FILE_NAME]
+
+
+def test_polarized_ships_notes_and_pyramidal_none() -> None:
+    assert sorted(path.name for path in INSTALLED_DIR.glob(f"*{SUFFIX}")) == [
+        "polarized_80_20.coach.md"
+    ]
+
+
+def test_the_polarized_notes_were_accepted_on_2026_12_08_and_stay_under_the_ceiling() -> None:
+    path = notes_path(INSTALLED_DIR / "polarized_80_20.yaml")
+    whole = path.read_text(encoding="utf-8")
+    notes = load_file(INSTALLED_DIR / "polarized_80_20.yaml").notes
+
+    assert whole.splitlines()[0] == RECORD
+    assert notes is not None
+    assert notes.accepted_on == date(2026, 12, 8)
+    # The record is neither sent nor counted: the text starts at the first heading.
+    assert notes.text.startswith("## ")
+    assert RECORD not in notes.text
+    assert 0 < len(notes.text.split()) <= MOST_WORDS
+
+
+def test_the_installed_methodologies_load_with_the_notes_and_pass_the_check_of_numbers() -> None:
+    installed = load_installed(INSTALLED_DIR)
+
+    assert installed["polarized_80_20"].notes is not None
+    assert installed["pyramidal"].notes is None
+    check_notes(installed)
