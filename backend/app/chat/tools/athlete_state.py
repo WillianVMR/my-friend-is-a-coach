@@ -15,6 +15,7 @@ from app.api.athlete import NO_ATHLETE, read_profile, read_thresholds
 from app.api.goals import read_goals
 from app.api.methodologies import read_methodologies
 from app.api.stats import LoadSeries, Series, read_load
+from app.athlete.goals import Discipline, Format
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import Anchor, NoArguments, by_unit, the_athlete
 
@@ -51,12 +52,30 @@ class StandingOn(BaseModel):
     ramp: float
 
 
+class EventLegs(BaseModel):
+    """A triathlon's three legs, in kilometres."""
+
+    swim_km: float
+    bike_km: float
+    run_km: float
+
+
 class EventAimed(BaseModel):
     """The event in force: what the plan counts back from."""
 
     name: str
     day: date
+    # cycling, running, swimming or triathlon.
+    discipline: Discipline
+    # The sports of the discipline, in the order bike, run, swim.
     sports: list[Sport]
+    # A triathlon's format: sprint, olympic, half, full or custom; null for any
+    # other discipline. It changes no split of the plan.
+    format: Format | None
+    # A triathlon's three legs in kilometres, the athlete's for custom; null for
+    # any other discipline.
+    legs: EventLegs | None
+    # For a triathlon, its three legs added up.
     distance_km: float | None
     # Hours and two digits of minutes, as the athlete set it: "5:30".
     duration_h_mm: str | None
@@ -114,11 +133,18 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
         standing=[last for last in map(_last_day, series) if last is not None],
         methodology=None if chosen.chosen is None else names[chosen.chosen],
         event=None
-        if event is None or event.name is None or event.date is None
+        if event is None or event.name is None or event.date is None or event.discipline is None
         else EventAimed(
             name=event.name,
             day=event.date,
+            discipline=event.discipline,
             sports=event.sports,
+            format=event.format,
+            legs=None
+            if event.legs is None
+            else EventLegs(
+                swim_km=event.legs.swim_km, bike_km=event.legs.bike_km, run_km=event.legs.run_km
+            ),
             distance_km=event.distance_km,
             duration_h_mm=event.duration,
             priority=event.priority,
@@ -148,7 +174,8 @@ GET_ATHLETE_STATE = Tool(
         " where it came from (a threshold's value is in the field of its unit: watts, beats"
         " per minute, seconds per kilometre or seconds per 100 m), fitness, fatigue, form and"
         " ramp on the last day of the daily series for all sports together and for each"
-        " sport, the methodology chosen, and the event in force if there is one. Call it"
+        " sport, the methodology chosen, and the event in force if there is one, with its"
+        " discipline and, for a triathlon, its format and legs. Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

@@ -75,7 +75,7 @@ SENT_BY_TOOL: dict[str, str] = {
         "When the coach reads where you stand: today's date, the sports you practice, "
         "your thresholds in force with their first day and source, your fitness, fatigue, "
         "form and ramp, the methodology you chose, and your next event with its name, day, "
-        "distance and duration."
+        "discipline, a triathlon's format and legs, distance and duration."
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
@@ -88,8 +88,9 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
-        "event's name and day, what the plan was made from, and the brief its generated "
-        "week was made with, with the reason you gave."
+        "event's name and day, what the plan was made from, your own split if it was made "
+        "with one, whether your event changed since, and the brief its generated week was "
+        "made with, with the reason you gave."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
