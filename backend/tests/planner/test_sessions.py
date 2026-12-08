@@ -366,9 +366,10 @@ def test_a_template_by_heart_rate_needs_the_lthr(
 
 def test_a_template_of_both_anchors_needs_both() -> None:
     # A warm-up by power, then the hour by heart rate of the outdoor key template.
+    # Its fields left out stay out: a file writes no null in their place.
     both = KeyTemplate.model_validate(
         {
-            **OUTDOOR_KEY.model_dump(mode="json"),
+            **OUTDOOR_KEY.model_dump(mode="json", exclude_none=True),
             "id": "bike_made_up_both",
             "steps": [
                 {

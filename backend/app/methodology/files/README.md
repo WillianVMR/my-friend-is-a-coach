@@ -38,3 +38,11 @@ A step has a `duration`, written with units as `15m` or `1h30m`. A step of a swi
 instead have a `distance_m`, a whole number of metres such as `400`; a step has one of
 the two, never both. A fill template has a `duration` from `min` to `max` in every
 sport.
+
+A key template of a ride or a run may carry a heart rate ceiling, as
+`hr_ceiling: {below_lthr: 5}`: on every step of type `work`, inside a repeat or not,
+heart rate stays at or below the LTHR less that many beats, a whole number from 1.
+The plan gives it in beats from the LTHR of the template's own sport, the bike's for
+a ride and the run's for a run. A swim template cannot carry one, nor can a template
+whose targets are against `lthr` or one with no work step, and a fill template has
+no such field. A template that leaves it out writes nothing, never `null`.
