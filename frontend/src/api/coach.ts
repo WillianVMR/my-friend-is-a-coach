@@ -111,12 +111,16 @@ export async function deleteConversation(
 /**
  * After a turn, however it ended: the conversation as stored, the turns of the
  * day in the status, and the list (a conversation is listed from its first
- * message on) are asked for again.
+ * message on) are asked for again. The promise settles once the conversation
+ * shown has its answer, whatever it was.
  */
-export function askAgainAfterTurn(client: QueryClient, id: string): void {
+export function askAgainAfterTurn(
+  client: QueryClient,
+  id: string,
+): Promise<void> {
   void client.invalidateQueries({ queryKey: coachKey, exact: true })
   void client.invalidateQueries({ queryKey: conversationsKey })
-  void client.invalidateQueries({ queryKey: conversationKey(id) })
+  return client.invalidateQueries({ queryKey: conversationKey(id) })
 }
 
 /** The `client_id` of a new turn. Tests replace `make`. */

@@ -60,6 +60,35 @@
   background: var(--buoy);
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+/* The coach opens from here on every screen; pressed while its panel is open. */
+.coach {
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--lane);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.coach:hover {
+  border-color: var(--lane);
+}
+
+.coach[aria-expanded='true'] {
+  border-color: var(--lane);
+  background: var(--lane);
+  color: #ffffff;
+}
+
 .logout {
   padding: 0.375rem 0;
   border: 0;
@@ -83,6 +112,7 @@
 }
 
 /* Desktop: the navigation joins the header as a top bar. */
+
 @media (min-width: 48rem) {
   .header {
     justify-content: flex-start;
@@ -120,5 +150,18 @@
 
   .main {
     padding: 2.5rem 2rem 4rem;
+  }
+}
+
+/* From 60rem, as wide as the Calendar's month (useWide.ts), the coach is a column beside the screen. */
+@media (min-width: 60rem) {
+  .body {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
   }
 }
