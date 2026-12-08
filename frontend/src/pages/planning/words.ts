@@ -69,6 +69,7 @@ export const BRICK_NAMES: Record<BrickKind, string> = {
 /** Who filled a generated week's brief, as the heading of what it set. */
 export const BRIEF_BY: Record<BriefBy, string> = {
   athlete: "Set by you in this week's brief",
+  coach: "Set by the coach in this week's brief",
 }
 
 /**

@@ -43,8 +43,9 @@ from app.planner.week import (
 )
 from app.validation.violation import INVARIANTS, InvariantId
 
-# Who filled a week's brief (the week brief, stage 3). The coach is added by its own step.
-BriefBy = Literal["athlete"]
+# Who filled a week's brief (the week brief, stage 3): the athlete, or the coach, whose
+# draft the athlete generated from (step C3 of the coach).
+BriefBy = Literal["athlete", "coach"]
 
 
 @dataclass(frozen=True)

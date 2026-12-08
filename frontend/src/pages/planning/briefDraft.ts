@@ -76,6 +76,10 @@ export function newKeyRow(options: WeekBriefOptions, row: number): KeyRow {
  * have, a long session's length not among this week's lengths). A key session
  * the brief left to the engine starts at the level the server says it would
  * be planned at now.
+ *
+ * The reason starts as the planned brief's only when the athlete filled it.
+ * A brief the coach filled starts with no reason, so the coach's reason is
+ * never sent as the athlete's (step C3 of the coach).
  */
 export function startingDraft(
   options: WeekBriefOptions,
@@ -146,7 +150,7 @@ export function startingDraft(
         ]
       }),
     ),
-    why: planned?.why ?? '',
+    why: planned?.by === 'athlete' ? (planned.why ?? '') : '',
   }
 }
 

@@ -1459,8 +1459,8 @@ export interface PlannedWeek {
   warnings: EditViolation[]
 }
 
-/** Who filled a week's brief. */
-export type BriefBy = 'athlete'
+/** Who filled a week's brief: the athlete, or the coach whose draft the athlete generated. */
+export type BriefBy = 'athlete' | 'coach'
 
 /** A sport's share of the week, in whole percents. */
 export interface BriefPercent {

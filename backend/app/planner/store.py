@@ -46,6 +46,7 @@ from app.planner.brief import BriefCase, WeekBrief
 from app.planner.model import PlannedSession, Reason, Snapshot
 from app.planner.plan import (
     Before,
+    BriefBy,
     BriefRefusal,
     Event,
     MadePlan,
@@ -734,14 +735,17 @@ def week_reading(
     week: Week,
     brief: WeekBrief | None = None,
     why: str | None = None,
+    *,
+    by: BriefBy = "athlete",
 ) -> GenerateReading:
     """What Generate would work with today to make `week`, read from the tables.
 
     `mondays` are the Mondays of the weeks already generated; `installed` is the
     application's installed methodologies (`app.state.methodologies`). `brief`
-    and `why` are the week's brief and why it was filled as it was, filled by
-    the athlete (the week brief, stage 3), and go into the inputs as given. Each
-    input is read as the step decided:
+    and `why` are the week's brief and why it was filled as it was, and `by` who
+    filled it, the athlete or the coach (the week brief, stage 3; step C3 of the
+    coach); they go into the inputs as given. Each input is read as the step
+    decided:
 
     - the sports of the athlete's profile, in the order bike, run, swim
       (decided by the athlete on 2026-12-07, step 10 of stage 3), whatever the
@@ -803,7 +807,7 @@ def week_reading(
         before=week_before(session, athlete_id, week),
         sports=sports,
         brief=brief,
-        brief_by="athlete",
+        brief_by=by,
         brief_why=why,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
@@ -817,6 +821,8 @@ def asked_reading(
     week_start: date,
     brief: WeekBrief | None = None,
     why: str | None = None,
+    *,
+    by: BriefBy = "athlete",
 ) -> tuple[GenerateReading, PlanInputs]:
     """What Generate reads today to make the week from `week_start`, and its inputs, or
     `Refused` in Generate's own order (the week brief, stage 3): `NOT_THE_WEEK` when
@@ -831,7 +837,7 @@ def asked_reading(
     week = asked_week(today, mondays, week_start)
     if week is None:
         raise Refused(NOT_THE_WEEK)
-    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why)
+    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why, by=by)
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
     return reading, reading.inputs
@@ -850,12 +856,16 @@ def generate(
     replace: bool,
     brief: WeekBrief | None = None,
     why: str | None = None,
+    by: BriefBy = "athlete",
 ) -> Plan:
     """Make the plan of the week from `week_start` and store it; the stored plan.
 
-    `brief` is the week's brief, filled by the athlete, and `why` why it was
-    filled as it was (the week brief, stage 3); with none the week is made as
-    the methodology fills it.
+    `brief` is the week's brief, `why` why it was filled as it was (the week
+    brief, stage 3) and `by` who filled it: the athlete, or the coach whose
+    draft the athlete generated from (step C3 of the coach). With no brief the
+    week is made as the methodology fills it. Who filled a brief and why are
+    not compared (`NOT_COMPARED`): the same brief filled by the other answers
+    the plan stored, which stays whose it was.
 
     The caller opens the transaction; this works inside it. Raises `Refused`,
     or `BriefRefused` for the brief, having stored nothing, with one fixed
@@ -895,7 +905,9 @@ def generate(
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
-    reading, inputs = asked_reading(session, athlete, installed, today, week_start, brief, why)
+    reading, inputs = asked_reading(
+        session, athlete, installed, today, week_start, brief, why, by=by
+    )
     week = reading.week
     made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
