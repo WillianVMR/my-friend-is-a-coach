@@ -1,0 +1,121 @@
+"""The coach's stable instructions (spec 15; step C1 of the coach). The notes here are made up."""
+
+import re
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from app.chat import prompts
+from app.chat.numbers import support_of
+from app.chat.prompts import COACH, NOTES_HEADING, instructions
+from app.chat.tools import TOOLS
+from tests.methodology.test_image import ignore_patterns, ignored, production_stage
+
+BACKEND = Path(__file__).resolve().parents[2]
+NOTES = "Made-up notes: the method keeps most of the week easy.\n"
+
+# The length the prompt is held to, in words split on white space: long enough to
+# describe the application, short enough to pay for on every request.
+FEWEST_WORDS = 1200
+MOST_WORDS = 2000
+
+
+def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
+    path = Path(prompts.__file__).parent / "coach.md"
+
+    assert instructions(notes=None) == path.read_bytes().decode("utf-8")
+    assert instructions(notes=None) == COACH
+
+
+def test_the_same_input_gives_the_same_bytes() -> None:
+    assert instructions(notes=None).encode() == instructions(notes=None).encode()
+    assert instructions(notes=NOTES).encode() == instructions(notes=NOTES).encode()
+
+
+def test_notes_follow_the_prompt_under_their_heading() -> None:
+    assert NOTES_HEADING == "# Coach notes for the chosen methodology"
+    assert instructions(notes=NOTES) == (
+        COACH.rstrip()
+        + "\n\n# Coach notes for the chosen methodology\n\n"
+        + "Made-up notes: the method keeps most of the week easy.\n"
+    )
+
+
+def test_notes_are_taken_without_the_blank_space_around_them() -> None:
+    assert instructions(notes=f"\n\n  {NOTES.strip()}  \n\n") == instructions(notes=NOTES)
+
+
+@pytest.mark.parametrize("notes", ["", "  \n\n"])
+def test_notes_that_say_nothing_are_refused(notes: str) -> None:
+    with pytest.raises(ValueError, match="say something"):
+        instructions(notes=notes)
+
+
+def test_the_prompt_names_the_heading_its_notes_come_under() -> None:
+    assert f'"{NOTES_HEADING.removeprefix("# ")}"' in COACH
+
+
+def test_the_prompt_ends_with_one_line_break() -> None:
+    assert COACH.endswith(".\n")
+    assert not COACH.endswith("\n\n")
+
+
+def test_the_prompt_holds_no_date_clock_or_id() -> None:
+    assert not re.search(r"\d{4}-\d{1,2}-\d{1,2}", COACH), "a date"
+    assert not re.search(r"\d{1,2}:\d{2}", COACH), "a time of day or a pace"
+    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", COACH, re.IGNORECASE), "a UUID"
+    assert not re.search(r"\d{4,}", COACH), "a year or a long number"
+
+
+def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
+    # Every number in the prompt supports the same number in a reply (app.chat.numbers),
+    # so one added here is one the coach may state unchecked: 100 for the load of an
+    # hour at threshold and for a pace per 100 m, 42 and 7 for the days of fitness,
+    # fatigue and ramp.
+    support = support_of(instructions=COACH, shown=())
+
+    assert support.numbers == {Decimal(100), Decimal(42), Decimal(7)}
+    assert support.times == set()
+
+
+def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None:
+    named = set(re.findall(r"\bget_[a-z_]+", COACH))
+
+    assert named == set(TOOLS)
+
+
+def test_the_prompt_has_no_table() -> None:
+    lines = COACH.splitlines()
+
+    assert not [line for line in lines if line.lstrip().startswith("|")]
+    assert "|" not in COACH
+
+
+def test_the_prompt_has_no_capital_letter_emphasis() -> None:
+    capitals = set(re.findall(r"\b[A-Z]{2,}\b", COACH))
+
+    assert not capitals & {"MUST", "NEVER", "IMPORTANT", "CRITICAL", "ALWAYS", "NOT"}
+    # The only words in capitals are the names of thresholds.
+    assert capitals <= {"FTP", "LTHR", "CSS"}
+
+
+def test_the_prompt_has_no_bold_or_code() -> None:
+    assert "**" not in COACH
+    assert "`" not in COACH
+
+
+def test_the_prompts_length_is_inside_its_range() -> None:
+    assert FEWEST_WORDS <= len(COACH.split()) <= MOST_WORDS
+
+
+def test_the_prompt_ships_with_the_code_in_the_production_image() -> None:
+    path = Path(prompts.__file__).resolve().parent / "coach.md"
+    shipped = path.relative_to(BACKEND.parent).as_posix()
+
+    assert shipped == "backend/app/chat/prompts/coach.md"
+    assert "COPY backend/app ./app" in production_stage()
+    patterns = ignore_patterns()
+    assert patterns, "the .dockerignore was not read"
+    for pattern in patterns:
+        assert not ignored(shipped, pattern), f"{pattern} leaves out {shipped}"
