@@ -149,6 +149,7 @@ def test_a_threshold_pace_or_pace_load_that_is_no_json_number_is_not_kept(
     assert (swim.intervals_threshold_pace, swim.intervals_pace_load) == (None, None)
 
 
+@pytest.mark.fresh_schema
 def test_what_the_sync_stores_is_what_migration_0018_fills_from_the_same_payload(
     migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:
@@ -246,6 +247,7 @@ def test_a_heart_rate_figure_that_is_no_json_number_is_not_kept(
     assert heart_rate_figures(activity(engine, "i100002")) == (None, None, None, None)
 
 
+@pytest.mark.fresh_schema
 def test_what_the_sync_stores_is_what_migration_0020_fills_from_the_same_payload(
     migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
 ) -> None:

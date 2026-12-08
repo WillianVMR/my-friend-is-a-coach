@@ -1,0 +1,472 @@
+# Every number in this file is proposed from the sources below, or says beside
+# it that no published source gives it. The athlete reviewed them and accepted
+# them on 2026-12-08 (R9).
+# The zone shares count time by intensity (spec 8.1): warm-ups, recoveries and
+# cool-downs are low time, and only work between the thresholds is moderate:
+# for a ride above 75% of FTP up to 100%, for a run above 88% of threshold speed
+# up to 100%, for a swim from CSS + 6 s to CSS.
+# The numbers this file shares with Polarized 80/20 were accepted with that
+# file and are written here again: the fill templates, the long sessions, the
+# load progression, the build's length, the taper and the constraints, and the
+# three high templates (bike_vo2_intervals, run_vo2_intervals and
+# swim_vo2_intervals), copies of Polarized's with new ids.
+# The order of the key templates is part of the file's behaviour: the week
+# builder takes each sport's templates in turn in this order, and in this order
+# every week of two key sessions holds one threshold and one high session in the
+# reference plans measured on 2026-12-08 (R75).
+schema_version: 1
+id: pyramidal
+name: Pyramidal
+version: 1
+summary: >
+  Most training time at low intensity, a clear share at moderate intensity
+  around threshold, and the smallest share at high intensity. For the bike,
+  the run and the swim.
+sports: [bike, run, swim]
+
+sources:
+  # Read in full on 2026-12-08.
+  - title: Effects of 16 weeks of pyramidal and polarized training intensity distributions in well-trained endurance runners
+    author: Filipas L, Bonato M, Gallo G, Codella R
+    year: 2022
+    url: https://doi.org/10.1111/sms.14101
+    supports: intensity_distribution.zones, the pyramidal shape and the moderate target; key_sessions.per_week, one threshold and one high session a week
+  - title: Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training
+    author: Stöggl T, Sperlich B
+    year: 2014
+    url: https://doi.org/10.3389/fphys.2014.00033
+    supports: bike_threshold_intervals (its levels and its 2-minute recovery); key_sessions.per_week; the key sessions' warm-up, recovery and cool-down; bike_vo2_intervals (its first level); phases.build.weeks
+  - title: Comparison of acute physiological responses between one long and two short sessions of moderate-intensity training
+    author: Talsnes RK, Torvik PØ, Skovereng K, Sandbakk Ø
+    year: 2024
+    url: https://doi.org/10.3389/fphys.2024.1428536
+    supports: run_tempo_intervals (10 minutes of work, 2 minutes of recovery, the top level of 6 repeats)
+  - title: Joe Friel's Quick Guide to Setting Zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: every run range (zone 2, 0.78 to 0.88 of threshold speed, for the warm-ups, the cool-downs and the fills; zone 1, below 0.78, for the recoveries; zone 3, 0.88 to 0.94, for run_tempo_intervals' work; zone 5b, 1.04 to 1.11, for run_vo2_intervals' work)
+  - title: Power training levels
+    author: Coggan A
+    url: https://www.trainingpeaks.com/learn/articles/power-training-levels/
+    supports: the FTP range of every step and fill session (bike_threshold_intervals' work is level 4 cut at 1.00); the outdoor ride's LTHR range and power_equivalent
+  - title: How to use critical swim speed training
+    author: Mosley P
+    year: 2015
+    url: https://www.trainingpeaks.com/blog/how-to-use-critical-swim-speed-training/
+    supports: swim_css_100s (the pace at CSS, the 15-second rest, 20 repeats at the top level; its warm-up and cool-down lengths lie in the ranges it gives)
+  - title: "Comparison of Polarized Versus Other Types of Endurance Training Intensity Distribution on Athletes' Endurance Performance: A Systematic Review with Meta-analysis"
+    author: Oliveira PS et al.
+    year: 2024
+    url: https://doi.org/10.1007/s40279-024-02034-z
+    supports: no number; the file does not claim to be better than Polarized 80/20 (polarized training raised VO2peak a little more, and no distribution was better for time trials, time to exhaustion or the speed at the second threshold)
+  # Read in full by a research assistant on 2026-12-08, not checked by the
+  # athlete's reviewer.
+  - title: The proportional distribution of training by elite endurance athletes at different intensities during different phases of the season
+    author: Sperlich B, Matzka M, Holmberg H-C
+    year: 2023
+    url: https://doi.org/10.3389/fspor.2023.1258585
+    supports: intensity_distribution.zones.low (its target); the direction of phases.base.intensity_distribution and phases.taper.intensity_distribution
+  # In J Sports Sci Med; no address of it was found.
+  - title: "Polarized and pyramidal training intensity distribution: relationship with a half-Ironman distance triathlon competition"
+    author: Selles-Perez S, Fernández-Sáez J, Cejuela R
+    year: 2019
+    supports: the direction of phases.base.intensity_distribution
+  - title: How triathletes can use zones for swim training
+    author: Freeman A
+    year: 2016
+    url: https://www.trainingpeaks.com/blog/how-triathletes-can-use-zones-for-swim-training/
+    supports: swim_css_100s (the slower end of its work, CSS + 3 s)
+  # Published by USMS; no address of it was found.
+  - title: How to train with critical swim speed intervals
+    author: Botyarov M
+    year: 2021
+    supports: swim_css_100s (its 10 repeats)
+  # Read as an abstract only.
+  - title: Impact of training intensity distribution on performance in endurance athletes
+    author: Esteve-Lanao J, Foster C, Seiler S, Lucía A
+    year: 2007
+    url: https://doi.org/10.1519/R-19725.1
+    supports: intensity_distribution.zones, with Filipas 2022 (a group at about 80/12/8 improved more than one at 67/25/8)
+  # Carried over from Polarized 80/20 for the numbers this file copies.
+  - title: "From heart-rate data to training quantification: a comparison of 3 methods of training-intensity analysis"
+    author: Sylta Ø, Tønnessen E, Seiler S
+    year: 2014
+    url: https://doi.org/10.1123/ijspp.2013-0298
+    supports: the counting of intensity_distribution.zones by time
+  - title: "The road to gold: training and peaking characteristics in the year prior to a gold medal endurance performance"
+    author: Tønnessen E, Sylta Ø, Haugen TA, Hem E, Svendsen IS, Seiler S
+    year: 2014
+    url: https://doi.org/10.1371/journal.pone.0101796
+    supports: the direction of phases.base.intensity_distribution
+  - title: The training intensity distribution among well-trained and elite endurance athletes
+    author: Stöggl TL, Sperlich B
+    year: 2015
+    url: https://doi.org/10.3389/fphys.2015.00295
+    supports: key_sessions.per_week
+  - title: "Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration"
+    author: Seiler S, Jøranson K, Olesen BV, Hetlelid KJ
+    year: 2013
+    url: https://doi.org/10.1111/j.1600-0838.2011.01351.x
+    supports: key_sessions.per_week; phases.build.weeks
+  - title: Aerobic high-intensity intervals improve VO2max more than moderate training
+    author: Helgerud J et al.
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e3180304570
+    supports: bike_vo2_intervals (its recovery and first level); run_vo2_intervals (its 4 minutes of work and 3 minutes of recovery)  # the run's use not checked against the paper on 2026-12-06 (R9)
+  - title: Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training
+    author: Rønnestad BR, Hansen J, Nygaard H, Lundby C
+    year: 2020
+    url: https://doi.org/10.1111/sms.13627
+    supports: bike_vo2_intervals (its third level)
+  - title: Superior physiological adaptations after a microcycle of short intervals versus long intervals in cyclists
+    author: Rønnestad BR, Øfsteng SJ, Zambolin F, Raastad T, Hammarström D
+    year: 2021
+    url: https://doi.org/10.1123/ijspp.2020-0647
+    supports: bike_vo2_intervals (its fifth level)
+  # Read as abstracts, on 2026-12-03, for the length of the build.
+  - title: Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists
+    author: Rønnestad, Hansen, Ellefsen
+    year: 2014
+    url: https://doi.org/10.1111/j.1600-0838.2012.01485.x
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Effects of 12 weeks of block periodization on performance and performance indices in well-trained cyclists
+    author: Rønnestad et al.
+    year: 2014
+    url: https://doi.org/10.1111/sms.12016
+    supports: phases.build.weeks (12 weeks, the upper end)
+  - title: Improved athletic performance in highly trained cyclists after interval training
+    author: Lindsay et al.
+    year: 1996
+    url: https://doi.org/10.1097/00005768-199611000-00013
+    supports: phases.build.weeks (gains in 4 weeks, the lower end)
+  - title: Time course of the adaptive responses of aerobic power and heart rate to training
+    author: Hickson, Hagberg, Ehsani, Holloszy
+    year: 1981
+    url: https://doi.org/10.1249/00005768-198101000-00012
+    supports: phases.build.weeks (in untrained subjects, a constant stimulus stops raising VO2max after 3 weeks, so the load must keep rising)
+  - title: Recovery week design
+    author: Friel J
+    year: 2012
+    url: https://joefrieltraining.com/recovery-week-design/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Recovery weeks
+    author: TrainerRoad
+    url: https://www.trainerroad.com/blog/recovery-weeks/
+    supports: progression.weekly_load build_weeks and recovery_weeks; recovery_week_every
+  - title: Why ramp rate is an important training metric
+    author: Friel J
+    url: https://www.trainingpeaks.com/learn/articles/why-ramp-rate-is-an-important-training-metric/
+    supports: max_fitness_ramp_per_week
+  - title: "Cardiac parasympathetic reactivation following exercise: implications for training prescription"
+    author: Stanley J, Peake JM, Buchheit M
+    year: 2013
+    url: https://doi.org/10.1007/s40279-013-0083-4
+    supports: max_hard_days_in_row; min_hours_between_key_sessions
+  - title: "Effects of tapering on performance: a meta-analysis"
+    author: Bosquet L, Montpetit J, Arvisais D, Mujika I
+    year: 2007
+    url: https://doi.org/10.1249/mss.0b013e31806010e0
+    supports: phases.taper (the direction of its shares, its weeks, volume_factors and keep_intensity)
+  - title: Scientific bases for precompetition tapering strategies
+    author: Mujika I, Padilla S
+    year: 2003
+    url: https://doi.org/10.1249/01.MSS.0000074448.73931.11
+    supports: phases.taper (the direction of its shares, its volume_factors and keep_intensity)
+  - title: "Effects of tapering on performance in endurance athletes: a systematic review and meta-analysis"
+    author: Wang Z, Wang YT, Gao W, Zhong Y
+    year: 2023
+    url: https://doi.org/10.1371/journal.pone.0282838
+    supports: phases.taper keep_intensity
+  # Of Wakayoshi 1992 only its listing (title, authors, journal, year) was read,
+  # on 2026-12-06, not the abstract.
+  - title: Determination and validity of critical velocity as an index of swimming performance in the competitive swimmer
+    author: Wakayoshi K, Ikuta K, Yoshida T, Udo M, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.1007/BF00717953
+    supports: the anchor css of every swim target
+
+intensity_distribution:
+  basis: time_in_zone
+  scope: week
+  # The targets lie between Sperlich 2023's median of elite distributions
+  # (85/7/6) and Filipas 2022 (78/15/7 as reported). The bands were set so that
+  # the week builder's weeks pass, measured on 2026-12-08; the minimums of
+  # moderate and high are 0 because a week with a single key session holds only
+  # one of the two. No published source for the bands (R9).
+  zones:
+    low:      {target: 0.85, min: 0.70, max: 0.97}
+    moderate: {target: 0.10, min: 0.00, max: 0.20}
+    high:     {target: 0.05, min: 0.00, max: 0.10}
+  short_week:
+    under: 4h  # no published source (R9)
+    tolerance: 15m  # no published source (R9)
+
+key_sessions:
+  per_week: {min: 1, max: 2}
+  per_sport_max: {bike: 2, run: 1, swim: 1}  # run and swim: no published source (R9)
+  templates:
+    # The work range is the top of Coggan's level 4 (91-105% of FTP) cut at
+    # 1.00, so that no work step counts as high. The levels and the 2-minute
+    # recovery are the threshold arm of Stöggl & Sperlich 2014; the paper gives
+    # 2 minutes for its first block, and that the later blocks keep it is our
+    # reading.
+    - id: bike_threshold_intervals
+      name: Threshold intervals
+      description: >
+        Repeats of six to eight minutes just below FTP with two easy minutes
+        between, after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: moderate
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [0.95, 1.00]}}
+            - {type: recovery, duration: 2m, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 5, work: 6m}
+        - {reps: 6, work: 7m}
+        - {reps: 6, work: 8m}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: bike_vo2_intervals
+      name: VO2max intervals
+      description: >
+        Repeats of four to five minutes above FTP with easy spinning between,
+        after a long warm-up. More or longer repeats at each level.
+      sport: bike
+      environment: trainer
+      category: high
+      steps:
+        - {type: warmup, duration: 20m, target: {anchor: ftp, range: [0.56, 0.75]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: {level: work}, target: {anchor: ftp, range: [1.06, 1.15]}}
+            - {type: recovery, duration: {level: rest}, target: {anchor: ftp, range: [0.45, 0.55]}}
+        - {type: cooldown, duration: 15m, target: {anchor: ftp, range: [0.45, 0.65]}}
+      levels:
+        - {reps: 4, work: 4m, rest: 3m}
+        - {reps: 5, work: 4m, rest: 3m}
+        - {reps: 4, work: 5m, rest: 2m30s}
+        - {reps: 5, work: 5m, rest: 2m30s}
+        - {reps: 6, work: 5m, rest: 2m30s}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    - id: run_vo2_intervals
+      name: VO2max run intervals
+      description: >
+        Repeats of four minutes faster than threshold pace with easy running
+        between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: high
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 4m, target: {anchor: threshold_pace, range: [1.04, 1.10]}}
+            - {type: recovery, duration: 3m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      levels:  # 5 and 6 reps: no published source (R9)
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The work, 0.88 to 0.94 of threshold speed, is Friel's run zone 3.
+    - id: run_tempo_intervals
+      name: Tempo intervals
+      description: >
+        Repeats of ten minutes at a steady pace below threshold with two easy
+        minutes between, after a long warm-up. One more repeat at each level.
+      sport: run
+      environment: outdoor
+      category: moderate
+      steps:
+        - {type: warmup, duration: 15m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 15m: no published source (R9)
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, duration: 10m, target: {anchor: threshold_pace, range: [0.88, 0.94]}}
+            - {type: recovery, duration: 2m, target: {anchor: threshold_pace, range: [0.65, 0.78]}}
+        - {type: cooldown, duration: 10m, target: {anchor: threshold_pace, range: [0.78, 0.88]}}  # 10m: no published source (R9)
+      # 6 repeats of 10 minutes with 2 minutes between is Talsnes 2024; 3, 4
+      # and 5: no published source (R9).
+      levels:
+        - {reps: 3}
+        - {reps: 4}
+        - {reps: 5}
+        - {reps: 6}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # "All at CSS" with 15-second rests and up to 20 x 100 m is Mosley 2015; the
+    # slower end, CSS + 3 s, is Freeman 2016's T-pace + 1 to 3 s. The rest at the
+    # wall is written as 15 seconds of easy swimming, because no step is without
+    # a target (spec 9.3), a choice the athlete accepted on 2026-12-08. The
+    # warm-up's 400 m and the cool-down's 200 m are Polarized's, and lie within
+    # Mosley's 400-800 m and 100-200 m.
+    - id: swim_css_100s
+      name: CSS hundreds
+      description: >
+        Repeats of one hundred metres at CSS pace with a short easy rest
+        between, after a long warm-up. More repeats at each level.
+      sport: swim
+      environment: pool
+      category: moderate
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [0, 3]}}
+            - {type: recovery, duration: 15s, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      # 10 x 100 m is Botyarov 2021, 20 is Mosley 2015; 8, 12 and 15 repeats: no
+      # published source (R9).
+      levels:
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+        - {reps: 15}
+        - {reps: 20}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+    # The swim's offsets from CSS and its distances: no published source (R9).
+    - id: swim_vo2_intervals
+      name: VO2max swim intervals
+      description: >
+        Repeats of one hundred metres faster than CSS pace with easy swimming
+        between, after a long warm-up. Two more repeats at each level.
+      sport: swim
+      environment: pool
+      category: high
+      steps:
+        - {type: warmup, distance_m: 400, target: {anchor: css, range: [8, 14]}}
+        - type: repeat
+          count: {level: reps}
+          steps:
+            - {type: work, distance_m: 100, target: {anchor: css, range: [-4, -1]}}
+            - {type: recovery, distance_m: 50, target: {anchor: css, range: [8, 14]}}
+        - {type: cooldown, distance_m: 200, target: {anchor: css, range: [8, 14]}}
+      levels:  # no published source (R9)
+        - {reps: 6}
+        - {reps: 8}
+        - {reps: 10}
+        - {reps: 12}
+      progression:
+        strategy: ladder
+        params: {advance_after: 2, hold_on_miss: true}  # advance_after: no published source (R9)
+
+fill_sessions:
+  templates:
+    - id: bike_endurance_trainer
+      name: Endurance ride indoors
+      description: A steady easy ride on the trainer, by power.
+      sport: bike
+      environment: trainer
+      category: low
+      duration: {min: 45m, max: 2h}  # no published source (R9)
+      target: {anchor: ftp, range: [0.56, 0.75]}
+    - id: bike_endurance_outdoor
+      name: Endurance ride outdoors
+      description: A steady easy ride outside, by heart rate.
+      sport: bike
+      environment: outdoor
+      category: low
+      duration: {min: 1h, max: 5h}  # no published source (R9)
+      target: {anchor: lthr, range: [0.69, 0.83], power_equivalent: [0.56, 0.75]}
+    - id: run_endurance_outdoor
+      name: Endurance run outdoors
+      description: A steady easy run outside, by pace.
+      sport: run
+      environment: outdoor
+      category: low
+      duration: {min: 30m, max: 2h30m}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: run_endurance_treadmill
+      name: Endurance run on the treadmill
+      description: A steady easy run on the treadmill, by pace.
+      sport: run
+      environment: treadmill
+      category: low
+      duration: {min: 30m, max: 1h}  # no published source (R9)
+      target: {anchor: threshold_pace, range: [0.78, 0.88]}
+    - id: swim_endurance_pool
+      name: Endurance swim in the pool
+      description: A steady easy swim in the pool, by pace.
+      sport: swim
+      environment: pool
+      category: low
+      duration: {min: 30m, max: 1h15m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+    - id: swim_endurance_open_water
+      name: Endurance swim in open water
+      description: A steady easy swim in open water, by pace.
+      sport: swim
+      environment: open_water
+      category: low
+      duration: {min: 20m, max: 1h30m}  # no published source (R9)
+      target: {anchor: css, range: [8, 15]}  # no published source (R9)
+  long_session:
+    bike: {max_share_of_week: 0.40}  # no published source (R9)
+    run: {max_share_of_week: 0.30}  # no published source (R9)
+
+progression:
+  weekly_load:
+    strategy: step_cycle
+    params:
+      build_weeks: 3
+      recovery_weeks: 1
+      increase: 0.06  # no published source (R9)
+      recovery_factor: 0.65  # no published source (R9)
+
+phases:
+  base:
+    # The direction, more low time and less intensity before the build, is
+    # Tønnessen 2014, Sperlich 2023 and Selles-Perez 2019's general period
+    # (88/10/2). The values: no published source (R9).
+    intensity_distribution:
+      zones:
+        low: {target: 0.88}
+        moderate: {target: 0.09}
+        high: {target: 0.03}
+  # Derived from the studies listed for phases.build.weeks, whose gains came
+  # in 4 to 12 weeks: two 3-week loading blocks with a recovery week between.
+  # No source gives a best length (R9).
+  build: {weeks: 7}
+  taper:
+    # The taper keeps its key sessions while the volume falls, so their share
+    # rises (Bosquet 2007, Mujika 2003). The values: no published source (R9).
+    intensity_distribution:
+      zones:
+        low: {target: 0.83}
+        moderate: {target: 0.11}
+        high: {target: 0.06}
+    progression:
+      weekly_load:
+        strategy: taper
+        params: {weeks: 2, volume_factors: [0.65, 0.45], keep_intensity: true}
+
+constraints:
+  - {rule: max_hard_days_in_row, value: 1}
+  - {rule: min_hours_between_key_sessions, value: 48}
+  - {rule: max_fitness_ramp_per_week, value: 5}
+  - {rule: max_sessions_per_day, value: 2}  # no published source (R9)
+  - {rule: key_bike_power_sessions_on_trainer}
+  - {rule: recovery_week_every, value: 4}

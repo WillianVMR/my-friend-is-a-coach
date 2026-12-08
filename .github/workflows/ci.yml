@@ -1,5 +1,8 @@
 # Lint, type check and tests for the backend and the frontend, on every push
-# (spec 5.2). The same commands are listed in CLAUDE.md and the README.
+# (spec 5.2). The same commands are listed in CLAUDE.md and the README. The
+# backend's tests run as two jobs side by side: `backend` checks the code and runs
+# the tests that need no database, with none to reach, and `backend-db` runs the
+# tests marked `db` against a PostgreSQL service.
 name: CI
 
 on:
@@ -16,6 +19,31 @@ concurrency:
 jobs:
   backend:
     # A pull request from this repository already ran on its push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      # setup-uv publishes exact version tags only (no floating v10).
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format check
+        run: uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      # No database here: a test that needs one and is not marked `db` fails.
+      - name: Tests without a database
+        run: uv run pytest -m "not db"
+
+  backend-db:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     defaults:
@@ -39,21 +67,14 @@ jobs:
       TEST_DATABASE_URL: postgresql+psycopg://coach:coach@localhost:5432/coach_test
     steps:
       - uses: actions/checkout@v7
-      # setup-uv publishes exact version tags only (no floating v10).
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install dependencies
         run: uv sync --frozen
-      - name: Lint
-        run: uv run ruff check .
-      - name: Format check
-        run: uv run ruff format --check .
-      - name: Type check
-        run: uv run mypy
-      - name: Tests
-        run: uv run pytest
+      - name: Database tests
+        run: uv run pytest -m db
 
   frontend:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository

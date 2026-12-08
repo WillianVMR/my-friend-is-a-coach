@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.db.base import Base
 from tests.conftest import alembic_config
 
-pytestmark = pytest.mark.db
+# Every test here gets a schema migrated for it alone, the drift check included.
+pytestmark = [pytest.mark.db, pytest.mark.fresh_schema]
 
 
 def test_upgrade_creates_the_athlete_table(engine: Engine) -> None:
