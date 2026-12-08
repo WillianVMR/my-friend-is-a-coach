@@ -153,8 +153,24 @@
   }
 }
 
-/* From 60rem, as wide as the Calendar's month (useWide.ts), the coach is a column beside the screen. */
-@media (min-width: 60rem) {
+/*
+ * From 80rem the coach is a column beside the screen (coach.module.css). Not
+ * from 60rem, where the Calendar's month starts (useWide.ts): the month keeps
+ * 54rem beside the column of 26rem. The header stays at the top of the window,
+ * the panel open or not, and the column sticks under it.
+ */
+@media (min-width: 80rem) {
+  /* A link to a place on a page does not land under the header. */
+  :global(:root) {
+    scroll-padding-top: var(--bar-height);
+  }
+
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+
   .body {
     display: flex;
     align-items: flex-start;

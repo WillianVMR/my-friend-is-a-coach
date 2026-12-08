@@ -47,6 +47,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* A scroll that reaches the end of the messages does not go on to the page behind. */
+  overscroll-behavior: contain;
   padding: 1rem;
 }
 
@@ -301,11 +303,17 @@
   }
 }
 
-/* As wide as the Calendar's month (useWide.ts): a column beside the screen, which stays usable. */
-@media (min-width: 60rem) {
+/*
+ * From 80rem, a column of 26rem beside the screen, under the header that stays
+ * at the top (AppShell.module.css), as tall as the window below it. Not from
+ * 60rem, where the Calendar's month starts (useWide.ts): the month keeps 54rem
+ * beside the column, which its days need to be read. Below 80rem it is the
+ * sheet from the bottom.
+ */
+@media (min-width: 80rem) {
   .panel {
     position: sticky;
-    inset: 0 auto auto;
+    inset: var(--bar-height) auto auto;
     flex: none;
     width: 26rem;
     height: calc(100dvh - var(--bar-height));
