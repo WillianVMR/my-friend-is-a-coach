@@ -2,10 +2,12 @@ import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { getJson, postJson } from './http'
 import { askPublishStatusAgain } from './publish'
 import type {
+  BriefSent,
   GenerateSent,
   Plan,
   PlannedSessionDetail,
   PlanWeeks,
+  WeekBriefOptions,
 } from './types'
 import { whenAwake } from './wake'
 
@@ -17,6 +19,7 @@ import { whenAwake } from './wake'
  */
 
 export type {
+  BriefSent,
   GenerateSent,
   MadeFrom,
   Missing,
@@ -33,6 +36,8 @@ export type {
   SessionRepeat,
   SessionStep,
   StoredPlan,
+  WeekBriefOptions,
+  WeekBriefSet,
 } from './types'
 
 /** Where the plan is kept, once read. */
@@ -53,13 +58,41 @@ export function usePlan() {
 /**
  * The weeks generated in the whole weeks that share a day with the period from
  * `from` to `to` (YYYY-MM-DD), each from the newest plan that generated it.
+ * Asked only while `enabled`, which is the default.
  */
-export function usePlanWeeks(from: string, to: string) {
+export function usePlanWeeks(from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: planWeeksKey(from, to),
+    enabled,
     queryFn: ({ signal }) =>
       whenAwake(
         () => getJson<PlanWeeks>(`/api/v1/plan/weeks?from=${from}&to=${to}`),
+        signal,
+      ),
+  })
+}
+
+/**
+ * Where what a brief of the week from a Monday may hold is kept, once read.
+ * It is under the plan's key, so `askPlanAgain` asks for it again too.
+ */
+export const weekBriefKey = (weekStart: string) =>
+  ['plan', 'brief', weekStart] as const
+
+/**
+ * What a brief of the week from `weekStart` may hold, and what the methodology
+ * fills with none (the week brief, stage 3). `weekStart` is the Monday GET
+ * /plan gave as `next.week_start`, never one worked out here.
+ */
+export function useWeekBrief(weekStart: string) {
+  return useQuery({
+    queryKey: weekBriefKey(weekStart),
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () =>
+          getJson<WeekBriefOptions>(
+            `/api/v1/plan/brief?week_start=${weekStart}`,
+          ),
         signal,
       ),
   })
@@ -91,18 +124,24 @@ export function usePlannedSession(id: string) {
 /**
  * Generate the week from `weekStart`, the Monday GET /plan gave as
  * `next.week_start`. Answers with the plan as it then stands, as GET /plan
- * would; the server refuses a week it does not make now.
+ * would; the server refuses a week it does not make now, and a brief it cannot
+ * take (a 422 with its sentence).
  *
- * The request names its week, so sent again it means the same week, and the
- * same request again answers the plan it stored and writes nothing. So it is
- * safe to send again, and a sleeping server is waited for like for a read
- * (spec 5.4).
+ * The request names its week and carries its brief, so sent again it means
+ * the same week and the same brief, and the same request again answers the
+ * plan it stored and writes nothing. So it is safe to send again, and a
+ * sleeping server is waited for like for a read (spec 5.4). With no brief the
+ * body is as it was before the week brief.
  */
 export function generatePlan(
   weekStart: string,
   replace: boolean,
+  brief: BriefSent | null = null,
 ): Promise<Plan> {
-  const said: GenerateSent = { week_start: weekStart, replace }
+  const said: GenerateSent =
+    brief === null
+      ? { week_start: weekStart, replace }
+      : { week_start: weekStart, replace, brief }
   return whenAwake(() => postJson<Plan>('/api/v1/plan/generate', said))
 }
 
@@ -111,7 +150,8 @@ export function generatePlan(
  * generated: have the plan asked again, which says it. That is a sync or an
  * import, a threshold confirmed, the week of windows, the preferences (easy
  * rides outdoors need an LTHR) and the methodology chosen. The weeks generated
- * are under the same key and are asked again too, which is harmless.
+ * and what a brief of the next week may hold are under the same key and are
+ * asked again too: the second follows from the same inputs.
  */
 export function askPlanAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: planKey })
@@ -126,12 +166,15 @@ export function askPlanAgain(client: QueryClient): void {
  * - every planned session, because a session of a week generated again is no
  *   longer there, and its page should say so rather than show it;
  * - what a publish would do, which a week generated or replaced changes: its
- *   sessions are to send, and a replaced week's events to remove (step 13).
+ *   sessions are to send, and a replaced week's events to remove (step 13);
+ * - what a brief of the week Generate makes may hold (the week brief).
  */
 export function showGenerated(client: QueryClient, now: Plan): void {
   client.setQueryData<Plan>(planKey, now)
   void client.invalidateQueries({ queryKey: ['plan', 'weeks'] })
   void client.invalidateQueries({ queryKey: ['calendar'] })
   void client.invalidateQueries({ queryKey: ['plan', 'session'] })
+  // What a brief of the next week may hold follows from the weeks generated.
+  void client.invalidateQueries({ queryKey: ['plan', 'brief'] })
   askPublishStatusAgain(client)
 }

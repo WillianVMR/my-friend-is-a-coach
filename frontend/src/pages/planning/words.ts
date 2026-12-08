@@ -1,5 +1,6 @@
 import type {
   BrickKind,
+  BriefBy,
   PhaseName,
   PlannedSport,
   SetBy,
@@ -61,3 +62,21 @@ export const BRICK_NAMES: Record<BrickKind, string> = {
   swim_run: 'Swim, then run',
   swim_bike_run: 'Swim, bike, then run',
 }
+
+/** Who filled a generated week's brief, as the heading of what it set. */
+export const BRIEF_BY: Record<BriefBy, string> = {
+  athlete: "Set by you in this week's brief",
+}
+
+/**
+ * A sport's long session, as the brief's form and a generated week name it.
+ * The server lists only the sports that have one (the bike and the run).
+ */
+export const LONG_NAMES: Record<PlannedSport, string> = {
+  bike: 'Long ride',
+  run: 'Long run',
+  swim: 'Long swim',
+}
+
+/** A level of a key template, from its index: "Level 1" for the first. */
+export const levelName = (index: number) => `Level ${index + 1}`
