@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.chat.tools.methodology import GET_METHODOLOGY, NONE_CHOSEN
+from app.chat.tools.methodology import GET_METHODOLOGY, NONE_CHOSEN, methodology_result
 from app.methodology.loader import Installed, load_installed
 from tests.api.test_plan import an_athlete, the_settings
 from tests.chat.tools.world import Rows, call, read, refusal
@@ -118,7 +118,8 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "low",
             ),
         ],
-        "long_session": [{"sport": "bike", "most_of_week_share": 0.4}],
+        # Of the week's time in its own sport, the bike's.
+        "long_session": [{"sport": "bike", "most_share_of_the_sports_week_time": 0.4}],
         "progression": cycle,
         "rules": [
             {"rule": "max_hard_days_in_row", "sentence": "At most two hard days in a row."},
@@ -187,7 +188,10 @@ def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
             {key: value for key, value in one.items() if key != "id"} for one in page["templates"]
         ],
         "long_session": [
-            {"sport": one["sport"], "most_of_week_share": one["max_share_of_week"]}
+            {
+                "sport": one["sport"],
+                "most_share_of_the_sports_week_time": one["max_share_of_week"],
+            }
             for one in page["long_session"]
         ],
         "progression": page["progression"],
@@ -242,6 +246,23 @@ def test_each_source_is_given_with_the_id_a_note_cites_it_by(
         ("odegard-1999", "Third", "Ødegård K", 1999),
         ("nobody-2001b", "Fourth", "Nobody, Other", 2001),
     ]
+
+
+def test_the_tool_answers_what_its_pure_function_gives_for_the_file_chosen(
+    engine: Engine, tmp_path: Path
+) -> None:
+    write(tmp_path, document())
+    installed = load_installed(tmp_path)
+    athlete_id = an_athlete_who_chose(engine, "made_up")
+
+    assert call(engine, installed, athlete_id, GET_METHODOLOGY, {}) == (
+        methodology_result(installed["made_up"]).model_dump(mode="json")
+    )
+
+
+def test_the_long_session_s_share_is_said_to_be_of_its_own_sport_s_time() -> None:
+    assert "of the week's time in its own sport" in GET_METHODOLOGY.description
+    assert "longest share of the week" not in GET_METHODOLOGY.description
 
 
 @pytest.mark.parametrize("stored", [None, "no_longer_installed"])

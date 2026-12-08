@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from app.api.methodologies import ZoneShares, read_methodologies, read_methodology
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import NoArguments, the_athlete
+from app.methodology.loader import LoadedMethodology
 
 # The fixed sentence when no installed methodology is chosen.
 NONE_CHOSEN = "No methodology is chosen yet. The athlete chooses one in Settings"
@@ -68,8 +69,9 @@ class Template(BaseModel):
 
 class LongSession(BaseModel):
     sport: str
-    # The most of the week's time the long session may take.
-    most_of_week_share: float
+    # The most the long session may take of the week's time in its own sport, not of the
+    # whole week's time.
+    most_share_of_the_sports_week_time: float
 
 
 class Rule(BaseModel):
@@ -112,7 +114,12 @@ def get_methodology(context: ToolContext, arguments: NoArguments) -> Methodology
     chosen = read_methodologies(context.session, athlete, context.methodologies).chosen
     if chosen is None:
         raise ToolRefusal(NONE_CHOSEN)
-    loaded = context.methodologies[chosen]
+    return methodology_result(context.methodologies[chosen])
+
+
+def methodology_result(loaded: LoadedMethodology) -> MethodologyResult:
+    """What `get_methodology` answers for a loaded file. Pure: the coach notes' numbers are
+    checked against it (`app.chat.notes`), so the two cannot drift apart."""
     detail = read_methodology(loaded)
     distribution = detail.distribution
     return MethodologyResult(
@@ -159,7 +166,7 @@ def get_methodology(context: ToolContext, arguments: NoArguments) -> Methodology
             for one in detail.templates
         ],
         long_session=[
-            LongSession(sport=one.sport, most_of_week_share=one.max_share_of_week)
+            LongSession(sport=one.sport, most_share_of_the_sports_week_time=one.max_share_of_week)
             for one in detail.long_session
         ],
         progression=detail.progression,
@@ -189,10 +196,10 @@ GET_METHODOLOGY = Tool(
     description=(
         "The methodology the athlete chose, as its page shows it: its summary, its sources,"
         " the shares of the week's time in the low, moderate and high zones (fractions of 0"
-        " to 1), the key sessions a week, its session templates, the longest share of the"
-        " week a long session may take, the load progression, its rules, and each phase with"
-        " its own shares, key sessions and length. Call it when the athlete asks what the"
-        " methodology prescribes or why. Takes no arguments."
+        " to 1), the key sessions a week, its session templates, the most a long session may"
+        " take of the week's time in its own sport, the load progression, its rules, and each"
+        " phase with its own shares, key sessions and length. Call it when the athlete asks"
+        " what the methodology prescribes or why. Takes no arguments."
     ),
     arguments=NoArguments,
     label="Reading the methodology",
