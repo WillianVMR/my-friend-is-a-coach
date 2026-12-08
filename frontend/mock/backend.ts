@@ -3899,6 +3899,7 @@ function plannedWeek(
     kind: 'build',
     planned_days: 7,
     target_load: above ? 360 : 380,
+    set_by: 'progression',
     load,
     seconds,
     // A plan of the bike alone: the bike holds the whole week.
@@ -3910,6 +3911,7 @@ function plannedWeek(
     above_target: above,
     sessions,
     left_out: [],
+    brief: null,
   }
 }
 
@@ -4091,6 +4093,7 @@ function severalSportsWeek(
     kind: 'build',
     planned_days: 7,
     target_load: 500,
+    set_by: 'progression',
     load,
     seconds,
     // As the server works it out from the stored sessions.
@@ -4108,6 +4111,7 @@ function severalSportsWeek(
     above_target: false,
     sessions,
     left_out: leftOut,
+    brief: null,
   }
 }
 

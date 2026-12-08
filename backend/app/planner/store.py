@@ -530,6 +530,53 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     )
 
 
+def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> dict[str, int]:
+    """The level of each key template as it was last planned before `week`, by template id.
+
+    A key session's level, when the brief does not set it, is the level that
+    template was last planned at, else its first (decided by the athlete on
+    2026-12-08). Read among the key sessions that stand of the generated weeks
+    before `week`, each week as its newest plan holds it (as `generated_weeks`
+    reads them), edits included: the latest of a template by day and then by
+    start gives its level.
+
+    A template whose latest level is 0 or null is left out (a ruling of the week
+    brief step): the builder gives such a template its first level anyway, so an
+    athlete who never set a level reads `{}`, the copy of the inputs stays byte
+    for byte what it was, and a plan stored before the brief still compares
+    equal. Two queries, whatever the length of the history, as
+    `sessions_to_publish`.
+    """
+    newest: dict[date, uuid.UUID] = {}
+    for plan_id, monday in session.execute(
+        select(Plan.id, Plan.week_start)
+        .where(Plan.athlete_id == athlete_id, Plan.week_start < week.first_day)
+        .order_by(Plan.week_start, Plan.made_at.desc(), Plan.id.desc())
+    ):
+        newest.setdefault(monday, plan_id)
+    if not newest:
+        return {}
+    rows = session.execute(
+        select(PlannedSessionRow.template_id, PlannedSessionRow.level)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .where(
+            PlanWeek.plan_id.in_(newest.values()),
+            PlannedSessionRow.is_key,
+            PlannedSessionRow.stands,
+        )
+        # Ids are UUIDv7, which follow the order the sessions were stored in.
+        .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
+    )
+    latest: dict[str, int | None] = {}
+    for template_id, level in rows:
+        latest[template_id] = level
+    return {
+        template_id: level
+        for template_id, level in sorted(latest.items())
+        if level is not None and level > 0
+    }
+
+
 def _reference_load(
     session: Session,
     athlete_id: uuid.UUID,
@@ -655,7 +702,9 @@ def week_reading(
     - the event from the event in force today (`event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
-    - no levels: every template at its first until stage 3 (decided, R33);
+    - the levels last planned (`levels_last_planned`): each key template at the
+      level it was last planned at in a week before, else at its first
+      (decided by the athlete on 2026-12-08);
     - the reference load and the fitness (`_reference_load`, `fitness_before`),
       from the series of the planned sports added up (R31), up to the last day
       of the series of all sports (`series_last_day`);
@@ -693,7 +742,7 @@ def week_reading(
         limits=stored_limits(session, athlete_id),
         preferences=preferences,
         snapshot=snapshot,
-        levels={},
+        levels=levels_last_planned(session, athlete_id, week),
         reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
         fitness=fitness_before(session, athlete_id, week, sports, last_day),
         series_last_day=last_day,
@@ -704,6 +753,34 @@ def week_reading(
         brief_why=why,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+def asked_reading(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    today: date,
+    week_start: date,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
+) -> tuple[GenerateReading, PlanInputs]:
+    """What Generate reads today to make the week from `week_start`, and its inputs, or
+    `Refused` in Generate's own order (the week brief, stage 3): `NOT_THE_WEEK` when
+    `week_start` names no week Generate makes now (`asked_week`), then the sentences of
+    what is missing, in order, joined by a space.
+
+    `generate` and the brief's reading (`GET /plan/brief`) both ask it, so the two
+    name their week and refuse alike. It writes nothing and takes no lock: that is
+    the caller's.
+    """
+    mondays = planned_mondays(session, athlete.id)
+    week = asked_week(today, mondays, week_start)
+    if week is None:
+        raise Refused(NOT_THE_WEEK)
+    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why)
+    if reading.inputs is None:
+        raise Refused(" ".join(MISSING[case] for case in reading.missing))
+    return reading, reading.inputs
 
 
 # --- generating -----------------------------------------------------------------------------
@@ -759,20 +836,15 @@ def generate(
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
-    mondays = planned_mondays(session, athlete.id)
-    week = asked_week(today, mondays, week_start)
-    if week is None:
-        raise Refused(NOT_THE_WEEK)
-    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why)
-    if reading.inputs is None:
-        raise Refused(" ".join(MISSING[case] for case in reading.missing))
-    made = make_plan(reading.inputs)
+    reading, inputs = asked_reading(session, athlete, installed, today, week_start, brief, why)
+    week = reading.week
+    made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
         raise BriefRefused(made.case)
     if isinstance(made, Refusal):
         raise Refused(refusal_text(made))
     copy = parameters(made)
-    methodology = reading.inputs.methodology
+    methodology = inputs.methodology
     holding = newest_plan_of_week(session, athlete.id, reading.week.first_day)
     if (
         holding is not None

@@ -38,9 +38,11 @@ from app.planner.brief import (
     allowed,
     bricks_by_default,
     check,
+    keys_least,
     kinds_allowed,
     limits_of,
     long_bounds,
+    long_lengths,
     narrowed,
     on_the_steps,
     shares,
@@ -820,6 +822,27 @@ def test_the_bounds_of_a_long_session(phase: Methodology) -> None:
     # There is never a long swim, nor a long session of a sport not planned.
     assert long_bounds("swim", bounds) is None
     assert long_bounds("run", limits(phase, sports=("bike", "swim"))) is None
+
+
+def test_the_lengths_of_a_long_session(phase: Methodology) -> None:
+    bounds = limits(phase)
+    # Runs from 30 minutes to an hour, five minutes apart: 1,800 to 3,600 s in seven.
+    assert long_lengths("run", bounds) == (1_800, 2_100, 2_400, 2_700, 3_000, 3_300, 3_600)
+    # Rides from 45 minutes to 3 hours: 2,700 to 10,800 s, (10,800 - 2,700) / 300 + 1
+    # = 28 of them.
+    rides = long_lengths("bike", bounds)
+    assert (rides[0], rides[1], rides[-1], len(rides)) == (2_700, 3_000, 10_800, 28)
+    # No long swim, and no long run in a plan without the run.
+    assert long_lengths("swim", bounds) == ()
+    assert long_lengths("run", limits(phase, sports=("bike", "swim"))) == ()
+
+
+def test_the_fewest_key_sessions_a_brief_may_ask(phase: Methodology) -> None:
+    # The phase asks one a week at least: one in a week of seven planned days, and
+    # none in a week of six, which W-KEYS does not hold to its least.
+    assert keys_least(limits(phase)) == 1
+    assert keys_least(six_days(phase)) == 0
+    assert keys_least(limits(phase, planned_days=0, days={})) == 0
 
 
 def test_a_sport_with_no_easy_template_has_no_bounds(phase: Methodology) -> None:

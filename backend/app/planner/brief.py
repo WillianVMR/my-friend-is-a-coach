@@ -13,7 +13,8 @@ by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
 or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
-`long_bounds` and `on_the_steps` say what a brief may ask, for whoever fills one.
+`keys_least`, `long_bounds`, `long_lengths` and `on_the_steps` say what a brief may
+ask, for whoever fills one.
 """
 
 import math
@@ -333,6 +334,15 @@ def _check_days(days: Mapping[Weekday, tuple[Sport, ...]], limits: BriefLimits) 
     return None
 
 
+def keys_least(limits: BriefLimits) -> int:
+    """The fewest key sessions a brief of the week may ask: the phase's least a week
+    (`per_week.min`) in a week of seven planned days, else 0, since W-KEYS holds no week
+    of fewer than seven planned days to its least (spec 11.1). `check` reads it."""
+    if limits.planned_days == DAYS_IN_A_WEEK:
+        return limits.phase.key_sessions.per_week.min
+    return 0
+
+
 def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | None:
     bounds = limits.phase.key_sessions
     by_id: dict[str, KeyTemplate] = {one.id: one for one in bounds.templates}
@@ -343,8 +353,7 @@ def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | N
         return "key_sport_not_planned"
     if len(keys) > bounds.per_week.max:
         return "too_many_key_sessions"
-    # W-KEYS holds no week of fewer than seven planned days to its least (spec 11.1).
-    if limits.planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
+    if len(keys) < keys_least(limits):
         return "too_few_key_sessions"
     counts: dict[Sport, int] = {}
     for template, _ in templates:
@@ -374,6 +383,17 @@ def long_bounds(sport: Sport, limits: BriefLimits) -> tuple[int, int] | None:
     if sport not in limits.sports or sport not in LONG_SPORTS or not easy:
         return None
     return _up(min(one.duration.min for one in easy)), _down(max(one.duration.max for one in easy))
+
+
+def long_lengths(sport: Sport, limits: BriefLimits) -> tuple[int, ...]:
+    """Every length a brief may ask of the sport's long session this week, in seconds, from
+    the least to the most of `long_bounds` one step (`STEP`) apart; the empty tuple when
+    the sport has no long session this week. Whatever lists them works none out."""
+    bounds = long_bounds(sport, limits)
+    if bounds is None:
+        return ()
+    least, most = bounds
+    return tuple(range(least, most + 1, STEP))
 
 
 def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:

@@ -548,8 +548,11 @@ def _first_after(cycle: Sequence[KeyTemplate], before: Sequence[PlannedSession])
     return (ids.index(last.template_id) + 1) % len(ids)
 
 
-def _level(template: KeyTemplate, levels: Mapping[str, int]) -> int | None:
-    """The template's level: `levels`'s, its first when not named, its last when past it."""
+def level_of(template: KeyTemplate, levels: Mapping[str, int]) -> int | None:
+    """The template's level: `levels`'s, its first when not named, its last when past it.
+
+    Public since the week brief (stage 3): the brief's reading on the API says the
+    level a template would be planned at by this rule rather than repeat it."""
     if template.levels is None:
         return None
     return min(levels.get(template.id, 0), len(template.levels) - 1)
@@ -1074,7 +1077,7 @@ def _asked_keys(
     brief, stage 3).
 
     Each template is the key template of the phase with the id asked, at the
-    level asked, or at `_level` when the brief asks none. The constructor of
+    level asked, or at `level_of` when the brief asks none. The constructor of
     `WeekInputs` has refused an id the phase does not have.
     """
     brief = inputs.brief
@@ -1084,7 +1087,7 @@ def _asked_keys(
     chosen = [
         (
             by_id[one.template],
-            _level(by_id[one.template], inputs.levels) if one.level is None else one.level,
+            level_of(by_id[one.template], inputs.levels) if one.level is None else one.level,
         )
         for one in brief.keys
     ]
@@ -1111,7 +1114,7 @@ def weeks_by_count(
     2. The counts (`_counts`).
     3. For a count k: k templates of the cycle, walked from `first` on,
        wrapping round, a template skipped when its sport already has its
-       `per_sport_max` (`_choose`); each at its level (`_level`), made by
+       `per_sport_max` (`_choose`); each at its level (`level_of`), made by
        `key_session`. For the bike alone, the bike's templates in the file's
        order, k of them from `first` on.
     4. They are placed by `place_keys`; a count whose sessions cannot all be
@@ -1157,7 +1160,7 @@ def weeks_by_count(
     - `split`: the shares a sport is furthest behind by, in the slots and in
       the walk (`_count_week`, `_Easy`).
     - `keys`: one count, of exactly the key sessions asked, each at the level
-      asked or, when it asks none, at its level (`_level`), in place of the
+      asked or, when it asks none, at its level (`level_of`), in place of the
       counts and the cycle (`_asked_keys`); `first` is not read. The empty
       tuple is a week with no key session.
     - `long`: the first slot of a sport it names lasts exactly the seconds
@@ -1187,7 +1190,7 @@ def weeks_by_count(
             raise ValueError("the first template is the index of one of the phase's key templates")
         by_count = {
             count: [
-                (one, _level(one, inputs.levels))
+                (one, level_of(one, inputs.levels))
                 for one in _choose(cycle, first, count, phase.key_sessions.per_sport_max)
             ]
             for count in _counts(phase, inputs.week.planned_days, inputs.sports)
