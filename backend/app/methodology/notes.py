@@ -97,7 +97,12 @@ class CoachNotes:
 
 def notes_path(methodology_path: Path) -> Path:
     """Where the notes of a methodology file are: beside it, named after it."""
-    return methodology_path.with_name(methodology_path.stem + SUFFIX)
+    return methodology_path.with_name(notes_name(methodology_path.name))
+
+
+def notes_name(methodology_file_name: str) -> str:
+    """The name of a methodology file's notes: `made_up.coach.md` for `made_up.yaml`."""
+    return methodology_file_name.removesuffix(".yaml") + SUFFIX
 
 
 def methodology_of_notes(notes_name: str) -> str | None:

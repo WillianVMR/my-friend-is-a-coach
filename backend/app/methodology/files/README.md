@@ -29,3 +29,34 @@ A step has a `duration`, written with units as `15m` or `1h30m`. A step of a swi
 instead have a `distance_m`, a whole number of metres such as `400`; a step has one of
 the two, never both. A fill template has a `duration` from `min` to `max` in every
 sport.
+
+## Coach notes
+
+A methodology file may have coach notes beside it, named after it with `.coach.md`
+(`polarized_80_20.coach.md` beside `polarized_80_20.yaml`). They are prose for the coach,
+written from the file's sources, and are sent to the model after its instructions when
+the athlete has chosen that methodology. They are not part of the file's hash, so
+changing them changes no stored plan. Notes with no methodology file of their name are
+refused, and so is any other file here.
+
+The application checks the notes when it starts, with the file:
+
+- The first line is the record of the athlete's acceptance, exactly
+  `<!-- Reviewed and accepted by the athlete on YYYY-MM-DD. -->`, with a real day. It is
+  not sent. Notes without it are refused, so no notes ship that the athlete did not
+  review. No other HTML comment is allowed.
+- After it, every line that is not blank is a heading starting `## `, a list item
+  starting `- `, or a paragraph. A paragraph and an item are each one line. The notes
+  start with a heading.
+- Every paragraph and every item ends with at least one citation, one space before
+  each: a source's id in square brackets, or `[file]` for what this file itself sets. A
+  source's id is worked out from the first author's family name and the year, never
+  written in the file: `[seiler-2010]`, with a letter after the year where two sources
+  would share one, and `nd` for a source with no year. `get_methodology` gives each id.
+  A citation may also stand inside a line. An id the file does not give is refused.
+- A square bracket opens only a citation. No link, footnote, table, bold or code.
+- At most 2,500 words, counted on white space, the record left out.
+- A number may stand in the notes only where the coach's number check finds it in what
+  `get_methodology` returns for this file, citations left out: a share may be written as
+  a percent and seconds as minutes, as in a reply of the coach. A study's own figures,
+  such as how many weeks or subjects, are written in words or left out.
