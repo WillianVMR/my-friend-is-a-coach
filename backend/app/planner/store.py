@@ -135,6 +135,19 @@ def newest_plan_of_week(session: Session, athlete_id: uuid.UUID, monday: date) -
     ).first()
 
 
+def plans_of_week(session: Session, athlete_id: uuid.UUID, monday: date) -> list[Plan]:
+    """Every plan that generated the week from `monday`, newest first, in the order of
+    `newest_plan_of_week`: the latest `made_at`, then the greater id. The first, when
+    there is one, is the plan the week belongs to (step 13 of stage 3)."""
+    return list(
+        session.scalars(
+            select(Plan)
+            .where(Plan.athlete_id == athlete_id, Plan.week_start == monday)
+            .order_by(Plan.made_at.desc(), Plan.id.desc())
+        )
+    )
+
+
 def planned_mondays(session: Session, athlete_id: uuid.UUID) -> list[date]:
     """The Mondays of the weeks that have been generated, oldest first, each once."""
     return list(

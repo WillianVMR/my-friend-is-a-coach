@@ -8,98 +8,12 @@ from the options where the kind is listed, and the answer of `apply` is held aga
 whether the options list it.
 """
 
-from datetime import time
-from uuid import UUID
-
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.editing.commands import (
-    AddSession,
-    ChangeLevel,
-    Command,
-    DeleteSession,
-    Held,
-    LockSession,
-    MoveSession,
-    Refusal,
-    ReplaceSession,
-    ResizeSession,
-    SkipSession,
-    SwapSessions,
-    UnlockSession,
-    apply,
-)
-from app.editing.options import (
-    SESSION_COMMANDS,
-    SessionCommand,
-    SessionOption,
-    WeekOptions,
-    options,
-)
-from tests.strategies import EditCase, edit_cases
-
-# A length a resize takes when nothing refuses it first, for a resize not listed.
-_HOUR = 3_600
-
-
-def _command(
-    data: st.DataObject,
-    kind: SessionCommand,
-    one: SessionOption,
-    found: WeekOptions,
-    held: Held,
-    others: list[UUID],
-    every_template: list[str],
-) -> Command | None:
-    """A command of the kind naming the session: with arguments from the options when the
-    kind is listed, any otherwise. None when the options give nothing to send it with
-    (a listed replace with no template, a listed resize with no length)."""
-    listed = kind in one.takes
-    session = held.session
-    open_days = [day.day for day in found.days if day.open]
-    match kind:
-        case "move_session":
-            day = data.draw(st.sampled_from(open_days)) if listed else session.day
-            start = data.draw(st.sampled_from([session.start, time(5, 0), time(19, 30)]))
-            return MoveSession(one.id, day, start)
-        case "swap_sessions":
-            if listed:
-                return SwapSessions(one.id, data.draw(st.sampled_from(others)))
-            other = data.draw(st.sampled_from([*others, one.id]))
-            return SwapSessions(one.id, other)
-        case "replace_session":
-            if listed:
-                if not found.templates:
-                    return None
-                template = data.draw(st.sampled_from(found.templates))
-                level = (
-                    data.draw(st.none() | st.integers(0, template.levels - 1))
-                    if template.levels is not None
-                    else None
-                )
-                return ReplaceSession(one.id, template.id, level)
-            return ReplaceSession(one.id, data.draw(st.sampled_from(every_template)), None)
-        case "resize_session":
-            if listed:
-                assert one.lengths is not None
-                if not one.lengths:
-                    return None
-                return ResizeSession(one.id, data.draw(st.sampled_from(one.lengths)))
-            return ResizeSession(one.id, _HOUR)
-        case "change_level":
-            if listed:
-                assert one.levels is not None
-                return ChangeLevel(one.id, data.draw(st.integers(0, one.levels - 1)))
-            return ChangeLevel(one.id, 0)
-        case "skip_session":
-            return SkipSession(one.id)
-        case "delete_session":
-            return DeleteSession(one.id)
-        case "lock_session":
-            return LockSession(one.id)
-        case "unlock_session":
-            return UnlockSession(one.id)
+from app.editing.commands import Refusal, SwapSessions, apply
+from app.editing.options import SESSION_COMMANDS, options
+from tests.strategies import EditCase, add_command, addable, edit_cases, session_command
 
 
 @given(edit_cases(), st.data())
@@ -117,7 +31,7 @@ def test_a_kind_listed_is_applied_and_one_not_listed_is_refused(
         held = held_by_id[one.id]
         others = [other for other in changeable if other != one.id]
         for kind in SESSION_COMMANDS:
-            command = _command(data, kind, one, found, held, others, every_template)
+            command = session_command(data.draw, kind, one, found, held, others, every_template)
             if command is None:
                 continue
             answer = apply(case.sessions, [command], case.editing)
@@ -139,29 +53,11 @@ def test_a_kind_listed_is_applied_and_one_not_listed_is_refused(
 def test_a_session_added_from_the_options_is_applied(case: EditCase, data: st.DataObject) -> None:
     found = options(case.sessions, case.editing, {})
     open_days = [day.day for day in found.days if day.open]
-    addable = [one for one in found.templates if one.key or one.lengths]
+    templates = addable(found)
     assert found.adds == (bool(open_days) and bool(found.templates))
-    if not found.adds or not addable:
+    if not found.adds or not templates:
         return
-    template = data.draw(st.sampled_from(addable))
-    if template.key:
-        level = (
-            None
-            if template.levels is None
-            else data.draw(st.none() | st.integers(0, template.levels - 1))
-        )
-        seconds = None
-    else:
-        assert template.lengths
-        level = None
-        seconds = data.draw(st.sampled_from(template.lengths))
-    command = AddSession(
-        day=data.draw(st.sampled_from(open_days)),
-        start=data.draw(st.sampled_from([time(5, 0), time(18, 0)])),
-        template=template.id,
-        level=level,
-        seconds=seconds,
-    )
+    command = add_command(data.draw, found, templates)
 
     answer = apply(case.sessions, [command], case.editing)
 

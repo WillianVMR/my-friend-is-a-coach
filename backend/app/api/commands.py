@@ -26,26 +26,24 @@ from app.api.plan import PlannedWeek, SportShare, planned_week
 from app.api.planned import (
     EditViolation,
     PlanSession,
+    change_violations,
     edit_violation,
+    held_row,
     session_fields,
-    stored_violations,
 )
 from app.athlete.availability import by_start, clock_text, clock_time
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.week import week_of
 from app.auth.session import require_session
-from app.db.models import Plan, PlanChange
-from app.db.models import PlannedSession as PlannedSessionRow
+from app.db.models import Plan
 from app.db.session import get_session
 from app.editing import commands as rules
-from app.editing.commands import SENTENCES, Held
+from app.editing.commands import SENTENCES
 from app.editing.options import SessionCommand, WeekOptions, options
 from app.editing.preview import Side, changed
 from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
-from app.editing.stored import violation_from_json
 from app.methodology.schema import Sport
 from app.planner import store
-from app.planner.store import row_values
 from app.validation.violation import Violation
 
 router = APIRouter(prefix="/api/v1", tags=["commands"], dependencies=[Depends(require_session)])
@@ -124,6 +122,12 @@ class AddSent(_Command):
     seconds: int | None = None
 
 
+class RevertSent(_Command):
+    type: Literal["revert_change"]
+    # The id of a stored change of the week's current plan; a revert is sent alone.
+    change: uuid.UUID
+
+
 CommandSent = Annotated[
     MoveSent
     | SwapSent
@@ -134,7 +138,8 @@ CommandSent = Annotated[
     | DeleteSent
     | LockSent
     | UnlockSent
-    | AddSent,
+    | AddSent
+    | RevertSent,
     Field(discriminator="type"),
 ]
 
@@ -183,6 +188,8 @@ def _command(sent: CommandSent) -> rules.Command:
                 level=sent.level,
                 seconds=sent.seconds,
             )
+        case RevertSent():
+            return rules.RevertChange(change=sent.change)
 
 
 # --- what is answered -----------------------------------------------------------------------
@@ -368,7 +375,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
         return CommandsApplied(
             change=change.id,
             week=planned_week(store.generated_week(session, plan), request.app.state.methodologies),
-            violations=_stored_violations(change),
+            violations=change_violations(change),
         )
 
 
@@ -490,19 +497,6 @@ def _refusals() -> Iterator[None]:
         ) from None
 
 
-def _row(held: Held, week_id: uuid.UUID) -> PlannedSessionRow:
-    """A held session as a row built in memory and never added to the database session,
-    so `session_fields` and `brick_of` describe it as they describe a stored one."""
-    return PlannedSessionRow(
-        id=held.id,
-        plan_week_id=week_id,
-        **row_values(held.session, held.title),
-        origin=held.origin,
-        locked=held.locked,
-        status=held.status,
-    )
-
-
 def _violations(violations: Sequence[Violation], new: Sequence[bool]) -> list[EditViolation]:
     return [
         edit_violation(one.where, one.invariant, one.case, one.sentence, is_new)
@@ -510,14 +504,10 @@ def _violations(violations: Sequence[Violation], new: Sequence[bool]) -> list[Ed
     ]
 
 
-def _stored_violations(change: PlanChange) -> list[EditViolation]:
-    return stored_violations([violation_from_json(one) for one in change.violations])
-
-
 def _side(
     side: Side, week_id: uuid.UUID, new: Sequence[bool], touched: Sequence[bool]
 ) -> PreviewSide:
-    rows = [_row(one, week_id) for one in side.sessions]
+    rows = [held_row(one, week_id) for one in side.sessions]
     # A session of a side is warned by that side's own violations (a ruling of step 12
     # of stage 3): the week after the change is marked as it will be stored.
     places = [one.where for one in side.violations]

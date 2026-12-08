@@ -3,11 +3,16 @@ import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
   ApplySent,
+  ChangedSession,
+  ChangeEntry,
   CommandsApplied,
   CommandSent,
   CommandsPreview,
   EditOptions,
   EditTemplate,
+  HistorySession,
+  PlanHistory,
+  WeekHistory,
   PreviewSent,
   PreviewSide,
   SessionCommand,
@@ -3922,6 +3927,14 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    of too few key sessions broken. It says how to plan it
  *                    again; Generate again asks with the paragraph of a week
  *                    changed by hand, and then makes the week anew
+ *   history          the triathlon scene's next week changed by hand four
+ *                    times, with an earlier plan of the week that was changed
+ *                    once: its History (step 13 of stage 3) holds, newest
+ *                    first, a revert of the move (Undo), a skip the server
+ *                    refuses to revert because its day has passed, the move
+ *                    of the session added, reverted, and the add, whose
+ *                    session that later move also changed (Revert, with the
+ *                    sentence of a later change)
  *   norwegian        the triathlon scene's plan made with the Made-up
  *                    Norwegian file, its week's key ride Threshold 8-minute
  *                    repeats, whose work steps have a heart rate ceiling of
@@ -3949,6 +3962,16 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  * stays empty, its figures zero and no planned time in the zones, and what
  * was published of the sessions deleted or skipped is to be removed at the
  * next Publish.
+ *
+ * Every week these scenes generated answers its History (`GET /changes`, see
+ * `weekHistory`): one current plan and no change for a week nobody changed;
+ * the changes that made the week of `edited`, `file-changed` (where no change
+ * takes a revert, the week's own sentence said once), `removed` and
+ * `history`. An apply adds its change, newest, to the current plan's; a
+ * revert (`revert_change`) sets the sessions of its change back to how they
+ * were before it, and the change it reverts says "Reverted". A Generate that
+ * replaces a week keeps its plans as earlier ones under the new current plan.
+ * Of a revert's refusals only an unknown change is modelled.
  *
  * Wherever Generate can run, the week's brief answers with invented figures
  * in the scene's own terms (`GET /plan/brief`, see `weekBrief`): a plan of
@@ -3980,6 +4003,7 @@ const PLAN_SCENES = [
   'two-weeks',
   'file-changed',
   'removed',
+  'history',
   'norwegian',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
@@ -3993,6 +4017,7 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'edited' ||
   scene === 'file-changed' ||
   scene === 'removed' ||
+  scene === 'history' ||
   scene === 'norwegian'
 
 /** The scenes whose week has the brick scene's bricks. */
@@ -4637,6 +4662,48 @@ function removedWeek(monday: string, madeOn: string): PlannedWeek {
   }
 }
 
+/** The session the `history` scene's week had added, on its Friday at 18:00. */
+function addedSwim(monday: string): PlanSession {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  return {
+    ...sportSession(
+      monday,
+      serial + 9,
+      4,
+      '18:00',
+      2700,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      36,
+    ),
+    origin: 'manual',
+    locked: true,
+  }
+}
+
+/**
+ * The `history` scene's week from `monday`, invented: the triathlete's week
+ * with Monday's swim skipped and an easy swim added on the Friday, where the
+ * add put it (the later move of it was reverted). No rule is broken.
+ */
+function historyWeek(monday: string, madeOn: string): PlannedWeek {
+  const week = triathlonWeek(monday, madeOn)
+  const sessions = [
+    ...week.sessions.map((one): PlanSession =>
+      one.day === monday && one.sport === 'swim'
+        ? { ...one, skipped: true }
+        : one,
+    ),
+    addedSwim(monday),
+  ].sort((a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start))
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    edited: true,
+  }
+}
+
 /** The triathlete's plan: the plan towards an event, made with every threshold. */
 function triathlonPlan(monday: string, madeOn: string): StoredPlan {
   const plan = planTowardsEvent(monday, madeOn, false)
@@ -4856,6 +4923,11 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, removedWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'history': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, historyWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'brief': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       const week = withBrief(
@@ -4986,6 +5058,7 @@ function generate(
   // The brief sent is kept with the plan, and the week says what it set.
   const week = brief === null ? made : withBrief(made, brief, scene)
   state.plan = withTargetOf(plan, week)
+  historyGenerated(scene, replaced, week)
   state.weeks.set(monday, week)
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
 }
@@ -5382,6 +5455,10 @@ const COMMAND_SENTENCES = {
   past_day: 'A session is not moved to a day that has passed',
   no_such_template: "This week's methodology has no such template",
   changes_nothing: 'This change leaves the week as it was',
+  no_such_change: 'There is no such change of this week',
+  already_as_before:
+    'The sessions of that change are already as they were before it',
+  past_change: 'A change that reaches a day that has passed is not reverted',
 } as const
 
 const refusedCommand = (refusal: keyof typeof COMMAND_SENTENCES) => ({
@@ -5693,6 +5770,24 @@ function edited(
         command.seconds ?? 3600,
       )
       sessions.push({ ...made, id: null })
+      continue
+    }
+    if (command.type === 'revert_change') {
+      // Every session of the change as it was before it; one it added is deleted.
+      const change = currentChanges(scene, week).find(
+        (one) => one.id === command.change,
+      )
+      if (change === undefined) return refusedCommand('no_such_change')
+      for (const { before, after } of change.sessions) {
+        const index = at(after.id)
+        if (before === null || before.deleted) {
+          sessions = sessions.filter((_, each) => each !== index)
+          continue
+        }
+        const { deleted: _deleted, ...back } = before
+        if (index === -1) sessions.push(back)
+        else sessions[index] = back
+      }
       continue
     }
     const index = at(
@@ -6048,15 +6143,398 @@ function applyCommands(
     scene,
     week.sessions.filter((one) => !standing.has(one.id)),
   )
+  // The History, before the week is replaced, so that it reads the week as it was.
+  const change = `019b0c00-0000-7000-8000-c${String(Date.now() % 1e11).padStart(11, '0')}`
+  recordChange(scene, week, now, said.commands, found.preview, change)
   planStateOf(scene).weeks.set(week.week_start, now)
   lastPreviews.delete(scene)
   const body: CommandsApplied = {
-    change: `019b0c00-0000-7000-8000-c${String(Date.now() % 1e11).padStart(11, '0')}`,
+    change,
     week: now,
     violations: warnings,
   }
   lastApplied.set(scene, { token, body })
   return { status: 200, body }
+}
+
+// --- a week's History (step 13 of stage 3) --------------------------------------------------
+
+/** An instant of the day at the time, in UTC, as the server answers one. */
+const instantOf = (day: string, time: string) => `${day}T${time}:00Z`
+
+/** A session as the History shows it: on its own, so no brick and no warning, as on the server. */
+const asHistory = (one: PlanSession, deleted = false): HistorySession => ({
+  ...one,
+  brick: null,
+  warned: false,
+  deleted,
+})
+
+/** An invented id of the History, a plan's or a change's, from the week's Monday. */
+const historyId = (monday: string, offset: number) =>
+  `019b0c00-0000-7000-8000-${String((startOf(monday) / DAY_MS) * 10 + 600 + offset).padStart(12, '0')}`
+
+/** A change of the current plan, by default one that takes a revert and is not the newest. */
+function changeOf(
+  id: string,
+  madeAt: string,
+  kinds: ChangeEntry['kinds'],
+  sessions: ChangedSession[],
+  changes: Partial<ChangeEntry> = {},
+): ChangeEntry {
+  return {
+    id,
+    made_at: madeAt,
+    actor: 'athlete',
+    kinds,
+    reverts: null,
+    reverted: false,
+    changed_later: false,
+    newest: false,
+    takes_revert: true,
+    refused: null,
+    sessions,
+    violations: [],
+    ...changes,
+  }
+}
+
+/** A change of an earlier plan: to read only, as the server answers it. */
+const readOnly = (change: ChangeEntry): ChangeEntry => ({
+  ...change,
+  newest: false,
+  takes_revert: false,
+  refused: null,
+  changed_later: false,
+})
+
+/**
+ * The History of the scene's week as it was first generated: the changes
+ * that made the week of `edited`, `file-changed`, `removed` and `history`,
+ * invented to fit what each shows; none for every other week.
+ */
+function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
+  const monday = week.week_start
+  const plan = (changes: ChangeEntry[]): PlanHistory => ({
+    plan: historyId(monday, 90),
+    made_at: instantOf(week.made_on, '18:00'),
+    current: true,
+    changes,
+  })
+  const history = (plans: PlanHistory[]): WeekHistory => ({
+    week_start: monday,
+    week_end: week.week_end,
+    refused: scene === 'file-changed' ? EDIT_FILE_CHANGED : null,
+    plans,
+  })
+  const today = dayBefore(0)
+  const fresh = triathlonWeek(monday, week.made_on)
+  const named = (title: string) =>
+    fresh.sessions.find((one) => one.title === title)!
+  switch (scene) {
+    case 'edited':
+    case 'file-changed': {
+      const skipped = named('Short run intervals')
+      const moved = named('Endurance run on the treadmill')
+      const [keys, window] = editedWeek(monday, week.made_on).warnings
+      const changes = [
+        changeOf(
+          historyId(monday, 2),
+          instantOf(today, '08:25'),
+          ['move_session'],
+          [
+            {
+              before: asHistory(moved),
+              after: asHistory({
+                ...moved,
+                start: '20:30',
+                origin: 'manual',
+                locked: true,
+              }),
+            },
+          ],
+          { newest: true, violations: [keys!, window!] },
+        ),
+        changeOf(
+          historyId(monday, 1),
+          instantOf(today, '08:10'),
+          ['skip_session'],
+          [
+            {
+              before: asHistory(skipped),
+              after: asHistory({ ...skipped, skipped: true }),
+            },
+          ],
+          { violations: [keys!] },
+        ),
+      ]
+      // A file no longer installed: no change takes a revert, and none says why.
+      return history([
+        plan(
+          scene === 'file-changed'
+            ? changes.map((one) => ({ ...one, takes_revert: false }))
+            : changes,
+        ),
+      ])
+    }
+    case 'removed':
+      return history([
+        plan([
+          changeOf(
+            historyId(monday, 1),
+            instantOf(today, '08:40'),
+            fresh.sessions.map(() => 'delete_session' as const),
+            fresh.sessions.map((one) => ({
+              before: asHistory(one),
+              after: asHistory(one, true),
+            })),
+            {
+              newest: true,
+              violations: removedWeek(monday, week.made_on).warnings,
+            },
+          ),
+        ]),
+      ])
+    case 'history': {
+      const added = addedSwim(monday)
+      const movedLater = { ...added, start: '20:00' }
+      const swim = fresh.sessions.find(
+        (one) => one.day === monday && one.sport === 'swim',
+      )!
+      const yesterday = dayBefore(1)
+      const move = changeOf(
+        historyId(monday, 3),
+        instantOf(yesterday, '19:20'),
+        ['move_session'],
+        [{ before: asHistory(added), after: asHistory(movedLater) }],
+        {
+          reverted: true,
+          changed_later: true,
+          takes_revert: false,
+          refused: COMMAND_SENTENCES.already_as_before,
+          violations: [
+            {
+              invariant: 'S-WINDOW',
+              case: 'outside_window',
+              sentence: OUTSIDE_WINDOW,
+              day: added.day,
+              start: '20:00',
+              new: true,
+            },
+          ],
+        },
+      )
+      const lockedRide = named('Endurance ride outdoors')
+      return history([
+        plan([
+          changeOf(
+            historyId(monday, 5),
+            instantOf(today, '07:45'),
+            ['revert_change'],
+            [{ before: asHistory(movedLater), after: asHistory(added) }],
+            {
+              reverts: { id: move.id, made_at: move.made_at },
+              newest: true,
+            },
+          ),
+          changeOf(
+            historyId(monday, 4),
+            instantOf(today, '07:30'),
+            ['skip_session'],
+            [
+              {
+                before: asHistory(swim),
+                after: asHistory({ ...swim, skipped: true }),
+              },
+            ],
+            { takes_revert: false, refused: COMMAND_SENTENCES.past_change },
+          ),
+          move,
+          changeOf(
+            historyId(monday, 2),
+            instantOf(yesterday, '19:10'),
+            ['add_session'],
+            [{ before: null, after: asHistory(added) }],
+            { changed_later: true },
+          ),
+        ]),
+        {
+          plan: historyId(monday, 80),
+          made_at: instantOf(dayBefore(2), '18:00'),
+          current: false,
+          changes: [
+            readOnly(
+              changeOf(
+                historyId(monday, 1),
+                instantOf(dayBefore(2), '19:00'),
+                ['lock_session'],
+                [
+                  {
+                    before: asHistory(lockedRide),
+                    after: asHistory({ ...lockedRide, locked: true }),
+                  },
+                ],
+              ),
+            ),
+          ],
+        },
+      ])
+    }
+    default:
+      return history([plan([])])
+  }
+}
+
+/** Each scene's History of each week, by its Monday, kept while this server runs. */
+const storedHistories = new Map<PlanScene, Map<string, WeekHistory>>()
+
+function changesOf(scene: PlanScene, week: PlannedWeek): WeekHistory {
+  let weeks = storedHistories.get(scene)
+  if (weeks === undefined) {
+    weeks = new Map()
+    storedHistories.set(scene, weeks)
+  }
+  let found = weeks.get(week.week_start)
+  if (found === undefined) {
+    found = freshHistory(scene, week)
+    weeks.set(week.week_start, found)
+  }
+  return found
+}
+
+/** The changes of the current plan of the scene's week, newest first. */
+const currentChanges = (scene: PlanScene, week: PlannedWeek) =>
+  changesOf(scene, week).plans.find((one) => one.current)?.changes ?? []
+
+/**
+ * A change applied, as the History keeps it: the sessions the preview marks
+ * changed before it, as they were and as they are now (deleted when gone),
+ * then those it added, with the rules broken after it; it is the newest, and
+ * an older change that touched one of its sessions was changed later. A
+ * revert marks the change it reverts reverted, and a revert reverted gives
+ * its change back its revert. Thin, as the rest of this stand-in: the
+ * server's verdicts are its own.
+ */
+function recordChange(
+  scene: PlanScene,
+  week: PlannedWeek,
+  now: PlannedWeek,
+  commands: CommandSent[],
+  preview: CommandsPreview,
+  id: string,
+) {
+  const changes = currentChanges(scene, week)
+  const sessions: ChangedSession[] = []
+  for (const one of preview.before.sessions) {
+    if (!one.changed || one.id === null) continue
+    const { changed: _changed, ...was } = one
+    const before = asHistory({ ...was, id: one.id })
+    const later = now.sessions.find((each) => each.id === one.id)
+    sessions.push({
+      before,
+      after:
+        later === undefined ? { ...before, deleted: true } : asHistory(later),
+    })
+  }
+  for (const one of now.sessions) {
+    if (week.sessions.some((each) => each.id === one.id)) continue
+    // A session deleted by an earlier change and brought back by a revert was there, deleted.
+    const gone = changes
+      .flatMap((change) => change.sessions)
+      .find((each) => each.after.id === one.id && each.after.deleted)
+    sessions.push({ before: gone?.after ?? null, after: asHistory(one) })
+  }
+  const touched = new Set(sessions.map((one) => one.after.id))
+  for (const change of changes) {
+    change.newest = false
+    if (change.sessions.some((one) => touched.has(one.after.id))) {
+      change.changed_later = true
+    }
+  }
+  const first = commands[0]
+  const target =
+    first?.type === 'revert_change'
+      ? changes.find((one) => one.id === first.change)
+      : undefined
+  if (target !== undefined) {
+    target.reverted = true
+    target.takes_revert = false
+    target.refused = COMMAND_SENTENCES.already_as_before
+    const earlier = changes.find((one) => one.id === target.reverts?.id)
+    if (earlier !== undefined) {
+      earlier.reverted = false
+      earlier.takes_revert = true
+      earlier.refused = null
+    }
+  }
+  changes.unshift(
+    changeOf(
+      id,
+      new Date().toISOString(),
+      commands.map((one) => one.type),
+      sessions,
+      {
+        reverts:
+          target === undefined
+            ? null
+            : { id: target.id, made_at: target.made_at },
+        newest: true,
+        violations: preview.after.violations,
+      },
+    ),
+  )
+}
+
+/**
+ * A Generate that stores the week anew: the plans of the week it replaces
+ * become earlier ones, to read only, under the new current plan, which has
+ * no change.
+ */
+function historyGenerated(
+  scene: PlanScene,
+  replaced: PlannedWeek | undefined,
+  week: PlannedWeek,
+) {
+  const plans =
+    replaced === undefined
+      ? []
+      : changesOf(scene, replaced).plans.map((one) => ({
+          ...one,
+          current: false,
+          changes: one.changes.map(readOnly),
+        }))
+  let weeks = storedHistories.get(scene)
+  if (weeks === undefined) {
+    weeks = new Map()
+    storedHistories.set(scene, weeks)
+  }
+  weeks.set(week.week_start, {
+    week_start: week.week_start,
+    week_end: week.week_end,
+    refused: null,
+    plans: [
+      {
+        plan: `019b0c00-0000-7000-8000-d${String(Date.now() % 1e11).padStart(11, '0')}`,
+        made_at: new Date().toISOString(),
+        current: true,
+        changes: [],
+      },
+      ...plans,
+    ],
+  })
+}
+
+/** GET /changes: the History of the scene's week from `monday`. */
+function weekHistory(
+  monday: string,
+  scene: PlanScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
+  const week = planStateOf(scene).weeks.get(monday)
+  if (week === undefined) return NOT_GENERATED
+  return { status: 200, body: changesOf(scene, week) }
 }
 
 // --- what is planned on the Calendar -----------------------------------------------------------
@@ -7910,6 +8388,13 @@ function answer(
       return previewCommands(sent, planScene, inputs, history)
     case 'POST /api/v1/commands/apply':
       return applyCommands(sent, planScene, inputs, history)
+    case 'GET /api/v1/changes':
+      return weekHistory(
+        url.searchParams.get('week_start') ?? '',
+        planScene,
+        inputs,
+        history,
+      )
     default:
       return { status: 404, body: { detail: 'Not Found' } }
   }
