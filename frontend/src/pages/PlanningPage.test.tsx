@@ -229,7 +229,7 @@ describe('the week', () => {
     expect(asked(calls, WEEKS_PATH)).toEqual([])
   })
 
-  it('shows the week the newest plan generated: its days, its phase and kind in words, its loads, its time and what limited it', async () => {
+  it('shows the week the newest plan generated: its days, its phase and kind in words, its loads and what set its target, its time and what limited it', async () => {
     const calls = await open()
 
     const region = await weekRegion()
@@ -242,6 +242,7 @@ describe('the week', () => {
       ['Phase', 'Base'],
       ['Kind', 'Build'],
       ['Target load', '380.0'],
+      ['Set by', 'The progression'],
       ['Planned load', '274.0'],
       ['Time', '5 h 0 min'],
     ])

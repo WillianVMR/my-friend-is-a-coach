@@ -413,7 +413,7 @@ class PlanWeek(Base):
         CheckConstraint("kind in ('build', 'recovery', 'taper')", name="kind"),
         CheckConstraint("planned_days between 0 and 7", name="planned_days"),
         CheckConstraint(_finite_from_zero("target_load"), name="target_load"),
-        CheckConstraint("set_by in ('progression', 'ramp', 'ceiling')", name="set_by"),
+        CheckConstraint("set_by in ('progression', 'ramp', 'ceiling', 'brief')", name="set_by"),
         CheckConstraint(
             "limited_by in ('target', 'hours', 'windows', 'distribution', 'ramp')",
             name="limited_by",
@@ -433,7 +433,8 @@ class PlanWeek(Base):
     # The days of the week the plan plans: fewer than 7 in the week of the event.
     planned_days: Mapped[int]
     target_load: Mapped[float]
-    # Which of the progression, the ramp and the ceiling gave the target.
+    # Which of the progression, the ramp and the ceiling gave the target, or
+    # `brief` when the week's brief set it (migration 0024).
     set_by: Mapped[str] = mapped_column(Text)
     # What the week builder answered for the one week the plan generated: what
     # limited its load, and whether it is above its target. Both null on every

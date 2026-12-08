@@ -1,0 +1,102 @@
+{
+  "week_start": "2027-01-18",
+  "week_end": "2027-01-24",
+  "phase": "base",
+  "kind": "build",
+  "planned_days": 7,
+  "sports": ["bike", "run"],
+  "refused": null,
+  "load": {
+    "methodology": 477.0,
+    "set_by": "progression",
+    "most": 520.5
+  },
+  "split": {
+    "step": 5,
+    "least": 10,
+    "methodology": [
+      { "sport": "bike", "share": 0.625 },
+      { "sport": "run", "share": 0.375 }
+    ],
+    "suggested": [
+      { "sport": "bike", "percent": 65 },
+      { "sport": "run", "percent": 35 }
+    ]
+  },
+  "bricks": [
+    {
+      "day": "sat",
+      "date": "2027-01-23",
+      "kinds": ["bike_run"],
+      "preferred": "bike_run",
+      "methodology": "bike_run"
+    }
+  ],
+  "days": [
+    { "day": "mon", "date": "2027-01-18", "allowed": [] },
+    { "day": "tue", "date": "2027-01-19", "allowed": ["bike", "run"] },
+    { "day": "wed", "date": "2027-01-20", "allowed": ["bike", "run"] },
+    { "day": "thu", "date": "2027-01-21", "allowed": ["bike", "run"] },
+    { "day": "fri", "date": "2027-01-22", "allowed": ["bike"] },
+    { "day": "sat", "date": "2027-01-23", "allowed": ["bike", "run"] },
+    { "day": "sun", "date": "2027-01-24", "allowed": ["bike", "run"] }
+  ],
+  "keys": {
+    "least": 1,
+    "most": 2,
+    "per_sport": [
+      { "sport": "bike", "most": 2 },
+      { "sport": "run", "most": 1 }
+    ],
+    "templates": [
+      {
+        "id": "bike_short_intervals",
+        "name": "Short intervals",
+        "sport": "bike",
+        "levels": 5,
+        "level": 2
+      },
+      {
+        "id": "bike_long_intervals",
+        "name": "Long intervals",
+        "sport": "bike",
+        "levels": 3,
+        "level": 0
+      },
+      {
+        "id": "run_short_intervals",
+        "name": "Short run intervals",
+        "sport": "run",
+        "levels": 3,
+        "level": 0
+      },
+      {
+        "id": "run_long_intervals",
+        "name": "Long run intervals",
+        "sport": "run",
+        "levels": 3,
+        "level": 1
+      }
+    ],
+    "methodology": [
+      { "template": "bike_short_intervals", "level": 2 },
+      { "template": "run_long_intervals", "level": 1 }
+    ]
+  },
+  "long": [
+    {
+      "sport": "bike",
+      "least": 3600,
+      "most": 5400,
+      "lengths": [3600, 3900, 4200, 4500, 4800, 5100, 5400],
+      "methodology": 5400
+    },
+    {
+      "sport": "run",
+      "least": 1800,
+      "most": 3000,
+      "lengths": [1800, 2100, 2400, 2700, 3000],
+      "methodology": null
+    }
+  ]
+}

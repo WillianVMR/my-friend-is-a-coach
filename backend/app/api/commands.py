@@ -300,7 +300,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
             plan = session.get_one(Plan, change.plan_id)
         return CommandsApplied(
             change=change.id,
-            week=planned_week(store.generated_week(session, plan)),
+            week=planned_week(store.generated_week(session, plan), request.app.state.methodologies),
             violations=_stored_violations(change),
         )
 

@@ -16,10 +16,17 @@ from hypothesis import strategies as st
 from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
 from app.methodology.schema import Sport
+from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.plan import Before, MadePlan, make_plan
 from app.planner.stored import (
+    NOT_COMPARED,
+    bricks_asked,
     bricks_planned,
+    brief_filled,
+    brief_from_json,
+    brief_planned,
+    brief_to_json,
     parameters,
     same_inputs,
     snapshot_from_json,
@@ -33,7 +40,16 @@ from app.planner.stored import (
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.zones import TimeInZones
 from tests.planner.plans import lthr_step, step
-from tests.planner.test_plan import BUILD_MONDAY, EARLIER_PLAN, reference_inputs, sports_inputs
+from tests.planner.test_plan import (
+    A_BRIEF,
+    BUILD_MONDAY,
+    EARLIER_PLAN,
+    SUNDAY_BRICK,
+    a_week_before,
+    brick_inputs,
+    reference_inputs,
+    sports_inputs,
+)
 from tests.strategies import SETS_OF_SPORTS, sessions, sports_week_inputs, week_inputs
 
 
@@ -866,3 +882,238 @@ def test_copies_that_differ_only_by_a_brick_are_not_the_same() -> None:
 def test_bricks_stored_in_another_shape_are_refused(stored: Any) -> None:
     with pytest.raises(ValueError, match="a plan's brick"):
         bricks_planned({"preferences": {"bricks": stored}})
+
+
+# --- the week brief (stage 3) ------------------------------------------------------------------
+
+WHY = "A made-up reason"
+# Every field of a brief set: `A_BRIEF` and the brick of bike then run on Sunday.
+EVERY_FIELD = replace(A_BRIEF, bricks=SUNDAY_BRICK)
+EVERY_FIELD_STORED = {
+    "load": 400.0,
+    "split": {"bike": 60, "run": 20, "swim": 20},
+    "bricks": [["sun", "bike_run"]],
+    "days": {"tue": ["swim"]},
+    "keys": [
+        {"template": "bike_long_intervals", "level": 1},
+        {"template": "swim_long_intervals", "level": None},
+    ],
+    "long": {"bike": 7_200},
+}
+
+
+def copy_of(
+    brief: WeekBrief | None, *, why: str | None = WHY, before: Before | None = None
+) -> dict[str, Any]:
+    """The parameters of the reference build week of the three sports with a brick day on
+    Sunday, the week before `before` (the reference week before, of rides, unless told),
+    made with `brief`."""
+    week_before = a_week_before(with_a_leg=False) if before is None else before
+    inputs = replace(brick_inputs(week_before), brief=brief, brief_why=why)
+    answer = make_plan(inputs)
+    assert isinstance(answer, MadePlan), answer
+    return parameters(answer)
+
+
+def test_the_copy_of_a_plan_with_no_brief_and_no_brick_day_names_neither() -> None:
+    found = parameters(reference_plan())
+
+    assert set(found) == KEYS
+    assert brief_planned(found) is None
+    assert brief_filled(found) is None
+    assert bricks_asked(found) == ()
+
+
+def test_a_brief_with_every_field_set_is_stored_and_read_back() -> None:
+    found = copy_of(EVERY_FIELD)
+
+    assert found["brief"] == EVERY_FIELD_STORED
+    assert (found["brief_by"], found["brief_why"]) == ("athlete", WHY)
+    assert found["bricks_asked"] == [["sun", "bike_run"]]
+    assert found["version"] == 1
+    assert through_json(found) == found
+    assert brief_planned(through_json(found)) == EVERY_FIELD
+    assert brief_filled(through_json(found)) == ("athlete", WHY)
+    assert bricks_asked(through_json(found)) == SUNDAY_BRICK
+
+
+@pytest.mark.parametrize(
+    ("brief", "stored"),
+    [
+        (WeekBrief(load=0.0), {"load": 0.0}),
+        (WeekBrief(split={"swim": 20, "bike": 80}), {"split": {"bike": 80, "swim": 20}}),
+        (WeekBrief(bricks=()), {"bricks": []}),
+        (
+            WeekBrief(days={"sat": ("bike",), "tue": ("run", "swim")}),
+            {"days": {"tue": ["run", "swim"], "sat": ["bike"]}},
+        ),
+        (WeekBrief(keys=()), {"keys": []}),
+        (
+            WeekBrief(keys=(KeyChoice("a", 0), KeyChoice("a"))),
+            {"keys": [{"template": "a", "level": 0}, {"template": "a", "level": None}]},
+        ),
+        (WeekBrief(long={"run": 3_600, "bike": 9_000}), {"long": {"bike": 9_000, "run": 3_600}}),
+        (WeekBrief(days={}), {"days": {}}),
+        (WeekBrief(long={}), {"long": {}}),
+    ],
+)
+def test_each_field_of_a_brief_goes_there_and_back(
+    brief: WeekBrief, stored: dict[str, Any]
+) -> None:
+    found = brief_to_json(brief)
+
+    # As text, so that the order of a mapping's keys counts too.
+    assert json.dumps(found) == json.dumps(stored)
+    assert brief_from_json(through_json(found)) == brief
+
+
+def test_a_brief_with_no_why_stores_null() -> None:
+    found = copy_of(WeekBrief(load=400.0), why=None)
+
+    assert found["brief_why"] is None
+    assert brief_filled(found) == ("athlete", None)
+
+
+def test_a_brief_with_nothing_set_is_not_stored() -> None:
+    found = copy_of(WeekBrief())
+
+    assert not {"brief", "brief_by", "brief_why"} & set(found)
+
+
+def test_the_bricks_asked_are_stored_and_empty_when_the_week_is_asked_for_none() -> None:
+    # After the reference week before, of rides with no leg: the brick is asked.
+    asked = copy_of(None)
+    # With no week before: none is asked, and the list says so.
+    answer = make_plan(brick_inputs(None))
+    assert isinstance(answer, MadePlan), answer
+    none = parameters(answer)
+
+    assert asked["bricks_asked"] == [["sun", "bike_run"]]
+    assert bricks_asked(through_json(asked)) == SUNDAY_BRICK
+    assert none["bricks_asked"] == []
+    assert none["preferences"]["bricks"] == [["sun", "bike_run"]]
+    assert bricks_asked(through_json(none)) == ()
+
+
+def test_a_copy_without_bricks_asked_asks_every_brick_it_reads() -> None:
+    # A plan stored before the week brief.
+    old = {"preferences": {"bricks": [["tue", "swim_bike"], ["sat", "bike_run"]]}}
+
+    assert bricks_asked(old) == (("tue", "swim_bike"), ("sat", "bike_run"))
+    assert bricks_asked({}) == ()
+
+
+def test_copies_that_differ_by_a_field_of_the_brief_or_the_bricks_asked_are_not_the_same() -> None:
+    one = copy_of(EVERY_FIELD)
+    for key, value in (
+        ("load", 390.0),
+        ("split", {"bike": 50, "run": 30, "swim": 20}),
+        ("bricks", []),
+        ("days", {"tue": ["run"]}),
+        ("keys", []),
+        ("long", {"bike": 6_900}),
+    ):
+        other = through_json(one)
+        other["brief"][key] = value
+        assert not same_inputs(one, other), key
+        del other["brief"][key]
+        assert not same_inputs(one, other), key
+    without = {key: value for key, value in one.items() if key != "brief"}
+    assert not same_inputs(one, without)
+    asked = dict(one, bricks_asked=[])
+    assert not same_inputs(one, asked)
+    no_key = {key: value for key, value in one.items() if key != "bricks_asked"}
+    assert not same_inputs(one, no_key)
+
+
+def test_who_filled_a_brief_and_why_are_not_compared() -> None:
+    one = copy_of(EVERY_FIELD, why=WHY)
+    other = copy_of(EVERY_FIELD, why="Another made-up reason")
+    by_hand = dict(one, brief_by="someone else", brief_why=None)
+
+    assert {"brief_by", "brief_why"} <= NOT_COMPARED
+    assert other["brief_why"] != one["brief_why"]
+    assert same_inputs(one, other)
+    assert same_inputs(one, by_hand)
+
+
+@pytest.mark.parametrize(
+    ("stored", "message"),
+    [
+        ({}, "a brief is stored with one or more of the keys"),
+        ("load", "a brief is stored with one or more of the keys"),
+        ({"load": 1.0, "loud": 2.0}, "a brief is stored with one or more of the keys"),
+        ({"load": "400"}, "a brief's load is stored as a finite number"),
+        ({"load": True}, "a brief's load is stored as a finite number"),
+        ({"load": -1.0}, "a week's load is a finite number from 0"),
+        ({"split": []}, "a brief's split is stored as a mapping"),
+        ({"split": {"ski": 100}}, "a brief's split is keyed by sport"),
+        ({"split": {"bike": 100.0}}, "a brief's split is stored as a whole number"),
+        ({"split": {}}, "a split names one sport or more"),
+        ({"split": {"bike": 101}}, "a share of the split is a whole number from 0 to 100"),
+        ({"bricks": "sun"}, "a brief's bricks are stored as a list"),
+        ({"bricks": [["sun"]]}, "a plan's brick is stored as a list of two"),
+        ({"bricks": [["sun", "ski_run"]]}, "a plan's brick is a weekday and a kind"),
+        ({"bricks": [["sun", "bike_run"], ["sat", "bike_run"]]}, "in weekday order"),
+        ({"days": []}, "a brief's days are stored as a mapping"),
+        ({"days": {"someday": ["bike"]}}, "a brief's day is a weekday with a list of sports"),
+        ({"days": {"tue": "bike"}}, "a brief's day is a weekday with a list of sports"),
+        ({"days": {"tue": ["run", "bike"]}}, "in the order bike, run, swim"),
+        ({"days": {"tue": []}}, "in the order bike, run, swim"),
+        ({"keys": {}}, "a brief's keys are stored as a list"),
+        ({"keys": [{"template": "a"}]}, "a brief's key session is stored with exactly the keys"),
+        ({"keys": [{"template": "a", "level": 1.0}]}, "a key session's level is stored as a whole"),
+        ({"keys": [{"template": 3, "level": None}]}, "names a key template"),
+        ({"long": {"swim": "1800"}}, "a brief's long sessions is stored as a whole number"),
+        ({"long": {"bike": 0}}, "a long session lasts a whole number of seconds above 0"),
+    ],
+)
+def test_a_brief_stored_in_another_shape_is_refused(stored: Any, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        brief_planned({"brief": stored})
+
+
+@pytest.mark.parametrize(
+    "copy",
+    [
+        {"brief": {"load": 1.0}},
+        {"brief": {"load": 1.0}, "brief_by": "athlete"},
+        {"brief_by": "athlete", "brief_why": None},
+        {"brief_why": None},
+    ],
+    ids=["no who nor why", "no why", "no brief", "why alone"],
+)
+def test_who_and_why_are_stored_with_a_brief_and_only_with_it(copy: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="stored with who filled it and why"):
+        brief_filled(copy)
+
+
+@pytest.mark.parametrize(
+    ("by", "why", "message"),
+    [
+        ("coach", None, "a brief is filled by one of"),
+        (None, None, "a brief is filled by one of"),
+        ("athlete", 3, "why a brief was filled is stored as text or null"),
+    ],
+)
+def test_who_filled_a_brief_and_why_of_another_shape_are_refused(
+    by: Any, why: Any, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        brief_filled({"brief": {"load": 1.0}, "brief_by": by, "brief_why": why})
+
+
+@pytest.mark.parametrize(
+    ("stored", "message"),
+    [
+        ("sun", "a plan's bricks asked are a list of pairs"),
+        (None, "a plan's bricks asked are a list of pairs"),
+        ([["sun"]], "a plan's brick is stored as a list of two"),
+        ([["someday", "bike_run"]], "a plan's brick is a weekday and a kind"),
+        ([["sun", "bike_run"], ["sun", "swim_run"]], "a weekday at most once"),
+        ([["sun", "bike_run"], ["tue", "swim_run"]], "in weekday order"),
+    ],
+)
+def test_bricks_asked_stored_in_another_shape_are_refused(stored: Any, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        bricks_asked({"bricks_asked": stored})

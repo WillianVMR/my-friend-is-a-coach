@@ -52,7 +52,10 @@ out a number of its own:
    week; the fitness before a week is the one the outline carries to it, from
    the fitness before the plan, stepped by `fitness_after` over `spread` of
    each earlier week's target, as `build_outline` steps it; the week before is
-   the week built just before it, none for the first.
+   the week built just before it, none for the first; and the week's brief is
+   `week_brief(None, ...)` of the athlete's preferences and that week before,
+   as a generated plan's is (the week brief, stage 3): the bricks every second
+   week, none in the first.
 
 Three of each plan's weeks are its reference weeks: the last build week of the
 build phase that a recovery week follows, that recovery week, and the event's
@@ -67,7 +70,8 @@ legs, and a session that is no leg writes nothing of it. The cyclist's weeks
 are in `reference_weeks.json`, the triathlete's in
 `reference_triathlon_weeks.json`, the triathlete with a brick's in
 `reference_brick_weeks.json`. `--show` says a leg as a leg, and each week the
-bricks it left out (`app.planner.bricks.left_out`) when there are any. Run from
+bricks asked of it that it left out (`app.planner.bricks.left_out`) when there are
+any. Run from
 `backend/`:
 
     uv run python -m tests.planner.reference --write   # writes the three files anew
@@ -101,6 +105,7 @@ from app.planner.outline import (
     fitness_after,
     spread,
 )
+from app.planner.plan import week_brief
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.planner.zones import ZONES, time_in_zones
 from app.publishing.text import PACE_UNITS, pace_text
@@ -322,7 +327,8 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
     weeks = outline(by_phase, athlete).weeks
     which = _which(weeks)
     fitness = athlete.fitness
-    before: tuple[PlannedSession, ...] = ()
+    # None for the first week: no generated week comes before it.
+    before: tuple[PlannedSession, ...] | None = None
     planned: list[Planned] = []
     for index, week in enumerate(weeks):
         inputs = WeekInputs(
@@ -334,8 +340,9 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
             snapshot=athlete.snapshot,
             levels=athlete.levels,
             fitness_before=fitness,
-            before=before,
+            before=() if before is None else before,
             sports=athlete.sports,
+            brief=week_brief(None, athlete.preferences, before),
         )
         answer = build_week(inputs)
         if isinstance(answer, Refusal):
@@ -538,7 +545,7 @@ def _week_lines(planned: Planned) -> list[str]:
     inputs = planned.inputs
     kinds = dict(inputs.preferences.bricks)
     missing = left_out(
-        inputs.preferences.bricks,
+        _bricks_asked(inputs),
         week.week,
         week.planned_days,
         inputs.preferences.rest_day,
@@ -569,6 +576,15 @@ def _week_lines(planned: Planned) -> list[str]:
             )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
     return lines
+
+
+def _bricks_asked(inputs: WeekInputs) -> tuple[tuple[Weekday, BrickKind], ...]:
+    """The bricks the week was asked to hold: its brief's, which `plan` always fills for an
+    athlete with a brick day, else the preferences', which are then none."""
+    brief = inputs.brief
+    if brief is not None and brief.bricks is not None:
+        return brief.bricks
+    return inputs.preferences.bricks
 
 
 def _kind_words(kind: BrickKind) -> str:

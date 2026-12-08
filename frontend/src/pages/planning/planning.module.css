@@ -411,3 +411,176 @@
   color: var(--ink);
   white-space: nowrap;
 }
+
+/* --- the week's brief ----------------------------------------------------- */
+
+/* The brief in the Generate block: set apart by a line above it. */
+.brief {
+  margin: 0.75rem 0 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.briefHeading {
+  margin: 0 0 0.375rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.briefHeading:focus {
+  outline: none;
+}
+
+.briefHeading:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+/* One group under another, each in a box of its own. */
+.briefGroups {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.briefGroup {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.briefGroup > legend {
+  padding: 0 0.25rem;
+  font-weight: 700;
+}
+
+/* The box that turns a group on, tall enough for a thumb. */
+.briefSwitch,
+.briefChoice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.briefSwitch input,
+.briefChoice input {
+  margin: 0;
+  accent-color: var(--lane);
+}
+
+.briefOff {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.briefList {
+  margin: 0;
+  padding-left: 1.125rem;
+  color: var(--ink-soft);
+}
+
+.briefHint {
+  margin: 0.375rem 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+/* Fields side by side where there is room; one under another on a phone. */
+.briefRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+}
+
+.briefField {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.briefField label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.briefInput {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* The sports of each day: as many days to a row as fit, three sports to a line. */
+.briefDays {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.briefDay {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.briefDay legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.briefChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.briefKeys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.briefKey {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* What a generated week's brief set, under the week's sums. */
+.briefSet {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--lane);
+  background: var(--paper);
+}
+
+.briefSetHeading {
+  margin: 0 0 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.briefSetList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.briefSetName {
+  font-weight: 600;
+}

@@ -37,6 +37,7 @@ import type {
   ThresholdProposals,
   Thresholds,
   ThresholdsConfirmed,
+  WeekBriefOptions,
 } from '../api/types'
 import activity from './examples/activity.json'
 import profile from './examples/athlete.json'
@@ -61,6 +62,7 @@ import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
+import planBrief from './examples/plan-brief.json'
 import planSession from './examples/plan-session.json'
 import planWeeks from './examples/plan-weeks.json'
 import plan from './examples/plan.json'
@@ -129,6 +131,7 @@ const checkedMethodology: AsJson<MethodologyDetail> = methodology
 const checkedPlan: AsJson<Plan> = plan
 const checkedPlanWeeks: AsJson<PlanWeeks> = planWeeks
 const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
+const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
 const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
@@ -172,6 +175,7 @@ export const methodologyExample = checkedMethodology as MethodologyDetail
 export const planExample = checkedPlan as Plan
 export const planWeeksExample = checkedPlanWeeks as PlanWeeks
 export const planSessionExample = checkedPlanSession as PlannedSessionDetail
+export const planBriefExample = checkedPlanBrief as WeekBriefOptions
 export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
 export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview

@@ -5,6 +5,7 @@ the made-up file of `tests.methodology.documents`. Every number is invented.
 """
 
 import json
+import math
 from dataclasses import replace
 from datetime import date, time, timedelta
 from pathlib import Path
@@ -13,27 +14,32 @@ from typing import Any
 import pytest
 
 from app.athlete.availability import WEEKDAYS, Weekday, Window
+from app.athlete.bricks import BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.methodology.schema import Sport
+from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.ceiling import ceilings
 from app.planner.model import PlannedSession, Snapshot
-from app.planner.outline import OutlineInputs, build_outline
+from app.planner.outline import FirstWeek, OutlineInputs, build_outline
 from app.planner.plan import (
     NOTHING_FITS,
     NOTHING_FITS_SENTENCE,
     Before,
+    BriefRefusal,
     Event,
     MadePlan,
     PlanInputs,
+    brief_reading,
     empty_phase,
     empty_phase_text,
     first_position,
     make_plan,
     refusal_text,
     title_of,
+    week_brief,
 )
-from app.planner.week import Refusal
+from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import WeekContext, validate_week
 from tests.planner import reference
 from tests.validation.weeks import MONDAY, methodology
@@ -492,3 +498,273 @@ def test_a_template_the_file_does_not_have_has_no_title() -> None:
 
     with pytest.raises(ValueError, match="no template"):
         title_of(reference.polarized(), session)
+
+
+# --- the week brief (stage 3) ---------------------------------------------------------------
+
+# The reference build week planned for the three sports (`sports_inputs`): a build
+# week whose progression aims at the last build week's 441.87 x 1.06 = 468.38,
+# under the most its ramp and ceiling allow. The brief asks a lighter week of 400,
+# 60, 20 and 20 percent, Tuesday for the swim alone, the bike's long intervals at
+# their second level and the swim's long intervals at the level they stand at, and
+# a long ride of two hours.
+A_BRIEF = WeekBrief(
+    load=400.0,
+    split={"bike": 60, "run": 20, "swim": 20},
+    days={"tue": ("swim",)},
+    keys=(KeyChoice("bike_long_intervals", 1), KeyChoice("swim_long_intervals")),
+    long={"bike": 7_200},
+)
+
+
+def with_brief(inputs: PlanInputs, brief: WeekBrief | None) -> PlanInputs:
+    return replace(inputs, brief=brief)
+
+
+def test_a_brief_that_passes_is_built_into_the_first_week() -> None:
+    inputs = with_brief(sports_inputs(), A_BRIEF)
+
+    plan = made(inputs)
+
+    first = plan.outline.weeks[0]
+    assert (first.kind, first.target_load, first.set_by) == ("build", 400.0, "brief")
+    sessions = plan.built.week.sessions
+    # The keys asked, each at the level asked or its first (no level is set for it).
+    assert [(one.template_id, one.level) for one in sessions if one.key] == [
+        ("bike_long_intervals", 1),
+        ("swim_long_intervals", 0),
+    ]
+    # Tuesday holds swims alone; the bike's first easy slot, Saturday's, lasts two hours.
+    tuesday = inputs.week.days[1]
+    assert {one.sport for one in sessions if one.day == tuesday} == {"swim"}
+    saturday = inputs.week.days[5]
+    assert [(one.sport, one.seconds) for one in sessions if one.day == saturday] == [
+        ("bike", 7_200)
+    ]
+    # The split, the days and the long ride reach the builder as asked: the week is
+    # the builder's with that brief on the outline's week.
+    assert plan.built == build_week(
+        WeekInputs(
+            methodology=inputs.methodology,
+            week=first,
+            windows=inputs.windows,
+            limits=inputs.limits,
+            preferences=inputs.preferences,
+            snapshot=inputs.snapshot,
+            levels=inputs.levels,
+            fitness_before=inputs.fitness,
+            before=() if inputs.before is None else inputs.before.sessions,
+            sports=inputs.sports,
+            brief=A_BRIEF,
+        )
+    )
+    assert plan.bricks_asked == ()
+    assert plan.inputs == inputs
+
+
+def test_the_weeks_after_a_load_set_in_a_brief_follow_from_it() -> None:
+    plan = made(with_brief(sports_inputs(), WeekBrief(load=400.0)))
+
+    # The next week is a recovery week: 400 x 0.65 = 260, the Polarized file's
+    # factor; the build week after it 400 x 1.06 = 424, under its ramp and ceiling.
+    recovery, build = plan.outline.weeks[1:3]
+    assert (recovery.kind, recovery.set_by) == ("recovery", "progression")
+    assert recovery.target_load == pytest.approx(260.0)
+    assert (build.kind, build.set_by) == ("build", "progression")
+    assert build.target_load == pytest.approx(424.0)
+
+
+@pytest.mark.parametrize(
+    ("brief", "case"),
+    [
+        # Far above anything the ramp of the week allows.
+        (WeekBrief(load=10_000.0), "load_above_most"),
+        (WeekBrief(split={"bike": 100}), "split_not_the_sports"),
+        (WeekBrief(keys=(KeyChoice("no_such_template"),)), "no_such_key_session"),
+        (WeekBrief(long={"swim": 1_800}), "no_long_session"),
+    ],
+)
+def test_a_brief_that_does_not_pass_is_refused_with_its_case(brief: WeekBrief, case: str) -> None:
+    answer = make_plan(with_brief(sports_inputs(), brief))
+
+    assert answer == BriefRefusal(case)  # type: ignore[arg-type]
+    assert isinstance(answer, BriefRefusal)
+    assert answer.sentence
+
+
+def test_a_refusals_sentence_is_its_cases() -> None:
+    assert BriefRefusal("split_not_the_sports").sentence == (
+        "The split names every sport of this week's plan, and no other"
+    )
+
+
+def test_a_brief_is_refused_before_the_week_is() -> None:
+    closed = replace(sports_inputs(), windows=dict.fromkeys(sports_inputs().week.days, ()))
+
+    assert make_plan(with_brief(closed, WeekBrief(split={"bike": 100}))) == BriefRefusal(
+        "split_not_the_sports"
+    )
+    refused = make_plan(with_brief(closed, WeekBrief(load=400.0)))
+    assert isinstance(refused, Refusal)
+    assert refused.case == "no_window_for_a_key_session"
+
+
+def test_a_brief_with_nothing_set_is_no_brief() -> None:
+    inputs = sports_inputs()
+
+    plan = made(with_brief(inputs, WeekBrief()))
+    without = made(inputs)
+
+    assert (plan.outline, plan.built, plan.ceilings, plan.empty_phases) == (
+        without.outline,
+        without.built,
+        without.ceilings,
+        without.empty_phases,
+    )
+    assert plan.outline.weeks[0].set_by != "brief"
+    assert plan.bricks_asked == without.bricks_asked == ()
+
+
+# A brick of bike then run on Sunday, whose window of 07:00 to 10:00 allows every sport.
+SUNDAY_BRICK: tuple[tuple[Weekday, BrickKind], ...] = (("sun", "bike_run"),)
+
+
+def brick_inputs(before: Before | None) -> PlanInputs:
+    """The reference build week of the three sports with a brick day on Sunday."""
+    inputs = sports_inputs()
+    return replace(
+        inputs, preferences=replace(inputs.preferences, bricks=SUNDAY_BRICK), before=before
+    )
+
+
+def legs(plan: MadePlan) -> list[tuple[str, str, int]]:
+    return [
+        (one.day.strftime("%a"), one.sport, one.brick)
+        for one in plan.built.week.sessions
+        if one.brick is not None
+    ]
+
+
+def a_week_before(*, with_a_leg: bool) -> Before:
+    """The reference week before (of rides, none a leg), or the same with its last session
+    made the first leg of a brick."""
+    before = reference_inputs(BUILD_MONDAY).before
+    assert before is not None
+    sessions = before.sessions
+    if with_a_leg:
+        sessions = (*sessions[:-1], replace(sessions[-1], brick=1))
+    return replace(before, sessions=sessions)
+
+
+def test_with_no_week_before_a_week_holds_no_brick() -> None:
+    plan = made(brick_inputs(None))
+
+    assert plan.bricks_asked == ()
+    assert legs(plan) == []
+
+
+def test_after_a_week_with_no_leg_a_week_holds_its_bricks() -> None:
+    plan = made(brick_inputs(a_week_before(with_a_leg=False)))
+
+    assert plan.bricks_asked == SUNDAY_BRICK
+    assert legs(plan) == [("Sun", "bike", 1), ("Sun", "run", 2)]
+
+
+def test_after_a_week_that_held_a_brick_a_week_holds_none() -> None:
+    plan = made(brick_inputs(a_week_before(with_a_leg=True)))
+
+    assert plan.bricks_asked == ()
+    assert legs(plan) == []
+
+
+def test_a_briefs_bricks_override_the_cadence_both_ways() -> None:
+    asked = made(with_brief(brick_inputs(None), WeekBrief(bricks=SUNDAY_BRICK)))
+    none = made(with_brief(brick_inputs(a_week_before(with_a_leg=False)), WeekBrief(bricks=())))
+
+    assert asked.bricks_asked == SUNDAY_BRICK
+    assert legs(asked) == [("Sun", "bike", 1), ("Sun", "run", 2)]
+    assert none.bricks_asked == ()
+    assert legs(none) == []
+
+
+def test_a_brick_of_a_sport_not_planned_is_not_asked() -> None:
+    inputs = replace(brick_inputs(a_week_before(with_a_leg=False)), sports=("bike", "swim"))
+
+    plan = made(inputs)
+
+    assert plan.bricks_asked == ()
+    assert legs(plan) == []
+
+
+def test_the_brief_a_week_is_built_with() -> None:
+    wishes = brick_inputs(None).preferences
+    plain = reference_inputs(BUILD_MONDAY).preferences
+    rides = a_week_before(with_a_leg=False).sessions
+    held = a_week_before(with_a_leg=True).sessions
+    # No brief and no brick day: no brief at all, so the week is built as before.
+    assert week_brief(None, plain, rides) is None
+    assert week_brief(WeekBrief(), plain, rides) is None
+    # No brief and a brick day: the bricks every second week, none at first.
+    assert week_brief(None, wishes, None) == WeekBrief(bricks=())
+    assert week_brief(None, wishes, rides) == WeekBrief(bricks=SUNDAY_BRICK)
+    assert week_brief(None, wishes, held) == WeekBrief(bricks=())
+    # A brief's own bricks stand; its other fields are kept as they are.
+    assert week_brief(WeekBrief(bricks=()), wishes, rides) == WeekBrief(bricks=())
+    assert week_brief(WeekBrief(load=300.0), wishes, rides) == WeekBrief(
+        load=300.0, bricks=SUNDAY_BRICK
+    )
+    assert week_brief(WeekBrief(load=300.0), plain, rides) == WeekBrief(load=300.0, bricks=())
+
+
+# --- what a brief is held against ---------------------------------------------------------------
+
+
+def test_what_a_brief_of_the_made_up_athletes_week_is_held_against(tmp_path: Path) -> None:
+    # The made-up athlete of `made_up_inputs`, with one key session a week in the
+    # build: four weeks to the event, the first a build week of the base at place
+    # 1 of the cycle of 2 build weeks and 1 recovery week. The progression asks 40 x
+    # 1.05 = 42; the ramp of 4 from a fitness of 10 allows 7 (4 / c + 10) = 252.39
+    # (`tests.planner.outlines`); the ceiling, the load of the intervals alone, is
+    # under both, so it sets the week and is the most a brief may ask.
+    inputs = made_up_inputs(
+        tmp_path, {"per_week": {"min": 1, "max": 1}, "per_sport_max": {"bike": 1}}
+    )
+
+    reading = brief_reading(inputs)
+
+    ceiling = reading.ceilings["base"]
+    c = 1 - math.exp(-1 / 6)
+    assert ceiling < 42.0 < 7 * (4 / c + 10)
+    assert reading.first == FirstWeek(
+        kind="build", planned_days=7, target=ceiling, set_by="ceiling", most=ceiling
+    )
+    assert reading.first_position == 0
+    assert reading.outline.weeks[0].target_load == ceiling
+    assert reading.limits.load_most == ceiling
+    assert reading.limits.sports == ("bike",)
+    assert reading.limits.planned_days == 7
+    assert dict(reading.limits.days) == dict.fromkeys(WEEKDAYS, ("bike",))
+    assert reading.limits.phase == inputs.methodology.phase("base")
+    assert reading.bricks == ()
+    # The week built with no brief: the intervals alone, the ceiling's load.
+    assert isinstance(reading.built, BuiltWeek)
+    assert [one.template_id for one in reading.built.week.sessions] == ["bike_made_up_intervals"]
+    assert reading.built.load == ceiling
+    assert reading.built == made(inputs).built
+
+
+def test_what_a_brief_is_held_against_does_not_read_the_brief() -> None:
+    inputs = sports_inputs()
+
+    assert brief_reading(with_brief(inputs, A_BRIEF)) == brief_reading(inputs)
+
+
+def test_the_bricks_a_week_holds_with_no_brief_are_read_with_it() -> None:
+    assert brief_reading(brick_inputs(None)).bricks == ()
+    reading = brief_reading(brick_inputs(a_week_before(with_a_leg=False)))
+    assert reading.bricks == SUNDAY_BRICK
+    assert isinstance(reading.built, BuiltWeek)
+    assert any(one.brick is not None for one in reading.built.week.sessions)
+    # A brick of a sport not planned is not among them.
+    bike_and_swim = replace(brick_inputs(a_week_before(with_a_leg=False)), sports=("bike", "swim"))
+    assert brief_reading(bike_and_swim).bricks == ()

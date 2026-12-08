@@ -1017,6 +1017,79 @@ def test_downgrade_from_0023_removes_them_and_upgrade_works_again(
     }
 
 
+def _plan_week_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return [tuple(row) for row in connection.execute(text("select * from plan_week"))]
+
+
+def _set_by(engine: Engine, value: str) -> None:
+    """The stored week's target set by `value`: a made-up change to try the check."""
+    with engine.begin() as connection:
+        connection.execute(text("update plan_week set set_by = :value"), {"value": value})
+
+
+def _plan_week_set_by_check(engine: Engine) -> str:
+    return next(
+        check["sqltext"]
+        for check in inspect(engine).get_check_constraints("plan_week")
+        if check["name"] == "ck_plan_week_set_by"
+    )
+
+
+def test_migration_0024_takes_a_target_set_in_a_brief_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0023")
+    _store_a_planned_session_at_0014(engine)
+    with pytest.raises(IntegrityError):
+        _set_by(engine, "brief")
+    before = _plan_week_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0024")
+
+    assert _plan_week_rows(engine) == before
+    _set_by(engine, "brief")
+    with pytest.raises(IntegrityError):
+        _set_by(engine, "chance")
+
+
+def test_downgrade_from_0024_puts_the_check_of_0014_back_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0023")
+    _store_a_planned_session_at_0014(engine)
+    before = _plan_week_rows(engine)
+    check_before = _plan_week_set_by_check(engine)
+    command.upgrade(alembic_config(migrated_database), "0024")
+
+    command.downgrade(alembic_config(migrated_database), "0023")
+
+    assert _plan_week_set_by_check(engine) == check_before
+    assert _plan_week_rows(engine) == before
+    with pytest.raises(IntegrityError):
+        _set_by(engine, "brief")
+
+    command.upgrade(alembic_config(migrated_database), "0024")
+
+    _set_by(engine, "brief")
+
+
+def test_downgrade_from_0024_is_refused_while_a_week_set_in_a_brief_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0023")
+    _store_a_planned_session_at_0014(engine)
+    command.upgrade(alembic_config(migrated_database), "0024")
+    _set_by(engine, "brief")
+    before = _plan_week_rows(engine)
+
+    # A stored plan is never changed or deleted to make room for the old check.
+    with pytest.raises(IntegrityError):
+        command.downgrade(alembic_config(migrated_database), "0023")
+
+    assert _plan_week_rows(engine) == before
+
+
 # --- migration 0024: the coach's conversations --------------------------------------------
 
 CONVERSATION_TABLES = ("conversation", "conversation_message")

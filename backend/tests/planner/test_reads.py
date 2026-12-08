@@ -231,6 +231,50 @@ def test_a_week_outside_those_asked_for_is_not_read() -> None:
     assert reference(5) == 1000.0
 
 
+# A load set in a brief carries the progression on (decided by the athlete on
+# 2026-12-08): the weeks back are 25 January (292), 18 January (449), 11
+# January (424), 4 January (400) and 28 December (1,000).
+
+
+def from_a_brief(weeks: int, *mondays: date) -> float:
+    return reference_load(
+        week_of(FEBRUARY),
+        weeks=weeks,
+        done=DONE_FOUR_WEEKS,
+        series_last_day=day(27),
+        planned={},
+        set_in_a_brief=mondays,
+    )
+
+
+def test_a_week_set_in_a_brief_just_before_is_the_only_one_looked_back_on() -> None:
+    # 25 January alone: 292, not 1,000.
+    assert from_a_brief(5, day(21)) == 292.0
+
+
+def test_a_week_set_in_a_brief_two_back_stops_the_look_back_there() -> None:
+    # 25 and 18 January: 292 and 449.
+    assert from_a_brief(5, day(14)) == 449.0
+
+
+def test_a_week_set_in_a_brief_furthest_back_is_looked_back_on() -> None:
+    # Every week of the five, 28 December included: 1,000.
+    assert from_a_brief(5, day(-7)) == 1000.0
+
+
+def test_a_week_set_in_a_brief_beyond_the_weeks_looked_at_changes_nothing() -> None:
+    # 28 December is the fifth week back; four are looked at: 449.
+    assert from_a_brief(4, day(-7)) == 449.0
+    assert from_a_brief(4, day(-14), day(35)) == 449.0
+
+
+def test_of_two_weeks_set_in_a_brief_the_nearer_stops_the_look_back() -> None:
+    # 18 and 4 January: the look-back stops at 18 January, 292 and 449.
+    assert from_a_brief(5, day(0), day(14)) == 449.0
+    # 25 and 11 January: it stops at 25 January, 292.
+    assert from_a_brief(5, day(7), day(21)) == 292.0
+
+
 def test_a_running_week_adds_what_was_done_and_what_is_planned() -> None:
     # Planning the week of 8 February; the week of 1 February runs, the series
     # reaching Wednesday 3 February. Done: 60 on Monday, 90 on Wednesday, and

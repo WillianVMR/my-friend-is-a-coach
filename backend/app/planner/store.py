@@ -39,9 +39,12 @@ from app.db.models import Athlete, DailyLoad, Plan, PlanPhase, PlanWeek, SyncSta
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, Environment, Sport
+from app.planner.brief import SENTENCES as BRIEF_SENTENCES
+from app.planner.brief import BriefCase, WeekBrief
 from app.planner.model import PlannedSession, Reason, Snapshot
 from app.planner.plan import (
     Before,
+    BriefRefusal,
     Event,
     MadePlan,
     PlanInputs,
@@ -90,6 +93,17 @@ HOLDS_LOCKED = "That week holds a locked session. Unlock it before the week is g
 
 # The priority of the event the outline counts back from (spec 3.2, 10.2).
 A_EVENT = "A"
+
+
+class BriefRefused(Exception):
+    """A Generate whose brief cannot be (the week brief, stage 3): the case `brief.check`
+    found first and its fixed sentence (`app.planner.brief.SENTENCES`). Raised beside
+    `Refused`, having stored nothing."""
+
+    def __init__(self, case: BriefCase) -> None:
+        self.case = case
+        self.sentence = BRIEF_SENTENCES[case]
+        super().__init__(self.sentence)
 
 
 # --- the plans stored ---------------------------------------------------------------------
@@ -516,6 +530,53 @@ def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before |
     )
 
 
+def levels_last_planned(session: Session, athlete_id: uuid.UUID, week: Week) -> dict[str, int]:
+    """The level of each key template as it was last planned before `week`, by template id.
+
+    A key session's level, when the brief does not set it, is the level that
+    template was last planned at, else its first (decided by the athlete on
+    2026-12-08). Read among the key sessions that stand of the generated weeks
+    before `week`, each week as its newest plan holds it (as `generated_weeks`
+    reads them), edits included: the latest of a template by day and then by
+    start gives its level.
+
+    A template whose latest level is 0 or null is left out (a ruling of the week
+    brief step): the builder gives such a template its first level anyway, so an
+    athlete who never set a level reads `{}`, the copy of the inputs stays byte
+    for byte what it was, and a plan stored before the brief still compares
+    equal. Two queries, whatever the length of the history, as
+    `sessions_to_publish`.
+    """
+    newest: dict[date, uuid.UUID] = {}
+    for plan_id, monday in session.execute(
+        select(Plan.id, Plan.week_start)
+        .where(Plan.athlete_id == athlete_id, Plan.week_start < week.first_day)
+        .order_by(Plan.week_start, Plan.made_at.desc(), Plan.id.desc())
+    ):
+        newest.setdefault(monday, plan_id)
+    if not newest:
+        return {}
+    rows = session.execute(
+        select(PlannedSessionRow.template_id, PlannedSessionRow.level)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .where(
+            PlanWeek.plan_id.in_(newest.values()),
+            PlannedSessionRow.is_key,
+            PlannedSessionRow.stands,
+        )
+        # Ids are UUIDv7, which follow the order the sessions were stored in.
+        .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
+    )
+    latest: dict[str, int | None] = {}
+    for template_id, level in rows:
+        latest[template_id] = level
+    return {
+        template_id: level
+        for template_id, level in sorted(latest.items())
+        if level is not None and level > 0
+    }
+
+
 def _reference_load(
     session: Session,
     athlete_id: uuid.UUID,
@@ -525,8 +586,9 @@ def _reference_load(
     last_day: date | None,
 ) -> float:
     """`reference_load` over the step cycle's weeks before the week, with the loads done of
-    `sports` added up by `loads_done`, the series' last day `last_day` and the planned
-    loads of those weeks (decided)."""
+    `sports` added up by `loads_done`, the series' last day `last_day`, the planned
+    loads of those weeks (decided) and the Mondays of those set in a brief
+    (`_set_in_a_brief`)."""
     weeks = cycle_weeks(methodology)
     first_day = week.first_day - timedelta(days=DAYS_IN_A_WEEK * weeks)
     sunday = week.first_day - timedelta(days=1)
@@ -536,7 +598,33 @@ def _reference_load(
         done=loads_done(sports, loads_by_sport(session, athlete_id, sports, first_day, sunday)),
         series_last_day=last_day,
         planned=planned_loads(session, athlete_id, first_day, sunday),
+        set_in_a_brief=_set_in_a_brief(session, athlete_id, week, weeks),
     )
+
+
+def _set_in_a_brief(session: Session, athlete_id: uuid.UUID, week: Week, weeks: int) -> set[date]:
+    """The Mondays, among the `weeks` weeks just before `week`, of the build weeks whose load
+    was set in a brief: those whose newest plan stored its generated week with `set_by`
+    `brief` and kind `build`.
+
+    A load set in a brief carries the progression on (decided by the athlete on
+    2026-12-08). A recovery or taper week set in a brief does not stop the
+    look-back (a ruling approved with the plan: only a build week is a level to
+    go on from), and neither does an earlier plan of a week whose newest plan
+    was not set in a brief.
+    """
+    found: set[date] = set()
+    for back in range(1, weeks + 1):
+        monday = week.first_day - timedelta(days=DAYS_IN_A_WEEK * back)
+        plan = newest_plan_of_week(session, athlete_id, monday)
+        if plan is None:
+            continue
+        stored = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan.id, PlanWeek.week_start == monday)
+        ).one()
+        if stored.set_by == "brief" and stored.kind == "build":
+            found.add(monday)
+    return found
 
 
 def _in_force(
@@ -590,11 +678,15 @@ def week_reading(
     today: date,
     mondays: Sequence[date],
     week: Week,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
 ) -> GenerateReading:
     """What Generate would work with today to make `week`, read from the tables.
 
     `mondays` are the Mondays of the weeks already generated; `installed` is the
-    application's installed methodologies (`app.state.methodologies`). Each
+    application's installed methodologies (`app.state.methodologies`). `brief`
+    and `why` are the week's brief and why it was filled as it was, filled by
+    the athlete (the week brief, stage 3), and go into the inputs as given. Each
     input is read as the step decided:
 
     - the sports of the athlete's profile, in the order bike, run, swim
@@ -610,7 +702,9 @@ def week_reading(
     - the event from the event in force today (`event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
-    - no levels: every template at its first until stage 3 (decided, R33);
+    - the levels last planned (`levels_last_planned`): each key template at the
+      level it was last planned at in a week before, else at its first
+      (decided by the athlete on 2026-12-08);
     - the reference load and the fitness (`_reference_load`, `fitness_before`),
       from the series of the planned sports added up (R31), up to the last day
       of the series of all sports (`series_last_day`);
@@ -648,14 +742,45 @@ def week_reading(
         limits=stored_limits(session, athlete_id),
         preferences=preferences,
         snapshot=snapshot,
-        levels={},
+        levels=levels_last_planned(session, athlete_id, week),
         reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
         fitness=fitness_before(session, athlete_id, week, sports, last_day),
         series_last_day=last_day,
         before=week_before(session, athlete_id, week),
         sports=sports,
+        brief=brief,
+        brief_by="athlete",
+        brief_why=why,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+def asked_reading(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    today: date,
+    week_start: date,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
+) -> tuple[GenerateReading, PlanInputs]:
+    """What Generate reads today to make the week from `week_start`, and its inputs, or
+    `Refused` in Generate's own order (the week brief, stage 3): `NOT_THE_WEEK` when
+    `week_start` names no week Generate makes now (`asked_week`), then the sentences of
+    what is missing, in order, joined by a space.
+
+    `generate` and the brief's reading (`GET /plan/brief`) both ask it, so the two
+    name their week and refuse alike. It writes nothing and takes no lock: that is
+    the caller's.
+    """
+    mondays = planned_mondays(session, athlete.id)
+    week = asked_week(today, mondays, week_start)
+    if week is None:
+        raise Refused(NOT_THE_WEEK)
+    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why)
+    if reading.inputs is None:
+        raise Refused(" ".join(MISSING[case] for case in reading.missing))
+    return reading, reading.inputs
 
 
 # --- generating -----------------------------------------------------------------------------
@@ -669,17 +794,26 @@ def generate(
     *,
     week_start: date,
     replace: bool,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
 ) -> Plan:
     """Make the plan of the week from `week_start` and store it; the stored plan.
 
+    `brief` is the week's brief, filled by the athlete, and `why` why it was
+    filled as it was (the week brief, stage 3); with none the week is made as
+    the methodology fills it.
+
     The caller opens the transaction; this works inside it. Raises `Refused`,
-    having stored nothing, with one fixed sentence, checked in this order:
+    or `BriefRefused` for the brief, having stored nothing, with one fixed
+    sentence, checked in this order:
 
     - `NOT_THE_WEEK` when `week_start` names no week Generate makes now
       (`asked_week`; a ruling of step 11: the request names the week it means,
       so the same request means the same week before and after it was carried
       out, and a page left open does not make a week it did not show);
     - the sentences of what is missing (`MISSING`), in order, joined by a space;
+    - `BriefRefused` with the first case of the brief `brief.check` finds, and
+      its sentence (the week brief, stage 3);
     - `refusal_text` of a refused week (decided: a refusal stores nothing);
     - `ALREADY_BEGUN` when the week is planned, the plan made differs from the
       one that holds it, and the week's Monday is today or earlier, whatever
@@ -702,18 +836,15 @@ def generate(
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
-    mondays = planned_mondays(session, athlete.id)
-    week = asked_week(today, mondays, week_start)
-    if week is None:
-        raise Refused(NOT_THE_WEEK)
-    reading = week_reading(session, athlete, installed, today, mondays, week)
-    if reading.inputs is None:
-        raise Refused(" ".join(MISSING[case] for case in reading.missing))
-    made = make_plan(reading.inputs)
+    reading, inputs = asked_reading(session, athlete, installed, today, week_start, brief, why)
+    week = reading.week
+    made = make_plan(inputs)
+    if isinstance(made, BriefRefusal):
+        raise BriefRefused(made.case)
     if isinstance(made, Refusal):
         raise Refused(refusal_text(made))
     copy = parameters(made)
-    methodology = reading.inputs.methodology
+    methodology = inputs.methodology
     holding = newest_plan_of_week(session, athlete.id, reading.week.first_day)
     if (
         holding is not None

@@ -782,7 +782,7 @@ describe('the bricks', () => {
     ).toBeInTheDocument()
   })
 
-  it('are shown to an athlete of two sports, with what a brick is', async () => {
+  it('are shown to an athlete of two sports, with what a brick is and what a brick day is', async () => {
     const { section } = await open()
 
     expect(
@@ -791,6 +791,11 @@ describe('the bricks', () => {
     expect(
       within(section).getByText(
         'A brick is two or three sessions back to back in one window, in race order.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'A brick day is a day a brick may go on. With no brief, a week holds its bricks every second week; a week’s brief on Planning decides otherwise.',
       ),
     ).toBeInTheDocument()
   })
@@ -807,13 +812,14 @@ describe('the bricks', () => {
     ).toBeNull()
   })
 
-  it('offer a choice for every weekday, Monday first, with what a brick is and when it is planned', async () => {
+  it('offer a choice for every weekday, Monday first, with what a brick is, what a brick day is and when it is planned', async () => {
     const { form } = await startChanging({ [PROFILE]: allThree })
 
     const bricks = form.getByRole('group', { name: 'Bricks' })
     expect(bricks).toHaveAccessibleDescription(
       [
         'A brick is two or three sessions back to back in one window, in race order.',
+        'A brick day is a day a brick may go on. With no brief, a week holds its bricks every second week; a week’s brief on Planning decides otherwise.',
         'A brick’s day holds the brick alone.',
         'A brick is planned when one window of its day allows all its sports and has room for them. Otherwise it is left out, and the week says so.',
       ].join(' '),

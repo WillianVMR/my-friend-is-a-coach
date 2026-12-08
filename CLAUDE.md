@@ -540,6 +540,40 @@ both sides on every push.
   (`week_inputs` and `sports_week_inputs`, `build_week` and `ceiling.heaviest`)
   against `main` before the step, and held by a property in
   `test_week_bricks_properties.py`.
+- The week brief (`app/planner/brief.py`, spec 10.2 "The week brief as built"):
+  what the athlete may set for the one week Generate makes, every field optional
+  (`load`, `split`, `bricks`, `days`, `keys` of `KeyChoice`, `long`). It is pure:
+  `limits_of` works out `BriefLimits` from the plan's own reading, and `check`
+  answers the first case of `SENTENCES` the brief breaks, or None; a new way to
+  fail is a new case there, in its place in the order of checks, which the tests
+  hold. Each sentence is fixed, with no number and nothing of the athlete's; the
+  three brick sentences of the rest day and the long days are the preferences'
+  own. A brief chooses only within the limits: every target and step stays the
+  code's (D1). What the form offers is worked out by the same module
+  (`allowed`, `kinds_allowed`, `keys_least`, `long_bounds`, `long_lengths`,
+  `long_planned`, `on_the_steps`), never again elsewhere. `STEP_PERCENT`,
+  `LEAST_PERCENT`, the bricks' cadence and the 500 characters of a reason are
+  defaults no source backs (R65).
+- A brief's load reaches the outline as `first_target` (`outline.py`), and
+  `first_week` says what the methodology would fill in that week and the most
+  it may carry; `set_by` is then `brief`. The reference load's look-back stops at
+  the nearest build week whose load was set in a brief, that week included
+  (`set_in_a_brief` of `reference_load` in `reads.py`, fed by
+  `store._set_in_a_brief`). The builder reads each field of the brief in one
+  place: the sports by day in `_windows_of`, the bricks in `_bricks_wished`, the
+  key sessions in `_asked_keys`, the split through the shares `furthest_behind`
+  and `slots_by_sport` read, the long sessions through `allocate`'s `first` and
+  `_Easy`'s start. The `WeekInputs` constructor refuses what no checked brief can
+  ask. A week with no brief, or an empty one, must stay byte for byte what it
+  was, held by properties in `test_week_brief_properties.py` and
+  `test_plan_properties.py`. A level is the template's `level_of` (`week.py`).
+- `make_plan` (`plan.py`) checks a brief first and answers a `BriefRefusal`
+  before any week is built; with a load it builds the outline again with
+  `first_target`. `week_brief` is the one place a week's bricks are decided when
+  its brief sets none (`bricks_by_default`: asked unless the generated week just
+  before holds a standing leg of a brick, none with no week before), and the
+  reference weeks call it too. `brief_reading` answers everything the brief's
+  form shows, for `GET /plan/brief`.
 - The numbers of a planned week come from `planned_load` and the templates of the
   methodology file, never from the frontend or a model (D1, D2). The load is by
   sport (`planned_load(sport, items, snapshot)`) and never reads a resolved
@@ -562,7 +596,9 @@ both sides on every push.
   `uv run python -m tests.planner.reference --write` from `backend/`, which writes
   all three, and give the reason in the commit message; the cyclist's must come
   out unchanged unless the bike alone is meant to change, and the triathlete's
-  unless her weeks without a brick are. A change to what the builder answers for
+  unless her weeks without a brick are. The brick athlete's weeks follow the
+  default cadence of `week_brief`: her Saturday brick is asked in weeks 2, 4, 6,
+  8, 10 and 12. A change to what the builder answers for
   any of them means the athlete reviews those weeks again (`--show`, which prints
   all three).
 - The plan stored (spec 10.2, "The plan as built"): the rules of what Generate
@@ -592,7 +628,17 @@ both sides on every push.
   and a leg's place in `brick_leg` (migration 0022, null or 1 to 3), which
   Generate writes with the row and `session_values` reads back as
   `PlannedSession.brick`, so the week before's legs reach the next week's checks
-  as legs; it is not one of the publisher's five.
+  as legs; it is not one of the publisher's five. `parameters` writes `brief`,
+  `brief_by` and `brief_why` only for a brief that sets something, and
+  `bricks_asked` only when the preferences hold a brick the plan reads or one
+  was asked, so a plan with neither keeps its copy byte for byte; `brief_by`
+  and `brief_why` are in `NOT_COMPARED`. The readers `brief_planned`,
+  `brief_filled` and `bricks_asked` refuse every shape they do not write, and
+  `bricks_asked` falls back to `bricks_planned` for a copy stored before.
+  `left_out` reads `bricks_asked`. The levels of the copy are
+  `store.levels_last_planned`: the level each key template was last planned at
+  among the key sessions that stand of the generated weeks before, a level of 0
+  or none left out, so a plan with no level raised compares as before.
 - A Generate request names the Monday of its week (`week_start`), and the server
   makes that week or refuses (`asked_week` in `reads.py`, spec 10.2): so the same
   request means the same week before and after it was carried out. The frontend
@@ -627,6 +673,17 @@ both sides on every push.
   (`store.py`), the last three in that order. A 409 of Generate drops the last
   full stop, as the other refusals do; the frontend repeats the sentences through
   `explain` and writes none of its own.
+- A Generate with a brief (spec 16): `store.asked_reading` names the week and
+  refuses in Generate's order, `NOT_THE_WEEK` then what is missing, for Generate
+  and for `GET /plan/brief` alike. `generate` raises `BriefRefused` after what is
+  missing and before a refused week; the route answers it 422 with the case's
+  sentence, storing nothing. Before that, `_brief_of` (`app/api/plan.py`) refuses
+  in this order, each a 422 with a fixed sentence: a day with no sport
+  (`DAY_WITHOUT_SPORT`), a share of the split not finite or not whole, then
+  anything the constructors refuse (`NOT_A_BRIEF`), a reason over `WHY_MOST`
+  characters (`WHY_TOO_LONG`). `BriefSent` refuses an unknown field. A brief that
+  sets nothing is taken as none. `GET /plan/brief` writes nothing and works out
+  nothing itself: every figure is the planner's.
 - `HOLDS_LOCKED` (spec 10.2): Generate again refuses a week whose newest plan
   holds a session that is locked and listed (`_holds_locked`), whatever
   `replace` says, until `RegenerateWeek` (step 14) keeps locked sessions. A
@@ -943,6 +1000,13 @@ both sides on every push.
   section shows the answer (`setQueryData`); it does not ask again. `WindowRows`
   is shared by the week and a single day and knows nothing of either. When a form
   closes or the button pressed is gone, `useReturnFocus` puts the focus back.
+- The week brief on Planning (`src/pages/planning/BriefPart.tsx`,
+  `briefDraft.ts`) checks nothing and works out nothing: its fields start from
+  `GET /plan/brief`, Generate is held only while a field of a group that is on
+  is empty, and a refusal shows the server's sentence. It is read by
+  `useWeekBrief` (`src/api/plan.ts`) under `['plan', 'brief']`, so
+  `askPlanAgain` and `showGenerated` ask it again. A generated week says what its
+  brief set from the server's `brief` and `set_by` alone.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
@@ -970,7 +1034,9 @@ both sides on every push.
   on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned
   session's page; `?plan=triathlon` is a plan of rides, runs and swims, and
   `?plan=brick` the same plan with a ride then run brick on Saturday and a swim
-  then run brick left out (the list is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
+  then run brick left out, `?plan=brief` the brick scene's week made with a brief
+  that sets every field, and `?plan=brief-refused` the triathlon scene whose
+  Generate with a brief is refused (the list is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Publishing goes by `?publish=off|replaced|other-length`
   on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
