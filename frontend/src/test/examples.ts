@@ -4,8 +4,16 @@ import type {
   AvailabilityOverrides,
   Backfill,
   Calendar,
+  CoachDoneEvent,
+  CoachErrorEvent,
+  CoachStatus,
+  CoachStoppedEvent,
+  CoachTextEvent,
+  CoachToolEvent,
   CommandsApplied,
   CommandsPreview,
+  ConversationDetail,
+  Conversations,
   CssFromTest,
   DataCheck,
   DeletionsRefused,
@@ -40,6 +48,14 @@ import thresholds from './examples/athlete-thresholds.json'
 import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
+import coachConversation from './examples/coach-conversation.json'
+import coachConversations from './examples/coach-conversations.json'
+import coachDone from './examples/coach-event-done.json'
+import coachError from './examples/coach-event-error.json'
+import coachStopped from './examples/coach-event-stopped.json'
+import coachText from './examples/coach-event-text.json'
+import coachTool from './examples/coach-event-tool.json'
+import coach from './examples/coach.json'
 import commandsApply from './examples/commands-apply.json'
 import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
@@ -117,6 +133,14 @@ const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
 const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
 const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
+const checkedCoach: AsJson<CoachStatus> = coach
+const checkedCoachConversations: AsJson<Conversations> = coachConversations
+const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
+const checkedCoachText: AsJson<CoachTextEvent> = coachText
+const checkedCoachTool: AsJson<CoachToolEvent> = coachTool
+const checkedCoachDone: AsJson<CoachDoneEvent> = coachDone
+const checkedCoachStopped: AsJson<CoachStoppedEvent> = coachStopped
+const checkedCoachError: AsJson<CoachErrorEvent> = coachError
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -152,3 +176,13 @@ export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
 export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
 export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied
+export const coachExample = checkedCoach as CoachStatus
+export const coachConversationsExample =
+  checkedCoachConversations as Conversations
+export const coachConversationExample =
+  checkedCoachConversation as ConversationDetail
+export const coachTextExample = checkedCoachText as CoachTextEvent
+export const coachToolExample = checkedCoachTool as CoachToolEvent
+export const coachDoneExample = checkedCoachDone as CoachDoneEvent
+export const coachStoppedExample = checkedCoachStopped as CoachStoppedEvent
+export const coachErrorExample = checkedCoachError as CoachErrorEvent
