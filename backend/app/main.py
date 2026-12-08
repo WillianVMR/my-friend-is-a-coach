@@ -18,6 +18,7 @@ from app.api import (
     auth,
     availability,
     calendar,
+    changes,
     coach,
     commands,
     goals,
@@ -122,6 +123,7 @@ def create_app(
     app.include_router(methodology_routes.router)
     app.include_router(plan.router)
     app.include_router(commands.router)
+    app.include_router(changes.router)
     app.include_router(publish.router)
     app.include_router(coach.router)
 

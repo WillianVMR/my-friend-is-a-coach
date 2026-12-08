@@ -1850,6 +1850,81 @@ export interface ApplySent extends PreviewSent {
   token: string
 }
 
+/**
+ * A session as a change found it or left it: the fields of a listed session, and
+ * whether it is deleted. Shown on its own, so its `brick` is null and `warned`
+ * false; the rules broken after the change are its entry's `violations`.
+ */
+export interface HistorySession extends PlanSession {
+  deleted: boolean
+}
+
+/** A session a change touched or added. */
+export interface ChangedSession {
+  /** As it was before the change; null for a session the change added. */
+  before: HistorySession | null
+  after: HistorySession
+}
+
+/** The change a revert reverts. */
+export interface RevertedChange {
+  id: string
+  /** An instant, as every other instant of the API. */
+  made_at: string
+}
+
+/** A stored change of a generated week. */
+export interface ChangeEntry {
+  id: string
+  /** An instant, as every other instant of the API. */
+  made_at: string
+  /** Who made it; only "athlete" yet. */
+  actor: string
+  /** The commands' own `type`s, in the order sent. */
+  kinds: string[]
+  /** For a revert, the change it reverts; null for any other change. */
+  reverts: RevertedChange | null
+  /** A revert of it stands that was not itself reverted. */
+  reverted: boolean
+  /** A later change also changed one of its sessions; false for an earlier plan's change. */
+  changed_later: boolean
+  /** The newest change of the current plan: its revert is the undo. */
+  newest: boolean
+  /** It can be reverted now; false for a change of an earlier plan. */
+  takes_revert: boolean
+  /**
+   * The command's fixed sentence when a change of the current plan takes no
+   * revert; null when it takes one, for an earlier plan's change, and when the
+   * week's `refused` is set.
+   */
+  refused: string | null
+  /** The sessions it touched in their stored order, then those it added. */
+  sessions: ChangedSession[]
+  /** The rules the week broke after it, as it stored them. */
+  violations: EditViolation[]
+}
+
+/** A plan that generated the week, with its changes. */
+export interface PlanHistory {
+  plan: string
+  /** An instant, as every other instant of the API. */
+  made_at: string
+  /** The newest plan of the week: only its changes may be reverted. */
+  current: boolean
+  /** Newest first; empty for a plan nobody changed. */
+  changes: ChangeEntry[]
+}
+
+/** The history of a generated week (GET /changes). */
+export interface WeekHistory {
+  week_start: string
+  week_end: string
+  /** Why the week takes no edit, its fixed sentence; then no change takes a revert. */
+  refused: string | null
+  /** Every plan that generated the week, newest first; at least one. */
+  plans: PlanHistory[]
+}
+
 // --- The coach (spec 15): read by its panel and by the Coach section of Settings. ---
 
 /** Tokens of the model provider, summed. */
