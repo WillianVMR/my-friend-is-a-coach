@@ -8,7 +8,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.chat.contract import Message, Text, ToolResult
-from app.chat.numbers import Support, reply_of, support_of, unsupported, unsupported_numbers
+from app.chat.numbers import (
+    Support,
+    holds_a_number,
+    reply_of,
+    support_of,
+    unsupported,
+    unsupported_numbers,
+)
 from app.chat.prompts import instructions
 
 
@@ -264,6 +271,46 @@ def test_a_time_is_supported_by_a_time_of_the_same_parts() -> None:
 def test_the_reply_of_a_turn_keeps_its_messages_numbers_apart() -> None:
     assert reply_of(["Load 12", "", "3 rides"]) == "Load 12\n\n3 rides"
     assert check(reply_of(["Load 12", "3 rides"]), {"load": 12, "rides": 3}) == ()
+
+
+# --- whether a text holds a written number ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Build the threshold work in zone 2.",
+        "Keep the split at 80/20.",
+        "Ride 4x8 at threshold.",
+        "The event is 3 weeks away.",
+        "As on 2026-12-08.",
+        "Start at 8:30.",
+        "Ride 1,5 hours.",
+        "A load of -5 is no load.",
+        "1.5 hours is enough.",
+        "Two blocks, 4 x 8, then rest.",
+        "Rest after 1h30.",
+    ],
+)
+def test_a_text_with_a_number_the_check_would_read_holds_a_number(text: str) -> None:
+    # Each is a number the check of a reply reads, as the tests above have it.
+    assert check(text) != ()
+    assert holds_a_number(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Keep the easy rides easy and the key sessions hard.",
+        "Ride in Z2, mind your VO2max.",
+        "Two reasons:\n1. Rest.\n2) The event is close.",
+        "",
+        "Z1 and Z3 only, a long ride on Saturday.",
+    ],
+)
+def test_a_text_with_no_number_the_check_would_read_holds_none(text: str) -> None:
+    assert check(text) == ()
+    assert holds_a_number(text) is False
 
 
 # --- a reply made only of numbers taken from the results ---------------------------------------

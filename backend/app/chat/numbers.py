@@ -326,6 +326,14 @@ def unsupported(reply: str, support: Support) -> tuple[str, ...]:
     return tuple(found)
 
 
+def holds_a_number(text: str) -> bool:
+    """Whether `text` holds a written number, read exactly as a reply is read: "Z2",
+    "VO2max" and a list's marker hold none; "zone 2", "80/20", "4x8", "3 weeks", a time
+    and a date hold one. The coach's reason for a brief is judged by it (step C3 of the
+    coach)."""
+    return next(_tokens(text, as_reply=True), None) is not None
+
+
 def unsupported_numbers(
     reply: str, *, instructions: str, shown: Sequence[Message]
 ) -> tuple[str, ...]:
