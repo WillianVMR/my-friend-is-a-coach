@@ -1725,7 +1725,7 @@ export interface CommandsApplied {
   violations: EditViolation[]
 }
 
-// --- The coach (step C1 of the coach); no screen reads it yet. ---
+// --- The coach (spec 15): read by its panel and by the Coach section of Settings. ---
 
 /** Tokens of the model provider, summed. */
 export interface CoachTokens {
