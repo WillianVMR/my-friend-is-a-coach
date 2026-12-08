@@ -37,11 +37,13 @@ class HistorySession(PlanSession):
     """A session as a change left it or found it: the fields of `PlanSession`, and whether
     it is deleted.
 
-    A ruling approved with the plan: it is described by `session_fields` like a stored
+    A ruling of step 13 of stage 3: it is described by `session_fields` like a stored
     session, from a row built in memory from the stored change and never added to the
     database session. It is given no other session of its day and no warning's place,
     so its `brick` is null and `warned` false: an entry shows a session on its own, and
-    the rules broken after the change are the entry's `violations`.
+    the rules broken after the change are the entry's `violations`. The plan as approved
+    said "as the impact panel shows a session", which shows a brick's place and the mark
+    of a broken rule; this shows neither.
     """
 
     # A session of the history may be deleted, which no listed session is.
@@ -60,8 +62,9 @@ class RevertedChange(BaseModel):
     """The change a revert reverts."""
 
     id: uuid.UUID
-    # As stored, an instant, as every other instant of the API goes out (a ruling
-    # approved with the plan).
+    # As stored, an instant, as every other instant of the API goes out, and the screen
+    # writes it in the viewer's own time zone; the plan as approved said "on the
+    # athlete's clock" (a ruling of step 13 of stage 3).
     made_at: datetime
 
 

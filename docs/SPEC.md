@@ -1340,7 +1340,8 @@ history as built", below).
     nobody changed says "Nothing was changed in this week." A week whose
     methodology file is no longer installed as it was says the server's sentence
     once at the top, with its full stop, and no change offers a revert or says why.
-  - **An entry** says its instant; what it did, a word for each kind of command it
+  - **An entry** says its instant, written in the viewer's own time zone (a ruling
+    of step 13 of stage 3; 12.4); what it did, a word for each kind of command it
     holds, each kind once, in the order first sent, joined by a comma
     (`CHANGE_KINDS` in `src/pages/planning/words.ts`: "Moved", "Swapped",
     "Replaced", "Resized", "Changed the level", "Skipped", "Deleted", "Locked",
@@ -1352,7 +1353,8 @@ history as built", below).
     deleted side, neither with a full stop; and, when there are any, "Rules broken
     after this change", as the change stored them (the words are rulings of step 13
     of stage 3). A session of the history carries no "Breaks a rule" mark and no
-    place in a brick: the entry lists its rules (R105).
+    place in a brick: the entry lists its rules (a ruling of step 13 of stage 3;
+    12.4; R105).
   - **Undo and Revert** (rulings approved with the plan). An entry that takes a
     revert now (`takes_revert`) has a button, "Undo" on the newest change and
     "Revert" on another, named for a screen reader "Undo the change of" or "Revert
@@ -7796,6 +7798,18 @@ migration.
   back needs no file: it is answered once for the week (`refused`), whether a later
   change touched a change's sessions is still worked out, and no change takes a
   revert. A week no plan generated is `NOT_GENERATED`.
+- **Two things narrower than the plan** (rulings of step 13 of stage 3). An instant
+  of the history, `made_at` of a plan, of a change and of the change a revert
+  reverts, goes out as the stored instant, as every other instant of the API does
+  (`published_at`, `last_published_at`), and the screen writes it with
+  `formatDateTime`, in the viewer's own time zone, as the Publish block writes its
+  instant; the plan as approved said "on the athlete's clock", so the history's
+  times are on the clock of the browser that shows them, the same unless the
+  athlete looks from a device set to another zone. A session of the history is
+  described by `session_fields` alone, with no other session of its day and no
+  warning's place, so it carries no brick's place and no "Breaks a rule" mark; the
+  plan as approved said "as the impact panel shows a session", and the impact panel
+  shows both (R105).
 - **What is published.** A revert sends nothing to Intervals.icu, as no edit does.
   The publish status counts it at once, and the next Publish carries it out (14.2):
   a session set back keeps its id, so its event is updated under the same
@@ -9920,7 +9934,8 @@ commands' routes. It answers:
   the one the week belongs to, whose changes alone may be reverted (decided by the
   athlete on 2026-12-08, step 13 of stage 3); and `changes`, newest first, empty
   for a plan nobody changed, each with:
-  - `id`, `made_at` (an instant, as stored) and `actor` (only `athlete` yet);
+  - `id`, `made_at` (an instant, as stored, as every other instant of the API goes
+    out; a ruling of step 13 of stage 3, 12.4) and `actor` (only `athlete` yet);
   - `kinds`: the commands' `type`s, in the order they were sent;
   - `reverts`: for a revert, the change it reverts, its `id` and `made_at`; null
     for any other change;
@@ -9937,7 +9952,7 @@ commands' routes. It answers:
     added, each with `before`, null for one it added, and `after`, each with the
     fields of a session as `GET /plan/weeks` lists one and `deleted`; such a
     session is described alone, from the stored change, so its `brick` is null and
-    its `warned` false (a ruling approved with the plan);
+    its `warned` false (a ruling of step 13 of stage 3; 12.4);
   - `violations`: the rules the week broke after it, as it stored them, each an
     `EditViolation`.
 
@@ -12220,8 +12235,7 @@ review (decided by the athlete on 2026-12-08; 9.6).
     passed; `GET /changes?week_start=`, which writes nothing, whether a change
     takes a revert asked of the command itself; on Planning a part "History" under
     each week, closed until opened, "Undo" and "Revert" previewing in the impact
-    panel and applying like any change, one at a time; a session of the history
-    described alone, with no brick's place and no warning; and the property of
+    panel and applying like any change, one at a time; and the property of
     11.2 as a change applied and then reverted leaving every session stored before
     as it was and every session added deleted, the revert reverted leaving the week
     as the change left it.
@@ -12237,15 +12251,28 @@ review (decided by the athlete on 2026-12-08; 9.6).
     previewed, their own included, and the button "History" never waiting; the
     sentence of a later change said only where a revert is offered, since the
     server's `changed_later` is also true of a change whose own revert set its
-    sessions back, and describing the button; and `CommandKind` narrowing
-    `ChangeEntry.kinds` in the frontend's type.
+    sessions back, and describing the button; `CommandKind` narrowing
+    `ChangeEntry.kinds` in the frontend's type; the history's instants (`made_at`
+    of a plan, of a change and of the change a revert reverts) going out as stored,
+    as every other instant of the API does, and written by the screen with
+    `formatDateTime` in the viewer's own time zone; and a session of the history
+    described by `session_fields` alone, with no other session of its day and no
+    warning's place, so with no brick's place and no "Breaks a rule" mark. Those two
+    were first marked rulings approved with the plan, by mistake, and are narrower
+    than the plan as approved: it said an entry gives the day and time it was made
+    "on the athlete's clock", where the times built are on the clock of the browser
+    that shows them, the same unless the athlete looks from a device set to another
+    zone; and it said an entry shows its sessions "as the impact panel shows a
+    session", where the impact panel shows a brick's place and the mark of a broken
+    rule, which a session of the history does not (12.4, R105).
   - **The pieces**, one commit each: the pure revert, `RevertChange`, `Change`,
     `change_of` and `app/editing/history.py`, with tests by hand and properties
     (`17956ed`); the properties drawn from the week's options (`taken_changes`,
     `45c06e6`); the store and the routes, a revert stored and the history read and
     answered by `GET /changes` (`05cc636`); the History on Planning and the mock's
-    scene `?plan=history` (`bd4c94d`); and this record, in the spec, `CLAUDE.md`
-    and the README. Between the first two and the third, `main` was merged in
+    scene `?plan=history` (`bd4c94d`); this record, in the spec, `CLAUDE.md`
+    and the README (`f55f887`); and the two rulings above named rightly, with this
+    paragraph "How it was checked" (the last piece). Between the first two and the third, `main` was merged in
     (`2aedd36`: the coach on the screen, PR 56), with no conflict.
   - **Found on the way:** the first properties of the revert drew from `edit_cases`
     alone: three of them discarded about nine tenths of what they drew, a list
@@ -12261,11 +12288,28 @@ review (decided by the athlete on 2026-12-08; 9.6).
     week whose added session was reverted still counts as changed by hand, the row
     staying deleted and `manual` (R103). The small things of the History are in
     R105.
-  - **How it was checked:** the orchestrating session's last piece records the
-    whole checks and their counts here. Admitted so far: the subagent that merged
-    `main` piped its one test run into `tail` and read pytest's own status from the
-    shell's `pipestatus` (0, 305 passed); the orchestrator ran those tests again
-    unpiped with piece 2's (469 passed). Pieces 1, 2 and 3 reported none piped.
+  - **How it was checked:** by the orchestrating session, every run unpiped with
+    its exit status read, on the local test database `coach_lane_b_test` alone.
+    After each piece its diff was read against its brief and its checks run again:
+    after piece 1 (`45c06e6`) ruff, the format check and mypy clean and
+    `tests/editing` with `tests/api/test_commands.py` 234 passed; after piece 2
+    (`05cc636`) the same three clean and `tests/editing`,
+    `tests/api/test_commands.py`, `test_changes.py`, `test_examples.py`,
+    `test_edit_options.py` and `tests/planner/test_store.py` 469 passed. The
+    revert's properties were measured with Hypothesis's statistics before they
+    were accepted (11.2). The whole backend suite ran once, on the code of pieces 1
+    to 3 with `main` merged in (started at `bd4c94d`, while the documents piece was
+    being written, which changed comments only): 6,160 passed and none failed, in
+    about 13 minutes. The frontend's five checks at `f55f887`: lint, format check,
+    type check and build clean, 965 tests in 33 files passed. After the last
+    piece's change of words: ruff, the format check and mypy clean, and
+    `tests/api/test_changes.py` with `tests/api/test_examples.py` 86 passed. The
+    screens were looked at on the mock only (4.2, "The history as built", says
+    which and at which widths); nothing reached Intervals.icu, and no database but
+    the local test one was touched. Admitted: the subagent that merged `main` piped
+    its one test run into `tail` and read pytest's own status from the shell's
+    `pipestatus` (0, 305 passed); the orchestrator ran those tests again unpiped
+    with piece 2's (469 passed). Pieces 1, 2 and 3 reported none piped.
   - **What it changed** for a week never changed: nothing on the plan's routes, the
     Calendar, Generate, the reference weeks of 11.3, a ride's event or the stored
     copy of the inputs. A change applied is stored byte for byte as before
@@ -12413,7 +12457,7 @@ of it: it is stage 2.
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
 | R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none (R80); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |
 | R104 | The history is on Planning alone, so only this week's and next week's is shown; an older week's stays stored and unshown, though `GET /changes` answers any generated week (4.2, 16). Found in step 13 of stage 3 | The changes of an older week cannot be read on a screen, nor reverted, which their days having passed would refuse anyway (R102) | Open: a place for an older week's history, the Calendar's week or a planned session's page, is for a later step |
-| R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules; the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change | Open, harmless: the focus goes to the impact panel, which brings it into view; both statements are true; the rules broken are listed on the entry; the server's own states are held by tests. A reason comes with the engine's and the chat's changes, or when the athlete asks for one |
+| R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules, where the plan said "as the impact panel shows a session" (12.4); the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change; the history's instants are written in the viewer's own time zone, not the athlete's calendar's as the plan said (12.4) | Open, harmless: the focus goes to the impact panel, which brings it into view; both statements are true; the rules broken are listed on the entry; the server's own states are held by tests; the two zones are the same unless the athlete looks from a device set to another. A reason comes with the engine's and the chat's changes, or when the athlete asks for one |
 
 ---
 
