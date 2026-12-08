@@ -185,7 +185,7 @@ class SportShare(BaseModel):
     """What one of the plan's sports adds up to in a generated week."""
 
     sport: Sport
-    # The sum of its sessions' seconds and of their planned loads.
+    # The sum of its sessions' seconds and of their planned loads, of those that stand.
     seconds: int
     load: float
     # Its seconds over the week's, a fraction; 0.0 when the week has no seconds.
@@ -211,7 +211,8 @@ class PlannedWeek(BaseModel):
     kind: WeekKind
     planned_days: int
     target_load: float
-    # The sum of its sessions' planned loads, and of their seconds.
+    # The sum of its sessions' planned loads, and of their seconds, of those that
+    # stand: a skipped session adds nothing (step 11 of stage 3).
     load: float
     seconds: int
     # Each of the plan's sports in the order bike, run, swim, one with no session
@@ -220,7 +221,7 @@ class PlannedWeek(BaseModel):
     by_sport: list[SportShare]
     limited_by: WeekLimitedBy
     above_target: bool
-    # By day, then start.
+    # The listed sessions by day, then start, a skipped one marked and no deleted one.
     sessions: list[PlanSession]
     # The bricks asked of the week that it does not hold, by day; empty when
     # none was left out. Worked out when read (the brick step of stage 3).

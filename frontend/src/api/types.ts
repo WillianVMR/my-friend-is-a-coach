@@ -474,7 +474,7 @@ export interface PlannedIntensity {
   no_target: NoTarget | null
 }
 
-/** What a generated week's planned sessions add up to. */
+/** What a generated week's planned sessions that stand add up to. */
 export interface WeekPlanned {
   sessions: number
   seconds: number
@@ -1378,7 +1378,7 @@ export interface PlanSession {
 /** What one of the plan's sports adds up to in a generated week. */
 export interface SportShare {
   sport: PlannedSport
-  /** The sum of its sessions' seconds and of their planned loads. */
+  /** The sum of its sessions' seconds and of their planned loads, of those that stand. */
   seconds: number
   load: number
   /** Its seconds over the week's, a fraction; 0 when the week has no seconds. */
@@ -1395,14 +1395,14 @@ export interface PlannedWeek {
   kind: WeekKind
   planned_days: number
   target_load: number
-  /** The sum of its sessions' planned loads, and of their seconds. */
+  /** The sum of the planned loads and seconds of its sessions that stand. */
   load: number
   seconds: number
   /** Each of the plan's sports in the order bike, run, swim, with zeros for one with no session. */
   by_sport: SportShare[]
   limited_by: WeekLimitedBy
   above_target: boolean
-  /** By day, then start. */
+  /** The listed sessions by day, then start, a skipped one marked and no deleted one. */
   sessions: PlanSession[]
   /** The bricks asked of the week that it does not hold, by day; empty when none was left out. */
   left_out: LeftOut[]

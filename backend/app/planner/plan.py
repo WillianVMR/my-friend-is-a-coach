@@ -47,9 +47,10 @@ class Event:
 class Before:
     """The week just before the one generated, as the newest plan that generated it left it.
 
-    `plan` names that stored plan; a stored plan is never changed, so its name
-    says which sessions and which place it left, and the copy of the inputs
-    (`app.planner.stored.parameters`) holds it in place of the sessions.
+    `plan` names that stored plan, and the copy of the inputs
+    (`app.planner.stored.parameters`) holds it in place of the sessions. Its
+    place is the plan's; its sessions, since step 11 of stage 3, are those that
+    stand as edited, which the name alone does not say (spec R61).
     `position` is its place in the cycle when that plan had no event, None when
     it had one.
     """

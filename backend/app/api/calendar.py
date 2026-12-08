@@ -166,7 +166,7 @@ class PlannedIntensity(BaseModel):
 
 
 class WeekPlanned(BaseModel):
-    """What a generated week's planned sessions add up to, worked out when read."""
+    """What a generated week's planned sessions that stand add up to, worked out when read."""
 
     sessions: int
     seconds: int
@@ -177,8 +177,8 @@ class WeekPlanned(BaseModel):
 
 class CalendarDay(BaseModel):
     day: date
-    # The day's planned sessions by start, from the generated week of its
-    # Monday as the newest plan that generated it stored it.
+    # The day's listed planned sessions by start, a skipped one marked, from the
+    # generated week of its Monday as the newest plan that generated it stored it.
     planned: list[PlanSession]
     # In the order they started, a copy set aside right after the one that counts.
     activities: list[CalendarActivity]
