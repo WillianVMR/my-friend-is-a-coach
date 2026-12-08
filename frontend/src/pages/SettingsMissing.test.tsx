@@ -6,6 +6,7 @@ import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   availabilityExample,
   availabilityOverridesExample,
+  coachExample,
   goalsExample,
   methodologiesExample,
   planExample,
@@ -92,6 +93,7 @@ function backend(routes: Record<string, Handler> = {}) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/coach': json(coachExample),
     [PLAN]: json(planExample),
     ...routes,
   })

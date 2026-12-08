@@ -34,6 +34,7 @@ from app.api.coach_stream import KEEP_ALIVE_SECONDS, CoachTurns
 from app.api.frontend import mount_frontend
 from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
+from app.chat.notes import check_notes
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.loader import INSTALLED_DIR, load_installed
@@ -46,12 +47,15 @@ def create_app(
     """The application, with the methodologies of `methodologies_dir` loaded.
 
     A methodology file that fails raises MethodologyError, which stops the
-    start with the file and the field at fault (spec 9.1). Only tests name
+    start with the file and the field at fault (spec 9.1); so do coach notes
+    that fail, their form or their numbers. Only tests name
     another directory.
     """
     settings = settings or get_settings()
     # Read once, before anything else, so a file that fails stops the start.
     methodologies = load_installed(methodologies_dir)
+    # The numbers of the coach notes are checked against what the coach is shown.
+    check_notes(methodologies)
     # Creating the engine opens no connection, so start-up and /health work
     # while the database is still waking up (spec 5.4).
     engine = create_db_engine(settings)

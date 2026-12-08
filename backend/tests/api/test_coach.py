@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, get_args
 
 import pytest
@@ -18,7 +19,6 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.coach import (
-    INSTRUCTIONS,
     INTERRUPTED,
     NEVER_SENT,
     NO_SUCH_CONVERSATION,
@@ -31,6 +31,7 @@ from app.api.coach import (
     StoppedEvent,
     sent_to_provider,
 )
+from app.athlete import methodology as rules
 from app.chat import store
 from app.chat.contract import (
     Alive,
@@ -49,8 +50,11 @@ from app.chat.contract import (
     ToolResult,
     Usage,
 )
+from app.chat.prompts import COACH as PROMPT
+from app.chat.prompts import NOTES_HEADING
 from app.chat.sentences import FAILED, STOPPED, STOPPED_HERE, FailedKind, StoppedKind
 from app.chat.tools import TOOLS
+from app.db.models import Athlete
 from app.main import create_app
 from tests.api.coach_made_up import (
     CONNECTED,
@@ -74,6 +78,7 @@ from tests.api.coach_made_up import (
 from tests.chat.standin import MODEL, NAME, Fails, Script, end
 from tests.chat.standin import USAGE as STANDIN_USAGE
 from tests.conftest import TEST_PASSWORD, make_settings
+from tests.methodology.documents import document, write
 
 pytestmark = pytest.mark.db
 
@@ -89,11 +94,15 @@ class World:
 
 @pytest.fixture
 def make_world(migrated_database: str, engine: Engine) -> Iterator[Callable[..., World]]:
-    """Make the application on the test database, logged in, its clock at `NOW`."""
+    """Make the application on the test database, logged in, its clock at `NOW`, with the
+    shipped methodologies or those of `methodologies_dir`."""
     opened: list[tuple[TestClient, FastAPI]] = []
 
-    def make(*, logged_in: bool = True, **settings: object) -> World:
-        app = create_app(make_settings(database_url=migrated_database, **settings))
+    def make(
+        *, logged_in: bool = True, methodologies_dir: Path | None = None, **settings: object
+    ) -> World:
+        installed = {} if methodologies_dir is None else {"methodologies_dir": methodologies_dir}
+        app = create_app(make_settings(database_url=migrated_database, **settings), **installed)
         app.state.clock = lambda: NOW
         client = TestClient(app)
         client.__enter__()
@@ -657,8 +666,9 @@ def test_a_plain_answer_is_streamed_piece_by_piece_and_stored(talk: Talk) -> Non
         ),
     ]
     assert len(standin.calls) == 1
-    # The instructions and the tools are those of every turn.
-    assert standin.calls[0].instructions == INSTRUCTIONS
+    # The instructions and the tools are those of every turn: with no methodology chosen,
+    # the prompt alone.
+    assert standin.calls[0].instructions == PROMPT
     assert standin.calls[0].tools == TOOLS.specs
     assert shown["title"] == "Hello coach"
     assert shown["tokens"] == ONE_CALL
@@ -1001,3 +1011,122 @@ def test_a_message_is_trimmed_and_may_be_4000_characters_long(talk: Talk) -> Non
 
     assert talk.shown()["messages"][0]["text"] == text
     assert standin.calls[0].messages[-1].text.endswith(f"\n\n{text}")
+
+
+# --- the coach notes of the methodology chosen ----------------------------------------------------
+
+RECORD = "<!-- Reviewed and accepted by the athlete on 2026-12-08. -->"
+FIRST_NOTES = "## Made up\n\nMost of the week is easy, as Seiler wrote. [seiler-2010]"
+SECOND_NOTES = "## Also made up\n\n- The hard days are few, as the file sets them. [file]"
+
+
+def methodologies_with_notes(directory: Path) -> Path:
+    """Three made-up methodologies: `first` with notes citing a source by Seiler in 2010,
+    `second` with notes of its own, and `plain` with none."""
+    first = document()
+    first.update(id="first", name="First made-up method")
+    first["sources"][0].update(author="Seiler S", year=2010)
+    write(directory, first, "first.yaml")
+    (directory / "first.coach.md").write_text(f"{RECORD}\n\n{FIRST_NOTES}\n")
+    second = document()
+    second.update(id="second", name="Second made-up method")
+    write(directory, second, "second.yaml")
+    (directory / "second.coach.md").write_text(f"{RECORD}\n\n{SECOND_NOTES}\n")
+    plain = document()
+    plain.update(id="plain", name="Plain made-up method")
+    write(directory, plain, "plain.yaml")
+    return directory
+
+
+def with_notes(notes: str) -> str:
+    """The instructions with notes, worked out from their definition: the prompt without
+    its last line break, a blank line, the heading, a blank line, the notes, one line break."""
+    return f"{PROMPT.rstrip()}\n\n{NOTES_HEADING}\n\n{notes}\n"
+
+
+def choose(engine: Engine, athlete_id: uuid.UUID, methodology_id: str) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = session.get(Athlete, athlete_id)
+        assert athlete is not None
+        rules.choose(session, athlete, methodology_id)
+
+
+@pytest.fixture
+def noted(make_world: Callable[..., World], tmp_path: Path) -> Talk:
+    """A conversation of an athlete who has chosen nothing yet, with the made-up
+    methodologies installed."""
+    world = make_world(methodologies_dir=methodologies_with_notes(tmp_path), **CONNECTED)
+    provide(world.app, [])
+    athlete = an_athlete(world.engine)
+    return Talk(world, athlete, a_conversation(world.engine, athlete))
+
+
+@pytest.mark.parametrize(("chosen", "notes"), [("first", FIRST_NOTES), ("second", SECOND_NOTES)])
+def test_the_provider_is_sent_the_notes_of_the_methodology_chosen(
+    noted: Talk, chosen: str, notes: str
+) -> None:
+    standin = provide(noted.world.app, [[TextPiece("Easy."), end()]])
+    choose(noted.world.engine, noted.athlete, chosen)
+
+    noted.send()
+
+    assert [call.instructions for call in standin.calls] == [with_notes(notes)]
+
+
+@pytest.mark.parametrize("chosen", [None, "plain", "no_longer_installed"])
+def test_with_no_notes_to_send_the_provider_is_sent_the_prompt_alone(
+    noted: Talk, chosen: str | None
+) -> None:
+    standin = provide(noted.world.app, [[TextPiece("Easy."), end()]])
+    if chosen is not None:
+        choose(noted.world.engine, noted.athlete, chosen)
+
+    noted.send()
+
+    assert standin.calls[0].instructions.encode() == PROMPT.encode()
+
+
+def test_two_turns_on_one_methodology_are_sent_the_same_bytes(noted: Talk) -> None:
+    standin = provide(
+        noted.world.app, [[TextPiece("Easy."), end()], [TextPiece("Still easy."), end()]]
+    )
+    choose(noted.world.engine, noted.athlete, "first")
+
+    noted.send("How is my week going?")
+    noted.send("And the next one?")
+
+    first, second = (call.instructions.encode() for call in standin.calls)
+    assert first == second == with_notes(FIRST_NOTES).encode()
+
+
+def test_a_turn_continued_after_another_methodology_was_chosen_is_sent_its_notes(
+    noted: Talk,
+) -> None:
+    standin = provide(noted.world.app, [ProviderError(), [TextPiece("Here I am."), end()]])
+    choose(noted.world.engine, noted.athlete, "first")
+    client_id, first = noted.send("Hello")
+    assert first[-1][0] == "error"
+    choose(noted.world.engine, noted.athlete, "second")
+
+    _, again = noted.send("Hello", client_id)
+
+    assert again[-1][0] == "done"
+    assert [call.instructions for call in standin.calls] == [
+        with_notes(FIRST_NOTES),
+        with_notes(SECOND_NOTES),
+    ]
+
+
+@pytest.mark.parametrize(("chosen", "warned"), [("first", []), ("plain", ["2010"])])
+def test_a_year_the_notes_cite_raises_no_number_warning(
+    noted: Talk, chosen: str, warned: list[str]
+) -> None:
+    # The notes of `first` cite [seiler-2010], so the year is among what the coach was
+    # shown; `plain` has no notes, and the reply reads no tool.
+    provide(noted.world.app, [[TextPiece("Seiler (2010) found it."), end()]])
+    choose(noted.world.engine, noted.athlete, chosen)
+
+    _, events = noted.send("Who says so?")
+
+    assert events[-1][0] == "done"
+    assert events[-1][1]["unsupported_numbers"] == warned

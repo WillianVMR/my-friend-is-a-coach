@@ -6,7 +6,7 @@
   "turns_today": 3,
   "sent_to_provider": [
     "Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.",
-    "The coach's instructions, which are the same for everyone and hold nothing about you.",
+    "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
     "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, distance and duration.",
     "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, and the week's sums.",
     "When it reads a planned session: its title, day, steps and targets, its template and level, why it was planned, and the thresholds it was made with.",

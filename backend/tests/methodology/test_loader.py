@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from app.methodology.errors import MethodologyError
-from app.methodology.loader import INSTALLED_DIR, Installed, load_file, load_installed
+from app.methodology.loader import (
+    INSTALLED_DIR,
+    NOT_A_FILE_OF_HERE,
+    Installed,
+    load_file,
+    load_installed,
+)
 from tests.methodology.documents import document, write
 
 
@@ -67,9 +73,13 @@ def test_any_other_file_is_refused(tmp_path: Path) -> None:
     (tmp_path / "more").mkdir()
 
     assert refused(tmp_path) == [
-        "more: only methodology files, ending in .yaml, and a README.md belong here",
-        "notes.txt: only methodology files, ending in .yaml, and a README.md belong here",
+        f"more: {NOT_A_FILE_OF_HERE}",
+        f"notes.txt: {NOT_A_FILE_OF_HERE}",
     ]
+    assert NOT_A_FILE_OF_HERE == (
+        "only methodology files, ending in .yaml, their coach notes, ending in .coach.md, "
+        "and a README.md belong here"
+    )
 
 
 def test_an_empty_directory_is_refused(tmp_path: Path) -> None:

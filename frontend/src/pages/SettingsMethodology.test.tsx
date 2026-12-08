@@ -11,6 +11,7 @@ import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   availabilityExample,
   availabilityOverridesExample,
+  coachExample,
   goalsExample,
   methodologiesExample,
   methodologyExample,
@@ -76,6 +77,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/coach': json(coachExample),
     'GET /api/v1/plan': json(planExample),
     ...routes,
   })
@@ -141,7 +143,7 @@ describe('the methodology', () => {
     expect(within(section).queryByText(/^Nothing reads/)).toBeNull()
   })
 
-  it('comes after the preferences, before the destinations', async () => {
+  it('comes after the preferences, before the coach', async () => {
     await open()
 
     const names = screen
@@ -158,6 +160,7 @@ describe('the methodology', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Coach',
       'Destinations',
     ])
   })
@@ -275,14 +278,15 @@ describe('the methodology', () => {
 })
 
 describe('the way to the methodology', () => {
-  it('is linked under the title, before the destinations', async () => {
+  it('is linked under the title, before the coach and the destinations', async () => {
     backend({})
     renderApp('/settings')
 
     const links = within(
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
-    const link = links[links.length - 2]!
+    const link = links[links.length - 3]!
+    expect(links[links.length - 2]).toHaveTextContent('Coach')
     expect(links[links.length - 1]).toHaveTextContent('Destinations')
     expect(link).toHaveTextContent('Methodology')
     expect(link).toHaveAttribute('href', '#methodology')
