@@ -313,7 +313,7 @@ def get_plan(
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
-    return read_plan(
+    return _plan(
         session, the_athlete(session), request.app.state.methodologies, request.app.state.clock()
     )
 
@@ -352,7 +352,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
                 ) from None
-        return read_plan(session, athlete, installed, now)
+        return _plan(session, athlete, installed, now)
 
 
 @router.get("/plan/weeks")
@@ -488,7 +488,16 @@ def read_plan(
     installed: Mapping[str, LoadedMethodology],
     now: datetime,
 ) -> Plan:
-    """What `GET /plan` answers; the coach's tools read it too."""
+    """What `GET /plan` answers (`_plan`), for the coach's tools."""
+    return _plan(session, athlete, installed, now)
+
+
+def _plan(
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> Plan:
     if athlete is None:
         return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
     reading = store.what_generate_reads(session, athlete, installed, now)
