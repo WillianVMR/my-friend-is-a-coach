@@ -1228,8 +1228,8 @@ history is step 13's.
     stage 3). A preview shows one change. While a preview is shown or a request is
     out, no other session's "Change", no "Add a session" and no "Remove this week"
     can be pressed, and each says why to a screen reader: "One change at a time:
-    apply or cancel the change previewed first."; the button pressed says
-    "Previewing…".
+    apply or cancel the change previewed first.", a sentence read only as such a
+    button's description; the button pressed says "Previewing…".
   - **The impact panel** (spec 12.2), under the week, headed "What this changes",
     which takes the focus when a preview answers. It shows the preview's two
     sides as the server answers them and computes and compares nothing (a ruling
@@ -10997,8 +10997,9 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     `plan.py`, `calendar.py`, `store.py`; `ef1c594`); Generate again of an edited
     week (`store.py`; `54f10cd`); both weeks, the marks and the warnings on the
     screens (`2b222d8`); the editor and the impact panel, with `changed` on a
-    preview's sessions (`c8f99a3`); "Remove this week" (`4ac36aa`); and this record,
-    in the spec and `CLAUDE.md`.
+    preview's sessions (`c8f99a3`); "Remove this week" (`4ac36aa`); the sentence
+    of why a button waits, hidden from a reader while nothing waits (`f90a31c`);
+    and this record, in the spec and `CLAUDE.md`.
   - **Found on the way:** Generate answered a stored plan from the same inputs
     edited or not, so a week whose every session was removed came back empty from
     Generate again; the athlete's third pick settles it, and `54f10cd` built it.
@@ -11016,9 +11017,46 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     generated, `next` names the following week and a Generate naming this Monday
     is refused as begun, so "This week has begun, so it cannot be generated again.
     Add sessions by hand." is true of every generated week that `next` does not
-    name (4.2).
-  - **How it was checked:** filled in by the orchestrator in the step's last
-    commit.
+    name (4.2). On the last look at the mock the sentence "One change at a time:
+    apply or cancel the change previewed first." stood, unseen, in the reading
+    order under every week, so a screen reader read it while nothing waited; it
+    is now hidden and read only as the description of a button that waits
+    (`f90a31c`).
+  - **How it was checked:** every piece's diff read and its checks run again by
+    the orchestrating session before the next piece, each check unpiped with its
+    exit status read. Piece by piece, the orchestrator's own runs: after
+    `ef1c594`, the backend's lint, format check and type check clean and the
+    tests of the areas it touched, 1,819 passed, with two of the coach's tests
+    failing on `next` gaining `edited`, put right in the same commit by lane A's
+    agreement (above), after which `tests/chat` passed, 518 tests; after
+    `54f10cd`, the three clean and 260 tests of the planner's store and the
+    plan's routes passed; after `2b222d8`, the frontend's lint, format check,
+    type check, tests and build clean, 805 tests; after `c8f99a3`, the backend's
+    three clean and 273 tests of the editing and the commands' routes passed,
+    and the frontend's five clean with 834 tests; after `4ac36aa`, the
+    frontend's five clean with 846 tests; after `f90a31c`, the frontend's five
+    clean with 847 tests. The whole backend suite run once, on the final backend
+    code (head `4ac36aa`; no backend file changed after `c8f99a3`), against a
+    test database of lane B's own on the local PostgreSQL: 5,856 passed, none
+    failed, in 23 min 46 s. The screens looked at in the mock only, at 1280 and
+    at 375 wide: the edited week on Planning and on the Calendar and a planned
+    session's page (`?plan=edited`); this week beside next week
+    (`?plan=two-weeks`); a move previewed and applied; "Add a session" and the
+    impact panel on a phone; the week whose file is no longer installed
+    (`?plan=file-changed`); "Remove this week" on a week under way, with the
+    sentence of the days that have passed and Monday's session staying; the
+    removed week (`?plan=removed`); and, on the final code, a skip previewed and
+    applied on a phone. Not looked at in the mock, held by tests only: the
+    sentence of a week under way with no session listed ("This week has begun,
+    so it cannot be generated again. Add sessions by hand."), which no scene
+    shows, and a preview of a removal that the server refuses. Admitted by the
+    subagents: one early `ruff format` and one `mypy` run piped into `tail`
+    while `54f10cd` was written, and one run of one test file piped into `tail`
+    while `f90a31c` was written, its exit status read from the shell's
+    `pipestatus`; each was run again unpiped by the subagent and then by the
+    orchestrator, and no test run was judged from piped output. Nothing was sent
+    to Intervals.icu, no real read of it was made, and no database but the local
+    test database was touched.
   - **What it changed** for a week never edited: on the plan's routes and the
     Calendar, `edited` false, `warnings` empty and every session's `warned` false,
     and `next.edited` false on `GET /plan`; Generate's answers, the reference weeks
