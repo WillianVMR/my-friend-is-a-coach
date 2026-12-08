@@ -187,6 +187,12 @@ export function formatDayInFull(day: string): string {
   return `${weekdayLong.format(date)} ${dayLong.format(date)}`
 }
 
+/** "2026-11-23" with its weekday in full and no year: Monday 23 Nov. */
+export function formatWeekdayAndDay(day: string): string {
+  const date = dayToDate(day)
+  return `${weekdayLong.format(date)} ${dayAndMonth.format(date)}`
+}
+
 /** "2026-11-23" as it heads a day in a list: Mon 23 Nov. */
 export function formatDayOfWeek(day: string): string {
   const date = dayToDate(day)

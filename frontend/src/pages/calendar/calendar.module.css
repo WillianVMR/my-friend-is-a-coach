@@ -301,6 +301,20 @@
   white-space: nowrap;
 }
 
+/* A planned session's marks, in words: each whole, wrapping in a narrow cell. */
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
+  color: var(--ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.marks > span {
+  white-space: nowrap;
+}
+
 /* --- what a week adds up to --------------------------------------------- */
 
 .summary {
@@ -583,4 +597,19 @@
 
 .list .numbers {
   gap: 0 0.75rem;
+}
+
+/* A planned week that breaks a rule says so, with the way to Planning. */
+.breaks {
+  margin: 0.375rem 0 0;
+  font-size: 0.75rem;
+}
+
+.breaks a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.breaks a:hover {
+  color: var(--lane-deep);
 }

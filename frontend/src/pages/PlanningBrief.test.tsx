@@ -15,6 +15,7 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
+import { nothingToOfferRoutes } from '../test/editOptions'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -41,7 +42,12 @@ const json = (body: unknown) => () => Response.json(body)
 /** Nothing missing and nothing generated: Generate makes the week of the brief's example. */
 const READY: Plan = {
   ...planExample,
-  next: { week_start: '2027-01-18', week_end: '2027-01-24', planned: false },
+  next: {
+    week_start: '2027-01-18',
+    week_end: '2027-01-24',
+    planned: false,
+    edited: false,
+  },
   plan: null,
 }
 
@@ -82,9 +88,13 @@ function backend(routes: Record<string, Handler> = {}) {
     [PLAN]: json(READY),
     [BRIEF]: json(planBriefExample),
     [PUBLISH_STATUS]: json(publishStatusExample),
-    // The week of the example's plan, which a Generate answers in most tests.
-    'GET /api/v1/plan/weeks?from=2026-12-07&to=2026-12-07':
-      json(planWeeksExample),
+    // Each week shown reads what an edit of it may hold.
+    ...nothingToOfferRoutes,
+    // The weeks from the example's today to the end of its next week, which
+    // a Generate answers in most tests: the example's first week alone.
+    'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13': json({
+      weeks: [planWeeksExample.weeks[0]!],
+    }),
     ...routes,
   })
 }
@@ -825,11 +835,21 @@ describe('a brief refused', () => {
   })
 })
 
-/** The plan of the example, whose week is planned already and is Generate's next. */
-const PLANNED_WEEK = '/api/v1/plan/weeks?from=2026-12-14&to=2026-12-14'
+/**
+ * The plan of the example, whose week is planned already and is Generate's
+ * next. Planning asks the weeks from today to that week's Sunday, and the
+ * week's brief reads its week from the same answer.
+ */
+const PLANNED_WEEK = '/api/v1/plan/weeks?from=2026-12-09&to=2026-12-20'
 const PLANNED: Plan = {
   ...planExample,
-  next: { week_start: '2026-12-14', week_end: '2026-12-20', planned: true },
+  today: '2026-12-09',
+  next: {
+    week_start: '2026-12-14',
+    week_end: '2026-12-20',
+    planned: true,
+    edited: false,
+  },
   plan: { ...planExample.plan!, week_start: '2026-12-14' },
 }
 
@@ -915,6 +935,13 @@ describe('a week already planned', () => {
     expect(
       within(generateBlock()).getByRole('textbox', { name: 'Why (optional)' }),
     ).toHaveValue('A made-up reason')
+    // The brief is read from the page's own request of this week and the
+    // next (step 12 of stage 3): no other request of the weeks is made.
+    expect(
+      calls
+        .filter((call) => call.path.startsWith('/api/v1/plan/weeks'))
+        .map((call) => call.path),
+    ).toEqual([PLANNED_WEEK])
 
     // Sent again as it stands: the brief the week was made with, the days
     // the brief did not name with every sport, the level the engine gave
@@ -985,7 +1012,8 @@ describe('a plan of the bike alone', () => {
 
 // --- a generated week says what its brief set ------------------------------------------------
 
-const WEEK_PATH = '/api/v1/plan/weeks?from=2026-12-07&to=2026-12-07'
+const WEEK_PATH = '/api/v1/plan/weeks?from=2026-12-02&to=2026-12-13'
+const WEEK = 'Week of 7 Dec 2026 to 13 Dec 2026'
 
 /** The example's first week, made with a brief that sets `changes`, and nothing else. */
 const withBrief = (changes: Partial<WeekBriefSet>): PlanWeeks => ({
@@ -1014,9 +1042,10 @@ async function briefLines(weeks: PlanWeeks) {
     [PLAN]: json(planExample),
     [`GET ${WEEK_PATH}`]: json(weeks),
     [PUBLISH_STATUS]: json(publishStatusExample),
+    ...nothingToOfferRoutes,
   })
   renderApp('/planning')
-  const region = await screen.findByRole('region', { name: 'The week' })
+  const region = await screen.findByRole('region', { name: WEEK })
   const list = await within(region).findByRole('list', {
     name: "Set by you in this week's brief",
   })
@@ -1030,11 +1059,12 @@ describe('a generated week made with a brief', () => {
     stubBackend({
       [ME]: loggedIn,
       [PLAN]: json(planExample),
-      [`GET ${WEEK_PATH}`]: json(planWeeksExample),
+      [`GET ${WEEK_PATH}`]: json({ weeks: [planWeeksExample.weeks[0]!] }),
       [PUBLISH_STATUS]: json(publishStatusExample),
+      ...nothingToOfferRoutes,
     })
     renderApp('/planning')
-    const region = await screen.findByRole('region', { name: 'The week' })
+    const region = await screen.findByRole('region', { name: WEEK })
     await within(region).findByRole('group', { name: 'The week in numbers' })
 
     expect(within(region).queryByText(/this week's brief/)).toBeNull()
@@ -1046,7 +1076,7 @@ describe('a generated week made with a brief', () => {
 
     expect(await briefLines(weeks)).toEqual(['Load: 455.5'])
     const numbers = within(
-      screen.getByRole('region', { name: 'The week' }),
+      screen.getByRole('region', { name: WEEK }),
     ).getByRole('group', { name: 'The week in numbers' })
     expect(
       within(numbers).getByText('Set by').nextElementSibling,

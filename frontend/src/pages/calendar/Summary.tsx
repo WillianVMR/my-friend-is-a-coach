@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { CalendarWeek, WeekPlanned, WeekSummary } from '../../api/calendar'
 import { formatDay, formatHours, formatNumber } from '../../format'
 import styles from './calendar.module.css'
@@ -29,6 +30,10 @@ interface Figure {
  * load beside the done ones, as two sides, Planned and Done, each with its
  * own name, and under them the planned time in the three zones. A week
  * nobody generated shows what it showed before anything could be planned.
+ *
+ * A generated week with warnings, the rules its newest change left broken,
+ * says so in one sentence with the way to Planning, where they are listed
+ * (step 12 of stage 3). It counts nothing and lists nothing.
  */
 export function Summary({ week }: { week: CalendarWeek }) {
   const { summary, planned } = week
@@ -71,6 +76,12 @@ export function Summary({ week }: { week: CalendarWeek }) {
           )}
           {planned.intensity !== null && (
             <Intensity intensity={planned.intensity} />
+          )}
+          {planned.warnings.length > 0 && (
+            <p className={styles.breaks}>
+              This week breaks a rule.{' '}
+              <Link to="/planning">See it on Planning</Link>
+            </p>
           )}
         </>
       )}

@@ -73,6 +73,21 @@ export function usePlanWeeks(from: string, to: string, enabled = true) {
 }
 
 /**
+ * The generated weeks Planning shows: this week and next week, each when it
+ * was generated (decided by the athlete on 2026-12-08, step 12 of stage 3).
+ * One request, from `today` to `next.week_end`, both as GET /plan gave them:
+ * the server answers every generated week that shares a day with that
+ * period, so the screen works out no day and no week. The page and the
+ * week's brief read it through the same key, so it is asked once. Asked only
+ * while `enabled` and while the plan names both days.
+ */
+export function usePlanningWeeks(plan: Plan, enabled = true) {
+  const from = plan.today ?? ''
+  const to = plan.next?.week_end ?? ''
+  return usePlanWeeks(from, to, enabled && from !== '' && to !== '')
+}
+
+/**
  * Where what a brief of the week from a Monday may hold is kept, once read.
  * It is under the plan's key, so `askPlanAgain` asks for it again too.
  */
@@ -158,23 +173,41 @@ export function askPlanAgain(client: QueryClient): void {
 }
 
 /**
- * After a generate: show its answer as the plan, and have asked for again what
- * the plan stored has changed:
+ * After a write that changes what is planned, a Generate or an edit of a
+ * week: have asked for again what the plan stored has changed:
  * - the weeks generated, which Planning shows;
  * - the Calendar, every period of it, which carries each generated week's
  *   planned sessions and figures (step 12);
  * - every planned session, because a session of a week generated again is no
  *   longer there, and its page should say so rather than show it;
- * - what a publish would do, which a week generated or replaced changes: its
- *   sessions are to send, and a replaced week's events to remove (step 13);
- * - what a brief of the week Generate makes may hold (the week brief).
+ * - what a publish would do, which a week generated, replaced or edited
+ *   changes: its sessions are to send, and a replaced week's events or a
+ *   skipped or deleted session's to remove (step 13);
+ * - what a brief of the week Generate makes may hold (the week brief);
+ * - what an edit of each week may hold (`editOptionsKey` in `commands.ts`,
+ *   under `['plan', 'options']`), whose sessions and commands follow from the
+ *   week's sessions (step 12 of stage 3).
  */
-export function showGenerated(client: QueryClient, now: Plan): void {
-  client.setQueryData<Plan>(planKey, now)
+export function askPlannedAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['plan', 'weeks'] })
-  void client.invalidateQueries({ queryKey: ['calendar'] })
   void client.invalidateQueries({ queryKey: ['plan', 'session'] })
   // What a brief of the next week may hold follows from the weeks generated.
   void client.invalidateQueries({ queryKey: ['plan', 'brief'] })
+  void client.invalidateQueries({ queryKey: ['plan', 'options'] })
+  askBesideThePlanAgain(client)
+}
+
+/**
+ * What a change to what is planned changes outside the plan's own key, which
+ * `askPlanAgain` does not reach: the Calendar and what a publish would do.
+ */
+export function askBesideThePlanAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: ['calendar'] })
   askPublishStatusAgain(client)
+}
+
+/** After a generate: show its answer as the plan, and ask again what is planned. */
+export function showGenerated(client: QueryClient, now: Plan): void {
+  client.setQueryData<Plan>(planKey, now)
+  askPlannedAgain(client)
 }

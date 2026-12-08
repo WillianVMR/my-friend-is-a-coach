@@ -3,6 +3,8 @@ import type {
   BriefBy,
   PhaseName,
   PlannedSport,
+  PlanSession,
+  SessionCommand,
   SetBy,
   WeekKind,
 } from '../../api/types'
@@ -80,3 +82,61 @@ export const LONG_NAMES: Record<PlannedSport, string> = {
 
 /** A level of a key template, from its index: "Level 1" for the first. */
 export const levelName = (index: number) => `Level ${index + 1}`
+
+/**
+ * The marks of a planned session, in words and not by colour alone (rulings
+ * approved with the plan, step 12 of stage 3). Planning's week, the
+ * Calendar's planned card and the page of a planned session all say them
+ * from this one list.
+ */
+export const SESSION_MARKS = {
+  manual: 'Changed by hand',
+  locked: 'Locked',
+  skipped: 'Skipped',
+  warned: 'Breaks a rule',
+} as const
+
+/**
+ * The same marks on the month's small card, short enough to fit its narrowest
+ * cell (a ruling of step 12 of stage 3, from looking at it at 60rem): only
+ * "Changed by hand" is longer than the cell, and it is "By hand" there.
+ */
+export const SESSION_MARKS_SHORT: Record<keyof typeof SESSION_MARKS, string> = {
+  ...SESSION_MARKS,
+  manual: 'By hand',
+}
+
+/**
+ * The marks a session carries, in the order of `SESSION_MARKS`, each read
+ * from the server's own field: `origin`, `locked`, `skipped` and `warned`;
+ * the short words when `short`. Nothing is decided here that the server did
+ * not say.
+ */
+export function sessionMarks(
+  session: Pick<PlanSession, 'origin' | 'locked' | 'skipped' | 'warned'>,
+  short = false,
+): string[] {
+  const words = short ? SESSION_MARKS_SHORT : SESSION_MARKS
+  const marks: string[] = []
+  if (session.origin === 'manual') marks.push(words.manual)
+  if (session.locked) marks.push(words.locked)
+  if (session.skipped) marks.push(words.skipped)
+  if (session.warned) marks.push(words.warned)
+  return marks
+}
+
+/**
+ * The commands a session takes, as the buttons of its actions on Planning
+ * name them (step 12 of stage 3), in the order the server lists them.
+ */
+export const ACTION_NAMES: Record<SessionCommand, string> = {
+  move_session: 'Move',
+  swap_sessions: 'Swap with…',
+  replace_session: 'Replace',
+  resize_session: 'Change length',
+  change_level: 'Change level',
+  skip_session: 'Skip',
+  delete_session: 'Delete',
+  lock_session: 'Lock',
+  unlock_session: 'Unlock',
+}

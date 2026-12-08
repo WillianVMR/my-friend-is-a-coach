@@ -1,5 +1,5 @@
 """The commands that edit a generated week: their preview and their apply (spec 12.2, 16; step 11
-of stage 3).
+of stage 3), and what an edit of a week may hold now (step 12 of stage 3).
 
 What a change reads, works out and stores is `app.editing.store`'s; here it
 becomes answers. A session goes out with the fields of `PlanSession`, through
@@ -20,23 +20,33 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.availability import ClockTime
+from app.api.availability import ClockTime, Window
 from app.api.calendar import PlannedIntensity, PlannedZone
 from app.api.plan import PlannedWeek, SportShare, planned_week
-from app.api.planned import PlanSession, session_fields
-from app.athlete.availability import clock_text, clock_time
+from app.api.planned import (
+    EditViolation,
+    PlanSession,
+    edit_violation,
+    session_fields,
+    stored_violations,
+)
+from app.athlete.availability import by_start, clock_text, clock_time
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.week import week_of
 from app.auth.session import require_session
 from app.db.models import Plan, PlanChange
 from app.db.models import PlannedSession as PlannedSessionRow
+from app.db.session import get_session
 from app.editing import commands as rules
 from app.editing.commands import SENTENCES, Held
-from app.editing.preview import Side
-from app.editing.store import CommandsRefused, apply_change, preview_change
+from app.editing.options import SessionCommand, WeekOptions, options
+from app.editing.preview import Side, changed
+from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
 from app.editing.stored import violation_from_json
+from app.methodology.schema import Sport
 from app.planner import store
 from app.planner.store import row_values
-from app.validation.violation import Violation, Where
+from app.validation.violation import Violation
 
 router = APIRouter(prefix="/api/v1", tags=["commands"], dependencies=[Depends(require_session)])
 
@@ -183,20 +193,10 @@ class EditedSession(PlanSession):
     session the change adds."""
 
     id: uuid.UUID | None  # type: ignore[assignment]
-
-
-class EditViolation(BaseModel):
-    """A rule the week breaks, with its case's fixed sentence."""
-
-    invariant: str
-    case: str
-    sentence: str
-    # Where it is: a day and a session's start ("HH:MM"), each null for a
-    # violation of the whole week or of the day.
-    day: date | None
-    start: str | None
-    # Not broken before the change at the same place; always false before it.
-    new: bool
+    # Whether the change touches it, as `app.editing.preview.changed` says: before
+    # the change, a session it moves, alters or takes away; after it, one it adds or
+    # alters.
+    changed: bool
 
 
 class PreviewSide(BaseModel):
@@ -235,6 +235,65 @@ class CommandsApplied(BaseModel):
     violations: list[EditViolation]
 
 
+class EditDay(BaseModel):
+    """A day of the week: whether a session may still be put on it, and its windows as
+    stored now, by start, as the availability routes answer a window."""
+
+    date: date
+    # Not before today on the athlete's calendar.
+    open: bool
+    windows: list[Window]
+
+
+class EditSessionOptions(BaseModel):
+    """A listed session and the commands it takes now."""
+
+    id: uuid.UUID
+    # The commands' own `type`s, in the order of spec 12.1's table.
+    takes: list[SessionCommand]
+    # The lengths in seconds it may be resized to, five minutes apart; null unless
+    # it takes `resize_session`.
+    lengths: list[int] | None
+    # How many levels its template has; null unless it takes `change_level`.
+    levels: int | None
+
+
+class EditTemplate(BaseModel):
+    """A template a replace or an add may name."""
+
+    id: str
+    name: str
+    sport: Sport
+    key: bool
+    # How many levels it has; null for a key template without levels and for an
+    # easy one.
+    levels: int | None
+    # An easy template's lengths in seconds, five minutes apart; null for a key one,
+    # whose level sets its length.
+    lengths: list[int] | None
+
+
+class EditOptions(BaseModel):
+    """What an edit of a generated week may hold now. The screen offers only what is listed
+    and decides nothing by a date, a status or a key flag itself (a ruling approved with
+    the plan of step 12 of stage 3)."""
+
+    week_start: date
+    week_end: date
+    # Why the week takes no edit, its fixed sentence; null when it takes one. When
+    # it is set, the lists below are empty and `adds` is false.
+    refused: str | None
+    # The week's seven days, Monday first.
+    days: list[EditDay]
+    # The listed sessions, a skipped one included, in the order GET /plan/weeks
+    # lists them.
+    sessions: list[EditSessionOptions]
+    # Keys first, then easy ones, each in the methodology file's order.
+    templates: list[EditTemplate]
+    # A session can be added: a day is open and there is a template.
+    adds: bool
+
+
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {
         "description": (
@@ -266,11 +325,19 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
             )
         week_id = found.read.week.id
         before = found.preview.before
+        after = found.preview.after
         return CommandsPreview(
             token=found.token,
             # Nothing is new before the change.
-            before=_side(before, week_id, (False,) * len(before.violations)),
-            after=_side(found.preview.after, week_id, found.preview.new),
+            before=_side(
+                before,
+                week_id,
+                (False,) * len(before.violations),
+                changed(before.sessions, after.sessions),
+            ),
+            after=_side(
+                after, week_id, found.preview.new, changed(after.sessions, before.sessions)
+            ),
         )
 
 
@@ -305,6 +372,106 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
         )
 
 
+_OPTIONS_REFUSALS: dict[int | str, dict[str, object]] = {
+    409: {
+        "description": (
+            "There is no athlete yet or the week has not been generated; the sentence says which"
+        )
+    },
+}
+
+
+@router.get("/commands/options", responses=_OPTIONS_REFUSALS)
+def get_edit_options(
+    week_start: date,
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> EditOptions:
+    """What an edit of the week from `week_start` may hold now. Writes nothing and takes no
+    lock.
+
+    The week is read as the commands read it (`read_week`), and the options are the
+    commands' own checks (`app.editing.options`). A week no plan generated is the
+    commands' 409, and so is no athlete. A week whose methodology file is not
+    installed as it was answers with that sentence in `refused` and nothing to
+    offer, so the screen says in place why the week takes no edit.
+    """
+    athlete = the_athlete(session)
+    if athlete is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+    try:
+        read = read_week(
+            session,
+            athlete,
+            request.app.state.methodologies,
+            request.app.state.clock(),
+            week_start,
+        )
+    except Refused as refused:
+        if refused.sentence != FILE_CHANGED:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
+            ) from None
+        # The plan was found, so `week_start` is the Monday of a week generated.
+        week = week_of(week_start)
+        return EditOptions(
+            week_start=week.first_day,
+            week_end=week.last_day,
+            refused=FILE_CHANGED.removesuffix("."),
+            days=[],
+            sessions=[],
+            templates=[],
+            adds=False,
+        )
+    found = options(read.held, read.editing, read.checked.context.windows)
+    return _edit_options(read.editing.week.first_day, read.editing.week.last_day, found)
+
+
+def _edit_options(first_day: date, last_day: date, found: WeekOptions) -> EditOptions:
+    return EditOptions(
+        week_start=first_day,
+        week_end=last_day,
+        refused=None,
+        days=[
+            EditDay(
+                date=one.day,
+                open=one.open,
+                windows=[
+                    Window(
+                        start=clock_text(window.start),
+                        end=clock_text(window.end),
+                        # Ordered bike, run, swim by `by_start`; null for any sport.
+                        sports=None if window.sports is None else list(window.sports),
+                    )
+                    for window in by_start(one.windows)
+                ],
+            )
+            for one in found.days
+        ],
+        sessions=[
+            EditSessionOptions(
+                id=one.id,
+                takes=list(one.takes),
+                lengths=None if one.lengths is None else list(one.lengths),
+                levels=one.levels,
+            )
+            for one in found.sessions
+        ],
+        templates=[
+            EditTemplate(
+                id=one.id,
+                name=one.name,
+                sport=one.sport,
+                key=one.key,
+                levels=one.levels,
+                lengths=None if one.lengths is None else list(one.lengths),
+            )
+            for one in found.templates
+        ],
+        adds=found.adds,
+    )
+
+
 # --- turning the store's answers into HTTP --------------------------------------------------
 
 
@@ -336,33 +503,29 @@ def _row(held: Held, week_id: uuid.UUID) -> PlannedSessionRow:
     )
 
 
-def _where(where: Where, invariant: str, case: str, sentence: str, new: bool) -> EditViolation:
-    return EditViolation(
-        invariant=invariant,
-        case=case,
-        sentence=sentence,
-        day=where.day,
-        start=None if where.start is None else clock_text(where.start),
-        new=new,
-    )
-
-
 def _violations(violations: Sequence[Violation], new: Sequence[bool]) -> list[EditViolation]:
     return [
-        _where(one.where, one.invariant, one.case, one.sentence, is_new)
+        edit_violation(one.where, one.invariant, one.case, one.sentence, is_new)
         for one, is_new in zip(violations, new, strict=True)
     ]
 
 
 def _stored_violations(change: PlanChange) -> list[EditViolation]:
-    found = [violation_from_json(one) for one in change.violations]
-    return [_where(one.where, one.invariant, one.case, one.sentence, one.new) for one in found]
+    return stored_violations([violation_from_json(one) for one in change.violations])
 
 
-def _side(side: Side, week_id: uuid.UUID, new: Sequence[bool]) -> PreviewSide:
+def _side(
+    side: Side, week_id: uuid.UUID, new: Sequence[bool], touched: Sequence[bool]
+) -> PreviewSide:
     rows = [_row(one, week_id) for one in side.sessions]
+    # A session of a side is warned by that side's own violations (a ruling of step 12
+    # of stage 3): the week after the change is marked as it will be stored.
+    places = [one.where for one in side.violations]
     return PreviewSide(
-        sessions=[EditedSession.model_validate(session_fields(row, rows)) for row in rows],
+        sessions=[
+            EditedSession.model_validate({**session_fields(row, rows, places), "changed": is_it})
+            for row, is_it in zip(rows, touched, strict=True)
+        ],
         load=side.load,
         seconds=side.seconds,
         by_sport=[

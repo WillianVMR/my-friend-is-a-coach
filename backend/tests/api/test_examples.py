@@ -43,9 +43,10 @@ from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
 from app.chat.sentences import FAILED, STOPPED
 from app.chat.tools import TOOLS
+from app.editing.options import SESSION_COMMANDS, lengths_of
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
-from app.methodology.schema import Sport
+from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner import bricks
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
@@ -105,6 +106,8 @@ MODELS: dict[str, type[BaseModel]] = {
     # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,
+    # What an edit of a week may hold now (step 12 of stage 3).
+    "commands-options.json": commands.EditOptions,
     # The coach (step C1 of the coach); no screen reads it yet. Each event of a turn's
     # stream has its own, checked against the model of its data.
     "coach.json": coach.CoachStatus,
@@ -529,6 +532,9 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         ("manual", True),
         ("manual", True),
     ]
+    # The change touches the moved ride on both sides and the added one after it.
+    assert [one["id"] for one in shown["before"]["sessions"] if one["changed"]] == [moved[0]["id"]]
+    assert [one for one in shown["after"]["sessions"] if one["changed"]] == added + moved
     # Applied, the week is the after side with the added ride's new id, as GET /plan/weeks
     # answers it, and the violations are those previewed.
     week = applied["week"]
@@ -538,10 +544,48 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         shown["after"]["by_sport"],
     )
     assert [{**one, "id": None} for one in week["sessions"]] == [
-        {**one, "id": None} for one in shown["after"]["sessions"]
+        {key: value for key, value in one.items() if key != "changed"} | {"id": None}
+        for one in shown["after"]["sessions"]
     ]
     assert all(one["id"] is not None for one in week["sessions"])
     assert applied["violations"] == shown["after"]["violations"]
+
+
+def test_the_options_example_is_what_the_options_give_of_the_applied_week() -> None:
+    """The made-up options of step 12 of stage 3: the week of the commands' example after
+    its change, on Wednesday 20 January. Tuesday's intervals have passed and take nothing;
+    the two Friday rides, changed by hand and locked, take an unlock; Saturday's ride, the
+    engine's, takes a lock. Each easy ride's lengths are its template's in the build phase
+    of the Polarized file, and the templates are that phase's of the bike."""
+    example = json.loads((_examples() / "commands-options.json").read_text())
+    applied = json.loads((_examples() / "commands-apply.json").read_text())
+    build = load_file(INSTALLED_DIR / "polarized_80_20.yaml").phase("build")
+    keys = [one for one in build.key_sessions.templates if one.sport == "bike"]
+    fills = [one for one in build.fill_sessions.templates if one.sport == "bike"]
+    every: list[KeyTemplate | FillTemplate] = [*keys, *fills]
+    templates = {one.id: one for one in every}
+
+    assert [one["id"] for one in example["templates"]] == list(templates)
+    for one in example["templates"]:
+        template = templates[one["id"]]
+        assert one["name"] == template.name
+        if isinstance(template, KeyTemplate):
+            assert one["levels"] == (None if template.levels is None else len(template.levels))
+            assert one["lengths"] is None
+        else:
+            assert one["lengths"] == list(lengths_of(template))
+    week = applied["week"]
+    assert [one["id"] for one in example["sessions"]] == [one["id"] for one in week["sessions"]]
+    by_title = {one.name: one for one in fills}
+    for one, session in zip(example["sessions"], week["sessions"], strict=True):
+        assert one["takes"] == [kind for kind in SESSION_COMMANDS if kind in one["takes"]]
+        if one["lengths"] is not None:
+            assert one["lengths"] == list(lengths_of(by_title[session["title"]]))
+        assert ("lock_session" in one["takes"]) == (one["takes"] != [] and not session["locked"])
+    assert [one["date"] for one in example["days"]] == [
+        day.isoformat() for day in week_of(date(2027, 1, 18)).days
+    ]
+    assert example["adds"] is True
 
 
 def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_the_rule() -> None:

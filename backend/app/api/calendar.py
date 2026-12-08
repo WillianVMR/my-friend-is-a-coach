@@ -36,7 +36,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.planned import PlanSession, plan_session
+from app.api.planned import EditViolation, PlanSession, plan_session, stored_violations
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
@@ -173,6 +173,11 @@ class WeekPlanned(BaseModel):
     load: float
     # Null when the week has no planned time.
     intensity: PlannedIntensity | None
+    # As GET /plan/weeks says them of the same week (step 12 of stage 3): whether a
+    # session of it was changed by a command, skipped or deleted, and the rules it
+    # broke after its newest change, as that change stored them.
+    edited: bool
+    warnings: list[EditViolation]
 
 
 class CalendarDay(BaseModel):
@@ -404,6 +409,7 @@ def _week(
     days = {day: [one for one in stored if one.day == day] for day in week.days}
     # The listed sessions, by day, then start, as the store reads them.
     rows = () if generated is None else generated.rows
+    places = [] if generated is None else [one.where for one in generated.warnings]
     summary = summarize(
         week,
         [
@@ -432,7 +438,7 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
-                planned=[plan_session(row, rows) for row in rows if row.local_date == day],
+                planned=[plan_session(row, rows, places) for row in rows if row.local_date == day],
                 activities=_in_order([one.card for one in activities]),
             )
             for day, activities in days.items()
@@ -509,6 +515,8 @@ def _planned(
         seconds=sum(row.seconds for row in rows),
         load=math.fsum(row.planned_load for row in rows),
         intensity=intensity,
+        edited=generated.edited,
+        warnings=stored_violations(generated.warnings),
     )
 
 

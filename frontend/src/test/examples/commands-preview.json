@@ -20,7 +20,9 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -40,7 +42,9 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -60,7 +64,9 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": false
       }
     ],
     "load": 242.11,
@@ -130,7 +136,9 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": false
       },
       {
         "id": null,
@@ -150,7 +158,9 @@
         "brick": null,
         "origin": "manual",
         "locked": true,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -170,7 +180,9 @@
         "brick": null,
         "origin": "manual",
         "locked": true,
-        "skipped": false
+        "skipped": false,
+        "warned": true,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -190,7 +202,9 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false,
+        "changed": false
       }
     ],
     "load": 274.286875,

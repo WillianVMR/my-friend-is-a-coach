@@ -5,6 +5,7 @@ import {
   formatPace,
   formatRange,
   formatShareChange,
+  formatWeekdayAndDay,
   formatWeekdayInFull,
 } from './format'
 
@@ -96,6 +97,13 @@ describe('a weekday in full', () => {
   it('names the weekday of the day, and nothing else', () => {
     expect(formatWeekdayInFull('2026-12-19')).toBe('Saturday')
     expect(formatWeekdayInFull('2026-12-14')).toBe('Monday')
+  })
+})
+
+describe('a weekday in full with its day', () => {
+  it('names the weekday in full, the day and the month, and no year', () => {
+    expect(formatWeekdayAndDay('2026-12-15')).toBe('Tuesday 15 Dec')
+    expect(formatWeekdayAndDay('2027-01-03')).toBe('Sunday 3 Jan')
   })
 })
 

@@ -29,7 +29,7 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
-import { BRICK_NAMES, SESSION_SPORTS } from './planning/words'
+import { BRICK_NAMES, SESSION_SPORTS, sessionMarks } from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -132,6 +132,9 @@ const legSentence = ({ kind, leg, legs }: SessionBrick) =>
 function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
+  // Changed by hand, locked, skipped, breaking a rule: words read from the
+  // server's fields (rulings approved with the plan, step 12 of stage 3).
+  const marks = sessionMarks(session)
   const what = [
     `Planned ${SESSION_SPORTS[session.sport].toLowerCase()}`,
     `${formatWeekday(session.day)} ${formatDay(session.day)}, ${session.start}`,
@@ -145,6 +148,17 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       {session.brick !== null && (
         <p className={own.leg}>{legSentence(session.brick)}</p>
       )}
+      {marks.length > 0 && (
+        <p className={own.marks}>
+          {marks.map((mark) => (
+            <span key={mark}>{mark}</span>
+          ))}
+        </p>
+      )}
+      {/* Editing lives on Planning (spec 4.1): every planned session leads there. */}
+      <p className={own.change}>
+        <Link to="/planning">Change it on Planning</Link>
+      </p>
 
       <div role="group" aria-label="Numbers" className={styles.section}>
         <dl className={styles.numbers}>

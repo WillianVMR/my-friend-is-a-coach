@@ -686,6 +686,8 @@ def card(
         "origin": "engine",
         "locked": False,
         "skipped": False,
+        # No change is stored with these weeks, so no warning names a session.
+        "warned": False,
     }
 
 
@@ -773,6 +775,9 @@ def test_a_week_adds_up_its_planned_sessions_and_shares_beside_its_phases_target
             ],
             "no_target": None,
         },
+        # Its sessions were stored and never changed by a command: no warning.
+        "edited": False,
+        "warnings": [],
     }
 
 
@@ -842,7 +847,14 @@ def test_a_generated_week_with_no_planned_time_has_figures_and_no_shares(
 
     week = the_week(api)
 
-    assert week["planned"] == {"sessions": 0, "seconds": 0, "load": 0.0, "intensity": None}
+    assert week["planned"] == {
+        "sessions": 0,
+        "seconds": 0,
+        "load": 0.0,
+        "intensity": None,
+        "edited": False,
+        "warnings": [],
+    }
     assert [day["planned"] for day in week["days"]] == [[]] * 7
 
 
@@ -1043,4 +1055,7 @@ def test_a_week_shows_a_skipped_session_marked_and_adds_up_only_the_sessions_tha
             ],
             "no_target": None,
         },
+        # A session skipped or deleted makes the week edited; no change is stored, so no warning.
+        "edited": True,
+        "warnings": [],
     }

@@ -378,14 +378,24 @@ def test_a_move_through_the_routes_field_by_field(
         "origin": "manual",
         "locked": True,
         "skipped": False,
+        # Inside its window: no warning names it.
+        "warned": False,
     }
     moved = by_id(answer["week"]["sessions"])[str(week.easy_indoors)]
     assert moved["load"] == pytest.approx(42.9025, abs=TOLERANCE)
     assert {key: value for key, value in moved.items() if key != "load"} == expected
     assert moved["load"] == before["load"]
-    # The preview's after side shows it the same, and its before side as it was.
-    assert by_id(shown["after"]["sessions"])[str(week.easy_indoors)] == moved
-    assert by_id(shown["before"]["sessions"])[str(week.easy_indoors)] == before
+    # The preview's after side shows it the same, and its before side as it was,
+    # each marked as touched by the change; no other session is marked.
+    assert by_id(shown["after"]["sessions"])[str(week.easy_indoors)] == {**moved, "changed": True}
+    assert by_id(shown["before"]["sessions"])[str(week.easy_indoors)] == {
+        **before,
+        "changed": True,
+    }
+    for side in ("before", "after"):
+        assert [one["id"] for one in shown[side]["sessions"] if one["changed"]] == [
+            str(week.easy_indoors)
+        ]
     assert before["origin"] == "engine"
     assert before["locked"] is False
     # Wednesday's ride now comes after Thursday's intervals, by day and start.
@@ -440,13 +450,18 @@ def test_an_add_through_the_routes_field_by_field(
         "origin": "manual",
         "locked": True,
         "skipped": False,
+        # Inside its window: no warning names it.
+        "warned": False,
     }
     (in_preview,) = [one for one in shown["after"]["sessions"] if one["id"] is None]
     assert in_preview["load"] == pytest.approx(32.176875, abs=TOLERANCE)
     assert {
-        key: value for key, value in in_preview.items() if key not in {"id", "load"}
+        key: value for key, value in in_preview.items() if key not in {"id", "load", "changed"}
     } == expected
     assert all(one["id"] is not None for one in shown["before"]["sessions"])
+    # The added session alone is marked as touched, and nothing before the change.
+    assert [one["id"] for one in shown["after"]["sessions"] if one["changed"]] == [None]
+    assert not any(one["changed"] for one in shown["before"]["sessions"])
     ids = {str(one) for one in week.ids}
     (stored,) = [one for one in answer["week"]["sessions"] if one["id"] not in ids]
     assert {key: value for key, value in stored.items() if key not in {"id", "load"}} == expected

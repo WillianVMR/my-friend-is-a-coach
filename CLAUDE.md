@@ -701,7 +701,13 @@ both sides on every push.
   holds a session that is locked and listed (`_holds_locked`), whatever
   `replace` says, until `RegenerateWeek` (step 14) keeps locked sessions. A
   deleted locked session does not refuse; a skipped one does. A Generate whose
-  inputs are the stored plan's still answers that plan first, edited or not.
+  inputs are the stored plan's answers that plan and writes nothing only when its
+  week is not edited (`GeneratedWeek.edited`; a lock alone is no edit). An edited
+  week is made anew even from the same inputs, after the same refusals in their
+  order (`ALREADY_BEGUN`, `HOLDS_LOCKED`, `ALREADY_PLANNED`), so a week removed by
+  hand comes back (decided by the athlete on 2026-12-08, step 12 of stage 3). The
+  same request sent twice still stores one plan: the first stores a week that is
+  not edited, which the second answers. Do not drop the check of `edited`.
 - A planned session stands when its status is `planned` and is listed unless it
   is `deleted` (`PlannedSession.stands`, `.listed`, hybrid properties like
   `Activity.counts`). Whatever sums, checks, projects or publishes planned
@@ -747,6 +753,32 @@ both sides on every push.
   the routes (`app/api/commands.py`), where a command's refusal is a 422. The
   stored shapes (`app/editing/stored.py`) read back only what they write, which
   properties hold. An edit sends nothing to Intervals.icu.
+- What an edit of a week may hold (`options` in `app/editing/options.py`, spec
+  12.3, "The editor's reading as built") is pure: the days open with their
+  windows, each listed session's commands (`takes`), lengths and levels, the
+  templates and `adds`. Each condition is the commands' own check, asked of
+  `_Applying` itself, and `tests/editing/test_options_properties.py` holds that a
+  kind listed is applied and one not listed is refused. Never decide in a second
+  place what a session takes: change the command's check and the options follow.
+  An easy session's lengths are `lengths_of`, on the week builder's `STEP` with
+  its own rounding. `GET /commands/options` (`app/api/commands.py`) reads the week
+  through `read_week`, writes nothing, takes no lock, and answers `refused` (the
+  sentence of `FILE_CHANGED`) with nothing offered for a file not installed as it
+  was; no athlete and a week not generated are its 409s. The screen offers only
+  what it lists.
+- A preview's sessions say whether the change touches them (`changed` in
+  `app/editing/preview.py`, by `held_to_json`), worked out when answered and not
+  in the token. A generated week's `warnings` are the violations stored with its
+  plan's newest change, read by `store.warnings_of` (`app/planner/store.py`, which
+  the editing store imports, so it stands there) in one query for a period, into
+  `GeneratedWeek.warnings`; they are never judged again at a read (spec R80). A
+  session's `warned` is matched by the server, a warning naming its day and start
+  (`warned` in `app/api/planned.py`); a preview's side is warned by its own
+  violations. `edited` is `GeneratedWeek.edited`, on a week of `GET /plan/weeks`,
+  the Calendar's week and `next` of `GET /plan`. `EditViolation` lives in
+  `app/api/planned.py`, since the plan's, the Calendar's and the commands' routes
+  all answer it and `app/api/commands.py` imports the plan's routes, not the
+  other way.
 - What is still missing before a week can be generated is `ready.missing`, and
   nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
   for Settings (`StillMissing.tsx`). It takes the plan's sports: `no_ftp`,
@@ -965,8 +997,10 @@ both sides on every push.
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync, a choice about copies, a history import, with or
   without a count, a save of the sports practiced, Generate, which names its
-  week, or a publish, which one lock and the stored hashes make send nothing the
-  second time; nothing else may be sent again by itself.
+  week, a publish, which one lock and the stored hashes make send nothing the
+  second time, a preview of commands, which writes nothing, or an apply, whose
+  token and commands make the same apply twice store one change; nothing else
+  may be sent again by itself.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
@@ -987,7 +1021,9 @@ both sides on every push.
   of sessions that cannot be sent are the server's. After a publish, whether it
   answered or failed in any way, `askAgainAfterPublish` asks again for the status
   and every planned session, because a failed publish may have removed or sent
-  part of its work; a Generate asks for the status again (`showGenerated`).
+  part of its work; a Generate asks for the status again (`showGenerated`), and
+  so does an edit (`askAgainAfterEdit`), whose skipped and deleted sessions'
+  events are to remove.
 - What the rides show (`src/pages/settings/WhatRidesShow.tsx`) chooses its
   sentences by the server's verdict and by what is there, never by the numbers.
   "Use this" only fills the FTP's form with the source `estimated`; typing over the
@@ -1021,6 +1057,25 @@ both sides on every push.
   `useWeekBrief` (`src/api/plan.ts`) under `['plan', 'brief']`, so
   `askPlanAgain` and `showGenerated` ask it again. A generated week says what its
   brief set from the server's `brief` and `set_by` alone.
+- Planning shows this week and next week, each when generated, from one request
+  from `today` to `next.week_end` as `GET /plan` gave them (`usePlanningWeeks`
+  in `src/api/plan.ts`), which the brief's form reads too: it works out no day and
+  no week (spec 4.2, "The week editor as built"). The editor of a week
+  (`weekEditor.ts`, `SessionActions.tsx`, `AddSession.tsx`, `RemoveWeek.tsx`,
+  `ImpactPanel.tsx`, `editFields.tsx`, `editDraft.ts`, `violations.tsx` in
+  `src/pages/planning/`, the requests in `src/api/commands.ts`) offers only what
+  `GET /commands/options` lists, checks nothing, previews every action and applies
+  with the preview's token; one change at a time per week. The impact panel shows
+  both sides as the server answers them, `changed` and `new` included, and
+  compares nothing. After an apply, answered or failed, `askAgainAfterEdit` asks
+  again the plan's key (the plan, the weeks, the sessions, the brief, the options)
+  and the Calendar and the publish status (`askBesideThePlanAgain`). "Remove this
+  week" is one change of a delete for every session the options say takes one.
+  The marks' words are one list, `SESSION_MARKS` in `src/pages/planning/words.ts`
+  (and `SESSION_MARKS_SHORT` for the month), read by Planning, the Calendar's card
+  and a planned session's page from the server's `origin`, `locked`, `skipped` and
+  `warned`. A violation's sentence keeps its own full stop, and the screens add
+  none.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
@@ -1049,10 +1104,15 @@ both sides on every push.
   session's page; `?plan=triathlon` is a plan of rides, runs and swims, and
   `?plan=brick` the same plan with a ride then run brick on Saturday and a swim
   then run brick left out, `?plan=brief` the brick scene's week made with a brief
-  that sets every field, and `?plan=brief-refused` the triathlon scene whose
-  Generate with a brief is refused (the list is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
-  sentence of `NOT_THE_WEEK`. Publishing goes by `?publish=off|replaced|other-length`
-  on Planning, which combines with the plan scenes, and on the page of a planned
+  that sets every field, `?plan=brief-refused` the triathlon scene whose
+  Generate with a brief is refused, `?plan=edited` the triathlon week changed by
+  hand with warnings, `?plan=two-weeks` this week under way beside next week,
+  `?plan=file-changed` the edited week whose file is no longer installed, and
+  `?plan=removed` a week after "Remove this week" (the list is above
+  `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
+  sentence of `NOT_THE_WEEK`. Every generated week of the scenes can be edited,
+  and an apply is kept per scene while the mock runs. Publishing goes by
+  `?publish=off|replaced|other-length` on Planning, which combines with the plan scenes, and on the page of a planned
   session's own address, as in `/calendar/planned/<id>?publish=other-length` (the
   list is above `PUBLISH_SCENES`); a session that cannot be sent is the one of
   `?plan=marked`. What a publish sent is kept per scene while the mock runs.

@@ -1,0 +1,184 @@
+{
+  "week_start": "2027-01-18",
+  "week_end": "2027-01-24",
+  "refused": null,
+  "days": [
+    {
+      "date": "2027-01-18",
+      "open": false,
+      "windows": []
+    },
+    {
+      "date": "2027-01-19",
+      "open": false,
+      "windows": [
+        {
+          "start": "17:00",
+          "end": "20:00",
+          "sports": null
+        }
+      ]
+    },
+    {
+      "date": "2027-01-20",
+      "open": true,
+      "windows": [
+        {
+          "start": "17:00",
+          "end": "20:00",
+          "sports": null
+        }
+      ]
+    },
+    {
+      "date": "2027-01-21",
+      "open": true,
+      "windows": [
+        {
+          "start": "17:00",
+          "end": "20:00",
+          "sports": null
+        }
+      ]
+    },
+    {
+      "date": "2027-01-22",
+      "open": true,
+      "windows": [
+        {
+          "start": "17:00",
+          "end": "20:00",
+          "sports": null
+        }
+      ]
+    },
+    {
+      "date": "2027-01-23",
+      "open": true,
+      "windows": [
+        {
+          "start": "07:00",
+          "end": "12:00",
+          "sports": null
+        }
+      ]
+    },
+    {
+      "date": "2027-01-24",
+      "open": true,
+      "windows": [
+        {
+          "start": "07:00",
+          "end": "10:00",
+          "sports": null
+        }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "id": "0195f3a0-7c00-7000-8000-00000000a001",
+      "takes": [],
+      "lengths": null,
+      "levels": null
+    },
+    {
+      "id": "0195f3a0-7c00-7000-8000-00000000a004",
+      "takes": [
+        "move_session",
+        "swap_sessions",
+        "replace_session",
+        "resize_session",
+        "skip_session",
+        "delete_session",
+        "unlock_session"
+      ],
+      "lengths": [
+        2700, 3000, 3300, 3600, 3900, 4200, 4500, 4800, 5100, 5400, 5700, 6000,
+        6300, 6600, 6900, 7200
+      ],
+      "levels": null
+    },
+    {
+      "id": "0195f3a0-7c00-7000-8000-00000000a002",
+      "takes": [
+        "move_session",
+        "swap_sessions",
+        "replace_session",
+        "resize_session",
+        "skip_session",
+        "delete_session",
+        "unlock_session"
+      ],
+      "lengths": [
+        2700, 3000, 3300, 3600, 3900, 4200, 4500, 4800, 5100, 5400, 5700, 6000,
+        6300, 6600, 6900, 7200
+      ],
+      "levels": null
+    },
+    {
+      "id": "0195f3a0-7c00-7000-8000-00000000a003",
+      "takes": [
+        "move_session",
+        "swap_sessions",
+        "replace_session",
+        "resize_session",
+        "skip_session",
+        "delete_session",
+        "lock_session"
+      ],
+      "lengths": [
+        3600, 3900, 4200, 4500, 4800, 5100, 5400, 5700, 6000, 6300, 6600, 6900,
+        7200, 7500, 7800, 8100, 8400, 8700, 9000, 9300, 9600, 9900, 10200,
+        10500, 10800, 11100, 11400, 11700, 12000, 12300, 12600, 12900, 13200,
+        13500, 13800, 14100, 14400, 14700, 15000, 15300, 15600, 15900, 16200,
+        16500, 16800, 17100, 17400, 17700, 18000
+      ],
+      "levels": null
+    }
+  ],
+  "templates": [
+    {
+      "id": "bike_short_intervals",
+      "name": "Short intervals",
+      "sport": "bike",
+      "key": true,
+      "levels": 5,
+      "lengths": null
+    },
+    {
+      "id": "bike_long_intervals",
+      "name": "Long intervals",
+      "sport": "bike",
+      "key": true,
+      "levels": 3,
+      "lengths": null
+    },
+    {
+      "id": "bike_endurance_trainer",
+      "name": "Endurance ride indoors",
+      "sport": "bike",
+      "key": false,
+      "levels": null,
+      "lengths": [
+        2700, 3000, 3300, 3600, 3900, 4200, 4500, 4800, 5100, 5400, 5700, 6000,
+        6300, 6600, 6900, 7200
+      ]
+    },
+    {
+      "id": "bike_endurance_outdoor",
+      "name": "Endurance ride outdoors",
+      "sport": "bike",
+      "key": false,
+      "levels": null,
+      "lengths": [
+        3600, 3900, 4200, 4500, 4800, 5100, 5400, 5700, 6000, 6300, 6600, 6900,
+        7200, 7500, 7800, 8100, 8400, 8700, 9000, 9300, 9600, 9900, 10200,
+        10500, 10800, 11100, 11400, 11700, 12000, 12300, 12600, 12900, 13200,
+        13500, 13800, 14100, 14400, 14700, 15000, 15300, 15600, 15900, 16200,
+        16500, 16800, 17100, 17400, 17700, 18000
+      ]
+    }
+  ],
+  "adds": true
+}

@@ -20,7 +20,7 @@ import pytest
 from app.athlete.availability import Limits, Window
 from app.athlete.week import Week, week_of
 from app.editing.commands import Held
-from app.editing.preview import Checked, preview, side, token
+from app.editing.preview import Checked, changed, preview, side, token
 from app.methodology.loader import LoadedMethodology, load_file
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.targets import resolve
@@ -413,6 +413,77 @@ def test_a_side_lists_only_the_plans_sports(checked: Checked) -> None:
         ("bike", 5_400, 70.0, 1.0),
         ("run", 0, 0.0, 0.0),
     ]
+
+
+# --- the sessions a change touches ------------------------------------------------------------
+
+# The listed sessions before a change: GIVEN by day and start, the deleted one left
+# out, as `side` lists them (held by test_a_side_lists_every_session_...).
+LISTED = (SWIM, RUN, KEY, SKIPPED, LONG, STEADY)
+
+
+def _instead(old: Held, new: Held) -> tuple[Held, ...]:
+    return tuple(new if one is old else one for one in LISTED)
+
+
+def test_a_move_marks_its_session_on_each_side() -> None:
+    moved = dataclasses.replace(RUN, session=dataclasses.replace(RUN.session, start=time(12, 0)))
+    after = _instead(RUN, moved)
+
+    assert changed(LISTED, after) == (False, True, False, False, False, False)
+    assert changed(after, LISTED) == (False, True, False, False, False, False)
+
+
+def test_a_swap_marks_both_sessions() -> None:
+    # The run and the steady run trade day and start.
+    run = dataclasses.replace(
+        RUN, session=dataclasses.replace(RUN.session, day=SUNDAY, start=time(7, 0))
+    )
+    steady = dataclasses.replace(
+        STEADY, session=dataclasses.replace(STEADY.session, day=TUESDAY, start=time(18, 0))
+    )
+    after = (SWIM, steady, KEY, SKIPPED, LONG, run)
+
+    assert changed(LISTED, after) == (False, True, False, False, False, True)
+    assert changed(after, LISTED) == (False, True, False, False, False, True)
+
+
+def test_a_delete_marks_its_session_before_and_lists_nothing_after() -> None:
+    # The deleted run is no longer listed after the change.
+    after = (SWIM, KEY, SKIPPED, LONG, STEADY)
+
+    assert changed(LISTED, after) == (False, True, False, False, False, False)
+    assert changed(after, LISTED) == (False, False, False, False, False)
+
+
+def test_an_add_marks_one_session_after_and_nothing_before() -> None:
+    added = Held(
+        id=None,
+        session=dataclasses.replace(RUN.session, day=THURSDAY, start=time(7, 0)),
+        title="A made-up title",
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    after = (*LISTED[:3], added, *LISTED[3:])
+
+    assert changed(LISTED, after) == (False,) * 6
+    assert changed(after, LISTED) == (False, False, False, True, False, False, False)
+
+
+def test_a_lock_and_a_skip_mark_their_session() -> None:
+    locked = _instead(KEY, dataclasses.replace(KEY, locked=True))
+    skipped = _instead(LONG, dataclasses.replace(LONG, status="skipped"))
+
+    assert changed(LISTED, locked) == (False, False, True, False, False, False)
+    assert changed(locked, LISTED) == (False, False, True, False, False, False)
+    assert changed(LISTED, skipped) == (False, False, False, False, True, False)
+    assert changed(skipped, LISTED) == (False, False, False, False, True, False)
+
+
+def test_an_untouched_week_marks_nothing() -> None:
+    assert changed(LISTED, LISTED) == (False,) * 6
+    assert changed((), ()) == ()
 
 
 # --- the token ------------------------------------------------------------------------------

@@ -15,6 +15,32 @@
   margin: 0 0 1rem;
 }
 
+/* A session's marks, in words, each whole; then the way to edit it. */
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.marks > span {
+  white-space: nowrap;
+}
+
+.change {
+  margin: 0 0 1rem;
+}
+
+.change a {
+  color: var(--lane);
+  font-weight: 600;
+}
+
+.change a:hover {
+  color: var(--lane-deep);
+}
+
 /* --- the thresholds and the steps ----------------------------------------- */
 
 .thresholds {

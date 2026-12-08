@@ -11,10 +11,17 @@ session hands it the rows that hold its day (the brick step of stage 3).
 
 A session says whose it is as it stands (`origin`), whether it is locked and
 whether it is skipped (step 11 of stage 3). A deleted one is listed nowhere.
+
+A session says whether a warning of its week names its day and its start
+(`warned`), matched here, so no screen compares (a ruling approved with the plan
+of step 12 of stage 3). The warnings of a week are the violations stored with its
+newest change (`app.planner.store.GeneratedWeek.warnings`), each answered as the
+commands' routes answer a violation (`EditViolation`), which lives here because
+`app.api.commands` reads this module and the plan's, not the other way.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Literal, cast
 
@@ -23,8 +30,10 @@ from pydantic import BaseModel
 from app.athlete.availability import clock_text
 from app.athlete.bricks import BrickKind, kind_of
 from app.db.models import PlannedSession as PlannedSessionRow
+from app.editing.stored import StoredViolation
 from app.methodology.schema import Environment, Sport
 from app.planner.model import Reason, reason_sentence
+from app.validation.violation import Where
 
 
 class SessionReason(BaseModel):
@@ -69,6 +78,53 @@ class PlanSession(BaseModel):
     locked: bool
     # True for a session kept and marked, which adds nothing to its week.
     skipped: bool
+    # True when a warning of its week names its day and its start.
+    warned: bool
+
+
+class EditViolation(BaseModel):
+    """A rule the week breaks, with its case's fixed sentence."""
+
+    invariant: str
+    case: str
+    sentence: str
+    # Where it is: a day and a session's start ("HH:MM"), each null for a
+    # violation of the whole week or of the day.
+    day: date | None
+    start: str | None
+    # Not broken before the change at the same place; always false before it.
+    new: bool
+
+
+def edit_violation(
+    where: Where, invariant: str, case: str, sentence: str, new: bool
+) -> EditViolation:
+    """A violation as the routes answer it, at its place."""
+    return EditViolation(
+        invariant=invariant,
+        case=case,
+        sentence=sentence,
+        day=where.day,
+        start=None if where.start is None else clock_text(where.start),
+        new=new,
+    )
+
+
+def stored_violations(stored: Sequence[StoredViolation]) -> list[EditViolation]:
+    """The violations stored with a change, in their stored order, as the routes answer them."""
+    return [
+        edit_violation(one.where, one.invariant, one.case, one.sentence, one.new) for one in stored
+    ]
+
+
+def warned(row: PlannedSessionRow, warnings: Iterable[Where]) -> bool:
+    """Whether a warning, at one of `warnings`' places, names the session's day and its start.
+
+    A violation of a session, or of a step of it, has the session's day and start
+    for its place; one of the whole week or of a day has no start and names no
+    session. Two sessions of a day that start at the same time are both named.
+    """
+    return any(where.day == row.local_date and where.start == row.start_time for where in warnings)
 
 
 def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> SessionBrick | None:
@@ -104,9 +160,12 @@ def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> Sessi
     return SessionBrick(kind=kind, leg=row.brick_leg, legs=len(legs))
 
 
-def session_fields(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> dict[str, object]:
+def session_fields(
+    row: PlannedSessionRow, rows: Sequence[PlannedSessionRow], warnings: Sequence[Where]
+) -> dict[str, object]:
     """The stored columns of a session as `PlanSession`'s fields, for it and what extends it;
-    `rows` hold at least the sessions of its day in its plan week (`brick_of`)."""
+    `rows` hold at least the sessions of its day in its plan week (`brick_of`), and
+    `warnings` are the places of its week's warnings (`warned`)."""
     # The table takes only the sports, environments and reasons the plan knows.
     reason = cast(Reason, row.reason)
     sport = cast(Sport, row.sport)
@@ -130,9 +189,13 @@ def session_fields(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) ->
         "locked": row.locked,
         # Skipped: listed and not standing.
         "skipped": row.listed and not row.stands,
+        "warned": warned(row, warnings),
     }
 
 
-def plan_session(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> PlanSession:
-    """A stored session as a list describes it; `rows` as `session_fields` takes them."""
-    return PlanSession.model_validate(session_fields(row, rows))
+def plan_session(
+    row: PlannedSessionRow, rows: Sequence[PlannedSessionRow], warnings: Sequence[Where]
+) -> PlanSession:
+    """A stored session as a list describes it; `rows` and `warnings` as `session_fields`
+    takes them."""
+    return PlanSession.model_validate(session_fields(row, rows, warnings))
