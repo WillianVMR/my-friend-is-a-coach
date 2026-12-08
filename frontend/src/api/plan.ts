@@ -73,6 +73,21 @@ export function usePlanWeeks(from: string, to: string, enabled = true) {
 }
 
 /**
+ * The generated weeks Planning shows: this week and next week, each when it
+ * was generated (decided by the athlete on 2026-12-08, step 12 of stage 3).
+ * One request, from `today` to `next.week_end`, both as GET /plan gave them:
+ * the server answers every generated week that shares a day with that
+ * period, so the screen works out no day and no week. The page and the
+ * week's brief read it through the same key, so it is asked once. Asked only
+ * while `enabled` and while the plan names both days.
+ */
+export function usePlanningWeeks(plan: Plan, enabled = true) {
+  const from = plan.today ?? ''
+  const to = plan.next?.week_end ?? ''
+  return usePlanWeeks(from, to, enabled && from !== '' && to !== '')
+}
+
+/**
  * Where what a brief of the week from a Monday may hold is kept, once read.
  * It is under the plan's key, so `askPlanAgain` asks for it again too.
  */

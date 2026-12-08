@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { usePlan } from '../api/plan'
 import { Pending } from '../components/Pending'
@@ -8,21 +8,23 @@ import { MadeFromSection } from './planning/MadeFromSection'
 import { OutlineSection } from './planning/OutlineSection'
 import styles from './planning/planning.module.css'
 import { PublishBlock } from './planning/PublishBlock'
-import { WeekSection } from './planning/WeekSection'
+import { WeekSections } from './planning/WeekSection'
 import titles from './Screen.module.css'
 
 /**
- * The plan (spec 4.2): Generate, the week the newest plan generated, Publish
- * (step 13), its outline and what it was made from. It edits nothing before
- * stage 3.
+ * The plan (spec 4.2): Generate, this week and next week, each when it was
+ * generated (step 12 of stage 3), Publish (step 13 of stage 2), and the
+ * newest plan's outline and what it was made from.
  *
  * Every number, day and sentence is the server's; the screen writes them out
  * and computes none (decisions D1 and D2).
  */
 export function PlanningPage() {
   const asked = usePlan()
-  // After a Generate the focus goes to the week it made.
-  const weekHeading = useRef<HTMLHeadingElement>(null)
+  // After a Generate the focus goes to the heading of the week it made, by
+  // the Monday the server answered, once that week's section is there.
+  const [focus, setFocus] = useState<string | null>(null)
+  const onFocused = useCallback(() => setFocus(null), [])
 
   return (
     <>
@@ -46,9 +48,9 @@ export function PlanningPage() {
           <GenerateBlock
             plan={asked.data}
             next={asked.data.next}
-            onGenerated={() => weekHeading.current?.focus()}
+            onGenerated={(made) => setFocus(made)}
           />
-          <WeekSection plan={asked.data.plan} heading={weekHeading} />
+          <WeekSections plan={asked.data} focus={focus} onFocused={onFocused} />
           {asked.data.plan !== null && (
             <>
               <PublishBlock />

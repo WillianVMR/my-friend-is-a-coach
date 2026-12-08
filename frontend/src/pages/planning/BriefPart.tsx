@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { planKey, usePlanWeeks, useWeekBrief } from '../../api/plan'
+import { planKey, usePlanningWeeks, useWeekBrief } from '../../api/plan'
 import type {
   BrickKind,
   NextWeek,
@@ -132,9 +132,11 @@ function Opened({
 }) {
   const asked = useWeekBrief(next.week_start)
   // The week already planned is the plan's own week, which the page holds:
-  // its brief, when it has one, is where the groups start.
+  // its brief, when it has one, is where the groups start. It is read
+  // through the page's own request of this week and the next, so nothing
+  // more is asked.
   const ownWeek = next.planned && plan.plan?.week_start === next.week_start
-  const weeks = usePlanWeeks(next.week_start, next.week_start, ownWeek)
+  const weeks = usePlanningWeeks(plan, ownWeek)
   const planned = ownWeek
     ? (weeks.data?.weeks.find((one) => one.week_start === next.week_start)
         ?.brief ?? null)
