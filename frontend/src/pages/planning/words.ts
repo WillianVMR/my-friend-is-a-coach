@@ -1,5 +1,6 @@
 import type {
   BrickKind,
+  CommandKind,
   BriefBy,
   PhaseName,
   PlannedSport,
@@ -123,6 +124,27 @@ export function sessionMarks(
   if (session.skipped) marks.push(words.skipped)
   if (session.warned) marks.push(words.warned)
   return marks
+}
+
+/**
+ * What a change of a week's History did, a word for each kind of command it
+ * holds (step 13 of stage 3). A revert is said otherwise, with the instant of
+ * the change it reverts, so it has no word here.
+ */
+export const CHANGE_KINDS: Record<
+  Exclude<CommandKind, 'revert_change'>,
+  string
+> = {
+  move_session: 'Moved',
+  swap_sessions: 'Swapped',
+  replace_session: 'Replaced',
+  resize_session: 'Resized',
+  change_level: 'Changed the level',
+  skip_session: 'Skipped',
+  delete_session: 'Deleted',
+  lock_session: 'Locked',
+  unlock_session: 'Unlocked',
+  add_session: 'Added',
 }
 
 /**

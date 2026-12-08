@@ -16,6 +16,7 @@ from hypothesis import given
 
 from app.editing.commands import (
     AddSession,
+    Change,
     ChangeLevel,
     Command,
     DeleteSession,
@@ -25,6 +26,7 @@ from app.editing.commands import (
     Refusal,
     ReplaceSession,
     ResizeSession,
+    RevertChange,
     SkipSession,
     SwapSessions,
     UnlockSession,
@@ -33,6 +35,7 @@ from app.editing.commands import (
 from app.editing.preview import side
 from app.editing.stored import (
     COMMAND_TYPES,
+    change_from_json,
     command_from_json,
     command_to_json,
     held_from_json,
@@ -136,6 +139,10 @@ COMMANDS: list[tuple[Command, dict[str, Any]]] = [
             "seconds": 2700,
         },
     ),
+    (
+        RevertChange(change=TWO),
+        {"type": "revert_change", "change": "00000000-0000-0000-0000-000000000002"},
+    ),
 ]
 
 
@@ -182,6 +189,15 @@ def test_a_command_is_stored_with_its_type_and_fields(
             "level": None,
         },
         "skip_session",
+        {"type": "revert_change"},
+        {"type": "revert_change", "change": 2},
+        {"type": "revert_change", "change": "not-an-id"},
+        {"type": "revert_change", "session": "00000000-0000-0000-0000-000000000002"},
+        {
+            "type": "revert_change",
+            "change": "00000000-0000-0000-0000-000000000002",
+            "session": "00000000-0000-0000-0000-000000000001",
+        },
     ],
 )
 def test_a_command_of_another_shape_is_refused(stored: Any) -> None:
@@ -307,6 +323,52 @@ def test_every_session_reads_back_as_it_was_written(case: EditCase) -> None:
     after = () if isinstance(answer, Refusal) else answer
     for one in (*case.sessions, *after):
         assert held_from_json(through_json(held_to_json(one))) == one
+
+
+# --- a change's two columns ----------------------------------------------------------------
+
+
+def test_a_change_reads_back_from_its_two_columns() -> None:
+    planned = Held(
+        id=TWO,
+        session=SWIM.session,
+        title=SWIM.title,
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    before = [{**SWIM_STORED, "status": "planned"}]
+    after = [
+        SWIM_STORED,
+        {**SWIM_STORED, "id": "00000000-0000-0000-0000-000000000002", "status": "planned"},
+    ]
+
+    assert change_from_json(through_json(before), through_json(after)) == Change(
+        before=(Held(SWIM.id, SWIM.session, SWIM.title, "manual", True, "planned"),),
+        after=(SWIM, planned),
+    )
+    assert change_from_json([], []) == Change(before=(), after=())
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ({"one": SWIM_STORED}, [SWIM_STORED]),
+        ([SWIM_STORED], None),
+        ([SWIM_STORED], [{**SWIM_STORED, "more": 1}]),
+        # An added session is stored with the id of its row.
+        ([], [{**SWIM_STORED, "id": None, "status": "planned"}]),
+        # The after names the before's sessions first.
+        (
+            [SWIM_STORED],
+            [{**SWIM_STORED, "id": "00000000-0000-0000-0000-000000000002"}],
+        ),
+        ([SWIM_STORED, SWIM_STORED], [SWIM_STORED, SWIM_STORED]),
+    ],
+)
+def test_a_change_of_another_shape_is_refused(before: Any, after: Any) -> None:
+    with pytest.raises(ValueError, match=r"."):  # each shape has its own sentence
+        change_from_json(before, after)
 
 
 # --- violations ---------------------------------------------------------------------------

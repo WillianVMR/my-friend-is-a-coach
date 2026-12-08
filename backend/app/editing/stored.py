@@ -11,6 +11,8 @@ kind. What the constructors refuse is a ValueError too.
 - A held session (`held_to_json`): the form the preview's token hashes
   (`app.editing.preview.token`), so the history and the token cannot describe
   a session apart.
+- A change's `before` and `after`: lists of held sessions in that form, read
+  back together into the commands' `Change` (`change_from_json`).
 - A violation after the change: its invariant, case, where (week, day, start,
   step place) and whether it is new. No measured number and no sentence: the
   sentence is its case's (`app.validation.violation.case_of`).
@@ -24,6 +26,7 @@ from uuid import UUID
 
 from app.editing.commands import (
     AddSession,
+    Change,
     ChangeLevel,
     Command,
     DeleteSession,
@@ -33,6 +36,7 @@ from app.editing.commands import (
     Origin,
     ReplaceSession,
     ResizeSession,
+    RevertChange,
     SkipSession,
     Status,
     SwapSessions,
@@ -60,6 +64,7 @@ COMMAND_TYPES: dict[str, type[Command]] = {
     "lock_session": LockSession,
     "unlock_session": UnlockSession,
     "add_session": AddSession,
+    "revert_change": RevertChange,
 }
 _TYPE_OF: dict[type[Command], str] = {kind: name for name, kind in COMMAND_TYPES.items()}
 
@@ -147,6 +152,7 @@ _FIELD_TO_JSON: dict[str, Callable[[Any], Any]] = {
     "template": lambda value: value,
     "level": lambda value: value,
     "seconds": lambda value: value,
+    "change": str,
 }
 _FIELD_FROM_JSON: dict[str, Callable[[Any], Any]] = {
     "session": _an_id,
@@ -157,6 +163,7 @@ _FIELD_FROM_JSON: dict[str, Callable[[Any], Any]] = {
     "template": lambda value: _text(value, "a template"),
     "level": lambda value: _whole_or_none(value, "a level"),
     "seconds": lambda value: _whole_or_none(value, "a length"),
+    "change": _an_id,
 }
 
 
@@ -246,6 +253,18 @@ def held_from_json(data: Any) -> Held:
         origin=cast(Origin, origin),
         locked=_flag(stored["locked"], "a lock"),
         status=cast(Status, status),
+    )
+
+
+def change_from_json(before: Any, after: Any) -> Change:
+    """A stored change from its `before` and `after` columns, each a list of held sessions
+    as `held_to_json` stored them; a ValueError for any other shape, and for what the
+    change's constructor refuses (a session with no id included)."""
+    if not isinstance(before, list) or not isinstance(after, list):
+        raise ValueError("a change's before and after are stored as lists of sessions")
+    return Change(
+        before=tuple(held_from_json(one) for one in before),
+        after=tuple(held_from_json(one) for one in after),
     )
 
 

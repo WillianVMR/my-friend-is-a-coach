@@ -15,12 +15,18 @@ sentence of `SENTENCES` that holds no number and nothing of the athlete's.
 A session changed by hand (moved, swapped, replaced, resized or set to another
 level) becomes `manual` and locked. Skipping, deleting, locking and unlocking
 change only their own field.
+
+Since step 13 of stage 3 a stored change can be reverted (`RevertChange`, spec
+12.4): every session the change touched becomes exactly what it was before it,
+and every session it added is deleted. A revert makes nothing anew; it reads only
+the change as stored (`Change`), which `Editing` holds by id.
 """
 
 import dataclasses
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from types import MappingProxyType
 from typing import Literal, get_args
 from uuid import UUID
 
@@ -58,6 +64,10 @@ RefusalCase = Literal[
     "no_such_level",
     "key_length",
     "not_a_length",
+    "revert_not_alone",
+    "no_such_change",
+    "already_as_before",
+    "past_change",
     "changes_nothing",
 ]
 
@@ -77,6 +87,12 @@ SENTENCES: dict[RefusalCase, str] = {
     "no_such_level": "That template has no such level",
     "key_length": "A key session's length follows its level",
     "not_a_length": "A session lasts a whole number of minutes, within one day",
+    # A revert's refusals (rulings approved with the plan, step 13 of stage 3), in
+    # the order they are checked.
+    "revert_not_alone": "A change is reverted on its own",
+    "no_such_change": "There is no such change of this week",
+    "already_as_before": "The sessions of that change are already as they were before it",
+    "past_change": "A change that reaches a day that has passed is not reverted",
     "changes_nothing": "This change leaves the week as it was",
 }
 
@@ -250,6 +266,20 @@ class AddSession:
             raise ValueError("a length is a whole number of seconds, or none")
 
 
+@dataclass(frozen=True)
+class RevertChange:
+    """The revert of a stored change of the week's plan, named by its id (spec 12.4).
+
+    A ruling approved with the plan: a revert is a command like the others, sent
+    alone in its list, previewed and applied through the same routes."""
+
+    change: UUID
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.change, UUID):
+            raise ValueError("a change is named by its id")
+
+
 Command = (
     MoveSession
     | SwapSessions
@@ -261,7 +291,64 @@ Command = (
     | LockSession
     | UnlockSession
     | AddSession
+    | RevertChange
 )
+
+
+@dataclass(frozen=True)
+class Change:
+    """A stored change as the commands read it, from its `before` and `after` columns.
+
+    `before` holds every stored session the change touched, as it was; `after` the
+    same sessions as they became, in the same order, then each session the change
+    added. Every session in it has its id: the added ones carry the ids their rows
+    were stored with.
+    """
+
+    before: tuple[Held, ...]
+    after: tuple[Held, ...]
+
+    def __post_init__(self) -> None:
+        for sessions in (self.before, self.after):
+            if not isinstance(sessions, tuple) or not all(
+                isinstance(one, Held) for one in sessions
+            ):
+                raise ValueError("a change holds tuples of held sessions")
+            if any(one.id is None for one in sessions):
+                raise ValueError("every session of a stored change has its id")
+            if len({one.id for one in sessions}) != len(sessions):
+                raise ValueError("a session is once in a change's before and once in its after")
+        if len(self.after) < len(self.before):
+            raise ValueError("a change's after holds every session of its before")
+        if [one.id for one in self.after[: len(self.before)]] != [one.id for one in self.before]:
+            raise ValueError("a change's after names the sessions of its before first, in order")
+
+    @property
+    def added(self) -> tuple[Held, ...]:
+        """The sessions the change added, as it left them."""
+        return self.after[len(self.before) :]
+
+
+def change_of(before: Sequence[Held], after: Sequence[Held]) -> Change:
+    """The change from a week's sessions before it to the same sessions after it.
+
+    `before` is every stored session of the week as read (as `apply` takes them),
+    and `after` those same sessions in the same order as the commands left them,
+    then each session added with the id its row is stored with. The change holds
+    the sessions whose held value differs, in the order given, then the added ones.
+    """
+    given = len(before)
+    if len(after) < given or [one.id for one in after[:given]] != [one.id for one in before]:
+        raise ValueError("a week after a change holds the sessions before it first, in order")
+    touched = [at for at in range(given) if after[at] != before[at]]
+    return Change(
+        before=tuple(before[at] for at in touched),
+        after=(*(after[at] for at in touched), *after[given:]),
+    )
+
+
+def _no_changes() -> Mapping[UUID, Change]:
+    return MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -271,7 +358,8 @@ class Editing:
     The week, `today` on the athlete's calendar, the methodology the week was
     made with and the name of the week's phase, the snapshot of the thresholds
     the week was made with, and the sports the plan plans, in the order bike,
-    run, swim.
+    run, swim. `changes` are the plan's stored changes by id, which a revert
+    reads (none by default); they are held in a copy that cannot be changed.
     """
 
     week: Week
@@ -280,8 +368,16 @@ class Editing:
     phase: PhaseName
     snapshot: Snapshot
     sports: tuple[Sport, ...]
+    changes: Mapping[UUID, Change] = field(default_factory=_no_changes)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.changes, Mapping) or not all(
+            isinstance(key, UUID) and isinstance(value, Change)
+            for key, value in self.changes.items()
+        ):
+            raise ValueError("an editing holds the plan's changes by their ids")
+        # A copy behind a read-only view: what the caller holds cannot change it.
+        object.__setattr__(self, "changes", MappingProxyType(dict(self.changes)))
         if self.week != week_of(self.week.first_day):
             raise ValueError("a week runs from a Monday to the Sunday after it")
         _a_day(self.today)
@@ -419,6 +515,8 @@ class _Applying:
                 self.held[index] = dataclasses.replace(self.held[index], locked=False)
             case AddSession():
                 self.add(command)
+            case RevertChange():
+                self.revert(command)
 
     def move(self, command: MoveSession) -> None:
         index = self.named(command.session)
@@ -558,6 +656,41 @@ class _Applying:
             )
         )
 
+    def revert(self, command: RevertChange) -> None:
+        """Every session of the change set back: a session of its `before` becomes exactly
+        that held value, every field, origin, lock and status included; a session it added
+        keeps every field and becomes `deleted` (a ruling approved with the plan). Only the
+        sessions not already so are set, and only they are looked at for a day that has
+        passed, now or once set back (decided by the athlete on 2026-12-08, step 13 of
+        stage 3: such a change is not reverted, whole). Nothing is made anew: no template,
+        no snapshot, and a session set back is not made `manual` or locked by it."""
+        change = self.editing.changes.get(command.change)
+        if change is None:
+            raise _Refused("no_such_change")
+        wanted: list[tuple[int, Held]] = [(self.stored(one), one) for one in change.before]
+        for one in change.added:
+            at = self.stored(one)
+            wanted.append((at, dataclasses.replace(self.held[at], status="deleted")))
+        setting = [(at, one) for at, one in wanted if self.held[at] != one]
+        if not setting:
+            raise _Refused("already_as_before")
+        today = self.editing.today
+        if any(self.held[at].session.day < today or one.session.day < today for at, one in setting):
+            raise _Refused("past_change")
+        for at, one in setting:
+            self.held[at] = one
+
+    def stored(self, one: Held) -> int:
+        """The index of the session given with the id of a session of a stored change.
+
+        No row of a week is ever deleted (a deleted session is a status), so every
+        session a stored change of the week names is among the sessions given; one
+        that is not is a fault of the caller, not a refusal, and raises."""
+        found = next((at for at in range(self.given) if self.held[at].id == one.id), None)
+        if found is None:
+            raise LookupError("a session of a stored change is not among the week's sessions")
+        return found
+
 
 def apply(
     sessions: Sequence[Held], commands: Sequence[Command], editing: Editing
@@ -571,7 +704,16 @@ def apply(
     order added. A list that leaves every session as it was given and adds none,
     an empty one too, is refused as `changes_nothing`, `at` its last index (0 for
     an empty list).
+
+    A revert stands alone in its list: a list holding one and any other command,
+    a second revert included, is refused as `revert_not_alone` before any command
+    of it is applied, `at` the index of its first revert (a ruling approved with
+    the plan). A revert alone never reaches `changes_nothing`: it is refused as
+    `already_as_before` first when it would set no session.
     """
+    reverts = [at for at, command in enumerate(commands) if isinstance(command, RevertChange)]
+    if reverts and len(commands) > 1:
+        return Refusal(at=reverts[0], case="revert_not_alone")
     applying = _Applying(sessions, editing)
     for at, command in enumerate(commands):
         try:

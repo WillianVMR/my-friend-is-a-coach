@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, Text, delete, func, literal_column, select
+from sqlalchemy import Engine, Text, delete, event, func, literal_column, select
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import Window, to_stored
@@ -24,6 +24,7 @@ from app.editing.commands import (
     LockSession,
     MoveSession,
     ResizeSession,
+    RevertChange,
     SkipSession,
 )
 from app.editing.store import (
@@ -34,11 +35,12 @@ from app.editing.store import (
     Previewed,
     apply_change,
     preview_change,
+    read_history,
     read_week,
 )
-from app.editing.stored import held_to_json, violation_to_json
+from app.editing.stored import change_from_json, held_to_json, violation_to_json
 from app.methodology.loader import Installed
-from app.planner.store import week_before
+from app.planner.store import generated_week, plans_of_week, week_before
 from app.validation.violation import Where
 from tests.api.made_up_plans import ANOTHER_HASH, store_planned
 from tests.editing.stored_week import (
@@ -675,3 +677,274 @@ def test_no_change_is_stored_by_a_preview_and_one_by_an_apply(
     preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(PlanChange)) == 1
+
+
+# --- a revert (step 13 of stage 3) --------------------------------------------------------------
+
+
+def every_column(engine: Engine, session_id: uuid.UUID) -> dict[str, Any]:
+    """Every column of a stored session, by name."""
+    found = row(engine, session_id)
+    return {column.key: getattr(found, column.key) for column in PlannedSessionRow.__table__.c}
+
+
+def test_read_week_holds_every_stored_change_of_the_plan_by_id(
+    engine: Engine, week: StoredWeek
+) -> None:
+    _, first = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    _, second = preview_and_apply(engine, week, [LockSession(session=week.easy_outdoors)])
+
+    with Session(engine) as session:
+        found = read_week(session, athlete_of(session, week), installed(), NOW, MONDAY)
+    stored = {one.id: one for one in changes(engine)}
+
+    assert set(found.editing.changes) == {first, second}
+    assert found.last_change == second
+    for change_id in (first, second):
+        assert found.editing.changes[change_id] == change_from_json(
+            stored[change_id].before, stored[change_id].after
+        )
+    # The skip touched the long ride alone, which it left skipped.
+    (skipped,) = found.editing.changes[first].after
+    assert (skipped.id, skipped.status) == (week.long_ride, "skipped")
+
+
+def test_a_move_reverted_sets_every_column_back_and_leaves_what_was_published(
+    engine: Engine, week: StoredWeek
+) -> None:
+    published(engine, week.easy_indoors)
+    as_it_was = every_column(engine, week.easy_indoors)
+    held_before = {one.id: one for one in read_held(engine, week)}
+    _, moved = preview_and_apply(
+        engine, week, [MoveSession(session=week.easy_indoors, day=FRIDAY, start=time(18, 0))]
+    )
+    held_moved = {one.id: one for one in read_held(engine, week)}
+    assert every_column(engine, week.easy_indoors)["origin"] == "manual"
+    before = xmins(engine)
+
+    found, reverted = preview_and_apply(engine, week, [RevertChange(change=moved)])
+
+    # Every column as before the move, origin, lock and the five published columns
+    # included.
+    assert every_column(engine, week.easy_indoors) == as_it_was
+    assert (as_it_was["origin"], as_it_was["locked"], as_it_was["status"]) == (
+        "engine",
+        False,
+        "planned",
+    )
+    assert as_it_was["remote_event_id"] == 4_242
+    # No other row was written.
+    after = xmins(engine)
+    assert {key: value for key, value in after.items() if key != week.easy_indoors} == {
+        key: value for key, value in before.items() if key != week.easy_indoors
+    }
+    first, second = changes(engine)
+    assert (first.id, second.id) == (moved, reverted)
+    assert second.commands == [{"type": "revert_change", "change": str(moved)}]
+    # Its before is the session as the move left it; its after as it was before the move.
+    assert second.before == [held_to_json(held_moved[week.easy_indoors])]
+    assert second.after == [held_to_json(held_before[week.easy_indoors])]
+    assert second.token == found.token
+    # The same apply twice stores one change.
+    tables = every_table(engine)
+    assert applied(engine, week, [RevertChange(change=moved)], found.token) == reverted
+    assert every_table(engine) == tables
+
+
+def test_an_added_session_reverted_is_deleted_and_the_revert_reverted_stands_again(
+    engine: Engine, week: StoredWeek
+) -> None:
+    _, added_by = preview_and_apply(
+        engine,
+        week,
+        [
+            AddSession(
+                day=FRIDAY,
+                start=time(17, 15),
+                template="bike_endurance_trainer",
+                level=None,
+                seconds=2_700,
+            )
+        ],
+    )
+    (added_id,) = [one.id for one in read_held(engine, week) if one.id not in week.ids]
+    as_added = every_column(engine, added_id)
+
+    _, reverted = preview_and_apply(engine, week, [RevertChange(change=added_by)])
+
+    # The row is still there, every column as the add left it but its status.
+    assert every_column(engine, added_id) == {**as_added, "status": "deleted"}
+    assert (as_added["origin"], as_added["locked"]) == ("manual", True)
+    # A week whose one change is reverted is still edited: the row stays, deleted
+    # and manual.
+    with Session(engine) as session:
+        plan = session.scalars(select(Plan)).one()
+        assert generated_week(session, plan).edited is True
+        assert added_id not in {one.id for one in generated_week(session, plan).rows}
+
+    preview_and_apply(engine, week, [RevertChange(change=reverted)])
+
+    assert every_column(engine, added_id) == as_added
+    with Session(engine) as session:
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(PlannedSessionRow)
+                .where(PlannedSessionRow.id.not_in(week.ids))
+            )
+            == 1
+        )
+
+
+def test_a_skip_undone_stands_again(engine: Engine, week: StoredWeek) -> None:
+    _, skipped = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    assert row(engine, week.long_ride).status == "skipped"
+
+    preview_and_apply(engine, week, [RevertChange(change=skipped)])
+
+    found = row(engine, week.long_ride)
+    assert (found.status, found.origin, found.locked) == ("planned", "engine", False)
+
+
+@pytest.mark.parametrize(
+    ("commands", "case"),
+    [
+        # Beside another command.
+        (
+            lambda week, change: [RevertChange(change=change), LockSession(session=week.long_ride)],
+            "revert_not_alone",
+        ),
+        # An id no change of the week has.
+        (lambda week, change: [RevertChange(change=uuid.UUID(int=7))], "no_such_change"),
+    ],
+)
+def test_a_refused_revert_writes_nothing(
+    engine: Engine, week: StoredWeek, commands: Any, case: str
+) -> None:
+    _, skipped = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    tables = every_table(engine)
+
+    with pytest.raises(CommandsRefused) as refused:
+        applied(engine, week, commands(week, skipped), "0" * 64)
+
+    assert refused.value.refusal.case == case
+    assert every_table(engine) == tables
+
+
+def test_a_revert_of_a_change_already_as_before_and_one_past_are_refused(
+    engine: Engine, week: StoredWeek
+) -> None:
+    _, skipped = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    preview_and_apply(engine, week, [RevertChange(change=skipped)])
+    with pytest.raises(CommandsRefused) as refused:
+        previewed(engine, week, [RevertChange(change=skipped)])
+    assert refused.value.refusal.case == "already_as_before"
+
+    # On Sunday the 24th at noon, Saturday's long ride is on a day that has passed.
+    _, skipped_again = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    sunday_noon = datetime(2027, 1, 24, 15, 0, tzinfo=UTC)
+    tables = every_table(engine)
+    with pytest.raises(CommandsRefused) as refused:
+        applied(engine, week, [RevertChange(change=skipped_again)], "0" * 64, now=sunday_noon)
+    assert refused.value.refusal.case == "past_change"
+    assert every_table(engine) == tables
+
+
+def test_a_change_of_an_earlier_plan_is_no_change_of_the_week_once_generated_again(
+    engine: Engine, week: StoredWeek
+) -> None:
+    # A skip, which locks nothing.
+    _, skipped = preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    store_planned(
+        engine,
+        week.athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT + timedelta(hours=1),
+        parameters=dict(PARAMETERS),
+    )
+
+    with pytest.raises(CommandsRefused) as refused:
+        previewed(engine, week, [RevertChange(change=skipped)])
+
+    assert refused.value.refusal.case == "no_such_change"
+
+
+# --- the history of a week (step 13 of stage 3) -------------------------------------------------
+
+
+def test_the_plans_of_a_week_are_newest_first(engine: Engine, week: StoredWeek) -> None:
+    newer = store_planned(
+        engine,
+        week.athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT + timedelta(hours=1),
+        parameters=dict(PARAMETERS),
+    )
+    with Session(engine) as session:
+        found = plans_of_week(session, week.athlete_id, MONDAY)
+        newest = session.get_one(PlannedSessionRow, newer[0]).plan_week_id
+        assert [one.made_at for one in found] == [MADE_AT + timedelta(hours=1), MADE_AT]
+        assert plans_of_week(session, week.athlete_id, date(2027, 1, 25)) == []
+        assert generated_week(session, found[0]).week.id == newest
+
+
+def test_a_history_read_makes_four_queries_and_writes_nothing(
+    engine: Engine, week: StoredWeek
+) -> None:
+    preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+    preview_and_apply(engine, week, [LockSession(session=week.easy_outdoors)])
+    store_planned(
+        engine,
+        week.athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT + timedelta(hours=1),
+        parameters=dict(PARAMETERS),
+    )
+    tables = every_table(engine)
+    statements: list[str] = []
+
+    def counted(*args: Any) -> None:
+        statements.append(args[2])
+
+    with Session(engine) as session:
+        athlete = athlete_of(session, week)
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            found = read_history(session, athlete, installed(), NOW, MONDAY)
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+
+    # The plans, their generated weeks, their changes and the current week's sessions.
+    assert len(statements) == 4
+    assert all(one.lstrip().upper().startswith("SELECT") for one in statements)
+    assert every_table(engine) == tables
+    assert [one.current for one in found.plans] == [True, False]
+    assert [len(one.changes) for one in found.plans] == [0, 2]
+
+
+def test_a_history_is_read_when_the_file_is_no_longer_installed(
+    engine: Engine, week: StoredWeek
+) -> None:
+    preview_and_apply(engine, week, [SkipSession(session=week.long_ride)])
+
+    with Session(engine) as session:
+        found = read_history(session, athlete_of(session, week), Installed([]), NOW, MONDAY)
+
+    assert found.file_changed is True
+    ((change,),) = [one.changes for one in found.plans]
+    assert (change.takes_revert, change.refusal, change.newest) == (False, None, True)
+
+
+@pytest.mark.parametrize("monday", [date(2027, 1, 25), date(2027, 1, 20)])
+def test_the_history_of_a_week_not_generated_is_refused(
+    engine: Engine, week: StoredWeek, monday: date
+) -> None:
+    with Session(engine) as session, pytest.raises(Refused) as refused:
+        read_history(session, athlete_of(session, week), installed(), NOW, monday)
+    assert refused.value.sentence == NOT_GENERATED

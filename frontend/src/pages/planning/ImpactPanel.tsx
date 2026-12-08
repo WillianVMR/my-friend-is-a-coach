@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { explain } from '../../api/explain'
-import type { EditedSession, PreviewSide } from '../../api/types'
+import type { EditedSession, PlanSession, PreviewSide } from '../../api/types'
 import {
   formatDuration,
   formatHours,
@@ -160,7 +160,7 @@ function SessionsOf({
       ) : (
         <ul aria-labelledby={id} className={styles.sessions}>
           {touched.map((one, index) => (
-            <EditedLine key={`${index} ${one.id}`} session={one} />
+            <SessionLine key={`${index} ${one.id}`} session={one} />
           ))}
         </ul>
       )}
@@ -168,8 +168,28 @@ function SessionsOf({
   )
 }
 
-/** A session as a week's line shows it: day and start, name, length, load and its marks. */
-function EditedLine({ session }: { session: EditedSession }) {
+/**
+ * A session as a week's line shows it: day and start, name, length, load and
+ * its marks. The History writes a session of a change the same way (step 13
+ * of stage 3).
+ */
+export function SessionLine({
+  session,
+}: {
+  session: Pick<
+    PlanSession,
+    | 'key'
+    | 'skipped'
+    | 'title'
+    | 'day'
+    | 'start'
+    | 'seconds'
+    | 'load'
+    | 'origin'
+    | 'locked'
+    | 'warned'
+  >
+}) {
   const marks = sessionMarks(session)
   return (
     <li className={session.key ? styles.keySession : styles.session}>

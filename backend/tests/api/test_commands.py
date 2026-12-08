@@ -7,7 +7,7 @@ expected is worked out by hand beside its test.
 
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -24,15 +24,18 @@ from app.main import create_app
 from app.methodology.loader import Installed
 from app.planner.model import REASONS
 from app.planner.store import HOLDS_LOCKED
-from tests.api.made_up_plans import ANOTHER_HASH
+from tests.api.made_up_plans import ANOTHER_HASH, store_planned
 from tests.api.test_plan import a_ready_athlete
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import (
+    MADE_AT,
     MONDAY,
     NOW,
+    PARAMETERS,
     StoredWeek,
     a_stored_week,
     polarized,
+    sessions,
 )
 
 pytestmark = pytest.mark.db
@@ -564,3 +567,152 @@ def test_generate_again_is_refused_while_the_week_holds_a_locked_session(
     preview_and_apply(api, [one_of("unlock_session", target)])
     again = api.post(GENERATE, json={"week_start": "2027-01-18", "replace": True})
     assert again.status_code == 200, again.text
+
+
+# --- a revert through the routes (step 13 of stage 3) -------------------------------------------
+
+
+def revert(change: str) -> dict[str, Any]:
+    return {"type": "revert_change", "change": change}
+
+
+def test_a_move_reverted_through_the_routes_is_as_it_was(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    as_it_was = by_id(the_week(api)["sessions"])[str(week.easy_indoors)]
+    _, moved = preview_and_apply(api, [move(week.easy_indoors, "2027-01-22", "18:00")])
+
+    shown, answer = preview_and_apply(api, [revert(moved["change"])])
+
+    back = by_id(answer["week"]["sessions"])[str(week.easy_indoors)]
+    assert back == as_it_was
+    assert (back["day"], back["start"], back["origin"], back["locked"]) == (
+        "2027-01-20",
+        "17:30",
+        "engine",
+        False,
+    )
+    # The preview marks the one session the revert sets back, on both sides.
+    for side in ("before", "after"):
+        assert [one["id"] for one in shown[side]["sessions"] if one["changed"]] == [
+            str(week.easy_indoors)
+        ]
+    assert change_count(engine) == 2
+    # The same apply twice stores one change.
+    assert apply(api, [revert(moved["change"])], shown["token"]) == answer
+    assert change_count(engine) == 2
+
+
+def test_an_added_session_reverted_leaves_the_week_edited(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    _, added = preview_and_apply(api, [add("2027-01-22", "17:15", "bike_endurance_trainer", 2_700)])
+
+    _, answer = preview_and_apply(api, [revert(added["change"])])
+
+    ids = {str(one) for one in week.ids}
+    # Listed nowhere, but its row stays, deleted and manual: the week is still edited.
+    assert [one["id"] for one in answer["week"]["sessions"]] == [str(one) for one in week.ids]
+    assert answer["week"]["edited"] is True
+    assert the_week(api)["edited"] is True
+    with Session(engine) as session:
+        (row,) = session.scalars(
+            select(PlannedSessionRow).where(
+                PlannedSessionRow.id.not_in([uuid.UUID(one) for one in ids])
+            )
+        ).all()
+        assert (row.status, row.origin) == ("deleted", "manual")
+
+
+def test_a_skip_undone_through_the_routes_stands_again(api: TestClient, week: StoredWeek) -> None:
+    _, skipped = preview_and_apply(api, [one_of("skip_session", week.long_ride)])
+    assert by_id(the_week(api)["sessions"])[str(week.long_ride)]["skipped"] is True
+
+    preview_and_apply(api, [revert(skipped["change"])])
+
+    assert by_id(the_week(api)["sessions"])[str(week.long_ride)]["skipped"] is False
+
+
+def refused_with(api: TestClient, commands: list[dict[str, Any]]) -> list[tuple[int, Any]]:
+    return [
+        (response.status_code, response.json()["detail"])
+        for response in (
+            api.post(PREVIEW, json=body(commands)),
+            api.post(APPLY, json={**body(commands), "token": "0" * 64}),
+        )
+    ]
+
+
+def test_each_refusal_of_a_revert_is_a_422_with_its_sentence_and_writes_nothing(
+    api: TestClient, week: StoredWeek, engine: Engine, clock: Clock
+) -> None:
+    _, skipped = preview_and_apply(api, [one_of("skip_session", week.long_ride)])
+    _, locked = preview_and_apply(api, [one_of("lock_session", week.easy_outdoors)])
+    preview_and_apply(api, [revert(locked["change"])])
+    count = change_count(engine)
+
+    beside = [revert(skipped["change"]), one_of("lock_session", week.long_ride)]
+    assert refused_with(api, beside) == [(422, "A change is reverted on its own")] * 2
+    unknown = [revert(str(uuid.UUID(int=7)))]
+    assert refused_with(api, unknown) == [(422, "There is no such change of this week")] * 2
+    # The lock was reverted: the Sunday ride is already as it was before it.
+    already = [revert(locked["change"])]
+    assert (
+        refused_with(api, already)
+        == [(422, "The sessions of that change are already as they were before it")] * 2
+    )
+    # On Sunday the 24th at noon, Saturday's long ride is on a day that has passed.
+    clock.now = datetime(2027, 1, 24, 15, 0, tzinfo=UTC)
+    past = [revert(skipped["change"])]
+    assert (
+        refused_with(api, past)
+        == [(422, "A change that reaches a day that has passed is not reverted")] * 2
+    )
+    assert change_count(engine) == count
+
+
+def test_a_change_of_an_earlier_plan_is_no_such_change(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    # A skip locks nothing, so the week holds nothing locked and listed.
+    _, skipped = preview_and_apply(api, [one_of("skip_session", week.long_ride)])
+    store_planned(
+        engine,
+        week.athlete_id,
+        MONDAY,
+        sessions(),
+        polarized(),
+        made_at=MADE_AT + timedelta(hours=1),
+        parameters=dict(PARAMETERS),
+    )
+
+    assert (
+        refused_with(api, [revert(skipped["change"])]) == [(422, SENTENCES["no_such_change"])] * 2
+    )
+
+
+def test_a_revert_of_a_week_whose_file_is_gone_is_the_stores_409(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    _, skipped = preview_and_apply(api, [one_of("skip_session", week.long_ride)])
+    api.app.state.methodologies = Installed([])  # type: ignore[attr-defined]
+
+    assert (
+        refused_with(api, [revert(skipped["change"])])
+        == [(409, FILE_CHANGED.removesuffix("."))] * 2
+    )
+    assert change_count(engine) == 1
+
+
+def test_a_revert_applied_after_the_week_moved_is_not_as_previewed(
+    api: TestClient, week: StoredWeek, engine: Engine
+) -> None:
+    _, skipped = preview_and_apply(api, [one_of("skip_session", week.long_ride)])
+    shown = preview(api, [revert(skipped["change"])])
+    preview_and_apply(api, [one_of("lock_session", week.easy_outdoors)])
+
+    response = api.post(APPLY, json={**body([revert(skipped["change"])]), "token": shown["token"]})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == NOT_AS_PREVIEWED.removesuffix(".")
+    assert change_count(engine) == 2

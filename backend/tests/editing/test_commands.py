@@ -18,6 +18,7 @@ from app.athlete.week import Week, week_of
 from app.editing.commands import (
     SENTENCES,
     AddSession,
+    Change,
     ChangeLevel,
     Command,
     DeleteSession,
@@ -28,10 +29,12 @@ from app.editing.commands import (
     Refusal,
     ReplaceSession,
     ResizeSession,
+    RevertChange,
     SkipSession,
     SwapSessions,
     UnlockSession,
     apply,
+    change_of,
 )
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate
@@ -81,7 +84,19 @@ def editing(
     *,
     snapshot: Snapshot = SNAPSHOT,
     sports: tuple[str, ...] = SPORTS,
+    changes: dict[UUID, Change] | None = None,
 ) -> Editing:
+    if changes is not None:
+        return Editing(
+            week=WEEK,
+            today=TODAY,
+            methodology=methodology,
+            phase="base",
+            snapshot=snapshot,
+            sports=sports,  # type: ignore[arg-type]
+            changes=changes,
+        )
+    # Built without the field, as every Editing was before step 13 of stage 3.
     return Editing(
         week=WEEK,
         today=TODAY,
@@ -874,7 +889,7 @@ def test_a_list_that_changes_nothing_is_refused(
 
 
 def test_every_case_has_a_fixed_sentence_with_no_number_and_no_full_stop() -> None:
-    assert len(SENTENCES) == 14
+    assert len(SENTENCES) == 18
     for sentence in SENTENCES.values():
         assert sentence.strip()
         assert not sentence.endswith(".")
@@ -962,3 +977,361 @@ def test_the_made_up_file_is_where_the_tests_say(tmp_path: Path) -> None:
         "run_made_up_easy",
         "swim_made_up_easy",
     ]
+
+
+# --- RevertChange (step 13 of stage 3) --------------------------------------------------------
+
+CHANGE = an_id(101)
+LATER = an_id(102)
+ADDED = an_id(11)
+
+
+def now_as(week: tuple[Held, ...], *sessions: Held) -> tuple[Held, ...]:
+    """The week as stored now: each session given in place of the one of its id, and those
+    no session of the week has the id of added at the end, in the order given."""
+    by_number = {one.id: one for one in sessions}
+    kept = tuple(by_number.pop(one.id, one) for one in week)
+    return (*kept, *by_number.values())
+
+
+def reverting(
+    three: LoadedMethodology,
+    sessions: tuple[Held, ...],
+    changes: dict[UUID, Change],
+    change: UUID = CHANGE,
+) -> tuple[Held, ...] | Refusal:
+    return apply(sessions, [RevertChange(change)], editing(three, changes=changes))
+
+
+def test_the_refusals_of_a_revert_are_in_their_place_in_the_order() -> None:
+    assert list(SENTENCES) == [
+        "no_such_session",
+        "skipped_session",
+        "past_session",
+        "outside_the_week",
+        "past_day",
+        "same_session",
+        "no_such_template",
+        "sport_not_planned",
+        "no_threshold",
+        "no_levels",
+        "no_such_level",
+        "key_length",
+        "not_a_length",
+        "revert_not_alone",
+        "no_such_change",
+        "already_as_before",
+        "past_change",
+        "changes_nothing",
+    ]
+    assert SENTENCES["revert_not_alone"] == "A change is reverted on its own"
+    assert SENTENCES["no_such_change"] == "There is no such change of this week"
+    assert SENTENCES["already_as_before"] == (
+        "The sessions of that change are already as they were before it"
+    )
+    assert SENTENCES["past_change"] == (
+        "A change that reaches a day that has passed is not reverted"
+    )
+
+
+def test_a_moved_session_reverted_is_exactly_as_it_was(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    moved = dataclasses.replace(
+        week[0],
+        session=dataclasses.replace(week[0].session, day=SATURDAY, start=time(7, 30)),
+        origin="manual",
+        locked=True,
+    )
+    now = now_as(week, moved)
+    change = Change(before=(week[0],), after=(moved,))
+
+    answer = reverting(three, now, {CHANGE: change})
+
+    back = by_id(answer, 1)
+    assert back == week[0]
+    assert (back.session.day, back.session.start, back.origin, back.locked) == (
+        THURSDAY,
+        time(18, 0),
+        "engine",
+        False,
+    )
+    changed_only(answer, now, 1)
+
+
+def test_a_skip_and_a_delete_reverted_stand_again(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    skipped = dataclasses.replace(week[0], status="skipped")
+    now = now_as(week, skipped)
+    answer = reverting(three, now, {CHANGE: Change(before=(week[0],), after=(skipped,))})
+    assert by_id(answer, 1).status == "planned"
+    assert by_id(answer, 1) == week[0]
+    changed_only(answer, now, 1)
+
+    deleted = dataclasses.replace(week[1], status="deleted")
+    now = now_as(week, deleted)
+    answer = reverting(three, now, {CHANGE: Change(before=(week[1],), after=(deleted,))})
+    assert by_id(answer, 2).status == "planned"
+    assert by_id(answer, 2) == week[1]
+    changed_only(answer, now, 2)
+
+
+def test_an_added_session_reverted_is_deleted_and_the_revert_reverted_brings_it_back(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    added = Held(
+        id=ADDED,
+        session=easy_run(1_800, SATURDAY, time(6, 0)),
+        title="Made-up easy run",
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    now = now_as(week, added)
+    change = Change(before=(), after=(added,))
+
+    answer = reverting(three, now, {CHANGE: change})
+
+    # Deleted, every other field as it is now: manual, locked, Saturday at six.
+    gone = by_id(answer, 11)
+    assert gone == Held(
+        id=ADDED,
+        session=easy_run(1_800, SATURDAY, time(6, 0)),
+        title="Made-up easy run",
+        origin="manual",
+        locked=True,
+        status="deleted",
+    )
+    changed_only(answer, now, 11)
+
+    # The revert, stored as a change of its own, reverted in its turn.
+    assert isinstance(answer, tuple)
+    revert = Change(before=(added,), after=(gone,))
+    again = reverting(three, answer, {CHANGE: change, LATER: revert}, LATER)
+    assert by_id(again, 11) == added
+    assert again == now
+
+
+def test_a_revert_undoes_what_a_later_change_did_to_the_same_session(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    moved = dataclasses.replace(
+        week[0],
+        session=dataclasses.replace(week[0].session, day=SATURDAY, start=time(7, 30)),
+        origin="manual",
+        locked=True,
+    )
+    first = Change(before=(week[0],), after=(moved,))
+    # A later change moved it again and skipped the run repeats.
+    moved_again = dataclasses.replace(
+        moved, session=dataclasses.replace(moved.session, day=FRIDAY, start=time(17, 0))
+    )
+    skipped = dataclasses.replace(week[1], status="skipped")
+    later = Change(before=(moved, week[1]), after=(moved_again, skipped))
+    now = now_as(week, moved_again, skipped)
+
+    answer = reverting(three, now, {CHANGE: first, LATER: later})
+
+    # Back to before the first change: the later move is gone with it; the skip stays.
+    assert by_id(answer, 1) == week[0]
+    assert by_id(answer, 2) == skipped
+    changed_only(answer, now, 1)
+
+
+def test_only_the_sessions_not_already_as_before_are_set(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    locked = dataclasses.replace(week[0], locked=True)
+    unlocked = dataclasses.replace(week[7], locked=False)
+    change = Change(before=(week[0], week[7]), after=(locked, unlocked))
+    # Since then the easy ride was unlocked again by hand; the easy run is still unlocked.
+    now = now_as(week, unlocked)
+
+    answer = reverting(three, now, {CHANGE: change})
+
+    assert by_id(answer, 1) == week[0]
+    assert by_id(answer, 8) == week[7]
+    assert by_id(answer, 8).locked
+    changed_only(answer, now, 8)
+
+
+def test_a_revert_is_alone_in_its_list(three: LoadedMethodology, week: tuple[Held, ...]) -> None:
+    skipped = dataclasses.replace(week[0], status="skipped")
+    now = now_as(week, skipped)
+    changes = {CHANGE: Change(before=(week[0],), after=(skipped,))}
+
+    def listing(commands: list[Command]) -> tuple[Held, ...] | Refusal:
+        return apply(now, commands, editing(three, changes=changes))
+
+    refused(listing([LockSession(REPEATS), RevertChange(CHANGE)]), 1, "revert_not_alone")
+    refused(listing([RevertChange(CHANGE), RevertChange(CHANGE)]), 0, "revert_not_alone")
+    refused(listing([RevertChange(NOWHERE), LockSession(REPEATS)]), 0, "revert_not_alone")
+    # Checked before any command of the list is applied: the first is not refused first.
+    refused(
+        listing([MoveSession(NOWHERE, SATURDAY, time(6)), RevertChange(CHANGE)]),
+        1,
+        "revert_not_alone",
+    )
+
+
+def test_a_revert_names_a_change_of_this_week(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    skipped = dataclasses.replace(week[0], status="skipped")
+    now = now_as(week, skipped)
+    refused(reverting(three, now, {}), 0, "no_such_change")
+    refused(
+        reverting(three, now, {CHANGE: Change(before=(week[0],), after=(skipped,))}, LATER),
+        0,
+        "no_such_change",
+    )
+
+
+def test_a_change_whose_sessions_are_as_before_is_not_reverted(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    skipped = dataclasses.replace(week[0], status="skipped")
+    change = Change(before=(week[0],), after=(skipped,))
+    # The week as before the change: a revert would set nothing, which is not
+    # `changes_nothing` (a revert alone never reaches it).
+    refused(reverting(three, week, {CHANGE: change}), 0, "already_as_before")
+    # An added session already deleted is as the revert would leave it.
+    added = Held(
+        id=ADDED,
+        session=easy_run(1_800, SATURDAY, time(6, 0)),
+        title="Made-up easy run",
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    now = now_as(week, dataclasses.replace(added, status="deleted"))
+    refused(
+        reverting(three, now, {CHANGE: Change(before=(), after=(added,))}),
+        0,
+        "already_as_before",
+    )
+
+
+def test_a_change_that_reaches_a_day_that_has_passed_is_not_reverted(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    # The easy swim of Monday was skipped while Monday was ahead; today is Wednesday.
+    swim_skipped = dataclasses.replace(week[2], status="skipped")
+    now = now_as(week, swim_skipped)
+    change = Change(before=(week[2],), after=(swim_skipped,))
+    refused(reverting(three, now, {CHANGE: change}), 0, "past_change")
+
+    # The easy ride was moved from Tuesday to Thursday: the revert would put it back on
+    # Tuesday, which has passed.
+    on_tuesday = dataclasses.replace(
+        week[0], session=dataclasses.replace(week[0].session, day=TUESDAY)
+    )
+    change = Change(before=(on_tuesday,), after=(week[0],))
+    refused(reverting(three, week, {CHANGE: change}), 0, "past_change")
+
+    # Whole: a change with a session still ahead and one on Monday sets neither.
+    ride_skipped = dataclasses.replace(week[0], status="skipped")
+    now = now_as(week, ride_skipped, swim_skipped)
+    change = Change(before=(week[0], week[2]), after=(ride_skipped, swim_skipped))
+    refused(reverting(three, now, {CHANGE: change}), 0, "past_change")
+
+
+def test_a_revert_refuses_in_its_order(three: LoadedMethodology, week: tuple[Held, ...]) -> None:
+    # Not alone comes before no such change.
+    refused(
+        apply(week, [RevertChange(NOWHERE), RevertChange(LATER)], editing(three, changes={})),
+        0,
+        "revert_not_alone",
+    )
+    # Already as before comes before a day that has passed: the Monday swim of the
+    # change is as it was before it, so nothing is set and nothing is looked at.
+    swim_skipped = dataclasses.replace(week[2], status="skipped")
+    change = Change(before=(week[2],), after=(swim_skipped,))
+    refused(reverting(three, week, {CHANGE: change}), 0, "already_as_before")
+    # A session as before on a passed day is not looked at; one ahead is set.
+    ride_skipped = dataclasses.replace(week[0], status="skipped")
+    change = Change(before=(week[0], week[2]), after=(ride_skipped, swim_skipped))
+    answer = reverting(three, now_as(week, ride_skipped), {CHANGE: change})
+    assert by_id(answer, 1) == week[0]
+    assert by_id(answer, 3) == week[2]
+
+
+def test_a_session_of_a_change_the_week_does_not_hold_is_a_fault(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    stranger = dataclasses.replace(week[0], id=NOWHERE)
+    change = Change(before=(stranger,), after=(dataclasses.replace(stranger, locked=True),))
+    with pytest.raises(LookupError, match="not among the week's sessions"):
+        reverting(three, week, {CHANGE: change})
+
+
+def test_a_change_is_made_from_the_week_before_and_after_it(week: tuple[Held, ...]) -> None:
+    moved = dataclasses.replace(week[0], locked=True)
+    skipped = dataclasses.replace(week[7], status="skipped")
+    added = Held(
+        id=ADDED,
+        session=easy_run(1_800, SATURDAY, time(6, 0)),
+        title="Made-up easy run",
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    after = (moved, *week[1:7], skipped, *week[8:], added)
+
+    assert change_of(week, after) == Change(
+        before=(week[0], week[7]), after=(moved, skipped, added)
+    )
+    assert change_of(week, after).added == (added,)
+    with pytest.raises(ValueError, match="sessions before it first"):
+        change_of(week, after[1:])
+    with pytest.raises(ValueError, match="sessions before it first"):
+        change_of(week, week[:3])
+    # An added session must carry the id of its row.
+    with pytest.raises(ValueError, match="has its id"):
+        change_of(week, (*week, dataclasses.replace(added, id=None)))
+
+
+def test_a_change_refuses_what_cannot_be(week: tuple[Held, ...]) -> None:
+    skipped = dataclasses.replace(week[0], status="skipped")
+    no_id = dataclasses.replace(week[0], id=None, origin="manual", locked=True)
+    with pytest.raises(ValueError, match="has its id"):
+        Change(before=(no_id,), after=(no_id,))
+    with pytest.raises(ValueError, match="has its id"):
+        Change(before=(), after=(no_id,))
+    with pytest.raises(ValueError, match="once in"):
+        Change(before=(week[0], week[0]), after=(skipped, skipped))
+    with pytest.raises(ValueError, match="once in"):
+        Change(before=(week[0],), after=(skipped, skipped))
+    with pytest.raises(ValueError, match="every session of its before"):
+        Change(before=(week[0], week[1]), after=(skipped,))
+    with pytest.raises(ValueError, match="first, in order"):
+        Change(before=(week[0], week[1]), after=(week[1], skipped))
+    with pytest.raises(ValueError, match="tuples of held sessions"):
+        Change(before=[week[0]], after=(skipped,))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="tuples of held sessions"):
+        Change(before=(), after=("a session",))  # type: ignore[arg-type]
+
+
+def test_a_revert_refuses_what_is_no_id() -> None:
+    with pytest.raises(ValueError, match="a change is named by its id"):
+        RevertChange("00000000-0000-0000-0000-000000000065")  # type: ignore[arg-type]
+    assert RevertChange(CHANGE).change == CHANGE
+
+
+def test_an_editing_holds_the_changes_in_a_copy_that_cannot_change(
+    three: LoadedMethodology, week: tuple[Held, ...]
+) -> None:
+    assert dict(editing(three).changes) == {}
+    change = Change(before=(week[0],), after=(dataclasses.replace(week[0], locked=True),))
+    given = {CHANGE: change}
+    held = editing(three, changes=given)
+    given[LATER] = change
+    assert dict(held.changes) == {CHANGE: change}
+    with pytest.raises(TypeError):
+        held.changes[LATER] = change  # type: ignore[index]
+    assert held == editing(three, changes={CHANGE: change})
+    with pytest.raises(ValueError, match="changes by their ids"):
+        editing(three, changes={"101": change})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match="changes by their ids"):
+        editing(three, changes={CHANGE: "a change"})  # type: ignore[dict-item]

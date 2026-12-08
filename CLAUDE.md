@@ -735,7 +735,26 @@ both sides on every push.
   planner's `key_session` and `fill_session` with the plan's snapshot (the
   thresholds the week was made with), never by arithmetic here. Moving, swapping,
   replacing, resizing and changing a level make a session `manual` and locked;
-  skip, delete, lock and unlock change only their own field.
+  skip, delete, lock and unlock change only their own field. The eleventh,
+  `RevertChange` (spec 12.4, "Undo as built"), names a stored change by its id
+  and reads only that change as stored (`Change`, from `change_of` or
+  `change_from_json`), which `Editing.changes` holds by id: it stands alone in its
+  list (`revert_not_alone`, checked before any command), sets every session of the
+  change's `before` back to exactly that value, origin, lock and status included,
+  and makes every session it added `deleted`. It makes nothing anew, no template
+  and no snapshot, and locks nothing. Its refusals stand after `not_a_length` and
+  before `changes_nothing`: `revert_not_alone`, `no_such_change`,
+  `already_as_before`, `past_change` (a session it would set is on a day that has
+  passed, or would be put on one: the change is not reverted, whole).
+- What a week's history says of a change is `app/editing/history.py`, pure:
+  `reverts` (the change a list of one revert names), `reverted` (a revert of it
+  stands that was not itself reverted, worked out from the newest back),
+  `changed_later` (a session of its `after` is not that now, also true of a change
+  whose own revert set it back, so the screen says it only beside a revert
+  offered) and `takes_revert`, which asks `apply` itself: never decide a second
+  way whether a change takes a revert. No column says reverted, and rows of
+  `plan_change` are only ever added: do not add `reverted_by`, nor a route that
+  reverts (a revert goes through the commands' preview and apply).
 - The preview and its token (`app/editing/preview.py`, spec 12.1) are pure. A
   side adds up the sessions that stand alone, as `GET /plan/weeks` and the
   Calendar do, projects the Sunday's fitness and fatigue with `averaged`, and
@@ -758,7 +777,14 @@ both sides on every push.
   refusals are `NOT_GENERATED`, `FILE_CHANGED` and `NOT_AS_PREVIEWED`, a 409 on
   the routes (`app/api/commands.py`), where a command's refusal is a 422. The
   stored shapes (`app/editing/stored.py`) read back only what they write, which
-  properties hold. An edit sends nothing to Intervals.icu.
+  properties hold. An edit sends nothing to Intervals.icu. A plan's changes are
+  read by one reader, `_changes_of` (oldest first, so the last is the newest), and
+  `read_week` gives `Editing` all of them. What an apply stores as touched is the
+  commands' `change_of`, the one meaning of "touched" for the store, the revert
+  and the properties; a revert is stored by that same path. `read_history`
+  (spec 12.4) reads a week's plans, newest first, in four queries, writes nothing
+  and takes no lock; an earlier plan's changes take no revert, and a file not
+  installed as it was still has its history read, with no change taking a revert.
 - What an edit of a week may hold (`options` in `app/editing/options.py`, spec
   12.3, "The editor's reading as built") is pure: the days open with their
   windows, each listed session's commands (`takes`), lengths and levels, the
@@ -784,7 +810,12 @@ both sides on every push.
   the Calendar's week and `next` of `GET /plan`. `EditViolation` lives in
   `app/api/planned.py`, since the plan's, the Calendar's and the commands' routes
   all answer it and `app/api/commands.py` imports the plan's routes, not the
-  other way.
+  other way. For the same reason `held_row` (a held session as a row in memory,
+  never added to the session) and `change_violations` live there: the commands'
+  routes and the history's both use them. `GET /changes` (`app/api/changes.py`,
+  spec 16) answers `read_history` and works out nothing: every field is the
+  store's read, a stored value or a fixed sentence; a session of an entry is
+  described by `session_fields` alone, so its `brick` is null and `warned` false.
 - What is still missing before a week can be generated is `ready.missing`, and
   nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
   for Settings (`StillMissing.tsx`). It takes the plan's sports: `no_ftp`,
@@ -809,7 +840,13 @@ both sides on every push.
   too (off by default), which draws a place in a brick last, and `checked_weeks`
   then may add a whole brick (`a_brick`); without it every value is drawn as
   before. `bricks_week_inputs` draws `sports_week_inputs` first, then one or two
-  brick days the preferences accept.
+  brick days the preferences accept. `taken_changes` draws `edit_cases` first, its
+  commands set aside, then a change of one or two commands the week's options
+  offer, so a property of the revert discards only a week that offers nothing;
+  `revert_cases` adds the day of the revert and whether it names the change. The
+  drawing of a command from the options (`session_command`, `addable`,
+  `add_command`) is shared by the options' and the revert's properties: change it
+  for both.
 - `GET /health` must never touch the database (spec 16).
 - Routes behind the login depend on `app.auth.session.require_session`.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
@@ -1035,7 +1072,8 @@ both sides on every push.
   second time, a preview of commands, which writes nothing, an apply, whose
   token and commands make the same apply twice store one change, or a turn of the
   coach until its stream begins, which its `client_id` makes safe; nothing else
-  may be sent again by itself.
+  may be sent again by itself. A week's History (`GET /changes`) is a read and
+  goes through it too; a revert is a preview and an apply like any change.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
@@ -1132,7 +1170,16 @@ both sides on every push.
   (and `SESSION_MARKS_SHORT` for the month), read by Planning, the Calendar's card
   and a planned session's page from the server's `origin`, `locked`, `skipped` and
   `warned`. A violation's sentence keeps its own full stop, and the screens add
-  none.
+  none. Under each generated week, the History (`HistoryPart.tsx`, spec 4.2, "The
+  history as built") is read once first opened by `useWeekHistory` under the
+  plan's key (`['plan', 'changes', weekStart]`), so `askAgainAfterEdit` and
+  `showGenerated` ask it again. Its Undo and Revert are one more thing the week's
+  editor opens (`revert` in `weekEditor.ts`): the one `revert_change` previewed in
+  the impact panel and applied with its token, one action at a time. The screen
+  offers a revert only where the server says one is taken (`takes_revert`) and
+  says the sentence of a later change only beside it; it decides nothing by date,
+  place or status. What a change did in words is `CHANGE_KINDS`, beside
+  `SESSION_MARKS` in `words.ts`.
 - Charts are our own SVG (`src/charts`), with d3-scale, d3-shape and d3-array for
   the arithmetic and nothing else (spec 5.2). One chart draws lines over days or
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
@@ -1165,7 +1212,9 @@ both sides on every push.
   Generate with a brief is refused, `?plan=edited` the triathlon week changed by
   hand with warnings, `?plan=two-weeks` this week under way beside next week,
   `?plan=file-changed` the edited week whose file is no longer installed, and
-  `?plan=removed` a week after "Remove this week" (the list is above
+  `?plan=removed` a week after "Remove this week", `?plan=history` a week
+  changed four times with an earlier plan, its History showing every state at
+  once (the list is above
   `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Every generated week of the scenes can be edited,
   and an apply is kept per scene while the mock runs. Publishing goes by

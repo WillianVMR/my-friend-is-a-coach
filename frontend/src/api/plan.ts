@@ -186,7 +186,10 @@ export function askPlanAgain(client: QueryClient): void {
  * - what a brief of the week Generate makes may hold (the week brief);
  * - what an edit of each week may hold (`editOptionsKey` in `commands.ts`,
  *   under `['plan', 'options']`), whose sessions and commands follow from the
- *   week's sessions (step 12 of stage 3).
+ *   week's sessions (step 12 of stage 3);
+ * - the History of each week (`weekHistoryKey` in `commands.ts`, under
+ *   `['plan', 'changes']`): a week generated again has a new current plan
+ *   (step 13 of stage 3).
  */
 export function askPlannedAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['plan', 'weeks'] })
@@ -194,6 +197,7 @@ export function askPlannedAgain(client: QueryClient): void {
   // What a brief of the next week may hold follows from the weeks generated.
   void client.invalidateQueries({ queryKey: ['plan', 'brief'] })
   void client.invalidateQueries({ queryKey: ['plan', 'options'] })
+  void client.invalidateQueries({ queryKey: ['plan', 'changes'] })
   askBesideThePlanAgain(client)
 }
 

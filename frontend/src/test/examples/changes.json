@@ -1,0 +1,317 @@
+{
+  "week_start": "2027-03-08",
+  "week_end": "2027-03-14",
+  "refused": null,
+  "plans": [
+    {
+      "plan": "01960c3a-1c00-7000-8000-000000000002",
+      "made_at": "2027-03-05T18:00:00Z",
+      "current": true,
+      "changes": [
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000024",
+          "made_at": "2027-03-10T12:40:00Z",
+          "actor": "athlete",
+          "kinds": ["revert_change"],
+          "reverts": {
+            "id": "01960c3a-1c00-7000-8000-000000000022",
+            "made_at": "2027-03-06T09:20:00Z"
+          },
+          "reverted": false,
+          "changed_later": false,
+          "newest": true,
+          "takes_revert": true,
+          "refused": null,
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000011",
+                "day": "2027-03-12",
+                "start": "19:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000011",
+                "day": "2027-03-11",
+                "start": "17:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
+        },
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000023",
+          "made_at": "2027-03-08T21:05:00Z",
+          "actor": "athlete",
+          "kinds": ["skip_session"],
+          "reverts": null,
+          "reverted": false,
+          "changed_later": false,
+          "newest": false,
+          "takes_revert": false,
+          "refused": "A change that reaches a day that has passed is not reverted",
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000012",
+                "day": "2027-03-09",
+                "start": "17:30",
+                "seconds": 3900,
+                "title": "Long intervals",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 78.5,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000012",
+                "day": "2027-03-09",
+                "start": "17:30",
+                "seconds": 3900,
+                "title": "Long intervals",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": true,
+                "level": 0,
+                "load": 78.5,
+                "reason": {
+                  "case": "key",
+                  "sentence": "One of the week's key sessions."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": true,
+                "warned": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
+        },
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000022",
+          "made_at": "2027-03-06T09:20:00Z",
+          "actor": "athlete",
+          "kinds": ["move_session"],
+          "reverts": null,
+          "reverted": true,
+          "changed_later": true,
+          "newest": false,
+          "takes_revert": false,
+          "refused": "The sessions of that change are already as they were before it",
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000011",
+                "day": "2027-03-11",
+                "start": "17:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000011",
+                "day": "2027-03-12",
+                "start": "19:30",
+                "seconds": 3600,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 42.9,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": [
+            {
+              "invariant": "S-WINDOW",
+              "case": "outside_window",
+              "sentence": "This session does not lie inside one of the day's windows.",
+              "day": "2027-03-12",
+              "start": "19:30",
+              "new": true
+            }
+          ]
+        },
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000021",
+          "made_at": "2027-03-06T09:10:00Z",
+          "actor": "athlete",
+          "kinds": ["add_session"],
+          "reverts": null,
+          "reverted": false,
+          "changed_later": false,
+          "newest": false,
+          "takes_revert": true,
+          "refused": null,
+          "sessions": [
+            {
+              "before": null,
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000013",
+                "day": "2027-03-12",
+                "start": "17:15",
+                "seconds": 2700,
+                "title": "Endurance ride indoors",
+                "sport": "bike",
+                "environment": "trainer",
+                "key": false,
+                "level": null,
+                "load": 32.2,
+                "reason": {
+                  "case": "fill",
+                  "sentence": "Easy riding that brings the week to its load."
+                },
+                "brick": null,
+                "origin": "manual",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
+        }
+      ]
+    },
+    {
+      "plan": "01960c3a-1c00-7000-8000-000000000001",
+      "made_at": "2027-03-04T19:30:00Z",
+      "current": false,
+      "changes": [
+        {
+          "id": "01960c3a-1c00-7000-8000-000000000020",
+          "made_at": "2027-03-04T20:00:00Z",
+          "actor": "athlete",
+          "kinds": ["lock_session"],
+          "reverts": null,
+          "reverted": false,
+          "changed_later": false,
+          "newest": false,
+          "takes_revert": false,
+          "refused": null,
+          "sessions": [
+            {
+              "before": {
+                "id": "01960c3a-1c00-7000-8000-000000000014",
+                "day": "2027-03-13",
+                "start": "07:30",
+                "seconds": 10800,
+                "title": "Long endurance ride",
+                "sport": "bike",
+                "environment": "outdoor",
+                "key": false,
+                "level": null,
+                "load": 118.4,
+                "reason": {
+                  "case": "long",
+                  "sentence": "The week's long ride."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": false,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              },
+              "after": {
+                "id": "01960c3a-1c00-7000-8000-000000000014",
+                "day": "2027-03-13",
+                "start": "07:30",
+                "seconds": 10800,
+                "title": "Long endurance ride",
+                "sport": "bike",
+                "environment": "outdoor",
+                "key": false,
+                "level": null,
+                "load": 118.4,
+                "reason": {
+                  "case": "long",
+                  "sentence": "The week's long ride."
+                },
+                "brick": null,
+                "origin": "engine",
+                "locked": true,
+                "skipped": false,
+                "warned": false,
+                "deleted": false
+              }
+            }
+          ],
+          "violations": []
+        }
+      ]
+    }
+  ]
+}
