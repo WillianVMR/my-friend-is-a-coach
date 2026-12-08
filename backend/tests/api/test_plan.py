@@ -2699,6 +2699,11 @@ def test_a_why_of_spaces_is_none_and_one_of_the_most_characters_is_kept(
         ({"days": {"sun": ["run", "run"]}}, NOT_A_BRIEF),
         ({"split": {"bike": 101, "run": -1, "swim": 0}}, NOT_A_BRIEF),
         ({"split": {}}, NOT_A_BRIEF),
+        # A share that is not whole is a sentence, not the framework's list.
+        ({"split": {"bike": 12.5, "run": 67.5, "swim": 20}}, NOT_A_BRIEF),
+        # Checked after a day with no sport and before the reason's length.
+        ({"days": {"sat": []}, "split": {"bike": 12.5}}, DAY_WITHOUT_SPORT),
+        ({"split": {"bike": 12.5}, "why": "z" * 501}, NOT_A_BRIEF),
         ({"long": {"run": 0}}, NOT_A_BRIEF),
         ({"load": -0.5}, NOT_A_BRIEF),
         ({"keys": [{"template": ""}]}, NOT_A_BRIEF),
@@ -2736,6 +2741,44 @@ def test_a_load_that_is_not_finite_is_not_a_brief(
     assert response.status_code == 422, response.text
     assert response.json()["detail"] == NOT_A_BRIEF
     assert counts(engine) == NOTHING
+
+
+@pytest.mark.parametrize("share", ["Infinity", "-Infinity", "NaN"])
+def test_a_share_that_is_not_finite_is_not_a_brief(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID, share: str
+) -> None:
+    # JSON as Python reads it takes Infinity and NaN.
+    response = api.post(
+        GENERATE,
+        content=(
+            '{"week_start": "2027-01-18", "brief": {"split": '
+            f'{{"bike": {share}, "run": 30, "swim": 20}}}}}}'
+        ),
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == NOT_A_BRIEF
+    assert counts(engine) == NOTHING
+
+
+def test_whole_shares_sent_as_floats_are_the_whole_numbers(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    generated_with(api, {"split": {"bike": 60.0, "run": 25.0, "swim": 15.0}})
+    as_floats = (stored_copy(engine), the_week(api)["brief"]["split"])
+
+    generated_with(api, {"split": {"bike": 60, "run": 25, "swim": 15}})
+
+    # The same plan: the second Generate stores nothing new.
+    assert counts(engine)["plan"] == 1
+    assert as_floats == (stored_copy(engine), the_week(api)["brief"]["split"])
+    assert stored_copy(engine)["brief"]["split"] == {"bike": 60, "run": 25, "swim": 15}
+    assert as_floats[1] == [
+        {"sport": "bike", "percent": 60},
+        {"sport": "run", "percent": 25},
+        {"sport": "swim", "percent": 15},
+    ]
 
 
 @pytest.mark.parametrize(

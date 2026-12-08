@@ -217,8 +217,10 @@ class BriefSent(_Sent):
 
     # The load the week aims at.
     load: float | None = None
-    # Each planned sport's share of the week, in whole percents.
-    split: dict[Sport, int] | None = None
+    # Each planned sport's share of the week, in whole percents. A share is taken as
+    # typed, a number of any kind, so that one that is not whole is refused with a
+    # fixed sentence (`_brief_of`) and not with the framework's list.
+    split: dict[Sport, float] | None = None
     # The bricks of this week, in any order; the empty list for no brick.
     bricks: list[BrickSent] | None = None
     # The sports wanted on a weekday, in any order.
@@ -927,10 +929,11 @@ def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
     server puts the bricks in weekday order and each day's sports in the order
     bike, run, swim, as it orders the profile's sports, then the constructors
     judge the rest. Refused with a 422 and a fixed sentence, in this order: a day
-    with no sport (`DAY_WITHOUT_SPORT`), anything `WeekBrief` or `KeyChoice`
-    refuses, a weekday with two bricks or a day naming a sport twice among them
-    (`NOT_A_BRIEF`), a reason of more than `WHY_MOST` characters
-    (`WHY_TOO_LONG`). A reason of only spaces is none.
+    with no sport (`DAY_WITHOUT_SPORT`), a share of the split that is not finite
+    or not whole, anything `WeekBrief` or `KeyChoice` refuses, a weekday with two
+    bricks or a day naming a sport twice among them (`NOT_A_BRIEF`), a reason of
+    more than `WHY_MOST` characters (`WHY_TOO_LONG`). A whole share sent as a
+    float (`50.0`) is taken as its whole number. A reason of only spaces is none.
     """
     if sent is None:
         return None, None
@@ -939,10 +942,15 @@ def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
         return None, None
     if sent.days is not None and any(not sports for sports in sent.days.values()):
         raise _unprocessable(DAY_WITHOUT_SPORT)
+    split: dict[Sport, int] | None = None
+    if sent.split is not None:
+        if any(not math.isfinite(one) or not one.is_integer() for one in sent.split.values()):
+            raise _unprocessable(NOT_A_BRIEF)
+        split = {sport: int(one) for sport, one in sent.split.items()}
     try:
         brief = WeekBrief(
             load=sent.load,
-            split=sent.split,
+            split=split,
             bricks=None
             if sent.bricks is None
             else tuple(
