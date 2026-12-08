@@ -76,12 +76,13 @@ class ActivityResult(BaseModel):
     threshold_pace_s_per_km: float | None
     css_s_per_100m: float | None
     threshold_pace_source: str | None
-    # Our heart-rate load, the heart rates it was worked out with, whose they
-    # were, whether it counts, and Intervals.icu's heart-rate load.
+    # Our heart-rate load, the LTHR and maximum heart rate it was worked out
+    # with, whose they were, whether it counts, and Intervals.icu's heart-rate
+    # load. The resting heart rate it also used is not given: the coach does
+    # not read resting heart rate yet (decided by the athlete on 2026-12-08).
     hr_load: float | None
     lthr_bpm: float | None
     max_hr_bpm: float | None
-    rest_hr_bpm: float | None
     hr_source: str | None
     hr_load_counts: bool | None
     intervals_hr_load: float | None
@@ -132,7 +133,6 @@ def _result(detail: ActivityDetail) -> ActivityResult:
         hr_load=detail.hr_load,
         lthr_bpm=detail.load_lthr,
         max_hr_bpm=detail.load_max_hr,
-        rest_hr_bpm=detail.load_rest_hr,
         hr_source=detail.hr_source,
         hr_load_counts=detail.hr_load_counts,
         intervals_hr_load=detail.intervals_hr_load,

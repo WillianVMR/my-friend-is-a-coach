@@ -4,24 +4,22 @@ import json
 import types
 import typing
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
-from sqlalchemy.orm import Session
 
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
-from app.db.models import Athlete
 from app.methodology.loader import Installed
-from tests.api.test_plan import a_day
 from tests.chat.tools.world import (
     MONDAY,
     TODAY,
     Rows,
+    a_long_series,
     assert_nothing_never_returned,
     call,
 )
@@ -170,7 +168,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
     """On rows that hold a stream, a raw payload with a position, ids of Intervals.icu, the
-    athlete's name and a heart-rate weighting, and a week generated."""
+    athlete's name, a heart-rate weighting and a resting heart rate, and a week generated."""
     generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
     assert generated.status_code == 200, generated.text
     planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
@@ -186,7 +184,7 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
             ("get_plan", {}),
             *(
                 ("get_activity", {"activity_id": str(one)})
-                for one in (rows.ride_id, rows.run_id, rows.swim_id)
+                for one in (rows.ride_id, rows.run_id, rows.swim_id, rows.hr_run_id)
             ),
             ("get_load_history", SOME_ARGUMENTS["get_load_history"]),
             ("get_methodology", {}),
@@ -198,17 +196,14 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
 
 
 @pytest.mark.db
-def test_every_result_stays_under_20000_characters(
+def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_under_20000(
     engine: Engine, installed: Installed, rows: Rows, api: TestClient
 ) -> None:
-    """With 180 days of series, a week generated and a week of three activities."""
+    """With 180 days of series written as stored series are, at full precision, a week
+    generated and a week of three activities. Nothing is rounded in a tool: the model reads
+    the numbers the Statistics screen reads."""
     first = TODAY - timedelta(days=179)
-    with Session(engine) as session, session.begin():
-        athlete = session.get_one(Athlete, rows.athlete_id)
-        for offset in range(180):
-            day = first + timedelta(days=offset)
-            if day not in (date(2027, 1, 9), TODAY):
-                a_day(session, athlete, day, 50.0 + offset / 8, 30.0 + offset / 16)
+    a_long_series(engine, rows.athlete_id, TODAY, 180)
     generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
     assert generated.status_code == 200, generated.text
     planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
@@ -242,4 +237,6 @@ def test_every_result_stays_under_20000_characters(
         )
     }
 
+    load_history = sizes.pop("get_load_history 180 days")
+    assert load_history < 30_000, load_history
     assert all(size < 20_000 for size in sizes.values()), sizes

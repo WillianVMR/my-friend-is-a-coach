@@ -11,17 +11,17 @@ import json
 import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
 from app.chat.tool import Tool, ToolContext, ToolRefusal
-from app.db.models import Activity, ActivityFlag, ActivityStream, Athlete
+from app.db.models import Activity, ActivityFlag, ActivityStream, Athlete, DailyLoad
 from app.ingestion.encoding import encode_samples
 from app.methodology.loader import LoadedMethodology
 from tests.api.test_plan import (
@@ -44,14 +44,17 @@ RIDE_DAY = date(2027, 1, 12)
 MONDAY = date(2027, 1, 18)
 
 # What is stored and must never come out of a tool.
-ATHLETE_NAME = "Test Athlete"
+ATHLETE_NAME = "Made-up Athlete Name"
 INTERVALS_ATHLETE_ID = "i0001"
 RAW_MARKER = "a-raw-payload-marker"
 WEIGHTING = 1.67
+# The resting heart rate a heart-rate load of ours was worked out with.
+REST_HR = 47.25
 SAMPLE = 777.25
 RIDE_INTERVALS_ID = "i900001"
 RUN_INTERVALS_ID = "i900002"
 SWIM_INTERVALS_ID = "i900003"
+HR_RUN_INTERVALS_ID = "i900006"
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,8 @@ class Rows:
     ride_id: uuid.UUID
     run_id: uuid.UUID
     swim_id: uuid.UUID
+    # A run with a heart-rate load of ours, in the week before last.
+    hr_run_id: uuid.UUID
 
 
 def the_rows(engine: Engine) -> Rows:
@@ -68,6 +73,7 @@ def the_rows(engine: Engine) -> Rows:
     never come out of a tool stored beside it."""
     with Session(engine) as session, session.begin():
         athlete = a_ready_athlete(session)
+        athlete.name = ATHLETE_NAME
         athlete.intervals_athlete_id = INTERVALS_ATHLETE_ID
         athlete.hr_weighting = WEIGHTING
         a_threshold(session, athlete.id, "threshold_pace", 245.0, THRESHOLDS_FROM, sport="run")
@@ -140,6 +146,28 @@ def the_rows(engine: Engine) -> Rows:
         load_pace_source="ours",
         model_version=MODEL_VERSION,
     )
+    hr_run = add(
+        engine,
+        athlete_id,
+        date(2027, 1, 6),
+        "21:00",
+        intervals_id=HR_RUN_INTERVALS_ID,
+        sport="run",
+        type="Run",
+        name="Hilly run",
+        moving_seconds=2700,
+        elapsed_seconds=2760,
+        distance_m=7000.0,
+        average_heartrate=150,
+        intervals_load=50,
+        intervals_hr_load=52.0,
+        load=55.5,
+        load_lthr=165.0,
+        load_max_hr=190.0,
+        load_rest_hr=REST_HR,
+        load_hr_source="ours",
+        model_version=MODEL_VERSION,
+    )
     with Session(engine) as session, session.begin():
         session.add(
             ActivityStream(
@@ -154,7 +182,7 @@ def the_rows(engine: Engine) -> Rows:
                 activity_id=ride, kind="power_spike", start_seconds=120.0, end_seconds=125.0
             )
         )
-    return Rows(athlete_id=athlete_id, ride_id=ride, run_id=run, swim_id=swim)
+    return Rows(athlete_id=athlete_id, ride_id=ride, run_id=run, swim_id=swim, hr_run_id=hr_run)
 
 
 def add(engine: Engine, athlete_id: uuid.UUID, day: date, at: str, **values: Any) -> uuid.UUID:
@@ -225,7 +253,8 @@ def keys_and_values(value: Any) -> Iterator[tuple[str | None, Any]]:
 
 def assert_nothing_never_returned(result: Any) -> None:
     """None of what is stored and never returned is in the result: a stream, a position,
-    the raw payload, an id of Intervals.icu, the athlete's name, the heart-rate weighting."""
+    the raw payload, an id of Intervals.icu, the athlete's name, the heart-rate weighting,
+    a resting heart rate."""
     text = json.dumps(result)
     for stored in (
         ATHLETE_NAME,
@@ -235,19 +264,54 @@ def assert_nothing_never_returned(result: Any) -> None:
         RIDE_INTERVALS_ID,
         RUN_INTERVALS_ID,
         SWIM_INTERVALS_ID,
+        HR_RUN_INTERVALS_ID,
     ):
         assert stored not in text
     for key, value in keys_and_values(result):
         if key is not None:
             assert not any(
                 word in key
-                for word in ("intervals_id", "raw", "stream", "latlng", "position", "weighting")
+                for word in (
+                    "intervals_id",
+                    "raw",
+                    "stream",
+                    "latlng",
+                    "position",
+                    "weighting",
+                    "rest",
+                )
             ), key
             assert key not in ("athlete", "athlete_name", "timezone")
         if isinstance(value, float | int) and not isinstance(value, bool):
-            assert value not in (WEIGHTING, SAMPLE, -23.55, -46.63), (key, value)
+            assert value not in (WEIGHTING, SAMPLE, REST_HR, -23.55, -46.63), (key, value)
 
 
 def athlete_of(engine: Engine, athlete_id: uuid.UUID) -> Athlete:
     with Session(engine, expire_on_commit=False) as session:
         return session.get_one(Athlete, athlete_id)
+
+
+def a_long_series(engine: Engine, athlete_id: uuid.UUID, last: date, days: int) -> None:
+    """The series of all sports replaced by `days` days up to `last`, each load, fitness,
+    fatigue and form a float with a full mantissa, as stored series hold them (a seventh
+    or a third of a whole number is written with 16 to 18 characters)."""
+    with Session(engine) as session, session.begin():
+        session.execute(
+            delete(DailyLoad).where(DailyLoad.athlete_id == athlete_id, DailyLoad.sport == "all")
+        )
+        for offset in range(days):
+            load = (offset + 101) / 7.0
+            fitness = (offset + 151) / 3.0
+            fatigue = (offset + 211) / 7.0
+            session.add(
+                DailyLoad(
+                    athlete_id=athlete_id,
+                    local_date=last - timedelta(days=days - 1 - offset),
+                    sport="all",
+                    load=load,
+                    fitness_load=load,
+                    fitness=fitness,
+                    fatigue=fatigue,
+                    form=fitness - fatigue,
+                )
+            )

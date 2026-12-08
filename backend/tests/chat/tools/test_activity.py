@@ -52,7 +52,6 @@ def test_a_ride_is_its_page(engine: Engine, installed: Installed, rows: Rows) ->
         "hr_load": None,
         "lthr_bpm": None,
         "max_hr_bpm": None,
-        "rest_hr_bpm": None,
         "hr_source": None,
         "hr_load_counts": None,
         "intervals_hr_load": None,
@@ -101,7 +100,6 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
         "css_s_per_100m": page["threshold_pace"] if swim else None,
         "lthr_bpm": page["load_lthr"],
         "max_hr_bpm": page["load_max_hr"],
-        "rest_hr_bpm": page["load_rest_hr"],
         "copies": [
             {key: one[key] for key in ("type", "name", "device", "counts")}
             for one in page["copies"]
@@ -157,7 +155,7 @@ def test_each_activity_is_the_page_of_the_route(
         model_version=MODEL_VERSION,
     )
 
-    for one in (rows.ride_id, rows.run_id, rows.swim_id, copy, outdoor):
+    for one in (rows.ride_id, rows.run_id, rows.swim_id, rows.hr_run_id, copy, outdoor):
         page = read(api, f"/api/v1/activities/{one}")
         assert call(
             engine, installed, rows.athlete_id, GET_ACTIVITY, {"activity_id": str(one)}
