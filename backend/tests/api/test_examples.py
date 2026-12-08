@@ -40,6 +40,7 @@ from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.split import fault
 from app.athlete.week import week_of
 from app.chat.sentences import FAILED, STOPPED
 from app.chat.tools import TOOLS
@@ -715,3 +716,22 @@ def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
     assert in_force["distance_km"] == 51.5
     # At least one earlier event is a cycling one.
     assert "cycling" in {one["discipline"] for one in example["earlier"]}
+
+
+def test_the_preferences_example_holds_its_split_to_the_rule() -> None:
+    """A split of three sports, read, so the profile names the three; it starts from the
+    planner's shares of those sports on the split's steps."""
+    example = json.loads((_examples() / "preferences.json").read_text())
+
+    split = example["split"]
+    assert [one["sport"] for one in split] == ["bike", "run", "swim"]
+    assert fault(one["percent"] for one in split) is None
+    assert example["split_read"] is True
+    assert example["split_rules"] == {"step": STEP_PERCENT, "least": LEAST_PERCENT}
+    sports: list[Sport] = [one["sport"] for one in split]
+    assert example["split_start"] == [
+        {"sport": sport, "percent": percent}
+        for sport, percent in on_the_steps(planned_shares(sports)).items()
+    ]
+    # The planner's 50, 30 and 20 are on the steps already.
+    assert [one["percent"] for one in example["split_start"]] == [50, 30, 20]

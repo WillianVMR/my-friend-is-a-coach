@@ -72,6 +72,16 @@ const inWeekdayOrder = (bricks: Bricks): Bricks =>
     }),
   )
 
+/**
+ * The split as it is sent, an object of sport to percent, from the list the
+ * server answers; null for none. No field shows it yet: it is sent back as
+ * stored, so that a save never clears it.
+ */
+const splitSent = (split: Preferences['split']): PreferencesSent['split'] =>
+  split === null
+    ? null
+    : Object.fromEntries(split.map(({ sport, percent }) => [sport, percent]))
+
 /** The bricks are shown only to an athlete of two sports or more. */
 const showsBricks = (sports: readonly PracticedSport[]) => sports.length >= 2
 
@@ -199,6 +209,8 @@ function Standing({
       long_run_day: preferences.long_run_day,
       // Kept when they are not shown, likewise.
       bricks: preferences.bricks,
+      // Never shown yet, and kept likewise.
+      split: splitSent(preferences.split),
       opened: (before?.opened ?? 0) + 1,
     }))
     setFailure(null)
@@ -223,6 +235,7 @@ function Standing({
         easy_rides: draft.easy_rides,
         long_run_day: draft.long_run_day,
         bricks: inWeekdayOrder(draft.bricks),
+        split: draft.split,
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)

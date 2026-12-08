@@ -56,6 +56,7 @@ import type {
   PracticedSport,
   Preferences,
   PreferencesSent,
+  SplitShare,
   BrickKind,
   Bricks,
   Profile,
@@ -2991,12 +2992,13 @@ function changeOverride(
  * The athlete's preferences, under the same scenes:
  *
  *   (none), set   the long ride on Saturday, rest on Monday, the long run on
- *                 Thursday, easy rides on the trainer, and a brick on
- *                 Saturday: bike, then run
+ *                 Thursday, easy rides on the trainer, a brick on
+ *                 Saturday: bike, then run, and a split of 45, 35 and 20
+ *                 percent for the bike, the run and the swim
  *   earlier       the long ride on Sunday, rest on Friday, no day for the long
- *                 run, easy rides outdoors
+ *                 run, easy rides outdoors, no split
  *   first         the defaults: no day for any, easy rides on the trainer,
- *                 no brick
+ *                 no brick, no split
  *   none          no athlete yet: the defaults, and the write refused
  *
  * Settings shows the long run's day only when the profile names the run: with
@@ -3010,8 +3012,13 @@ function changeOverride(
  * rest day on one day, then the long run on the rest day, on the long ride's
  * day and on the day after the long ride (Sunday's being Monday), then a brick
  * on the rest day, one on the long ride's day with no ride, and one on the long
- * run's day that is not a swim and then a run. As on the server, a body without
- * the long run's day or the bricks means none.
+ * run's day that is not a swim and then a run, then a split off the steps of
+ * 5 (or not whole), with a share below 10, or not adding up to 100. As on the
+ * server, a body without the long run's day, the bricks or the split means
+ * none. The split is read when it names exactly the profile's sports (all
+ * three under `sports=all`), and the form starts from the server's shares of
+ * the profile's sports on the steps. No field shows the split yet; the form
+ * sends it back as stored.
  */
 
 const DEFAULT_PREFERENCES: PreferencesSent = {
@@ -3020,6 +3027,7 @@ const DEFAULT_PREFERENCES: PreferencesSent = {
   easy_rides: 'trainer',
   long_run_day: null,
   bricks: {},
+  split: null,
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
@@ -3031,6 +3039,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         easy_rides: 'trainer',
         long_run_day: 'thu',
         bricks: { sat: 'bike_run' },
+        split: { bike: 45, run: 35, swim: 20 },
       }
     case 'earlier':
       return {
@@ -3039,6 +3048,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         easy_rides: 'outdoor',
         long_run_day: null,
         bricks: {},
+        split: null,
       }
     default:
       return { ...DEFAULT_PREFERENCES }
@@ -3056,11 +3066,69 @@ function preferencesOf(inputs: Inputs): PreferencesSent {
   return found
 }
 
-function preferences(inputs: Inputs, history: History): Preferences {
+/**
+ * What the form starts from with no split, by the profile's sports: what the
+ * server answers, the planner's 50, 30 and 20 rescaled and put on the steps.
+ */
+const SPLIT_STARTS: Record<string, SplitShare[]> = {
+  bike: [{ sport: 'bike', percent: 100 }],
+  run: [{ sport: 'run', percent: 100 }],
+  swim: [{ sport: 'swim', percent: 100 }],
+  'bike run': [
+    { sport: 'bike', percent: 65 },
+    { sport: 'run', percent: 35 },
+  ],
+  'bike swim': [
+    { sport: 'bike', percent: 70 },
+    { sport: 'swim', percent: 30 },
+  ],
+  'run swim': [
+    { sport: 'run', percent: 60 },
+    { sport: 'swim', percent: 40 },
+  ],
+  'bike run swim': [
+    { sport: 'bike', percent: 50 },
+    { sport: 'run', percent: 30 },
+    { sport: 'swim', percent: 20 },
+  ],
+}
+
+function preferences(
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): Preferences {
+  const rules = { split_rules: { step: 5, least: 10 } }
   if (!hasAthlete(inputs, history)) {
-    return { athlete: false, ...DEFAULT_PREFERENCES }
+    return {
+      athlete: false,
+      ...DEFAULT_PREFERENCES,
+      split: null,
+      split_read: false,
+      ...rules,
+      split_start: [],
+    }
   }
-  return { athlete: true, ...preferencesOf(inputs) }
+  const stored = preferencesOf(inputs)
+  const sports = profile(inputs, sportScene, history).sports
+  // The stored split in the order bike, run, swim, as the server answers it.
+  const split =
+    stored.split === null
+      ? null
+      : WINDOW_SPORTS.flatMap((sport) => {
+          const percent = stored.split?.[sport]
+          return percent === undefined ? [] : [{ sport, percent }]
+        })
+  return {
+    athlete: true,
+    ...stored,
+    split,
+    split_read:
+      split !== null &&
+      split.map(({ sport }) => sport).join(' ') === sports.join(' '),
+    ...rules,
+    split_start: SPLIT_STARTS[sports.join(' ')] ?? [],
+  }
 }
 
 const isDayOrNone = (day: unknown) =>
@@ -3096,6 +3164,33 @@ const bricksInOrder = (bricks: Bricks): Bricks =>
       return kind === undefined ? [] : [[day, kind]]
     }),
   )
+
+/** Whether a body's split is null or an object of sport to number, as the server takes. */
+const isSplitOrNone = (split: unknown) =>
+  split === null ||
+  (typeof split === 'object' &&
+    !Array.isArray(split) &&
+    Object.entries(split).every(
+      ([sport, share]) =>
+        WINDOW_SPORTS.includes(sport as WindowSport) &&
+        typeof share === 'number',
+    ))
+
+/** The server's refusal of a split, the first that applies, or null. */
+function refusalOfSplit(split: PreferencesSent['split']): string | null {
+  if (split === null) return null
+  const shares = Object.values(split)
+  if (!shares.every((share) => Number.isInteger(share) && share % 5 === 0)) {
+    return "A sport's share is not on the split's steps"
+  }
+  if (shares.some((share) => share < 10)) {
+    return "A sport's share is below the least a sport keeps"
+  }
+  if (shares.reduce((sum, share) => sum + share, 0) !== 100) {
+    return 'The shares of the split do not add up to the whole week'
+  }
+  return null
+}
 
 /** The server's refusal of the days, the first that applies, or null. */
 function refusalOfDays(said: PreferencesSent): string | null {
@@ -3137,6 +3232,7 @@ function refusalOfDays(said: PreferencesSent): string | null {
 function savePreferences(
   body: unknown,
   inputs: Inputs,
+  sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
@@ -3148,7 +3244,8 @@ function savePreferences(
     !isDayOrNone(sent.rest_day) ||
     (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
     !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day)) ||
-    !(sent.bricks === undefined || areBricks(sent.bricks))
+    !(sent.bricks === undefined || areBricks(sent.bricks)) ||
+    !(sent.split === undefined || isSplitOrNone(sent.split))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
@@ -3160,13 +3257,15 @@ function savePreferences(
     // Absent is none, as on the server.
     long_run_day: sent.long_run_day ?? null,
     bricks: bricksInOrder(sent.bricks ?? {}),
+    split: sent.split ?? null,
   }
-  const refusal = refusalOfDays(said)
+  // The split after the days and the bricks, as on the server.
+  const refusal = refusalOfDays(said) ?? refusalOfSplit(said.split)
   if (refusal !== null) {
     return { status: 422, body: { detail: refusal } }
   }
   storedPreferences.set(inputs, said)
-  return { status: 200, body: preferences(inputs, history) }
+  return { status: 200, body: preferences(inputs, sportScene, history) }
 }
 
 // --- profile -----------------------------------------------------------------------------------
@@ -5908,9 +6007,9 @@ function answer(
     case 'GET /api/v1/availability/overrides':
       return { status: 200, body: overrides(inputs, history) }
     case 'GET /api/v1/preferences':
-      return { status: 200, body: preferences(inputs, history) }
+      return { status: 200, body: preferences(inputs, sportScene, history) }
     case 'PUT /api/v1/preferences':
-      return savePreferences(sent, inputs, history)
+      return savePreferences(sent, inputs, sportScene, history)
     case 'GET /api/v1/methodologies':
       return {
         status: 200,

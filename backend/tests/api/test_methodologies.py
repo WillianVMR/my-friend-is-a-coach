@@ -257,6 +257,7 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
         "easy_rides": "outdoor",
         "long_run_day": "wed",
         "bricks": {"sat": "bike_run"},
+        "split": {"bike": 100},
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
@@ -264,7 +265,15 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
 
     choose(api, "a_twin")
 
-    assert api.get(PREFERENCES).json() == {"athlete": True, **preferences}
+    # The split too, which the athlete of the bike alone has read.
+    assert api.get(PREFERENCES).json() == {
+        "athlete": True,
+        **preferences,
+        "split": [{"sport": "bike", "percent": 100}],
+        "split_read": True,
+        "split_rules": {"step": 5, "least": 10},
+        "split_start": [{"sport": "bike", "percent": 100}],
+    }
     assert len(rows(engine)) == 1
 
 

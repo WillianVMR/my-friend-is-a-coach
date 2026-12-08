@@ -1078,6 +1078,37 @@ export interface Preferences {
   long_run_day: Weekday | null
   /** Empty when none. Nothing plans by them yet. */
   bricks: Bricks
+  /**
+   * The athlete's own split: each sport's share of a week's planned time, in
+   * whole percent, in the order bike, run, swim. Null when none. The planner
+   * does not read it yet.
+   */
+  split: SplitShare[] | null
+  /**
+   * Whether a split is stored and names exactly the sports of the profile,
+   * which are the sports Generate plans. False with none stored.
+   */
+  split_read: boolean
+  /** What a split is held to, for the form's words. */
+  split_rules: SplitRules
+  /**
+   * What the form starts from when there is no split, in the order bike, run,
+   * swim; empty before the first sync. The server's, worked out from the
+   * profile's sports.
+   */
+  split_start: SplitShare[]
+}
+
+/** A sport's share of the athlete's own split, in whole percent. */
+export interface SplitShare {
+  sport: PracticedSport
+  percent: number
+}
+
+/** A share is a multiple of `step` percent and at least `least`; the shares add up to 100. */
+export interface SplitRules {
+  step: number
+  least: number
 }
 
 /** The preferences as sent (PUT /preferences). The server checks them. */
@@ -1095,6 +1126,12 @@ export interface PreferencesSent {
    * them, the stored ones when the part is hidden, so a save never clears them.
    */
   bricks: Bricks
+  /**
+   * Each sport and its share, in percent; null for none. The server takes a
+   * body without it as none. The screen always sends the stored split back,
+   * so a save never clears it.
+   */
+  split: Partial<Record<PracticedSport, number>> | null
 }
 
 /** The sports a methodology may name (spec 9.2). */

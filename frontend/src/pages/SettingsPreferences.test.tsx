@@ -41,6 +41,9 @@ const refused = (status: number, detail: string) => () =>
 /** A profile of the bike alone: the long run's day is not shown. */
 const bikeAlone = json({ ...profileExample, sports: ['bike'] })
 
+/** The example's split as the form sends it back: 45, 35 and 20, an object. */
+const STORED_SPLIT = { bike: 45, run: 35, swim: 20 }
+
 /** The example with some of its fields changed. */
 const preferences = (changes: Partial<Preferences>): Preferences => ({
   ...preferencesExample,
@@ -421,6 +424,7 @@ describe('changing the preferences', () => {
           easy_rides: 'trainer',
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
+          split: STORED_SPLIT,
         },
       },
     ])
@@ -442,6 +446,53 @@ describe('changing the preferences', () => {
       easy_rides: 'trainer',
       long_run_day: null,
       bricks: { sat: 'bike_run' },
+      split: STORED_SPLIT,
+    })
+  })
+
+  it('sends the stored split back unchanged, as an object, so a save keeps it', async () => {
+    const split: Preferences['split'] = [
+      { sport: 'bike', percent: 60 },
+      { sport: 'run', percent: 40 },
+    ]
+    const { calls, user, form } = await startChanging({
+      // A split of two sports on a profile of others is kept all the same.
+      [PREFERENCES]: json(preferences({ split, split_read: false })),
+      [SAVE]: json(
+        preferences({ long_ride_day: 'sun', split, split_read: false }),
+      ),
+    })
+
+    expect(form.queryByText(/split/i)).toBeNull()
+    await user.selectOptions(
+      form.getByRole('combobox', { name: 'Long ride' }),
+      'Sunday',
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      long_ride_day: 'sun',
+      split: { bike: 60, run: 40 },
+    })
+  })
+
+  it('sends a null split when none is stored', async () => {
+    const { calls, user, form } = await startChanging({
+      [PREFERENCES]: json(preferences({ split: null, split_read: false })),
+      [SAVE]: json(preferences({ split: null, split_read: false })),
+    })
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toEqual({
+      long_ride_day: 'sat',
+      rest_day: 'mon',
+      easy_rides: 'trainer',
+      long_run_day: 'thu',
+      bricks: { sat: 'bike_run' },
+      split: null,
     })
   })
 
@@ -493,6 +544,7 @@ describe('changing the preferences', () => {
           easy_rides: 'outdoor',
           long_run_day: 'wed',
           bricks: { sat: 'bike_run' },
+          split: STORED_SPLIT,
         },
       },
     ])
@@ -530,6 +582,7 @@ describe('changing the preferences', () => {
           easy_rides: 'trainer',
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
+          split: STORED_SPLIT,
         },
       },
     ])
@@ -549,6 +602,7 @@ describe('changing the preferences', () => {
     easy_rides: 'trainer',
     long_run_day: 'thu',
     bricks: { sat: 'bike_run' },
+    split: STORED_SPLIT,
   }
 
   it.each([
