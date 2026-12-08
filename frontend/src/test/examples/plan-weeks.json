@@ -8,6 +8,7 @@
       "kind": "build",
       "planned_days": 7,
       "target_load": 380.0,
+      "set_by": "progression",
       "load": 274.0,
       "seconds": 18000,
       "by_sport": [
@@ -80,7 +81,8 @@
           "skipped": false
         }
       ],
-      "left_out": []
+      "left_out": [],
+      "brief": null
     },
     {
       "week_start": "2026-12-14",
@@ -90,6 +92,7 @@
       "kind": "build",
       "planned_days": 7,
       "target_load": 300.0,
+      "set_by": "progression",
       "load": 170.5,
       "seconds": 12600,
       "by_sport": [
@@ -187,7 +190,23 @@
           "kind": "bike_run",
           "sentence": "This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it."
         }
-      ]
+      ],
+      "brief": {
+        "by": "athlete",
+        "why": "A made-up reason",
+        "load": null,
+        "split": [
+          { "sport": "bike", "percent": 85 },
+          { "sport": "run", "percent": 15 }
+        ],
+        "bricks": [
+          { "day": "thu", "kind": "bike_run" },
+          { "day": "sun", "kind": "bike_run" }
+        ],
+        "days": null,
+        "keys": null,
+        "long": null
+      }
     }
   ]
 }

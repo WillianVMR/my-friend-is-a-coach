@@ -99,6 +99,7 @@ def reference_load(
     done: Mapping[date, float],
     series_last_day: date | None,
     planned: Mapping[date, float],
+    set_in_a_brief: Collection[date] = (),
 ) -> float:
     """The heaviest of the `weeks` whole weeks just before `week` (spec 10.2 item 2, R31).
 
@@ -106,6 +107,11 @@ def reference_load(
     `math.fsum`, of its seven days' `counted_load`, so a week under way adds
     what was done in its first days and what is planned in its later ones.
     `weeks` is a whole number from 1; anything else is a `ValueError`.
+
+    A load set in a brief carries the progression on (decided by the athlete
+    on 2026-12-08): `set_in_a_brief` holds the Mondays of the build weeks whose
+    load was set in a brief, and the weeks are looked back on from the nearest
+    and stop with the first of them whose Monday is there, that week included.
     """
     if not isinstance(weeks, int) or isinstance(weeks, bool) or weeks < 1:
         raise ValueError("the weeks looked back on are a whole number from one")
@@ -119,6 +125,8 @@ def reference_load(
                 for day in earlier.days
             )
         )
+        if earlier.first_day in set_in_a_brief:
+            break
     return max(loads)
 
 

@@ -19,8 +19,10 @@ in spec 6). It is read back by `same_inputs`, which compares two copies; by
 the week before to place the week in the cycle; and by `app.api.plan`, which
 reads `today`, `event`, `snapshot`, `reference_load`, `fitness`,
 `series_last_day` and the plan's sports (`sports_planned`) to say when, from
-what and for which sports a plan was made, and its bricks (`bricks_planned`)
-to say which a week left out.
+what and for which sports a plan was made, and the bricks its week was asked to
+hold (`bricks_asked`) to say which it left out. The brief a plan was made with
+is read back by `brief_planned`, who filled it and why by `brief_filled` (the
+week brief, stage 3).
 """
 
 import math
@@ -30,6 +32,7 @@ from typing import Any, get_args
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
 from app.methodology.schema import Sport
+from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import (
     Anchor,
     Item,
@@ -38,7 +41,7 @@ from app.planner.model import (
     Snapshot,
     StepKind,
 )
-from app.planner.plan import MadePlan
+from app.planner.plan import BriefBy, MadePlan
 from app.planner.week import BIKE, RUN, SPORTS
 from app.planner.zones import ZONES, TimeInZones
 
@@ -49,12 +52,22 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after step 9 too, for the same reason: `sports` and the long run's
 # day are written only for a plan that reads them (`parameters`). Still 1 after
 # the brick step of stage 3: the bricks are written only when the plan reads one.
+# Still 1 after the week brief of stage 3: the brief, who filled it and why are
+# written only for a plan made with a brief, and the bricks asked only when the
+# plan reads a brick, so a copy with none of them is exactly what it was.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
 # the plan follows from them once the others are read (a ruling of the planner
-# of step 11).
-NOT_COMPARED = frozenset({"today", "series_last_day"})
+# of step 11). Who filled a brief and why change no number of the plan either
+# (a ruling approved with the plan of the week brief, stage 3).
+NOT_COMPARED = frozenset({"today", "series_last_day", "brief_by", "brief_why"})
+
+# The fields of a brief as stored, in the order they are written.
+_BRIEF_KEYS = ("load", "split", "bricks", "days", "keys", "long")
+_KEY_CHOICE_KEYS = frozenset({"template", "level"})
+# Text read back, to the names it stands for.
+_BRIEF_BY: dict[str, BriefBy] = {one: one for one in get_args(BriefBy)}
 
 _STEP_KEYS = frozenset({"kind", "seconds", "anchor", "fraction", "power_equivalent", "resolved"})
 # A step against CSS: its range is an offset from the CSS pace, not a fraction,
@@ -308,6 +321,17 @@ def parameters(made: MadePlan) -> dict[str, Any]:
       brick (`app.planner.bricks.asked`), so a plan with none it reads, every
       plan of the bike alone among them, leaves the key out, and two plans that
       differ by a brick they read never compare equal.
+
+    The week brief (stage 3), each written only when the plan reads it, by the
+    same rule:
+
+    - `"brief"`, only for a plan made with a brief (`brief_to_json`), and with
+      it `"brief_by"` and `"brief_why"` (text or null), which `same_inputs`
+      does not compare (`NOT_COMPARED`).
+    - `"bricks_asked"`, the list of `[weekday, kind]` pairs the week was asked
+      to hold (`MadePlan.bricks_asked`), in weekday order, when `"preferences"`
+      holds `"bricks"` or when it is not empty: the empty list says the week was
+      asked to hold none. It is compared, since the week before changes it.
     """
     inputs = made.inputs
     event = inputs.event
@@ -353,7 +377,38 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     }
     if inputs.sports != (BIKE,):
         copy["sports"] = list(inputs.sports)
+    if inputs.brief is not None and not inputs.brief.empty:
+        copy["brief"] = brief_to_json(inputs.brief)
+        copy["brief_by"] = inputs.brief_by
+        copy["brief_why"] = inputs.brief_why
+    if bricks or made.bricks_asked:
+        copy["bricks_asked"] = [[day, kind] for day, kind in made.bricks_asked]
     return copy
+
+
+def brief_to_json(brief: WeekBrief) -> dict[str, Any]:
+    """A brief as stored: only the fields it sets (the week brief, stage 3).
+
+    `load` a number; `split` sport to percent, in the order bike, run, swim;
+    `bricks` a list of `[weekday, kind]` pairs, the empty list for no brick;
+    `days` weekday to a list of sports, in weekday order; `keys` a list of
+    `{"template": id, "level": index or null}`; `long` sport to seconds, in the
+    order bike, run, swim.
+    """
+    stored: dict[str, Any] = {}
+    if brief.load is not None:
+        stored["load"] = brief.load
+    if brief.split is not None:
+        stored["split"] = {sport: brief.split[sport] for sport in SPORTS if sport in brief.split}
+    if brief.bricks is not None:
+        stored["bricks"] = [[day, kind] for day, kind in brief.bricks]
+    if brief.days is not None:
+        stored["days"] = {day: list(brief.days[day]) for day in WEEKDAYS if day in brief.days}
+    if brief.keys is not None:
+        stored["keys"] = [{"template": one.template, "level": one.level} for one in brief.keys]
+    if brief.long is not None:
+        stored["long"] = {sport: brief.long[sport] for sport in SPORTS if sport in brief.long}
+    return stored
 
 
 def sports_planned(copy: Mapping[str, Any]) -> tuple[Sport, ...]:
@@ -393,6 +448,29 @@ def bricks_planned(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], 
     stored = preferences["bricks"]
     if not isinstance(stored, list) or not stored:
         raise ValueError("a plan's bricks are a list of one or more pairs of weekday and kind")
+    return _bricks_from(stored)
+
+
+def bricks_asked(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], ...]:
+    """The bricks a stored plan's week was asked to hold, from its copy of the inputs, as
+    (weekday, kind) in weekday order (the week brief, stage 3).
+
+    `"bricks_asked"` when the copy has it, the empty list being none; otherwise
+    `bricks_planned`, since a plan stored before the week brief asked its week
+    for every brick it read. A ValueError for a `"bricks_asked"` that is not a
+    list of `[weekday, kind]` pairs, a weekday at most once, in weekday order.
+    """
+    if "bricks_asked" not in copy:
+        return bricks_planned(copy)
+    stored = copy["bricks_asked"]
+    if not isinstance(stored, list):
+        raise ValueError("a plan's bricks asked are a list of pairs of weekday and kind")
+    return _bricks_from(stored)
+
+
+def _bricks_from(stored: list[Any]) -> tuple[tuple[Weekday, BrickKind], ...]:
+    """Pairs of weekday and kind from a stored list, a weekday at most once, in weekday
+    order; a ValueError for any other shape."""
     found: list[tuple[Weekday, BrickKind]] = []
     for one in stored:
         day, kind = _pair(one, "a plan's brick")
@@ -405,13 +483,103 @@ def bricks_planned(copy: Mapping[str, Any]) -> tuple[tuple[Weekday, BrickKind], 
     return tuple(found)
 
 
+def _by_sport(value: Any, what: str) -> dict[Sport, int]:
+    """Whole numbers by sport from a stored mapping; a ValueError for any other shape."""
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{what} is stored as a mapping of sport to a whole number")
+    found: dict[Sport, int] = {}
+    for sport, number in value.items():
+        if sport not in SPORTS:
+            raise ValueError(f"{what} is keyed by sport")
+        found[sport] = _whole(number, what)
+    return found
+
+
+def brief_from_json(data: Any) -> WeekBrief:
+    """A brief from what `brief_to_json` stored; a ValueError for any other shape, and for
+    any value `WeekBrief` refuses (the week brief, stage 3). A brief with no field set is
+    never stored, and is refused."""
+    if not isinstance(data, Mapping) or not data or not set(data) <= set(_BRIEF_KEYS):
+        raise ValueError(f"a brief is stored with one or more of the keys {list(_BRIEF_KEYS)}")
+    bricks: tuple[tuple[Weekday, BrickKind], ...] | None = None
+    if "bricks" in data:
+        if not isinstance(data["bricks"], list):
+            raise ValueError("a brief's bricks are stored as a list")
+        bricks = _bricks_from(data["bricks"])
+    days: dict[Weekday, tuple[Sport, ...]] | None = None
+    if "days" in data:
+        stored_days = data["days"]
+        if not isinstance(stored_days, Mapping):
+            raise ValueError("a brief's days are stored as a mapping of weekday to sports")
+        days = {}
+        for day, sports in stored_days.items():
+            if day not in WEEKDAYS or not isinstance(sports, list):
+                raise ValueError("a brief's day is a weekday with a list of sports")
+            days[day] = tuple(sports)
+    keys: tuple[KeyChoice, ...] | None = None
+    if "keys" in data:
+        if not isinstance(data["keys"], list):
+            raise ValueError("a brief's keys are stored as a list")
+        choices: list[KeyChoice] = []
+        for one in data["keys"]:
+            stored_key = _shaped(one, _KEY_CHOICE_KEYS, "a brief's key session")
+            level = stored_key["level"]
+            choices.append(
+                KeyChoice(
+                    stored_key["template"],
+                    None if level is None else _whole(level, "a key session's level"),
+                )
+            )
+        keys = tuple(choices)
+    return WeekBrief(
+        load=_number(data["load"], "a brief's load") if "load" in data else None,
+        split=_by_sport(data["split"], "a brief's split") if "split" in data else None,
+        bricks=bricks,
+        days=days,
+        keys=keys,
+        long=_by_sport(data["long"], "a brief's long sessions") if "long" in data else None,
+    )
+
+
+def brief_planned(copy: Mapping[str, Any]) -> WeekBrief | None:
+    """The brief a stored plan was made with, from its copy of the inputs, or None when it
+    was made with none (the week brief, stage 3). A ValueError for a shape
+    `brief_to_json` does not write."""
+    if "brief" not in copy:
+        return None
+    return brief_from_json(copy["brief"])
+
+
+def brief_filled(copy: Mapping[str, Any]) -> tuple[BriefBy, str | None] | None:
+    """Who filled the brief a stored plan was made with and why, or None when it was made
+    with none (the week brief, stage 3).
+
+    `parameters` writes `"brief_by"` and `"brief_why"` with `"brief"` and only
+    then: a copy with some of the three and not all is a ValueError, and so is
+    one who is not known or a why that is neither text nor null.
+    """
+    held = [key in copy for key in ("brief", "brief_by", "brief_why")]
+    if not any(held):
+        return None
+    if not all(held):
+        raise ValueError("a brief is stored with who filled it and why, and they only with it")
+    by, why = copy["brief_by"], copy["brief_why"]
+    if not isinstance(by, str) or by not in _BRIEF_BY:
+        raise ValueError(f"a brief is filled by one of {sorted(_BRIEF_BY)}")
+    if why is not None and not isinstance(why, str):
+        raise ValueError("why a brief was filled is stored as text or null")
+    return _BRIEF_BY[by], why
+
+
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether two copies of `parameters` would make the same plan: equal in every field
-    but `today` and `series_last_day` (`NOT_COMPARED`).
+    but `today`, `series_last_day`, `brief_by` and `brief_why` (`NOT_COMPARED`).
 
     Decided by the athlete on 2026-12-04: the same plan twice writes nothing.
-    That those two fields do not count is a ruling: no number follows from them
-    once the others are read. A field one copy has and the other lacks differs.
+    That the first two do not count is a ruling: no number follows from them
+    once the others are read; the last two, who filled a brief and why, are a
+    ruling approved with the plan of the week brief (stage 3) for the same
+    reason. Any other field one copy has and the other lacks differs.
     """
 
     def compared(copy: Mapping[str, Any]) -> dict[str, Any]:

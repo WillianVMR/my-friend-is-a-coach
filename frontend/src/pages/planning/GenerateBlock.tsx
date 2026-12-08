@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { explain } from '../../api/explain'
 import { ApiError } from '../../api/http'
@@ -7,6 +7,8 @@ import { askPlanAgain, generatePlan, showGenerated } from '../../api/plan'
 import type { NextWeek, Plan } from '../../api/types'
 import { formatDay } from '../../format'
 import { WHERE } from '../settings/sections'
+import { type BriefDraft, briefOf, held } from './briefDraft'
+import { BriefPart } from './BriefPart'
 import styles from './planning.module.css'
 
 type State =
@@ -25,6 +27,11 @@ type State =
  * `explain`; it stays until the next attempt, while the plan is asked again
  * so that the block names the week Generate makes now. `onGenerated` is told
  * once the answer is on the screen.
+ *
+ * Above the button stands the week's brief (the week brief, stage 3): what it
+ * sets goes with Generate, and with "Replace it" after the question. A brief
+ * refused is a 422 with the server's sentence, which does not ask the plan
+ * again; after a week is generated the brief closes, every group off.
  */
 export function GenerateBlock({
   plan,
@@ -39,15 +46,30 @@ export function GenerateBlock({
   const client = useQueryClient()
   const button = useRef<HTMLButtonElement>(null)
   const [state, setState] = useState<State>({ phase: 'idle' })
+  // The brief, open or not, for the week it was opened for: once the server
+  // names another week, the part is closed again.
+  const [brief, setBrief] = useState<{
+    week: string
+    draft: BriefDraft | null
+  } | null>(null)
+  const opened = brief?.week === next.week_start ? brief : null
   const week = `the week of ${formatDay(next.week_start)} to ${formatDay(next.week_end)}`
+  const onDraft = useCallback(
+    (draft: BriefDraft) => setBrief({ week: next.week_start, draft }),
+    [next.week_start],
+  )
+  const waits = opened?.draft != null && held(opened.draft)
 
   async function generate(replace: boolean) {
     setState({ phase: 'sending' })
     try {
-      // The Monday the server gave, never a day worked out here.
-      const now = await generatePlan(next.week_start, replace)
+      // The Monday the server gave, never a day worked out here, and the
+      // brief as set; none while every group is off.
+      const sent = opened?.draft == null ? null : briefOf(opened.draft)
+      const now = await generatePlan(next.week_start, replace, sent)
       showGenerated(client, now)
       setState({ phase: 'idle' })
+      setBrief(null)
       onGenerated()
     } catch (error) {
       setState({ phase: 'failed', error })
@@ -96,6 +118,15 @@ export function GenerateBlock({
           {next.planned && (
             <p className={styles.says}>That week is already planned.</p>
           )}
+          <BriefPart
+            plan={plan}
+            next={next}
+            open={opened !== null}
+            draft={opened?.draft ?? null}
+            onOpen={() => setBrief({ week: next.week_start, draft: null })}
+            onClose={() => setBrief(null)}
+            onDraft={onDraft}
+          />
           {state.phase === 'asking' ? (
             <ReplaceQuestion
               week={week}
@@ -107,7 +138,7 @@ export function GenerateBlock({
               ref={button}
               type="button"
               className={`button ${styles.generate}`}
-              disabled={state.phase === 'sending'}
+              disabled={state.phase === 'sending' || waits}
               onClick={() =>
                 next.planned
                   ? setState({ phase: 'asking' })

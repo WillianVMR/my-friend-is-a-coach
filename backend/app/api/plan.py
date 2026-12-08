@@ -10,6 +10,10 @@ The athlete decided on 2026-12-04 the points said to be decided here; a point
 marked "a ruling" is the planner's of step 11 of stage 2, not the athlete's,
 unless it says step 12. A planned session as a list shows it is
 `app.api.planned`'s, which the Calendar reads too.
+
+Since the week brief (stage 3) Generate may be sent the week's brief, `GET
+/plan/brief` says what a brief of the week may hold, and a generated week says
+the brief it was made with; none of them works out a number of its own.
 """
 
 import math
@@ -19,7 +23,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,8 +31,10 @@ from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.api.planned import PlanSession, plan_session, session_fields
 from app.athlete import thresholds as stored_thresholds
+from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.thresholds import today_of
 from app.athlete.week import week_of, weeks_touching
 from app.auth.session import require_session
 from app.db.models import Athlete
@@ -40,12 +46,32 @@ from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import bricks, store
+from app.planner.brief import (
+    LEAST_PERCENT,
+    STEP_PERCENT,
+    KeyChoice,
+    WeekBrief,
+    keys_least,
+    kinds_allowed,
+    long_bounds,
+    long_lengths,
+    long_planned,
+    on_the_steps,
+)
+from app.planner.fill import SPORTS, planned_shares
 from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
-from app.planner.plan import empty_phase_text
+from app.planner.plan import (
+    BriefBy,
+    BriefReading,
+    PlanInputs,
+    brief_reading,
+    empty_phase_text,
+    refusal_text,
+)
 from app.planner.ready import MISSING, MissingCase
-from app.planner.stored import bricks_planned, sports_planned
-from app.planner.week import LimitedBy, limited_by_sentence
+from app.planner.stored import bricks_asked, brief_filled, brief_planned, sports_planned
+from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
 router = APIRouter(prefix="/api/v1", tags=["plan"], dependencies=[Depends(require_session)])
@@ -165,12 +191,56 @@ class Plan(BaseModel):
     plan: StoredPlan | None
 
 
+class _Sent(BaseModel):
+    # A field the brief does not have is refused, not ignored.
+    model_config = ConfigDict(extra="forbid")
+
+
+class BrickSent(_Sent):
+    """A brick a brief asks for: its weekday and its kind."""
+
+    day: Weekday
+    kind: BrickKind
+
+
+class KeySent(_Sent):
+    """A key session a brief asks for: its template's id and the index of its level, none
+    for the level the engine would give it."""
+
+    template: str
+    level: int | None = None
+
+
+class BriefSent(_Sent):
+    """The week's brief, as the athlete filled it (the week brief, stage 3). Every field is
+    optional: one left out is filled as the engine fills it."""
+
+    # The load the week aims at.
+    load: float | None = None
+    # Each planned sport's share of the week, in whole percents. A share is taken as
+    # typed, a number of any kind, so that one that is not whole is refused with a
+    # fixed sentence (`_brief_of`) and not with the framework's list.
+    split: dict[Sport, float] | None = None
+    # The bricks of this week, in any order; the empty list for no brick.
+    bricks: list[BrickSent] | None = None
+    # The sports wanted on a weekday, in any order.
+    days: dict[Weekday, list[Sport]] | None = None
+    # The week's key sessions; the empty list for none.
+    keys: list[KeySent] | None = None
+    # The seconds of the long session, by sport.
+    long: dict[Sport, int] | None = None
+    # Why the brief was filled as it was, stored with it and changing no number.
+    why: str | None = None
+
+
 class GenerateSent(BaseModel):
     # The Monday of the week meant: `next.week_start` of GET /plan. Generate makes
     # that week or refuses (a ruling of step 11).
     week_start: date
     # Replace the week when it is already planned and has not begun.
     replace: bool = False
+    # The week's brief; none for the week as the methodology fills it.
+    brief: BriefSent | None = None
 
 
 class WeekLimitedBy(BaseModel):
@@ -200,6 +270,57 @@ class LeftOut(BaseModel):
     sentence: str
 
 
+class BriefPercent(BaseModel):
+    """A sport's share of the week, in whole percents."""
+
+    sport: Sport
+    percent: int
+
+
+class BriefSetBrick(BaseModel):
+    day: Weekday
+    kind: BrickKind
+
+
+class BriefSetDay(BaseModel):
+    day: Weekday
+    # In the order bike, run, swim.
+    sports: list[Sport]
+
+
+class BriefSetKey(BaseModel):
+    template: str
+    # The template's name in the plan's own methodology file when it is installed
+    # with the same hash, else its id.
+    name: str
+    # The index of its level; null for the level the engine gave it.
+    level: int | None
+
+
+class BriefSetLong(BaseModel):
+    sport: Sport
+    seconds: int
+
+
+class WeekBriefSet(BaseModel):
+    """The brief a generated week was made with, as its plan's copy holds it (the week
+    brief, stage 3). A field is null when the brief did not set it."""
+
+    by: BriefBy
+    why: str | None
+    load: float | None
+    # In the order bike, run, swim.
+    split: list[BriefPercent] | None
+    # In weekday order; the empty list when the brief asked for no brick.
+    bricks: list[BriefSetBrick] | None
+    # In weekday order.
+    days: list[BriefSetDay] | None
+    # As asked; the empty list when the brief asked for none.
+    keys: list[BriefSetKey] | None
+    # In the order bike, run, swim.
+    long: list[BriefSetLong] | None
+
+
 class PlannedWeek(BaseModel):
     """A generated week, as the newest plan that generated it stored it."""
 
@@ -211,6 +332,8 @@ class PlannedWeek(BaseModel):
     kind: WeekKind
     planned_days: int
     target_load: float
+    # What gave the week its target load: `brief` when its brief set it.
+    set_by: SetBy
     # The sum of its sessions' planned loads, and of their seconds, of those that
     # stand: a skipped session adds nothing (step 11 of stage 3).
     load: float
@@ -226,11 +349,137 @@ class PlannedWeek(BaseModel):
     # The bricks asked of the week that it does not hold, by day; empty when
     # none was left out. Worked out when read (the brick step of stage 3).
     left_out: list[LeftOut]
+    # The brief the week was made with; null when it was made with none.
+    brief: WeekBriefSet | None
 
 
 class PlanWeeks(BaseModel):
     # Oldest first; a week nobody generated is not listed.
     weeks: list[PlannedWeek]
+
+
+class BriefLoad(BaseModel):
+    """The week's load: what the methodology aims at and the most a brief may ask."""
+
+    # The week's target with no brief, and what set it.
+    methodology: float
+    set_by: SetBy
+    # Null for no bound.
+    most: float | None
+
+
+class BriefShare(BaseModel):
+    """A sport's share of the week, a fraction."""
+
+    sport: Sport
+    share: float
+
+
+class BriefSplit(BaseModel):
+    """What a split may be: each share a multiple of `step` percent and at least `least`."""
+
+    step: int
+    least: int
+    # The shares the week aims at with no brief, for the plan's sports in order.
+    methodology: list[BriefShare]
+    # The split on the steps nearest to them, which the form starts from.
+    suggested: list[BriefPercent]
+
+
+class BriefBrickDay(BaseModel):
+    """A brick day of the preferences that is a planned day of the week."""
+
+    day: Weekday
+    date: date
+    # The kinds a brief may ask that day, in race order; empty for none.
+    kinds: list[BrickKind]
+    # The preferences' kind.
+    preferred: BrickKind
+    # The kind the week holds with no brief; null for no brick this week.
+    methodology: BrickKind | None
+
+
+class BriefDay(BaseModel):
+    """A planned day of the week and the plan's sports its windows allow, in order."""
+
+    day: Weekday
+    date: date
+    allowed: list[Sport]
+
+
+class BriefSportMost(BaseModel):
+    sport: Sport
+    most: int
+
+
+class BriefKeyTemplate(BaseModel):
+    """A key template of the week's phase, of a planned sport."""
+
+    id: str
+    name: str
+    sport: Sport
+    # How many levels it has; null for a template without levels.
+    levels: int | None
+    # The index of the level it would be planned at now; null without levels.
+    level: int | None
+
+
+class BriefKeyLevel(BaseModel):
+    template: str
+    level: int | None
+
+
+class BriefKeys(BaseModel):
+    """How many key sessions a brief may ask, of which templates, and those of the week
+    built with no brief."""
+
+    least: int
+    most: int
+    # The most of each of the plan's sports, in order.
+    per_sport: list[BriefSportMost]
+    # In the file's order.
+    templates: list[BriefKeyTemplate]
+    # The week built with no brief's key sessions, by day and start; empty when it
+    # is refused.
+    methodology: list[BriefKeyLevel]
+
+
+class BriefLong(BaseModel):
+    """A sport's long session: the lengths a brief may ask, in seconds."""
+
+    sport: Sport
+    least: int
+    most: int
+    # Every length from the least to the most, one step apart.
+    lengths: list[int]
+    # The seconds of the session in the sport's first easy slot of the week built with
+    # no brief, which is what a brief's long session sets, whether or not the week
+    # calls it long (`brief.long_planned`); null when it has none or is refused.
+    methodology: int | None
+
+
+class WeekBriefOptions(BaseModel):
+    """What a brief of the week Generate makes may hold, and what the methodology fills
+    with none (the week brief, stage 3)."""
+
+    week_start: date
+    week_end: date
+    phase: PhaseName
+    kind: WeekKind
+    planned_days: int
+    # In the order bike, run, swim.
+    sports: list[Sport]
+    # The sentence of the week with no brief when it is refused; else null.
+    refused: str | None
+    load: BriefLoad
+    split: BriefSplit
+    # In weekday order.
+    bricks: list[BriefBrickDay]
+    # Each planned day, in order.
+    days: list[BriefDay]
+    keys: BriefKeys
+    # Each of the plan's sports that has a long session this week, in order.
+    long: list[BriefLong]
 
 
 class SessionStep(BaseModel):
@@ -304,7 +553,31 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
             " says which"
         )
     },
+    422: {
+        "description": (
+            "The brief is not one a week can take, its reason is too long, or the check of"
+            " the brief refuses it; the sentence says why"
+        )
+    },
 }
+
+_BRIEF_REFUSALS: dict[int | str, dict[str, object]] = {
+    409: {
+        "description": (
+            "There is no athlete yet, the week named is not the one Generate makes now, or"
+            " something is missing; the sentence says which"
+        )
+    },
+}
+
+# The fixed sentences of a brief refused by its shape (the week brief, stage 3). A
+# day with no sport is checked first, since the form can send one; then anything
+# `WeekBrief` or `KeyChoice` refuses; then the reason's length.
+DAY_WITHOUT_SPORT = "A day of the brief names at least one sport"
+NOT_A_BRIEF = "That is not a brief a week can take"
+WHY_TOO_LONG = "The reason given is too long"
+# The most characters a brief's reason may have.
+WHY_MOST = 500
 
 
 @router.get("/plan")
@@ -326,10 +599,16 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
     The request names the week it means, and the week is made or refused (a
     ruling of step 11): a week that is not the one Generate makes now is
     refused (`store.NOT_THE_WEEK`), and so is a week planned that has begun,
-    whatever `replace` says (`store.ALREADY_BEGUN`). The same request means the
-    same week before and after it was carried out, and the same plan twice
-    writes nothing (decided), so this is safe to send twice.
+    whatever `replace` says (`store.ALREADY_BEGUN`).
+
+    The week's brief, when sent, is part of the request (the week brief, stage
+    3): one its shape refuses is a 422 with a fixed sentence (`_brief_of`), and
+    one the brief's check refuses a 422 with its case's sentence, both having
+    written nothing. The same request means the same week and the same brief
+    before and after it was carried out, and the same plan twice writes
+    nothing (decided), so this is safe to send twice.
     """
+    brief, why = _brief_of(said.brief)
     installed = request.app.state.methodologies
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
@@ -345,6 +624,8 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
                     now,
                     week_start=said.week_start,
                     replace=said.replace,
+                    brief=brief,
+                    why=why,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the
@@ -352,13 +633,48 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
                 ) from None
+            except store.BriefRefused as refused:
+                # The brief's sentences have no full stop to drop.
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
+                ) from None
         return _plan(session, athlete, installed, now)
+
+
+@router.get("/plan/brief", responses=_BRIEF_REFUSALS)
+def get_plan_brief(
+    week_start: date,
+    request: Request,
+    session: Session = Depends(get_session),  # noqa: B008
+) -> WeekBriefOptions:
+    """What a brief of the week from `week_start` may hold, and what the methodology fills
+    with none (the week brief, stage 3). Writes nothing and asks Intervals.icu nothing.
+
+    It names its week as Generate does and refuses in Generate's own order, each a
+    409 with Generate's sentence: no athlete, a week Generate does not make now
+    (`store.NOT_THE_WEEK`), what is missing (`store.asked_reading`). Every figure
+    is one the planner's reading of the week gives (`brief_reading`), one of its
+    limits or its phase, or a constant or a rule of `app.planner.brief`,
+    `app.planner.fill` or `app.planner.week` (`_brief_options`).
+    """
+    athlete = the_athlete(session)
+    if athlete is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+    today = today_of(athlete, request.app.state.clock())
+    try:
+        _, inputs = store.asked_reading(
+            session, athlete, request.app.state.methodologies, today, week_start
+        )
+    except Refused as refused:
+        raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
+    return _brief_options(inputs, brief_reading(inputs))
 
 
 @router.get("/plan/weeks")
 def get_plan_weeks(
     start: Annotated[date, Query(alias="from")],
     end: Annotated[date, Query(alias="to")],
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> PlanWeeks:
     """The generated weeks of a period, oldest first, each from the newest plan that
@@ -379,7 +695,7 @@ def get_plan_weeks(
     weeks = weeks_touching(start, end)
     return PlanWeeks(
         weeks=[
-            planned_week(one)
+            planned_week(one, request.app.state.methodologies)
             for one in store.generated_weeks(
                 session, athlete.id, weeks[0].first_day, weeks[-1].first_day
             )
@@ -599,12 +915,169 @@ _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
 }
 
 
+# --- the week's brief (the week brief, stage 3) -------------------------------------------
+
+
+def _unprocessable(sentence: str) -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, sentence)
+
+
+def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
+    """The brief and its reason a Generate was sent, or (None, None) for none.
+
+    A brief whose every field is null is no brief, and its reason is dropped. The
+    server puts the bricks in weekday order and each day's sports in the order
+    bike, run, swim, as it orders the profile's sports, then the constructors
+    judge the rest. Refused with a 422 and a fixed sentence, in this order: a day
+    with no sport (`DAY_WITHOUT_SPORT`), a share of the split that is not finite
+    or not whole, anything `WeekBrief` or `KeyChoice` refuses, a weekday with two
+    bricks or a day naming a sport twice among them (`NOT_A_BRIEF`), a reason of
+    more than `WHY_MOST` characters (`WHY_TOO_LONG`). A whole share sent as a
+    float (`50.0`) is taken as its whole number. A reason of only spaces is none.
+    """
+    if sent is None:
+        return None, None
+    fields = (sent.load, sent.split, sent.bricks, sent.days, sent.keys, sent.long)
+    if all(one is None for one in fields):
+        return None, None
+    if sent.days is not None and any(not sports for sports in sent.days.values()):
+        raise _unprocessable(DAY_WITHOUT_SPORT)
+    split: dict[Sport, int] | None = None
+    if sent.split is not None:
+        if any(not math.isfinite(one) or not one.is_integer() for one in sent.split.values()):
+            raise _unprocessable(NOT_A_BRIEF)
+        split = {sport: int(one) for sport, one in sent.split.items()}
+    try:
+        brief = WeekBrief(
+            load=sent.load,
+            split=split,
+            bricks=None
+            if sent.bricks is None
+            else tuple(
+                (one.day, one.kind)
+                # A stable sort keeps two bricks of one weekday side by side,
+                # which `WeekBrief` refuses.
+                for one in sorted(sent.bricks, key=lambda one: WEEKDAYS.index(one.day))
+            ),
+            days=None
+            if sent.days is None
+            else {
+                # A sport named twice stays twice, which `WeekBrief` refuses.
+                day: tuple(sorted(sports, key=SPORTS.index))
+                for day, sports in sent.days.items()
+            },
+            keys=None
+            if sent.keys is None
+            else tuple(KeyChoice(one.template, one.level) for one in sent.keys),
+            long=sent.long,
+        )
+    except ValueError:
+        raise _unprocessable(NOT_A_BRIEF) from None
+    why = sent.why
+    if why is not None and len(why) > WHY_MOST:
+        raise _unprocessable(WHY_TOO_LONG)
+    if why is not None and not why.strip():
+        why = None
+    return brief, why
+
+
+def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOptions:
+    """What `GET /plan/brief` answers, from the inputs of the week and the planner's reading
+    of it. It works out no number and no rule: each figure is a field of the reading, of
+    its limits or of the phase, or what a rule of `app.planner.brief`, `app.planner.fill`
+    or `app.planner.week` answers."""
+    limits = reading.limits
+    phase = limits.phase
+    sports = inputs.sports
+    built = reading.built
+    sessions = () if isinstance(built, Refusal) else built.week.sessions
+    shares = planned_shares(sports)
+    asked = dict(reading.bricks)
+    bounds = phase.key_sessions
+    return WeekBriefOptions(
+        week_start=inputs.week.first_day,
+        week_end=inputs.week.last_day,
+        phase=reading.outline.weeks[0].phase,
+        kind=reading.first.kind,
+        planned_days=reading.first.planned_days,
+        sports=list(sports),
+        refused=refusal_text(built).removesuffix(".") if isinstance(built, Refusal) else None,
+        load=BriefLoad(
+            methodology=reading.first.target,
+            set_by=reading.first.set_by,
+            most=reading.first.most,
+        ),
+        split=BriefSplit(
+            step=STEP_PERCENT,
+            least=LEAST_PERCENT,
+            methodology=[BriefShare(sport=sport, share=float(shares[sport])) for sport in shares],
+            suggested=[
+                BriefPercent(sport=sport, percent=percent)
+                for sport, percent in on_the_steps(shares).items()
+            ],
+        ),
+        bricks=[
+            BriefBrickDay(
+                day=day,
+                date=inputs.week.days[WEEKDAYS.index(day)],
+                kinds=list(kinds_allowed(day, limits)),
+                preferred=kind,
+                methodology=asked.get(day),
+            )
+            for day, kind in inputs.preferences.bricks
+            if day in limits.days
+        ],
+        days=[
+            BriefDay(day=day, date=inputs.week.days[WEEKDAYS.index(day)], allowed=list(allowed))
+            for day, allowed in limits.days.items()
+        ],
+        keys=BriefKeys(
+            least=keys_least(limits),
+            most=bounds.per_week.max,
+            per_sport=[
+                BriefSportMost(sport=sport, most=bounds.per_sport_max.get(sport, 0))
+                for sport in sports
+            ],
+            templates=[
+                BriefKeyTemplate(
+                    id=one.id,
+                    name=one.name,
+                    sport=one.sport,
+                    levels=None if one.levels is None else len(one.levels),
+                    level=level_of(one, inputs.levels),
+                )
+                for one in bounds.templates
+                if one.sport in sports
+            ],
+            methodology=[
+                BriefKeyLevel(template=one.template_id, level=one.level)
+                for one in sessions
+                if one.key
+            ],
+        ),
+        long=[
+            BriefLong(
+                sport=sport,
+                least=found[0],
+                most=found[1],
+                lengths=list(long_lengths(sport, limits)),
+                methodology=long_planned(sessions, sport),
+            )
+            for sport in sports
+            if (found := long_bounds(sport, limits)) is not None
+        ],
+    )
+
+
 # --- GET /plan/weeks ----------------------------------------------------------------------
 
 
-def planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
+def planned_week(
+    generated: store.GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+) -> PlannedWeek:
     """A generated week as `GET /plan/weeks` answers it; the answer of an applied change
-    (`app.api.commands`) is built by it too, so the two cannot differ."""
+    (`app.api.commands`) is built by it too, so the two cannot differ. `installed` names
+    the key sessions of the week's brief (`_brief_set`)."""
     week = generated.week
     # The listed sessions are shown, a skipped one marked; only those that
     # stand add up (step 11 of stage 3).
@@ -620,6 +1093,8 @@ def planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         kind=cast(WeekKind, week.kind),
         planned_days=week.planned_days,
         target_load=week.target_load,
+        # The table takes only the outline's names.
+        set_by=cast(SetBy, week.set_by),
         load=math.fsum(row.planned_load for row in standing),
         seconds=seconds,
         by_sport=[_sport_share(sport, standing, seconds) for sport in sports],
@@ -628,6 +1103,71 @@ def planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         above_target=bool(week.above_target),
         sessions=[plan_session(row, rows) for row in rows],
         left_out=_left_out(generated),
+        brief=_brief_set(generated, installed),
+    )
+
+
+def _brief_set(
+    generated: store.GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+) -> WeekBriefSet | None:
+    """The brief the week was made with, read from its plan's copy alone
+    (`brief_planned`, `brief_filled`), or None when it was made with none (the week
+    brief, stage 3).
+
+    The copy is JSON stored in a column that keeps no order of keys, so the split and
+    the long sessions are put in the order bike, run, swim and the days in weekday
+    order here. A key session is named as its template is in the week's phase of
+    the plan's own methodology file when that file is installed with the same hash,
+    else by its id.
+    """
+    copy = generated.plan.parameters
+    brief = brief_planned(copy)
+    filled = brief_filled(copy)
+    if brief is None or filled is None:
+        return None
+    by, why = filled
+    plan = generated.plan
+    loaded = installed.get(plan.methodology_id)
+    names = (
+        {}
+        if loaded is None or loaded.sha256 != plan.methodology_hash
+        else {
+            one.id: one.name
+            # The table takes only the planner's names.
+            for one in loaded.phase(cast(PhaseName, generated.phase.name)).key_sessions.templates
+        }
+    )
+    split, long = brief.split, brief.long
+    return WeekBriefSet(
+        by=by,
+        why=why,
+        load=brief.load,
+        split=None
+        if split is None
+        else [
+            BriefPercent(sport=sport, percent=split[sport]) for sport in SPORTS if sport in split
+        ],
+        bricks=None
+        if brief.bricks is None
+        else [BriefSetBrick(day=day, kind=kind) for day, kind in brief.bricks],
+        days=None
+        if brief.days is None
+        else [
+            BriefSetDay(day=day, sports=list(brief.days[day]))
+            for day in WEEKDAYS
+            if day in brief.days
+        ],
+        keys=None
+        if brief.keys is None
+        else [
+            BriefSetKey(
+                template=one.template, name=names.get(one.template, one.template), level=one.level
+            )
+            for one in brief.keys
+        ],
+        long=None
+        if long is None
+        else [BriefSetLong(sport=sport, seconds=long[sport]) for sport in SPORTS if sport in long],
     )
 
 
@@ -639,7 +1179,7 @@ def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
     or deleted, the week is the athlete's (step 11 of stage 3).
     """
     copy = generated.plan.parameters
-    asked = bricks_planned(copy)
+    asked = bricks_asked(copy)
     if not asked or generated.edited:
         return []
     found = bricks.left_out(

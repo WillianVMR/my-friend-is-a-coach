@@ -492,13 +492,13 @@
         "template_id": "run_endurance_outdoor",
         "level": null,
         "environment": "outdoor",
-        "minutes": 35,
+        "minutes": 65,
         "reason": "fill",
-        "load": 40.185833333333335,
+        "load": 74.63083333333333,
         "steps": [
           {
             "kind": "work",
-            "seconds": 2100,
+            "seconds": 3900,
             "anchor": "threshold_pace",
             "fraction": [
               0.78,
@@ -569,37 +569,7 @@
               133
             ]
           }
-        ],
-        "brick": 1
-      },
-      {
-        "date": "2027-02-20",
-        "weekday": "Saturday",
-        "start": "10:20",
-        "sport": "run",
-        "template_id": "run_endurance_outdoor",
-        "level": null,
-        "environment": "outdoor",
-        "minutes": 30,
-        "reason": "fill",
-        "load": 34.445,
-        "steps": [
-          {
-            "kind": "work",
-            "seconds": 1800,
-            "anchor": "threshold_pace",
-            "fraction": [
-              0.78,
-              0.88
-            ],
-            "power_equivalent": null,
-            "resolved": [
-              307,
-              346
-            ]
-          }
-        ],
-        "brick": 2
+        ]
       }
     ]
   },

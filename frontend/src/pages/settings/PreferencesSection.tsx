@@ -58,6 +58,8 @@ const BRICK_KINDS: Record<
 const BRICK_IS =
   'A brick is two or three sessions back to back in one window, in race order.'
 const BRICK_ALONE = 'A brick’s day holds the brick alone.'
+const BRICK_DAY =
+  'A brick day is a day a brick may go on. With no brief, a week holds its bricks every second week; a week’s brief on Planning decides otherwise.'
 const BRICK_PLANNED =
   'A brick is planned when one window of its day allows all its sports and has room for them. Otherwise it is left out, and the week says so.'
 
@@ -280,6 +282,7 @@ function Standing({
               />
             ))}
           {bricksShown && <p className={styles.wish}>{BRICK_IS}</p>}
+          {bricksShown && <p className={styles.wish}>{BRICK_DAY}</p>}
           <button
             ref={changeButton}
             type="button"
@@ -422,6 +425,7 @@ function PreferencesForm({
           <legend>Bricks</legend>
           <div id={bricksHintId}>
             <p className={styles.hint}>{BRICK_IS}</p>
+            <p className={styles.hint}>{BRICK_DAY}</p>
             <p className={styles.hint}>{BRICK_ALONE}</p>
             <p className={styles.hint}>{BRICK_PLANNED}</p>
           </div>

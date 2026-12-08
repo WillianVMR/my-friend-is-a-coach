@@ -8,6 +8,7 @@
     "kind": "build",
     "planned_days": 7,
     "target_load": 300.0,
+    "set_by": "progression",
     "load": 274.286875,
     "seconds": 21000,
     "by_sport": [
@@ -105,7 +106,8 @@
         "skipped": false
       }
     ],
-    "left_out": []
+    "left_out": [],
+    "brief": null
   },
   "violations": [
     {
