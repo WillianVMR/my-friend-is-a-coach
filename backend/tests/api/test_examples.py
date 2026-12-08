@@ -106,16 +106,16 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
     "plan-session.json": plan.PlannedSessionDetail,
-    # What a brief of the week may hold (the week brief, stage 3); no screen reads it yet.
+    # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
     "publish-run.json": publish.PublishRun,
-    # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
+    # The commands that edit a week (step 11 of stage 3), read by Planning's editor since step 12.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,
     # What an edit of a week may hold now (step 12 of stage 3).
     "commands-options.json": commands.EditOptions,
-    # The history of a week (step 13 of stage 3); no screen reads it yet.
+    # The history of a week (step 13 of stage 3), read by Planning's History.
     "changes.json": changes.WeekHistory,
     # The coach (step C1 of the coach), read by its panel and Settings since step C2.
     # Each event of a turn's stream has its own, checked against the model of its data.

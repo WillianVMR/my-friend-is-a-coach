@@ -152,7 +152,7 @@ function Entry({ entry }: { entry: ChangeEntry }) {
   const when = formatDateTime(entry.made_at)
   const isThis =
     editor?.opened?.kind === 'revert' && editor.opened.change === entry.id
-  // Said only where a revert is offered (a ruling approved with the plan):
+  // Said only where a revert is offered (a ruling of step 13 of stage 3):
   // `changed_later` is true too for a change whose own revert set it back.
   const later = entry.takes_revert && entry.changed_later
   // One action at a time: while a change is previewed or a request is out,

@@ -537,7 +537,15 @@ event the plan is eight weeks of base.
   week above its target says so. A session's title leads to its page.
 - **Generate again** asks first, and replaces the week only while it has not
   begun. The week it replaces stays on record, and so does every earlier plan.
-  Generating the same week again with nothing changed writes nothing.
+  Generating the same week again with nothing changed writes nothing, unless you
+  changed the week by hand: then it is made anew, and the question says that your
+  changes are dropped.
+- Since stage 3, Planning shows this week and next week and lets you change their
+  sessions by hand, each change previewed with what it does to the week before it
+  is applied. Under each week, **History** lists the changes made to it, newest
+  first: **Undo** takes back the newest and **Revert** an older one, each
+  previewed and applied like any change; a change that reaches a day that has
+  passed cannot be taken back.
 - When no week can be built, Generate stores nothing and says why in one sentence.
 
 The **Calendar** shows each week generated, as its newest plan has it: every
