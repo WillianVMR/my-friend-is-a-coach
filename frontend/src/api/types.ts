@@ -1242,8 +1242,8 @@ export interface PlanPhase {
 /** A build, a recovery or a taper week. */
 export type WeekKind = 'build' | 'recovery' | 'taper'
 
-/** What gave a week its target load. */
-export type SetBy = 'progression' | 'ramp' | 'ceiling'
+/** What gave a week its target load: `brief` when the week's brief set it. */
+export type SetBy = 'progression' | 'ramp' | 'ceiling' | 'brief'
 
 /** A week of a plan's outline. */
 export interface PlanWeek {
@@ -1312,12 +1312,47 @@ export interface Plan {
   plan: StoredPlan | null
 }
 
+/** A brick a brief asks for: its weekday and its kind. */
+export interface BrickSent {
+  day: Weekday
+  kind: BrickKind
+}
+
+/** A key session a brief asks for; no level for the one the engine would give it. */
+export interface KeySent {
+  template: string
+  level?: number | null
+}
+
+/**
+ * The week's brief as the athlete filled it (the week brief, stage 3). Every
+ * field is optional: one left out is filled as the engine fills it.
+ */
+export interface BriefSent {
+  /** The load the week aims at. */
+  load?: number | null
+  /** Each planned sport's share of the week, in whole percents. */
+  split?: Partial<Record<PlannedSport, number>> | null
+  /** The week's bricks, in any order; the empty list for no brick. */
+  bricks?: BrickSent[] | null
+  /** The sports wanted on a weekday, in any order. */
+  days?: Partial<Record<Weekday, PlannedSport[]>> | null
+  /** The week's key sessions; the empty list for none. */
+  keys?: KeySent[] | null
+  /** The seconds of the long session, by sport. */
+  long?: Partial<Record<PlannedSport, number>> | null
+  /** Why the brief was filled as it was. */
+  why?: string | null
+}
+
 /** What Generate is sent (POST /plan/generate). */
 export interface GenerateSent {
   /** The Monday of the week meant: `next.week_start` of GET /plan. */
   week_start: string
   /** Replace the week when it is already planned and has not begun. */
   replace: boolean
+  /** The week's brief; none for the week as the methodology fills it. */
+  brief?: BriefSent | null
 }
 
 /** What stopped the easy training from being longer. */
@@ -1395,6 +1430,8 @@ export interface PlannedWeek {
   kind: WeekKind
   planned_days: number
   target_load: number
+  /** What gave the week its target load: `brief` when its brief set it. */
+  set_by: SetBy
   /** The sum of the planned loads and seconds of its sessions that stand. */
   load: number
   seconds: number
@@ -1406,6 +1443,41 @@ export interface PlannedWeek {
   sessions: PlanSession[]
   /** The bricks asked of the week that it does not hold, by day; empty when none was left out. */
   left_out: LeftOut[]
+  /** The brief the week was made with; null when it was made with none. */
+  brief: WeekBriefSet | null
+}
+
+/** Who filled a week's brief. */
+export type BriefBy = 'athlete'
+
+/** A sport's share of the week, in whole percents. */
+export interface BriefPercent {
+  sport: PlannedSport
+  percent: number
+}
+
+/**
+ * The brief a generated week was made with, as its plan's copy holds it. A
+ * field is null when the brief did not set it.
+ */
+export interface WeekBriefSet {
+  by: BriefBy
+  why: string | null
+  load: number | null
+  /** In the order bike, run, swim. */
+  split: BriefPercent[] | null
+  /** In weekday order; the empty list when the brief asked for no brick. */
+  bricks: { day: Weekday; kind: BrickKind }[] | null
+  /** In weekday order, each day's sports in the order bike, run, swim. */
+  days: { day: Weekday; sports: PlannedSport[] }[] | null
+  /**
+   * As asked; the empty list when the brief asked for none. `name` is the
+   * template's in the plan's own methodology file, or its id when that file
+   * has changed or is gone; a null level is the one the engine gave it.
+   */
+  keys: { template: string; name: string; level: number | null }[] | null
+  /** In the order bike, run, swim. */
+  long: { sport: PlannedSport; seconds: number }[] | null
 }
 
 /** A brick asked of a week that the week does not hold, with its fixed sentence. */
@@ -1419,6 +1491,87 @@ export interface LeftOut {
 export interface PlanWeeks {
   /** Oldest first; a week nobody generated is not listed. */
   weeks: PlannedWeek[]
+}
+
+/** A brick day of the preferences that is a planned day of the week. */
+export interface BriefBrickDay {
+  day: Weekday
+  date: string
+  /** The kinds a brief may ask that day, in race order; empty for none. */
+  kinds: BrickKind[]
+  /** The preferences' kind. */
+  preferred: BrickKind
+  /** The kind the week holds with no brief; null for no brick this week. */
+  methodology: BrickKind | null
+}
+
+/** A key template of the week's phase, of a planned sport. */
+export interface BriefKeyTemplate {
+  id: string
+  name: string
+  sport: PlannedSport
+  /** How many levels it has; null for a template without levels. */
+  levels: number | null
+  /** The index of the level it would be planned at now; null without levels. */
+  level: number | null
+}
+
+/** A sport's long session: the lengths a brief may ask, in seconds. */
+export interface BriefLong {
+  sport: PlannedSport
+  least: number
+  most: number
+  /** Every length from the least to the most, one step apart. */
+  lengths: number[]
+  /** The long session of the week built with no brief; null when it has none. */
+  methodology: number | null
+}
+
+/**
+ * What a brief of the week Generate makes may hold, and what the methodology
+ * fills with none (GET /plan/brief; the week brief, stage 3).
+ */
+export interface WeekBriefOptions {
+  week_start: string
+  week_end: string
+  phase: PhaseName
+  kind: WeekKind
+  planned_days: number
+  /** In the order bike, run, swim. */
+  sports: PlannedSport[]
+  /** The sentence of the week with no brief when it is refused; else null. */
+  refused: string | null
+  load: {
+    /** The week's target with no brief, and what set it. */
+    methodology: number
+    set_by: SetBy
+    /** Null for no bound. */
+    most: number | null
+  }
+  split: {
+    /** Each share a multiple of `step` percent and at least `least`. */
+    step: number
+    least: number
+    /** The shares the week aims at with no brief, each a fraction. */
+    methodology: { sport: PlannedSport; share: number }[]
+    /** The split on the steps nearest to them, which a form starts from. */
+    suggested: BriefPercent[]
+  }
+  /** In weekday order. */
+  bricks: BriefBrickDay[]
+  /** Each planned day, in order, with the plan's sports its windows allow. */
+  days: { day: Weekday; date: string; allowed: PlannedSport[] }[]
+  keys: {
+    least: number
+    most: number
+    per_sport: { sport: PlannedSport; most: number }[]
+    /** In the file's order. */
+    templates: BriefKeyTemplate[]
+    /** The week built with no brief's key sessions, by day and start. */
+    methodology: { template: string; level: number | null }[]
+  }
+  /** Each of the plan's sports that has a long session this week, in order. */
+  long: BriefLong[]
 }
 
 /** What a target is worked out against. */

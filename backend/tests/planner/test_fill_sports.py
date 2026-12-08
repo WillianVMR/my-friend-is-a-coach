@@ -19,6 +19,7 @@ and every expected slot is worked out by hand beside it.
 
 from collections.abc import Mapping, Sequence
 from datetime import date, time
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from app.planner.fill import (
     Slot,
     fill_slots,
     furthest_behind,
+    planned_shares,
     slots_by_sport,
 )
 from app.planner.model import PlannedSession
@@ -157,6 +159,31 @@ def test_a_tie_goes_to_the_earlier_sport_exactly() -> None:
 def test_no_sport_to_choose_from_is_a_value_error() -> None:
     with pytest.raises(ValueError, match="empty"):
         furthest_behind({}, ())
+
+
+def test_the_shares_with_no_brief_are_rescaled_over_the_sports_planned() -> None:
+    # 0.5, 0.3 and 0.2; without the bike 0.3 / 0.5 and 0.2 / 0.5; without the run
+    # 0.5 / 0.7 and 0.2 / 0.7; alone, the whole.
+    assert dict(planned_shares(EVERY)) == {
+        "bike": Fraction(1, 2),
+        "run": Fraction(3, 10),
+        "swim": Fraction(1, 5),
+    }
+    assert dict(planned_shares(("swim", "run"))) == {"run": Fraction(3, 5), "swim": Fraction(2, 5)}
+    assert list(planned_shares(("swim", "bike"))) == ["bike", "swim"]
+    assert dict(planned_shares(("swim", "bike"))) == {
+        "bike": Fraction(5, 7),
+        "swim": Fraction(2, 7),
+    }
+    assert dict(planned_shares(("run",))) == {"run": Fraction(1)}
+
+
+def test_the_shares_with_no_brief_need_a_sport_and_are_read_only() -> None:
+    with pytest.raises(ValueError, match="one sport or more"):
+        planned_shares(())
+    shares = planned_shares(EVERY)
+    with pytest.raises(TypeError):
+        shares["bike"] = Fraction(1)  # type: ignore[index]
 
 
 # --- the week of three sports ------------------------------------------------------------

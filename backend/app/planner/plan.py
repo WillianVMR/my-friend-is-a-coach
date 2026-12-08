@@ -7,21 +7,30 @@ caller's.
 
 The athlete decided on 2026-12-04 the points said to be decided here; a point
 marked "a ruling" is the planner's of step 11, not the athlete's.
+
+Since the week brief (stage 3) a plan may be made with a brief of its first
+week (`PlanInputs.brief`): checked against the limits of that week
+(`brief_reading`), its load is the first week's target and the rest is what
+the week builder reads (`week_brief`). With no brief a week holds its bricks
+every second week, as decided by the athlete on 2026-12-08.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal
 
 from app.athlete.availability import Limits, Weekday, Window
+from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
+from app.planner import brief as briefs
+from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.model import PlannedSession, Snapshot
-from app.planner.outline import Outline, OutlineInputs, build_outline
+from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
 from app.planner.reads import cycle_weeks
 from app.planner.week import (
     BIKE,
@@ -33,6 +42,9 @@ from app.planner.week import (
     build_week,
 )
 from app.validation.violation import INVARIANTS, InvariantId
+
+# Who filled a week's brief (the week brief, stage 3). The coach is added by its own step.
+BriefBy = Literal["athlete"]
 
 
 @dataclass(frozen=True)
@@ -76,6 +88,11 @@ class PlanInputs:
     them (`WeekInputs.sports`): the bike alone unless told otherwise (step 9
     of stage 3). The ceilings and the first week are planned for them, and a
     value the week builder refuses is its ValueError, raised by `make_plan`.
+
+    `brief` is the brief of the week (the week brief, stage 3), None for none;
+    a brief whose every field is None (`WeekBrief.empty`) is no brief. Who
+    filled it (`brief_by`) and why (`brief_why`) are read only with a brief,
+    and change no number of the plan.
     """
 
     today: date
@@ -93,6 +110,9 @@ class PlanInputs:
     series_last_day: date | None
     before: Before | None
     sports: tuple[Sport, ...] = (BIKE,)
+    brief: WeekBrief | None = None
+    brief_by: BriefBy = "athlete"
+    brief_why: str | None = None
 
 
 @dataclass(frozen=True)
@@ -101,7 +121,10 @@ class MadePlan:
 
     `empty_phases` holds every phase of the outline whose ceiling is 0.0, with
     `why_empty` of it: the refusal of its week, or None when its only week is
-    empty.
+    empty. `bricks_asked` are the bricks the first week was asked to hold (the
+    week brief, stage 3): those of its brief (`week_brief`) whose kind's sports
+    are all among the plan's sports, in weekday order; empty when the week was
+    built with no brief.
     """
 
     inputs: PlanInputs
@@ -110,6 +133,44 @@ class MadePlan:
     outline: Outline
     built: BuiltWeek
     empty_phases: Mapping[PhaseName, Refusal | None]
+    bricks_asked: tuple[tuple[Weekday, BrickKind], ...] = ()
+
+
+@dataclass(frozen=True)
+class BriefRefusal:
+    """Why the brief of a plan's week cannot be: the first case `brief.check` found (the
+    week brief, stage 3)."""
+
+    case: BriefCase
+
+    @property
+    def sentence(self) -> str:
+        """The case's fixed sentence (`app.planner.brief.SENTENCES`)."""
+        return briefs.SENTENCES[self.case]
+
+
+@dataclass(frozen=True)
+class BriefReading:
+    """What a brief of a plan's week is held against, and what the methodology fills in
+    that week (the week brief, stage 3).
+
+    `ceilings`, `first_position` and `outline` are what `make_plan` works out
+    with no load asked; `first` is `app.planner.outline.first_week` of the same
+    inputs (the target, whose it is and the most a brief may ask); `limits` the limits of
+    the week (`brief.limits_of`) with the merged view of the first week's phase
+    and `first.most`; `bricks` the bricks the week holds with no brief, those of
+    `week_brief(None, ...)` whose kind's sports are all planned, in weekday
+    order (the empty tuple for none); `built` the week built with no brief, or
+    its refusal.
+    """
+
+    ceilings: Mapping[PhaseName, float]
+    first_position: int
+    outline: Outline
+    first: FirstWeek
+    limits: BriefLimits
+    bricks: tuple[tuple[Weekday, BrickKind], ...]
+    built: BuiltWeek | Refusal
 
 
 def first_position(inputs: PlanInputs) -> int:
@@ -129,26 +190,64 @@ def first_position(inputs: PlanInputs) -> int:
     return (before.position + 1) % cycle_weeks(inputs.methodology)
 
 
-def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
-    """The plan of the inputs, or the refusal of its first week.
+def week_brief(
+    brief: WeekBrief | None,
+    preferences: Preferences,
+    before: Sequence[PlannedSession] | None,
+) -> WeekBrief | None:
+    """The brief a week is built with (`WeekInputs.brief`; the week brief, stage 3).
 
-    Everything is planned for `inputs.sports`. The ceilings of the phases from
-    the weekly template (`ceilings`); the
-    outline from the week, the event's day, the reference load, the fitness,
-    those ceilings and `first_position`; then the outline's first week built
-    from the week's own windows, the fitness and the week before's sessions
-    (none without a week before).
-
-    A refusal of that week is the answer, and nothing else is made (decided by
-    the athlete on 2026-12-04: a refusal stores nothing). A phase of the
-    outline whose ceiling is 0.0 does not refuse the plan: it is marked in
-    `empty_phases` with `why_empty` of it (decided the same day). A week above
-    its target is made like any other, and says so (`BuiltWeek.above_target`;
-    decided the same day, R36).
-
-    It never raises on inputs the builder accepts. An event before the week is
-    the caller's fault: the outline's ValueError passes through.
+    Its bricks are the brief's when the brief sets them, else
+    `bricks_by_default(preferences.bricks, before)`: the preferences' bricks every
+    second week, and none in a week with no generated week before it (decided by
+    the athlete on 2026-12-08). `before` is the sessions that stand of the
+    generated week just before, None when there is none. Every other field is the
+    brief's. A brief whose every field is None is no brief: with no brief and no
+    brick in the preferences the answer is None, so such a week is built exactly
+    as before the brief.
     """
+    if brief is not None and brief.empty:
+        brief = None
+    if brief is None and not preferences.bricks:
+        return None
+    if brief is not None and brief.bricks is not None:
+        return brief
+    bricks = bricks_by_default(preferences.bricks, before)
+    return WeekBrief(bricks=bricks) if brief is None else replace(brief, bricks=bricks)
+
+
+def _bricks_planned(
+    brief: WeekBrief | None, sports: Sequence[Sport]
+) -> tuple[tuple[Weekday, BrickKind], ...]:
+    """The bricks of a week's brief whose kind's sports are all among `sports`, in weekday
+    order; none without a brief or with no bricks set."""
+    if brief is None or brief.bricks is None:
+        return ()
+    return tuple(
+        (day, kind) for day, kind in brief.bricks if all(sport in sports for sport in BRICKS[kind])
+    )
+
+
+def _before_sessions(inputs: PlanInputs) -> tuple[PlannedSession, ...] | None:
+    """The sessions of the week before as `week_brief` takes them: None without one."""
+    return None if inputs.before is None else inputs.before.sessions
+
+
+@dataclass(frozen=True)
+class _Held:
+    """What a plan's first week is worked out from before any brief is read: the ceilings,
+    the first position, the outline's inputs and the outline with no load asked, what the
+    methodology fills in the first week and the limits a brief of it is held against."""
+
+    ceilings: dict[PhaseName, float]
+    first_position: int
+    outline_inputs: OutlineInputs
+    outline: Outline
+    first: FirstWeek
+    limits: BriefLimits
+
+
+def _held(inputs: PlanInputs) -> _Held:
     found = ceilings(
         methodology=inputs.methodology,
         template=inputs.template,
@@ -159,18 +258,39 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
         sports=inputs.sports,
     )
     position = first_position(inputs)
-    outline = build_outline(
-        OutlineInputs(
-            methodology=inputs.methodology,
-            first_week=inputs.week,
-            event_day=None if inputs.event is None else inputs.event.day,
-            reference_load=inputs.reference_load,
-            fitness=inputs.fitness,
-            ceilings=found,
-            first_position=position,
-        )
+    outline_inputs = OutlineInputs(
+        methodology=inputs.methodology,
+        first_week=inputs.week,
+        event_day=None if inputs.event is None else inputs.event.day,
+        reference_load=inputs.reference_load,
+        fitness=inputs.fitness,
+        ceilings=found,
+        first_position=position,
     )
-    built = build_week(
+    outline = build_outline(outline_inputs)
+    first = first_week(outline_inputs)
+    return _Held(
+        ceilings=found,
+        first_position=position,
+        outline_inputs=outline_inputs,
+        outline=outline,
+        first=first,
+        limits=limits_of(
+            phase=inputs.methodology.phase(outline.weeks[0].phase),
+            sports=inputs.sports,
+            week=inputs.week,
+            planned_days=first.planned_days,
+            windows=inputs.windows,
+            preferences=inputs.preferences,
+            load_most=first.most,
+        ),
+    )
+
+
+def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> BuiltWeek | Refusal:
+    """The outline's first week built from the week's own windows, the fitness and the
+    week before's sessions (none without a week before), with `brief`."""
+    return build_week(
         WeekInputs(
             methodology=inputs.methodology,
             week=outline.weeks[0],
@@ -182,8 +302,71 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
             fitness_before=inputs.fitness,
             before=() if inputs.before is None else inputs.before.sessions,
             sports=inputs.sports,
+            brief=brief,
         )
     )
+
+
+def brief_reading(inputs: PlanInputs) -> BriefReading:
+    """What a brief of the plan's week is held against and what the methodology fills in
+    it (`BriefReading`), `inputs.brief` not looked at (the week brief, stage 3).
+
+    Pure, like `make_plan`, and worked out the same way: the ceilings once, the
+    first position, the outline with no load asked, `first_week`, the limits,
+    and the week built with the brief of `week_brief(None, ...)`. A value the
+    week builder refuses is its ValueError.
+    """
+    held = _held(inputs)
+    default = week_brief(None, inputs.preferences, _before_sessions(inputs))
+    return BriefReading(
+        ceilings=held.ceilings,
+        first_position=held.first_position,
+        outline=held.outline,
+        first=held.first,
+        limits=held.limits,
+        bricks=_bricks_planned(default, inputs.sports),
+        built=_built(inputs, held.outline, default),
+    )
+
+
+def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
+    """The plan of the inputs, the refusal of its brief or the refusal of its first week.
+
+    Everything is planned for `inputs.sports`. The ceilings of the phases from
+    the weekly template (`ceilings`); the outline from the week, the event's
+    day, the reference load, the fitness, those ceilings and `first_position`,
+    with no load asked, and what the methodology fills in its first week
+    (`first_week`). With a brief (the week brief, stage 3), `brief.check`
+    against the limits of that week (`brief_reading` says them): the first case
+    it finds is the answer (`BriefRefusal`) and nothing else is made; a load the
+    brief sets is the first week's target, and the outline is built again with
+    it (`first_target`). Then the outline's first week built from the week's
+    own windows, the fitness, the week before's sessions (none without a week
+    before) and the week's brief (`week_brief`, which holds the bricks every
+    second week when the brief does not set them).
+
+    A refusal of that week is the answer, and nothing else is made (decided by
+    the athlete on 2026-12-04: a refusal stores nothing). A phase of the
+    outline whose ceiling is 0.0 does not refuse the plan: it is marked in
+    `empty_phases` with `why_empty` of it (decided the same day). A week above
+    its target is made like any other, and says so (`BuiltWeek.above_target`;
+    decided the same day, R36).
+
+    It never raises on inputs the builder accepts, a brief included: one the
+    check passes is one the week builder accepts. An event before the week is
+    the caller's fault: the outline's ValueError passes through.
+    """
+    held = _held(inputs)
+    brief = inputs.brief if inputs.brief is not None and not inputs.brief.empty else None
+    outline = held.outline
+    if brief is not None:
+        case = briefs.check(brief, held.limits)
+        if case is not None:
+            return BriefRefusal(case)
+        if brief.load is not None:
+            outline = build_outline(replace(held.outline_inputs, first_target=brief.load))
+    asked = week_brief(brief, inputs.preferences, _before_sessions(inputs))
+    built = _built(inputs, outline, asked)
     if isinstance(built, Refusal):
         return built
     empty = {
@@ -198,15 +381,16 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal:
             sports=inputs.sports,
         )
         for phase in outline.phases
-        if found[phase.name] == 0.0
+        if held.ceilings[phase.name] == 0.0
     }
     return MadePlan(
         inputs=inputs,
-        first_position=position,
-        ceilings=found,
+        first_position=held.first_position,
+        ceilings=held.ceilings,
         outline=outline,
         built=built,
         empty_phases=empty,
+        bricks_asked=_bricks_planned(asked, inputs.sports),
     )
 
 

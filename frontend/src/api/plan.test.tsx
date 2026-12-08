@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 import { stubBackend } from '../test/backend'
 import {
   calendarExample,
+  planBriefExample,
   planExample,
   planSessionExample,
   planWeeksExample,
@@ -12,6 +13,7 @@ import {
 } from '../test/examples'
 import { explain } from './explain'
 import {
+  askPlanAgain,
   generatePlan,
   plannedSessionKey,
   planKey,
@@ -20,6 +22,8 @@ import {
   usePlan,
   usePlannedSession,
   usePlanWeeks,
+  useWeekBrief,
+  weekBriefKey,
 } from './plan'
 import { publishStatusKey } from './publish'
 import { createQueryClient } from './queryClient'
@@ -173,6 +177,59 @@ it('sends the Monday of the week meant and whether to replace, and answers with 
   ])
 })
 
+it('sends the brief with the week when there is one, and leaves it out when there is none', async () => {
+  const calls = stubBackend({
+    'POST /api/v1/plan/generate': () => Response.json(planExample),
+  })
+
+  await generatePlan('2026-12-07', false, { load: 400, why: 'Made up' })
+  await generatePlan('2026-12-07', false, null)
+
+  expect(calls.map((one) => one.body)).toEqual([
+    {
+      week_start: '2026-12-07',
+      replace: false,
+      brief: { load: 400, why: 'Made up' },
+    },
+    { week_start: '2026-12-07', replace: false },
+  ])
+})
+
+it('reads what a brief of the week from the Monday given may hold', async () => {
+  const calls = stubBackend({
+    'GET /api/v1/plan/brief?week_start=2027-01-18': () =>
+      Response.json(planBriefExample),
+  })
+  const { wrapper } = withClient()
+
+  const brief = renderHook(() => useWeekBrief('2027-01-18'), { wrapper })
+
+  await waitFor(() =>
+    expect(brief.result.current.data).toEqual(planBriefExample),
+  )
+  expect(calls.map((one) => one.path)).toEqual([
+    '/api/v1/plan/brief?week_start=2027-01-18',
+  ])
+})
+
+it('repeats the sentence of a refused brief', async () => {
+  stubBackend({
+    'POST /api/v1/plan/generate': () =>
+      Response.json(
+        { detail: 'The load asked is more than this week may carry' },
+        { status: 422 },
+      ),
+  })
+
+  const refused = await generatePlan('2026-12-07', false, { load: 9999 }).catch(
+    (error: unknown) => error,
+  )
+
+  expect(explain(refused)).toBe(
+    'The load asked is more than this week may carry.',
+  )
+})
+
 it('repeats the sentence of a refused generate', async () => {
   stubBackend({
     'POST /api/v1/plan/generate': () =>
@@ -238,4 +295,17 @@ it('after a generate has what a publish would do asked for again', () => {
 
   // A week generated or replaced changes what a publish sends or removes.
   expect(client.getQueryState(publishStatusKey)?.isInvalidated).toBe(true)
+})
+
+it('after a generate, and whenever the plan is asked again, has what a brief may hold asked for again', () => {
+  const { client } = withClient()
+  const key = weekBriefKey('2027-01-18')
+  client.setQueryData(key, planBriefExample)
+
+  showGenerated(client, planExample)
+  expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+
+  client.setQueryData(key, planBriefExample)
+  askPlanAgain(client)
+  expect(client.getQueryState(key)?.isInvalidated).toBe(true)
 })

@@ -36,6 +36,10 @@ import type {
   MethodologyDetail,
   MethodologySummary,
   GenerateSent,
+  BriefSent,
+  PlannedSport,
+  WeekBriefOptions,
+  WeekBriefSet,
   MissingCase,
   NoTarget,
   Plan,
@@ -3732,6 +3736,19 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    on Friday, and a swim then run brick on Wednesday that
  *                    the week left out; the legs' pages say they are legs
  *                    (`/calendar/planned/<id>?plan=brick`)
+ *   brief            the brick scene's plan, its week generated with a brief
+ *                    of the athlete's that sets every field, with a reason:
+ *                    the week says what it set, and its target is set by it
+ *   brief-refused    the triathlon scene, whose Generate with any brief is
+ *                    refused with the sentence of a load above the most
+ *
+ * Wherever Generate can run, the week's brief answers with invented figures
+ * in the scene's own terms (`GET /plan/brief`, see `weekBrief`): a plan of
+ * the bike alone has no split, no brick day and no long run; the triathlon,
+ * brick and brief scenes have all of them, and `refused` says that the week
+ * with no brief is refused. A Generate sent with a brief keeps it with the
+ * scene's plan, and the week generated says what it set; a brief the server
+ * would refuse is not modelled.
  *
  * Each scene keeps its plan while this server runs. The numbers are invented,
  * and a week's load and time are the sums of its sessions', as on the server.
@@ -3749,8 +3766,20 @@ const PLAN_SCENES = [
   'no-athlete',
   'triathlon',
   'brick',
+  'brief',
+  'brief-refused',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
+
+/** The scenes whose plan is of the bike, the run and the swim. */
+const ofSeveralSports = (scene: PlanScene) =>
+  scene === 'triathlon' ||
+  scene === 'brick' ||
+  scene === 'brief' ||
+  scene === 'brief-refused'
+
+/** The scenes whose week has the brick scene's bricks. */
+const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
 
 function planSceneOf(referer: string | undefined): PlanScene {
   if (referer === undefined) return 'planned'
@@ -3899,6 +3928,7 @@ function plannedWeek(
     kind: 'build',
     planned_days: 7,
     target_load: above ? 360 : 380,
+    set_by: 'progression',
     load,
     seconds,
     // A plan of the bike alone: the bike holds the whole week.
@@ -3910,6 +3940,7 @@ function plannedWeek(
     above_target: above,
     sessions,
     left_out: [],
+    brief: null,
   }
 }
 
@@ -4091,6 +4122,7 @@ function severalSportsWeek(
     kind: 'build',
     planned_days: 7,
     target_load: 500,
+    set_by: 'progression',
     load,
     seconds,
     // As the server works it out from the stored sessions.
@@ -4108,6 +4140,7 @@ function severalSportsWeek(
     above_target: false,
     sessions,
     left_out: leftOut,
+    brief: null,
   }
 }
 
@@ -4409,6 +4442,21 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, brickWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'brief-refused': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, triathlonWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
+    case 'brief': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      const week = withBrief(
+        brickWeek(nextMonday, plan.made_on),
+        A_BRIEF,
+        scene,
+      )
+      weeks.set(nextMonday, week)
+      return { plan: withTargetOf(plan, week), weeks }
+    }
     default:
       return { plan: null, weeks }
   }
@@ -4496,6 +4544,8 @@ function generate(
     return { status: 409, body: { detail: said.replace(/\.$/, '') } }
   }
   if (scene === 'refused') return NO_WEEK_PASSES
+  const brief = (sent as Partial<GenerateSent> | null)?.brief ?? null
+  if (scene === 'brief-refused' && brief !== null) return LOAD_ABOVE_MOST
   const replace = (sent as Partial<GenerateSent> | null)?.replace === true
   if (now.next!.planned && !replace) return ALREADY_PLANNED
   const state = planStateOf(scene)
@@ -4504,21 +4554,371 @@ function generate(
   const replaced = state.weeks.get(monday)
   if (replaced !== undefined) publishedWeekReplaced(scene, replaced)
   // Made today: a plan made again shows another day than the one it replaces.
-  state.plan =
+  const plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : scene === 'triathlon' || scene === 'brick'
+      : ofSeveralSports(scene)
         ? triathlonPlan(monday, dayBefore(0))
         : planTowardsEvent(monday, dayBefore(0), false)
-  state.weeks.set(
-    monday,
-    scene === 'triathlon'
+  const made = withBricks(scene)
+    ? brickWeek(monday, dayBefore(0))
+    : ofSeveralSports(scene)
       ? triathlonWeek(monday, dayBefore(0))
-      : scene === 'brick'
-        ? brickWeek(monday, dayBefore(0))
-        : plannedWeek(monday, dayBefore(0), false),
-  )
+      : plannedWeek(monday, dayBefore(0), false)
+  // The brief sent is kept with the plan, and the week says what it set.
+  const week = brief === null ? made : withBrief(made, brief, scene)
+  state.plan = withTargetOf(plan, week)
+  state.weeks.set(monday, week)
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
+}
+
+// --- the week's brief -------------------------------------------------------------------------
+
+/** The server's sentence of a brief whose load is above the most, copied from `app/planner/brief.py`. */
+const LOAD_ABOVE_MOST = {
+  status: 422,
+  body: { detail: 'The load asked is more than this week may carry' },
+}
+
+/** Every length from the least to the most, one step apart, in seconds. */
+function lengthsOf(least: number, most: number, step: number): number[] {
+  const lengths: number[] = []
+  for (let seconds = least; seconds <= most; seconds += step) {
+    lengths.push(seconds)
+  }
+  return lengths
+}
+
+/** The key templates a brief of the bike alone may ask, invented. */
+const BIKE_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
+  {
+    id: 'bike_short_intervals',
+    name: 'Short intervals',
+    sport: 'bike',
+    levels: 5,
+    level: 1,
+  },
+  {
+    id: 'bike_long_intervals',
+    name: 'Long intervals',
+    sport: 'bike',
+    levels: 3,
+    level: 0,
+  },
+  {
+    id: 'bike_over_unders',
+    name: 'Over-unders',
+    sport: 'bike',
+    levels: 4,
+    level: 0,
+  },
+]
+
+/** The key templates of a plan of the three sports, invented. */
+const SEVERAL_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
+  ...BIKE_TEMPLATES.slice(0, 2),
+  {
+    id: 'run_short_intervals',
+    name: 'Short run intervals',
+    sport: 'run',
+    levels: 3,
+    level: 0,
+  },
+  {
+    id: 'run_long_intervals',
+    name: 'Long run intervals',
+    sport: 'run',
+    levels: 3,
+    level: 1,
+  },
+  {
+    id: 'swim_short_intervals',
+    name: 'Short swim intervals',
+    sport: 'swim',
+    levels: 4,
+    level: 0,
+  },
+  {
+    id: 'swim_css_set',
+    name: 'CSS set',
+    sport: 'swim',
+    levels: null,
+    level: null,
+  },
+]
+
+/**
+ * What a brief of the scene's week from `monday` may hold, invented in the
+ * scene's own terms: the bike alone has no split, no brick day and no long
+ * run; the scenes of three sports have them all, the brick and brief scenes
+ * the brick scene's two brick days.
+ */
+function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
+  const date = (day: Weekday) => daysAfter(monday, WEEKDAYS.indexOf(day))
+  const base = {
+    week_start: monday,
+    week_end: daysAfter(monday, 6),
+    phase: 'base' as const,
+    kind: 'build' as const,
+    planned_days: 7,
+  }
+  if (!ofSeveralSports(scene)) {
+    return {
+      ...base,
+      sports: ['bike'],
+      refused:
+        scene === 'refused' ? (NO_WEEK_PASSES.body.detail as string) : null,
+      load: { methodology: 380, set_by: 'progression', most: 412.5 },
+      split: {
+        step: 5,
+        least: 10,
+        methodology: [{ sport: 'bike', share: 1 }],
+        suggested: [{ sport: 'bike', percent: 100 }],
+      },
+      bricks: [],
+      days: WEEKDAYS.map((day) => ({
+        day,
+        date: date(day),
+        allowed: day === 'mon' ? [] : ['bike'],
+      })),
+      keys: {
+        least: 1,
+        most: 2,
+        per_sport: [{ sport: 'bike', most: 2 }],
+        templates: BIKE_TEMPLATES,
+        methodology: [
+          { template: 'bike_long_intervals', level: 0 },
+          { template: 'bike_over_unders', level: 0 },
+        ],
+      },
+      long: [
+        {
+          sport: 'bike',
+          least: 3600,
+          most: 10800,
+          lengths: lengthsOf(3600, 10800, 900),
+          methodology: 9000,
+        },
+      ],
+    }
+  }
+  const allowed: Record<Weekday, PlannedSport[]> = {
+    mon: ['swim'],
+    tue: ['bike', 'swim'],
+    wed: ['bike', 'run', 'swim'],
+    thu: ['run'],
+    fri: ['bike', 'run'],
+    sat: ['bike', 'run'],
+    sun: [],
+  }
+  return {
+    ...base,
+    sports: ['bike', 'run', 'swim'],
+    refused: null,
+    load: { methodology: 500, set_by: 'progression', most: 540 },
+    split: {
+      step: 5,
+      least: 10,
+      methodology: [
+        { sport: 'bike', share: 0.5 },
+        { sport: 'run', share: 0.35 },
+        { sport: 'swim', share: 0.15 },
+      ],
+      suggested: [
+        { sport: 'bike', percent: 50 },
+        { sport: 'run', percent: 35 },
+        { sport: 'swim', percent: 15 },
+      ],
+    },
+    bricks: withBricks(scene)
+      ? [
+          {
+            day: 'wed',
+            date: date('wed'),
+            kinds: ['bike_run', 'swim_bike', 'swim_run', 'swim_bike_run'],
+            preferred: 'swim_run',
+            methodology: 'swim_run',
+          },
+          {
+            day: 'sat',
+            date: date('sat'),
+            kinds: ['bike_run'],
+            preferred: 'bike_run',
+            methodology: 'bike_run',
+          },
+        ]
+      : [
+          {
+            day: 'sat',
+            date: date('sat'),
+            kinds: ['bike_run'],
+            preferred: 'bike_run',
+            // Every second week: this one holds none.
+            methodology: null,
+          },
+        ],
+    days: WEEKDAYS.map((day) => ({
+      day,
+      date: date(day),
+      allowed: allowed[day],
+    })),
+    keys: {
+      least: 2,
+      most: 3,
+      per_sport: [
+        { sport: 'bike', most: 2 },
+        { sport: 'run', most: 1 },
+        { sport: 'swim', most: 1 },
+      ],
+      templates: SEVERAL_TEMPLATES,
+      methodology: [
+        { template: 'bike_long_intervals', level: 0 },
+        { template: 'run_short_intervals', level: 0 },
+        { template: 'swim_short_intervals', level: 0 },
+      ],
+    },
+    long: [
+      {
+        sport: 'bike',
+        least: 3600,
+        most: 10800,
+        lengths: lengthsOf(3600, 10800, 900),
+        methodology: 10800,
+      },
+      {
+        sport: 'run',
+        least: 1800,
+        most: 5400,
+        lengths: lengthsOf(1800, 5400, 300),
+        methodology: 4500,
+      },
+    ],
+  }
+}
+
+/** `GET /plan/brief`: refused as Generate refuses, in its order; else the scene's options. */
+function weekBrief(
+  weekStart: string,
+  scene: PlanScene,
+  methodology: MethodologyScene,
+  inputs: Inputs,
+  history: History,
+): { status: number; body: unknown } {
+  if (!planHasAthlete(scene, inputs, history)) return NO_ATHLETE
+  const now = planAnswer(scene, methodology, inputs, history)
+  if (weekStart !== now.next!.week_start) return NOT_THE_WEEK
+  if (now.missing.length > 0) {
+    const said = now.missing.map((one) => one.sentence).join(' ')
+    return { status: 409, body: { detail: said.replace(/\.$/, '') } }
+  }
+  return { status: 200, body: briefOptions(scene, weekStart) }
+}
+
+/** The brief of the `brief` scene's week: every field set, with a reason. */
+const A_BRIEF: BriefSent = {
+  load: 480,
+  split: { bike: 50, run: 35, swim: 15 },
+  bricks: [{ day: 'sat', kind: 'bike_run' }],
+  days: {
+    mon: ['swim'],
+    tue: ['bike', 'swim'],
+    wed: ['run', 'swim'],
+    thu: ['run'],
+    fri: ['bike', 'run'],
+    sat: ['bike', 'run'],
+  },
+  keys: [
+    { template: 'bike_long_intervals', level: 1 },
+    { template: 'run_short_intervals' },
+    { template: 'swim_short_intervals', level: 0 },
+  ],
+  long: { bike: 10800, run: 4500 },
+  why: 'Made-up: a race rehearsal on Saturday, so no swim and run brick midweek',
+}
+
+const SPORT_ORDER: PlannedSport[] = ['bike', 'run', 'swim']
+
+/**
+ * The week as made with a brief, roughly as the server answers it: the brief
+ * as its plan's copy holds it, in the server's orders, its target set by the
+ * brief when the brief sets the load, and no brick left out when the brief
+ * says which bricks the week has. The sessions stay the scene's own.
+ */
+function withBrief(
+  week: PlannedWeek,
+  brief: BriefSent,
+  scene: PlanScene,
+): PlannedWeek {
+  const templates = briefOptions(scene, week.week_start).keys.templates
+  const set: WeekBriefSet = {
+    by: 'athlete',
+    why: brief.why?.trim() ? brief.why : null,
+    load: brief.load ?? null,
+    split:
+      brief.split == null
+        ? null
+        : SPORT_ORDER.flatMap((sport) => {
+            const percent = brief.split?.[sport]
+            return percent === undefined ? [] : [{ sport, percent }]
+          }),
+    bricks:
+      brief.bricks == null
+        ? null
+        : [...brief.bricks].sort(
+            (a, b) => WEEKDAYS.indexOf(a.day) - WEEKDAYS.indexOf(b.day),
+          ),
+    days:
+      brief.days == null
+        ? null
+        : WEEKDAYS.flatMap((day) => {
+            const sports = brief.days?.[day]
+            return sports === undefined
+              ? []
+              : [
+                  {
+                    day,
+                    sports: SPORT_ORDER.filter((one) => sports.includes(one)),
+                  },
+                ]
+          }),
+    keys:
+      brief.keys == null
+        ? null
+        : brief.keys.map((one) => ({
+            template: one.template,
+            name:
+              templates.find((each) => each.id === one.template)?.name ??
+              one.template,
+            level: one.level ?? null,
+          })),
+    long:
+      brief.long == null
+        ? null
+        : SPORT_ORDER.flatMap((sport) => {
+            const seconds = brief.long?.[sport]
+            return seconds === undefined ? [] : [{ sport, seconds }]
+          }),
+  }
+  return {
+    ...week,
+    ...(set.load === null
+      ? {}
+      : { target_load: set.load, set_by: 'brief' as const }),
+    left_out: set.bricks === null ? week.left_out : [],
+    brief: set,
+  }
+}
+
+/** The plan with its generated week's target and what set it, as its week has them. */
+function withTargetOf(plan: StoredPlan, week: PlannedWeek): StoredPlan {
+  return {
+    ...plan,
+    weeks: plan.weeks.map((one) =>
+      one.generated
+        ? { ...one, target_load: week.target_load, set_by: week.set_by }
+        : one,
+    ),
+  }
 }
 
 /** The weeks generated in the whole weeks that share a day with the period. */
@@ -5080,10 +5480,7 @@ function plannedSession(
         body: {
           ...one,
           week_start: monday,
-          snapshot:
-            scene === 'triathlon' || scene === 'brick'
-              ? TRIATHLON_SNAPSHOT
-              : SNAPSHOT,
+          snapshot: ofSeveralSports(scene) ? TRIATHLON_SNAPSHOT : SNAPSHOT,
           ...stepsOf(one, twoKindsOf(scene, monday, one)),
           published: sent !== undefined,
           published_at: sent?.at ?? null,
@@ -5511,6 +5908,14 @@ function answer(
       }
     case 'POST /api/v1/plan/generate':
       return generate(sent, planScene, methodology, inputs, history)
+    case 'GET /api/v1/plan/brief':
+      return weekBrief(
+        url.searchParams.get('week_start') ?? '',
+        planScene,
+        methodology,
+        inputs,
+        history,
+      )
     case 'GET /api/v1/plan/weeks':
       return planWeeks(
         url.searchParams.get('from') ?? '',

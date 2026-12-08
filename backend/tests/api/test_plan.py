@@ -24,6 +24,7 @@ from app.api.athlete import NO_ATHLETE
 from app.api.plan import _session_step
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
+from app.athlete.week import week_of
 from app.db.base import Base
 from app.db.models import (
     Athlete,
@@ -42,7 +43,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
 from app.planner.model import REASONS, PlannedStep, Snapshot
-from app.planner.plan import MadePlan, make_plan, title_of
+from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -991,6 +992,7 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
         "kind": week.kind,
         "planned_days": week.planned_days,
         "target_load": week.target_load,
+        "set_by": week.set_by,
         "load": math.fsum(one.load for one in sessions),
         "seconds": sum(one.seconds for one in sessions),
         # The reference cyclist's plan is of the bike alone.
@@ -1027,6 +1029,8 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
             for id, one in zip(ids, sessions, strict=True)
         ],
         "left_out": [],
+        # Made with no brief.
+        "brief": None,
     }
 
 
@@ -1944,6 +1948,44 @@ def test_a_weeks_legs_say_their_brick_and_a_brick_it_does_not_hold_is_left_out(
     ]
 
 
+def test_a_brick_the_week_was_not_asked_to_hold_is_not_left_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # The same plan, whose copy says the week was asked for no brick (the week
+    # brief, stage 3: with no brief, the bricks come every second week).
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS],
+        made_at=NOW,
+        parameters={**WITH_BRICKS, "bricks_asked": []},
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == []
+
+
+def test_a_brick_the_week_was_asked_to_hold_and_does_not_is_left_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters={**WITH_BRICKS, "bricks_asked": [["wed", "bike_run"], ["sun", "bike_run"]]},
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == [
+        {"day": "2027-01-20", "kind": "bike_run", "sentence": LEFT_OUT_SENTENCE}
+    ]
+
+
 def test_a_week_of_a_plan_that_reads_no_brick_leaves_none_out(
     api: TestClient, engine: Engine, athlete_id: uuid.UUID
 ) -> None:
@@ -2155,3 +2197,717 @@ def test_two_legs_with_one_place_answer_no_brick(
     assert [one["brick"] for one in week["sessions"]] == [None, None]
     assert a_planned_session(api, str(ride))["brick"] is None
     assert a_planned_session(api, str(run))["brick"] is None
+
+
+# --- the week brief (stage 3) ----------------------------------------------------------------
+#
+# The triathlete of `triathlete` with a brick day on Saturday, a ride then a run, as
+# the reference triathlete with a brick: Polarized, the week of the 18th generated on
+# Wednesday the 13th, with no week before it.
+
+BRIEF = "/api/v1/plan/brief"
+# The fixed sentences of a brief refused by its shape.
+DAY_WITHOUT_SPORT = "A day of the brief names at least one sport"
+NOT_A_BRIEF = "That is not a brief a week can take"
+WHY_TOO_LONG = "The reason given is too long"
+WHY = "A made-up reason"
+
+
+def brick_days(engine: Engine, athlete_id: uuid.UUID, bricks: dict[str, str]) -> None:
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        setting.bricks = bricks
+
+
+@pytest.fixture
+def brick_triathlete(engine: Engine, triathlete: uuid.UUID) -> uuid.UUID:
+    brick_days(engine, triathlete, {"sat": "bike_run"})
+    return triathlete
+
+
+def options(api: TestClient, week_start: date = MONDAY) -> dict[str, Any]:
+    response = api.get(BRIEF, params={"week_start": week_start.isoformat()})
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
+def options_refused(api: TestClient, week_start: date = MONDAY) -> str:
+    response = api.get(BRIEF, params={"week_start": week_start.isoformat()})
+    assert response.status_code == 409, response.text
+    detail: str = response.json()["detail"]
+    return detail
+
+
+def with_brief(
+    api: TestClient, brief: dict[str, Any] | None, *, week_start: date = MONDAY, **more: Any
+) -> Any:
+    """A Generate of the week from `week_start` sent with `brief`; its response."""
+    return api.post(GENERATE, json={**sent(week_start, None), "brief": brief, **more})
+
+
+def generated_with(api: TestClient, brief: dict[str, Any], week_start: date = MONDAY) -> Any:
+    response = with_brief(api, brief, week_start=week_start)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def brief_refused(api: TestClient, brief: Any, status: int = 422) -> Any:
+    response = with_brief(api, brief)
+    assert response.status_code == status, response.text
+    return response.json()["detail"]
+
+
+def stored_copy(engine: Engine, monday: date = MONDAY) -> dict[str, Any]:
+    with Session(engine) as session:
+        plan = session.get_one(Plan, uuid.UUID(the_plan_id(engine, monday)))
+        copy: dict[str, Any] = plan.parameters
+        return copy
+
+
+def the_week(api: TestClient, monday: date = MONDAY) -> dict[str, Any]:
+    (week,) = weeks_of(api, monday.isoformat(), monday.isoformat())
+    return week
+
+
+def reading_now(engine: Engine, athlete_id: uuid.UUID, now: datetime = NOW) -> Any:
+    """The planner's reading of the week Generate makes now, written nowhere."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        inputs = what_generate_reads(session, athlete, reference_installed(), now).inputs
+    assert inputs is not None
+    return brief_reading(inputs)
+
+
+def reference_installed() -> Installed:
+    return Installed([reference.polarized()])
+
+
+def a_week_later(engine: Engine, clock: Clock, athlete_id: uuid.UUID) -> None:
+    """Wednesday the 20th, after a sync that day: Generate makes the week of the 25th."""
+    clock.now = NOW + timedelta(days=7)
+    with Session(engine) as session, session.begin():
+        synced(session, athlete_id, clock.now)
+
+
+# The planned days of the triathlete's week of the 18th, with the sports their
+# windows allow: Monday, her rest day, has none; every other day a window that
+# names no sport, which allows all three.
+TRIATHLON_DAYS = [
+    {
+        "day": day,
+        "date": f"2027-01-{18 + at}",
+        "allowed": [] if day == "mon" else ["bike", "run", "swim"],
+    }
+    for at, day in enumerate(WEEKDAYS)
+]
+
+
+def test_what_a_brief_of_a_triathletes_week_may_hold(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    reading = reading_now(engine, brick_triathlete)
+    built = reading.built
+
+    answer = options(api)
+
+    # The figures of the week built and the most a brief may ask are the planner's
+    # (`tests.planner.test_plan` works them out by hand on a made-up file).
+    assert answer["load"]["most"] == reading.first.most
+    assert answer["keys"]["methodology"] == [
+        {"template": one.template_id, "level": one.level} for one in built.week.sessions if one.key
+    ]
+    run_long = [one.seconds for one in built.week.sessions if one.reason == "long"]
+    # Her easy rides: no brick in the first week (none with no generated week before).
+    rides = [one.seconds for one in built.week.sessions if one.sport == "bike" and not one.key]
+    assert answer == {
+        "week_start": "2027-01-18",
+        "week_end": "2027-01-24",
+        # No event: the base, and its first week a build week.
+        "phase": "base",
+        "kind": "build",
+        "planned_days": 7,
+        "sports": ["bike", "run", "swim"],
+        "refused": None,
+        "load": {
+            # The progression on the reference load of 450: 450 x 1.06 = 477.
+            "methodology": 477.0,
+            "set_by": "progression",
+            "most": reading.first.most,
+        },
+        "split": {
+            "step": 5,
+            "least": 10,
+            # The shares of `fill.SHARES` for the three sports: they add up to 1.
+            "methodology": [
+                {"sport": "bike", "share": 0.5},
+                {"sport": "run", "share": 0.3},
+                {"sport": "swim", "share": 0.2},
+            ],
+            # 10 each, and the 70 left five at a time to the furthest behind.
+            "suggested": [
+                {"sport": "bike", "percent": 50},
+                {"sport": "run", "percent": 30},
+                {"sport": "swim", "percent": 20},
+            ],
+        },
+        "bricks": [
+            {
+                "day": "sat",
+                "date": "2027-01-23",
+                # Saturday is the long ride's day: a brick with no ride is refused there.
+                "kinds": ["bike_run", "swim_bike", "swim_bike_run"],
+                "preferred": "bike_run",
+                # No generated week before this one: no brick (decided by the athlete
+                # on 2026-12-08).
+                "methodology": None,
+            }
+        ],
+        "days": TRIATHLON_DAYS,
+        "keys": {
+            # One to two a week, at most two rides, one run and one swim.
+            "least": 1,
+            "most": 2,
+            "per_sport": [
+                {"sport": "bike", "most": 2},
+                {"sport": "run", "most": 1},
+                {"sport": "swim", "most": 1},
+            ],
+            # The file's key templates, all of planned sports; nothing planned before,
+            # so each at its first level.
+            "templates": [
+                {
+                    "id": "bike_short_intervals",
+                    "name": "Short intervals",
+                    "sport": "bike",
+                    "levels": 5,
+                    "level": 0,
+                },
+                {
+                    "id": "bike_long_intervals",
+                    "name": "Long intervals",
+                    "sport": "bike",
+                    "levels": 3,
+                    "level": 0,
+                },
+                {
+                    "id": "run_short_intervals",
+                    "name": "Short run intervals",
+                    "sport": "run",
+                    "levels": 3,
+                    "level": 0,
+                },
+                {
+                    "id": "run_long_intervals",
+                    "name": "Long run intervals",
+                    "sport": "run",
+                    "levels": 3,
+                    "level": 0,
+                },
+                {
+                    "id": "swim_short_intervals",
+                    "name": "Short swim intervals",
+                    "sport": "swim",
+                    "levels": 4,
+                    "level": 0,
+                },
+                {
+                    "id": "swim_long_intervals",
+                    "name": "Long swim intervals",
+                    "sport": "swim",
+                    "levels": 3,
+                    "level": 0,
+                },
+            ],
+            "methodology": answer["keys"]["methodology"],
+        },
+        "long": [
+            # Easy rides from 45 minutes (indoors) to 5 hours (outdoors); the week
+            # built holds one easy ride, not called long, which is the bike's first
+            # slot and so what a brief's long ride sets.
+            {
+                "sport": "bike",
+                "least": 2_700,
+                "most": 18_000,
+                "lengths": list(range(2_700, 18_001, 300)),
+                "methodology": rides[0],
+            },
+            # Easy runs from 30 minutes to 2 hours 30 minutes.
+            {
+                "sport": "run",
+                "least": 1_800,
+                "most": 9_000,
+                "lengths": list(range(1_800, 9_001, 300)),
+                "methodology": run_long[0],
+            },
+        ],
+    }
+    # Of the week built: a key session or more, the long run its one long session, and
+    # one easy ride, with no leg of a brick.
+    assert answer["keys"]["methodology"]
+    assert len(run_long) == 1
+    assert len(rides) == 1
+    assert all(one.brick is None for one in built.week.sessions)
+    assert answer["load"]["most"] > 477.0
+
+
+def test_the_bricks_a_week_holds_with_no_brief_are_said_after_a_week_without_one(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    generate(api)
+    a_week_later(engine, clock, brick_triathlete)
+
+    (brick,) = options(api, NEXT_MONDAY)["bricks"]
+
+    # The week of the 18th held no leg: the week of the 25th holds Saturday's brick.
+    assert brick == {
+        "day": "sat",
+        "date": "2027-01-30",
+        "kinds": ["bike_run", "swim_bike", "swim_bike_run"],
+        "preferred": "bike_run",
+        "methodology": "bike_run",
+    }
+
+
+def test_a_brick_day_that_is_not_planned_or_of_no_kind_allowed(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    # Monday is her rest day, where no brick is allowed; Wednesday her long run's day,
+    # where only a swim then a run is.
+    brick_days(engine, triathlete, {"mon": "bike_run", "wed": "swim_run"})
+
+    assert options(api)["bricks"] == [
+        {
+            "day": "mon",
+            "date": "2027-01-18",
+            "kinds": [],
+            "preferred": "bike_run",
+            "methodology": None,
+        },
+        {
+            "day": "wed",
+            "date": "2027-01-20",
+            "kinds": ["swim_run"],
+            "preferred": "swim_run",
+            "methodology": None,
+        },
+    ]
+
+
+def test_the_brief_is_refused_in_generates_order_with_its_sentences(
+    api: TestClient, engine: Engine
+) -> None:
+    assert options_refused(api) == NO_ATHLETE
+    with Session(engine) as session, session.begin():
+        an_athlete(session)
+
+    # A week Generate does not make now, before what is missing; then what is missing,
+    # each as Generate says it.
+    assert options_refused(api, NEXT_MONDAY) == refusal(api, week_start=NEXT_MONDAY)
+    assert options_refused(api, NEXT_MONDAY) == NOT_THE_WEEK.removesuffix(".")
+    assert options_refused(api) == refusal(api)
+    assert options_refused(api) == (
+        "The last sync with Intervals.icu is too old to plan from. Sync first."
+        " A week cannot be planned without an FTP."
+        " No window of the weekly template allows the bike."
+        " No methodology is chosen"
+    )
+
+
+def test_a_week_whose_default_is_refused_still_answers_its_limits(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with Session(engine) as session, session.begin():
+        # Every day of the week the athlete cannot train.
+        for day in week_of(MONDAY).days:
+            session.add(AvailabilityOverride(athlete_id=ready, local_date=day, windows=[]))
+
+    answer = options(api)
+
+    assert answer["refused"] == "No window of the week is long enough for a key session"
+    assert answer["keys"]["methodology"] == []
+    assert [one["methodology"] for one in answer["long"]] == [None]
+    # The limits stand: every planned day with no sport allowed, the bike's long ride.
+    assert answer["days"] == [
+        {"day": day, "date": f"2027-01-{18 + at}", "allowed": []} for at, day in enumerate(WEEKDAYS)
+    ]
+    assert answer["sports"] == ["bike"]
+    assert answer["split"]["suggested"] == [{"sport": "bike", "percent": 100}]
+    assert [one["id"] for one in answer["keys"]["templates"]] == [
+        "bike_short_intervals",
+        "bike_long_intervals",
+    ]
+
+
+def test_the_brief_reading_writes_nothing_and_needs_a_login(
+    anonymous: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    before = every_table(engine)
+    assert anonymous.get(BRIEF, params={"week_start": "2027-01-18"}).status_code == 401
+    assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
+
+    response = anonymous.get(BRIEF, params={"week_start": "2027-01-18"})
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert anonymous.get(BRIEF).status_code == 422
+    assert every_table(engine) == before
+
+
+# --- Generate with a brief -------------------------------------------------------------------
+
+# One brief a field, each what the triathlete's week of the 18th can take, and the
+# brief as the generated week says it.
+EACH_FIELD: list[tuple[dict[str, Any], dict[str, Any]]] = [
+    ({"load": 400.0}, {"load": 400.0}),
+    (
+        {"split": {"swim": 15, "bike": 60, "run": 25}},
+        {
+            "split": [
+                {"sport": "bike", "percent": 60},
+                {"sport": "run", "percent": 25},
+                {"sport": "swim", "percent": 15},
+            ]
+        },
+    ),
+    (
+        {"bricks": [{"day": "sat", "kind": "bike_run"}]},
+        {"bricks": [{"day": "sat", "kind": "bike_run"}]},
+    ),
+    ({"days": {"sun": ["run", "bike"]}}, {"days": [{"day": "sun", "sports": ["bike", "run"]}]}),
+    (
+        {"keys": [{"template": "run_long_intervals"}]},
+        {"keys": [{"template": "run_long_intervals", "name": "Long run intervals", "level": None}]},
+    ),
+    ({"long": {"run": 4_800}}, {"long": [{"sport": "run", "seconds": 4_800}]}),
+]
+NOTHING_SET = {
+    "load": None,
+    "split": None,
+    "bricks": None,
+    "days": None,
+    "keys": None,
+    "long": None,
+}
+
+
+@pytest.mark.parametrize(("brief", "said"), EACH_FIELD)
+def test_generate_takes_each_field_of_a_brief_and_the_week_says_it(
+    api: TestClient,
+    engine: Engine,
+    brick_triathlete: uuid.UUID,
+    brief: dict[str, Any],
+    said: dict[str, Any],
+) -> None:
+    answer = generated_with(api, {**brief, "why": WHY})
+
+    week = the_week(api)
+    assert week["brief"] == {"by": "athlete", "why": WHY, **NOTHING_SET, **said}
+    set_by = "brief" if "load" in brief else "progression"
+    assert week["set_by"] == answer["plan"]["weeks"][0]["set_by"] == set_by
+    assert "brief" in stored_copy(engine)
+
+
+def test_generate_takes_a_brief_with_every_field(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    brief: dict[str, Any] = {}
+    said: dict[str, Any] = {}
+    for one, shown in EACH_FIELD:
+        brief.update(one)
+        said.update(shown)
+
+    answer = generated_with(api, brief)
+
+    assert answer["plan"]["weeks"][0]["set_by"] == "brief"
+    assert answer["plan"]["weeks"][0]["target_load"] == 400.0
+    week = the_week(api)
+    assert week["brief"] == {"by": "athlete", "why": None, **said}
+    assert week["set_by"] == "brief"
+    # The run's first easy session lasts what was asked (it is the run's only easy
+    # session besides the brick's leg, so it is not called the long run), the key
+    # session is the one asked, and Saturday's brick is held.
+    sessions = week["sessions"]
+    assert [
+        one["seconds"]
+        for one in sessions
+        if one["sport"] == "run" and not one["key"] and one["brick"] is None
+    ] == [4_800]
+    assert [one["title"] for one in sessions if one["key"] and one["sport"] == "run"] == [
+        "Long run intervals"
+    ]
+    assert [one["brick"]["kind"] for one in sessions if one["brick"] is not None] == [
+        "bike_run",
+        "bike_run",
+    ]
+
+
+def test_a_week_made_with_no_brief_says_none_and_its_target_as_set(
+    api: TestClient, brick_triathlete: uuid.UUID
+) -> None:
+    generate(api)
+
+    week = the_week(api)
+
+    assert week["brief"] is None
+    assert week["set_by"] == "progression"
+
+
+def test_a_key_session_of_a_file_changed_since_is_named_by_its_id(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    generated_with(api, {"keys": [{"template": "run_long_intervals", "level": 1}]})
+    set_on_the_plan(engine, the_plan_id(engine, MONDAY), methodology_hash=ANOTHER_HASH)
+
+    assert the_week(api)["brief"]["keys"] == [
+        {"template": "run_long_intervals", "name": "run_long_intervals", "level": 1}
+    ]
+
+
+def test_a_brief_with_nothing_set_is_no_brief_and_its_why_is_dropped(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    generated_with(api, {**NOTHING_SET, "why": "x" * 600})
+
+    assert "brief" not in stored_copy(engine)
+    assert the_week(api)["brief"] is None
+
+
+def test_a_why_of_spaces_is_none_and_one_of_the_most_characters_is_kept(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    generated_with(api, {"load": 400.0, "why": "   "})
+    assert stored_copy(engine)["brief_why"] is None
+    # Who filled it and why are not compared: the same brief with a reason of 500
+    # characters is the same plan, and its reason is not stored again.
+    generated_with(api, {"load": 400.0, "why": "y" * 500})
+    assert counts(engine)["plan"] == 1
+
+
+@pytest.mark.parametrize(
+    ("brief", "sentence"),
+    [
+        ({"days": {"sat": []}}, DAY_WITHOUT_SPORT),
+        # Checked first: a day with no sport, then the constructors.
+        ({"days": {"sat": []}, "load": -1.0}, DAY_WITHOUT_SPORT),
+        (
+            {"bricks": [{"day": "sat", "kind": "bike_run"}, {"day": "sat", "kind": "swim_bike"}]},
+            NOT_A_BRIEF,
+        ),
+        ({"days": {"sun": ["run", "run"]}}, NOT_A_BRIEF),
+        ({"split": {"bike": 101, "run": -1, "swim": 0}}, NOT_A_BRIEF),
+        ({"split": {}}, NOT_A_BRIEF),
+        # A share that is not whole is a sentence, not the framework's list.
+        ({"split": {"bike": 12.5, "run": 67.5, "swim": 20}}, NOT_A_BRIEF),
+        # Checked after a day with no sport and before the reason's length.
+        ({"days": {"sat": []}, "split": {"bike": 12.5}}, DAY_WITHOUT_SPORT),
+        ({"split": {"bike": 12.5}, "why": "z" * 501}, NOT_A_BRIEF),
+        ({"long": {"run": 0}}, NOT_A_BRIEF),
+        ({"load": -0.5}, NOT_A_BRIEF),
+        ({"keys": [{"template": ""}]}, NOT_A_BRIEF),
+        ({"keys": [{"template": "run_long_intervals", "level": -1}]}, NOT_A_BRIEF),
+        ({"load": 400.0, "why": "z" * 501}, WHY_TOO_LONG),
+        # The constructors before the reason's length.
+        ({"load": -1.0, "why": "z" * 501}, NOT_A_BRIEF),
+        # The check of the brief: its case's sentence, with no full stop.
+        ({"split": {"bike": 100}}, "The split names every sport of this week's plan, and no other"),
+        ({"long": {"swim": 1_800}}, "That sport has no long session this week"),
+        ({"load": 10_000.0}, "The load asked is more than this week may carry"),
+    ],
+)
+def test_a_brief_that_cannot_be_is_refused_with_its_sentence_and_stores_nothing(
+    api: TestClient,
+    engine: Engine,
+    brick_triathlete: uuid.UUID,
+    brief: dict[str, Any],
+    sentence: str,
+) -> None:
+    assert brief_refused(api, brief) == sentence
+    assert counts(engine) == NOTHING
+
+
+def test_a_load_that_is_not_finite_is_not_a_brief(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    # JSON as Python reads it takes Infinity.
+    response = api.post(
+        GENERATE,
+        content='{"week_start": "2027-01-18", "brief": {"load": Infinity}}',
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == NOT_A_BRIEF
+    assert counts(engine) == NOTHING
+
+
+@pytest.mark.parametrize("share", ["Infinity", "-Infinity", "NaN"])
+def test_a_share_that_is_not_finite_is_not_a_brief(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID, share: str
+) -> None:
+    # JSON as Python reads it takes Infinity and NaN.
+    response = api.post(
+        GENERATE,
+        content=(
+            '{"week_start": "2027-01-18", "brief": {"split": '
+            f'{{"bike": {share}, "run": 30, "swim": 20}}}}}}'
+        ),
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == NOT_A_BRIEF
+    assert counts(engine) == NOTHING
+
+
+def test_whole_shares_sent_as_floats_are_the_whole_numbers(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    generated_with(api, {"split": {"bike": 60.0, "run": 25.0, "swim": 15.0}})
+    as_floats = (stored_copy(engine), the_week(api)["brief"]["split"])
+
+    generated_with(api, {"split": {"bike": 60, "run": 25, "swim": 15}})
+
+    # The same plan: the second Generate stores nothing new.
+    assert counts(engine)["plan"] == 1
+    assert as_floats == (stored_copy(engine), the_week(api)["brief"]["split"])
+    assert stored_copy(engine)["brief"]["split"] == {"bike": 60, "run": 25, "swim": 15}
+    assert as_floats[1] == [
+        {"sport": "bike", "percent": 60},
+        {"sport": "run", "percent": 25},
+        {"sport": "swim", "percent": 15},
+    ]
+
+
+@pytest.mark.parametrize(
+    "brief",
+    [
+        {"pace": 1},
+        {"bricks": [{"day": "sat", "kind": "bike_run", "legs": 2}]},
+        {"keys": [{"template": "run_long_intervals", "minutes": 60}]},
+        {"split": {"row": 100}},
+        {"days": {"someday": ["bike"]}},
+    ],
+)
+def test_a_brief_of_another_shape_is_the_frameworks_422(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID, brief: dict[str, Any]
+) -> None:
+    detail = brief_refused(api, brief)
+
+    assert isinstance(detail, list)
+    assert counts(engine) == NOTHING
+
+
+def test_bricks_and_sports_sent_out_of_order_are_taken_in_order(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    brick_days(engine, brick_triathlete, {"sat": "bike_run", "sun": "bike_run"})
+
+    generated_with(
+        api,
+        {
+            "bricks": [{"day": "sun", "kind": "bike_run"}, {"day": "sat", "kind": "bike_run"}],
+            "days": {"sun": ["swim", "bike", "run"], "tue": ["swim", "run"]},
+        },
+    )
+
+    stored = stored_copy(engine)["brief"]
+    assert stored["bricks"] == [["sat", "bike_run"], ["sun", "bike_run"]]
+    assert stored["days"] == {"sun": ["bike", "run", "swim"], "tue": ["run", "swim"]}
+    assert the_week(api)["brief"]["days"] == [
+        {"day": "tue", "sports": ["run", "swim"]},
+        {"day": "sun", "sports": ["bike", "run", "swim"]},
+    ]
+
+
+def test_the_same_brief_twice_stores_one_plan(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    brief = {"load": 400.0, "keys": [{"template": "run_long_intervals"}], "why": WHY}
+    first = generated_with(api, brief)
+    stored = every_table(engine)
+    clock.now = NOW + timedelta(hours=1)
+
+    again = generated_with(api, brief)
+
+    assert again == first
+    assert every_table(engine) == stored
+
+
+# --- what the reading suggests, sent back ----------------------------------------------------
+
+
+def suggested(answer: dict[str, Any], field: str) -> dict[str, Any]:
+    """A brief of one field as the reading of the week suggests it."""
+    if field == "split":
+        return {"split": {one["sport"]: one["percent"] for one in answer["split"]["suggested"]}}
+    if field == "keys":
+        return {"keys": answer["keys"]["methodology"]}
+    if field == "long":
+        return {
+            "long": {
+                one["sport"]: one["methodology"]
+                for one in answer["long"]
+                if one["methodology"] is not None
+            }
+        }
+    assert field == "bricks"
+    return {
+        "bricks": [
+            {"day": one["day"], "kind": one["methodology"]}
+            for one in answer["bricks"]
+            if one["methodology"] is not None
+        ]
+    }
+
+
+@pytest.mark.parametrize("field", ["split", "keys", "long"])
+def test_what_the_reading_suggests_of_a_field_is_taken_by_generate(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID, field: str
+) -> None:
+    brief = suggested(options(api), field)
+    assert all(brief.values())
+
+    generated_with(api, brief)
+
+    assert set(stored_copy(engine)["brief"]) == {field}
+    assert the_week(api)["brief"][field]
+
+
+def test_the_brick_the_reading_suggests_is_taken_by_generate(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    # On the week of the 25th, after a week of no leg, the reading suggests the brick.
+    generate(api)
+    a_week_later(engine, clock, brick_triathlete)
+    brief = suggested(options(api, NEXT_MONDAY), "bricks")
+    assert brief == {"bricks": [{"day": "sat", "kind": "bike_run"}]}
+
+    generated_with(api, brief, NEXT_MONDAY)
+
+    assert stored_copy(engine, NEXT_MONDAY)["brief"] == {"bricks": [["sat", "bike_run"]]}
+    week = the_week(api, NEXT_MONDAY)
+    assert [one["brick"]["kind"] for one in week["sessions"] if one["brick"] is not None] == [
+        "bike_run",
+        "bike_run",
+    ]
+
+
+def test_everything_the_reading_suggests_is_taken_by_generate_at_once(
+    api: TestClient, engine: Engine, brick_triathlete: uuid.UUID
+) -> None:
+    answer = options(api)
+    brief: dict[str, Any] = {"load": answer["load"]["methodology"]}
+    for field in ("split", "keys", "long", "bricks"):
+        brief.update(suggested(answer, field))
+    # With no week before, the reading suggests no brick: the empty list.
+    assert brief["bricks"] == []
+
+    generated_with(api, brief)
+
+    week = the_week(api)
+    assert set(stored_copy(engine)["brief"]) == {"load", "split", "keys", "long", "bricks"}
+    assert week["brief"]["load"] == week["target_load"] == answer["load"]["methodology"]
+    assert week["set_by"] == "brief"

@@ -52,6 +52,11 @@ from tests.planner.outlines import (
         ({"first_position": 1.0}, "first_position"),
         ({"event_day": FIRST - timedelta(days=1)}, "before the first week"),
         ({"event_day": sunday(3), "first_position": 1}, "first_position"),
+        ({"first_target": -1.0}, "first week's target"),
+        ({"first_target": math.nan}, "first week's target"),
+        ({"first_target": math.inf}, "first week's target"),
+        ({"first_target": True}, "first week's target"),
+        ({"first_target": "a lot"}, "first week's target"),
     ],
 )
 def test_inputs_out_of_range_are_refused(
@@ -69,6 +74,22 @@ def test_inputs_out_of_range_are_refused(
 
     with pytest.raises(ValueError, match=message):
         OutlineInputs(**given)
+
+
+def test_a_first_target_of_none_or_from_zero_is_accepted(tmp_path: Path) -> None:
+    methodology = loaded(tmp_path)
+
+    assert inputs(methodology).first_target is None
+    for target in (0.0, 0, 250.5):
+        given = OutlineInputs(
+            methodology=methodology,
+            first_week=week(0),
+            event_day=None,
+            reference_load=100.0,
+            fitness=40.0,
+            first_target=target,
+        )
+        assert given.first_target == target
 
 
 def test_ceilings_of_every_phase_from_zero_and_none_are_accepted(tmp_path: Path) -> None:

@@ -12,6 +12,7 @@ import json
 import math
 import os
 from datetime import date, datetime, time, timedelta
+from fractions import Fraction
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -35,6 +36,7 @@ from app.api import (
     sync,
 )
 from app.athlete import availability as rules
+from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
@@ -42,6 +44,8 @@ from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import Sport
 from app.planner import bricks
+from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
+from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
     REASONS,
     Item,
@@ -91,6 +95,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
     "plan-session.json": plan.PlannedSessionDetail,
+    # What a brief of the week may hold (the week brief, stage 3); no screen reads it yet.
+    "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
     "publish-run.json": publish.PublishRun,
     # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
@@ -396,6 +402,63 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
     assert triathlon["left_out"] == [
         {"day": "2026-12-17", "kind": "bike_run", "sentence": bricks.LEFT_OUT}
     ]
+    # The first week was made with no brief; the second with one of the athlete's
+    # that set no load, so its target is the progression's. Its bricks are the two
+    # days asked, the one held and the one left out, and its split a whole week on
+    # the steps of the brief.
+    assert week["brief"] is None
+    assert week["set_by"] == triathlon["set_by"] == "progression"
+    brief = triathlon["brief"]
+    assert brief["by"] == "athlete"
+    assert brief["load"] is None
+    assert [one["sport"] for one in brief["split"]] == list(sports)
+    assert sum(one["percent"] for one in brief["split"]) == 100
+    assert all(one["percent"] % STEP_PERCENT == 0 for one in brief["split"])
+    assert [date.fromisoformat(one["day"]).weekday() for one in triathlon["left_out"]] == [3]
+    assert brief["bricks"] == [
+        {"day": "thu", "kind": "bike_run"},
+        {"day": "sun", "kind": "bike_run"},
+    ]
+
+
+def test_the_brief_example_holds_together() -> None:
+    """The made-up reading of a week of the bike and the run: its constants and lengths are
+    the brief's own, its suggested split is `on_the_steps` of its shares, and what the
+    week built with no brief holds is among what a brief may ask.
+
+    The shares are `SHARES` of the bike and the run rescaled: 0.5 / 0.8 = 0.625 and
+    0.3 / 0.8 = 0.375, on the steps 65 and 35.
+    """
+    example = json.loads((_examples() / "plan-brief.json").read_text())
+    split = example["split"]
+    days = example["days"]
+    keys = example["keys"]
+
+    assert (split["step"], split["least"]) == (STEP_PERCENT, LEAST_PERCENT)
+    shares = {one["sport"]: Fraction(one["share"]) for one in split["methodology"]}
+    assert shares == dict(planned_shares(example["sports"]))
+    assert [
+        {"sport": sport, "percent": percent} for sport, percent in on_the_steps(shares).items()
+    ] == split["suggested"]
+    week = week_of(date.fromisoformat(example["week_start"]))
+    assert example["week_end"] == week.last_day.isoformat()
+    assert [(one["day"], one["date"]) for one in days] == [
+        (WEEKDAYS[day.weekday()], day.isoformat()) for day in week.days[: example["planned_days"]]
+    ]
+    assert all(set(one["allowed"]) <= set(example["sports"]) for one in days)
+    for brick in example["bricks"]:
+        assert brick["methodology"] in (None, brick["preferred"])
+        assert brick["date"] == week.days[WEEKDAYS.index(brick["day"])].isoformat()
+    assert [one["sport"] for one in keys["per_sport"]] == example["sports"]
+    by_id = {one["id"]: one for one in keys["templates"]}
+    assert keys["least"] <= len(keys["methodology"]) <= keys["most"]
+    for one in keys["methodology"]:
+        assert one["level"] == by_id[one["template"]]["level"]
+    for one in example["long"]:
+        assert one["lengths"] == list(range(one["least"], one["most"] + 1, STEP))
+        assert one["methodology"] is None or one["methodology"] in one["lengths"]
+    assert example["load"]["methodology"] <= example["load"]["most"]
+    assert example["refused"] is None
 
 
 def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:

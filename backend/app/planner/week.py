@@ -17,16 +17,24 @@ nothing of the athlete's. The same inputs give an equal answer.
 The work is `weeks_by_count`, which answers the week of every count of key
 sessions for a target or none, with W-RAMP judged or not; `build_week` asks it
 with the week's own target and chooses between the counts.
+
+A week may come with a brief (`WeekInputs.brief`, `app.planner.brief`; the week
+brief, stage 3): its days, bricks, split, key sessions and long sessions, each
+read only when it is set, take the place of what the builder would choose. A
+week with no brief, or with a brief that sets nothing, is built exactly as
+before.
 """
 
 import math
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, time
+from fractions import Fraction
 from itertools import chain, pairwise
 from typing import Literal
 
-from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
+from app.athlete.availability import WEEKDAYS, Limits, Weekday, Window, length_seconds
+from app.athlete.bricks import BrickKind
 from app.athlete.preferences import Preferences
 from app.athlete.week import DAYS_IN_A_WEEK
 from app.methodology.loader import LoadedMethodology
@@ -38,6 +46,8 @@ from app.methodology.schema import (
     Sport,
 )
 from app.planner.bricks import asked, brick_slots, legs
+from app.planner.brief import WeekBrief, narrowed
+from app.planner.brief import shares as brief_shares
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -72,6 +82,7 @@ RefusalCase = Literal[
     "no_css",
     "no_window_for_a_key_session",
     "key_sessions_cannot_be_placed",
+    "long_session_does_not_fit",
     "no_week_passes",
 ]
 
@@ -87,6 +98,8 @@ SENTENCES: dict[RefusalCase, str] = {
         "The week's windows cannot hold the key sessions the methodology asks for "
         "and keep its rules between them."
     ),
+    # Said only of a week whose brief asks a long session (the week brief, stage 3).
+    "long_session_does_not_fit": "The long session asked does not fit this week.",
     "no_week_passes": "No week that the windows can hold passes the methodology's rules.",
 }
 
@@ -164,6 +177,17 @@ class WeekInputs:
     sessions of the week before. `sports` are the sports the week is planned
     for: one or more of bike, run and swim, each once, in that order; the bike
     alone unless told otherwise.
+
+    `brief` is the week's brief (`app.planner.brief.WeekBrief`; the week brief,
+    stage 3), None by default: what it sets takes the place of what the builder
+    would choose, and a field it leaves None is chosen as without a brief. Its
+    caller checks it first (`app.planner.brief.check`); what no checked brief can
+    ask is refused here with a ValueError: a split that does not name exactly the
+    week's sports or gives one a share of 0, a key session that is not a key
+    template of the week's phase, is of a sport not planned or asks a level its
+    template does not have, and a long session of a sport not planned, with no
+    long session or no easy template in the phase, or not a multiple of `STEP`.
+    Its load is not read here: the outline's target carries it.
     """
 
     methodology: LoadedMethodology
@@ -176,6 +200,7 @@ class WeekInputs:
     fitness_before: float
     before: Sequence[PlannedSession] = ()
     sports: tuple[Sport, ...] = (BIKE,)
+    brief: WeekBrief | None = None
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -193,6 +218,43 @@ class WeekInputs:
             or not math.isfinite(fitness)
         ):
             raise ValueError("the fitness before the week is a finite number")
+        if self.brief is not None:
+            if not isinstance(self.brief, WeekBrief):
+                raise ValueError("a week's brief is a WeekBrief")
+            _hold_to_the_week(self.brief, self)
+
+
+def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
+    """Refuse, with a ValueError, what a brief that passed its check against the week cannot
+    ask (`WeekInputs`)."""
+    phase = inputs.methodology.phase(inputs.week.phase)
+    if brief.split is not None:
+        if set(brief.split) != set(inputs.sports):
+            raise ValueError("a brief's split names every sport of the week, and no other")
+        if any(share <= 0 for share in brief.split.values()):
+            raise ValueError("a brief's split gives every sport of the week a share above 0")
+    if brief.keys is not None:
+        by_id = {one.id: one for one in phase.key_sessions.templates}
+        for choice in brief.keys:
+            template = by_id.get(choice.template)
+            if template is None:
+                raise ValueError("a key session asked is a key template of the week's phase")
+            if template.sport not in inputs.sports:
+                raise ValueError("a key session asked is of a sport the week is planned for")
+            if choice.level is not None and (
+                template.levels is None or choice.level >= len(template.levels)
+            ):
+                raise ValueError("a key session's level asked is one of its template's levels")
+    if brief.long is not None:
+        for sport, seconds in brief.long.items():
+            if (
+                sport not in inputs.sports
+                or sport not in LONG_SPORTS
+                or not any(one.sport == sport for one in phase.fill_sessions.templates)
+            ):
+                raise ValueError("a long session asked is of a planned sport that has one")
+            if seconds % STEP:
+                raise ValueError("a long session asked lasts a multiple of 300 seconds")
 
 
 @dataclass(frozen=True)
@@ -240,13 +302,18 @@ class CountWeek:
     `keys` are the key sessions of the count as made, before they are placed;
     `placed` the same sessions where they go, or None when they cannot all be
     placed; `built` the week of the count, or None when there is none.
-    `broken` names, when the sessions were placed and no week passed, the
-    invariants the attempt at the top broke when the slots lay the top out,
-    and otherwise those of the key sessions alone, each once, in the order of
-    the table of spec 11.1; it is empty otherwise. It is never empty for
-    sessions placed with no week: had the checks found nothing in that
-    attempt, the search with the target not looked at would have passed it
-    (`_count_week`).
+    `long_fits` is False when the sessions were placed and a long session the
+    week's brief asks could not be laid out in any state of the easy training
+    (`_Easy.start`; the week brief, stage 3): the count then has no week and
+    nothing else was tried. It is True otherwise, and always without a brief
+    that asks a long session. `broken` names, when the sessions were placed,
+    the long session fits and no week passed, the invariants the attempt at
+    the top broke when the slots lay the top out, and otherwise those of the
+    lowest state (`_Easy.start`: the key sessions alone, or with the long
+    session asked), each once, in the order of the table of spec 11.1; it is empty otherwise. It is
+    never empty for sessions placed with no week when the long session fits:
+    had the checks found nothing in that attempt, the search with the target
+    not looked at would have passed it (`_count_week`).
     """
 
     count: int
@@ -254,6 +321,7 @@ class CountWeek:
     placed: tuple[PlannedSession, ...] | None
     built: BuiltWeek | None
     broken: tuple[InvariantId, ...]
+    long_fits: bool = True
 
 
 def _needed_fill(template: FillTemplate, preferences: Preferences) -> bool:
@@ -480,8 +548,11 @@ def _first_after(cycle: Sequence[KeyTemplate], before: Sequence[PlannedSession])
     return (ids.index(last.template_id) + 1) % len(ids)
 
 
-def _level(template: KeyTemplate, levels: Mapping[str, int]) -> int | None:
-    """The template's level: `levels`'s, its first when not named, its last when past it."""
+def level_of(template: KeyTemplate, levels: Mapping[str, int]) -> int | None:
+    """The template's level: `levels`'s, its first when not named, its last when past it.
+
+    Public since the week brief (stage 3): the brief's reading on the API says the
+    level a template would be planned at by this rule rather than repeat it."""
     if template.levels is None:
         return None
     return min(levels.get(template.id, 0), len(template.levels) - 1)
@@ -520,10 +591,21 @@ class _Easy:
     seconds grows along it. For one sport, as the bike alone by default, the
     states are no easy riding and every amount of it the slots lay out.
 
-    States are searched from the top down within the target, no easy session
-    being tried even above it; when none passes, from the top up with the
-    target not looked at, and the first that passes is planned, even above the
-    target (`_count_week`). With every easy session of one template the load
+    A week brief (the week brief, stage 3) changes two things. Its split gives
+    the shares `furthest_behind` reads (`shares`, `SHARES` when None). A long
+    session it asks of a sport (`long`) makes the sport's first slot last
+    exactly that in every amount (`allocate`'s `first`), and the sport never
+    stands at no easy time: its lowest amount is the least its slots lay out
+    with that first slot, and the walk's first state (`start`) holds it, as it
+    holds 0 for every other sport. That state takes the place of no easy
+    session wherever it is used below. When a sport with a long session asked
+    has no slot, or no amount lays its long session out, there is no state
+    (`start` is None) and the count has no week.
+
+    States are searched from the top down within the target, the first state
+    of the walk being tried even above it; when none passes, from the top up
+    with the target not looked at, and the first that passes is planned, even
+    above the target (`_count_week`). With every easy session of one template the load
     grows with the total, so no state below the top is over the target and
     that first one is the least easy training that passes. With templates of
     different load a second in one week, a state below the top can be over the
@@ -547,10 +629,13 @@ class _Easy:
     judge_ramp: bool
     long_shares: Mapping[Sport, float | None]
     bricks: tuple[BrickSlots, ...] = ()
+    shares: Mapping[Sport, Fraction] | None = None
+    long: Mapping[Sport, int] = field(default_factory=dict)
     _lengths: dict[tuple[Sport, int], tuple[int, ...] | None] = field(
         default_factory=dict, compare=False, repr=False
     )
     _walk: list[State] = field(default_factory=list, compare=False, repr=False)
+    _start: list[State | None] = field(default_factory=list, compare=False, repr=False)
 
     @property
     def sports(self) -> tuple[Sport, ...]:
@@ -594,8 +679,9 @@ class _Easy:
     def lengths(self, sport: Sport, seconds: int) -> tuple[int, ...] | None:
         """The lengths `allocate` gives `seconds` of the sport over its slots, or None when
         they cannot lay it out; the sport's key sessions and its bricks' legs that are not
-        main ones are its other sessions, and a held brick's main slot is always among
-        those laid out (`at_least`)."""
+        main ones are its other sessions, a held brick's main slot is always among
+        those laid out (`at_least`), and the first slot lasts the long session asked of
+        the sport, when there is one (`first`)."""
         if (sport, seconds) not in self._lengths:
             of_sport = [one for one in self.keys if one.sport == sport]
             slots = self.slots[sport]
@@ -607,6 +693,7 @@ class _Easy:
                 long_share=self.long_shares.get(sport),
                 at_least=1
                 + max((at for at, one in enumerate(slots) if one.brick is not None), default=0),
+                first=self.long.get(sport),
             )
         return self._lengths[(sport, seconds)]
 
@@ -618,6 +705,33 @@ class _Easy:
                 return more
             more += STEP
         return None
+
+    @property
+    def start(self) -> State | None:
+        """The walk's first state: 0 for each sport, but for a sport whose long session a
+        brief asks, its least amount (`next_amount` from 0); None when such a sport has no
+        slot or no amount."""
+        if not self._start:
+            amounts: list[int] = []
+            found: State | None = None
+            if all(sport in self.sports for sport in self.long):
+                for sport in self.sports:
+                    least = self.next_amount(sport, 0) if sport in self.long else 0
+                    if least is None:
+                        break
+                    amounts.append(least)
+                else:
+                    found = tuple(amounts)
+            self._start.append(found)
+        return self._start[0]
+
+    def first(self) -> State:
+        """`start`, which the caller has seen is a state."""
+        start = self.start
+        if start is None:
+            # Cannot happen: `_count_week` asks for states only when there is one.
+            raise ValueError("the easy training has a first state")
+        return start
 
     def after(self, state: State) -> State | None:
         """The state the walk takes after `state`, or None at its end."""
@@ -635,7 +749,7 @@ class _Easy:
             + self.legs_seconds_of(sport)
             for sport, amount in zip(sports, state, strict=True)
         }
-        moving = furthest_behind(seconds, able)
+        moving = furthest_behind(seconds, able, self.shares)
         return tuple(
             nexts[sport] or 0 if sport == moving else amount
             for sport, amount in zip(sports, state, strict=True)
@@ -646,7 +760,7 @@ class _Easy:
         (None: to its end)."""
         walk = self._walk
         if not walk:
-            walk.append((0,) * len(self.sports))
+            walk.append(self.first())
         while upto is None or sum(walk[-1]) <= upto:
             following = self.after(walk[-1])
             if following is None:
@@ -658,20 +772,22 @@ class _Easy:
         """The states whose total is at most `top`, the highest total first.
 
         For one sport or none, the amounts from `top` down that the slots lay
-        out, and none: the same states, found without walking from none.
+        out, and none unless a long session is asked: the same states, found
+        without walking from the first.
         """
         if len(self.sports) <= 1:
             for seconds in range(top, 0, -STEP):
                 if self.lengths(self.sports[0], seconds) is not None:
                     yield (seconds,)
-            yield (0,) * len(self.sports)
+            if self.first() == (0,) * len(self.sports):
+                yield (0,) * len(self.sports)
             return
         yield from reversed([one for one in self._walked(top) if sum(one) <= top])
 
     def up(self, top: int) -> Iterator[State]:
         """The states whose total is at least `top`, the lowest total first."""
         if len(self.sports) <= 1:
-            if top == 0:
+            if top == 0 and self.first() == (0,) * len(self.sports):
                 yield (0,) * len(self.sports)
             for seconds in range(max(top, STEP), self.room + 1, STEP):
                 if self.lengths(self.sports[0], seconds) is not None:
@@ -685,7 +801,7 @@ class _Easy:
         """The state whose total is `seconds`, or None when there is none."""
         if len(self.sports) <= 1:
             if seconds == 0:
-                return (0,) * len(self.sports)
+                return (0,) * len(self.sports) if self.first() == (0,) * len(self.sports) else None
             return (seconds,) if self.lengths(self.sports[0], seconds) is not None else None
         return next((one for one in self._walked(seconds) if sum(one) == seconds), None)
 
@@ -769,13 +885,14 @@ class _Easy:
     ) -> tuple[PlannedSession, ...] | None:
         """The week's sessions in a state when that attempt passes, or None.
 
-        It passes when its load is at most the target when `within_target` (no
-        easy session is tried even above it), and the checks find nothing.
+        It passes when its load is at most the target when `within_target` (the
+        walk's first state, no easy session without a long session asked, is
+        tried even above it), and the checks find nothing.
         """
         sessions = self.sessions(state)
         if (
             within_target
-            and sum(state) > 0
+            and state != self.first()
             and self.over_target(math.fsum(one.load for one in sessions))
         ):
             return None
@@ -825,26 +942,28 @@ def _count_week(
     phase: Methodology,
     context: WeekContext,
     days: Sequence[date],
-    cycle: Sequence[KeyTemplate],
-    first: int,
+    chosen: Sequence[tuple[KeyTemplate, int | None]],
     target: float | None,
     judge_ramp: bool,
     bricks: Sequence[BrickSlots] = (),
 ) -> CountWeek:
     """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3).
 
-    `bricks` are the week's bricks that have a window, none by default: their
-    days are wishes to the placement of the key sessions, and a brick whose day
-    took a key session is left out of this count's week; the others are held.
+    `chosen` are the count's key templates, each with its level. `bricks` are
+    the week's bricks that have a window, none by default: their days are
+    wishes to the placement of the key sessions, and a brick whose day took a
+    key session is left out of this count's week; the others are held.
+
+    With a brief (the week brief, stage 3), its split gives the shares of the
+    slots and of the walk, and its long sessions their first slots' lengths
+    (`_Easy`). When a long session asked cannot be laid out, the count has no
+    week (`CountWeek.long_fits`).
     """
     phase_name = inputs.week.phase
     monday = inputs.week.week.first_day
-    chosen = _choose(cycle, first, count, phase.key_sessions.per_sport_max)
     keys = tuple(
-        key_session(
-            one, _level(one, inputs.levels), day=monday, start=_MADE_AT, snapshot=inputs.snapshot
-        )
-        for one in chosen
+        key_session(one, level, day=monday, start=_MADE_AT, snapshot=inputs.snapshot)
+        for one, level in chosen
     )
     placed = place_keys(
         keys,
@@ -860,6 +979,8 @@ def _count_week(
     key_days = {one.day for one in placed}
     held = tuple(one for one in bricks if one.day not in key_days)
     long_session = phase.fill_sessions.long_session
+    brief = inputs.brief
+    shares = None if brief is None or brief.split is None else brief_shares(brief.split)
     easy = _Easy(
         inputs=inputs,
         phase_name=phase_name,
@@ -877,6 +998,7 @@ def _count_week(
             # Only the week before is looked back on, as the checks do.
             before=[one for one in inputs.before if one.day < monday],
             bricks=held,
+            shares=shares,
         ),
         target=target,
         judge_ramp=judge_ramp,
@@ -885,7 +1007,13 @@ def _count_week(
             for sport in inputs.sports
         },
         bricks=held,
+        shares=shares,
+        long={} if brief is None or brief.long is None else dict(brief.long),
     )
+    if easy.start is None:
+        return CountWeek(
+            count=count, keys=keys, placed=placed, built=None, broken=(), long_fits=False
+        )
     top = easy.top()
     # From the top down within the target; then, when nothing passes, from the
     # top up to what the slots hold with the target not looked at: the first
@@ -908,9 +1036,10 @@ def _count_week(
         )
         return CountWeek(count=count, keys=keys, placed=placed, built=built, broken=())
     at_top = easy.at(top)
-    # With no easy session when no state has the top's total: the key sessions,
-    # and the held bricks' legs that are not main ones.
-    fullest = easy.sessions((0,) * len(easy.sports) if at_top is None else at_top)
+    # In the walk's first state when no state has the top's total: the key
+    # sessions, the held bricks' legs that are not main ones, and the long
+    # session asked, when there is one.
+    fullest = easy.sessions(easy.first() if at_top is None else at_top)
     return CountWeek(
         count=count,
         keys=keys,
@@ -918,6 +1047,51 @@ def _count_week(
         built=None,
         broken=_each_once(easy.found(fullest)),
     )
+
+
+def _windows_of(inputs: WeekInputs) -> Mapping[date, Sequence[Window]]:
+    """The windows the week is built and judged with: the athlete's, or, when its brief
+    names days, those the brief's days leave (`app.planner.brief.narrowed`; the week
+    brief, stage 3). The one place they are worked out."""
+    brief = inputs.brief
+    if brief is None or brief.days is None:
+        return inputs.windows
+    return narrowed(inputs.windows, brief.days, inputs.sports)
+
+
+def _bricks_wished(inputs: WeekInputs) -> Sequence[tuple[Weekday, BrickKind]]:
+    """The bricks the week is asked to hold, before `asked` looks at them: its brief's when
+    it sets them (the week brief, stage 3), the preferences' otherwise. The one place the
+    builder reads either."""
+    brief = inputs.brief
+    if brief is not None and brief.bricks is not None:
+        return brief.bricks
+    return inputs.preferences.bricks
+
+
+def _asked_keys(
+    phase: Methodology, inputs: WeekInputs
+) -> dict[int, list[tuple[KeyTemplate, int | None]]] | None:
+    """The one count of the key sessions the week's brief asks, with its templates and
+    levels in the brief's order, or None when the brief does not set them (the week
+    brief, stage 3).
+
+    Each template is the key template of the phase with the id asked, at the
+    level asked, or at `level_of` when the brief asks none. The constructor of
+    `WeekInputs` has refused an id the phase does not have.
+    """
+    brief = inputs.brief
+    if brief is None or brief.keys is None:
+        return None
+    by_id = {one.id: one for one in phase.key_sessions.templates}
+    chosen = [
+        (
+            by_id[one.template],
+            level_of(by_id[one.template], inputs.levels) if one.level is None else one.level,
+        )
+        for one in brief.keys
+    ]
+    return {len(chosen): chosen}
 
 
 def weeks_by_count(
@@ -940,7 +1114,7 @@ def weeks_by_count(
     2. The counts (`_counts`).
     3. For a count k: k templates of the cycle, walked from `first` on,
        wrapping round, a template skipped when its sport already has its
-       `per_sport_max` (`_choose`); each at its level (`_level`), made by
+       `per_sport_max` (`_choose`); each at its level (`level_of`), made by
        `key_session`. For the bike alone, the bike's templates in the file's
        order, k of them from `first` on.
     4. They are placed by `place_keys`; a count whose sessions cannot all be
@@ -963,7 +1137,7 @@ def weeks_by_count(
 
     When that finds nothing too, the count has no week, and `broken` names
     what the checks found in the attempt at the top, the state whose total is
-    the top, or with no easy session when no state has that total; it is
+    the top, or in the walk's first state when no state has that total; it is
     never empty (`CountWeek`).
 
     Bricks (the brick step of stage 3): the bricks asked in the week
@@ -973,30 +1147,59 @@ def weeks_by_count(
     week or no brick is left: the last try is exactly the week without
     bricks. A brick without a window changes nothing, so it is left out at
     once. Generate never refuses because of a brick.
+
+    The week's brief (`WeekInputs.brief`; the week brief, stage 3), each field
+    read only when it is set:
+
+    - `days`: the week is built and judged with the windows its days leave
+      (`_windows_of`), wherever the windows are read: the checks, the key
+      sessions' places, the slots and the bricks' windows.
+    - `bricks`: the bricks asked are those of the brief in place of the
+      preferences' (`_bricks_wished`), through `asked` as before; the empty
+      tuple asks for none.
+    - `split`: the shares a sport is furthest behind by, in the slots and in
+      the walk (`_count_week`, `_Easy`).
+    - `keys`: one count, of exactly the key sessions asked, each at the level
+      asked or, when it asks none, at its level (`level_of`), in place of the
+      counts and the cycle (`_asked_keys`); `first` is not read. The empty
+      tuple is a week with no key session.
+    - `long`: the first slot of a sport it names lasts exactly the seconds
+      asked, and the sport always has easy time; a count where no amount lays
+      it out has no week (`CountWeek.long_fits`).
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
     if refused is not None:
         return refused
     days = inputs.week.week.days[: inputs.week.planned_days]
+    windows = _windows_of(inputs)
     context = WeekContext(
         methodology=inputs.methodology,
-        windows={day: tuple(inputs.windows.get(day, ())) for day in days},
+        windows={day: tuple(windows.get(day, ())) for day in days},
         limits=inputs.limits,
         fitness_before=inputs.fitness_before,
         before=inputs.before,
         planned_days=inputs.week.planned_days,
     )
-    cycle = key_cycle(phase, inputs.sports)
-    if first is None:
-        first = _first_after(cycle, inputs.before)
-    elif isinstance(first, bool) or not 0 <= first < len(cycle):
-        raise ValueError("the first template is the index of one of the phase's key templates")
+    by_count = _asked_keys(phase, inputs)
+    if by_count is None:
+        cycle = key_cycle(phase, inputs.sports)
+        if first is None:
+            first = _first_after(cycle, inputs.before)
+        elif isinstance(first, bool) or not 0 <= first < len(cycle):
+            raise ValueError("the first template is the index of one of the phase's key templates")
+        by_count = {
+            count: [
+                (one, level_of(one, inputs.levels))
+                for one in _choose(cycle, first, count, phase.key_sessions.per_sport_max)
+            ]
+            for count in _counts(phase, inputs.week.planned_days, inputs.sports)
+        }
     preferences = inputs.preferences
     bricks = [
         found
         for day, kind in asked(
-            preferences.bricks,
+            _bricks_wished(inputs),
             inputs.week.week,
             inputs.week.planned_days,
             preferences.rest_day,
@@ -1014,7 +1217,6 @@ def weeks_by_count(
         )
         is not None
     ]
-    counts = _counts(phase, inputs.week.planned_days, inputs.sports)
     while True:
         weeks = tuple(
             _count_week(
@@ -1023,13 +1225,12 @@ def weeks_by_count(
                 phase=phase,
                 context=context,
                 days=days,
-                cycle=cycle,
-                first=first,
+                chosen=chosen,
                 target=target,
                 judge_ramp=judge_ramp,
                 bricks=bricks,
             )
-            for count in counts
+            for count, chosen in by_count.items()
         )
         if not bricks or any(one.built is not None for one in weeks):
             return weeks
@@ -1081,7 +1282,10 @@ def _no_week(least: CountWeek, windows: Mapping[date, Sequence[Window]]) -> Refu
 
     For key sessions not placed: `no_window_for_a_key_session` when none of
     them has, on a planned day, a window that allows its sport and is at least
-    as long as it; otherwise `key_sessions_cannot_be_placed`.
+    as long as it; otherwise `key_sessions_cannot_be_placed`. For key sessions
+    placed and a long session asked that no state lays out:
+    `long_session_does_not_fit` (the week brief, stage 3). Otherwise
+    `no_week_passes`.
     """
     if least.placed is None:
         long_enough = any(
@@ -1094,6 +1298,8 @@ def _no_week(least: CountWeek, windows: Mapping[date, Sequence[Window]]) -> Refu
         return _refusal(
             "key_sessions_cannot_be_placed" if long_enough else "no_window_for_a_key_session"
         )
+    if not least.long_fits:
+        return _refusal("long_session_does_not_fit")
     return _refusal("no_week_passes", least.broken)
 
 
@@ -1111,9 +1317,14 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
       a planned day that allows its sport and is as long as it:
       `no_window_for_a_key_session`;
     - they could not be placed otherwise: `key_sessions_cannot_be_placed`;
+    - they were placed and the long session the week's brief asks could not
+      be laid out (the week brief, stage 3): `long_session_does_not_fit`;
     - they were placed and no state of the easy training passed:
       `no_week_passes`, with the invariants its attempt at the top broke, or
-      its key sessions alone when no state has the top's total.
+      the walk's first state's when no state has the top's total.
+
+    The windows of the week are those its brief's days leave (`_windows_of`),
+    for the refusals too.
 
     A week within its target comes before any week above it. When every
     count's week is above its target, the one of the lowest load is chosen, a
@@ -1132,4 +1343,5 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     if weeks:
         return _chosen(weeks, inputs.methodology.phase(inputs.week.phase))
     days = inputs.week.week.days[: inputs.week.planned_days]
-    return _no_week(answer[-1], {day: inputs.windows.get(day, ()) for day in days})
+    windows = _windows_of(inputs)
+    return _no_week(answer[-1], {day: windows.get(day, ()) for day in days})

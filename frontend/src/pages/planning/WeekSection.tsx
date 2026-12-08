@@ -4,9 +4,11 @@ import { usePlanWeeks } from '../../api/plan'
 import type {
   LeftOut,
   PlannedWeek,
+  PlannedSport,
   PlanSession,
   SessionBrick,
   StoredPlan,
+  WeekBriefSet,
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
@@ -20,13 +22,18 @@ import {
   formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
+import { WEEKDAY_NAMES } from '../settings/weekdays'
 import styles from './planning.module.css'
 import {
   BRICK_NAMES,
+  BRIEF_BY,
   KIND_NAMES,
+  LONG_NAMES,
   PHASE_NAMES,
   SESSION_SPORTS,
+  SET_BY_NAMES,
   SPORT_NAMES,
+  levelName,
 } from './words'
 
 /**
@@ -81,6 +88,8 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
     { name: 'Phase', value: PHASE_NAMES[week.phase] },
     { name: 'Kind', value: KIND_NAMES[week.kind] },
     { name: 'Target load', value: formatNumber(week.target_load) },
+    // What set the target, in the Outline's words (the week brief, stage 3).
+    { name: 'Set by', value: SET_BY_NAMES[week.set_by] },
     { name: 'Planned load', value: formatNumber(week.load) },
     { name: 'Time', value: formatHours(week.seconds) },
   ]
@@ -101,6 +110,7 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
         </dl>
       </div>
       <BySport week={week} />
+      {week.brief !== null && <BriefSet brief={week.brief} />}
       {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
        * leaves out what limited the easy riding. The server judges the next
@@ -129,6 +139,90 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
       ))}
       <Days week={week} />
     </>
+  )
+}
+
+/** The days of a brief's sports by day, each with its sports in small letters. */
+const daySports = (sports: PlannedSport[]) =>
+  sports.map((sport) => SPORT_NAMES[sport].toLowerCase()).join(' and ')
+
+/**
+ * What the week's brief set, one line for each field it set, in the words of
+ * the brief's form, and the reason when one was given (the week brief, stage
+ * 3). Every value is the server's, as the plan's copy holds it.
+ */
+function BriefSet({ brief }: { brief: WeekBriefSet }) {
+  const headingId = useId()
+  const lines: { name: string; value: string }[] = []
+  if (brief.load !== null) {
+    lines.push({ name: 'Load', value: formatNumber(brief.load) })
+  }
+  if (brief.split !== null) {
+    lines.push({
+      name: 'Split',
+      value: brief.split
+        .map((one) => `${SPORT_NAMES[one.sport]} ${one.percent}%`)
+        .join(', '),
+    })
+  }
+  if (brief.bricks !== null) {
+    lines.push({
+      name: 'Bricks',
+      value:
+        brief.bricks.length === 0
+          ? 'no brick'
+          : brief.bricks
+              .map(
+                (one) =>
+                  `${WEEKDAY_NAMES[one.day]}, ${BRICK_NAMES[one.kind].toLowerCase()}`,
+              )
+              .join('; '),
+    })
+  }
+  if (brief.days !== null) {
+    lines.push({
+      name: 'Sports by day',
+      value: brief.days
+        .map((one) => `${WEEKDAY_NAMES[one.day]}, ${daySports(one.sports)}`)
+        .join('; '),
+    })
+  }
+  if (brief.keys !== null) {
+    lines.push({
+      name: 'Key sessions',
+      value:
+        brief.keys.length === 0
+          ? 'none'
+          : brief.keys
+              .map((one) =>
+                one.level === null
+                  ? one.name
+                  : `${one.name}, ${levelName(one.level).toLowerCase()}`,
+              )
+              .join('; '),
+    })
+  }
+  for (const one of brief.long ?? []) {
+    lines.push({
+      name: LONG_NAMES[one.sport],
+      value: formatDuration(one.seconds),
+    })
+  }
+  if (brief.why !== null) lines.push({ name: 'Why', value: brief.why })
+
+  return (
+    <div className={styles.briefSet}>
+      <h3 id={headingId} className={styles.briefSetHeading}>
+        {BRIEF_BY[brief.by]}
+      </h3>
+      <ul aria-labelledby={headingId} className={styles.briefSetList}>
+        {lines.map(({ name, value }) => (
+          <li key={name}>
+            <span className={styles.briefSetName}>{name}:</span> {value}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

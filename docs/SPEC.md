@@ -98,7 +98,7 @@ a rewrite.
 
 | # | Topic | Decision | Rationale |
 |---|---|---|---|
-| D1 | Where numbers come from | Deterministic code (rules and formulas) | Testable, auditable, reproducible |
+| D1 | Where numbers come from | Deterministic code (rules and formulas). Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths; every target and every step stays the code's (10.2, "The week brief as built") | Testable, auditable, reproducible |
 | D2 | Role of the LLM | Conversation only: explain, negotiate changes, summarize | The LLM never writes a training number |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
 | D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
@@ -566,6 +566,12 @@ the long run, and the brick step of stage 3 a fifth, the brick days.
   weekday, only to an athlete of two sports or more, of the kinds whose sports are
   all practiced, plus the kind stored for that day even when it is not among them;
   its form always sends the stored bricks, so a save never clears them (4.4).
+  Since the week brief of stage 3 a brick day is a day a brick may go on, not a
+  brick every week: with no brief a week holds its bricks every second week, and
+  none in a week with no generated week before it, and a week's brief decides
+  otherwise, a brick or none and which kind on each brick day (decided by the
+  athlete on 2026-12-08; 10.2, "The week brief as built"). The three rules above
+  are held against the kind a brief asks too.
 - **The rest day is a wish** (decided on 2026-12-02): the plan keeps it when the
   week allows, and it is not an invariant (10.3, 11.1). The screen says so.
 - **Where they are kept.** The preferences and the limits on the week (3.3) share
@@ -607,7 +613,10 @@ the long run, and the brick step of stage 3 a fifth, the brick days.
   of an athlete who practices the run reads it. Since the brick step of stage 3
   the week builder reads the brick days whose kind's sports are all planned (10.2,
   "Bricks as built"), and the copy of a plan's inputs holds those, only when there
-  is one, so a bike plan's copy is byte for byte as before.
+  is one, so a bike plan's copy is byte for byte as before. Since the week brief of
+  stage 3 the week builder reads the bricks a week is asked to hold: its brief's
+  when the brief sets them, the brick days every second week otherwise (10.2,
+  "The week brief as built").
 - **The methodology** (step 8 of stage 2, built on 2026-12-02) is chosen on
   Settings (4.4) from the installed files (9.1), by its id, and kept as
   `planning_setting.methodology_id`, on the row the preferences and the limits
@@ -1065,6 +1074,69 @@ history stay stage 3's (17); the screen edits nothing.
   The Publish block still says "The events to remove are those of a week that was
   generated again.", which leaves out the events of skipped and deleted sessions
   (14.2); its words are left to step 12.
+- **The week brief** (the week brief of stage 3, 2026-12-08). That the athlete
+  changes a week's brief on Planning was decided by the athlete on 2026-12-08;
+  the words, the layout and how the form starts are rulings of the week brief
+  step, but for the split starting from the server's `suggested` (a ruling
+  approved with the plan). The part stands in the Generate block, above the
+  button, under a heading "This week’s brief" (`BriefPart.tsx`,
+  `briefDraft.ts` in `src/pages/planning/`):
+  - Closed at first, it asks the server nothing and says "Generate fills the week
+    as the methodology does, unless the brief says otherwise." with a button
+    "Fill in this week’s brief". Opened, it asks `GET /plan/brief` (16) for the
+    Monday the server named (`next.week_start`), says "A part left off is filled
+    by the methodology, as with no brief.", and, when the week with no brief is
+    refused, "With no brief, this week is refused:" and the server's sentence.
+    "Close the brief" closes it and drops what was set; a week the server names
+    anew closes it too.
+  - A group a thing a brief may set, each a fieldset with a box that turns it on,
+    off at first and then showing what the methodology fills: **Load** ("Set the
+    load"; off, the target and what set it in the Outline's words; on, a field
+    starting from the server's figure as it is, with "At most" and the most when
+    there is one); **Split**, only for a plan of two sports or more ("Set the
+    split"; off, the shares the week aims at; on, a field a sport in whole
+    percents, starting from `suggested`, with "Each share in steps of 5%, at
+    least 10%, all adding up to 100%." in the server's figures); **Bricks**, only
+    with a brick day on a planned day ("Set the bricks"; off, each brick day's
+    kind this week or "no brick this week"; on, a choice of "No brick" or the
+    kinds the server allows that day); **Sports by day**, only with a planned day
+    that allows a sport ("Set the sports by day"; on, a box for each sport each
+    such day allows); **Key sessions** ("Set the key sessions"; off, the week's
+    key sessions by name and level, or "No key session this week."; on, how many
+    the week takes, a row a key session with its template and its level ("Level
+    1" for the first), Remove, and "Add a key session"); and **Long ride** and
+    **Long run**, for each sport the server lists ("Set the long ride"; off, its
+    length or "This week has no long ride."; on, a choice of the server's
+    lengths). Once any group is on, a field "Why (optional)".
+  - The form works out nothing and checks nothing: every list, bound and starting
+    value is the server's, and Generate, Generate again and "Replace it" send what
+    is set as the body's `brief`, a group that is off left out, and no brief while
+    every group is off, so the body is then as before. Generate waits only while
+    the Load field or a Split field of a group that is on is empty. A number goes
+    as typed, a day with no sport ticked goes with none, and the reason only when
+    it is not empty. A brief refused is a 422 with the server's sentence, shown as
+    any refusal, and the plan is not asked again; a 409 asks it again as before.
+    After a week is generated the part closes, every group off.
+  - A week already planned with a brief, when it is the plan's own week, starts
+    the groups from that brief, each it set on, so one thing can be changed and
+    the week generated again. A key session of a template this week's phase does
+    not have is dropped, a long session's length not among this week's lengths
+    leaves its group off, a key session the brief left to the engine starts at
+    the level the server says it would be planned at, a brick day the brief did
+    not name starts at "No brick", and a day it did not name with every sport it
+    allows ticked.
+  - A generated week shows "Set by" after "Target load", what set the target in
+    the Outline's words, "The week’s brief" when its brief set it; and a week made
+    with a brief lists, under "Set by you in this week’s brief", one line for each
+    field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
+    ride, Long run) and "Why" when a reason was given, all from the server's
+    `brief` (16).
+  - Settings says what a brick day is now (4.4). The mock's plan scenes `brief`,
+    the brick scene's plan with its week generated with a brief that sets every
+    field and gives a reason, and `brief-refused`, the triathlon scene, whose
+    Generate with any brief is refused with the sentence of `load_above_most`
+    (10.2), show the part; `GET /plan/brief` answers in every scene where
+    Generate can run.
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -1417,7 +1489,12 @@ thresholds.
     lost. The form always sends the bricks, the stored ones unchanged when they are
     not shown, so a save never clears them. It checks nothing, and the server's
     three refusals of a brick (3.4) stand under the form like the others. Where they
-    stand and every sentence are rulings of the brick step.
+    stand and every sentence are rulings of the brick step. Since the week brief
+    of stage 3 (2026-12-08) the section says, after "A brick is two or three
+    sessions back to back in one window, in race order.", and the form as its
+    second hint, "A brick day is a day a brick may go on. With no brief, a week
+    holds its bricks every second week; a week’s brief on Planning decides
+    otherwise." (3.4, 4.2; the words a ruling of the week brief step).
 - **A form checks nothing itself.** The server says what cannot be, in its fixed
   sentence, which stands under the form, and what was typed stays. The one
   exception: Save stays disabled while the event's day, the date of a day being
@@ -2225,9 +2302,9 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
 | `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0021 (`0021_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built") |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built") |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
-| `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other |
+| `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling, and since the week brief of stage 3 brief), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other. Migration 0024 (`0024_plan_week_set_by_brief`, the week brief of stage 3, 2026-12-08) widens `ck_plan_week_set_by`, keeping its name, to take `brief`, a week whose target its brief set (only the week a plan generates can be, 10.2); no row changed. Its downgrade puts the check of 0014 back, which the database refuses while a week set in a brief is stored: a stored plan is not removed to make room. That `set_by` takes `brief`, by migration 0024, is a ruling approved with the plan |
 | `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); who made it as it is (`origin`), whether it is locked (`locked`) and its status (`status`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0022 (`0022_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. `origin`, `locked` and `status` came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), each not null with a default, so every row stored before reads as Generate stored it: `origin` is `engine` for every session Generate stores and `manual` once a command changed it by hand; `locked` is false until a command locks it; `status` is `planned`, `skipped` (kept and marked, adding nothing to its week) or `deleted` (shown nowhere, its row kept) (decided by the athlete on 2026-12-07, step 11 of stage 3; 12.1, "Commands as built"). The table holds the two origins (`ck_planned_session_origin`) and the three statuses (`ck_planned_session_status`). Two questions are asked of a row, each in one place on the model, in a query or on a row: whether it stands (`PlannedSession.stands`: its status is `planned`) and whether it is listed (`PlannedSession.listed`: its status is not `deleted`). Whatever sums, checks, projects or publishes planned sessions reads those that stand; whatever shows them reads the listed ones and marks a skipped one (a ruling of step 11 of stage 3). Generate sets none of the three, the defaults standing; only `app/editing/store.py` changes them (below). The unit that is edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
 | `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. `reverted_by` is not built: it comes with undo (step 13 of stage 3, 12.4) |
@@ -4191,9 +4268,12 @@ every constraint names the invariant of 11.1 it bounds.
   `hold_on_miss` it counts planned sessions, "completed or missed", and with it
   completed ones. Nothing calls it yet: the week builder takes each template's
   level as an input (10.1), and which sessions were completed needs them matched
-  with planned ones (13.1). Every template stands at its first level until stage
-  3: Generate gives the week builder no levels (decided by the athlete on
-  2026-12-04, step 11 of stage 2; R33).
+  with planned ones (13.1). Every template stood at its first level until the
+  week brief of stage 3: Generate gave the week builder no levels (decided by the
+  athlete on 2026-12-04, step 11 of stage 2; R33). Since then Generate gives the
+  level each key template was last planned at, else its first (decided by the
+  athlete on 2026-12-08; 10.2, "The week brief as built"), and the ladder is still
+  called by nothing: no level rises by itself.
 - **The six constraints**, each naming the invariant of 11.1 it bounds. Since step
   9 of stage 2 each is applied by the validator to a week, or to the outline, as
   11.1 says. Each week reads the rules of its own phase, merged (9.2), and a rule
@@ -4282,7 +4362,10 @@ and reads no table:
   ceiling, and a name that is not a phase is refused;
 - `first_position`, a place in the cycle from 0 to below the cycle's length: the
   first week's, without an event. With an event it must be 0, its default, since
-  the places are then counted back (10.2).
+  the places are then counted back (10.2);
+- `first_target` (the week brief of stage 3), the load the first week aims at
+  when its brief sets one, a finite number from 0, or none, its default, when the
+  methodology fills it (10.2, "The week brief as built").
 
 An event before the first week, or an input outside its range, is refused with a
 `ValueError`. Where Generate reads the reference load and the fitness from is in
@@ -4290,8 +4373,9 @@ An event before the first week, or an input outside its range, is refused with a
 
 The outline holds its phases, each from its first day to its last; its weeks, each
 with its phase, its kind (build, recovery or taper), its planned days, the load it
-aims at and what set that target (`set_by`: progression, ramp or ceiling); and the
-event's day. How each is worked out is in 10.2.
+aims at and what set that target (`set_by`: progression, ramp or ceiling, and since
+the week brief of stage 3 `brief`, for a first week whose brief set its load); and
+the event's day. How each is worked out is in 10.2.
 
 The week builder (step 10; how it works is in 10.2 and 10.3) is a pure function of
 what its caller gives it (`WeekInputs`), and reads no table:
@@ -4313,9 +4397,10 @@ what its caller gives it (`WeekInputs`), and reads no table:
   the whole week (decided by the athlete on 2026-12-03);
 - `levels`, by key template id, the index of the level the template stands at. A
   template it does not name stands at its first (a ruling), and a level past a
-  template's last is its last (a ruling). Generate gives none, so every template
-  stands at its first until stage 3 (decided by the athlete on 2026-12-04, step 11
-  of stage 2; 9.4, R33);
+  template's last is its last (a ruling). Generate gave none, so every template
+  stood at its first (decided by the athlete on 2026-12-04, step 11 of stage 2;
+  9.4, R33), until the week brief of stage 3: since then Generate gives the levels
+  last planned (10.2, "The week brief as built");
 - `fitness_before`, fitness (8.6) on the day before the week, which `W-RAMP` steps
   from;
 - `before`, the planned sessions of the week before, none by default: the key
@@ -4324,7 +4409,12 @@ what its caller gives it (`WeekInputs`), and reads no table:
 - `sports` (step 9 of stage 3), the sports the week is planned for: one or more of
   bike, run and swim, each once, in that order, the bike alone by default. The
   builder takes them from its caller and reads no profile; since step 10 of stage 3
-  Generate passes the sports of the athlete's profile (10.2, "The plan as built").
+  Generate passes the sports of the athlete's profile (10.2, "The plan as built");
+- `brief` (the week brief of stage 3), the week's brief (`WeekBrief`), none by
+  default: what it sets takes the place of what the builder would choose, and a
+  field it leaves out is chosen as without a brief. Its caller checks it first;
+  the constructor refuses with a `ValueError` what no checked brief can ask
+  (10.2, "The week brief as built").
 
 A level that is not a whole number from 0, a fitness that is not a finite number, or
 sports that are not one or more of bike, run and swim, each once and in that order,
@@ -4387,6 +4477,9 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
    outline's targets (below), from a reference load the caller gives. Since step 11
    Generate reads it as the heaviest week of the last step cycle, not last week's
    completed load as this item first said (below, "The plan as built"; R31).
+   Since the week brief of stage 3 the week's brief may set the first week's
+   load, within the most the code allows, and a build week set so ends the
+   reference load's look-back (below, "The week brief as built").
 3. **Split by sport.** For triathlon, start from the event's typical time split and
    shift it by per-sport weights the athlete can adjust (a strong swimmer may lower the
    swim share). For a single sport, 100%. Stage 3: stage 2 plans the bike alone.
@@ -4395,14 +4488,20 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
    (`SHARES` in `app/planner/fill.py`; decided by the athlete on 2026-12-07, a
    default from no published source, R9). The event's typical split and the
    athlete's weights replace them in a later step of stage 3 ("The week as built",
-   below).
+   below). Since the week brief of stage 3 a week's brief may set the split in its
+   place (below, "The week brief as built").
 4. **Choose key sessions:** how many the phase allows, which templates, at which
-   level. Built in step 10 for the bike (below).
+   level. Built in step 10 for the bike (below). Since the week brief of stage 3,
+   unless the week's brief sets them, each template stands at the level it was
+   last planned at (below, "The week brief as built").
 5. **Fill** with low-intensity sessions until the first limit is reached: load target,
    weekly hours, or window capacity. The binding limit is reported ("limited by
    availability"). Built in step 10 for the bike, which reports the shares and the
-   ramp as limits too (below).
-6. **Schedule into windows** (10.3). Built in step 10 for the bike.
+   ramp as limits too (below). Since the week brief of stage 3 a week's brief may
+   set the long sessions' lengths (below, "The week brief as built").
+6. **Schedule into windows** (10.3). Built in step 10 for the bike. Since the week
+   brief of stage 3 a week's brief may narrow the sports a day's windows allow
+   and say which bricks the week holds (below, "The week brief as built").
 7. **Resolve targets:** turn every anchor-relative target into watts, pace or HR using
    the thresholds valid that day, and store the threshold snapshot on the session.
    The function that does it is built in step 9 (`resolve` in
@@ -4494,7 +4593,9 @@ marked "a ruling" below is the planner's, not the athlete's. The code is
   Sunday. The gain is linear in the load, so the most is found exactly. `set_by` names
   the value that set the target. Values within 1e-9 of the lowest tie, and the first
   in the order progression, ramp, ceiling sets the week (a ruling). Later weeks build
-  on the target as cut, taper weeks included.
+  on the target as cut, taper weeks included. Since the week brief of stage 3,
+  unless the first week's brief sets its load (`first_target`), set by `brief`
+  ("The week brief as built", below).
 - **A week with no planned days**, the event's week when the event is on a Monday,
   aims at 0, set by the progression (a ruling). So an event early in its week leaves
   the taper's last week almost nothing: with the Polarized taper of two weeks, whole,
@@ -4542,14 +4643,19 @@ inputs give an equal answer.
   not name the bike has 0 for both. Since step 6 of stage 3 `per_sport_max` may
   name the run and the swim too, so the bike's most can be under `per_week.max`
   and under the least; only the most is then tried, as above. Which count is kept
-  is below.
+  is below. Since the week brief of stage 3, unless the week's brief sets the key
+  sessions: then the one count tried is theirs ("The week brief as built",
+  below).
 - **The templates and their levels.** A count of k takes k of the phase's key
   templates of the bike in the file's order, going on from the template after the
   one of the week before's last key session, by day and start, and wrapping round
   to the first (decided by the athlete on 2026-12-03). With no key session of those
   templates in the week before, the file's first comes first (a ruling). Each is at
   its level of `levels` (10.1) and is made by `key_session` with every target
-  resolved against the snapshot.
+  resolved against the snapshot. Since the week brief of stage 3, unless the
+  week's brief sets the key sessions, each at the level it asks or at its level of
+  `levels`, which Generate now reads as the levels last planned ("The week brief
+  as built", below).
 - **Placing** the key sessions is 10.3. A count whose key sessions cannot all be
   placed has no week.
 - **The easy rides: the slots.** A window of a planned day can hold an easy ride
@@ -4575,7 +4681,9 @@ inputs give an equal answer.
   is held to the long ride's share of the week's time on the bike, rounded down to
   five minutes, by `W-LONG`'s own comparison (a ruling); fewer rides that cannot
   keep it make way for more. An easy ride is one `work` step of its template, and
-  starts when its window starts (8.5, 3.3).
+  starts when its window starts (8.5, 3.3). Since the week brief of stage 3,
+  unless the week's brief sets the long ride's length: the first then lasts
+  exactly that ("The week brief as built", below).
 - **The long ride.** The first easy ride is the week's long ride, with the reason
   `long`, only in a week of two or more easy rides; a week's only easy ride is
   `fill` (a ruling).
@@ -4753,7 +4861,10 @@ rules of `W-CROSS` that the builder shares with the validator.
   item 3 above are built in a later step of stage 3. How far behind its share a
   sport is, is its seconds over its share, compared as exact fractions, a tie to
   the earlier of bike, run, swim (`furthest_behind`, a ruling); that is the one
-  place the split is decided.
+  place the split is decided. Since the week brief of stage 3, unless the week's
+  brief sets the split, whose shares `furthest_behind` then reads; with none it
+  reads `SHARES` rescaled exactly over the sports compared (`planned_shares`),
+  which changes no comparison ("The week brief as built", below).
 - **When a sport's windows are full** (decided by the athlete on 2026-12-07), the
   others keep growing towards the week's target, rather than the week being held
   to the split.
@@ -4793,7 +4904,9 @@ rules of `W-CROSS` that the builder shares with the validator.
   then up with the target not looked at; `limited_by` is judged on the next state.
   For one sport the states are exactly the amounts above. With templates of
   different load a second, a state below the top can be over the target, as with
-  two easy-ride templates.
+  two easy-ride templates. Since the week brief of stage 3, unless the week's
+  brief sets a long session: its sport then starts the walk at the least amount
+  that lays it out ("The week brief as built", below).
 - **Sentences by sport** (a ruling). What stopped the easy training is said of the
   sport for a week of one sport, and of the easy sessions for several
   (`limited_by_sentence`): the five sentences of `LIMITED_BY` with "The easy
@@ -4894,15 +5007,22 @@ screen in 4.2, the tables in 6.
      (decided by the athlete on 2026-12-04, step 11 of stage 2).
   4. Otherwise it reads the rest: the event in force today (3.2); each day's
      windows, with the single days stored from today on and the day of a B or C
-     event closed (3.3); the limits; no levels, so every template stands at its
-     first until stage 3 (decided by the athlete on 2026-12-04, step 11 of stage
-     2; 9.4, R33); the reference load, the fitness and the week before (below).
-     `GET /plan` reads the same through `what_generate_reads`, for the week
-     Generate makes now.
+     event closed (3.3); the limits; no levels, so every template stood at its
+     first (decided by the athlete on 2026-12-04, step 11 of stage 2; 9.4, R33),
+     until the week brief of stage 3, since which it reads the levels last planned
+     (`levels_last_planned`, "The week brief as built", below); the reference
+     load, the fitness and the week before (below). `GET /plan` reads the same
+     through `what_generate_reads`, for the week Generate makes now. Since the
+     week brief steps 2 to 4 are `asked_reading`, which `GET /plan/brief` asks
+     too, so the two name their week and refuse alike.
   5. It makes the plan (`make_plan`): the ceilings of the phases from the weekly
      template, the first week's place in the cycle, the outline, and its first
      week built from that week's own windows, the fitness and the week before's
      sessions. A refusal of that week refuses Generate and stores nothing (below).
+     Since the week brief of stage 3 a brief sent with the request is checked
+     first, and one it refuses refuses Generate with its case's sentence,
+     storing nothing, before the week is built ("The week brief as built",
+     below).
   6. It makes the copy of the inputs (`parameters`, 6). When the newest plan of
      the week was made with the same methodology id, the same file hash and the
      same inputs (`same_inputs`), that plan is the answer and nothing is written
@@ -4961,7 +5081,11 @@ screen in 4.2, the tables in 6.
   ruling of step 11, to review). So a new input of the plan has to be added to
   `parameters`, or two plans that differ by it compare equal. The sports and the
   long run's day were added in step 9 of stage 3, each written only when it is
-  read ("The week as built across sports", above).
+  read ("The week as built across sports", above). The week brief of stage 3
+  added the brief and the bricks asked, compared, and who filled the brief and
+  why, which join `NOT_COMPARED` (a ruling approved with the plan): the same
+  brief with another reason is the same plan and writes nothing ("The week brief
+  as built", below).
 - **Where the numbers come from** (R31, decided by the athlete on 2026-12-04, step
   11 of stage 2). Fitness and the reference load come from the bike's series in
   `daily_load` (8.9), not from that of all sports. Looked at again on 2026-12-07:
@@ -4979,7 +5103,9 @@ screen in 4.2, the tables in 6.
     (`cycle_weeks`), four with the Polarized file, three build and one recovery.
     Each week's load is the sum of its seven days' counted loads, so a week under
     way adds what was done in its first days and what is planned in its later
-    ones. With no series and nothing planned, it is 0.
+    ones. With no series and nothing planned, it is 0. Since the week brief of
+    stage 3 the look-back stops at the nearest build week whose load was set in
+    a brief, that week included ("The week brief as built", below).
   - **The fitness** is fitness on the Sunday before the week generated. With no
     series, 0. When the series reaches that Sunday, the fitness it holds on it, 0
     when it holds no row for it. Otherwise the fitness on the series' last day,
@@ -5114,7 +5240,10 @@ exceptions, 11.1).
 - **Which bricks a week looks at** (`asked`). A brick whose weekday is one of the
   week's planned days, is not the rest day, and whose kind's sports are all among
   the week's sports. Any other is not looked at: a brick of a sport not practiced
-  is kept in the preferences and not planned (a ruling).
+  is kept in the preferences and not planned (a ruling). Since the week brief of
+  stage 3 the bricks `asked` looks at are those the week is asked to hold: its
+  brief's when it sets them, else the brick days every second week ("The week
+  brief as built", below).
 - **The legs** (decided by the athlete on 2026-12-07). One leg is the main one, the
   bike when the brick has one, else the run (`main_leg`). It is sized like any easy
   session of its sport, and is the week's long ride or long run when the brick is
@@ -5192,6 +5321,264 @@ exceptions, 11.1).
 - **Published** as any session: one event a leg (a ruling approved with the plan,
   14.2). The publisher is unchanged, and a ride's event is byte for byte what it
   was.
+
+**The week brief as built** (the week brief of stage 3, 2026-12-08). The athlete
+decided on 2026-12-08 that a week has a brief; that a brief may decide the week's
+load inside the engine's range, the split between the sports, a brick or not and
+which kind, which sport on which day, which key sessions and their level, and how
+long the long sessions are; that the engine keeps every watt, pace and heart-rate
+target, each session's steps and every rule check; that the methodology fills
+what a brief leaves out; and that the athlete changes it on Planning (4.2) and an
+AI coach fills it in a later step. The athlete approved the step's plan as
+written that day ("Approve as written") with four picks, each marked "decided by
+the athlete on 2026-12-08" below. A point marked "a ruling approved with the
+plan" was approved with it; one marked "a ruling of the week brief step" was made
+while building and stays a ruling. The brief is `app/planner/brief.py`, pure; the
+outline, the builder, the plan and its stored copy read it as below, and the
+validator judges the result as any week (11.1, whose invariants did not change).
+
+- **The brief** (`WeekBrief`). Every field is optional, and one left out (none) is
+  filled as the engine fills it:
+  - `load`, the load the week aims at, a finite number from 0;
+  - `split`, each sport's share of the week in whole percents, from 0 to 100,
+    naming one sport or more;
+  - `bricks`, the bricks of the week, weekday and kind, a weekday at most once, in
+    weekday order, the empty list being no brick this week;
+  - `days`, for a weekday, the sports wanted on it, one or more, each once, in the
+    order bike, run, swim; a weekday it does not name is as its windows allow;
+  - `keys`, the week's key sessions, each a template's id and the index of its
+    level or none for the level the engine would give it (`KeyChoice`), the same
+    template allowed twice, the empty list being none;
+  - `long`, the seconds of the long session, by sport, each a whole number above
+    0.
+
+  The constructors refuse with a `ValueError` any other value, a wrong container
+  included (a ruling of the week brief step). A brief whose every field is none
+  is empty (`WeekBrief.empty`) and counts as no brief everywhere.
+- **The limits** (`BriefLimits`, made by `limits_of`): the most load the week may
+  carry (`load_most`, none for no bound), the plan's sports, each planned day of
+  the week with the planned sports one of its windows allows (a window that names
+  no sport allows every one), the preferences, the merged view of the week's
+  phase and its number of planned days. They refuse sports out of order and
+  planned days outside 0 to 7 (a ruling of the week brief step). For a plan they
+  are worked out from the merged phase of the outline's first week and its
+  `first_week(...).most` (a ruling of the week brief step).
+- **The check** (`check`) answers the first case that applies, in this order, or
+  none; a field left out is not checked, within a field each rule is checked on
+  every item before the next rule, and it never raises on what the constructors
+  accepted. Each case has one fixed sentence with no number, nothing of the
+  athlete's and no full stop (`SENTENCES`):
+  1. `load_above_most`: "The load asked is more than this week may carry", a load
+     above `load_most` by more than 1e-9;
+  2. `split_not_the_sports`: "The split names every sport of this week's plan,
+     and no other";
+  3. `split_not_in_steps`: "A sport's share is not on the split's steps", a share
+     not a multiple of 5 (`STEP_PERCENT`);
+  4. `split_share_too_small`: "A sport's share is below the least a sport keeps",
+     a share under 10 (`LEAST_PERCENT`);
+  5. `split_not_whole`: "The shares of the split do not add up to the whole
+     week";
+  6. `brick_not_on_a_brick_day`: "A brick goes only on a brick day of this week",
+     a weekday that is not a brick day of the preferences or not a planned day;
+     the weekday alone is matched, so another kind than the preferences' may be
+     asked on a brick day, and the rules after it judge the kind (a ruling of the
+     week brief step);
+  7. `brick_sport_not_planned`: "A brick has a sport that is not in this week's
+     plan";
+  8. `brick_on_rest_day`: "A brick cannot be on the rest day";
+  9. `brick_on_long_ride_day`: "A brick on the long ride's day must have a ride in
+     it";
+  10. `brick_on_long_run_day`: "A brick on the long run's day must be a swim and
+      then a run" (the last three are the preferences' own sentences, 3.4, held
+      against the kind the brief asks);
+  11. `day_not_planned`: "A day of the brief is not a planned day of this week";
+  12. `day_sport_not_planned`: "A day names a sport that is not in this week's
+      plan";
+  13. `day_sport_not_allowed`: "A day names a sport its windows do not allow";
+  14. `no_such_key_session`: "This week's methodology has no such key session",
+      an id that is not a key template of the week's phase;
+  15. `key_sport_not_planned`: "A key session is of a sport that is not in this
+      week's plan";
+  16. `too_many_key_sessions`: "The key sessions asked are more than this week's
+      methodology allows", more than `per_week.max`;
+  17. `too_few_key_sessions`: "The key sessions asked are fewer than this week's
+      methodology asks", fewer than `keys_least`;
+  18. `too_many_of_a_sport`: "The key sessions asked of one sport are more than
+      this week's methodology allows", over the sport's `per_sport_max`;
+  19. `key_has_no_levels`: "That key session has no levels", a level asked of a
+      template without levels;
+  20. `no_such_level`: "That key session has no such level";
+  21. `no_long_session`: "That sport has no long session this week", a sport not
+      planned, not the bike or the run, or with no easy template in the phase,
+      every easy template of the sport counted, with no filter by thresholds (a
+      ruling of the week brief step);
+  22. `long_not_a_length`: "A long session's length is in steps, within what an
+      easy session may last", not a multiple of five minutes or outside
+      `long_bounds`.
+
+  Whether a long session fits its window, and whether the key sessions asked can
+  be placed and keep the rules between them, is the week builder's to say.
+- **What says what a brief may ask** (`brief.py`), for whoever fills one:
+  `kinds_allowed` (the kinds of brick, in race order, the brick rules of `check`
+  pass on a day), `keys_least` (the phase's `per_week.min` in a week of seven
+  planned days, else 0, as `W-KEYS` holds, 11.1), `long_bounds` (the least of the
+  sport's easy templates' leasts rounded up to five minutes and the most of their
+  mosts rounded down to five minutes, none when the sport has no long session),
+  `long_lengths` (every length from the one to the other, five minutes apart),
+  `long_planned` (below) and `on_the_steps` (the split in whole percents that
+  `check` passes and is nearest to given shares: every sport starts at 10 and the
+  rest of the hundred goes five at a time to the sport furthest behind its share,
+  exactly, a tie to the first in the order bike, run, swim; one sport alone holds
+  100; the form starts from it, a ruling approved with the plan). What the week
+  builder reads of a brief: `shares` (a split as exact fractions), `allowed` and
+  `narrowed` (below); and `bricks_by_default`, what the plan fills a week's bricks
+  with (below). `fill.planned_shares` gives `SHARES` rescaled exactly over a set
+  of sports, cached and read-only (a ruling of the week brief step), which
+  `furthest_behind` and `GET /plan/brief` read, so the two cannot differ.
+- **The split's steps** (a ruling approved with the plan). Whole percents in steps
+  of 5, each planned sport at least 10, every sport of the plan named and no
+  other sport: no sport is left out entirely (a ruling approved with the plan).
+  Defaults from no published source (R9, R65).
+- **The load and the outline** (`OutlineInputs.first_target`, `first_week`). A
+  load set in a brief is the first week's target, `set_by` `brief`, and the weeks
+  after follow from it as from any first week's target. `first_week` answers what
+  the methodology fills in that week, its kind, planned days, target and what set
+  it, as `build_outline` gives it with no load asked, and the most a brief may
+  ask (decided by the athlete on 2026-12-08): in a build week the lowest of what
+  the ramp and the ceiling allow, none when its phase has neither; in a recovery
+  or a taper week its own target, so a brief can only make it lighter; 0.0 in a
+  week of no planned days. It refuses nothing (a ruling of the week brief step).
+  `build_outline` refuses with a `ValueError` a `first_target` above that most by
+  more than 1e-9, since its caller checks the brief first; a first week of no
+  planned days aims at 0.0 whatever is asked, still set by `brief` (a ruling of
+  the week brief step). With no load asked every outline is as before, which a
+  property holds.
+- **The reference load's look-back** (decided by the athlete on 2026-12-08: a
+  load set in a brief carries the progression on). `reference_load` takes the
+  Mondays of the weeks looked back on that were set in a brief, and looks back
+  from the nearest, stopping with the first of them, that week included.
+  `store.py` reads them from the newest plan of each week looked back on, and
+  only a build week set in a brief stops it (`_set_in_a_brief`; a ruling approved
+  with the plan: a recovery or taper week is no level to go on from).
+- **How the week builder reads each field** (`WeekInputs.brief`, `app/planner/
+  week.py`), each only when it is set, each in one place:
+  - `days`: the windows the week is built and judged with are those the brief's
+    days leave (`_windows_of`, by `narrowed`), wherever windows are read: the
+    checks, the key sessions' places, the slots, the bricks' windows and the
+    refusals. On a named weekday a window keeps the planned sports it allows that
+    are wanted, is dropped when none is, and is kept as it is when all are or
+    when it allowed no planned sport (a ruling of the week brief step); no window
+    allows more than before. The sports by day narrow only the windows Generate
+    builds with; an edit by hand is judged against the real windows (a ruling
+    approved with the plan, 12.1).
+  - `bricks`: the bricks asked are the brief's in place of the preferences'
+    (`_bricks_wished`), through `asked` as before; the empty list asks for none.
+  - `split`: its shares are those `furthest_behind` reads, in the slots
+    (`slots_by_sport`) and in the walk of the easy training (`_Easy`).
+  - `keys`: one count, of exactly the key sessions asked, each at the level asked
+    or at its own (`level_of`), in place of the counts and the key cycle
+    (`_asked_keys`); the empty list is a week with no key session. Too many or
+    too few are not refused by the builder: `W-KEYS` finds them and the week is
+    refused with `no_week_passes` (a ruling of the week brief step; the check
+    refuses them first).
+  - `long`: the sport's first easy slot lasts exactly the seconds asked in every
+    amount (`allocate`'s `first`), whatever the session is called, and the sport
+    never stands at no easy time: the walk's first state holds its least amount
+    with that first slot (`_Easy.start`). When the sport has no slot or no amount
+    lays it out, the count has no week (`CountWeek.long_fits`).
+  - `load` is not read by the builder: the outline's target carries it.
+
+  The constructor of `WeekInputs` refuses with a `ValueError` what no checked
+  brief can ask, so the builder still never raises on what its constructors
+  accept (a ruling of the week brief step): a split that does not name exactly
+  the week's sports or gives one a share of 0; a key session that is not a key
+  template of the week's phase, is of a sport not planned or asks a level its
+  template does not have; a long session of a sport not planned, not the bike or
+  the run, or with no easy template in the phase, or not a multiple of five
+  minutes.
+- **A new refusal** (`SENTENCES` in `week.py`): `long_session_does_not_fit`, "The
+  long session asked does not fit this week.", said of the least count tried
+  when its key sessions were placed and the long session asked could not be laid
+  out. It comes after `no_window_for_a_key_session` and
+  `key_sessions_cannot_be_placed` and before `no_week_passes`. Like every
+  sentence there it ends with a full stop, which the API drops (a ruling of the
+  week brief step).
+- **The long session as built** (a ruling approved with the plan). A sport's only
+  easy session is not called its long one, even at the length asked: a brief's
+  `long` sets the first slot's length, and the builder calls that session `long`
+  only when the sport has two easy sessions or more, as before. So what the
+  methodology fills is read by `long_planned`: of the sport's easy sessions, those
+  that are not key and not a leg of a brick other than its main one (a day whose
+  legs make no kind has no leg taken for a slot), the one whose reason is `long`
+  when there are two or more, the one itself when there is one, none otherwise,
+  and none for the swim (a ruling of the week brief step, R65).
+- **A week with no brief or an empty one** is built byte for byte as before:
+  compared with `main` at `636223d` on 3,000 drawn weeks of `build_week` and
+  `ceiling.heaviest`, and held by properties (11.2).
+- **The plan** (`make_plan`, `app/planner/plan.py`). Worked out once
+  (`_held`): the ceilings, as before with no brief and every brick day held (a
+  ruling approved with the plan), the first position, the outline with no load
+  asked, `first_week` and the limits. With a brief that is not empty, `check`
+  against those limits comes before anything is built, and the first case found
+  is the answer (`BriefRefusal`, its case's sentence), nothing else made; a load
+  it sets builds the outline again with `first_target`. Then the first week is
+  built with `week_brief`. `PlanInputs` gains `brief`, `brief_by` (`athlete`, the
+  only one until the coach's step) and `brief_why`, which change no number;
+  `MadePlan` gains `bricks_asked`, the bricks the week was asked to hold whose
+  kind's sports are all planned, in weekday order (a ruling of the week brief
+  step).
+- **The bricks with no brief** (`week_brief`, decided by the athlete on
+  2026-12-08). The brief a week is built with keeps the brief's bricks when it
+  sets them, and otherwise takes `bricks_by_default`: the preferences' bricks
+  when the generated week just before stands with no leg of a brick, none when
+  it holds one, and none in a week with no generated week before it. So with
+  bricks held, a week holds them every second week; a week before whose bricks
+  were all left out does not count as one that held them. An empty brief is no
+  brief, and with no brief and no brick day the answer is none, so such a week
+  is built exactly as before. The reference weeks call it too (11.3). A brick
+  day is now a day a brick may go on (3.4).
+- **What a brief of the week may hold** (`brief_reading`), pure like `make_plan`
+  and worked out the same way, the brief not looked at: the ceilings, the first
+  position, the outline, `first_week`, the limits, the bricks the week holds with
+  no brief (those of `week_brief(None, ...)` whose kind's sports are all planned)
+  and the week built with no brief, or its refusal. `GET /plan/brief` answers from
+  it and writes nothing (a ruling approved with the plan, 16).
+- **The levels last planned** (`levels_last_planned` in `store.py`, decided by the
+  athlete on 2026-12-08: a key session's level, when the brief does not set it,
+  is the level that template was last planned at, else its first). Read among the
+  key sessions that stand of the generated weeks before the week, each week as
+  its newest plan holds it, edits included, the latest by day and then by start;
+  a template whose latest level is 0 or none is left out (a ruling of the week
+  brief step), so an athlete who never set a level reads none and every copy
+  stored before compares as it did. Two queries. Generate passes it as
+  `PlanInputs.levels`, and the copy of the inputs holds it as before. Nothing
+  raises a level by itself (R33).
+- **Stored** (`parameters`, `stored.py`; rulings approved with the plan). The copy
+  writes `brief` (only the fields it sets: `load`; `split` sport to percent in the
+  order bike, run, swim; `bricks` as `[weekday, kind]` pairs; `days` weekday to
+  sports in weekday order; `keys` as `{"template", "level"}`; `long` sport to
+  seconds), and with it `brief_by` and `brief_why`, only for a brief that is not
+  empty; and `bricks_asked`, compared, only when the preferences hold a brick the
+  plan reads or one was asked, so "left out" means asked and not held. A copy
+  without it reads `bricks_planned`, since a plan stored before asked every brick
+  it read (`bricks_asked`). `brief_planned` and `brief_filled` read the brief and
+  who filled it back, and every reader refuses a shape it does not write. A plan
+  with no brief and no brick day keeps its copy byte for byte, and
+  `PARAMETERS_VERSION` stays 1. A plan stored before the step for an athlete with
+  a brick day has no `bricks_asked`, so its week compares different once (R64).
+  A week set in a brief is stored with `set_by` `brief` (migration 0024, 6).
+- **Generate** takes the brief and its reason (`generate`, `week_reading`) and
+  refuses, having stored nothing, in this order: `NOT_THE_WEEK`; what is missing;
+  `BriefRefused`, the first case of the brief's check and its sentence; a refused
+  week; then, as before, the stored plan answering when its inputs are the same,
+  `ALREADY_BEGUN`, `HOLDS_LOCKED` and `ALREADY_PLANNED`. The first two are
+  `asked_reading`, shared with `GET /plan/brief`. There is no dry run: Generate
+  again replaces the week until it begins (a ruling approved with the plan). A
+  week that has begun or holds a locked session is not made again from a changed
+  brief (R57, R63).
+- **The routes** (16): `POST /plan/generate` takes `brief`, `GET /plan/brief`
+  says what a brief may hold and what the methodology fills, and a generated week
+  answers `set_by` and the brief it was made with.
 
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
@@ -5925,6 +6312,59 @@ and where change; and one field of a session changed changes the token. In
 `backend/tests/editing/test_stored.py` every command, every session and every
 violation drawn reads back as it was written.
 
+**Added in the week brief of stage 3** (2026-12-08). In `backend/tests/strategies.py`:
+`briefs` draws briefs the constructors accept, every field on a grid a person
+would write, its key sessions of given templates or of an id no phase has; `brief_limits` makes limits by `limits_of` from a week of
+`bricks_week_inputs`; `brief_week_inputs` draws `bricks_week_inputs` first, so
+what it draws is drawn as it was, then a brief its check passes, each field set by
+a drawn boolean, none first, its load left out, a long session's first choice of
+length being the highest of its sport's easy templates' leasts so that weeks with
+a long session asked are built often enough to test (a ruling of the week brief
+step); `plan_inputs` makes a week of `bricks_week_inputs` a plan's inputs, a load
+under 1 drawn as 0; and `plan_brief` draws a brief the check passes against a
+plan's own limits. `week_inputs` still draws `set_by` from the three of before
+(`SET_BYS`), so every week is drawn as it was (the builder reads no `set_by`; a
+ruling of the week brief step). The properties:
+
+- `backend/tests/planner/test_brief_properties.py`: the check never raises and
+  answers a case of `SENTENCES` or none; an empty brief passes any limits;
+  `narrowed` keeps every date, never widens a window or a day, keeps a day its
+  brief does not name as it is and gives a named day no sport the brief does not
+  want, and with no days answers the windows given; `bricks_by_default` answers
+  the bricks whole or none, whole exactly when there is a week before with no
+  leg.
+- `backend/tests/planner/test_outline_properties.py`: `first_week` is the
+  outline's first week with no load asked; a `first_target` of none builds the
+  outline built without one; and any `first_target` up to the most is the first
+  week's target, set by `brief`, in an outline its own checks pass.
+- `backend/tests/planner/test_week_brief_properties.py`, over
+  `brief_week_inputs`: the answer is a week or a refusal of `SENTENCES`, never an
+  exception; a week built passes every check on the windows its brief's days
+  leave; it holds the key sessions asked at their levels, each long session asked
+  at its length, no leg when no brick is asked, and on a named day only the
+  sports wanted. Over `bricks_week_inputs`, the long session `long_planned` reads
+  from a week built with no brief, asked back, builds a week whose long session
+  lasts exactly that. An empty brief builds what no brief builds, over
+  `week_inputs`, `sports_week_inputs` and `bricks_week_inputs`.
+- `backend/tests/planner/test_plan_properties.py`: a plan is made or refused,
+  never raising, whatever its brief; a brief the check passes against the plan's
+  own limits is never refused, its load is the first week's target, set by
+  `brief`, and its copy reads back the brief and the bricks asked; with no brief
+  and no brick day a plan is made exactly as before the brief, held against an
+  oracle of `make_plan` as it was, written out again; and the split
+  `on_the_steps` gives passes the check.
+
+Coverage of the long session is thin: of about 100 examples of
+`brief_week_inputs`, the builder of the step counted 6 built weeks with a long
+session asked, against 13 with days, 11 with key sessions, 17 with a split and 24
+with bricks; the hand-worked cases of `test_week_brief.py` cover the long session
+beside them.
+
+The proof that a week with no brief is as before: 3,000 drawn weeks answered by
+`build_week` and by `ceiling.heaviest` with no brief and with an empty one,
+compared with `main` at `636223d`, byte for byte, with the builder's piece
+(`3ff3e51`).
+
 Later: the property listed at the top that is not built yet, a command applied and
 then undone restoring the previous plan exactly, waits for undo (step 13 of stage
 3, 12.4). Every invariant holding, no session outside a window, the same plan from
@@ -6040,6 +6480,20 @@ lasting the least of the outdoor easy run rounded up to five minutes; a week
 that does not hold it names it in `left_out`. Every one of her three weeks holds
 the brick: a 30-minute run starting when the ride ends.
 
+Made anew in the week brief of stage 3 (2026-12-08), on purpose: with no brief a
+week holds its bricks every second week, and none in a week with no generated
+week before it (decided by the athlete on 2026-12-08, 10.2, "The week brief as
+built"), and `reference.py` builds each week with the brief a generated plan's
+would have (`week_brief(None, ...)` of her preferences and the week built just
+before). So of her twelve weeks, weeks 2, 4, 6, 8, 10 and 12 are asked for the
+brick and hold it, and weeks 1, 3, 5, 7, 9 and 11 are asked for none: her build
+week (the sixth) and her event week (the twelfth) are unchanged, and her recovery
+week (the seventh) lost its brick. `test_reference_brick_weeks.py` holds that
+cadence, and a week asked for the brick holds it or names it in `left_out`. The
+cyclist's and the triathlete's fixtures came out of `--write` unchanged, and a
+fourth reference athlete was not made (rulings approved with the plan). The
+athlete reviews her weeks again (`--show`).
+
 **Reviewed by the athlete.** On 2026-12-07 the athlete reviewed her weeks, as
 `--show` prints them, and accepted them ("Accept the weeks"; R9). Put to the
 athlete with the weeks, and not objected to: the brick's 30-minute run comes out
@@ -6117,6 +6571,16 @@ loosely: a ruling of step 11, to review, for a choice the athlete made on
 What was published of a planned session (6, 14.2) is not part of the plan: since
 step 13 of stage 2 the publisher alone writes those five columns, and it writes
 nothing else of a session. A command never sets them (step 11 of stage 3).
+
+What stands for the week brief (the week brief of stage 3, 2026-12-08; 10.2, "The
+week brief as built"): a brief is an input to Generate, not a command, and an
+edit reads none. A week that holds a locked session is not generated again from a
+changed brief (`HOLDS_LOCKED`, R57), nor one that has begun (`ALREADY_BEGUN`),
+until `RegenerateWeek` (step 14). The sports by day narrow only the windows
+Generate builds with: an edit by hand is judged against the real windows, the
+weekly template's and the single days', as before (a ruling approved with the
+plan; R63). A level set by hand, as one set in a brief, carries to the next week's
+Generate through the levels last planned (R33).
 
 ### 12.2 Preview, confirm, apply
 
@@ -6338,7 +6802,9 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   changes come with their stages. `RegenerateWeek` and `ApplyThreshold` are step
   14's, and until then Generate again refuses a week that holds a locked session
   (R57). A level set by hand does not carry to the next week, since Generate gives
-  no levels (R33). A skipped session comes back only by undo (step 13).
+  no levels (R33); since the week brief of stage 3 it does, through the levels
+  last planned (10.2, "The week brief as built"). A skipped session comes back
+  only by undo (step 13).
 
 ### 12.4 Undo
 
@@ -7062,7 +7528,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
-| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12 |
+| Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /changes`, `POST /changes/{id}/revert`. The first two are built, in step 11 of stage 3; the history and the revert are step 13's |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
@@ -7542,6 +8008,82 @@ So the frontend waits for a sleeping server and sends it once more as for a read
 (5.4). When an input changed between the two sends, the second is judged anew on
 the week it names, and no send makes a week it did not name (10.2, "Sent twice").
 
+Since the week brief of stage 3 (2026-12-08) the body may hold `brief`, the week's
+brief, null or left out for none, so a body without it is as before (10.2, "The
+week brief as built"). Every field of it is optional, and a field the brief does
+not have is refused (the framework's own 422, as for any other shape the route
+cannot take): `load`, a number; `split`, sport to that sport's share in whole
+percents, taken as a number of any kind; `bricks`, a list of `{"day", "kind"}`
+in any order, the empty list for no brick; `days`, weekday to a list of sports
+in any order; `keys`, a list of `{"template", "level"}`, `level` an index or
+null or left out for the level the engine gives, the empty list for none; `long`,
+sport to whole seconds; and `why`, why the brief was filled as it was, stored
+with it and changing no number. The server puts the bricks in weekday order and
+each day's sports in the order bike, run, swim. A brief whose every field but
+`why` is null is no brief, and its reason is dropped; a reason of only spaces is
+none; a whole share sent as a float (`50.0`) is taken as its whole number. Its
+shape is judged before anything is read, the athlete included, each refusal a
+422 with a fixed sentence and no full stop (`app/api/plan.py`), in this order:
+
+- "A day of the brief names at least one sport", a day with no sport
+  (`DAY_WITHOUT_SPORT`);
+- "That is not a brief a week can take" (`NOT_A_BRIEF`): a share of the split that
+  is not finite or not whole, then anything `WeekBrief` or `KeyChoice` refuses, a
+  weekday with two bricks or a day naming a sport twice among them;
+- "The reason given is too long", a reason of more than 500 characters
+  (`WHY_TOO_LONG`, `WHY_MOST`).
+
+Then the 409s above in their order, and after what is missing and before the
+sentence of a refused week, a brief its check refuses (10.2): a 422 with the
+case's sentence, which has no full stop to drop. Each of these writes nothing.
+The order of the shape's refusals is a ruling of the week brief step.
+
+**`GET /plan/brief`** (the week brief of stage 3, 2026-12-08) takes `week_start`,
+the Monday Generate makes (`next.week_start` of `GET /plan`), and answers what a
+brief of that week may hold and what the methodology fills with none
+(`WeekBriefOptions`), from the planner's reading of the week (`brief_reading`,
+10.2), its limits and its phase, and the constants and rules of `brief.py`,
+`fill.py` and `week.py`; it works out nothing of its own, writes nothing and asks
+Intervals.icu nothing (a ruling approved with the plan). It names its week as
+Generate does and refuses in Generate's own order, each a 409 with Generate's
+sentence without its full stop: "There is no athlete yet. Sync with Intervals.icu
+first"; "Generate does not make that week now"; the sentences of what is missing
+(`asked_reading`). A missing `week_start` is the framework's own 422. It answers:
+
+- `week_start`, `week_end`, the week's `phase`, `kind` and `planned_days`, and
+  `sports`, the plan's, in the order bike, run, swim;
+- `refused`: the sentence of the week built with no brief, as `refusal_text`
+  writes it without its last full stop, when that week is refused; else null;
+- `load`: `methodology`, the week's target with no brief, `set_by`, what set it,
+  and `most`, the most a brief may ask, null for no bound (`first_week`);
+- `split`: `step` (5) and `least` (10); `methodology`, the shares the week aims at
+  with no brief, each `sport` with its `share`, a fraction (`planned_shares`);
+  and `suggested`, the split on the steps nearest to them, each `sport` with its
+  `percent` (`on_the_steps`);
+- `bricks`: each brick day of the preferences that is a planned day, in weekday
+  order, with its `day`, `date`, `kinds` a brief may ask there in race order
+  (`kinds_allowed`, empty for none), `preferred`, the preferences' kind, and
+  `methodology`, the kind the week holds with no brief, null for no brick this
+  week;
+- `days`: each planned day with its `day`, `date` and `allowed`, the plan's sports
+  its windows allow, in order;
+- `keys`: `least` (`keys_least`) and `most` (`per_week.max`); `per_sport`, each of
+  the plan's sports with its `most`; `templates`, the key templates of the week's
+  phase of a planned sport in the file's order, each with its `id`, `name`,
+  `sport`, `levels` (how many, null without levels) and `level`, the index it
+  would be planned at now (`level_of` over the levels last planned, null without
+  levels); and `methodology`, the key sessions of the week built with no brief,
+  by day and start, each `template` with its `level`, empty when that week is
+  refused;
+- `long`: each of the plan's sports that has a long session this week, in order,
+  with its `least`, `most` and `lengths` (`long_bounds`, `long_lengths`), and
+  `methodology`, the seconds of the session in the sport's first easy slot of the
+  week built with no brief (`long_planned`), null when it has none or the week is
+  refused.
+
+When the week with no brief is refused, a brick day's `methodology` still says
+what the week was asked to hold (a ruling of the week brief step).
+
 **`GET /plan/weeks`** takes `from` and `to`, days on the athlete's calendar, both
 needed and both included, as `GET /calendar` does: a period that ends before it
 starts answers 422 "The period ends before it starts", and one of 92 days or more
@@ -7588,6 +8130,23 @@ that was edited answers `left_out` empty (10.2, "An edited week"). A leg's `bric
 is worked out from the listed legs of its day, a skipped leg included and a
 deleted one not, and is null on whatever legs an edit leaves that make no brick
 (rulings of step 11 of stage 3).
+
+Since the week brief of stage 3 a week also answers `set_by`, what set its target
+(`progression`, `ramp`, `ceiling` or `brief`), and `brief`, the brief it was made
+with, null when it was made with none (`WeekBriefSet`), read from its plan's copy
+of the inputs alone (`brief_planned`, `brief_filled`): `by` (`athlete`), `why`,
+and each field null when the brief did not set it: `load`; `split`, each `sport`
+with its `percent`, in the order bike, run, swim; `bricks`, each `day` and `kind`
+in weekday order, the empty list for no brick; `days`, each `day` with its
+`sports`, in weekday order; `keys`, as asked, each `template`, its `name` and
+`level` (null for the level the engine gave it), the empty list for none; and
+`long`, each `sport` with its `seconds`, in the order bike, run, swim. A key
+session is named as its template is in the week's phase of the plan's own
+methodology file when that file is installed with the same hash, else by its id
+(a ruling of the week brief step). `left_out` reads the bricks the week was asked
+to hold (`bricks_asked`, 10.2), so a brick day the week was not asked for is not
+left out. The answer of `POST /commands/apply` carries both too (the same
+`planned_week`).
 
 **`GET /plan/sessions/{id}`** (step 12 of stage 2) takes the id of a planned
 session, as `GET /plan/weeks` and `GET /calendar` list it, and answers the session
@@ -8347,6 +8906,12 @@ Editing the plan:
 
 11. Commands on the server: preview and apply, lock, and what an edit does to a
     published session (12.1 to 12.3).
+
+    Added on 2026-12-08, decided by the athlete after step 11 merged: the week
+    brief, a brief per week that Generate takes, is a step of its own right after
+    step 11, lane B's next in place of step 12, which follows it and is designed
+    on top of the brief. It takes no number of its own here, so steps 12 to 21
+    keep theirs. Built on 2026-12-08 ("Built so far", below, "The week brief").
 12. Planning's week editor, the impact panel, the warnings, and the Calendar's mark
     for a session edited by hand (4.1, 4.2, 12.2, 12.3).
 13. History, undo and revert (4.2, 12.4, 11.2).
@@ -8387,8 +8952,8 @@ Whichever plans, the subagents that write are Opus at medium effort.
 - Lane B, the planner: steps 6, 7, 8, 9 and 10 in order. Step 6 starts with step
   1; reading the stored run and swim thresholds into a plan is step 10's. Step 9
   needs steps 1, 7 and 8, and step 10 needs steps 2 and 9.
-- After step 10: the bricks (above, added on 2026-12-07), then steps 11, 12, 13
-  and 14, then 21.
+- After step 10: the bricks (above, added on 2026-12-07), then step 11, the week
+  brief (above, added on 2026-12-08), then steps 12, 13 and 14, then 21.
 - Then steps 15, 16 and 17 in order, with 18 beside them, and 19 and 20 after 17.
 
 Two lanes are kept apart this way: a worktree and a session each; a test database
@@ -9145,6 +9710,163 @@ point is ruled on in the plan of the step that needs it.
     `ApplyThreshold` (step 14). A level set by hand does not carry to the next week
     (R33). Of the screen lines under "Done when", the step meets none yet: each
     needs step 12 or 13. Open: R57, R58, R59, R60 and R61.
+- The week brief (after step 11, with no number of its own, lane B's next in place
+  of step 12 by the athlete's decision of 2026-12-08, step 12 following it; 2,
+  3.4, 4.2, 4.4, 6, 9.4, 10.1, 10.2, 11.2, 11.3, 12.1, 12.3, 16, 18, Appendix A),
+  on 2026-12-08. A brief per week, an input to Generate stored with the plan with
+  who filled it and why: the week's load inside the engine's range, the split
+  between the sports, the bricks, the sports by day, the key sessions and their
+  levels and the long sessions' lengths, each optional and checked against the
+  week's limits before anything is built; `GET /plan/brief` says what a brief may
+  hold and what the methodology fills; Planning's Generate block holds the brief's
+  form, and a generated week says what its brief set (10.2, "The week brief as
+  built"; 4.2; 16). Planned and checked on Fable, written by subagents on Opus at
+  medium effort. Migration 0024 (`0024_plan_week_set_by_brief`): `plan_week.set_by`
+  takes `brief` (6). D1 is reworded so it stays true (2).
+  - **Decided by the athlete** on 2026-12-08: that a week has a brief; that it may
+    decide the week's load inside the engine's range, the split between the
+    sports, a brick or not and which kind, which sport on which day, which key
+    sessions and their level, and how long the long sessions are; that the engine
+    keeps every watt, pace and heart-rate target, each session's steps and every
+    rule check; that the methodology fills what a brief leaves out; and that the
+    athlete changes it on Planning and an AI coach fills it in a later step. With
+    the step's plan, approved as written that day ("Approve as written"), four
+    picks: in a recovery or taper week the most load a brief may ask is the
+    methodology's own figure, in a build week the lowest of the ramp and the
+    ceiling; a load set in a brief carries the progression on, the reference load
+    looking back no further than the last build week whose load was set in a
+    brief; with no brief a week holds its bricks every second week, and none in a
+    week with no generated week before it; and a key session's level, when the
+    brief does not set it, is the level that template was last planned at (a
+    session that stands), else its first.
+  - **Rulings approved with the plan:** the split in whole percents on steps of 5,
+    each planned sport at least 10; the brief stored in the plan's copy only when
+    something is set, with who filled it and why, which are not compared; the
+    bricks a week was asked to hold stored, so "left out" means asked and not
+    held; `set_by` `brief` and migration 0024; the sports by day narrowing the
+    windows Generate builds with, an edit by hand judged against the real
+    windows; no sport left out entirely; no dry run, Generate again replacing the
+    week until it begins; `GET /plan/brief` answering the limits and what the
+    methodology fills, writing nothing; no fourth reference athlete; the brick
+    athlete's fixture changed on purpose; only a build week set in a brief
+    stopping the reference load's look-back; a week's only easy session of a
+    sport not called its long one, even at the length asked; the form starting
+    the split from `on_the_steps`; and the ceilings worked out as before, every
+    brick day held and no brief.
+  - **Rulings of the week brief step**, made while building; they remain rulings,
+    not the athlete's decisions. Of the brief (10.2): the limits refuse sports
+    out of order and planned days outside 0 to 7, and the brief's constructors a
+    wrong container; `narrowed` keeps, as it is, a window that allowed no planned
+    sport; `brick_not_on_a_brick_day` matches the weekday alone, so another kind
+    than the preferences' may be asked on a brick day and the rules after it
+    judge the kind; `no_long_session` counts every easy template of the sport in
+    the phase, with no filter by thresholds. Of the outline: `first_week` refuses
+    nothing, and a first week of no planned days aims at 0.0 whatever is asked,
+    still set by `brief`. Of the builder: the constructor of `WeekInputs` refuses
+    what no checked brief can ask, more than the check names (a share of 0, a key
+    session of a sport not planned, a level its template lacks, a long session
+    off a step); `long_session_does_not_fit` ends with a full stop like the other
+    sentences of `week.SENTENCES`, which the API drops; too many or too few key
+    sessions asked are left to `W-KEYS` and `no_week_passes`. Of the plan and its
+    copy: `MadePlan.bricks_asked` and the reading's bricks keep only bricks whose
+    kind's sports are all planned, as `bricks_planned` does; the limits read the
+    merged phase of the outline's first week and `first_week(...).most`;
+    `planned_shares` is cached and read-only, changing no comparison. Of the
+    levels: a template whose latest level is 0 or none is left out, only key
+    sessions are read, in two queries. Of the routes (16): the order of the
+    shape's refusals, judged before the athlete is read, a share of the split
+    taken as typed and refused when not finite or not whole; a brief with no
+    field set is none and its reason dropped; duplicates reach the constructors;
+    when the week with no brief is refused, `keys.methodology` is empty and each
+    long session's `methodology` null, and a brick day's still answers; a key
+    session of a stored brief named from the plan's own file when installed with
+    the same hash, else by its id; `asked_reading` shared by Generate and
+    `GET /plan/brief`; `long_planned` and its rule. Of the screens (4.2, 4.4):
+    the part closed at first and asking nothing, "Fill in this week’s brief" and
+    "Close the brief", which drops what was set, and kept for the Monday the
+    server named; Generate held only while the Load field or a Split field of a
+    group that is on is empty; the load field starting from the server's figure
+    as it is; the form starting from the planned week's brief only for the newest
+    plan's own week, with what it cannot hold now left to the methodology; how
+    each field is sent; the figure "Set by" and the list "Set by you in this
+    week’s brief"; the words on Settings; and the mock's scenes `brief` and
+    `brief-refused`. Of the tests (11.2): `set_by` drawn from the three of
+    before, so every week is drawn as it was; a long session's first choice of
+    length in the strategy; a load under 1 drawn as 0.
+  - **Names made public or renamed:** `level_of` in `app/planner/week.py` (was
+    `_level`); `planned_week` in `app/api/plan.py` takes the installed
+    methodologies as its second argument, so the answer of `POST /commands/apply`
+    names a brief's key sessions too; and `asked_reading` added in
+    `app/planner/store.py`, with `levels_last_planned` and `BriefRefused`.
+    Generate's answers with no brief are unchanged.
+  - **The pieces**, one commit each: the brief as a pure module
+    (`app/planner/brief.py`; `63d8fa4`); the outline's first target and
+    `first_week`, the reference load's look-back and migration 0024 (`outline.py`,
+    `reads.py`, `store.py`; `9e696eb`); the week builder taking the brief
+    (`week.py`, `fill.py`; `3ff3e51`); the plan made from a brief, its stored copy,
+    Generate taking one and the brick athlete's fixture made anew (`plan.py`,
+    `stored.py`, `store.py`, `reference_brick_weeks.json`; `e843a89`); the levels
+    last planned and the brief's routes (`store.py`, `app/api/plan.py`; `5dcf369`);
+    the long session the methodology fills read by `long_planned` (`8dc6f19`); the
+    screens and the mock's scenes (`58e1e03`); a share of the split that is not
+    whole answered with a fixed sentence (`bbbade4`); and this record, in the spec
+    and `CLAUDE.md` (`fae1256`).
+  - **How it was checked:** by the checker, each piece at its hand-back: the diff
+    read whole, and its checks run again with their exit status read, the
+    backend's lint, format check and type check and the tests of the areas it
+    touched (79 passed for the pure brief; 716 for the outline, the look-back and
+    the migration; 1,713 for the builder, over the planner, the validators and
+    the editing; 1,955 for the plan, the copy and the store; 1,306 for the levels
+    and the routes, with the frontend's type check and its 743 tests; 286 for
+    `long_planned`); the outline's hand-worked targets worked out again by hand;
+    the builder's proof run again by the checker, against `main` at `636223d`
+    checked out in a worktree of its own: 1,000 drawn weeks each of
+    `week_inputs`, `sports_week_inputs` and `bricks_week_inputs`, with no brief,
+    built on both sides and equal byte for byte, after the builder's piece, after
+    the plan's piece and on the final code; three faults found by the checker and
+    put right in the step: a first week of no planned days with a load asked
+    passed the outline's check and was then refused by the week's constructor
+    (put right in `e843a89`, with a test), `GET /plan/brief` answered no long
+    session for a sport whose one easy session is its long one (`8dc6f19`), and a
+    share of the split typed with a fraction was answered with the framework's
+    list, which the screen does not show (`bbbade4`, found when the form was
+    looked at); every fixed sentence this spec quotes for the brief compared with
+    the code's by a script, and equal: the 22 cases of `brief.SENTENCES`, the
+    three sentences of the brief's shape and `long_session_does_not_fit`; the
+    whole backend suite run once on the step's final code (`bbbade4`), 5,182
+    passed, with the backend's lint, format check and type check on it; the
+    frontend's lint, format check, type check, tests (785 passed) and build on
+    `58e1e03`, the last commit that changed it; the screens looked at in the mock
+    by the checker at 1280 and at 375 wide: the form with every group off and
+    with every group on (`?plan=brick`), a week made with a brief and the form
+    starting from that brief (`?plan=brief`), a brief refused with the server's
+    sentence (`?plan=brief-refused`), the form of a plan of the bike alone whose
+    week with no brief is refused (`?plan=refused`), and the brick days' words on
+    Settings; at 375 nothing but the Outline's table, which scrolls in its frame
+    as before, passes the width. Not checked by the checker: `?plan=ready` and
+    `?plan=triathlon` with their groups on, which the piece's writer looked at
+    and the tests of `PlanningBrief.test.tsx` hold. The documents' piece ran no
+    test: it changed no code.
+  - **What it changed** for a week with no brief and no brick day: nothing. Every
+    week is byte for byte what it was (3,000 drawn weeks of `build_week` and
+    `ceiling.heaviest`, with no brief and with an empty one, compared with `main`
+    at `636223d`; a property holding every plan with no brief and no brick day
+    against an oracle of `make_plan` as it was), the cyclist's and the
+    triathlete's reference weeks come out of `--write` unchanged, and a copy of
+    the inputs with no level set above the first is byte for byte as before. A
+    generated week answers two new fields, `set_by` and `brief`, and there is one
+    new route, `GET /plan/brief` (16). No primitive, no methodology file and no
+    invariant changed (11.1). For an
+    athlete with a brick day: the cadence, a brick every second week and none in
+    the first, so the brick athlete's reference weeks were made anew (11.3); and a
+    plan stored before the step compares different once on the next Generate of
+    its week (R64). An athlete who set a level by hand sees it carried to the next
+    week (R33).
+  - **What is left:** the coach filling the brief, another step and another lane;
+    the week editor, step 12, designed on top of the brief; `RegenerateWeek`,
+    step 14, which would let a week with a locked session be made again from a
+    changed brief (R57, R63); the athlete's review of the brick athlete's weeks
+    made anew (11.3). Open: R62, R63, R64 and R65.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -9209,7 +9931,7 @@ of it: it is stage 2.
 | R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32) |
 | R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: both come from the bike's series. The reference load is the heaviest of the weeks of one step cycle before the week generated, four with the Polarized file; days the series does not hold yet count with what is planned on them, 0 where nothing is, for the running week and for carrying fitness to the Sunday before the week (8.6, 10.2). How the fitness on that Sunday is read in its three cases is a ruling of step 11, to review. What it leaves: R42, R43. Looked at again on 2026-12-07, decided by the athlete with the plan of step 9 of stage 3: a plan's fitness and reference load come from the daily series of the sports it is planned for, added up; for the bike alone that is the bike's series, the rule of 2026-12-04. The pure rules are `loads_done` and `fitness_of` (10.2). Since step 10 of stage 3 (2026-12-07) Generate reads the series of the planned sports from the tables through them, up to the last day of the series of all sports; a planned sport with no series adds 0 (a ruling of step 10, 10.2) |
 | R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
-| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1). Since step 11 of stage 3 a key session's level can be set by hand (`ChangeLevel`, or a replace or an add that names a level, 12.1): it holds for that session alone, and the next week's Generate still gives every template its first level (a ruling of step 11 of stage 3) |
+| R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1). Since step 11 of stage 3 a key session's level can be set by hand (`ChangeLevel`, or a replace or an add that names a level, 12.1): it holds for that session alone, and the next week's Generate still gives every template its first level (a ruling of step 11 of stage 3). Narrowed again on 2026-12-08, decided by the athlete with the plan of the week brief of stage 3: a key session's level, when the week's brief does not set it, is the level that template was last planned at, among the key sessions that stand of the generated weeks before, else its first (`levels_last_planned`, 10.2). So a level set by hand or in a brief carries on to the next weeks. Still open: nothing raises a level by itself; the ladder of 9.4 is called by nothing, and where a rise comes from once completed sessions can be matched with planned ones (13.1) is not decided |
 | R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Open until stage 3 |
 | R35 | The ceiling of a phase is exact only with one easy-ride template in play (10.2) | With two easy-ride templates of different load an hour in one week, more easy riding is not always more load, so a week built for a target can pass its phase's ceiling by a little | Open. The outline never sets a target above the ceiling's share, and a week above its target says so. The property of 11.2 holds the ceiling only with one template |
 | R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: such a week is stored and shown marked, not refused (4.2, 10.2). Planning shows that it is above its target in place of what limited its easy riding (a ruling of step 11, to review) |
@@ -9238,6 +9960,10 @@ of it: it is stage 2.
 | R59 | The preview projects fitness, fatigue and form on the week's Sunday by stepping planned load over all seven days from the day before the week, whatever of the week was already done (12.1, a ruling of step 11 of stage 3). Found in step 11 of stage 3 | In a week under way the figures are those of the plan, not of the training done in its first days: a session missed, or done harder than planned, on a day gone by does not show in them | Open. The token leaves the training done out, so reading the series up to its last day for the days already done, as Generate's fitness does for the days before the week, would not by itself refuse an apply |
 | R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Open. Planning asks before a week is replaced (4.2). Whether a skip or a delete should lock the session, or the question name the week's edits, is the athlete's to decide, with step 12 or step 14 |
 | R61 | The copy of a plan's inputs names the week before by its plan and its place in the cycle, not by its sessions, and since step 11 of stage 3 that plan's sessions change in place (10.2, "The place in the cycle"). Found while writing the documents of step 11 of stage 3 | Once the next week is generated, an edit of the week before that changes neither the fitness nor the reference load of the next week's copy (a session's start moved on its own day, or a session replaced by one of the same planned load on its day) leaves that week's Generate the same plan: it answers the stored week, made and checked against the week before as it was, and writes nothing, so the checks that look back across the two weeks (`W-SPACING`, `W-HARDROW`, `W-CROSS`, 11.1) are not made again | Open. A preview of a change to the next week checks it against the week before as it stands now (12.1). The copy could name the week before's newest change as well as its plan |
+| R62 | A brief's split steers only the easy training. The key sessions asked stay, and the walk of the easy training stops at the first state over the week's bounds (10.2, "The week brief as built"). Found in the week brief of stage 3 | A split far from the default can leave a sport with no easy session and the week lighter than it could be. The hand-worked case of `tests/planner/test_week_brief.py` with a split of 30% bike, 50% run and 20% swim plans no easy ride at all and 100 minutes of easy training where the top was 150, against 150 with no split | Open. What would settle it: the athlete looking at such weeks and deciding whether the split should bend once a sport cannot grow, as the sports' windows do when one is full (10.2), or the walk should go on past a state over the bounds |
+| R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide |
+| R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
+| R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%; the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2) |
 
 ---
 
@@ -9260,7 +9986,8 @@ of it: it is stage 2.
 | **Fill session** | A low-intensity session that completes the week's volume |
 | **Brick** | Two or three sessions of different sports done back to back, each leg starting when the one before it ends, in race order: bike then run, swim then bike, swim then run, or swim then bike then run (3.4) |
 | **Template** | A parametrized session defined in a methodology file |
-| **Level** | A step on a template's progression ladder |
+| **Level** | A step on a template's progression ladder. A key session takes the level its template was last planned at, else its first, unless the week's brief sets one (9.4, 10.2) |
+| **Week brief** | What the athlete may set for the one week Generate makes, each field optional and checked against limits the code works out: the load, the split by sport, the bricks, the sports of each day, the key sessions and their levels, and each long session's length. Targets and steps stay the code's (D1; 10.2, "The week brief as built"; 4.2) |
 | **Primitive** | A named, tested Python function that a methodology file can refer to |
 | **Invariant** | A check a plan must satisfy |
 | **Command** | The only way to change a plan's sessions by hand; previewable and recorded. Ten are built since step 11 of stage 3, on the server; reverting one is step 13's (12.1, 12.4) |

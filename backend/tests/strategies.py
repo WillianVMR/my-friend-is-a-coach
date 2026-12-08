@@ -60,6 +60,16 @@ from app.methodology.schema import (
     PhaseName,
     Sport,
 )
+from app.planner.brief import (
+    LEAST_PERCENT,
+    STEP_PERCENT,
+    BriefLimits,
+    KeyChoice,
+    WeekBrief,
+    limits_of,
+)
+from app.planner.brief import check as check_brief
+from app.planner.fill import LONG_SPORTS, STEP
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -72,6 +82,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
+from app.planner.plan import Before, Event, PlanInputs
 from app.planner.sessions import can_resolve, fill_session, key_session
 from app.planner.targets import resolve, seconds_by_distance
 from app.planner.week import WeekInputs
@@ -967,6 +978,12 @@ def before(
     return tuple(made)
 
 
+# What a week's target is drawn as set by: the three there were before the week
+# brief, so that every week is drawn as it was; the week builder reads no
+# set_by (a ruling of the week brief step).
+SET_BYS: tuple[SetBy, ...] = ("progression", "ramp", "ceiling")
+
+
 @st.composite
 def week_inputs(draw: st.DrawFn) -> WeekInputs:
     """What a week is built from (`app.planner.week.WeekInputs`), every value one its
@@ -996,14 +1013,13 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
     # the values between, so a week of no planned day is still drawn.
     planned_days = draw(st.just(7) | st.integers(0, 6).map(lambda fewer: 6 - fewer))
     kinds: tuple[WeekKind, ...] = get_args(WeekKind)
-    set_bys: tuple[SetBy, ...] = get_args(SetBy)
     outline = OutlineWeek(
         week=week,
         phase=phase,
         kind=draw(st.sampled_from(kinds)),
         planned_days=planned_days,
         target_load=0.0 if planned_days == 0 else draw(TARGETS),
-        set_by=draw(st.sampled_from(set_bys)),
+        set_by=draw(st.sampled_from(SET_BYS)),
     )
     windows: dict[date, tuple[Window, ...]]
     if draw(st.booleans()):
@@ -1496,3 +1512,294 @@ def preview_cases(draw: st.DrawFn) -> PreviewCase:
         field=field,
         session=session,
     )
+
+
+# --- the week brief -------------------------------------------------------------------------
+
+# A template id no methodology file has, which a brief may still ask for.
+NO_SUCH_KEY = "no_such_key"
+
+
+def _in_sport_order(sports: Sequence[Sport]) -> tuple[Sport, ...]:
+    return tuple(one for one in get_args(Sport) if one in sports)
+
+
+@st.composite
+def briefs(draw: st.DrawFn, templates: Sequence[str] = ()) -> WeekBrief:
+    """A week brief (`app.planner.brief.WeekBrief`), every value one its constructor accepts,
+    each field None or drawn, None first since Hypothesis draws the first choice more often
+    and a failing example shrinks towards it.
+
+    - The load: 0 or from 1 to 1,000, in hundredths (see `LOADS`).
+    - The split: one to three sports, each a percent on the grid of 5 from 0 to 100.
+    - The bricks: up to three weekdays in weekday order, each of any kind.
+    - The days: up to three weekdays, each with one to three sports in order.
+    - The keys: none to four, each of `templates` or `NO_SUCH_KEY`, with no level or one
+      from 0 to 3.
+    - The long sessions: one or two sports, each a number of five minutes from 5 to 240
+      minutes, or by a drawn boolean any whole number of seconds up to four hours.
+    """
+    sports = get_args(Sport)
+    load = draw(st.none() | st.just(0.0) | hundredths(100, 100_000))
+    split = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(sports),
+            st.integers(0, 20).map(lambda fives: fives * 5),
+            min_size=1,
+            max_size=3,
+        )
+    )
+    bricks = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(WEEKDAYS), st.sampled_from(tuple(BRICKS)), max_size=3
+        ).map(lambda chosen: in_weekday_order(chosen.items()))
+    )
+    days = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(WEEKDAYS),
+            st.lists(st.sampled_from(sports), min_size=1, max_size=3, unique=True).map(
+                _in_sport_order
+            ),
+            max_size=3,
+        )
+    )
+    keys = draw(
+        st.none()
+        | st.lists(
+            st.builds(
+                KeyChoice,
+                st.sampled_from((*templates, NO_SUCH_KEY)),
+                st.none() | st.integers(0, 3),
+            ),
+            max_size=4,
+        ).map(tuple)
+    )
+    seconds = st.integers(1, 48).map(lambda fives: fives * 300) | st.integers(1, 14_400)
+    long = draw(
+        st.none() | st.dictionaries(st.sampled_from(sports), seconds, min_size=1, max_size=2)
+    )
+    return WeekBrief(load=load, split=split, bricks=bricks, days=days, keys=keys, long=long)
+
+
+@st.composite
+def brief_limits(draw: st.DrawFn) -> BriefLimits:
+    """What a brief is checked against, made by `limits_of` from a week of
+    `bricks_week_inputs` (its phase merged, sports, week, planned days, windows and
+    preferences), with no most load (the first choice) or 0 or from 1 to 1,000."""
+    inputs = draw(bricks_week_inputs())
+    return limits_of(
+        phase=inputs.methodology.phase(inputs.week.phase),
+        sports=inputs.sports,
+        week=inputs.week.week,
+        planned_days=inputs.week.planned_days,
+        windows=inputs.windows,
+        preferences=inputs.preferences,
+        load_most=draw(st.none() | st.just(0.0) | hundredths(100, 100_000)),
+    )
+
+
+@st.composite
+def brief_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week with a brief is built from: `bricks_week_inputs`, then, drawn after it so
+    that what it draws is drawn as it was, a brief that `check` of `app.planner.brief`
+    passes against `limits_of` those inputs (with no most load, the brief's load being
+    the outline's to read and left None here), drawn by `_passing_brief`.
+    """
+    base = draw(bricks_week_inputs())
+    phase = base.methodology.phase(base.week.phase)
+    bounds = limits_of(
+        phase=phase,
+        sports=base.sports,
+        week=base.week.week,
+        planned_days=base.week.planned_days,
+        windows=base.windows,
+        preferences=base.preferences,
+        load_most=None,
+    )
+    return replace(base, brief=_passing_brief(draw, bounds))
+
+
+def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
+    """A brief that `check` of `app.planner.brief` passes against `bounds`, its load left
+    None.
+
+    Each field is None or set by a drawn boolean, None first, since Hypothesis draws
+    the first choice more often and a failing example shrinks towards it:
+
+    - the split: each sport of the week a multiple of `STEP_PERCENT`, at least
+      `LEAST_PERCENT`, the last taking what is left of the whole;
+    - the bricks: each of the preferences' brick days that is a planned day, by a drawn
+      boolean, with a kind the preferences' rules allow there whose sports are all
+      planned (`_kinds_allowed`); the empty tuple when none is kept;
+    - the days: each planned day whose windows allow a planned sport, by a drawn
+      boolean, with one or more of those sports;
+    - the keys: a count from the least the phase asks (0 in a week of fewer than seven
+      planned days) to the most its planned sports reach, each a key template of a
+      planned sport still under its `per_sport_max`, with no level or one it has; None
+      when the most is under the least;
+    - the long sessions: each planned sport that has one and an easy template, by a
+      drawn boolean, a multiple of `STEP` from the least to the most its easy templates
+      last, the highest of the templates' leasts the first choice.
+    """
+    phase = bounds.phase
+    sports = bounds.sports
+    preferences = bounds.preferences
+    split: dict[Sport, int] | None = None
+    if draw(st.booleans()):
+        least = LEAST_PERCENT // STEP_PERCENT
+        left = 100 // STEP_PERCENT
+        split = {}
+        for at, sport in enumerate(sports):
+            after = len(sports) - at - 1
+            units = left if after == 0 else draw(st.integers(least, left - least * after))
+            split[sport] = units * STEP_PERCENT
+            left -= units
+    bricks: tuple[tuple[Weekday, BrickKind], ...] | None = None
+    if draw(st.booleans()):
+        kept: list[tuple[Weekday, BrickKind]] = []
+        for day, _ in preferences.bricks:
+            kinds = [
+                one for one in _kinds_allowed(day, preferences) if set(BRICKS[one]) <= set(sports)
+            ]
+            if day in bounds.days and kinds and draw(st.booleans()):
+                kept.append((day, draw(st.sampled_from(kinds))))
+        bricks = tuple(kept)
+    days: dict[Weekday, tuple[Sport, ...]] | None = None
+    if draw(st.booleans()):
+        days = {}
+        for day, allowed in bounds.days.items():
+            if not allowed:
+                continue
+            if draw(st.booleans()):
+                days[day] = draw(
+                    st.lists(st.sampled_from(allowed), min_size=1, unique=True).map(_in_sport_order)
+                )
+    keys: tuple[KeyChoice, ...] | None = None
+    if draw(st.booleans()):
+        rules = phase.key_sessions
+        templates = [one for one in rules.templates if one.sport in sports]
+        reachable = sum(
+            rules.per_sport_max.get(sport, 0)
+            for sport in sports
+            if any(one.sport == sport for one in templates)
+        )
+        most = min(rules.per_week.max, reachable)
+        fewest = rules.per_week.min if bounds.planned_days == 7 else 0
+        if fewest <= most:
+            chosen: list[KeyChoice] = []
+            taken: dict[Sport, int] = {}
+            for _ in range(draw(st.integers(fewest, most))):
+                open_ = [
+                    one
+                    for one in templates
+                    if taken.get(one.sport, 0) < rules.per_sport_max.get(one.sport, 0)
+                ]
+                template = draw(st.sampled_from(open_))
+                taken[template.sport] = taken.get(template.sport, 0) + 1
+                level = (
+                    None
+                    if template.levels is None
+                    else draw(st.none() | st.integers(0, len(template.levels) - 1))
+                )
+                chosen.append(KeyChoice(template.id, level))
+            keys = tuple(chosen)
+    long: dict[Sport, int] | None = None
+    if draw(st.booleans()):
+        long = {}
+        for sport in sports:
+            easy = [one for one in phase.fill_sessions.templates if one.sport == sport]
+            if sport not in LONG_SPORTS or not easy:
+                continue
+            least = -(-min(one.duration.min for one in easy) // STEP)
+            most = max(one.duration.max for one in easy) // STEP
+            # The highest of the templates' leasts first: at least every template's
+            # least, a long session of it fits a week far more often, and the property
+            # of its length needs weeks built.
+            likely = min(max(-(-one.duration.min // STEP) for one in easy), most)
+            if least <= most and draw(st.booleans()):
+                long[sport] = draw(st.just(likely) | st.integers(least, most)) * STEP
+        if not long:
+            long = None
+    brief = WeekBrief(split=split, bricks=bricks, days=days, keys=keys, long=long)
+    # Drawn to pass, so never refused: a refusal here is a fault of this strategy.
+    assert check_brief(brief, bounds) is None, check_brief(brief, bounds)
+    return brief
+
+
+# --- a plan's inputs (the week brief, stage 3) ------------------------------------------------
+
+# The name of the made-up stored plan a drawn week before comes from.
+A_MADE_UP_PLAN = "a made-up plan"
+
+
+@st.composite
+def plan_inputs(draw: st.DrawFn) -> PlanInputs:
+    """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
+    `bricks_week_inputs`, then, drawn after it,
+
+    - the weekly template: each weekday the windows the week's day holds, so that the
+      ceilings are worked out on the week's own windows;
+    - an A event, none (the first choice) or a day from the week's Monday to 20 weeks
+      on, any weekday, so that a week of no planned days and every phase are drawn;
+    - the week before, none (the first choice) or one from a made-up stored plan with
+      the week's sessions before, at no place in the cycle or a place from 0 to 5;
+    - a reference load of `LOADS`.
+
+    Today is the Sunday before the week, and the series ends nowhere.
+    """
+    base = draw(bricks_week_inputs())
+    week = base.week.week
+    event_day = draw(
+        st.none() | st.integers(0, 20 * 7 + 6).map(lambda days: week.first_day + timedelta(days))
+    )
+    before: Before | None = None
+    if draw(st.booleans()):
+        before = Before(
+            plan=A_MADE_UP_PLAN,
+            position=draw(st.none() | st.integers(0, 5)),
+            sessions=tuple(base.before),
+        )
+    return PlanInputs(
+        today=week.first_day - timedelta(days=1),
+        week=week,
+        methodology=base.methodology,
+        event=None if event_day is None else Event(name="A made-up race", day=event_day),
+        template={WEEKDAYS[day.weekday()]: tuple(base.windows.get(day, ())) for day in week.days},
+        windows=base.windows,
+        limits=base.limits,
+        preferences=base.preferences,
+        snapshot=base.snapshot,
+        levels=base.levels,
+        reference_load=draw(LOADS),
+        fitness=base.fitness_before,
+        series_last_day=None,
+        before=before,
+        sports=base.sports,
+    )
+
+
+@st.composite
+def plan_brief(draw: st.DrawFn, limits: BriefLimits) -> WeekBrief:
+    """A brief of a plan's week that `check` passes against `limits`, the plan's own
+    (`app.planner.plan.brief_reading`): `_passing_brief`, then a load, None (the first
+    choice) or, when the week has a most, that most times a twentieth from 0 to 20, the
+    most itself among them (one under 1 drawn as 0); with no most, one of `LOADS`."""
+    brief = _passing_brief(draw, limits)
+    most = limits.load_most
+    load: float | None
+    if most is None:
+        load = draw(st.none() | LOADS)
+    else:
+        # A load between 0 and 1 is drawn as 0 (see `LOADS`).
+        load = draw(
+            st.none()
+            | st.integers(0, 20).map(
+                lambda twentieths: share if (share := most * twentieths / 20) >= 1 else 0.0
+            )
+        )
+    made = replace(brief, load=load)
+    assert check_brief(made, limits) is None, check_brief(made, limits)
+    return made
