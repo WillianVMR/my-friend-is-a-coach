@@ -356,7 +356,8 @@ def test_the_shapes_of_the_property_are_built_as_the_loop_stores_them() -> None:
         "user",  # turn 4, failed
         "user",  # turn 5
     ]
-    assert kinds[1] == ["thinking", "fallback", "thinking", "text", "tool_use", "tool_use"]
+    # The fallback's answer, sent back without the thinking before its switch.
+    assert kinds[1] == ["fallback", "thinking", "text", "tool_use", "tool_use"]
     assert kinds[2] == ["tool_result", "tool_result"]
     assert kinds[10] == ["text"]
     assert kinds[13] == ["tool_result", "tool_result"]

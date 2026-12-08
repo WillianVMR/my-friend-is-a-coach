@@ -105,12 +105,42 @@ def _tool_result(result: ToolResult) -> BetaToolResultBlockParam:
     }
 
 
+# The blocks of an answer that are left out, when it is sent back, before the
+# answer's last `fallback` block.
+_LEFT_OUT_BEFORE_FALLBACK = ("thinking", "redacted_thinking", "tool_use")
+
+
+def _kind(block: JSON) -> object:
+    return block.get("type") if isinstance(block, dict) else None
+
+
+def sent_after_fallback(blocks: Sequence[JSON]) -> list[JSON]:
+    """The blocks of an answer as they are sent back, by Anthropic's rule for an answer
+    the server's fallback gave.
+
+    Without a `fallback` block, every block goes back as it came. With one or
+    more, the thinking, redacted thinking and tool use blocks before the last
+    `fallback` block are left out; every `fallback` block stays where it was,
+    and text and everything after the last one go back as they came. The blocks
+    given are not changed.
+    """
+    kinds = [_kind(block) for block in blocks]
+    if "fallback" not in kinds:
+        return copy.deepcopy(list(blocks))
+    last = len(kinds) - 1 - kinds[::-1].index("fallback")
+    return [
+        copy.deepcopy(block)
+        for index, block in enumerate(blocks)
+        if index >= last or kinds[index] not in _LEFT_OUT_BEFORE_FALLBACK
+    ]
+
+
 def native_blocks(native: JSON) -> list[JSON]:
     """The content blocks an assistant message is sent back with, from its `native`:
     as they came, apart from what `sent_after_fallback` leaves out."""
     if not isinstance(native, list):
         raise ValueError("an assistant message's native form is a list of content blocks")
-    return copy.deepcopy(native)
+    return sent_after_fallback(native)
 
 
 def message_of(message: Message) -> BetaMessageParam:
