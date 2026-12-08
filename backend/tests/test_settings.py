@@ -12,6 +12,18 @@ REQUIRED_ENV = {
     "PASSWORD_HASH": TEST_PASSWORD_HASH,
 }
 
+COACH_ENV = (
+    "COACH_PROVIDER",
+    "ANTHROPIC_API_KEY",
+    "COACH_MODEL",
+    "COACH_EFFORT",
+    "COACH_FALLBACKS",
+    "COACH_TURN_SECONDS",
+    "COACH_TOOL_ROUNDS",
+    "COACH_MAX_OUTPUT_TOKENS",
+    "COACH_TURNS_PER_DAY",
+)
+
 
 @pytest.fixture
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
@@ -24,6 +36,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "JOB_SECRET",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
+        *COACH_ENV,
     ):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
@@ -330,3 +343,137 @@ def test_only_the_production_service_turns_writes_to_intervals_on() -> None:
     example = (REPOSITORY / ".env.example").read_text().splitlines()
     uncommented = [line for line in example if not line.lstrip().startswith("#")]
     assert not [line for line in uncommented if name in line], f"{name} is set in .env.example"
+
+
+# --- the coach (spec 15; step C1 of the coach) --------------------------------------------------
+
+MADE_UP_KEY = "a-made-up-anthropic-key-for-the-tests"
+
+
+def test_the_coach_is_off_by_default_with_its_defaults() -> None:
+    settings = make_settings()
+
+    assert settings.coach_provider is None
+    assert settings.anthropic_api_key is None
+    assert settings.coach_model == "claude-opus-5-5"
+    assert settings.coach_effort == "medium"
+    assert settings.coach_fallbacks is True
+    assert settings.coach_turn_seconds == 90
+    assert settings.coach_tool_rounds == 8
+    assert settings.coach_max_output_tokens == 16000
+    assert settings.coach_turns_per_day == 50
+
+
+def test_settings_made_for_tests_ignore_the_coach_in_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COACH_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a-real-key-from-the-shell")
+
+    settings = make_settings()
+
+    assert settings.coach_provider is None
+    assert settings.anthropic_api_key is None
+
+
+def test_the_coach_is_read_from_the_environment(clean_env: pytest.MonkeyPatch) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    for name, value in {
+        "COACH_PROVIDER": "anthropic",
+        "ANTHROPIC_API_KEY": MADE_UP_KEY,
+        "COACH_MODEL": "claude-made-up-model",
+        "COACH_EFFORT": "high",
+        "COACH_FALLBACKS": "false",
+        "COACH_TURN_SECONDS": "120",
+        "COACH_TOOL_ROUNDS": "4",
+        "COACH_MAX_OUTPUT_TOKENS": "8000",
+        "COACH_TURNS_PER_DAY": "20",
+    }.items():
+        clean_env.setenv(name, value)
+
+    settings = settings_from_env()
+
+    assert settings.coach_provider == "anthropic"
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == MADE_UP_KEY
+    assert settings.coach_model == "claude-made-up-model"
+    assert settings.coach_effort == "high"
+    assert settings.coach_fallbacks is False
+    assert settings.coach_turn_seconds == 120
+    assert settings.coach_tool_rounds == 4
+    assert settings.coach_max_output_tokens == 8000
+    assert settings.coach_turns_per_day == 20
+
+
+def test_an_empty_coach_value_means_not_set() -> None:
+    settings = make_settings(
+        coach_provider="", anthropic_api_key="", coach_model="", coach_effort=""
+    )
+
+    assert settings.coach_provider is None
+    assert settings.anthropic_api_key is None
+    assert settings.coach_model == "claude-opus-5-5"
+    assert settings.coach_effort == "medium"
+
+
+def test_the_anthropic_key_is_secret() -> None:
+    settings = make_settings(coach_provider="anthropic", anthropic_api_key=MADE_UP_KEY)
+
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == MADE_UP_KEY
+    assert MADE_UP_KEY not in repr(settings)
+    assert MADE_UP_KEY not in str(settings)
+
+
+@pytest.mark.parametrize("value", ["openai", "Anthropic", "claude"])
+def test_a_coach_provider_other_than_anthropic_is_refused(value: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        make_settings(coach_provider=value)
+
+    assert "COACH_PROVIDER is anthropic or not set" in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["minimal", "MEDIUM", "none"])
+def test_a_coach_effort_other_than_the_five_levels_is_refused(value: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        make_settings(coach_effort=value)
+
+    assert "COACH_EFFORT is low, medium, high, xhigh or max" in str(error.value)
+
+
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_each_of_the_five_efforts_is_taken(effort: str) -> None:
+    assert make_settings(coach_effort=effort).coach_effort == effort
+
+
+# Each bound as the brief states it: (field, lowest, highest, sentence).
+COACH_BOUNDS = [
+    ("coach_turn_seconds", 10, 600, "COACH_TURN_SECONDS is a whole number from 10 to 600"),
+    ("coach_tool_rounds", 1, 20, "COACH_TOOL_ROUNDS is a whole number from 1 to 20"),
+    (
+        "coach_max_output_tokens",
+        1000,
+        64000,
+        "COACH_MAX_OUTPUT_TOKENS is a whole number from 1000 to 64000",
+    ),
+    ("coach_turns_per_day", 1, 1000, "COACH_TURNS_PER_DAY is a whole number from 1 to 1000"),
+]
+
+
+@pytest.mark.parametrize(("field", "lowest", "highest", "sentence"), COACH_BOUNDS)
+def test_a_coach_number_is_taken_at_its_bounds(
+    field: str, lowest: int, highest: int, sentence: str
+) -> None:
+    assert getattr(make_settings(**{field: lowest}), field) == lowest
+    assert getattr(make_settings(**{field: highest}), field) == highest
+
+
+@pytest.mark.parametrize(("field", "lowest", "highest", "sentence"), COACH_BOUNDS)
+def test_a_coach_number_out_of_its_bounds_is_refused_with_a_sentence(
+    field: str, lowest: int, highest: int, sentence: str
+) -> None:
+    for value in (lowest - 1, highest + 1):
+        with pytest.raises(ValidationError) as error:
+            make_settings(**{field: value})
+        assert sentence in str(error.value)
