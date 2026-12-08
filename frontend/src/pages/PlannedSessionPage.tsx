@@ -157,7 +157,7 @@ function HrCeilingLine({
   const below = beatsInWords(ceiling.below_lthr)
   return ceiling.beats === null ? (
     <p className={own.ceiling}>
-      Heart rate at or below {below} below your LTHR.{' '}
+      Heart rate at least {below} below your LTHR.{' '}
       <Link to="/settings#thresholds">
         Confirm {WHOSE_LTHR[sport]} LTHR in Settings
       </Link>{' '}

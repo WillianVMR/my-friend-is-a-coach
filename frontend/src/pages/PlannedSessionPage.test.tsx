@@ -779,7 +779,7 @@ const THRESHOLD_RIDE: Partial<PlannedSessionDetail> = {
 
 /**
  * Threshold 6-minute run repeats, made up: four times 6 min at 4:38–4:53/km
- * with 1 min easy, each work step at or below 5 beats below the run's LTHR,
+ * with 1 min easy, each work step at least 5 beats below the run's LTHR,
  * which the plan did not have: no beats.
  */
 const THRESHOLD_RUN: Partial<PlannedSessionDetail> = {
@@ -871,7 +871,7 @@ describe('the heart rate ceiling of a planned session (the Norwegian step of sta
     expect(
       screen.getByText(
         paragraph(
-          "Heart rate at or below 5 beats below your LTHR. Confirm the run's LTHR in Settings to see it in beats.",
+          "Heart rate at least 5 beats below your LTHR. Confirm the run's LTHR in Settings to see it in beats.",
         ),
       ),
     ).toBeInTheDocument()
@@ -903,7 +903,7 @@ describe('the heart rate ceiling of a planned session (the Norwegian step of sta
     )
     // One beat, said in the singular.
     expect(step).toHaveTextContent(
-      "Work · 20 min · 220–235 W · 88–94% of FTPHeart rate at or below 1 beat below your LTHR. Confirm the bike's LTHR in Settings to see it in beats.",
+      "Work · 20 min · 220–235 W · 88–94% of FTPHeart rate at least 1 beat below your LTHR. Confirm the bike's LTHR in Settings to see it in beats.",
     )
     expect(
       screen.getByRole('link', { name: "Confirm the bike's LTHR in Settings" }),
@@ -948,7 +948,7 @@ describe('the heart rate ceiling of a planned session (the Norwegian step of sta
     renderApp(PAGE)
 
     await heading()
-    expect(screen.queryByText(/Heart rate at or below/)).toBeNull()
+    expect(screen.queryByText(/Heart rate at/)).toBeNull()
     expect(screen.queryByRole('link', { name: /LTHR in Settings/ })).toBeNull()
   })
 
