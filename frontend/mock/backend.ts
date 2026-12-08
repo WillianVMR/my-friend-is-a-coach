@@ -883,12 +883,13 @@ interface Invented {
    */
   paced?: { pace: number; whose: LoadSource; theirs: number }
   /**
-   * A heart-rate load of ours, worked out once a weighting is chosen with
-   * these heart rates and whose they were, `share` of Intervals.icu's load
-   * from heart rate. Brought only on the athlete's own.
+   * A heart-rate load of ours, worked out once a weighting is chosen, `share`
+   * of Intervals.icu's load from heart rate. It is on the athlete's own LTHR
+   * and maximum heart rate where the mock's Settings holds both for the sport
+   * on the day, and brought; elsewhere on these, the heart rates Intervals.icu
+   * recorded, and not counted.
    */
   heart?: {
-    whose: LoadSource
     lthr: number
     maxHr: number
     rest: number
@@ -943,9 +944,9 @@ const WEEKLY: Invented[][] = [
       minutes: 45,
       km: null,
       load: 11,
-      // On the heart rates Intervals.icu recorded: shown, not counted.
+      // No sport of Settings: on the heart rates Intervals.icu recorded,
+      // shown and not counted.
       heart: {
-        whose: 'intervals',
         lthr: 158,
         maxHr: 183,
         rest: 51,
@@ -975,8 +976,9 @@ const WEEKLY: Invented[][] = [
       minutes: 185,
       km: 84.5,
       load: 152,
-      // On the athlete's own heart rates, whatever the scene: brought.
-      heart: { whose: 'ours', lthr: 165, maxHr: 186, rest: 48, share: 0.97 },
+      // On the bike's heart rates of Settings from their first day, brought;
+      // before it on the ones Intervals.icu recorded, not counted.
+      heart: { lthr: 163, maxHr: 188, rest: 48, share: 0.97 },
     },
   ],
   [
@@ -1109,23 +1111,38 @@ interface HeartLoads {
  * The heart-rate loads of an invented activity whose listed load, Intervals.icu's
  * own and its load from heart rate, is `base`; none until a weighting is chosen,
  * which the athlete has under `?sports=confirmed` or once one is saved under
- * Settings. Then the Saturday ride outdoors brings ours, on the athlete's own
- * heart rates, and Wednesday's Pilates shows ours on Intervals.icu's, not
- * counted: `/calendar?sports=confirmed`, and their pages with `?sports=confirmed`
- * in the address.
+ * Settings. Then ours is on the athlete's own LTHR and maximum heart rate, and
+ * brought, only where Settings holds both for the sport on that day, as the
+ * server decides; elsewhere it is on Intervals.icu's and not counted. The
+ * Saturday ride outdoors brings ours from the first day of the bike's heart
+ * rates and not before it, and Wednesday's Pilates, of no sport of Settings,
+ * never does: `/calendar?sports=confirmed`, and their pages with
+ * `?sports=confirmed` in the address.
  */
 function heartLoads(
   one: Invented,
+  day: string,
   base: number | null,
   weighted: boolean,
+  scene: Scene,
+  sports: SportScene,
 ): HeartLoads | undefined {
   if (one.heart === undefined || base === null || !weighted) return undefined
-  const { whose, lthr, maxHr, rest, share } = one.heart
+  const { lthr, maxHr, rest, share } = one.heart
+  const all = allThresholdsOf(scene, sports)
+  const holding = (kind: ThresholdOf['kind']) =>
+    holdingOn(
+      all.find((each) => each.sport === one.sport && each.kind === kind),
+      day,
+    )
+  const yourLthr = holding('lthr')
+  const yourMaxHr = holding('max_hr')
+  const yours = yourLthr !== null && yourMaxHr !== null
   return {
     ours: round(base * share),
-    whose,
-    lthr,
-    maxHr,
+    whose: yours ? 'ours' : 'intervals',
+    lthr: yours ? yourLthr : lthr,
+    maxHr: yours ? yourMaxHr : maxHr,
     rest,
     intervalsHrLoad: base,
   }
@@ -1196,6 +1213,7 @@ function doneOn(
   day: string,
   sports: SportScene = 'bike',
   weighted = false,
+  scene: Scene = 'proposed',
 ): Done[] {
   const number = startOf(day) / DAY_MS
   const ago = startOf(dayBefore(0)) / DAY_MS - number
@@ -1220,7 +1238,7 @@ function doneOn(
       group: twice && slot === 0 ? number * 10 : null,
     })
     const paced = pacedLoads(one, day, listed.load, sports)
-    const heart = heartLoads(one, listed.load, weighted)
+    const heart = heartLoads(one, day, listed.load, weighted, scene, sports)
     return {
       one,
       paced,
@@ -1248,8 +1266,12 @@ function doneOn(
   return afterChoices(cards)
 }
 
-const activitiesOn = (day: string, sports: SportScene, weighted: boolean) =>
-  doneOn(day, sports, weighted).map((done) => done.card)
+const activitiesOn = (
+  day: string,
+  sports: SportScene,
+  weighted: boolean,
+  scene: Scene,
+) => doneOn(day, sports, weighted, scene).map((done) => done.card)
 
 const inventedId = (serial: number) =>
   `019ab2c0-0000-7000-8000-${String(serial).padStart(12, '0')}`
@@ -1324,6 +1346,7 @@ function calendarWeek(
   planScene: PlanScene,
   sports: SportScene,
   weighted: boolean,
+  scene: Scene,
 ): CalendarWeek {
   const plan = plannedOnCalendar(planScene).get(dayAt(monday)) ?? null
   const days = Array.from({ length: 7 }, (_, offset) => {
@@ -1331,7 +1354,7 @@ function calendarWeek(
     return {
       day,
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
-      activities: activitiesOn(day, sports, weighted),
+      activities: activitiesOn(day, sports, weighted, scene),
     }
   })
   const counted = days
@@ -1371,6 +1394,7 @@ function calendar(
   planScene: PlanScene,
   sports: SportScene,
   weighted: boolean,
+  scene: Scene,
 ): Calendar {
   const mondayOf = (day: string) => {
     const number = startOf(day) / DAY_MS
@@ -1382,7 +1406,7 @@ function calendar(
     monday <= startOf(to);
     monday += 7 * DAY_MS
   ) {
-    weeks.push(calendarWeek(monday, planScene, sports, weighted))
+    weeks.push(calendarWeek(monday, planScene, sports, weighted, scene))
   }
   return {
     timezone: 'America/Sao_Paulo',
@@ -1412,7 +1436,7 @@ function activity(
   if (Number.isNaN(serial)) return undefined
   // The id holds the day it was invented for.
   const day = dayAt(Math.floor(serial / 10) * DAY_MS)
-  const all = doneOn(day, sports, weighted)
+  const all = doneOn(day, sports, weighted, scene)
   const found = all.find((done) => done.card.id === id)
   if (!found) return undefined
   const { card: listed, one, paced, heart } = found
@@ -1578,7 +1602,8 @@ function sceneOf(referer: string | undefined): Scene {
  *               run's and the swim's thresholds are not set
  *   confirmed   as with all, and the run's threshold pace, LTHR and maximum
  *               heart rate and the swim's CSS (on a half second) and LTHR
- *               are confirmed, two of them with what held before
+ *               are confirmed, the threshold pace, the run's LTHR and the CSS
+ *               with what held before, for the chart on Statistics
  *
  * Each scene keeps the sports saved under Profile, and the run's and the
  * swim's thresholds, while this server runs. The bike's go by `rides=`.
@@ -1613,6 +1638,9 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
             source: 'imported',
             confirmed_at: `${dayBefore(21)}T21:14:00Z`,
           },
+          // A year worth a chart on Statistics, the latest first: one from
+          // our estimate, one from Intervals.icu, some typed, and one that
+          // repeats the number before it on a later day.
           earlier: [
             {
               value: 240,
@@ -1620,6 +1648,9 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
               source: 'manual',
               confirmed_at: `${dayBefore(91)}T10:30:00Z`,
             },
+            confirmedBefore(240, 150, 'estimated'),
+            confirmedBefore(232, 230),
+            confirmedBefore(225, 330, 'imported'),
           ],
         }),
   },
@@ -1641,7 +1672,14 @@ const freshThresholds = (scene: Scene): ThresholdOf[] => [
     kind: 'max_hr',
     lowest: 100,
     highest: 240,
-    in_force: null,
+    // With the LTHR, from the same day: the Saturday rides outdoors from then
+    // on are on the athlete's own heart rates once a weighting is chosen.
+    in_force: {
+      value: 186,
+      valid_from: dayBefore(21),
+      source: 'manual',
+      confirmed_at: `${dayBefore(21)}T21:15:00Z`,
+    },
     earlier: [],
   },
 ]
@@ -1672,9 +1710,11 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       kind: 'threshold_pace',
       lowest: 150,
       highest: 600,
-      // 4:22/km, and 4:30/km before it.
+      // 4:22/km, and 4:30/km and 4:38/km before it.
       in_force: set ? confirmedBefore(262, 14) : null,
-      earlier: set ? [confirmedBefore(270, 80, 'imported')] : [],
+      earlier: set
+        ? [confirmedBefore(270, 80, 'imported'), confirmedBefore(278, 200)]
+        : [],
     },
     {
       sport: 'run',
@@ -1682,7 +1722,7 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       lowest: 80,
       highest: 220,
       in_force: set ? confirmedBefore(172, 14, 'imported') : null,
-      earlier: [],
+      earlier: set ? [confirmedBefore(168, 120)] : [],
     },
     {
       sport: 'run',
@@ -1697,9 +1737,11 @@ function freshOtherThresholds(sports: SportScene): ThresholdOf[] {
       kind: 'css',
       lowest: 50,
       highest: 300,
-      // 1:44.5/100 m, from test times, and 1:48/100 m before it.
+      // 1:44.5/100 m, from test times, and 1:48/100 m and 1:51/100 m before it.
       in_force: set ? confirmedBefore(104.5, 10) : null,
-      earlier: set ? [confirmedBefore(108, 70)] : [],
+      earlier: set
+        ? [confirmedBefore(108, 70), confirmedBefore(111, 180, 'imported')]
+        : [],
     },
     {
       sport: 'swim',
@@ -5399,6 +5441,7 @@ function answer(
               planScene,
               sportScene,
               weightingSet(inputs, sportScene, history),
+              scene,
             ),
           }
         : { status: 422, body: { detail: 'The period is not one' } }

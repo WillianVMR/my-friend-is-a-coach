@@ -799,20 +799,25 @@ panel over the month, and the Calendar stays marked in the navigation.
     pace out with its own threshold pace, or CSS, so the two differ where those
     do.
   - **A heart-rate load** (since step 4 of stage 3, 2026-12-07). Where the load
-    of ours is a heart-rate load (8.5), the page shows it as "Our load from
-    heart rate", whether it counts or not, with Intervals.icu's heart-rate load
-    beside it ("Intervals.icu’s load from heart rate"), and under the numbers
+    of ours is a heart-rate load (8.5), the page shows it once, with
+    Intervals.icu's heart-rate load beside it ("Intervals.icu’s load from heart
+    rate"), or nothing beside it when Intervals.icu has none: when it counts, as
+    "Load"; when it does not (`hr_load_counts` false), as "Our load from heart
+    rate", under the load that counts. Under the numbers it shows
     "LTHR used" and "Maximum heart rate used", each with whose it was, ", yours"
     or ", from Intervals.icu", and "Resting heart rate used", always ", from the
     day’s wellness". When it is not counted, a sentence says: "Our load from
     heart rate is not counted until your own LTHR and maximum heart rate hold on
     this day. Set them under Settings."; the load above it is then
-    Intervals.icu's, which counts, and says so (8.9). When it counts, the load
-    row shows ours with nothing beside it: Intervals.icu's heart-rate load stands
-    on the row of ours from heart rate. Decided by the athlete with the step's
-    plan; Intervals.icu's heart-rate load is given only beside a heart-rate load
-    of ours, and the sentences, are rulings of step 4 of stage 3. A load of ours
-    from pace still never has Intervals.icu's heart-rate load beside it.
+    Intervals.icu's, which counts, and says so (8.9). Decided by the athlete
+    with the step's plan; Intervals.icu's heart-rate load is given only beside a
+    heart-rate load of ours, and the sentences, are rulings of step 4 of stage 3.
+    Step 4 showed the row "Our load from heart rate" whether it counted or not,
+    so a counted one stood twice, as "Load" with nothing beside it and on its own
+    row; since step 5 of stage 3 (2026-12-07, decided by the athlete with that
+    step's plan) a counted one is shown once, as "Load", as a counted load from
+    pace is, and the row of its own stands only when it is not counted. A load
+    of ours from pace still never has Intervals.icu's heart-rate load beside it.
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -1070,7 +1075,8 @@ history stay stage 3's (17); the screen edits nothing.
 
 **Purpose:** long-term trends, with no planning controls.
 
-- Thresholds over time: FTP, run threshold pace, CSS, with a mark at each change.
+- Thresholds over time: FTP, run threshold pace, CSS, with a mark at each change
+  (since step 5 of stage 3 every threshold of 3.1 with a value, below).
 - Power curve: last 90 days against the previous 90 days and all-time.
 - Fitness, fatigue and form over time, combined and per sport.
 - Weekly volume by sport, in hours and in load.
@@ -1081,10 +1087,11 @@ history stay stage 3's (17); the screen edits nothing.
 - **Data check** (from stage 1): our numbers next to Intervals.icu's for each activity
   and each day, with differences highlighted (section 8.8).
 
-Thresholds over time come in stage 3 (moved there on 2026-12-01). No stage owned
+Thresholds over time came in stage 3 (moved there on 2026-12-01). No stage owned
 them before, and they belong with the run threshold pace and the CSS, which arrive
-there. Until then the Settings screen lists, under each threshold, the values that
-held before the one in force (4.4).
+there. Step 5 of stage 3 built them (below, 2026-12-07). The Settings screen keeps
+listing, under each threshold, the values that held before the one in force (4.4;
+decided by the athlete with the plan of step 5 of stage 3).
 
 **Built so far** (stage 1):
 
@@ -1142,6 +1149,45 @@ held before the one in force (4.4).
   Settings." and shows no count. The weighting itself is never shown there. That
   the section exists, with its groups, was decided by the athlete with the step's
   plan; its sentences and layout are rulings of step 4 of stage 3.
+- Since step 5 of stage 3 (2026-12-07), a section "Thresholds over time", first on
+  the screen, above fitness, fatigue and form. It reads `GET /athlete/thresholds`
+  (16) and draws the server's values, computing none: no value, difference, or
+  value that holds on a day is worked out on the screen.
+  - **Decided by the athlete** with the step's plan: it offers, in the route's
+    order, those of the nine thresholds that have a value (`in_force` not null),
+    and opens on the bike's FTP when it has one, otherwise on the first offered;
+    one threshold at a time, on one chart, so watts, beats per minute and paces
+    never share an axis; from the threshold's first value to the route's `today`,
+    with no choice of period; a mark at every value the route lists, one that
+    repeats the number of the value before it on a later day included; and a
+    threshold pace or a CSS on an axis turned upside down, so a faster pace stands
+    higher, as a higher FTP does, its ticks written as paces.
+  - **Rulings of step 5 of stage 3:** the choice is labelled "Threshold" and names
+    each threshold by its sport and Settings' name (Bike FTP, Run threshold pace,
+    Swim CSS); a threshold's names, sources and written values are in one module
+    that Settings and Statistics read, so the two say them the same way. The
+    points are each value on its first day, oldest first, and the value in force
+    once more on today unless it starts today; the line holds each value until the
+    next point and steps there; the point on today carries the value in force to
+    today and has no mark, so it does not read as another confirmed value. The axis
+    of values spans the values alone, without 0, and a pace's ticks are written as
+    Settings writes a pace (4:05/km, 1:40/100 m). The line takes the first series
+    color, whichever threshold is shown. A sentence above the chart says that each
+    value holds from its first day until the next one; under a pace's chart a note
+    says that a faster pace stands higher up, as a higher FTP does.
+  - Beside the chart (rulings of step 5): the point shown, on today to start with,
+    as Day ("<day>, today" on the point at today), the value, "Holds from" its
+    first day and Source ("Typed by hand", "From Intervals.icu", "From our
+    estimate"), and a "Back to today" button once a finger or a key has chosen
+    another point. The table, on request, lists every value newest first with the
+    columns Holds from, Value, Source and Confirmed on, the last the day of the
+    value's `confirmed_at` in the viewer's time zone.
+  - With nothing to draw (rulings of step 5): before the first sync it says
+    "Nothing to show yet. Import your history from Intervals.icu first, then set
+    your thresholds on the Settings screen."; with no threshold confirmed, "No
+    threshold confirmed yet. Thresholds are set on the Settings screen."; both
+    link to Settings. A read that fails says so in the words of the other parts,
+    and offers to try again.
 
 How the screen behaves:
 
@@ -7021,7 +7067,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /changes`, `POST /changes/{id}/revert`. The first two are built, in step 11 of stage 3; the history and the revert are step 13's |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds`, `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
 | Chat (stage 4) | `POST /chat/messages`, `GET /chat/messages` |
@@ -8234,6 +8280,7 @@ maximum heart rate hold and a weighting is set (decided by the athlete on
 
 Moved here on 2026-12-01: thresholds over time on the Statistics screen (4.3). No
 stage owned them before, and they belong with the run threshold pace and the CSS.
+Step 5 of stage 3 built them on 2026-12-07.
 
 **Done when:**
 
@@ -8249,7 +8296,8 @@ planned, on 2026-12-05:
   thresholds are confirmed like the bike's. A triathlon event, a B or C event and a
   marker goal can be set, and a day for the long run can be chosen.
 - **Statistics** shows thresholds over time, with a mark at each change, and
-  fitness, fatigue and form by sport from our own loads.
+  fitness, fatigue and form by sport from our own loads. Thresholds over time are
+  built (step 5, 2026-12-07).
 - **The Calendar** shows planned runs and swims, each card with its title, its
   length and its sport, the paces being on the session's page (reworded on
   2026-12-07, decided by the athlete with the plan of step 10; the line first said
@@ -8567,6 +8615,54 @@ point is ruled on in the plan of the step that needs it.
     and the weighting, before any heart-rate load of ours counts; the runs compared
     are few (R55); and our heart-rate load waits on a weighting the athlete must set
     (R56).
+- Thresholds over time on Statistics (step 5; 4.1, 4.3, 16), on 2026-12-07.
+  Statistics opens on a section that draws each value the athlete confirmed for one
+  threshold, from the first to today, as `GET /athlete/thresholds` lists them, with
+  the values in a table; the line chart (`src/charts`) gained four options, each
+  off unless asked, so a chart that asks for none draws as before. With it, two
+  leftovers of step 4: the activity's page shows a counted heart-rate load once,
+  and the mock calls heart rates the athlete's own only where its Settings holds
+  them. The step changed the frontend and the documents only: no route, response
+  model, migration or example of a response model, and no number stored or worked
+  out.
+  - **Decided by the athlete** with the step's plan, approved on 2026-12-07 with
+    seven picks (planned on Opus): all nine thresholds, those with a value offered
+    in the route's order, the section opening on the bike's FTP when it has one,
+    otherwise on the first offered; one threshold at a time on one chart; from the
+    threshold's first value to today, with no choice of period; paces on an axis
+    turned upside down, faster higher, with ticks written as paces; a mark at every
+    confirmed value, one repeating the number before it included; Settings keeping
+    its lists of what held before; and the section first on Statistics (4.3, 4.4).
+    And the two leftovers of step 4: a counted heart-rate load shown once, as
+    "Load" with Intervals.icu's heart-rate load beside it, and the row "Our load
+    from heart rate" only when ours is not counted (4.1); and in every scene of the
+    mock, an activity's heart rates called the athlete's own only where the mock's
+    Settings holds them for that sport on that day.
+  - **Rulings of step 5 of stage 3:** the section's choice, its points, its
+    axis, its color, its sentences, what stands beside the chart, the table and
+    its columns, "Confirmed on" as the day of `confirmed_at` in the viewer's time
+    zone, and the empty states linking to Settings (4.3); a threshold's names,
+    sources and written values moved to one module that Settings and Statistics
+    read (`src/pages/settings/thresholdWords.ts`), Settings showing what it showed;
+    the chart's options: steps that hold a value until the next point, dots at
+    every point or at those a test passes, an axis of values without 0, and an
+    axis turned upside down with ticks the caller writes and room made for them,
+    the point at today on thresholds over time having no mark (4.3); nothing
+    beside a counted heart-rate load when Intervals.icu has no heart-rate load
+    (4.1); `/stats/thresholds` left unbuilt, since the screen reads
+    `GET /athlete/thresholds` (16); and the mock's
+    invented thresholds, five values of the bike's FTP (one an estimate of ours,
+    one from Intervals.icu, one repeating the number before it) and, under
+    `?sports=confirmed`, three of the run's threshold pace and of the swim's CSS
+    and two of the run's LTHR, with the bike holding an invented maximum heart
+    rate from the day of its LTHR in every scene.
+  - **The pieces:** the chart's options (`bc32fa5`); the section (`0a18d7f`); the
+    mock's thresholds (`66268c9`); the activity's load rows (`b02f35d`); the mock's
+    heart rates (`0e5758b`); the marks of the confirmed values only (`e961e03`);
+    and these documents.
+  - **What it changed:** nothing stored, sent or worked out; Settings shows what it
+    showed; an activity whose heart-rate load of ours counts lost its second row.
+  - **What is left:** nothing new; no risk was opened.
 - The methodology widened for run and swim (step 6; 6, 8.1, 8.5, 9.2, 9.3, 10.2,
   11.1, 14.2, 14.3, 16), on 2026-12-06. A methodology file may name the bike, the
   run and the swim, each template held to its sport's environments and anchors,
