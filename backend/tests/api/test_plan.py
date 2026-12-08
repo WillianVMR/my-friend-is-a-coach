@@ -813,6 +813,44 @@ def test_once_its_week_has_begun_the_plan_is_not_the_next(
     assert answer["plan"]["made_on"] == "2027-01-13"
 
 
+PREVIEW = "/api/v1/commands/preview"
+APPLY = "/api/v1/commands/apply"
+
+
+def test_generate_again_with_replace_makes_an_edited_week_anew_from_the_same_inputs(
+    api: TestClient, engine: Engine, clock: Clock, ready: uuid.UUID
+) -> None:
+    # Decided by the athlete on 2026-12-08, step 12 of stage 3: an edited week is made
+    # anew even from the same inputs.
+    generate(api)
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    edit = {
+        "week_start": MONDAY.isoformat(),
+        "commands": [{"type": "skip_session", "session": week["sessions"][0]["id"]}],
+    }
+    shown = api.post(PREVIEW, json=edit)
+    assert shown.status_code == 200, shown.text
+    applied = api.post(APPLY, json={**edit, "token": shown.json()["token"]})
+    assert applied.status_code == 200, applied.text
+    assert the_plan(api)["next"]["edited"] is True
+    # An hour later, the same day: the same inputs.
+    clock.now = NOW + timedelta(hours=1)
+
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert answer["next"]["edited"] is False
+    assert the_plan(api)["next"] == {
+        "week_start": "2027-01-18",
+        "week_end": "2027-01-24",
+        "planned": True,
+        "edited": False,
+    }
+    (again,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    assert again["edited"] is False
+    assert [one["skipped"] for one in again["sessions"]] == [False] * len(week["sessions"])
+
+
 # Monday the 18th, 12:00 in São Paulo.
 MONDAY_NOW = datetime(2027, 1, 18, 15, 0, tzinfo=UTC)
 

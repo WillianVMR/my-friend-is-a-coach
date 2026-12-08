@@ -868,12 +868,17 @@ def generate(
 
     The athlete's row is held first: one Generate at a time, and no input
     changes under it (a ruling). When the newest plan of the week was made with
-    the same methodology file and from the same inputs (`same_inputs`), that
-    plan is the answer and nothing is written (decided: the same plan twice
-    writes nothing), so the same request sent twice stores one plan. Otherwise
-    a new plan is stored whole, and nothing of an earlier plan is changed or
-    deleted (decided). A week above its target is stored like any other
-    (decided, R36).
+    the same methodology file and from the same inputs (`same_inputs`) and its
+    week is not edited (`GeneratedWeek.edited`), that plan is the answer and
+    nothing is written (decided: the same plan twice writes nothing). A week
+    that was edited is made anew even from the same inputs, after the same
+    refusals as a plan that differs, in their order (decided by the athlete on
+    2026-12-08, step 12 of stage 3: a week removed by hand and generated again
+    with nothing else changed comes back). So the same request sent twice still
+    stores one plan: the first stores a plan whose week is not edited, and the
+    second answers it. Otherwise a new plan is stored whole, and nothing of an
+    earlier plan or its changes is changed or deleted (decided). A week above
+    its target is stored like any other (decided, R36).
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
@@ -892,6 +897,8 @@ def generate(
         and holding.methodology_id == methodology.methodology.id
         and holding.methodology_hash == methodology.sha256
         and same_inputs(holding.parameters, copy)
+        # A lock alone is no edit, so a week only locked still answers its plan.
+        and not generated_week(session, holding).edited
     ):
         return holding
     if reading.planned and week.first_day <= today:
