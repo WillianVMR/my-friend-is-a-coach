@@ -282,8 +282,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
 
     `before` is null without a week before, otherwise the stored plan it comes
     from and its place in the cycle: `{"plan": ..., "position": ...}`. Its
-    sessions are not copied: a stored plan is never changed, so the plan named
-    says which they are.
+    sessions are not copied. Since step 11 of stage 3 a command changes the
+    sessions of the newest plan of a week in place, so the plan named no longer
+    says which they are: an edit of the week before reaches the copy only
+    through the fitness and the reference load (spec R61).
 
     The sports the plan is made for (step 9 of stage 3), each written only
     when the plan reads it, so the copy of a plan of the bike alone is exactly

@@ -17,6 +17,7 @@ from app.api import (
     auth,
     availability,
     calendar,
+    commands,
     goals,
     health,
     jobs,
@@ -105,6 +106,7 @@ def create_app(
     app.include_router(preferences.router)
     app.include_router(methodology_routes.router)
     app.include_router(plan.router)
+    app.include_router(commands.router)
     app.include_router(publish.router)
 
     if settings.frontend_dist_dir is not None:

@@ -25,6 +25,7 @@ from app.api import (
     athlete,
     availability,
     calendar,
+    commands,
     goals,
     methodologies,
     plan,
@@ -57,6 +58,7 @@ from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY, limited_by_sentence
 from app.planner.zones import TimeInZones
 from app.publishing.text import percents, workout_text
+from app.validation.violation import case_of
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "examples"
 
@@ -91,6 +93,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan-session.json": plan.PlannedSessionDetail,
     "publish-status.json": publish.PublishStatus,
     "publish-run.json": publish.PublishRun,
+    # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
+    "commands-preview.json": commands.CommandsPreview,
+    "commands-apply.json": commands.CommandsApplied,
 }
 
 
@@ -131,6 +136,7 @@ def test_every_example_has_a_model() -> None:
         sync,
         plan,
         publish,
+        commands,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
@@ -390,6 +396,76 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
     assert triathlon["left_out"] == [
         {"day": "2026-12-17", "kind": "bike_run", "sentence": bricks.LEFT_OUT}
     ]
+
+
+def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
+    """The made-up preview and apply of step 11 of stage 3: a week of the bike alone in its
+    build phase, whose Wednesday ride is moved to Friday 20:30, past its window, and to
+    which a ride is added on Friday at 17:15.
+
+    Before: loads 70.5 + 42.9025 + 128.7075 = 242.11, seconds 3,900 + 3,600 +
+    10,800 = 18,300, of which the long intervals' 3 x 480 = 1,440 high. After: the
+    added ride's 32.176875 and 2,700 s more, 274.286875 and 21,000 s.
+    """
+    shown = json.loads((_examples() / "commands-preview.json").read_text())
+    applied = json.loads((_examples() / "commands-apply.json").read_text())
+    build = load_file(INSTALLED_DIR / "polarized_80_20.yaml").phase("build")
+
+    for side, load, seconds in (
+        (shown["before"], 242.11, 18_300),
+        (shown["after"], 274.286875, 21_000),
+    ):
+        sessions = [one for one in side["sessions"] if not one["skipped"]]
+        assert side["load"] == math.fsum(one["load"] for one in sessions) == load
+        assert side["seconds"] == sum(one["seconds"] for one in sessions) == seconds
+        assert side["by_sport"] == [
+            {"sport": "bike", "seconds": seconds, "load": load, "share": 1.0}
+        ]
+        assert side["form"] == side["fitness"] - side["fatigue"]
+        zones = {one["zone"]: one["seconds"] for one in side["intensity"]["zones"]}
+        against = shares_against(
+            TimeInZones(low=zones["low"], moderate=zones["moderate"], high=zones["high"]),
+            build.intensity_distribution,
+        )
+        assert against is not None
+        assert side["intensity"]["zones"] == [
+            {
+                "zone": one.zone,
+                "seconds": one.seconds,
+                "share": one.share,
+                "target": one.target,
+                "min": one.min,
+                "max": one.max,
+                "verdict": one.verdict,
+            }
+            for one in against
+        ]
+        for one in side["sessions"]:
+            assert one["reason"]["sentence"] == REASONS[one["reason"]["case"]]
+    assert all(one["new"] is False for one in shown["before"]["violations"])
+    (outside,) = shown["after"]["violations"]
+    assert outside["sentence"] == case_of(outside["invariant"], outside["case"]).sentence
+    assert outside["new"] is True
+    # The moved ride is manual and locked; the added one has no id until it is stored.
+    moved = [one for one in shown["after"]["sessions"] if one["start"] == "20:30"]
+    added = [one for one in shown["after"]["sessions"] if one["id"] is None]
+    assert [(one["origin"], one["locked"]) for one in moved + added] == [
+        ("manual", True),
+        ("manual", True),
+    ]
+    # Applied, the week is the after side with the added ride's new id, as GET /plan/weeks
+    # answers it, and the violations are those previewed.
+    week = applied["week"]
+    assert (week["load"], week["seconds"], week["by_sport"]) == (
+        shown["after"]["load"],
+        shown["after"]["seconds"],
+        shown["after"]["by_sport"],
+    )
+    assert [{**one, "id": None} for one in week["sessions"]] == [
+        {**one, "id": None} for one in shown["after"]["sessions"]
+    ]
+    assert all(one["id"] is not None for one in week["sessions"])
+    assert applied["violations"] == shown["after"]["violations"]
 
 
 def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_the_rule() -> None:

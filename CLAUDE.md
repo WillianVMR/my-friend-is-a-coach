@@ -226,16 +226,17 @@ both sides on every push.
   aside is listed, marked, and left out of the sums.
 - The Calendar carries what is planned too (spec 4.1, step 12): the generated weeks
   only, read through `store.generated_weeks`, each as its newest plan stored it. A
-  week's planned figures are worked out when read from the sessions in the same
-  answer. Its intensity is set against the target of the methodology file the plan
-  was made with when the installed file has the same hash; otherwise the shares
-  come alone with the reason (`NO_TARGET`). The verdict is the server's (`verdict`):
-  the frontend puts it in words and compares nothing. Nothing pairs a session with
-  an activity. `PlanSession` lives in `app/api/planned.py` because the plan's
-  routes read the Calendar's period rules (`app/api/calendar.py`), so the Calendar
-  cannot import `app/api/plan.py` back. A Generate changes the Calendar, so
-  `showGenerated` (`src/api/plan.ts`) asks for every period of it again, for
-  every planned session, and for what a publish would do.
+  week's planned figures are worked out when read from the sessions that stand in
+  the same answer; a skipped one is listed, marked and left out. Its intensity is
+  set against the target of the methodology file the plan was made with when the
+  installed file has the same hash; otherwise the shares come alone with the reason
+  (`NO_TARGET`). The verdict is the server's (`verdict`): the frontend puts it in
+  words and compares nothing. Nothing pairs a session with an activity.
+  `PlanSession` lives in `app/api/planned.py` because the plan's routes read the
+  Calendar's period rules (`app/api/calendar.py`), so the Calendar cannot import
+  `app/api/plan.py` back. A Generate changes the Calendar, so `showGenerated`
+  (`src/api/plan.ts`) asks for every period of it again, for every planned session,
+  and for what a publish would do.
 - A leg of a brick on the screens (spec 4.1, 4.2): the card says "Brick 1 of 2",
   a generated week on Planning holds a brick's legs under one line naming it and
   says each brick left out with the server's sentence, and a leg's page says its
@@ -588,31 +589,85 @@ both sides on every push.
   request means the same week before and after it was carried out. The frontend
   sends `next.week_start` as `GET /plan` gave it and never works a Monday out.
 - `generate` (`store.py`) is the one writer of `plan`, `plan_phase`, `plan_week`
-  and `planned_session`, but for the five columns of what was published of a
-  session, which only the publisher writes (below). It takes `lock_athlete` first,
-  never the sync lock. A stored plan is never changed or deleted: generating a
-  week again stores a new plan, and the week belongs to the newest plan of it. Do
-  not add code that updates or removes a row of those tables, beyond the
-  publisher's five columns.
+  and new `planned_session` rows. It takes `lock_athlete` first, never the sync
+  lock, and never changes or deletes a row of an earlier plan: generating a week
+  again stores a new plan, and the week belongs to the newest plan of it. Since
+  step 11 of stage 3 a session of the newest plan of a week is changed in place,
+  and sessions are added to its week, by `app/editing/store.py` alone (spec 12.1,
+  "Commands as built"); the five columns of what was published stay the
+  publisher's (below). Nothing else writes a stored session, nothing deletes one
+  (a deleted session is a status), and do not add code that does.
 - "The same plan" is `same_inputs` over the copy of the inputs (`parameters` in
   `stored.py`), with the same methodology id and file hash: equal in every field
   but `NOT_COMPARED`. A new input of the plan must be added to `parameters`, or
   two plans that differ by it compare equal and the second Generate writes nothing.
 - What a generated week adds up to (`load`, `seconds` and `by_sport` of
-  `GET /plan/weeks`) is worked out when read from its stored sessions, and is not
-  stored. `thresholds_changed` compares every threshold the plan is made with, by
-  its sports. So are a week's bricks left out (`left_out`, by the planner's
+  `GET /plan/weeks`) is worked out when read from its stored sessions that stand,
+  and is not stored. `thresholds_changed` compares every threshold the plan is made with,
+  by its sports. So are a week's bricks left out (`left_out`, by the planner's
   `left_out` over the copy's `bricks_planned` and the stored sessions, each with
-  `LEFT_OUT`) and a session's `brick` (kind, leg, legs): `brick_of`
-  (`app/api/planned.py`) works it out from the legs of its day in its plan week,
-  which is why `session_fields` and `plan_session` take the rows that hold the
-  session's day, and `GET /plan/sessions/{id}` reads its day's other legs.
+  `LEFT_OUT`; none for an edited week, `GeneratedWeek.edited`) and a session's
+  `brick` (kind, leg, legs): `brick_of` (`app/api/planned.py`) works it out from the
+  listed legs of its day in its plan week, None on legs an edit leaves that make no
+  brick, which is why `session_fields` and `plan_session` take the rows that hold
+  the session's day, and `GET /plan/sessions/{id}` reads its day's other legs.
 - A refusal of the plan is a fixed sentence beside the code that refuses: what is
   missing in `MISSING` (`ready.py`), the week builder's `SENTENCES` and
   `LIMITED_BY` (`week.py`), `NOTHING_FITS_SENTENCE` (`plan.py`), and
-  `NOT_THE_WEEK`, `ALREADY_BEGUN` and `ALREADY_PLANNED` (`store.py`). A 409 of
-  Generate drops the last full stop, as the other refusals do; the frontend
-  repeats the sentences through `explain` and writes none of its own.
+  `NOT_THE_WEEK`, `ALREADY_BEGUN`, `HOLDS_LOCKED` and `ALREADY_PLANNED`
+  (`store.py`), the last three in that order. A 409 of Generate drops the last
+  full stop, as the other refusals do; the frontend repeats the sentences through
+  `explain` and writes none of its own.
+- `HOLDS_LOCKED` (spec 10.2): Generate again refuses a week whose newest plan
+  holds a session that is locked and listed (`_holds_locked`), whatever
+  `replace` says, until `RegenerateWeek` (step 14) keeps locked sessions. A
+  deleted locked session does not refuse; a skipped one does. A Generate whose
+  inputs are the stored plan's still answers that plan first, edited or not.
+- A planned session stands when its status is `planned` and is listed unless it
+  is `deleted` (`PlannedSession.stands`, `.listed`, hybrid properties like
+  `Activity.counts`). Whatever sums, checks, projects or publishes planned
+  sessions asks `stands` (`GeneratedWeek.standing`, `planned_loads`,
+  `week_before`, the publisher); whatever shows them asks `listed`
+  (`GeneratedWeek.rows`) and marks a skipped one (`skipped` on `PlanSession`).
+  Never compare the status column yourself. A deleted session is not found
+  (`GET /plan/sessions/{id}` answers 404). A week is edited when any session,
+  deleted ones included, is `manual` or does not stand; a lock alone is no edit.
+- The commands (`app/editing/commands.py`, spec 12.1) are pure: `apply` takes
+  every stored session of the week (`Held`), deleted ones included, the commands
+  and `Editing` (the week, today, the plan's methodology and phase, the plan's
+  snapshot and sports), and answers every session given in its order, then those
+  added (id None), or a `Refusal` at the first command that cannot be. A refusal
+  is a case of `SENTENCES`, a fixed sentence with no number, nothing of the
+  athlete's and no full stop: a new way to fail is a new case there, in its place
+  in the order of checks, which the tests hold. Only what cannot be at all is
+  refused; a broken rule is the validator's warning. Every session is made by the
+  planner's `key_session` and `fill_session` with the plan's snapshot (the
+  thresholds the week was made with), never by arithmetic here. Moving, swapping,
+  replacing, resizing and changing a level make a session `manual` and locked;
+  skip, delete, lock and unlock change only their own field.
+- The preview and its token (`app/editing/preview.py`, spec 12.1) are pure. A
+  side adds up the sessions that stand alone, as `GET /plan/weeks` and the
+  Calendar do, projects the Sunday's fitness and fatigue with `averaged`, and
+  asks `validate_week`; a violation is new by invariant, case and where. The
+  token hashes the plan, its newest change, every session after the change in
+  its stored form (`held_to_json`, which the history stores too) and each
+  violation's invariant, case and where, and never a measured number, a fitness
+  or a sum, so it holds while only the training done moves. Change what the
+  token covers and every preview open in a browser is refused once at its apply
+  (`NOT_AS_PREVIEWED`), which is harmless; say so in the commit.
+- The editing store (`app/editing/store.py`) is the only code that changes a
+  stored session in place, adds a session to a stored week, or writes
+  `plan_change`; it never sets the publisher's five columns and never deletes a
+  row. It reads what a week is judged against as stored now, through Generate's
+  own readers (`week_before`, `fitness_before`, `fatigue_before`,
+  `event_and_closed`, `overrides_between` for all seven days), with the plan's
+  own methodology file. An apply takes `lock_athlete` first, never the sync lock,
+  answers the newest change when its token and commands are the ones sent (the
+  same apply twice stores one change), and writes only the rows that differ. Its
+  refusals are `NOT_GENERATED`, `FILE_CHANGED` and `NOT_AS_PREVIEWED`, a 409 on
+  the routes (`app/api/commands.py`), where a command's refusal is a 422. The
+  stored shapes (`app/editing/stored.py`) read back only what they write, which
+  properties hold. An edit sends nothing to Intervals.icu.
 - What is still missing before a week can be generated is `ready.missing`, and
   nothing else: Generate refuses by it, and `GET /plan` lists it for Planning and
   for Settings (`StillMissing.tsx`). It takes the plan's sports: `no_ftp`,
@@ -726,13 +781,15 @@ both sides on every push.
   writes the five published columns of `planned_session`; it writes nothing else of
   a session. What is published is every session of the newest plan of its week
   (`store.sessions_to_publish`) whose day is in the window, today to today + 13 on
-  the athlete's clock; a published session of an earlier plan is removed, whatever
-  its day. A run takes its own lock (`intervals-publish`), removes first, by id, in
-  one bulk delete, and commits that; then creates and updates in one upsert matched
-  on `external_id`, and stores each event's id, hash, time, length and load from
-  the answer. It never reads the calendar before a write, and builds no client when
-  there is nothing to do. The status and the run both count what
-  `what_to_publish` answers, so they cannot disagree.
+  the athlete's clock, and that stands; a published session of an earlier plan, or
+  one that does not stand (skipped or deleted, `StoredSession.stands`), is removed,
+  whatever its day. An edited session keeps its id, so its event is updated under
+  the same `external_id`. A run takes its own lock (`intervals-publish`), removes
+  first, by id, in one bulk delete, and commits that; then creates and updates in
+  one upsert matched on `external_id`, and stores each event's id, hash, time,
+  length and load from the answer. It never reads the calendar before a write, and
+  builds no client when there is nothing to do. The status and the run both count
+  what `what_to_publish` answers, so they cannot disagree.
 - `sent_hash` covers the whole payload of an event. Change what an event says
   (`event_for`, the workout text, or the payload's form) and every published
   session in the window has another hash: the next publish sends them all again.

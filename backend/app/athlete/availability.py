@@ -427,6 +427,28 @@ def overrides_from(session: Session, athlete_id: uuid.UUID, today: date) -> list
     return [Override(day=row.local_date, windows=from_stored(row.windows)) for row in rows]
 
 
+def overrides_between(
+    session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
+) -> list[Override]:
+    """The athlete's overrides from `first_day` to `last_day`, both included, oldest first,
+    the ones whose day has passed included.
+
+    What a week is checked against when it is edited reads the single days of all
+    its seven days as stored (step 11 of stage 3): a session already on a past day
+    stays inside or outside the window its day had.
+    """
+    rows = session.scalars(
+        select(AvailabilityOverride)
+        .where(
+            AvailabilityOverride.athlete_id == athlete_id,
+            AvailabilityOverride.local_date >= first_day,
+            AvailabilityOverride.local_date <= last_day,
+        )
+        .order_by(AvailabilityOverride.local_date)
+    )
+    return [Override(day=row.local_date, windows=from_stored(row.windows)) for row in rows]
+
+
 def _override(session: Session, athlete_id: uuid.UUID, day: date) -> AvailabilityOverride | None:
     return session.scalars(
         select(AvailabilityOverride).where(

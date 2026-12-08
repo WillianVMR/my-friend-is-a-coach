@@ -19,9 +19,10 @@ In order, one publish at a time:
    athlete's today.
 2. Nothing to remove and nothing to send: no client, no call. This is what
    makes a second run send nothing.
-3. The events of replaced weeks are deleted by id, in one call, and their
-   sessions' five published columns go back to null, whatever count the
-   server answered: an event already gone is gone. That is committed.
+3. The events of replaced weeks, and of sessions skipped or deleted, are
+   deleted by id, in one call, and their sessions' five published columns go
+   back to null, whatever count the server answered: an event already gone is
+   gone. That is committed.
 4. What is new or changed is sent in one upsert. Each event of the answer
    whose `external_id` is one that was sent stores, on its session, the
    event's id, the hash sent, when, and the length and load answered. That
@@ -91,6 +92,7 @@ def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSessi
             title=row.title,
             session=value,
             newest=newest,
+            stands=row.stands,
             remote_event_id=row.remote_event_id,
             published_hash=row.published_hash,
         )

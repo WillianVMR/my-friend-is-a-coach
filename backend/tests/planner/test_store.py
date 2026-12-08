@@ -37,13 +37,18 @@ from app.db.models import (
 )
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import Installed, LoadedMethodology
+from app.methodology.schema import Sport
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.plan import Before, Event, MadePlan, PlanInputs, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
+    HOLDS_LOCKED,
     NOT_THE_WEEK,
     GenerateReading,
+    fatigue_before,
+    fatigue_by_sport,
+    fitness_before,
     fitness_by_sport,
     generate,
     generated_weeks,
@@ -619,6 +624,37 @@ def test_a_publish_reads_the_newest_plans_sessions_and_every_published_one(
         assert old_not_published not in [row.id for row, _ in found]
 
 
+def test_a_publish_reads_the_newest_plans_skipped_and_deleted_sessions_too(
+    engine: Engine,
+) -> None:
+    # Step 11 of stage 3: so that their events can be removed, whatever the status.
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 50.0),
+                ride(date(2027, 1, 20), 40.0),
+                ride(date(2027, 1, 21), 30.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        skipped, deleted, planned = ids_of(session, plan)
+        session.get_one(PlannedSessionRow, skipped).status = "skipped"
+        session.get_one(PlannedSessionRow, deleted).status = "deleted"
+        published_as(session, deleted, 7005)
+
+        found = sessions_to_publish(session, athlete.id)
+
+        assert [(row.id, newest, row.stands) for row, newest in found] == [
+            (skipped, True, False),
+            (deleted, True, False),
+            (planned, True, True),
+        ]
+
+
 def test_an_athlete_with_no_plan_has_no_session_to_publish(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)
@@ -712,6 +748,58 @@ def test_the_series_are_read_by_sport_and_end_where_all_sports_end(engine: Engin
             "swim": 5.0,
         }
         assert fitness_by_sport(session, athlete.id, ("bike",), date(2027, 1, 12)) == {}
+
+
+def test_fatigue_is_read_and_carried_as_fitness_is(engine: Engine) -> None:
+    # Step 11 of stage 3: the fatigue of the day before a week, for what an edited
+    # week is checked against, read by the same rules as the fitness.
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        sunday = date(2027, 1, 10)
+        for sport, fitness, fatigue in (
+            ("bike", 30.0, 40.0),
+            ("swim", 5.0, 9.0),
+            ("run", 12.0, 20.0),
+            ("all", 47.0, 69.0),
+        ):
+            session.add(
+                DailyLoad(
+                    athlete_id=athlete.id,
+                    local_date=sunday,
+                    sport=sport,
+                    load=0.0,
+                    fitness_load=0.0,
+                    fitness=fitness,
+                    fatigue=fatigue,
+                    form=fitness - fatigue,
+                )
+            )
+        session.flush()
+        sports: tuple[Sport, ...] = ("bike", "swim")
+        last_day = series_last_day(session, athlete.id)
+
+        assert fatigue_by_sport(session, athlete.id, ("bike", "run", "swim"), sunday) == {
+            "bike": 40.0,
+            "run": 20.0,
+            "swim": 9.0,
+        }
+        assert fatigue_by_sport(session, athlete.id, ("bike",), date(2027, 1, 11)) == {}
+        # The week from Monday the 11th: its Sunday is the series' last day. The bike
+        # and the swim: fitness 30 + 5 = 35, fatigue 40 + 9 = 49; the run is not read.
+        this_week = week_of(date(2027, 1, 11))
+        assert fitness_before(session, athlete.id, this_week, sports, last_day) == 35.0
+        assert fatigue_before(session, athlete.id, this_week, sports, last_day) == 49.0
+        # The week from Monday the 18th: seven days of no planned load after the
+        # series ends, 35 e^(-7/42) = 29.6268603712 and 49 e^(-7/7) = 18.0260926175.
+        next_week = week_of(date(2027, 1, 18))
+        assert fitness_before(session, athlete.id, next_week, sports, last_day) == pytest.approx(
+            29.6268603712, abs=1e-9
+        )
+        assert fatigue_before(session, athlete.id, next_week, sports, last_day) == pytest.approx(
+            18.0260926175, abs=1e-9
+        )
+        # No series: 0.0 for both.
+        assert fatigue_before(session, athlete.id, this_week, sports, None) == 0.0
 
 
 def test_the_last_syncs_day_is_on_the_athletes_calendar(engine: Engine) -> None:
@@ -1926,3 +2014,209 @@ def test_a_bricks_legs_are_stored_with_their_places_and_read_back_as_legs(
         (date(2027, 1, 24), "run", 2),
     ]
     assert all(row.brick_leg is None for row in rows if row.local_date != date(2027, 1, 24))
+
+
+# --- sessions edited (step 11 of stage 3) ----------------------------------------------------
+#
+# Nothing writes `origin`, `locked` or `status` but their defaults yet: these
+# tests set them on the rows directly, as the commands will.
+
+
+def mark(session: Session, plan: Plan, load: float, **columns: Any) -> None:
+    """Set columns of the session of `plan` whose planned load is `load`, as an edit would."""
+    row = session.scalars(
+        select(PlannedSessionRow)
+        .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+        .where(PlanWeek.plan_id == plan.id, PlannedSessionRow.planned_load == load)
+    ).one()
+    for name, value in columns.items():
+        setattr(row, name, value)
+    session.flush()
+
+
+def test_a_generated_week_lists_a_skipped_session_and_not_a_deleted_one(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 30.0),
+                ride(date(2027, 1, 20), 40.0),
+                ride(date(2027, 1, 21), 45.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, plan, 40.0, status="skipped")
+        mark(session, plan, 45.0, status="deleted")
+
+        (week,) = generated_weeks(session, athlete.id, MONDAY, MONDAY)
+
+        assert [row.planned_load for row in week.rows] == [30.0, 40.0]
+        assert [row.planned_load for row in week.standing] == [30.0]
+        assert week.edited
+
+
+@pytest.mark.parametrize(
+    ("columns", "edited"),
+    [
+        ({}, False),
+        # Locked alone is no edit: the commands lock what they change.
+        ({"locked": True}, False),
+        ({"origin": "manual"}, True),
+        ({"status": "skipped"}, True),
+        ({"status": "deleted"}, True),
+    ],
+)
+def test_a_week_is_edited_when_a_session_is_manual_or_not_planned(
+    engine: Engine, columns: dict[str, Any], edited: bool
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (ride(date(2027, 1, 19), 30.0), ride(date(2027, 1, 20), 40.0)),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, plan, 40.0, **columns)
+
+        (week,) = generated_weeks(session, athlete.id, MONDAY, MONDAY)
+
+        assert week.edited == edited
+
+
+def test_planned_loads_sum_only_the_sessions_that_stand(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 30.0, time(6, 0)),
+                ride(date(2027, 1, 19), 25.0, time(18, 0)),
+                ride(date(2027, 1, 20), 40.0),
+                ride(date(2027, 1, 21), 45.0),
+                ride(date(2027, 1, 22), 35.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        mark(session, plan, 25.0, status="skipped")
+        mark(session, plan, 40.0, status="deleted")
+        mark(session, plan, 35.0, origin="manual", locked=True)
+
+        found = planned_loads(session, athlete.id, MONDAY, date(2027, 1, 24))
+
+    # Tuesday the 19th: 30 alone, the skipped 25 left out. Wednesday the 20th
+    # holds only a deleted session: no day. Thursday 45. Friday's 35 was changed
+    # by hand and stands: it counts.
+    assert found == {date(2027, 1, 19): 30.0, date(2027, 1, 21): 45.0, date(2027, 1, 22): 35.0}
+
+
+def test_the_week_before_is_read_with_only_its_sessions_that_stand(engine: Engine) -> None:
+    standing = (ride(date(2027, 1, 12), 40.0), ride(date(2027, 1, 16), 90.0, time(7, 0)))
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (*standing, ride(date(2027, 1, 13), 55.0), ride(date(2027, 1, 14), 65.0)),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+            first_position=1,
+        )
+        mark(session, plan, 55.0, status="skipped")
+        mark(session, plan, 65.0, status="deleted")
+        athlete_id, plan_id = athlete.id, plan.id
+
+    assert inputs_of(engine, athlete_id).before == Before(
+        plan=str(plan_id), position=1, sessions=standing
+    )
+
+
+def lock_one(engine: Engine, plan_id: uuid.UUID, **columns: Any) -> None:
+    """Lock the first session of the plan's week, with any other columns given."""
+    with Session(engine) as session, session.begin():
+        row = session.scalars(
+            select(PlannedSessionRow)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(PlanWeek.plan_id == plan_id)
+            .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time)
+            .limit(1)
+        ).one()
+        row.origin = "manual"
+        row.locked = True
+        for name, value in columns.items():
+            setattr(row, name, value)
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_week_that_holds_a_locked_session_is_not_generated_again_whatever_replace_says(
+    engine: Engine, athlete_id: uuid.UUID, an_input_changed: uuid.UUID, replace: bool
+) -> None:
+    lock_one(engine, an_input_changed)
+    stored = counts(engine)
+    rows = every_row_of(engine, an_input_changed)
+
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1), replace=replace)
+
+    assert sentence == HOLDS_LOCKED
+    assert counts(engine) == stored
+    assert every_row_of(engine, an_input_changed) == rows
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_locked_session_that_was_deleted_holds_nothing_back(
+    engine: Engine, athlete_id: uuid.UUID, an_input_changed: uuid.UUID, replace: bool
+) -> None:
+    lock_one(engine, an_input_changed, status="deleted")
+
+    if replace:
+        second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+        assert second != an_input_changed
+        assert counts(engine)["plan"] == 2
+    else:
+        assert refusal_of(engine, athlete_id, NOW + timedelta(hours=1)) == ALREADY_PLANNED
+
+
+def test_a_skipped_locked_session_still_holds_its_week_back(
+    engine: Engine, athlete_id: uuid.UUID, an_input_changed: uuid.UUID
+) -> None:
+    # Skipped is listed: it still holds the week.
+    lock_one(engine, an_input_changed, status="skipped")
+
+    assert refusal_of(engine, athlete_id, NOW + timedelta(hours=1), replace=True) == HOLDS_LOCKED
+
+
+def test_the_same_plan_again_answers_the_holding_plan_even_with_a_lock(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    lock_one(engine, first)
+    stored = counts(engine)
+
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1))
+
+    assert again == first
+    assert counts(engine) == stored
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_week_begun_with_a_locked_session_says_it_has_begun(
+    engine: Engine, on_a_monday: uuid.UUID, replace: bool
+) -> None:
+    athlete_id = on_a_monday
+    first = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+    lock_one(engine, first)
+    with Session(engine) as session, session.begin():
+        a_threshold(session, session.get_one(Athlete, athlete_id), "ftp", 260.0, TODAY)
+
+    sentence = refusal_of(
+        engine, athlete_id, MONDAY_NOW + timedelta(hours=1), week_start=MONDAY, replace=replace
+    )
+
+    # ALREADY_BEGUN comes first.
+    assert sentence == ALREADY_BEGUN

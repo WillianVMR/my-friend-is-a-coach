@@ -16,14 +16,14 @@ is a `row`, a value a `session` or a `value`.
 
 import math
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.athlete import goals
 from app.athlete import thresholds as stored_thresholds
@@ -53,6 +53,8 @@ from app.planner.plan import (
 from app.planner.reads import (
     asked_week,
     cycle_weeks,
+    fatigue_carried,
+    fatigue_of,
     fitness_carried,
     fitness_of,
     loads_done,
@@ -81,6 +83,10 @@ NOT_THE_WEEK = "Generate does not make that week now."
 
 # The fixed sentence of a Generate refused because its week is planned and has begun.
 ALREADY_BEGUN = "That week has begun. It is not generated again."
+
+# The fixed sentence of a Generate refused because its week holds a session locked by hand
+# (spec 12.1; step 11 of stage 3, until `RegenerateWeek` keeps locked sessions).
+HOLDS_LOCKED = "That week holds a locked session. Unlock it before the week is generated again."
 
 # The priority of the event the outline counts back from (spec 3.2, 10.2).
 A_EVENT = "A"
@@ -132,7 +138,9 @@ def sessions_to_publish(
 
     Every session of the newest plan of each week, and every published session of
     any plan: an earlier plan's session that was never published has nothing to
-    send and nothing to remove. The newest plan of a week is worked out from the
+    send and nothing to remove. A skipped or deleted session of the newest plan
+    is among them, whatever its status, so that its event can be removed (step
+    11 of stage 3). The newest plan of a week is worked out from the
     plans themselves, so a week generated again with no session at all still
     leaves its earlier sessions out of the newest. Two queries, whatever the
     length of the history.
@@ -161,17 +169,25 @@ def sessions_to_publish(
 
 @dataclass(frozen=True)
 class GeneratedWeek:
-    """A week as the newest plan that generated it stored it.
+    """A week as the newest plan that generated it stored it, with its edits.
 
     `week` is the plan's first week, the one it generated; `phase` the phase of
-    the plan's outline the week is in; `rows` the week's sessions by day and
-    start.
+    the plan's outline the week is in; `rows` the week's listed sessions by day
+    and start, a skipped one included (what the screens list); `edited` whether
+    any of its sessions, listed or not, was changed by hand or is not planned
+    (step 11 of stage 3).
     """
 
     plan: Plan
     week: PlanWeek
     phase: PlanPhase
     rows: tuple[PlannedSessionRow, ...]
+    edited: bool
+
+    @property
+    def standing(self) -> tuple[PlannedSessionRow, ...]:
+        """The sessions that stand, by day and start: what the week sums, checks and projects."""
+        return tuple(row for row in self.rows if row.stands)
 
 
 def generated_weeks(
@@ -191,10 +207,11 @@ def generated_weeks(
     newest: dict[date, Plan] = {}
     for plan in plans:
         newest.setdefault(plan.week_start, plan)
-    return [_generated_week(session, plan) for plan in newest.values()]
+    return [generated_week(session, plan) for plan in newest.values()]
 
 
-def _generated_week(session: Session, plan: Plan) -> GeneratedWeek:
+def generated_week(session: Session, plan: Plan) -> GeneratedWeek:
+    """The week `plan` generated, as stored now."""
     week = session.scalars(
         select(PlanWeek).where(PlanWeek.plan_id == plan.id, PlanWeek.week_start == plan.week_start)
     ).one()
@@ -205,13 +222,19 @@ def _generated_week(session: Session, plan: Plan) -> GeneratedWeek:
             PlanPhase.last_day >= plan.week_start,
         )
     ).one()
-    rows = session.scalars(
+    every = session.scalars(
         select(PlannedSessionRow)
         .where(PlannedSessionRow.plan_week_id == week.id)
         # Ids are UUIDv7, which follow the order the sessions were stored in.
         .order_by(PlannedSessionRow.local_date, PlannedSessionRow.start_time, PlannedSessionRow.id)
+    ).all()
+    return GeneratedWeek(
+        plan=plan,
+        week=week,
+        phase=phase,
+        rows=tuple(row for row in every if row.listed),
+        edited=any(row.origin == "manual" or not row.stands for row in every),
     )
-    return GeneratedWeek(plan=plan, week=week, phase=phase, rows=tuple(rows))
 
 
 def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, ...]:
@@ -247,14 +270,15 @@ def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, .
 def planned_loads(
     session: Session, athlete_id: uuid.UUID, first_day: date, last_day: date
 ) -> dict[date, float]:
-    """The planned load of each day from `first_day` to `last_day` that has a session: the
-    sum, by `math.fsum`, of the `planned_load` of its sessions in the generated weeks."""
+    """The planned load of each day from `first_day` to `last_day` that has a session that
+    stands: the sum, by `math.fsum`, of the `planned_load` of its sessions that stand in the
+    generated weeks. A skipped or deleted session carries nothing (step 11 of stage 3)."""
     if first_day > last_day:
         return {}
     weeks = generated_weeks(session, athlete_id, week_of(first_day).first_day, last_day)
     by_day: dict[date, list[float]] = {}
     for week in weeks:
-        for row in week.rows:
+        for row in week.standing:
             if first_day <= row.local_date <= last_day:
                 by_day.setdefault(row.local_date, []).append(row.planned_load)
     return {day: math.fsum(loads) for day, loads in sorted(by_day.items())}
@@ -315,15 +339,33 @@ def fitness_by_sport(
 ) -> dict[Sport, float]:
     """The fitness each of `sports`' series holds on `day`; a sport whose series holds no
     row for it is not named."""
+    return _held_by_sport(session, athlete_id, sports, day, DailyLoad.fitness)
+
+
+def fatigue_by_sport(
+    session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], day: date
+) -> dict[Sport, float]:
+    """The fatigue each of `sports`' series holds on `day`, read as `fitness_by_sport` reads
+    the fitness (step 11 of stage 3)."""
+    return _held_by_sport(session, athlete_id, sports, day, DailyLoad.fatigue)
+
+
+def _held_by_sport(
+    session: Session,
+    athlete_id: uuid.UUID,
+    sports: Sequence[Sport],
+    day: date,
+    column: InstrumentedAttribute[float],
+) -> dict[Sport, float]:
     rows = session.execute(
-        select(DailyLoad.sport, DailyLoad.fitness).where(
+        select(DailyLoad.sport, column).where(
             DailyLoad.athlete_id == athlete_id,
             DailyLoad.sport.in_(sports),
             DailyLoad.local_date == day,
         )
     )
     # Only the sports asked for are read.
-    return {cast(Sport, row.sport): row.fitness for row in rows}
+    return {cast(Sport, sport): value for sport, value in rows}
 
 
 # --- the last sync --------------------------------------------------------------------------
@@ -358,7 +400,7 @@ class GenerateReading:
     inputs: PlanInputs | None
 
 
-def _event_and_closed(
+def event_and_closed(
     session: Session, athlete_id: uuid.UUID, today: date, week: Week
 ) -> tuple[Event | None, frozenset[date]]:
     """The plan's event and the days the week closes, from the event in force today.
@@ -380,7 +422,7 @@ def _event_and_closed(
     return None, frozenset()
 
 
-def _fitness_before(
+def fitness_before(
     session: Session,
     athlete_id: uuid.UUID,
     week: Week,
@@ -396,34 +438,81 @@ def _fitness_before(
     its last day, carried to that Sunday over the planned loads by
     `fitness_carried`.
     """
+    return _held_before(
+        session,
+        athlete_id,
+        week,
+        sports,
+        last_day,
+        by_sport=fitness_by_sport,
+        added_up=fitness_of,
+        carried=fitness_carried,
+    )
+
+
+def fatigue_before(
+    session: Session,
+    athlete_id: uuid.UUID,
+    week: Week,
+    sports: Sequence[Sport],
+    last_day: date | None,
+) -> float:
+    """Fatigue on the Sunday before the week, read and carried exactly as `fitness_before`
+    reads and carries the fitness, by `fatigue_by_sport`, `fatigue_of` and
+    `fatigue_carried` (step 11 of stage 3: what an edited week is checked
+    against)."""
+    return _held_before(
+        session,
+        athlete_id,
+        week,
+        sports,
+        last_day,
+        by_sport=fatigue_by_sport,
+        added_up=fatigue_of,
+        carried=fatigue_carried,
+    )
+
+
+def _held_before(
+    session: Session,
+    athlete_id: uuid.UUID,
+    week: Week,
+    sports: Sequence[Sport],
+    last_day: date | None,
+    *,
+    by_sport: Callable[[Session, uuid.UUID, Sequence[Sport], date], Mapping[Sport, float]],
+    added_up: Callable[[Sequence[Sport], Mapping[Sport, float]], float],
+    carried: Callable[..., float],
+) -> float:
     sunday = week.first_day - timedelta(days=1)
     if last_day is None:
         return 0.0
     if last_day >= sunday:
-        return fitness_of(sports, fitness_by_sport(session, athlete_id, sports, sunday))
-    return fitness_carried(
-        fitness_of(sports, fitness_by_sport(session, athlete_id, sports, last_day)),
+        return added_up(sports, by_sport(session, athlete_id, sports, sunday))
+    return carried(
+        added_up(sports, by_sport(session, athlete_id, sports, last_day)),
         from_day=last_day,
         to_day=sunday,
         planned=planned_loads(session, athlete_id, last_day + timedelta(days=1), sunday),
     )
 
 
-def _before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before | None:
+def week_before(session: Session, athlete_id: uuid.UUID, week: Week) -> Before | None:
     """The week just before, as the newest plan that generated it left it, or None.
 
-    Its place in the cycle is that plan's `first_position` when the plan had
-    no event, and None when it had one.
+    Its sessions are those that stand, edited or not: a skipped or deleted one
+    is not read (step 11 of stage 3). Its place in the cycle is that plan's
+    `first_position` when the plan had no event, and None when it had one.
     """
     plan = newest_plan_of_week(session, athlete_id, week.first_day - timedelta(days=DAYS_IN_A_WEEK))
     if plan is None:
         return None
-    generated = _generated_week(session, plan)
+    generated = generated_week(session, plan)
     stored = plan.parameters
     return Before(
         plan=str(plan.id),
         position=stored["first_position"] if stored["event"] is None else None,
-        sessions=session_values(generated.rows),
+        sessions=session_values(generated.standing),
     )
 
 
@@ -518,14 +607,14 @@ def week_reading(
       read only when its sport is planned; no heart rate of the run;
     - the weekly template, the limits and the preferences as stored, defaults
       included;
-    - the event from the event in force today (`_event_and_closed`);
+    - the event from the event in force today (`event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
     - no levels: every template at its first until stage 3 (decided, R33);
-    - the reference load and the fitness (`_reference_load`, `_fitness_before`),
+    - the reference load and the fitness (`_reference_load`, `fitness_before`),
       from the series of the planned sports added up (R31), up to the last day
       of the series of all sports (`series_last_day`);
-    - the week before (`_before`).
+    - the week before (`week_before`).
     """
     athlete_id = athlete.id
     sports = tuple(sports_of(athlete))
@@ -546,7 +635,7 @@ def week_reading(
     planned = week.first_day in mondays
     if found or methodology is None:
         return GenerateReading(today=today, week=week, planned=planned, missing=found, inputs=None)
-    event, closed = _event_and_closed(session, athlete_id, today, week)
+    event, closed = event_and_closed(session, athlete_id, today, week)
     overrides = {one.day: one.windows for one in overrides_from(session, athlete_id, today)}
     last_day = series_last_day(session, athlete_id)
     inputs = PlanInputs(
@@ -561,9 +650,9 @@ def week_reading(
         snapshot=snapshot,
         levels={},
         reference_load=_reference_load(session, athlete_id, week, methodology, sports, last_day),
-        fitness=_fitness_before(session, athlete_id, week, sports, last_day),
+        fitness=fitness_before(session, athlete_id, week, sports, last_day),
         series_last_day=last_day,
-        before=_before(session, athlete_id, week),
+        before=week_before(session, athlete_id, week),
         sports=sports,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
@@ -595,6 +684,10 @@ def generate(
     - `ALREADY_BEGUN` when the week is planned, the plan made differs from the
       one that holds it, and the week's Monday is today or earlier, whatever
       `replace` says (decided: Generate again replaces a week not yet begun);
+    - `HOLDS_LOCKED` when the week is planned, the plan made differs from the
+      one that holds it, and the holding plan's week has a session that is
+      locked and listed, whatever `replace` says (decided by the athlete on
+      2026-12-07, step 11 of stage 3, until step 14 keeps locked sessions);
     - `ALREADY_PLANNED` when the week is planned, the plan made differs from
       the one that holds it, and `replace` is false.
 
@@ -631,9 +724,29 @@ def generate(
         return holding
     if reading.planned and week.first_day <= today:
         raise Refused(ALREADY_BEGUN)
+    if holding is not None and _holds_locked(session, holding):
+        raise Refused(HOLDS_LOCKED)
     if reading.planned and not replace:
         raise Refused(ALREADY_PLANNED)
     return _store(session, athlete, made, copy, now)
+
+
+def _holds_locked(session: Session, plan: Plan) -> bool:
+    """Whether the week `plan` generated has a session that is locked and listed."""
+    return (
+        session.scalars(
+            select(PlannedSessionRow.id)
+            .join(PlanWeek, PlanWeek.id == PlannedSessionRow.plan_week_id)
+            .where(
+                PlanWeek.plan_id == plan.id,
+                PlanWeek.week_start == plan.week_start,
+                PlannedSessionRow.locked,
+                PlannedSessionRow.listed,
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
 
 
 def _store(
@@ -687,25 +800,41 @@ def _store(
 def _rows(
     week: PlanWeek, methodology: LoadedMethodology, sessions: Sequence[PlannedSession]
 ) -> list[PlannedSessionRow]:
+    # A generated session is the engine's, not locked and planned: the columns'
+    # defaults, so nothing here sets `origin`, `locked` or `status` (step 11 of
+    # stage 3).
     return [
-        PlannedSessionRow(
-            plan_week_id=week.id,
-            local_date=one.day,
-            start_time=one.start,
-            sport=one.sport,
-            environment=one.environment,
-            template_id=one.template_id,
-            level=one.level,
-            title=title_of(methodology, one),
-            is_key=one.key,
-            reason=one.reason,
-            category=one.category,
-            steps=steps_to_json(one.steps),
-            seconds=one.seconds,
-            planned_load=one.load,
-            time_in_zones=zones_to_json(time_in_zones(one.steps)),
-            snapshot=snapshot_to_json(one.snapshot),
-            brick_leg=one.brick,
-        )
+        PlannedSessionRow(plan_week_id=week.id, **row_values(one, title_of(methodology, one)))
         for one in sessions
     ]
+
+
+def row_values(session: PlannedSession, title: str) -> dict[str, Any]:
+    """The columns of a `planned_session` row that hold a session, by name, as stored.
+
+    Every column Generate writes from the planner's value but the week the row
+    belongs to: the day, the start, the sport, the environment, the template,
+    its level, the title, the key flag, the reason, the category, the steps,
+    the seconds, the planned load, the seconds in each zone, the snapshot and
+    the place in a brick. Generate writes a new row with them (`_rows`) and an
+    edit writes them in place (`app.editing.store`), so the two cannot store a
+    session apart.
+    """
+    return {
+        "local_date": session.day,
+        "start_time": session.start,
+        "sport": session.sport,
+        "environment": session.environment,
+        "template_id": session.template_id,
+        "level": session.level,
+        "title": title,
+        "is_key": session.key,
+        "reason": session.reason,
+        "category": session.category,
+        "steps": steps_to_json(session.steps),
+        "seconds": session.seconds,
+        "planned_load": session.load,
+        "time_in_zones": zones_to_json(time_in_zones(session.steps)),
+        "snapshot": snapshot_to_json(session.snapshot),
+        "brick_leg": session.brick,
+    }

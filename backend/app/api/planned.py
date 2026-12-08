@@ -8,12 +8,15 @@ the Calendar cannot read the plan's module back (a ruling of step 12).
 A session that is a leg of a brick says so (`brick`), worked out from the legs
 of its day in its plan week (`brick_of`), so every route that lists or shows a
 session hands it the rows that hold its day (the brick step of stage 3).
+
+A session says whose it is as it stands (`origin`), whether it is locked and
+whether it is skipped (step 11 of stage 3). A deleted one is listed nowhere.
 """
 
 import uuid
 from collections.abc import Sequence
 from datetime import date
-from typing import cast
+from typing import Literal, cast
 
 from pydantic import BaseModel
 
@@ -29,6 +32,10 @@ class SessionReason(BaseModel):
 
     case: Reason
     sentence: str
+
+
+# Who made a session as it is: Generate, or the athlete by a command (spec 12.1).
+Origin = Literal["engine", "manual"]
 
 
 class SessionBrick(BaseModel):
@@ -58,15 +65,22 @@ class PlanSession(BaseModel):
     reason: SessionReason
     # Null for a session that is no leg of a brick.
     brick: SessionBrick | None
+    origin: Origin
+    locked: bool
+    # True for a session kept and marked, which adds nothing to its week.
+    skipped: bool
 
 
 def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> SessionBrick | None:
     """The brick `row` is a leg of, from `rows`, which hold at least the sessions of its day
     in its plan week; None for a session that is no leg.
 
-    The kind is that of the day's legs in order of place (`kind_of`). Generate
-    stores no day whose legs make no kind, or whose places are not 1 to their
-    number, and such a day answers None rather than fail.
+    The legs are the day's listed ones, a skipped leg included and a deleted one
+    not. The kind is that of the day's legs in order of place (`kind_of`).
+    Generate stores no day whose legs make no kind, or whose places are not 1 to
+    their number, but an edit may leave one (a single leg, a gap in the places,
+    a place twice), and such a day answers None rather than fail (step 11 of
+    stage 3).
     """
     if row.brick_leg is None:
         return None
@@ -77,6 +91,7 @@ def brick_of(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) -> Sessi
             if one.plan_week_id == row.plan_week_id
             and one.local_date == row.local_date
             and one.brick_leg is not None
+            and one.listed
         ),
         key=lambda one: cast(int, one.brick_leg),
     )
@@ -110,6 +125,11 @@ def session_fields(row: PlannedSessionRow, rows: Sequence[PlannedSessionRow]) ->
         # or swim and easy running or swimming (step 10 of stage 3).
         "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
         "brick": brick_of(row, rows),
+        # The table takes only the two origins.
+        "origin": cast(Origin, row.origin),
+        "locked": row.locked,
+        # Skipped: listed and not standing.
+        "skipped": row.listed and not row.stands,
     }
 
 

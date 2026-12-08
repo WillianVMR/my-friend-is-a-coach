@@ -185,7 +185,7 @@ class SportShare(BaseModel):
     """What one of the plan's sports adds up to in a generated week."""
 
     sport: Sport
-    # The sum of its sessions' seconds and of their planned loads.
+    # The sum of its sessions' seconds and of their planned loads, of those that stand.
     seconds: int
     load: float
     # Its seconds over the week's, a fraction; 0.0 when the week has no seconds.
@@ -211,7 +211,8 @@ class PlannedWeek(BaseModel):
     kind: WeekKind
     planned_days: int
     target_load: float
-    # The sum of its sessions' planned loads, and of their seconds.
+    # The sum of its sessions' planned loads, and of their seconds, of those that
+    # stand: a skipped session adds nothing (step 11 of stage 3).
     load: float
     seconds: int
     # Each of the plan's sports in the order bike, run, swim, one with no session
@@ -220,7 +221,7 @@ class PlannedWeek(BaseModel):
     by_sport: list[SportShare]
     limited_by: WeekLimitedBy
     above_target: bool
-    # By day, then start.
+    # The listed sessions by day, then start, a skipped one marked and no deleted one.
     sessions: list[PlanSession]
     # The bricks asked of the week that it does not hold, by day; empty when
     # none was left out. Worked out when read (the brick step of stage 3).
@@ -378,7 +379,7 @@ def get_plan_weeks(
     weeks = weeks_touching(start, end)
     return PlanWeeks(
         weeks=[
-            _planned_week(one)
+            planned_week(one)
             for one in store.generated_weeks(
                 session, athlete.id, weeks[0].first_day, weeks[-1].first_day
             )
@@ -413,7 +414,11 @@ def get_planned_session(
     newest = store.newest_plan_of_week(session, athlete.id, plan.week_start)
     if newest is None or newest.id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
-    # The other legs of its day, which say the kind of its brick.
+    # A deleted session is shown nowhere: not found, like an id no row has; a
+    # skipped one is answered (step 11 of stage 3).
+    if not row.listed:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+    # The other listed legs of its day, which say the kind of its brick.
     day_legs = (
         ()
         if row.brick_leg is None
@@ -423,6 +428,7 @@ def get_planned_session(
                     PlannedSessionRow.plan_week_id == row.plan_week_id,
                     PlannedSessionRow.local_date == row.local_date,
                     PlannedSessionRow.brick_leg.is_not(None),
+                    PlannedSessionRow.listed,
                 )
             )
         )
@@ -596,11 +602,16 @@ _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
 # --- GET /plan/weeks ----------------------------------------------------------------------
 
 
-def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
+def planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
+    """A generated week as `GET /plan/weeks` answers it; the answer of an applied change
+    (`app.api.commands`) is built by it too, so the two cannot differ."""
     week = generated.week
+    # The listed sessions are shown, a skipped one marked; only those that
+    # stand add up (step 11 of stage 3).
     rows = generated.rows
+    standing = generated.standing
     sports = sports_planned(generated.plan.parameters)
-    seconds = sum(row.seconds for row in rows)
+    seconds = sum(row.seconds for row in standing)
     return PlannedWeek(
         week_start=week.week_start,
         week_end=week_of(week.week_start).last_day,
@@ -609,9 +620,9 @@ def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
         kind=cast(WeekKind, week.kind),
         planned_days=week.planned_days,
         target_load=week.target_load,
-        load=math.fsum(row.planned_load for row in rows),
+        load=math.fsum(row.planned_load for row in standing),
         seconds=seconds,
-        by_sport=[_sport_share(sport, rows, seconds) for sport in sports],
+        by_sport=[_sport_share(sport, standing, seconds) for sport in sports],
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
@@ -622,10 +633,14 @@ def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
 
 def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
     """The bricks the plan's copy asks of the week that its stored sessions do not hold, by
-    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence."""
+    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence.
+
+    A week that was edited says none: once a session was changed by hand, skipped
+    or deleted, the week is the athlete's (step 11 of stage 3).
+    """
     copy = generated.plan.parameters
     asked = bricks_planned(copy)
-    if not asked:
+    if not asked or generated.edited:
         return []
     found = bricks.left_out(
         asked,

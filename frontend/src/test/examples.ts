@@ -4,6 +4,8 @@ import type {
   AvailabilityOverrides,
   Backfill,
   Calendar,
+  CommandsApplied,
+  CommandsPreview,
   CssFromTest,
   DataCheck,
   DeletionsRefused,
@@ -38,6 +40,8 @@ import thresholds from './examples/athlete-thresholds.json'
 import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
+import commandsApply from './examples/commands-apply.json'
+import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
@@ -111,6 +115,8 @@ const checkedPlanWeeks: AsJson<PlanWeeks> = planWeeks
 const checkedPlanSession: AsJson<PlannedSessionDetail> = planSession
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
+const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
+const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
 
 export const loadExample = checkedLoad as LoadSeries
 export const powerCurveExample = checkedPowerCurve as PowerCurve
@@ -144,3 +150,5 @@ export const planWeeksExample = checkedPlanWeeks as PlanWeeks
 export const planSessionExample = checkedPlanSession as PlannedSessionDetail
 export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
+export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
+export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied

@@ -3840,6 +3840,9 @@ function session(
     load,
     reason: { case: reason, sentence: REASONS[reason] },
     brick: null,
+    origin: 'engine',
+    locked: false,
+    skipped: false,
   }
 }
 
@@ -3956,6 +3959,9 @@ function sportSession(
     load,
     reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
     brick,
+    origin: 'engine',
+    locked: false,
+    skipped: false,
   }
 }
 

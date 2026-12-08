@@ -948,3 +948,70 @@ def test_the_plan_tables_are_found_by_the_indexes_their_reads_use(engine: Engine
         (index["name"], tuple(index["column_names"]))
         for index in inspector.get_indexes("planned_session")
     } == {("ix_planned_session_plan_week_id", ("plan_week_id",))}
+    assert {
+        (index["name"], tuple(index["column_names"]))
+        for index in inspector.get_indexes("plan_change")
+    } == {("ix_plan_change_plan_id_made_at", ("plan_id", "made_at"))}
+
+
+# --- migration 0023: a session's origin, lock and status, and plan_change ---------------------
+
+EDIT_COLUMNS = {
+    "origin": ("TEXT", False),
+    "locked": ("BOOLEAN", False),
+    "status": ("TEXT", False),
+}
+
+
+def test_migration_0023_gives_a_stored_session_the_engine_no_lock_and_planned(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0022")
+    _store_a_planned_session_at_0014(engine)
+    before = _planned_session_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0023")
+
+    inspector = inspect(engine)
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("planned_session")
+    }
+    assert {name: columns[name] for name in EDIT_COLUMNS} == EDIT_COLUMNS
+    assert _planned_session_rows(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select origin, locked, status from planned_session")
+        ).all() == [("engine", False, "planned")]
+        assert connection.execute(text("select count(*) from plan_change")).scalar_one() == 0
+
+
+def test_downgrade_from_0023_removes_them_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0022")
+    _store_a_planned_session_at_0014(engine)
+    before = _planned_session_rows(engine)
+    checks_before = {
+        check["name"] for check in inspect(engine).get_check_constraints("planned_session")
+    }
+    command.upgrade(alembic_config(migrated_database), "0023")
+
+    command.downgrade(alembic_config(migrated_database), "0022")
+
+    inspector = inspect(engine)
+    assert "plan_change" not in inspector.get_table_names()
+    columns = {column["name"] for column in inspector.get_columns("planned_session")}
+    assert not columns & EDIT_COLUMNS.keys()
+    assert {
+        check["name"] for check in inspector.get_check_constraints("planned_session")
+    } == checks_before
+    assert _planned_session_rows(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0023")
+
+    inspector = inspect(engine)
+    assert "plan_change" in inspector.get_table_names()
+    assert EDIT_COLUMNS.keys() <= {
+        column["name"] for column in inspector.get_columns("planned_session")
+    }

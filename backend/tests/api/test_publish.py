@@ -455,6 +455,133 @@ def test_during_each_call_the_run_holds_one_connection_the_locks(
     assert connections.checked_out == [1, 1]
 
 
+# --- an edited week (step 11 of stage 3) -------------------------------------------------
+
+# The columns of a stored session that a session added by hand does not copy: its
+# own id and time stored, and the five of what was published.
+_NOT_COPIED = {
+    "id",
+    "created_at",
+    "remote_event_id",
+    "published_hash",
+    "published_at",
+    "remote_seconds",
+    "remote_load",
+}
+
+
+def edit_by_hand(engine: Engine, weeks: Weeks) -> uuid.UUID:
+    """After a publish, edit the stored rows as the commands would: the 14th's ride
+    skipped, the 19th's deleted, the 21st's moved from 18:00 to 06:30, and a ride
+    added on the 25th to the week of the 25th, a copy of the 26th's. Answers the
+    added session's id."""
+    with Session(engine) as session, session.begin():
+        session.get_one(PlannedSessionRow, weeks.a).status = "skipped"
+        session.get_one(PlannedSessionRow, weeks.b).status = "deleted"
+        moved = session.get_one(PlannedSessionRow, weeks.c)
+        moved.start_time = time(6, 30)
+        moved.origin, moved.locked = "manual", True
+        like = session.get_one(PlannedSessionRow, weeks.d)
+        added = PlannedSessionRow(
+            **{
+                column.key: getattr(like, column.key)
+                for column in PlannedSessionRow.__table__.columns
+                if column.key not in _NOT_COPIED
+            }
+        )
+        added.local_date = date(2027, 1, 25)
+        added.title = "Made-up ride added on the 25th"
+        added.origin, added.locked = "manual", True
+        session.add(added)
+        session.flush()
+        return added.id
+
+
+def test_after_an_edit_the_status_counts_the_update_the_create_and_the_removals(
+    api: TestClient, engine: Engine, calendar: FakeCalendar, weeks: Weeks
+) -> None:
+    run(api)
+    requests = len(calendar.requests)
+    edit_by_hand(engine, weeks)
+
+    answer = status_of(api)
+
+    assert {
+        key: answer[key] for key in ("to_create", "to_update", "to_remove", "unchanged", "cannot")
+    } == {
+        # The ride added on the 25th.
+        "to_create": 1,
+        # The 21st's, moved.
+        "to_update": 1,
+        # The 14th's, skipped, and the 19th's, deleted.
+        "to_remove": 2,
+        # The 26th's.
+        "unchanged": 1,
+        # The mixed ride of the 15th, as before.
+        "cannot": 1,
+    }
+    assert answer["pending"] is True
+    # The edit and the status sent nothing.
+    assert len(calendar.requests) == requests
+
+
+def test_an_edited_week_is_carried_out_by_the_next_publish_and_a_third_sends_nothing(
+    api: TestClient, engine: Engine, calendar: FakeCalendar, clock: Clock, weeks: Weeks
+) -> None:
+    run(api)
+    added = edit_by_hand(engine, weeks)
+    later = NOW + timedelta(hours=1)
+    clock.now = later
+
+    answer = run(api)
+
+    assert answer == counts(created=1, updated=1, removed=2, unchanged=1, cannot=1)
+    delete, upsert = calendar.writes[1:]
+    # The skipped 14th's and the deleted 19th's events, by their own ids 5001 and 5002.
+    assert (delete.method, delete.url.path) == ("PUT", "/api/v1/athlete/0/events/bulk-delete")
+    assert delete.content == b'[{"id":5001},{"id":5002}]'
+    assert (upsert.method, upsert.url.path) == ("POST", "/api/v1/athlete/0/events/bulk")
+    assert dict(upsert.url.params) == {
+        "upsert": "true",
+        "upsertOnUid": "false",
+        "updatePlanApplied": "false",
+    }
+    assert calendar.with_external_id(str(weeks.a)) == []
+    assert calendar.with_external_id(str(weeks.b)) == []
+    assert published(engine, weeks.a) == published(engine, weeks.b) == NOT_PUBLISHED
+    # The moved ride: the same event, 5003, at its new start, and the new hash stored.
+    (moved,) = calendar.with_external_id(str(weeks.c))
+    assert moved["id"] == FIRST_EVENT_ID + 2
+    assert moved["start_date_local"] == "2027-01-21T06:30:00"
+    assert published(engine, weeks.c) == (
+        FIRST_EVENT_ID + 2,
+        hash_of(engine, weeks.c),
+        later,
+        2_700,
+        45,
+    )
+    # The added ride: a new event, the next id 5005; 30 minutes is 1,800 s and 30 points.
+    (new,) = calendar.with_external_id(str(added))
+    assert new["id"] == FIRST_EVENT_ID + 4
+    assert new["start_date_local"] == "2027-01-25T18:00:00"
+    assert published(engine, added) == (
+        FIRST_EVENT_ID + 4,
+        hash_of(engine, added),
+        later,
+        1_800,
+        30,
+    )
+    assert external_ids(calendar) == [str(weeks.c), str(weeks.d), str(added)]
+
+    requests = len(calendar.requests)
+    clock.now = later + timedelta(minutes=5)
+
+    again = run(api)
+
+    assert again == counts(unchanged=3, cannot=1)
+    assert len(calendar.requests) == requests
+
+
 # --- failures -----------------------------------------------------------------------------
 
 
