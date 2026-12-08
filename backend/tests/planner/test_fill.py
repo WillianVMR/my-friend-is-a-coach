@@ -10,6 +10,7 @@ m x 60 seconds.
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, time
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +21,8 @@ from hypothesis import strategies as st
 from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import FillTemplate, Methodology
-from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots
+from app.methodology.schema import FillTemplate, Methodology, Sport
+from app.planner.fill import STEP, Slot, allocate, fill_sessions, fill_slots, furthest_behind
 from app.planner.model import PlannedSession, Snapshot
 from tests.planner.plans import SNAPSHOT
 from tests.validation.weeks import (
@@ -889,3 +890,149 @@ def test_no_length_no_session(phase: Methodology) -> None:
 def test_more_lengths_than_slots_are_refused(phase: Methodology) -> None:
     with pytest.raises(ValueError, match="slot"):
         fill_sessions(two_slots(phase), [HOUR, HOUR, HOUR], SNAPSHOT)
+
+
+# --- a long session asked by a week brief (the week brief, stage 3) --------------------------
+
+
+def lay_out_long(
+    slots: Sequence[Slot],
+    minutes: int,
+    long_minutes: int,
+    *,
+    other_sessions: int = 0,
+    other_minutes: int = 0,
+    long_share: float | None = None,
+    at_least: int = 1,
+) -> tuple[int, ...] | None:
+    """`allocate` in minutes with the first slot's length asked."""
+    found = allocate(
+        slots,
+        minutes * MINUTE,
+        other_sessions=other_sessions,
+        other_seconds=other_minutes * MINUTE,
+        long_share=long_share,
+        at_least=at_least,
+        first=long_minutes * MINUTE,
+    )
+    if found is None:
+        return None
+    assert sum(found) == minutes * MINUTE
+    assert found[0] == long_minutes * MINUTE
+    return tuple(length // MINUTE for length in found)
+
+
+def test_a_long_ride_asked_at_its_slots_least(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # One ride: the amount is the 60 asked.
+    assert lay_out_long(two, 60, 60) == (60,)
+    # 150: one ride would be 150, not 60; two: 60, the second its 45 and the 45
+    # left, 90, its most.
+    assert lay_out_long(two, 150, 60) == (60, 90)
+    # 155: the second would take 95, over its 90.
+    assert lay_out_long(two, 155, 60) is None
+
+
+def test_a_long_ride_asked_at_its_slots_most(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # Two rides: 180, the second its 45 and the 15 left, 60.
+    assert lay_out_long(two, 240, 180) == (180, 60)
+    # 200: 180 leaves 20, under the second's least of 45.
+    assert lay_out_long(two, 200, 180) is None
+
+
+def test_a_long_ride_asked_under_or_over_its_slot_is_none(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # 55 is under the first slot's 60, and 185 over its 180, at every n.
+    assert lay_out_long(two, 55, 55) is None
+    assert lay_out_long(two, 120, 55) is None
+    assert lay_out_long(two, 185, 185) is None
+    assert lay_out_long(two, 240, 185) is None
+
+
+def test_a_long_ride_over_the_share_at_one_amount_is_allowed_at_a_larger_one(
+    phase: Methodology,
+) -> None:
+    three = [slot(phase, 60, 300), slot(phase, 45, 90, at=1), slot(phase, 45, 90, at=2)]
+
+    # Two key sessions of 60 each, a share of 0.4, checked from 3 sessions: every n.
+    # 165 of easy riding: 0.4 x (120 + 165) = 114, down to 110, under the 120
+    # asked, at every n.
+    assert (
+        lay_out_long(three, 165, 120, other_sessions=2, other_minutes=120, long_share=0.4) is None
+    )
+    # 180: 0.4 x 300 = 120 holds it. One ride would be 180; two: 120, the second its
+    # 45 and the 15 left, 60.
+    assert lay_out_long(three, 180, 120, other_sessions=2, other_minutes=120, long_share=0.4) == (
+        120,
+        60,
+    )
+
+
+def test_one_slot_holds_only_the_long_ride_asked(phase: Methodology) -> None:
+    one = [slot(phase, 60, 180)]
+
+    assert lay_out_long(one, 120, 120) == (120,)
+    assert lay_out_long(one, 150, 120) is None
+
+
+def test_a_long_ride_asked_with_a_least_of_slots(phase: Methodology) -> None:
+    two = [slot(phase, 60, 180), slot(phase, 45, 90, at=1)]
+
+    # At least two slots: 60 and the second's 45, 105.
+    assert lay_out_long(two, 105, 60, at_least=2) == (60, 45)
+    # 60 alone is one slot, under the least of two: 60 leaves the second nothing.
+    assert lay_out_long(two, 60, 60, at_least=2) is None
+
+
+@pytest.mark.parametrize("first", [0, -STEP, STEP + 1, 450, True])
+def test_a_long_session_asked_that_is_not_a_positive_multiple_of_five_minutes_is_refused(
+    phase: Methodology, first: Any
+) -> None:
+    with pytest.raises(ValueError, match="long session asked"):
+        allocate(
+            [slot(phase, 45, 90)],
+            STEP * 12,
+            other_sessions=0,
+            other_seconds=0,
+            long_share=None,
+            first=first,
+        )
+
+
+# Shares that turn today's order round: the swim's the largest, the bike's the least.
+REVERSED: dict[Sport, Fraction] = {
+    "bike": Fraction(1, 5),
+    "run": Fraction(3, 10),
+    "swim": Fraction(1, 2),
+}
+
+
+def test_a_brief_split_turns_which_sport_is_furthest_behind() -> None:
+    # 2,000 seconds each. With 0.5, 0.3 and 0.2: 4,000, 6,666.7 and 10,000, the
+    # bike. With 0.2, 0.3 and 0.5: 10,000, 6,666.7 and 4,000, the swim.
+    seconds: dict[Any, int] = {"bike": 2_000, "run": 2_000, "swim": 2_000}
+
+    assert furthest_behind(seconds, ("bike", "run", "swim")) == "bike"
+    assert furthest_behind(seconds, ("bike", "run", "swim"), REVERSED) == "swim"
+    # Among the bike and the run: 10,000 and 6,666.7, the run.
+    assert furthest_behind(seconds, ("bike", "run"), REVERSED) == "run"
+
+
+def test_a_tie_under_a_split_still_goes_to_the_earlier_sport() -> None:
+    # 1,000 / 0.2 = 1,500 / 0.3 = 2,500 / 0.5 = 5,000.
+    seconds: dict[Any, int] = {"bike": 1_000, "run": 1_500, "swim": 2_500}
+
+    assert furthest_behind(seconds, ("bike", "run", "swim"), REVERSED) == "bike"
+
+
+def test_a_split_missing_a_sport_or_giving_one_nothing_is_a_value_error() -> None:
+    bike_alone: dict[Sport, Fraction] = {"bike": Fraction(1)}
+    nothing: dict[Sport, Fraction] = {"bike": Fraction(1), "run": Fraction(0)}
+    with pytest.raises(ValueError, match="share above 0"):
+        furthest_behind({}, ("bike", "swim"), bike_alone)
+    with pytest.raises(ValueError, match="share above 0"):
+        furthest_behind({}, ("bike", "run"), nothing)

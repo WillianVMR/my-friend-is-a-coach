@@ -4,10 +4,11 @@ Pure functions. `slots_by_sport` finds, for each sport the week is planned for,
 the windows an easy session of it may take, each with the fill template it
 would be made of and the least and most it may last, in the order they are
 filled: the long ride's first, then the long run's, then a slot at a time to
-the sport furthest behind its share of the week (`SHARES`). `fill_slots` is the
-bike's slots of a week planned for the bike alone, the default. `allocate` lays
-an amount of one sport's easy training out over the first of its slots, as few
-sessions as hold it, the long one as long as it may be and the rest even.
+the sport furthest behind its share of the week (`SHARES`, or a week brief's
+split). `fill_slots` is the bike's slots of a week planned for the bike alone,
+the default. `allocate` lays an amount of one sport's easy training out over
+the first of its slots, as few sessions as hold it, the long one as long as it
+may be, or exactly as long as a week brief asks, and the rest even.
 `fill_sessions` makes the sessions. How much easy training a week gets is the
 caller's. A held brick's main leg is a slot too (`Slot.after`, `Slot.brick`), and
 its other legs are `Leg`s (`app.planner.bricks`).
@@ -126,14 +127,30 @@ class BrickSlots:
         return (*self.before, *self.after)
 
 
-def furthest_behind(seconds: Mapping[Sport, int], among: Iterable[Sport]) -> Sport:
+def furthest_behind(
+    seconds: Mapping[Sport, int],
+    among: Iterable[Sport],
+    shares: Mapping[Sport, Fraction] | None = None,
+) -> Sport:
     """Of `among`, the sport furthest behind its share of the week: the lowest of its
-    `seconds` over its share (`SHARES`), a tie going to the earlier in the order bike,
-    run, swim. `among` holds at least one sport, or ValueError."""
+    `seconds` over its share, a tie going to the earlier in the order bike, run, swim.
+    `among` holds at least one sport, or ValueError.
+
+    The shares are `SHARES`, as exact fractions, unless `shares` gives them: a week
+    brief's split (`app.planner.brief.shares`; the week brief, stage 3). A sport of
+    `among` that `shares` does not name, or names with a share that is not above 0, is
+    a ValueError: the caller's fault, which the brief's check refuses first.
+    """
+    of_sport = _EXACT_SHARES if shares is None else shares
+    candidates = list(among)
+    if shares is not None and any(
+        sport not in shares or not shares[sport] > 0 for sport in candidates
+    ):
+        raise ValueError("a split gives every sport of the week a share above 0")
     return min(
-        among,
+        candidates,
         key=lambda sport: (
-            Fraction(seconds.get(sport, 0)) / _EXACT_SHARES[sport],
+            Fraction(seconds.get(sport, 0)) / of_sport[sport],
             SPORTS.index(sport),
         ),
     )
@@ -323,6 +340,7 @@ def slots_by_sport(
     sports: Sequence[Sport],
     before: Sequence[PlannedSession] = (),
     bricks: Sequence[BrickSlots] = (),
+    shares: Mapping[Sport, Fraction] | None = None,
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
     in the order they are filled; an empty tuple for a sport that has none.
@@ -370,6 +388,9 @@ def slots_by_sport(
     are, so a brick on the long ride's day makes its main leg the long ride's
     slot. Between steps 2 and 3, each held brick's main slot not taken yet is
     taken by its sport, bricks in day order.
+
+    `shares` are the shares `furthest_behind` reads in step 3, `SHARES` unless
+    given: a week brief's split (the week brief, stage 3).
 
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's
@@ -435,7 +456,7 @@ def slots_by_sport(
         able = [sport for sport in planned if open_now[sport]]
         if not able:
             break
-        sport = furthest_behind(taking.seconds, able)
+        sport = furthest_behind(taking.seconds, able, shares)
         others = [one for one in planned if one != sport]
 
         def order(slot: Slot, others: Sequence[Sport] = others) -> tuple[bool, bool, int, int, int]:
@@ -512,18 +533,29 @@ def _longest_allowed(share: float, total: int) -> int:
     return longest
 
 
-def _lay_out(slots: Sequence[Slot], seconds: int, cap: int | None) -> tuple[int, ...] | None:
+def _lay_out(
+    slots: Sequence[Slot], seconds: int, cap: int | None, asked: int | None = None
+) -> tuple[int, ...] | None:
     """The lengths of all of `slots` for `seconds`, each at most `cap` when there is one; None
-    when they cannot hold it."""
+    when they cannot hold it. With `asked`, the first slot lasts exactly that, and None
+    when it is outside the first slot's least and most there."""
     mosts = [one.most if cap is None else min(one.most, cap) for one in slots]
     leasts = [one.least for one in slots]
     if any(most < least for most, least in zip(mosts, leasts, strict=True)):
         return None
-    first = min(mosts[0], seconds - sum(leasts[1:]))
+    if asked is None:
+        first = min(mosts[0], seconds - sum(leasts[1:]))
+    elif not leasts[0] <= asked <= mosts[0]:
+        return None
+    else:
+        first = asked
     if first < leasts[0]:
         return None
     rest = leasts[1:]
     left = seconds - first - sum(rest)
+    if left < 0:
+        # Only with `asked`: the other slots' leasts do not fit what it leaves.
+        return None
     while left > 0:
         under = [at for at in range(len(rest)) if rest[at] < mosts[at + 1]]
         if not under:
@@ -543,6 +575,7 @@ def allocate(
     other_seconds: int,
     long_share: float | None,
     at_least: int = 1,
+    first: int | None = None,
 ) -> tuple[int, ...] | None:
     """The lengths of the first n slots, in order, for the fewest n from `at_least` that
     hold `seconds`; None when no n does. The lengths sum to `seconds`.
@@ -565,18 +598,30 @@ def allocate(
     own least. The others start at their leasts, and what is left is handed out
     a step at a time, each to the shortest session still under its most, the
     earlier among equals; what cannot be handed out fails this n.
+
+    `first`, None by default, is the length a week brief asks of the long
+    session (the week brief, stage 3): the first slot then lasts exactly that,
+    and an n fails when `first` is under the first slot's least, over its most
+    or over what W-LONG allows there when it checks the share, or when what it
+    leaves cannot be laid over the other slots as above. With one slot, the
+    amount must be `first` itself. `first` is a positive multiple of `STEP`, or
+    ValueError.
     """
     if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
         raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
     if seconds % STEP:
         raise ValueError("an amount of easy riding is a positive multiple of 300 seconds")
+    if first is not None and (
+        not isinstance(first, int) or isinstance(first, bool) or first <= 0 or first % STEP
+    ):
+        raise ValueError("a long session asked lasts a positive multiple of 300 seconds")
     total = other_seconds + seconds
     for n in range(at_least, len(slots) + 1):
         checked = long_share is not None and other_sessions + n >= long_session_sessions_min(
             long_share
         )
         cap = _longest_allowed(long_share, total) if checked and long_share is not None else None
-        found = _lay_out(slots[:n], seconds, cap)
+        found = _lay_out(slots[:n], seconds, cap, first)
         if found is not None:
             return found
     return None

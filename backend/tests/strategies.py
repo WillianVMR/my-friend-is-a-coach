@@ -60,7 +60,16 @@ from app.methodology.schema import (
     PhaseName,
     Sport,
 )
-from app.planner.brief import BriefLimits, KeyChoice, WeekBrief, limits_of
+from app.planner.brief import (
+    LEAST_PERCENT,
+    STEP_PERCENT,
+    BriefLimits,
+    KeyChoice,
+    WeekBrief,
+    limits_of,
+)
+from app.planner.brief import check as check_brief
+from app.planner.fill import LONG_SPORTS, STEP
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -1582,3 +1591,124 @@ def brief_limits(draw: st.DrawFn) -> BriefLimits:
         preferences=inputs.preferences,
         load_most=draw(st.none() | st.just(0.0) | hundredths(100, 100_000)),
     )
+
+
+@st.composite
+def brief_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week with a brief is built from: `bricks_week_inputs`, then, drawn after it so
+    that what it draws is drawn as it was, a brief that `check` of `app.planner.brief`
+    passes against `limits_of` those inputs (with no most load, the brief's load being
+    the outline's to read and left None here).
+
+    Each field is None or set by a drawn boolean, None first, since Hypothesis draws
+    the first choice more often and a failing example shrinks towards it:
+
+    - the split: each sport of the week a multiple of `STEP_PERCENT`, at least
+      `LEAST_PERCENT`, the last taking what is left of the whole;
+    - the bricks: each of the preferences' brick days that is a planned day, by a drawn
+      boolean, with a kind the preferences' rules allow there whose sports are all
+      planned (`_kinds_allowed`); the empty tuple when none is kept;
+    - the days: each planned day whose windows allow a planned sport, by a drawn
+      boolean, with one or more of those sports;
+    - the keys: a count from the least the phase asks (0 in a week of fewer than seven
+      planned days) to the most its planned sports reach, each a key template of a
+      planned sport still under its `per_sport_max`, with no level or one it has; None
+      when the most is under the least;
+    - the long sessions: each planned sport that has one and an easy template, by a
+      drawn boolean, a multiple of `STEP` from the least to the most its easy templates
+      last, the highest of the templates' leasts the first choice.
+    """
+    base = draw(bricks_week_inputs())
+    phase = base.methodology.phase(base.week.phase)
+    sports = base.sports
+    bounds = limits_of(
+        phase=phase,
+        sports=sports,
+        week=base.week.week,
+        planned_days=base.week.planned_days,
+        windows=base.windows,
+        preferences=base.preferences,
+        load_most=None,
+    )
+    split: dict[Sport, int] | None = None
+    if draw(st.booleans()):
+        least = LEAST_PERCENT // STEP_PERCENT
+        left = 100 // STEP_PERCENT
+        split = {}
+        for at, sport in enumerate(sports):
+            after = len(sports) - at - 1
+            units = left if after == 0 else draw(st.integers(least, left - least * after))
+            split[sport] = units * STEP_PERCENT
+            left -= units
+    bricks: tuple[tuple[Weekday, BrickKind], ...] | None = None
+    if draw(st.booleans()):
+        kept: list[tuple[Weekday, BrickKind]] = []
+        for day, _ in base.preferences.bricks:
+            kinds = [
+                one
+                for one in _kinds_allowed(day, base.preferences)
+                if set(BRICKS[one]) <= set(sports)
+            ]
+            if day in bounds.days and kinds and draw(st.booleans()):
+                kept.append((day, draw(st.sampled_from(kinds))))
+        bricks = tuple(kept)
+    days: dict[Weekday, tuple[Sport, ...]] | None = None
+    if draw(st.booleans()):
+        days = {}
+        for day, allowed in bounds.days.items():
+            if not allowed:
+                continue
+            if draw(st.booleans()):
+                days[day] = draw(
+                    st.lists(st.sampled_from(allowed), min_size=1, unique=True).map(_in_sport_order)
+                )
+    keys: tuple[KeyChoice, ...] | None = None
+    if draw(st.booleans()):
+        rules = phase.key_sessions
+        templates = [one for one in rules.templates if one.sport in sports]
+        reachable = sum(
+            rules.per_sport_max.get(sport, 0)
+            for sport in sports
+            if any(one.sport == sport for one in templates)
+        )
+        most = min(rules.per_week.max, reachable)
+        fewest = rules.per_week.min if base.week.planned_days == 7 else 0
+        if fewest <= most:
+            chosen: list[KeyChoice] = []
+            taken: dict[Sport, int] = {}
+            for _ in range(draw(st.integers(fewest, most))):
+                open_ = [
+                    one
+                    for one in templates
+                    if taken.get(one.sport, 0) < rules.per_sport_max.get(one.sport, 0)
+                ]
+                template = draw(st.sampled_from(open_))
+                taken[template.sport] = taken.get(template.sport, 0) + 1
+                level = (
+                    None
+                    if template.levels is None
+                    else draw(st.none() | st.integers(0, len(template.levels) - 1))
+                )
+                chosen.append(KeyChoice(template.id, level))
+            keys = tuple(chosen)
+    long: dict[Sport, int] | None = None
+    if draw(st.booleans()):
+        long = {}
+        for sport in sports:
+            easy = [one for one in phase.fill_sessions.templates if one.sport == sport]
+            if sport not in LONG_SPORTS or not easy:
+                continue
+            least = -(-min(one.duration.min for one in easy) // STEP)
+            most = max(one.duration.max for one in easy) // STEP
+            # The highest of the templates' leasts first: at least every template's
+            # least, a long session of it fits a week far more often, and the property
+            # of its length needs weeks built.
+            likely = min(max(-(-one.duration.min // STEP) for one in easy), most)
+            if least <= most and draw(st.booleans()):
+                long[sport] = draw(st.just(likely) | st.integers(least, most)) * STEP
+        if not long:
+            long = None
+    brief = WeekBrief(split=split, bricks=bricks, days=days, keys=keys, long=long)
+    # Drawn to pass, so never refused: a refusal here is a fault of this strategy.
+    assert check_brief(brief, bounds) is None, check_brief(brief, bounds)
+    return replace(base, brief=brief)
