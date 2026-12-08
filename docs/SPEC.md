@@ -12289,7 +12289,9 @@ athlete on 2026-12-08).
     backend's `ruff check`, `ruff format --check` and `mypy` clean; after the page's
     sentence, the frontend's lint, format check and type check clean and 959 tests
     in 32 files passed. No test run was piped into anything that hides its exit
-    status. The whole backend suite: [the checker fills this in].
+    status. The whole backend suite, run once by the checker on the lane's own
+    test database after every commit of the step but the one that writes this line
+    (at `167fdbc`): 6,325 passed, none failed.
   - **What it changed:** for an athlete on another file, nothing: the Polarized and
     Pyramidal files' bytes and hashes are unchanged, so nothing published is sent
     again; a plan of a file without a heart rate ceiling is stored byte for byte as
