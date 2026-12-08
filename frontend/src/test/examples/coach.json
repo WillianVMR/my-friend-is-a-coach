@@ -14,7 +14,7 @@
     "When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.",
     "When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.",
     "When it reads the methodology: the chosen methodology's file, with its phases, distribution, templates, rules and sources.",
-    "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or any API key.",
+    "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
     "Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting."
   ]
 }

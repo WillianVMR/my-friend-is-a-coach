@@ -104,7 +104,7 @@ SENT_BY_TOOL: dict[str, str] = {
 
 NEVER_SENT = (
     "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, "
-    "your password or any API key.",
+    "your password or your Intervals.icu API key.",
     "Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.",
 )
 

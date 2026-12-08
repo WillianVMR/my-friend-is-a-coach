@@ -719,9 +719,9 @@ conversation so far, and what the coach's tools read: where you stand (threshold
 fitness, fatigue and form, the methodology, your next event), your weeks, planned
 sessions, plan, activities with their names and devices, training load and the
 methodology's file. Never sent: activity streams, GPS positions, your name,
-Intervals.icu's ids or your password. Sleep, HRV, resting heart rate and the
-heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by
-tool.
+Intervals.icu's ids, your password or your Intervals.icu API key. Sleep, HRV,
+resting heart rate and the heart-rate weighting are not read at all.
+`GET /api/v1/coach` says the same, tool by tool.
 
 **Checking the connection.** One real turn through the configured provider, which
 prints counts and model names, no key and no reply (spec 15.5). It is a real call and
