@@ -11821,8 +11821,10 @@ review (decided by the athlete on 2026-12-08; 9.6).
     edited week again drops its changes (15.4), so the prompt is 2,300 words and
     its ceiling rose from 2,250 to 2,300, a ruling of the checker for that merge
     that the athlete may overrule; with the Polarized notes the instructions are
-    4,438 words (R88). The checker ran both whole suites again on the merged
-    branch before the push; their counts are in the pull request.
+    4,438 words (R88); and the coach panel's tests that open Planning answer what
+    Planning reads since the editor (`1fe82d6`). The checker ran both whole suites
+    again on the merged branch before the push; their counts are in the pull
+    request.
   - **What it changed** for the rest of the application: every screen's header has
     a Coach button, and from 80rem the header stays at the top of the window;
     Settings has one more section; `GET /coach`'s second sentence of what is sent;
