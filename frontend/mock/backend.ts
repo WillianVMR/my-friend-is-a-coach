@@ -4057,6 +4057,7 @@ function plannedWeek(
     sessions,
     left_out: [],
     brief: null,
+    own_split: null,
   }
 }
 
@@ -4257,6 +4258,7 @@ function severalSportsWeek(
     sessions,
     left_out: leftOut,
     brief: null,
+    own_split: null,
   }
 }
 
@@ -4498,7 +4500,9 @@ function planTowardsEvent(
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
+      own_split: null,
       thresholds_changed: marked,
+      event_changed: false,
     },
   }
 }
@@ -4790,6 +4794,7 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
         least: 10,
         methodology: [{ sport: 'bike', share: 1 }],
         suggested: [{ sport: 'bike', percent: 100 }],
+        source: 'default',
       },
       bricks: [],
       days: WEEKDAYS.map((day) => ({
@@ -4845,6 +4850,7 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
         { sport: 'run', percent: 35 },
         { sport: 'swim', percent: 15 },
       ],
+      source: 'default',
     },
     bricks: withBricks(scene)
       ? [

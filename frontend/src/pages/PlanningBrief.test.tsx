@@ -59,6 +59,7 @@ const BIKE_ALONE = options({
     least: 10,
     methodology: [{ sport: 'bike', share: 1 }],
     suggested: [{ sport: 'bike', percent: 100 }],
+    source: 'default',
   },
   bricks: [],
   days: planBriefExample.days.map((one) => ({

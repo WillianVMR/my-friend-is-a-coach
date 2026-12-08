@@ -107,7 +107,8 @@
       }
     ],
     "left_out": [],
-    "brief": null
+    "brief": null,
+    "own_split": null
   },
   "violations": [
     {

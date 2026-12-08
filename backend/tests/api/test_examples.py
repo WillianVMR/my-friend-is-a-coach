@@ -433,6 +433,13 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
         {"day": "thu", "kind": "bike_run"},
         {"day": "sun", "kind": "bike_run"},
     ]
+    # The first week's plan was made with no split of the athlete's; the second's with
+    # one of its two sports, in order and on the steps (events, stage 3).
+    assert week["own_split"] is None
+    own = triathlon["own_split"]
+    assert [one["sport"] for one in own] == list(sports)
+    assert sum(one["percent"] for one in own) == 100
+    assert all(one["percent"] % STEP_PERCENT == 0 for one in own)
 
 
 def test_the_brief_example_holds_together() -> None:
@@ -449,6 +456,8 @@ def test_the_brief_example_holds_together() -> None:
     keys = example["keys"]
 
     assert (split["step"], split["least"]) == (STEP_PERCENT, LEAST_PERCENT)
+    # With no split of the athlete's, the shares are the default's.
+    assert split["source"] == "default"
     shares = {one["sport"]: Fraction(one["share"]) for one in split["methodology"]}
     assert shares == dict(planned_shares(example["sports"]))
     assert [

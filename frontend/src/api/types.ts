@@ -1355,11 +1355,21 @@ export interface MadeFrom {
   fitness: number
   series_last_day: string | null
   /**
+   * The athlete's own split the plan was made with, in the order bike, run,
+   * swim; null when it was made with none.
+   */
+  own_split: BriefPercent[] | null
+  /**
    * On some day of the plan's generated week, a threshold the plan is made with
    * (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by the
    * plan's sports), as the thresholds stand now, is not the one it was made with.
    */
   thresholds_changed: boolean
+  /**
+   * The event the plan was made for (its name and day, or none) is not the event
+   * Generate would read now for the plan's week.
+   */
+  event_changed: boolean
 }
 
 /** The athlete's newest plan. */
@@ -1527,6 +1537,11 @@ export interface PlannedWeek {
   left_out: LeftOut[]
   /** The brief the week was made with; null when it was made with none. */
   brief: WeekBriefSet | null
+  /**
+   * The athlete's own split its plan was made with, in the order bike, run, swim;
+   * null when it was made with none.
+   */
+  own_split: BriefPercent[] | null
 }
 
 /** Who filled a week's brief. */
@@ -1634,10 +1649,15 @@ export interface WeekBriefOptions {
     /** Each share a multiple of `step` percent and at least `least`. */
     step: number
     least: number
-    /** The shares the week aims at with no brief, each a fraction. */
+    /**
+     * The shares the week aims at with no brief, each a fraction: the athlete's
+     * own split when the plan reads one, else the default's.
+     */
     methodology: { sport: PlannedSport; share: number }[]
     /** The split on the steps nearest to them, which a form starts from. */
     suggested: BriefPercent[]
+    /** Whose those shares are. */
+    source: 'athlete' | 'default'
   }
   /** In weekday order. */
   bricks: BriefBrickDay[]
