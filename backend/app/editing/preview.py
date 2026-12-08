@@ -186,6 +186,27 @@ def side(sessions: Sequence[Held], checked: Checked) -> Side:
     )
 
 
+def changed(sessions: Sequence[Held], other: Sequence[Held]) -> tuple[bool, ...]:
+    """For each of `sessions`, in its order, whether the change touches it, judged
+    against `other`, the listed sessions of the other side of the same change.
+
+    Both are the listed sessions of a side (`Side.sessions`). A session is changed
+    when it has no id (a command of the change added it), when no session of
+    `other` has its id (it is listed on one side alone: deleted by the change, as
+    a session before it), or when the one of its id differs in any field of its
+    stored form (`held_to_json`: day, start, title, origin, lock, status or the
+    session itself). So called with the before side first, it marks the sessions
+    the change moves, alters or takes away; with the after side first, those it
+    adds or alters.
+
+    It marks and judges nothing else: whether a change breaks a rule is the
+    violations', and the impact panel shows these marks as they are answered (a
+    ruling approved with the plan of step 12 of stage 3).
+    """
+    by_id = {one.id: held_to_json(one) for one in other if one.id is not None}
+    return tuple(one.id is None or by_id.get(one.id) != held_to_json(one) for one in sessions)
+
+
 def _same(one: Violation) -> tuple[str, str, Where]:
     # A violation is the same on both sides by its invariant, case and place,
     # never by what it measured.

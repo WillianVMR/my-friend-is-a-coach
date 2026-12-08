@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
+import { useEditOptions } from '../../api/commands'
 import { usePlanningWeeks } from '../../api/plan'
 import type {
   EditViolation,
@@ -21,12 +22,16 @@ import {
   formatHours,
   formatNumber,
   formatShare,
-  formatWeekdayAndDay,
   formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
+import { AddSession } from './AddSession'
+import { ImpactPanel } from './ImpactPanel'
 import styles from './planning.module.css'
+import { ChangeButton, SessionActions } from './SessionActions'
+import { ViolationList } from './violations'
+import { EditorContext, useWeekEditor } from './weekEditor'
 import {
   BRICK_NAMES,
   BRIEF_BY,
@@ -156,12 +161,40 @@ function WeekSection({
     }
   }, [focus, onFocused])
 
+  // What an edit of the week may hold, and the editor of the week (step 12
+  // of stage 3): the screen offers only what the options list.
+  const options = useEditOptions(week.week_start)
+  const editor = useWeekEditor(week, options.data, heading)
+
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Week of {formatDay(week.week_start)} to {formatDay(week.week_end)}
       </h2>
-      <Week week={week} plan={plan} newest={newest} />
+      {options.isError && (
+        <Problem
+          error={options.error}
+          retrying={options.isFetching}
+          onRetry={() => void options.refetch()}
+        />
+      )}
+      {/* The server's sentence of why the week takes no edit; nothing is offered then. */}
+      {options.data?.refused != null && (
+        <p className={`${styles.warning} ${styles.refused}`}>
+          {options.data.refused}.
+        </p>
+      )}
+      <EditorContext.Provider value={editor}>
+        <Week week={week} plan={plan} newest={newest} />
+        <AddSession />
+        <ImpactPanel />
+      </EditorContext.Provider>
+      <p id={editor.waitsId} className={styles.unseen}>
+        One change at a time: apply or cancel the change previewed first.
+      </p>
+      <p role="status" className={styles.done}>
+        {editor.announced}
+      </p>
     </section>
   )
 }
@@ -235,37 +268,19 @@ function Week({
 }
 
 /**
- * Where a warning is, in words before its sentence: the day and the start,
- * the day alone when it has no start, nothing for one of the whole week.
- */
-function whereOf({ day, start }: EditViolation): string {
-  if (day === null) return ''
-  return start === null
-    ? `${formatWeekdayAndDay(day)}: `
-    : `${formatWeekdayAndDay(day)}, ${start}: `
-}
-
-/**
  * The rules the week breaks, as its newest change stored them (a ruling
  * approved with the plan): one line a warning, the server's sentence, which
  * ends with its own full stop, after where it is. A broken rule warns and
  * never blocks (decided in step 11 of stage 3), and the screen says so.
  */
 function Warnings({ warnings }: { warnings: EditViolation[] }) {
-  const headingId = useId()
   return (
     <div className={styles.warnings}>
-      <h3 id={headingId} className={styles.warningsHeading}>
-        Rules this week breaks
-      </h3>
-      <ul aria-labelledby={headingId} className={styles.warningsList}>
-        {warnings.map((one) => (
-          <li key={`${one.invariant} ${one.case} ${one.day} ${one.start}`}>
-            {whereOf(one)}
-            {one.sentence}
-          </li>
-        ))}
-      </ul>
+      <ViolationList
+        heading="Rules this week breaks"
+        level={3}
+        violations={warnings}
+      />
       <p className={styles.says}>
         A broken rule is a warning: the week stays as you changed it.
       </p>
@@ -549,6 +564,8 @@ function Session({
       </p>
       {session.key && <p className={styles.keyWord}>Key session</p>}
       <p className={styles.reason}>{session.reason.sentence}</p>
+      <ChangeButton session={session} />
+      <SessionActions session={session} />
     </li>
   )
 }

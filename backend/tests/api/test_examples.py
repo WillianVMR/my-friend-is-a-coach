@@ -532,6 +532,9 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         ("manual", True),
         ("manual", True),
     ]
+    # The change touches the moved ride on both sides and the added one after it.
+    assert [one["id"] for one in shown["before"]["sessions"] if one["changed"]] == [moved[0]["id"]]
+    assert [one for one in shown["after"]["sessions"] if one["changed"]] == added + moved
     # Applied, the week is the after side with the added ride's new id, as GET /plan/weeks
     # answers it, and the violations are those previewed.
     week = applied["week"]
@@ -541,7 +544,8 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         shown["after"]["by_sport"],
     )
     assert [{**one, "id": None} for one in week["sessions"]] == [
-        {**one, "id": None} for one in shown["after"]["sessions"]
+        {key: value for key, value in one.items() if key != "changed"} | {"id": None}
+        for one in shown["after"]["sessions"]
     ]
     assert all(one["id"] is not None for one in week["sessions"])
     assert applied["violations"] == shown["after"]["violations"]

@@ -1688,6 +1688,11 @@ export interface PublishRun {
 /** A session as the preview of a change shows it: its id null for one the change adds. */
 export interface EditedSession extends Omit<PlanSession, 'id'> {
   id: string | null
+  /**
+   * The change touches it, as the server says: before the change, a session it
+   * moves, alters or takes away; after it, one it adds or alters.
+   */
+  changed: boolean
 }
 
 /** A rule a week breaks, with its case's fixed sentence. */
@@ -1798,6 +1803,51 @@ export interface EditOptions {
   templates: EditTemplate[]
   /** A session can be added: a day is open and there is a template. */
   adds: boolean
+}
+
+/**
+ * A command that edits a generated week, as POST /commands/preview and
+ * /commands/apply take it. A day is "YYYY-MM-DD", a start "HH:MM" on the
+ * athlete's own clock, a level the index of one of its template's levels from
+ * 0, a length in seconds.
+ */
+export type CommandSent =
+  | { type: 'move_session'; session: string; day: string; start: string }
+  | { type: 'swap_sessions'; one: string; other: string }
+  | {
+      type: 'replace_session'
+      session: string
+      template: string
+      /** None for a template without levels. */
+      level?: number | null
+    }
+  | { type: 'resize_session'; session: string; seconds: number }
+  | { type: 'change_level'; session: string; level: number }
+  | {
+      type:
+        'skip_session' | 'delete_session' | 'lock_session' | 'unlock_session'
+      session: string
+    }
+  | {
+      type: 'add_session'
+      day: string
+      start: string
+      template: string
+      /** A key template's level; none for a template without levels. */
+      level?: number | null
+      /** An easy template's length; none for a key one, whose level sets it. */
+      seconds?: number | null
+    }
+
+/** What POST /commands/preview takes: the Monday of the week and the commands, in order. */
+export interface PreviewSent {
+  week_start: string
+  commands: CommandSent[]
+}
+
+/** What POST /commands/apply takes: the preview's commands and its token. */
+export interface ApplySent extends PreviewSent {
+  token: string
 }
 
 // --- The coach (step C1 of the coach); no screen reads it yet. ---

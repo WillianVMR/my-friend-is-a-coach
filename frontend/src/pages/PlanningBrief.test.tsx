@@ -15,6 +15,7 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
+import { nothingToOfferRoutes } from '../test/editOptions'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -87,6 +88,8 @@ function backend(routes: Record<string, Handler> = {}) {
     [PLAN]: json(READY),
     [BRIEF]: json(planBriefExample),
     [PUBLISH_STATUS]: json(publishStatusExample),
+    // Each week shown reads what an edit of it may hold.
+    ...nothingToOfferRoutes,
     // The weeks from the example's today to the end of its next week, which
     // a Generate answers in most tests: the example's first week alone.
     'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13': json({
@@ -1039,6 +1042,7 @@ async function briefLines(weeks: PlanWeeks) {
     [PLAN]: json(planExample),
     [`GET ${WEEK_PATH}`]: json(weeks),
     [PUBLISH_STATUS]: json(publishStatusExample),
+    ...nothingToOfferRoutes,
   })
   renderApp('/planning')
   const region = await screen.findByRole('region', { name: WEEK })
@@ -1057,6 +1061,7 @@ describe('a generated week made with a brief', () => {
       [PLAN]: json(planExample),
       [`GET ${WEEK_PATH}`]: json({ weeks: [planWeeksExample.weeks[0]!] }),
       [PUBLISH_STATUS]: json(publishStatusExample),
+      ...nothingToOfferRoutes,
     })
     renderApp('/planning')
     const region = await screen.findByRole('region', { name: WEEK })

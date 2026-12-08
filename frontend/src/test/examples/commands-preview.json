@@ -21,7 +21,8 @@
         "origin": "engine",
         "locked": false,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -42,7 +43,8 @@
         "origin": "engine",
         "locked": false,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -63,7 +65,8 @@
         "origin": "engine",
         "locked": false,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": false
       }
     ],
     "load": 242.11,
@@ -134,7 +137,8 @@
         "origin": "engine",
         "locked": false,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": false
       },
       {
         "id": null,
@@ -155,7 +159,8 @@
         "origin": "manual",
         "locked": true,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -176,7 +181,8 @@
         "origin": "manual",
         "locked": true,
         "skipped": false,
-        "warned": true
+        "warned": true,
+        "changed": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -197,7 +203,8 @@
         "origin": "engine",
         "locked": false,
         "skipped": false,
-        "warned": false
+        "warned": false,
+        "changed": false
       }
     ],
     "load": 274.286875,

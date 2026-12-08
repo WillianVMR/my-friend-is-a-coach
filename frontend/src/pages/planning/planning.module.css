@@ -623,3 +623,179 @@
 .warnings .says {
   margin: 0;
 }
+
+/* --- the week editor (step 12 of stage 3) ---------------------------------- */
+
+/* For a screen reader only: why a button waits. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A quiet button that waits says so by its colour as well as by being disabled. */
+.quiet:disabled {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+/* A session's actions or the form of a session added, in place under its line. */
+.actions {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.actionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* An action: tall enough for a thumb, its state said by aria-pressed and drawn by its border. */
+.action {
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action[aria-pressed='true'] {
+  border: 2px solid var(--lane);
+  color: var(--lane-deep);
+}
+
+.action:disabled {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+.editForm {
+  margin: 0.75rem 0 0;
+}
+
+.editPreview {
+  margin-top: 0.75rem;
+}
+
+.editHelp {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.add {
+  margin: 0.75rem 0 0;
+}
+
+/* What a change previewed does: apart from the week, under it. */
+.impact {
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border: 2px solid var(--lane);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.impactHeading {
+  margin: 0 0 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.impactHeading:focus {
+  outline: none;
+}
+
+.impactHeading:focus-visible {
+  outline: 2px solid var(--lane);
+  outline-offset: 2px;
+}
+
+.impactPart {
+  margin: 0 0 0.75rem;
+}
+
+/* Now and After side by side where there is room; one under the other on a phone. */
+.impactSides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.impactSide {
+  min-width: 0;
+}
+
+.impactSideName {
+  margin: 0 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Two columns of figures that wrap within their cells: nothing scrolls sideways on a phone. */
+.impactTable {
+  width: 100%;
+  margin: 0 0 0.75rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+}
+
+.impactTable caption {
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.impactTable th,
+.impactTable td {
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.impactTable tbody th {
+  font-weight: 400;
+}
+
+.impactFailed {
+  margin: 0.5rem 0 0;
+}
+
+.impactFailed .button {
+  margin-top: 0.5rem;
+}
+
+/* Why a week takes no edit, under its heading and above its figures. */
+.refused {
+  margin: 0 0 0.75rem;
+}
+
+/* A form's fields side by side where there is room, their labels on one line. */
+.editRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
+.editWide {
+  flex: 2 1 16rem;
+}

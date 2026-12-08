@@ -40,7 +40,7 @@ from app.db.session import get_session
 from app.editing import commands as rules
 from app.editing.commands import SENTENCES, Held
 from app.editing.options import SessionCommand, WeekOptions, options
-from app.editing.preview import Side
+from app.editing.preview import Side, changed
 from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
 from app.editing.stored import violation_from_json
 from app.methodology.schema import Sport
@@ -193,6 +193,10 @@ class EditedSession(PlanSession):
     session the change adds."""
 
     id: uuid.UUID | None  # type: ignore[assignment]
+    # Whether the change touches it, as `app.editing.preview.changed` says: before
+    # the change, a session it moves, alters or takes away; after it, one it adds or
+    # alters.
+    changed: bool
 
 
 class PreviewSide(BaseModel):
@@ -321,11 +325,19 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
             )
         week_id = found.read.week.id
         before = found.preview.before
+        after = found.preview.after
         return CommandsPreview(
             token=found.token,
             # Nothing is new before the change.
-            before=_side(before, week_id, (False,) * len(before.violations)),
-            after=_side(found.preview.after, week_id, found.preview.new),
+            before=_side(
+                before,
+                week_id,
+                (False,) * len(before.violations),
+                changed(before.sessions, after.sessions),
+            ),
+            after=_side(
+                after, week_id, found.preview.new, changed(after.sessions, before.sessions)
+            ),
         )
 
 
@@ -502,13 +514,18 @@ def _stored_violations(change: PlanChange) -> list[EditViolation]:
     return stored_violations([violation_from_json(one) for one in change.violations])
 
 
-def _side(side: Side, week_id: uuid.UUID, new: Sequence[bool]) -> PreviewSide:
+def _side(
+    side: Side, week_id: uuid.UUID, new: Sequence[bool], touched: Sequence[bool]
+) -> PreviewSide:
     rows = [_row(one, week_id) for one in side.sessions]
     # A session of a side is warned by that side's own violations (a ruling of step 12
     # of stage 3): the week after the change is marked as it will be stored.
     places = [one.where for one in side.violations]
     return PreviewSide(
-        sessions=[EditedSession.model_validate(session_fields(row, rows, places)) for row in rows],
+        sessions=[
+            EditedSession.model_validate({**session_fields(row, rows, places), "changed": is_it})
+            for row, is_it in zip(rows, touched, strict=True)
+        ],
         load=side.load,
         seconds=side.seconds,
         by_sport=[

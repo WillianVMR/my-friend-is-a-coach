@@ -4,6 +4,7 @@ import type {
   PhaseName,
   PlannedSport,
   PlanSession,
+  SessionCommand,
   SetBy,
   WeekKind,
 } from '../../api/types'
@@ -122,4 +123,20 @@ export function sessionMarks(
   if (session.skipped) marks.push(words.skipped)
   if (session.warned) marks.push(words.warned)
   return marks
+}
+
+/**
+ * The commands a session takes, as the buttons of its actions on Planning
+ * name them (step 12 of stage 3), in the order the server lists them.
+ */
+export const ACTION_NAMES: Record<SessionCommand, string> = {
+  move_session: 'Move',
+  swap_sessions: 'Swap with…',
+  replace_session: 'Replace',
+  resize_session: 'Change length',
+  change_level: 'Change level',
+  skip_session: 'Skip',
+  delete_session: 'Delete',
+  lock_session: 'Lock',
+  unlock_session: 'Unlock',
 }

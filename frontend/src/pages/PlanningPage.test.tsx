@@ -16,6 +16,7 @@ import {
   publishRunExample,
   publishStatusExample,
 } from '../test/examples'
+import { nothingToOfferRoutes } from '../test/editOptions'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -75,6 +76,8 @@ function backend(routes: Record<string, Handler> = {}) {
     [WEEKS]: json(ONE_WEEK),
     // The Publish block under the week asks what a publish would do.
     [PUBLISH_STATUS]: json(publishStatusExample),
+    // Each week shown reads what an edit of it may hold (step 12 of stage 3).
+    ...nothingToOfferRoutes,
     ...routes,
   })
 }
