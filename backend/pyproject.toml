@@ -50,4 +50,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
-markers = ["db: needs a running PostgreSQL (docker compose up -d db)"]
+markers = [
+    "db: needs a running PostgreSQL (docker compose up -d db)",
+    "fresh_schema: migrates the database itself, so gets a schema migrated for it alone",
+]
