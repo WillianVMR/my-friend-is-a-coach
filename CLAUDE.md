@@ -926,7 +926,8 @@ both sides on every push.
   - A tool reads through the screens' own reads (`read_*`) and works out no number.
     Whatever a tool returns leaves the machine for the provider, so a new field is
     a decision: `GET /coach` lists what is sent, tool by tool (`sent_to_provider`),
-    and a test names what no tool may return.
+    and a test names what no tool may return. `get_plan` gives the brief of the
+    generated week through `read_generated_week`, Planning's own read of that week.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
