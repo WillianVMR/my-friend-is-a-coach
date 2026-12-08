@@ -175,6 +175,39 @@ SOURCE_IDS = {
         "friel-2012b",  # Friel J, 2012, Joe Friel's Quick Guide to Setting Zones
         "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
     ],
+    "pyramidal.yaml": [
+        "filipas-2022",  # Filipas L, Bonato M, Gallo G, Codella R, 2022
+        "stoggl-2014",  # Stöggl T, Sperlich B, 2014
+        "talsnes-2024",  # Talsnes RK, Torvik PØ, ..., 2024
+        "friel-2012a",  # Friel J, 2012, Joe Friel's Quick Guide to Setting Zones
+        "coggan-nd",  # Coggan A, no year
+        "mosley-2015",  # Mosley P, 2015
+        "oliveira-2024",  # Oliveira PS et al., 2024
+        "sperlich-2023",  # Sperlich B, Matzka M, Holmberg H-C, 2023
+        "sellesperez-2019",  # Selles-Perez S, Fernández-Sáez J, Cejuela R, 2019
+        "freeman-2016",  # Freeman A, 2016
+        "botyarov-2021",  # Botyarov M, 2021
+        "estevelanao-2007",  # Esteve-Lanao J, Foster C, Seiler S, Lucía A, 2007
+        "sylta-2014",  # Sylta Ø, Tønnessen E, Seiler S, 2014
+        "tonnessen-2014",  # Tønnessen E, Sylta Ø, ..., 2014
+        "stoggl-2015",  # Stöggl TL, Sperlich B, 2015
+        "seiler-2013",  # Seiler S, Jøranson K, ..., 2013
+        "helgerud-2007",  # Helgerud J et al., 2007
+        "ronnestad-2020",  # Rønnestad BR, Hansen J, ..., 2020
+        "ronnestad-2021",  # Rønnestad BR, Øfsteng SJ, ..., 2021
+        "ronnestad-2014a",  # Rønnestad, Hansen, Ellefsen, 2014
+        "ronnestad-2014b",  # Rønnestad et al., 2014
+        "lindsay-1996",  # Lindsay et al., 1996
+        "hickson-1981",  # Hickson, Hagberg, Ehsani, Holloszy, 1981
+        "friel-2012b",  # Friel J, 2012, Recovery week design
+        "trainerroad-nd",  # TrainerRoad, no year
+        "friel-nd",  # Friel J, no year
+        "stanley-2013",  # Stanley J, Peake JM, Buchheit M, 2013
+        "bosquet-2007",  # Bosquet L, Montpetit J, ..., 2007
+        "mujika-2003",  # Mujika I, Padilla S, 2003
+        "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
+        "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
+    ],
 }
 
 
