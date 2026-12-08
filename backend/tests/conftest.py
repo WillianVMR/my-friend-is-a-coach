@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from hypothesis import settings as hypothesis_settings
@@ -81,7 +82,10 @@ def client(settings: Settings) -> Iterator[TestClient]:
 # --- a real PostgreSQL, for tests marked `db` -------------------------------------------
 #
 # The server comes from `docker compose up -d db` locally and from a service
-# container in CI. Set TEST_DATABASE_URL to use another one.
+# container in CI. Set TEST_DATABASE_URL to use another one. The run drops and
+# recreates the database once, migrates it the first time a test needs it, and
+# empties every table before each test; a test marked `fresh_schema` gets a schema
+# migrated for it alone.
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://coach:coach@localhost:5433/coach_test"
@@ -114,13 +118,92 @@ def test_database_url() -> str:
     return url.render_as_string(hide_password=False)
 
 
+class _SharedSchema:
+    """The schema at head that the tests marked `db` share within one run.
+
+    It is migrated the first time a test needs it and only emptied after that,
+    which is much quicker than migrating for every test. `built` goes back to
+    False when a test marked `fresh_schema` has had the schema to itself, and
+    the next test that shares it migrates it again.
+    """
+
+    def __init__(self, database_url: str) -> None:
+        self.database_url = database_url
+        self.built = False
+        self.head = ScriptDirectory.from_config(alembic_config(database_url)).get_current_head()
+        self.empty_tables = ""
+
+    def emptied(self) -> None:
+        """Leave the schema at head with every table empty."""
+        engine = create_engine(self.database_url)
+        try:
+            if self.built and self._at_head(engine):
+                with engine.begin() as connection:
+                    # A connection a test left in a transaction fails this
+                    # loudly instead of waiting for ever.
+                    connection.execute(text("SET LOCAL lock_timeout = '10s'"))
+                    connection.execute(text(self.empty_tables))
+                return
+            self.built = False
+            _reset_schema(self.database_url)
+            command.upgrade(alembic_config(self.database_url), "head")
+            with engine.connect() as connection:
+                tables = connection.execute(
+                    text(
+                        "select quote_ident(tablename) from pg_tables "
+                        "where schemaname = 'public' and tablename <> 'alembic_version' "
+                        "order by tablename"
+                    )
+                ).scalars()
+                self.empty_tables = f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"
+            self.built = True
+        finally:
+            engine.dispose()
+
+    def _at_head(self, engine: Engine) -> bool:
+        # A cheap guard: a test that moved the schema without the marker and
+        # left it below head gets it migrated again rather than shared.
+        with engine.connect() as connection:
+            version = connection.execute(text("select version_num from alembic_version")).all()
+        return version == [(self.head,)]
+
+
+@pytest.fixture(scope="session")
+def _shared_schema(test_database_url: str) -> _SharedSchema:
+    return _SharedSchema(test_database_url)
+
+
+def _not_without_the_marker(*args: object, **kwargs: object) -> None:
+    raise RuntimeError(
+        "This test migrates the database: mark it `fresh_schema` so that it gets "
+        "a schema of its own and the tests after it do not share what it changed."
+    )
+
+
 @pytest.fixture
-def migrated_database(test_database_url: str) -> Iterator[str]:
-    """An empty schema migrated to head, wiped again after the test."""
-    _reset_schema(test_database_url)
-    command.upgrade(alembic_config(test_database_url), "head")
-    yield test_database_url
-    _reset_schema(test_database_url)
+def migrated_database(
+    request: pytest.FixtureRequest,
+    test_database_url: str,
+    _shared_schema: _SharedSchema,
+    monkeypatch: pytest.MonkeyPatch,
+) -> str:
+    """A schema at head with every table empty.
+
+    A test marked `fresh_schema` gets one freshly migrated from an empty schema,
+    which it may upgrade and downgrade; the next test that shares the schema
+    migrates it again. Any other test shares the schema migrated once per run,
+    emptied of every row before the test, and may not migrate.
+    """
+    if request.node.get_closest_marker("fresh_schema"):
+        _shared_schema.built = False
+        _reset_schema(test_database_url)
+        command.upgrade(alembic_config(test_database_url), "head")
+        return test_database_url
+
+    _shared_schema.emptied()
+    for name in ("upgrade", "downgrade", "stamp"):
+        monkeypatch.setattr(command, name, _not_without_the_marker)
+    return test_database_url
 
 
 @pytest.fixture
