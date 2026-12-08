@@ -16,13 +16,14 @@ is a `row`, a value a `session` or a `value`.
 
 import math
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.athlete import goals
@@ -36,8 +37,9 @@ from app.athlete.profile import sports_of
 from app.athlete.split import names_exactly
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
-from app.db.models import Athlete, DailyLoad, Plan, PlanPhase, PlanWeek, SyncState
+from app.db.models import Athlete, DailyLoad, Plan, PlanChange, PlanPhase, PlanWeek, SyncState
 from app.db.models import PlannedSession as PlannedSessionRow
+from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, Environment, Sport
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
@@ -190,7 +192,10 @@ class GeneratedWeek:
     the plan's outline the week is in; `rows` the week's listed sessions by day
     and start, a skipped one included (what the screens list); `edited` whether
     any of its sessions, listed or not, was changed by hand or is not planned
-    (step 11 of stage 3).
+    (step 11 of stage 3); `warnings` the violations stored with the plan's newest
+    change, in their stored order, none when the plan has no change (a ruling
+    approved with the plan of step 12 of stage 3: the warnings are the stored
+    ones, not judged again at each read).
     """
 
     plan: Plan
@@ -198,6 +203,7 @@ class GeneratedWeek:
     phase: PlanPhase
     rows: tuple[PlannedSessionRow, ...]
     edited: bool
+    warnings: tuple[StoredViolation, ...]
 
     @property
     def standing(self) -> tuple[PlannedSessionRow, ...]:
@@ -222,11 +228,45 @@ def generated_weeks(
     newest: dict[date, Plan] = {}
     for plan in plans:
         newest.setdefault(plan.week_start, plan)
-    return [generated_week(session, plan) for plan in newest.values()]
+    # One query for the warnings of every week of the period.
+    warnings = warnings_of(session, [plan.id for plan in newest.values()])
+    return [_generated_week(session, plan, warnings.get(plan.id, ())) for plan in newest.values()]
+
+
+def warnings_of(
+    session: Session, plan_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[StoredViolation, ...]]:
+    """The violations stored with the newest change of each of the plans, by plan id, in
+    their stored order, read back by `app.editing.stored.violation_from_json`; a plan with
+    no change is not named. One query, whatever the number of plans.
+
+    The newest change is the latest `made_at`, then the greater id, as the editing store
+    reads it. The query is here, not in `app.editing.store`, because that store imports
+    this one: a generated week is read here, and the editing store's shapes
+    (`app.editing.stored`) import nothing of either store (step 12 of stage 3).
+    """
+    if not plan_ids:
+        return {}
+    newest = session.scalars(
+        select(PlanChange)
+        .where(PlanChange.plan_id.in_(plan_ids))
+        .ext(distinct_on(PlanChange.plan_id))
+        .order_by(PlanChange.plan_id, PlanChange.made_at.desc(), PlanChange.id.desc())
+    )
+    return {
+        change.plan_id: tuple(violation_from_json(one) for one in change.violations)
+        for change in newest
+    }
 
 
 def generated_week(session: Session, plan: Plan) -> GeneratedWeek:
     """The week `plan` generated, as stored now."""
+    return _generated_week(session, plan, warnings_of(session, [plan.id]).get(plan.id, ()))
+
+
+def _generated_week(
+    session: Session, plan: Plan, warnings: tuple[StoredViolation, ...]
+) -> GeneratedWeek:
     week = session.scalars(
         select(PlanWeek).where(PlanWeek.plan_id == plan.id, PlanWeek.week_start == plan.week_start)
     ).one()
@@ -249,6 +289,7 @@ def generated_week(session: Session, plan: Plan) -> GeneratedWeek:
         phase=phase,
         rows=tuple(row for row in every if row.listed),
         edited=any(row.origin == "manual" or not row.stands for row in every),
+        warnings=warnings,
     )
 
 
@@ -848,12 +889,17 @@ def generate(
 
     The athlete's row is held first: one Generate at a time, and no input
     changes under it (a ruling). When the newest plan of the week was made with
-    the same methodology file and from the same inputs (`same_inputs`), that
-    plan is the answer and nothing is written (decided: the same plan twice
-    writes nothing), so the same request sent twice stores one plan. Otherwise
-    a new plan is stored whole, and nothing of an earlier plan is changed or
-    deleted (decided). A week above its target is stored like any other
-    (decided, R36).
+    the same methodology file and from the same inputs (`same_inputs`) and its
+    week is not edited (`GeneratedWeek.edited`), that plan is the answer and
+    nothing is written (decided: the same plan twice writes nothing). A week
+    that was edited is made anew even from the same inputs, after the same
+    refusals as a plan that differs, in their order (decided by the athlete on
+    2026-12-08, step 12 of stage 3: a week removed by hand and generated again
+    with nothing else changed comes back). So the same request sent twice still
+    stores one plan: the first stores a plan whose week is not edited, and the
+    second answers it. Otherwise a new plan is stored whole, and nothing of an
+    earlier plan or its changes is changed or deleted (decided). A week above
+    its target is stored like any other (decided, R36).
     """
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
@@ -872,6 +918,8 @@ def generate(
         and holding.methodology_id == methodology.methodology.id
         and holding.methodology_hash == methodology.sha256
         and same_inputs(holding.parameters, copy)
+        # A lock alone is no edit, so a week only locked still answers its plan.
+        and not generated_week(session, holding).edited
     ):
         return holding
     if reading.planned and week.first_day <= today:

@@ -30,6 +30,7 @@ from app.db.models import (
     DailyLoad,
     Goal,
     Plan,
+    PlanChange,
     PlanningSetting,
     PlanPhase,
     PlanWeek,
@@ -37,6 +38,15 @@ from app.db.models import (
     Threshold,
 )
 from app.db.models import PlannedSession as PlannedSessionRow
+from app.editing.commands import (
+    Command,
+    DeleteSession,
+    LockSession,
+    MoveSession,
+    SkipSession,
+    UnlockSession,
+)
+from app.editing.store import apply_change, preview_change
 from app.methodology.loader import Installed, LoadedMethodology
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
@@ -1379,7 +1389,7 @@ def test_the_sessions_read_back_are_the_week_built_and_pass_every_check(
     )
 
 
-def test_the_same_generate_again_writes_nothing_and_answers_the_same_plan(
+def test_the_same_generate_again_on_a_week_not_edited_writes_nothing_and_answers_the_same_plan(
     engine: Engine, athlete_id: uuid.UUID
 ) -> None:
     first = generated(engine, athlete_id)
@@ -1531,7 +1541,7 @@ def test_replace_for_a_week_not_planned_stores_the_plan_as_without_it(engine: En
     )
 
 
-def test_replace_with_nothing_changed_answers_the_stored_plan_and_writes_nothing(
+def test_replace_with_nothing_changed_on_a_week_not_edited_answers_the_stored_plan(
     engine: Engine, athlete_id: uuid.UUID
 ) -> None:
     first = generated(engine, athlete_id)
@@ -2292,17 +2302,24 @@ def test_a_skipped_locked_session_still_holds_its_week_back(
     assert refusal_of(engine, athlete_id, NOW + timedelta(hours=1), replace=True) == HOLDS_LOCKED
 
 
-def test_the_same_plan_again_answers_the_holding_plan_even_with_a_lock(
-    engine: Engine, athlete_id: uuid.UUID
+@pytest.mark.parametrize("replace", [False, True])
+def test_the_same_inputs_on_a_week_changed_by_hand_and_locked_say_it_holds_a_lock(
+    engine: Engine, athlete_id: uuid.UUID, replace: bool
 ) -> None:
+    # Until step 12 of stage 3 the same inputs answered the holding plan, edited or
+    # not. A session changed by hand makes the week edited, and an edited week goes
+    # on to the refusals (decided by the athlete on 2026-12-08, step 12 of stage 3):
+    # not begun on Wednesday the 13th, then a locked session listed.
     first = generated(engine, athlete_id)
     lock_one(engine, first)
     stored = counts(engine)
+    rows = every_row_of(engine, first)
 
-    again = generated(engine, athlete_id, NOW + timedelta(hours=1))
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1), replace=replace)
 
-    assert again == first
+    assert sentence == HOLDS_LOCKED
     assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
 
 
 @pytest.mark.parametrize("replace", [False, True])
@@ -2321,6 +2338,241 @@ def test_a_week_begun_with_a_locked_session_says_it_has_begun(
 
     # ALREADY_BEGUN comes first.
     assert sentence == ALREADY_BEGUN
+
+
+# --- Generate again of an edited week (step 12 of stage 3) ------------------------------------
+#
+# Decided by the athlete on 2026-12-08, step 12 of stage 3: Generate again of a week
+# that was edited makes it anew even from the same inputs, after the same refusals;
+# a week not edited still answers the stored plan; a week that has begun stays
+# refused. Each change goes through the editing store, as the screen's does.
+
+# Half an hour after the week was generated on Wednesday the 13th, and before the
+# Generate again an hour after it.
+EDITED_AT = NOW + timedelta(minutes=30)
+
+
+def listed_rows(
+    engine: Engine, athlete_id: uuid.UUID, monday: date = MONDAY
+) -> tuple[PlannedSessionRow, ...]:
+    """The listed sessions of the week from `monday`, as its newest plan holds them."""
+    with Session(engine, expire_on_commit=False) as session:
+        (week,) = generated_weeks(session, athlete_id, monday, monday)
+        return week.rows
+
+
+def changed_by_hand(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    commands: Sequence[Command],
+    *,
+    now: datetime = EDITED_AT,
+    monday: date = MONDAY,
+) -> None:
+    """Preview the commands on the week from `monday`, then apply them with the token."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        token = preview_change(session, athlete, INSTALLED, now, monday, commands).token
+    with Session(engine) as session, session.begin():
+        athlete = session.get_one(Athlete, athlete_id)
+        apply_change(session, athlete, INSTALLED, now, monday, commands, token)
+
+
+def changes_of(engine: Engine, plan_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    """Every column of every `plan_change` row of the plan."""
+    with Session(engine) as session:
+        columns = [getattr(PlanChange, one.key) for one in PlanChange.__table__.columns]
+        return sorted(
+            (
+                tuple(row)
+                for row in session.execute(select(*columns).where(PlanChange.plan_id == plan_id))
+            ),
+            key=repr,
+        )
+
+
+def is_edited(engine: Engine, athlete_id: uuid.UUID, monday: date = MONDAY) -> bool:
+    with Session(engine) as session:
+        (week,) = generated_weeks(session, athlete_id, monday, monday)
+        return week.edited
+
+
+@pytest.fixture
+def a_week_skipped(engine: Engine, athlete_id: uuid.UUID) -> uuid.UUID:
+    """The week of the 18th generated, then its first session skipped by hand."""
+    first = generated(engine, athlete_id)
+    changed_by_hand(engine, athlete_id, [SkipSession(listed_rows(engine, athlete_id)[0].id)])
+    assert is_edited(engine, athlete_id)
+    return first
+
+
+def test_an_edited_week_is_made_anew_from_the_same_inputs_when_asked_to_replace(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    _, as_generated = week_read_back(engine, athlete_id, MONDAY)
+    skipped = listed_rows(engine, athlete_id)[0].id
+    changed_by_hand(engine, athlete_id, [SkipSession(skipped)])
+    rows = every_row_of(engine, first)
+    changes = changes_of(engine, first)
+    assert len(changes) == 1
+
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+
+    assert second != first
+    assert counts(engine)["plan"] == 2
+    # The earlier plan, its sessions, the skipped one included, and its change are
+    # as they were.
+    assert every_row_of(engine, first) == rows
+    assert changes_of(engine, first) == changes
+    assert row_status(engine, skipped) == "skipped"
+    # The week reads from the new plan, the session skipped before planned again.
+    read_from, sessions = week_read_back(engine, athlete_id, MONDAY)
+    assert read_from == second
+    assert sessions == as_generated
+    again = listed_rows(engine, athlete_id)
+    assert {(one.status, one.origin, one.locked) for one in again} == {("planned", "engine", False)}
+    assert not is_edited(engine, athlete_id)
+    assert changes_of(engine, second) == []
+
+
+def row_status(engine: Engine, session_id: uuid.UUID) -> str:
+    with Session(engine) as session:
+        return session.get_one(PlannedSessionRow, session_id).status
+
+
+def test_the_same_replace_sent_again_answers_the_plan_it_stored(
+    engine: Engine, athlete_id: uuid.UUID, a_week_skipped: uuid.UUID
+) -> None:
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+    stored = counts(engine)
+    rows = every_row_of(engine, second)
+
+    # Sent again, as a request with no answer is: the plan just stored was made from
+    # the same inputs and its week is not edited.
+    again = generated(engine, athlete_id, NOW + timedelta(hours=2), replace=True)
+
+    assert again == second
+    assert stored["plan"] == 2
+    assert counts(engine) == stored
+    assert every_row_of(engine, second) == rows
+
+
+def test_a_week_whose_every_session_was_deleted_is_made_anew_with_its_sessions(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id)
+    _, as_generated = week_read_back(engine, athlete_id, MONDAY)
+    assert as_generated
+    # The removed week: every session deleted, in one change.
+    every = listed_rows(engine, athlete_id)
+    changed_by_hand(engine, athlete_id, [DeleteSession(one.id) for one in every])
+    assert listed_rows(engine, athlete_id) == ()
+    rows = every_row_of(engine, first)
+
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=True)
+
+    assert second != first
+    assert every_row_of(engine, first) == rows
+    read_from, sessions = week_read_back(engine, athlete_id, MONDAY)
+    assert read_from == second
+    assert sessions == as_generated
+    assert len(listed_rows(engine, athlete_id)) == len(every)
+
+
+def test_an_edited_week_is_not_made_anew_unless_asked_to_replace(
+    engine: Engine, athlete_id: uuid.UUID, a_week_skipped: uuid.UUID
+) -> None:
+    stored = counts(engine)
+    rows = every_row_of(engine, a_week_skipped)
+    changes = changes_of(engine, a_week_skipped)
+
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1))
+
+    assert sentence == ALREADY_PLANNED
+    assert counts(engine) == stored
+    assert every_row_of(engine, a_week_skipped) == rows
+    assert changes_of(engine, a_week_skipped) == changes
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_an_edited_week_that_has_begun_is_not_made_anew_whatever_replace_says(
+    engine: Engine, on_a_monday: uuid.UUID, replace: bool
+) -> None:
+    athlete_id = on_a_monday
+    first = generated(engine, athlete_id, MONDAY_NOW, week_start=MONDAY)
+    # The week's last session, of a day still to come, skipped on Monday the 18th.
+    last = listed_rows(engine, athlete_id)[-1]
+    assert last.local_date > MONDAY
+    changed_by_hand(engine, athlete_id, [SkipSession(last.id)], now=MONDAY_NOW)
+    assert is_edited(engine, athlete_id)
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    sentence = refusal_of(
+        engine, athlete_id, MONDAY_NOW + timedelta(hours=1), week_start=MONDAY, replace=replace
+    )
+
+    assert sentence == ALREADY_BEGUN
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_an_edited_week_with_a_session_moved_says_it_holds_a_lock(
+    engine: Engine, athlete_id: uuid.UUID, replace: bool
+) -> None:
+    first = generated(engine, athlete_id)
+    one = listed_rows(engine, athlete_id)[0]
+    # Moved a quarter of an hour later on its own day: changed by hand and locked.
+    later = (datetime.combine(one.local_date, one.start_time) + timedelta(minutes=15)).time()
+    changed_by_hand(engine, athlete_id, [MoveSession(one.id, one.local_date, later)])
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    sentence = refusal_of(engine, athlete_id, NOW + timedelta(hours=1), replace=replace)
+
+    # Before ALREADY_PLANNED when `replace` is false.
+    assert sentence == HOLDS_LOCKED
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
+
+
+@pytest.mark.parametrize(
+    "locks",
+    [
+        # Locked, then unlocked: the session is as Generate made it.
+        [LockSession, UnlockSession],
+        # Locked alone, on a week not begun.
+        [LockSession],
+    ],
+)
+@pytest.mark.parametrize("replace", [False, True])
+def test_a_week_only_locked_is_not_edited_and_the_same_inputs_answer_its_plan(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    locks: list[type[LockSession] | type[UnlockSession]],
+    replace: bool,
+) -> None:
+    first = generated(engine, athlete_id)
+    target = listed_rows(engine, athlete_id)[0].id
+    for at, command in enumerate(locks):
+        changed_by_hand(
+            engine, athlete_id, [command(target)], now=EDITED_AT + timedelta(minutes=at)
+        )
+    # A lock alone is no edit (a ruling of step 11 of stage 3).
+    assert is_edited(engine, athlete_id) is False
+    stored = counts(engine)
+    rows = every_row_of(engine, first)
+
+    # The same file and the same inputs, the week not edited: the stored plan is the
+    # answer before any refusal, so a lock alone holds nothing back and nothing is
+    # written.
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1), replace=replace)
+
+    assert again == first
+    assert counts(engine) == stored
+    assert every_row_of(engine, first) == rows
 
 
 # --- the week brief (stage 3) ------------------------------------------------------------------

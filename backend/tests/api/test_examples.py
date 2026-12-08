@@ -11,6 +11,7 @@ right kind.
 import json
 import math
 import os
+import uuid
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from pathlib import Path
@@ -36,17 +37,21 @@ from app.api import (
     stats,
     sync,
 )
+from app.api.coach_stream import Interrupted, Outcome
 from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.split import fault
 from app.athlete.week import week_of
+from app.chat.contract import Usage
+from app.chat.loop import Done, Failed, Reading, Stopped, TextOut
 from app.chat.sentences import FAILED, STOPPED
 from app.chat.tools import TOOLS
+from app.editing.options import SESSION_COMMANDS, lengths_of
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
-from app.methodology.schema import Sport
+from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner import bricks
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
@@ -106,8 +111,10 @@ MODELS: dict[str, type[BaseModel]] = {
     # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,
-    # The coach (step C1 of the coach); no screen reads it yet. Each event of a turn's
-    # stream has its own, checked against the model of its data.
+    # What an edit of a week may hold now (step 12 of stage 3).
+    "commands-options.json": commands.EditOptions,
+    # The coach (step C1 of the coach), read by its panel and Settings since step C2.
+    # Each event of a turn's stream has its own, checked against the model of its data.
     "coach.json": coach.CoachStatus,
     "coach-conversations.json": coach.Conversations,
     "coach-conversation.json": coach.ConversationDetail,
@@ -157,14 +164,92 @@ def test_every_example_has_a_model() -> None:
         plan,
         publish,
         commands,
+        coach,
     ],
 )
 def test_every_route_the_screens_read_has_an_example(
     screen: ModuleType,
 ) -> None:
-    answered = {route.response_model for route in screen.router.routes}
+    answered = {
+        route.response_model
+        for route in screen.router.routes
+        if isinstance(route, APIRoute) and _named(route) not in ANSWER_NO_MODEL
+    }
 
     assert answered <= set(MODELS.values())
+
+
+# The routes a screen reads that answer no JSON model, each for what it is: the delete of
+# a conversation answers 204 with no body, and a turn answers a stream of events, each
+# event's data with an example of its own (`test_each_event_of_a_turn_has_an_example`).
+ANSWER_NO_MODEL = {
+    ("DELETE", "/api/v1/coach/conversations/{conversation_id}"),
+    ("POST", "/api/v1/coach/conversations/{conversation_id}/messages"),
+}
+
+# The events of a turn's stream, by the name each is sent under, and the model of its data.
+TURN_EVENTS: dict[str, type[BaseModel]] = {
+    "text": coach.TextEvent,
+    "tool": coach.ToolEvent,
+    "done": coach.DoneEvent,
+    "stopped": coach.StoppedEvent,
+    "error": coach.ErrorEvent,
+}
+
+
+def _named(route: APIRoute) -> tuple[str, str]:
+    """A route by its one method and its path."""
+    methods = sorted(route.methods or ())
+    assert len(methods) == 1, route.path
+    return methods[0], route.path
+
+
+def test_the_routes_that_answer_no_model_are_these_and_answer_none() -> None:
+    routes = [route for route in coach.router.routes if isinstance(route, APIRoute)]
+    by_name = {_named(route): route for route in routes}
+
+    assert set(by_name) >= ANSWER_NO_MODEL
+    for name in ANSWER_NO_MODEL:
+        assert by_name[name].response_model is None, name
+    delete = by_name[("DELETE", "/api/v1/coach/conversations/{conversation_id}")]
+    assert delete.status_code == 204
+    stream = by_name[("POST", "/api/v1/coach/conversations/{conversation_id}/messages")]
+    assert "text/event-stream" in stream.responses[200]["content"]
+
+
+def test_each_event_of_a_turn_has_an_example() -> None:
+    """Every event model of the coach's routes is one of the turn's events, and each has
+    an example, `coach-event-<name>.json`, checked against it by
+    `test_an_example_is_what_the_route_would_send`."""
+    event_models = {
+        one
+        for one in vars(coach).values()
+        if isinstance(one, type) and issubclass(one, BaseModel) and one.__name__.endswith("Event")
+    }
+
+    assert event_models == set(TURN_EVENTS.values())
+    for name, model in TURN_EVENTS.items():
+        assert MODELS[f"coach-event-{name}.json"] is model
+
+
+def test_a_turn_sends_each_event_under_its_name_with_data_of_its_model() -> None:
+    usage = Usage(input_tokens=1, output_tokens=2, cache_read_tokens=3, cache_write_tokens=4)
+    outcomes: list[Outcome] = [
+        TextOut(text="Made up."),
+        Reading(label="Made-up label"),
+        Done(message_id=uuid.uuid4(), unsupported_numbers=(), usage=usage),
+        Stopped(reason=next(iter(STOPPED))),
+        Failed(kind="provider_error"),
+        Interrupted(),
+    ]
+    sent: set[str] = set()
+    for outcome in outcomes:
+        event_line, data_line, *_ = coach.encode(outcome).decode().split("\n")
+        name = event_line.removeprefix("event: ")
+        TURN_EVENTS[name].model_validate_json(data_line.removeprefix("data: "), strict=True)
+        sent.add(name)
+
+    assert sent == set(TURN_EVENTS)
 
 
 def test_the_page_of_a_planned_session_has_an_example() -> None:
@@ -539,6 +624,9 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         ("manual", True),
         ("manual", True),
     ]
+    # The change touches the moved ride on both sides and the added one after it.
+    assert [one["id"] for one in shown["before"]["sessions"] if one["changed"]] == [moved[0]["id"]]
+    assert [one for one in shown["after"]["sessions"] if one["changed"]] == added + moved
     # Applied, the week is the after side with the added ride's new id, as GET /plan/weeks
     # answers it, and the violations are those previewed.
     week = applied["week"]
@@ -548,10 +636,48 @@ def test_the_commands_examples_add_up_and_say_what_an_edit_does() -> None:
         shown["after"]["by_sport"],
     )
     assert [{**one, "id": None} for one in week["sessions"]] == [
-        {**one, "id": None} for one in shown["after"]["sessions"]
+        {key: value for key, value in one.items() if key != "changed"} | {"id": None}
+        for one in shown["after"]["sessions"]
     ]
     assert all(one["id"] is not None for one in week["sessions"])
     assert applied["violations"] == shown["after"]["violations"]
+
+
+def test_the_options_example_is_what_the_options_give_of_the_applied_week() -> None:
+    """The made-up options of step 12 of stage 3: the week of the commands' example after
+    its change, on Wednesday 20 January. Tuesday's intervals have passed and take nothing;
+    the two Friday rides, changed by hand and locked, take an unlock; Saturday's ride, the
+    engine's, takes a lock. Each easy ride's lengths are its template's in the build phase
+    of the Polarized file, and the templates are that phase's of the bike."""
+    example = json.loads((_examples() / "commands-options.json").read_text())
+    applied = json.loads((_examples() / "commands-apply.json").read_text())
+    build = load_file(INSTALLED_DIR / "polarized_80_20.yaml").phase("build")
+    keys = [one for one in build.key_sessions.templates if one.sport == "bike"]
+    fills = [one for one in build.fill_sessions.templates if one.sport == "bike"]
+    every: list[KeyTemplate | FillTemplate] = [*keys, *fills]
+    templates = {one.id: one for one in every}
+
+    assert [one["id"] for one in example["templates"]] == list(templates)
+    for one in example["templates"]:
+        template = templates[one["id"]]
+        assert one["name"] == template.name
+        if isinstance(template, KeyTemplate):
+            assert one["levels"] == (None if template.levels is None else len(template.levels))
+            assert one["lengths"] is None
+        else:
+            assert one["lengths"] == list(lengths_of(template))
+    week = applied["week"]
+    assert [one["id"] for one in example["sessions"]] == [one["id"] for one in week["sessions"]]
+    by_title = {one.name: one for one in fills}
+    for one, session in zip(example["sessions"], week["sessions"], strict=True):
+        assert one["takes"] == [kind for kind in SESSION_COMMANDS if kind in one["takes"]]
+        if one["lengths"] is not None:
+            assert one["lengths"] == list(lengths_of(by_title[session["title"]]))
+        assert ("lock_session" in one["takes"]) == (one["takes"] != [] and not session["locked"])
+    assert [one["date"] for one in example["days"]] == [
+        day.isoformat() for day in week_of(date(2027, 1, 18)).days
+    ]
+    assert example["adds"] is True
 
 
 def test_the_calendar_example_adds_up_its_planned_week_and_judges_its_shares_by_the_rule() -> None:

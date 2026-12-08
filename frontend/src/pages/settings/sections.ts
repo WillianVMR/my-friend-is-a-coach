@@ -13,6 +13,7 @@ export const SECTIONS = [
   { id: 'availability', name: 'Availability' },
   { id: 'preferences', name: 'Preferences' },
   { id: 'methodology', name: 'Methodology' },
+  { id: 'coach', name: 'Coach' },
   { id: 'destinations', name: 'Destinations' },
 ] as const
 

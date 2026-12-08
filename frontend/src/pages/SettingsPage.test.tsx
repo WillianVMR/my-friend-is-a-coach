@@ -10,6 +10,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
+  coachExample,
   curveCheckExample,
   dataCheckExample,
   goalsExample,
@@ -63,6 +64,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/coach': json(coachExample),
     'GET /api/v1/plan': json(planExample),
     ...routes,
   })
@@ -117,6 +119,7 @@ describe('the links to the sections', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Coach',
       'Destinations',
     ])
     for (const link of links) {
@@ -135,6 +138,7 @@ describe('the links to the sections', () => {
       '#availability',
       '#preferences',
       '#methodology',
+      '#coach',
       '#destinations',
     ])
   })

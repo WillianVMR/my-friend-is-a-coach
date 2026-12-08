@@ -132,9 +132,14 @@ function Status({
           ))}
         </dl>
       </div>
+      {/*
+       * A ruling approved with the plan (step 12 of stage 3): a skipped or a
+       * deleted session's event is removed too, and the sentence says so.
+       */}
       {status.to_remove > 0 && (
         <p className={styles.says}>
-          The events to remove are those of a week that was generated again.
+          The events to remove are those of a week that was generated again, and
+          of sessions skipped or deleted.
         </p>
       )}
       {status.cannot_sentence !== null && (

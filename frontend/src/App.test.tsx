@@ -7,6 +7,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
+  coachExample,
   curveCheckExample,
   dataCheckExample,
   goalsExample,
@@ -22,6 +23,7 @@ import {
   thresholdProposalsExample,
   thresholdsExample,
 } from './test/examples'
+import { nothingToOfferRoutes } from './test/editOptions'
 import { renderApp } from './test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -51,17 +53,21 @@ const SETTINGS = {
     Response.json(availabilityOverridesExample),
   'GET /api/v1/preferences': () => Response.json(preferencesExample),
   'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
+  'GET /api/v1/coach': () => Response.json(coachExample),
 }
 
 /**
- * What the Planning screen reads as soon as it opens: the plan, its week and
- * what a publish would do.
+ * What the Planning screen reads as soon as it opens: the plan, this week
+ * and the next from its today to the end of its next week, and what a
+ * publish would do.
  */
 const PLANNING = {
   'GET /api/v1/plan': () => Response.json(planExample),
-  'GET /api/v1/plan/weeks?from=2026-12-07&to=2026-12-07': () =>
+  'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13': () =>
     Response.json(planWeeksExample),
   'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
+  // Each week shown reads what an edit of it may hold (step 12 of stage 3).
+  ...nothingToOfferRoutes,
 }
 
 /** What the Statistics screen reads as soon as it opens. */

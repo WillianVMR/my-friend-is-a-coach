@@ -7,6 +7,7 @@ import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   availabilityExample,
   availabilityOverridesExample,
+  coachExample,
   goalsExample,
   methodologiesExample,
   planExample,
@@ -115,6 +116,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/coach': json(coachExample),
     'GET /api/v1/plan': json(planExample),
     ...routes,
   })
@@ -176,6 +178,7 @@ describe('the goal', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Coach',
       'Destinations',
     ])
   })

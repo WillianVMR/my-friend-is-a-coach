@@ -26,7 +26,8 @@ type State =
  * answered "Replace it". A refusal is the server's one sentence, through
  * `explain`; it stays until the next attempt, while the plan is asked again
  * so that the block names the week Generate makes now. `onGenerated` is told
- * once the answer is on the screen.
+ * once the answer is on the screen, with the Monday of the week the answer's
+ * plan generated, as the server gave it.
  *
  * Above the button stands the week's brief (the week brief, stage 3): what it
  * sets goes with Generate, and with "Replace it" after the question. A brief
@@ -40,7 +41,7 @@ export function GenerateBlock({
 }: {
   plan: Plan
   next: NextWeek
-  onGenerated: () => void
+  onGenerated: (weekStart: string | null) => void
 }) {
   const headingId = useId()
   const client = useQueryClient()
@@ -70,7 +71,7 @@ export function GenerateBlock({
       showGenerated(client, now)
       setState({ phase: 'idle' })
       setBrief(null)
-      onGenerated()
+      onGenerated(now.plan?.week_start ?? null)
     } catch (error) {
       setState({ phase: 'failed', error })
       // A refusal may say the week has moved on: the plan asked again names
@@ -130,6 +131,7 @@ export function GenerateBlock({
           {state.phase === 'asking' ? (
             <ReplaceQuestion
               week={week}
+              edited={next.edited}
               onReplace={() => void generate(true)}
               onKeep={keep}
             />
@@ -169,15 +171,19 @@ export function GenerateBlock({
  */
 function ReplaceQuestion({
   week,
+  edited,
   onReplace,
   onKeep,
 }: {
   week: string
+  /** The week was changed by hand, as GET /plan says (`next.edited`). */
+  edited: boolean
   onReplace: () => void
   onKeep: () => void
 }) {
   const questionId = useId()
   const publishedId = useId()
+  const editedId = useId()
   const group = useRef<HTMLDivElement>(null)
   useEffect(() => group.current?.focus(), [])
 
@@ -186,7 +192,7 @@ function ReplaceQuestion({
       ref={group}
       role="group"
       aria-labelledby={questionId}
-      aria-describedby={publishedId}
+      aria-describedby={edited ? `${editedId} ${publishedId}` : publishedId}
       tabIndex={-1}
       className={styles.question}
     >
@@ -194,6 +200,16 @@ function ReplaceQuestion({
         Replace {week}? The week planned now stays on record and is no longer
         shown.
       </p>
+      {/*
+       * Decided by the athlete on 2026-12-08 (step 12 of stage 3): the
+       * question says when the week holds changes made by hand, and that
+       * replacing it drops them. Whether it does is the server's.
+       */}
+      {edited && (
+        <p id={editedId}>
+          This week holds changes made by hand. Replacing it drops them.
+        </p>
+      )}
       {/*
        * Decided by the athlete on 2026-12-04 (step 13 of stage 2): a replaced
        * week's events are removed at the next Publish, and the question says

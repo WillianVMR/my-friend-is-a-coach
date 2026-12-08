@@ -54,3 +54,34 @@ def test_health_still_answers_with_the_methodologies_loaded(tmp_path: Path) -> N
         response = client.get("/health")
 
     assert response.status_code == 200
+
+
+def test_coach_notes_that_state_a_number_the_file_does_not_give_stop_the_start(
+    tmp_path: Path,
+) -> None:
+    # Made up: no 12 is in what get_methodology returns for document().
+    write(tmp_path, document())
+    (tmp_path / "made_up.coach.md").write_text(
+        "<!-- Reviewed and accepted by the athlete on 2026-12-08. -->\n\n"
+        "## Made up\n\nA trial of 12 subjects. [a-2001]\n"
+    )
+
+    with pytest.raises(MethodologyError) as refused:
+        create_app(make_settings(), methodologies_dir=tmp_path)
+
+    assert refused.value.lines == (
+        "made_up.coach.md: the coach notes state numbers that get_methodology does not give "
+        "for the file: 12",
+    )
+
+
+def test_the_application_starts_with_notes_whose_numbers_hold(tmp_path: Path) -> None:
+    write(tmp_path, document())
+    (tmp_path / "made_up.coach.md").write_text(
+        "<!-- Reviewed and accepted by the athlete on 2026-12-08. -->\n\n"
+        "## Made up\n\nLow aims at 70% of the week's time. [file]\n"
+    )
+
+    app = create_app(make_settings(), methodologies_dir=tmp_path)
+
+    assert app.state.methodologies["made_up"].notes is not None

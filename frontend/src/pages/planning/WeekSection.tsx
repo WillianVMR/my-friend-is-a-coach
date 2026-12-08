@@ -1,8 +1,11 @@
-import { useId, type Ref } from 'react'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
-import { usePlanWeeks } from '../../api/plan'
+import { useEditOptions } from '../../api/commands'
+import { usePlanningWeeks } from '../../api/plan'
 import type {
+  EditViolation,
   LeftOut,
+  Plan,
   PlannedWeek,
   PlannedSport,
   PlanSession,
@@ -13,8 +16,8 @@ import type {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
+  formatDay,
   formatDayOfWeek,
-  formatDays,
   formatDuration,
   formatHours,
   formatNumber,
@@ -23,7 +26,13 @@ import {
 } from '../../format'
 import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
+import { AddSession } from './AddSession'
+import { ImpactPanel } from './ImpactPanel'
+import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
+import { ChangeButton, SessionActions } from './SessionActions'
+import { ViolationList } from './violations'
+import { EditorContext, useWeekEditor } from './weekEditor'
 import {
   BRICK_NAMES,
   BRIEF_BY,
@@ -34,56 +43,189 @@ import {
   SET_BY_NAMES,
   SPORT_NAMES,
   levelName,
+  sessionMarks,
 } from './words'
 
 /**
- * The week the newest plan generated, day by day (spec 4.2), or that none has
- * been generated yet. `heading` is where the focus goes after a Generate.
+ * This week and next week, each when it was generated, each in a section of
+ * its own, oldest first (decided by the athlete on 2026-12-08, step 12 of
+ * stage 3). They come from one request, from `today` to `next.week_end` as
+ * GET /plan gave them; the server answers every generated week that shares a
+ * day with that period, so the screen works out no day and no week. A newest
+ * plan whose week is older than this week shows no week here (a ruling
+ * approved with the plan): the Calendar has it.
+ *
+ * `focus` is the Monday of the week a Generate made: once that week's
+ * section is on the screen its heading takes the focus, and `onFocused` is
+ * told.
  */
-export function WeekSection({
+export function WeekSections({
   plan,
-  heading,
+  focus,
+  onFocused,
 }: {
-  plan: StoredPlan | null
-  heading?: Ref<HTMLHeadingElement>
+  plan: Plan
+  focus: string | null
+  onFocused: () => void
 }) {
-  const headingId = useId()
+  // With no plan stored no week has been generated: nothing is asked.
+  const asked = usePlanningWeeks(plan, plan.plan !== null)
+  if (plan.plan === null) {
+    return <Holder>{NONE}</Holder>
+  }
+  if (asked.isPending) {
+    return (
+      <Holder>
+        <Pending />
+      </Holder>
+    )
+  }
+  if (asked.isError) {
+    return (
+      <Holder>
+        <Problem
+          error={asked.error}
+          retrying={asked.isFetching}
+          onRetry={() => void asked.refetch()}
+        />
+      </Holder>
+    )
+  }
+  if (asked.data.weeks.length === 0) return <Holder>{NONE}</Holder>
+  const newest = plan.plan
+  return (
+    <>
+      {asked.data.weeks.map((week) => (
+        <WeekSection
+          key={week.week_start}
+          week={week}
+          plan={newest}
+          newest={week.week_start === newest.week_start}
+          nextMonday={plan.next?.week_start ?? null}
+          focus={focus === week.week_start}
+          onFocused={onFocused}
+        />
+      ))}
+    </>
+  )
+}
 
+/** What is said while no week of this week or the next has been generated. */
+const NONE = (
+  <p className={styles.empty}>
+    No week has been generated for this week or the next yet.
+  </p>
+)
+
+/**
+ * Where the weeks stand while they are on their way, cannot be read, or none
+ * has been generated. A ruling of step 12 of stage 3: it is headed "This week
+ * and next", so a screen reader finds the place the weeks will be, and a
+ * failure stands apart from the rest of the page.
+ */
+function Holder({ children }: { children: ReactNode }) {
+  const headingId = useId()
   return (
     <section aria-labelledby={headingId} className={styles.section}>
-      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
-        The week
+      <h2 id={headingId} className={styles.heading}>
+        This week and next
       </h2>
-      {plan === null ? (
-        <p className={styles.empty}>No week has been generated yet.</p>
-      ) : (
-        <Generated plan={plan} />
-      )}
+      {children}
     </section>
   )
 }
 
-/** The plan's week as the server stored it, read by its Monday alone. */
-function Generated({ plan }: { plan: StoredPlan }) {
-  const asked = usePlanWeeks(plan.week_start, plan.week_start)
-  if (asked.isPending) return <Pending />
-  if (asked.isError) {
-    return (
-      <Problem
-        error={asked.error}
-        retrying={asked.isFetching}
-        onRetry={() => void asked.refetch()}
-      />
-    )
-  }
-  const week = asked.data.weeks.find(
-    (one) => one.week_start === plan.week_start,
+/**
+ * One generated week, headed by its days. The sentences about the newest
+ * plan, the thresholds that no longer hold and to generate again, stand only
+ * in the section of the week that plan generated (`newest`): comparing two
+ * days the server gave is not working one out.
+ */
+function WeekSection({
+  week,
+  plan,
+  newest,
+  nextMonday,
+  focus,
+  onFocused,
+}: {
+  week: PlannedWeek
+  plan: StoredPlan
+  newest: boolean
+  /** The Monday of the week Generate makes, as GET /plan gave it. */
+  nextMonday: string | null
+  focus: boolean
+  onFocused: () => void
+}) {
+  const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (focus) {
+      heading.current?.focus()
+      onFocused()
+    }
+  }, [focus, onFocused])
+
+  // What an edit of the week may hold, and the editor of the week (step 12
+  // of stage 3): the screen offers only what the options list.
+  const options = useEditOptions(week.week_start)
+  const editor = useWeekEditor(week, options.data, heading)
+
+  return (
+    <section aria-labelledby={headingId} className={styles.section}>
+      <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
+        Week of {formatDay(week.week_start)} to {formatDay(week.week_end)}
+      </h2>
+      {options.isError && (
+        <Problem
+          error={options.error}
+          retrying={options.isFetching}
+          onRetry={() => void options.refetch()}
+        />
+      )}
+      {/* The server's sentence of why the week takes no edit; nothing is offered then. */}
+      {options.data?.refused != null && (
+        <p className={`${styles.warning} ${styles.refused}`}>
+          {options.data.refused}.
+        </p>
+      )}
+      <EditorContext.Provider value={editor}>
+        <Week
+          week={week}
+          plan={plan}
+          newest={newest}
+          generatesIt={week.week_start === nextMonday}
+        />
+        {/* The buttons in a row; what one opens goes under them. */}
+        <div className={styles.weekEdits}>
+          <AddSession />
+          <RemoveWeek />
+        </div>
+        <ImpactPanel />
+      </EditorContext.Provider>
+      {/* Hidden, so it is read only as the description of a button that waits. */}
+      <p id={editor.waitsId} hidden>
+        One change at a time: apply or cancel the change previewed first.
+      </p>
+      <p role="status" className={styles.done}>
+        {editor.announced}
+      </p>
+    </section>
   )
-  if (week === undefined) return null
-  return <Week week={week} plan={plan} />
 }
 
-function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
+function Week({
+  week,
+  plan,
+  newest,
+  generatesIt,
+}: {
+  week: PlannedWeek
+  plan: StoredPlan
+  newest: boolean
+  /** The week is the one Generate makes: comparing two Mondays the server gave. */
+  generatesIt: boolean
+}) {
   const figures = [
     { name: 'Phase', value: PHASE_NAMES[week.phase] },
     { name: 'Kind', value: KIND_NAMES[week.kind] },
@@ -96,9 +238,6 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
 
   return (
     <>
-      <p className={styles.days}>
-        {formatDays(week.week_start, week.week_end)}
-      </p>
       <div role="group" aria-label="The week in numbers">
         <dl className={styles.figures}>
           {figures.map(({ name, value }) => (
@@ -110,6 +249,9 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
         </dl>
       </div>
       <BySport week={week} />
+      {week.edited && (
+        <p className={styles.says}>This week was changed by hand.</p>
+      )}
       {week.brief !== null && <BriefSet brief={week.brief} />}
       {/*
        * A ruling of step 11 of stage 2: a week above its target says so and
@@ -125,7 +267,7 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
       ) : (
         <p className={styles.says}>{week.limited_by.sentence}</p>
       )}
-      {plan.made_from.thresholds_changed && (
+      {newest && plan.made_from.thresholds_changed && (
         <p className={styles.warning}>
           This week was made with thresholds that no longer hold. Its targets
           stay as they were made.
@@ -137,8 +279,54 @@ function Week({ week, plan }: { week: PlannedWeek; plan: StoredPlan }) {
           {leftOutSentence(one)}
         </p>
       ))}
-      <Days week={week} />
+      {week.warnings.length > 0 && <Warnings warnings={week.warnings} />}
+      {week.sessions.length === 0 ? (
+        <NoSession generatesIt={generatesIt} />
+      ) : (
+        <Days week={week} />
+      )}
     </>
+  )
+}
+
+/**
+ * Where the days were, in a week with no listed session, however it came to
+ * have none (a removal, decided by the athlete on 2026-12-08, step 12 of
+ * stage 3, or every session deleted one by one): that nothing is planned,
+ * and how to plan it again, by whether GET /plan names it as the week
+ * Generate makes (`next.week_start`), and nothing the screen works out.
+ */
+function NoSession({ generatesIt }: { generatesIt: boolean }) {
+  return (
+    <div className={styles.noSession}>
+      <p className={styles.says}>No session is planned in this week.</p>
+      <p className={styles.says}>
+        {generatesIt
+          ? 'To plan it again, generate this week again.'
+          : 'This week has begun, so it cannot be generated again. Add sessions by hand.'}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * The rules the week breaks, as its newest change stored them (a ruling
+ * approved with the plan): one line a warning, the server's sentence, which
+ * ends with its own full stop, after where it is. A broken rule warns and
+ * never blocks (decided in step 11 of stage 3), and the screen says so.
+ */
+function Warnings({ warnings }: { warnings: EditViolation[] }) {
+  return (
+    <div className={styles.warnings}>
+      <ViolationList
+        heading="Rules this week breaks"
+        level={3}
+        violations={warnings}
+      />
+      <p className={styles.says}>
+        A broken rule is a warning: the week stays as you changed it.
+      </p>
+    </div>
   )
 }
 
@@ -374,7 +562,9 @@ function Brick({
  * A planned session: when, what, how long, its load, and why it is there.
  * Its title leads to its page, which belongs to the Calendar (step 12). In a
  * week that is not of the bike alone it says its sport in a word, so that a
- * ride, a run and a swim are told apart without a colour.
+ * ride, a run and a swim are told apart without a colour. Its marks, changed
+ * by hand, locked, skipped and breaking a rule, are words read from the
+ * server's fields (rulings approved with the plan, step 12 of stage 3).
  */
 function Session({
   session,
@@ -383,11 +573,24 @@ function Session({
   session: PlanSession
   sayTheSport: boolean
 }) {
+  const marks = sessionMarks(session)
   return (
     <li className={session.key ? styles.keySession : styles.session}>
       <p className={styles.sessionTitle}>
-        <Link to={`/calendar/planned/${session.id}`}>{session.title}</Link>
+        <Link to={`/calendar/planned/${session.id}`}>
+          {/* A skipped session is drawn apart, its title struck through, and says so in words. */}
+          {session.skipped ? <s>{session.title}</s> : session.title}
+        </Link>
       </p>
+      {marks.length > 0 && (
+        <p className={styles.marks}>
+          {marks.map((mark) => (
+            <span key={mark} className={styles.mark}>
+              {mark}
+            </span>
+          ))}
+        </p>
+      )}
       <p className={styles.sessionNumbers}>
         {sayTheSport && (
           <span className={styles.sport}>{SESSION_SPORTS[session.sport]}</span>
@@ -403,6 +606,8 @@ function Session({
       </p>
       {session.key && <p className={styles.keyWord}>Key session</p>}
       <p className={styles.reason}>{session.reason.sentence}</p>
+      <ChangeButton session={session} />
+      <SessionActions session={session} />
     </li>
   )
 }
