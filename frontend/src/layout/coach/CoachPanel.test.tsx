@@ -222,7 +222,19 @@ function backend(
 }
 
 const coachButton = () => screen.getByRole('button', { name: 'Coach' })
-const panel = () => screen.getByRole('region', { name: 'Coach' })
+/**
+ * The panel, when it is open: the region named Coach beside the screen, not
+ * the section of Settings that has the same name.
+ */
+const panelOrNull = () =>
+  screen
+    .queryAllByRole('region', { name: 'Coach' })
+    .find((region) => region.closest('main') === null) ?? null
+const panel = () => {
+  const open = panelOrNull()
+  if (open === null) throw new Error('The panel is not open')
+  return open
+}
 const box = () => screen.getByRole('textbox', { name: 'Message to the coach' })
 /** The live region the finished reply is given to, beside the panel. */
 const heardRegion = () => document.querySelector('[aria-live="polite"]')
@@ -273,7 +285,7 @@ describe('where it opens', () => {
       expect(
         await screen.findByRole('button', { name: 'Coach' }),
       ).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+      expect(panelOrNull()).toBeNull()
 
       await openCoach(user)
 
@@ -309,19 +321,19 @@ describe('where it opens', () => {
     await waitFor(() => expect(box()).toHaveFocus())
 
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+    expect(panelOrNull()).toBeNull()
     expect(coachButton()).toHaveAttribute('aria-expanded', 'false')
     expect(coachButton()).toHaveFocus()
 
     await user.click(coachButton())
     await waitFor(() => expect(box()).toHaveFocus())
     await user.click(within(panel()).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+    expect(panelOrNull()).toBeNull()
     expect(coachButton()).toHaveFocus()
 
     await user.click(coachButton())
     await user.click(coachButton())
-    expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+    expect(panelOrNull()).toBeNull()
   })
 
   it('opens and closes on a phone', async () => {
@@ -340,7 +352,7 @@ describe('where it opens', () => {
 
     await user.click(within(panel()).getByRole('button', { name: 'Close' }))
 
-    expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+    expect(panelOrNull()).toBeNull()
     expect(coachButton()).toHaveFocus()
   })
 
@@ -381,12 +393,26 @@ describe('what it shows', () => {
     })
     expect(link).toHaveAttribute('href', '/settings#coach')
 
-    await user.click(link)
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      await user.click(link)
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Settings' }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Coach' })).toBeNull()
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Settings' }),
+      ).toBeInTheDocument()
+      expect(panelOrNull()).toBeNull()
+      // The address names the Coach section of Settings, which is brought into view.
+      const section = document.getElementById('coach')
+      if (section === null) throw new Error('No section has the id coach')
+      await waitFor(() => expect(scrolled.mock.contexts).toEqual([section]))
+      expect(
+        within(section).getByRole('heading', { level: 2, name: 'Coach' }),
+      ).toHaveFocus()
+    } finally {
+      // jsdom has none of its own.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   it('shows the newest conversation on the first opening: replies as plain text, what the coach read, and the warning', async () => {
