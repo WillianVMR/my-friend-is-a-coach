@@ -4540,7 +4540,9 @@ file, in the form of 9.2, "Coach notes". They were written from the file's sourc
 nine read in full and seventeen as abstracts, with a log of how far each was read
 and which source backs each statement; checked claim by claim against the sources by
 an independent reader who had not seen the author's log; and reviewed and accepted
-by the athlete, on the day the notes' first line names. The notes, not this
+by the athlete on 2026-12-08, the day the notes' first line names. They are 2,131
+words, counted on white space as the loader counts them, the record left out, under
+the ceiling of 2,500. The notes, not this
 section, are the coach's account of the method: they are not copied here. The file
 did not change by a byte for them (9.2). Three findings of that check stay in the
 file's comments as they are, for the athlete, since the file does not change (17,
@@ -11298,8 +11300,9 @@ review (decided by the athlete on 2026-12-08; 9.6).
     checked at start-up (`e9199ac`), the instructions per turn and the sentence of
     `GET /coach` (`7e9023e`), and the prompt on the notes' citations, 2,249 words
     (`41f04a9`). The Polarized notes, written outside the repository from the
-    file's sources with a reading log, checked by an independent reader, and
-    committed only once the athlete accepts them (9.3). Main merged in, Pyramidal
+    file's sources with a reading log, checked by an independent reader, accepted
+    by the athlete on 2026-12-08 and committed with their tests (`bc99c16`, 9.3).
+    Main merged in, Pyramidal
     (PR 53, `ed67641`), and the ids of Pyramidal's 31 sources pinned by hand
     (`625ce4e`). The stream's client: the parser (`8902f44`), the test stand-in
     answering with a stream (`9048786`), the client and the sentences of a turn's
@@ -11335,9 +11338,6 @@ review (decided by the athlete on 2026-12-08; 9.6).
       15.5 that the check cannot (R69, R70, R90).
     - The check's second question, run by the checker on the athlete's yes for that
       run, and its output recorded in 15.5 (R74).
-    - The Polarized notes, if not yet on the branch when this was written: they
-      are committed once the athlete accepts them, the day in their first line
-      (9.3).
     - Pyramidal's notes, by lane C, in C2's format, with the athlete's review
       (9.6).
     - Step C3, the coach proposing a week's brief (15.1).
