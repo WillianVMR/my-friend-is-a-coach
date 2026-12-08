@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import {
   clientIds,
@@ -35,7 +35,6 @@ export function CoachPanel({
   /** Close it; the focus goes back to the button that opens it, unless the athlete goes elsewhere. */
   onClose: (returnFocus: boolean) => void
 }) {
-  const headingId = useId()
   const status = useCoachStatus()
   const connected = status.data?.connected === true
   const list = useConversations(connected)
@@ -225,12 +224,13 @@ export function CoachPanel({
       <section
         id={id}
         hidden={!open}
-        aria-labelledby={headingId}
+        // Named apart from the Coach section of Settings; its heading stays "Coach".
+        aria-label="Coach panel"
         className={styles.panel}
         onKeyDown={onKeyDown}
       >
         <div className={styles.top}>
-          <h2 id={headingId} ref={heading} tabIndex={-1}>
+          <h2 ref={heading} tabIndex={-1}>
             Coach
           </h2>
           {connected && shownId !== null && (

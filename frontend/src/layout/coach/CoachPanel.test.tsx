@@ -226,14 +226,8 @@ function backend(
 }
 
 const coachButton = () => screen.getByRole('button', { name: 'Coach' })
-/**
- * The panel, when it is open: the region named Coach beside the screen, not
- * the section of Settings that has the same name.
- */
-const panelOrNull = () =>
-  screen
-    .queryAllByRole('region', { name: 'Coach' })
-    .find((region) => region.closest('main') === null) ?? null
+/** The panel, when it is open. */
+const panelOrNull = () => screen.queryByRole('region', { name: 'Coach panel' })
 const panel = () => {
   const open = panelOrNull()
   if (open === null) throw new Error('The panel is not open')
@@ -436,6 +430,7 @@ describe('what it shows', () => {
       // The address names the Coach section of Settings, which is brought into view.
       const section = document.getElementById('coach')
       if (section === null) throw new Error('No section has the id coach')
+      expect(screen.getByRole('region', { name: 'Coach' })).toBe(section)
       await waitFor(() => expect(scrolled.mock.contexts).toEqual([section]))
       expect(
         within(section).getByRole('heading', { level: 2, name: 'Coach' }),
