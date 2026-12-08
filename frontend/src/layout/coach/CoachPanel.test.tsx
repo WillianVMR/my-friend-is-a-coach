@@ -191,6 +191,10 @@ const ANSWERED = conversation([
 ])
 
 const TOOL: StreamPart = { event: 'tool', data: { label: 'Reading your week' } }
+const PLAN_TOOL: StreamPart = {
+  event: 'tool',
+  data: { label: 'Reading your plan' },
+}
 const text = (piece: string): StreamPart => ({
   event: 'text',
   data: { text: piece },
@@ -239,6 +243,33 @@ const box = () => screen.getByRole('textbox', { name: 'Message to the coach' })
 /** The live region the finished reply is given to, beside the panel. */
 const heardRegion = () => document.querySelector('[aria-live="polite"]')
 const statusLine = () => within(panel()).getByRole('status')
+/**
+ * The coach's replies in the panel after the one stored reply of ANSWERED, in
+ * order: the paragraphs of each and the labels of what it read.
+ */
+function liveReplies() {
+  return within(panel())
+    .getAllByText('The coach:')
+    .slice(1)
+    .map((name) => {
+      const reply = name.parentElement
+      if (reply === null) throw new Error('A reply has no element')
+      const read = within(reply).queryByRole('list', {
+        name: 'What the coach read',
+      })
+      return {
+        text: [...reply.children]
+          .filter((child) => child.tagName === 'P')
+          .map((paragraph) => paragraph.textContent),
+        read:
+          read === null
+            ? []
+            : within(read)
+                .getAllByRole('listitem')
+                .map((item) => item.textContent),
+      }
+    })
+}
 const asked = (calls: RecordedCall[], route: string) =>
   calls.filter(({ method, path }) => `${method} ${path}` === route)
 
@@ -621,9 +652,11 @@ describe('a turn', () => {
     })
 
     act(() => stream.send(TOOL))
-    await waitFor(() =>
-      expect(statusLine()).toHaveTextContent('Reading your week'),
-    )
+    // The label is in the list, once; the coach works on what it read.
+    expect(
+      await within(panel()).findByText('Reading your week'),
+    ).toBeInTheDocument()
+    expect(statusLine()).toHaveTextContent('The coach is thinking')
 
     act(() => stream.send(text('Sunday is ')))
     expect(await within(panel()).findByText('Sunday is')).toBeInTheDocument()
@@ -660,6 +693,104 @@ describe('a turn', () => {
     expect(asked(calls, ONE)).toHaveLength(1)
     expect(asked(calls, STATUS)).toHaveLength(2)
     expect(asked(calls, LIST)).toHaveLength(3)
+  })
+
+  it('shows a running turn in the order it arrives: each reply its text, then what it read', async () => {
+    const user = userEvent.setup()
+    const stream = held()
+    backend({
+      [LIST]: () => Response.json({ conversations: [LISTED] }),
+      [ONE]: () => Response.json(ANSWERED),
+      [TURN]: stream.handler,
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+    await within(panel()).findByText('Sunday is your long ride.')
+
+    await user.type(box(), 'And this week?{Enter}')
+    expect(statusLine()).toHaveTextContent('The coach is thinking')
+
+    act(() => stream.send(text('Let me look at your week.')))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        { text: ['Let me look at your week.'], read: [] },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('')
+
+    act(() => stream.send(TOOL))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        { text: ['Let me look at your week.'], read: ['Reading your week'] },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('The coach is thinking')
+    expect(within(panel()).getAllByText('Reading your week')).toHaveLength(1)
+
+    // Two reads in a row: two labels under the same reply.
+    act(() => stream.send(PLAN_TOOL))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        {
+          text: ['Let me look at your week.'],
+          read: ['Reading your week', 'Reading your plan'],
+        },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('The coach is thinking')
+    expect(within(panel()).getAllByText('Reading your plan')).toHaveLength(1)
+
+    // Text after a read starts the next reply, never the same string.
+    act(() => stream.send(text('This week holds ')))
+    act(() => stream.send(text('three rides.')))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        {
+          text: ['Let me look at your week.'],
+          read: ['Reading your week', 'Reading your plan'],
+        },
+        { text: ['This week holds three rides.'], read: [] },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('')
+    expect(within(panel()).queryByText(/week\.This week/)).toBeNull()
+
+    act(() => stream.end())
+  })
+
+  it('shows a running turn that reads before it says anything as its labels, then its text', async () => {
+    const user = userEvent.setup()
+    const stream = held()
+    backend({
+      [LIST]: () => Response.json({ conversations: [LISTED] }),
+      [ONE]: () => Response.json(ANSWERED),
+      [TURN]: stream.handler,
+    })
+    renderApp('/calendar')
+    await openCoach(user)
+    await within(panel()).findByText('Sunday is your long ride.')
+
+    await user.type(box(), 'And this week?{Enter}')
+
+    act(() => stream.send(TOOL))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        { text: [], read: ['Reading your week'] },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('The coach is thinking')
+    expect(within(panel()).getAllByText('Reading your week')).toHaveLength(1)
+
+    act(() => stream.send(text('This week holds three rides.')))
+    await waitFor(() =>
+      expect(liveReplies()).toEqual([
+        { text: [], read: ['Reading your week'] },
+        { text: ['This week holds three rides.'], read: [] },
+      ]),
+    )
+    expect(statusLine()).toHaveTextContent('')
+
+    act(() => stream.end())
   })
 
   it('keeps the turn running while the panel is closed and the screen changes', async () => {

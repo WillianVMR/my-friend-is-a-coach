@@ -65,9 +65,14 @@ export function Messages({
       {live !== null && (
         <div className={styles.turn}>
           <AthleteMessage text={live.said.text} />
-          {(live.text !== '' || live.tools.length > 0) && (
-            <Reply text={live.text} tools={live.tools} unsupported={[]} />
-          )}
+          {live.replies.map((reply, index) => (
+            <Reply
+              key={index}
+              text={reply.text}
+              tools={reply.tools}
+              unsupported={[]}
+            />
+          ))}
         </div>
       )}
       {notice !== null && !noticed && live === null && (

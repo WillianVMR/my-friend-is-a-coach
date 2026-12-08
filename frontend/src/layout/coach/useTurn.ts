@@ -31,13 +31,20 @@ export interface LiveTurn {
   /** Null until the conversation it starts exists. */
   conversationId: string | null
   said: CoachSaid
-  /** The reply's text as it arrived. Only a view: the stored messages are the truth. */
-  text: string
-  /** The labels of what the coach read, as they arrived. */
-  tools: string[]
+  /**
+   * The replies as they arrived, in order, as the stored turn will show them.
+   * Only a view: the stored messages are the truth.
+   */
+  replies: LiveReply[]
   /** What the status line says, if anything. */
   status: string | null
   stopping: boolean
+}
+
+/** A reply of the coach while it arrives: its text, then the labels of what it read. */
+export interface LiveReply {
+  text: string
+  tools: string[]
 }
 
 /** A sentence about how a turn ended that the stored conversation does not hold. */
@@ -94,8 +101,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
     setLive({
       conversationId,
       said,
-      text: '',
-      tools: [],
+      replies: [],
       status: THINKING,
       stopping: false,
     })
@@ -120,11 +126,16 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
         (piece) =>
           update((turn) =>
             piece.event === 'text'
-              ? { ...turn, text: turn.text + piece.data.text, status: null }
+              ? {
+                  ...turn,
+                  replies: withText(turn.replies, piece.data.text),
+                  status: null,
+                }
               : {
                   ...turn,
-                  tools: [...turn.tools, piece.data.label],
-                  status: piece.data.label,
+                  replies: withRead(turn.replies, piece.data.label),
+                  // The label is in its reply's list; the coach works on what it read.
+                  status: THINKING,
                 },
           ),
         stop.signal,
@@ -193,6 +204,24 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
   }
 
   return { live, notice, heard, send, stop }
+}
+
+/**
+ * The replies with a piece of text added: to the reply under way, or as the
+ * start of the next one when the reply under way has read something since.
+ */
+function withText(replies: LiveReply[], text: string): LiveReply[] {
+  const last = replies.at(-1)
+  if (last === undefined || last.tools.length > 0)
+    return [...replies, { text, tools: [] }]
+  return [...replies.slice(0, -1), { ...last, text: last.text + text }]
+}
+
+/** The replies with the label of a read added to the reply under way. */
+function withRead(replies: LiveReply[], label: string): LiveReply[] {
+  const last = replies.at(-1)
+  if (last === undefined) return [{ text: '', tools: [label] }]
+  return [...replies.slice(0, -1), { ...last, tools: [...last.tools, label] }]
 }
 
 /** A turn as stored: the athlete's message and the coach's replies after it. */
