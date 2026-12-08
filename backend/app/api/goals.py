@@ -207,6 +207,9 @@ def _sent(said: EventSent) -> rules.Sent:
     return rules.Sent(
         name=said.name,
         day=said.date,
+        discipline=said.discipline,
+        event_format=None,
+        legs=None,
         distance_km=said.distance_km,
         duration=said.duration,
         priority=said.priority,
