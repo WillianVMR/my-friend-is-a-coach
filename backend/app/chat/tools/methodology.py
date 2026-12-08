@@ -1,7 +1,8 @@
 """The tool `get_methodology`: the chosen methodology as its page shows it (spec 15; step C1
 of the coach).
 
-Read from the methodology page's own read (`app.api.methodologies`). Shares
+Read from the methodology page's own read (`app.api.methodologies`), with each source's
+id from the loaded file, which the page does not show (step C2 of the coach). Shares
 stay fractions of 0 to 1 and durations whole seconds, as the file holds them.
 """
 
@@ -16,6 +17,9 @@ NONE_CHOSEN = "No methodology is chosen yet. The athlete chooses one in Settings
 
 
 class Source(BaseModel):
+    # What a coach note cites it by, like seiler-2010: worked out by the loader from the
+    # author and the year (`app.methodology.citation`), not written in the file.
+    id: str
     title: str
     author: str
     year: int | None
@@ -108,7 +112,8 @@ def get_methodology(context: ToolContext, arguments: NoArguments) -> Methodology
     chosen = read_methodologies(context.session, athlete, context.methodologies).chosen
     if chosen is None:
         raise ToolRefusal(NONE_CHOSEN)
-    detail = read_methodology(context.methodologies[chosen])
+    loaded = context.methodologies[chosen]
+    detail = read_methodology(loaded)
     distribution = detail.distribution
     return MethodologyResult(
         name=detail.name,
@@ -117,13 +122,15 @@ def get_methodology(context: ToolContext, arguments: NoArguments) -> Methodology
         sports=list(detail.sports),
         sources=[
             Source(
+                id=cited.id,
                 title=one.title,
                 author=one.author,
                 year=one.year,
                 url=one.url,
                 supports=one.supports,
             )
-            for one in detail.sources
+            # The page shows the file's sources in the file's order, as the loader cites them.
+            for cited, one in zip(loaded.sources, detail.sources, strict=True)
         ],
         distribution=Distribution(
             low=_shares(distribution.low),

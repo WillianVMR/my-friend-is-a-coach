@@ -15,6 +15,7 @@ from app.methodology.loader import Installed, load_installed
 from tests.api.test_plan import an_athlete, the_settings
 from tests.chat.tools.world import Rows, call, read, refusal
 from tests.methodology.documents import document, write
+from tests.methodology.test_shipped import SOURCE_IDS
 
 pytestmark = pytest.mark.db
 
@@ -59,6 +60,7 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
         "sports": ["bike"],
         "sources": [
             {
+                "id": "a-2001",
                 "title": "An invented book",
                 "author": "A. Nobody",
                 "year": 2001,
@@ -66,6 +68,7 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
                 "supports": "the shares of the three zones",
             },
             {
+                "id": "b-nd",
                 "title": "An invented article",
                 "author": "B. Nobody",
                 "year": None,
@@ -151,15 +154,20 @@ def test_the_methodology_chosen_is_its_page(engine: Engine, tmp_path: Path) -> N
     }
 
 
-def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
-    """The methodology's page, its fields selected and renamed as the tool's."""
+def as_the_tool(page: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
+    """The methodology's page, its fields selected and renamed as the tool's, and each
+    source given the id pinned for it, which the page does not show."""
 
     def shares(zone: dict[str, float]) -> dict[str, float]:
         return {"target_share": zone["target"], "min_share": zone["min"], "max_share": zone["max"]}
 
     distribution = page["distribution"]
     return {
-        **{key: page[key] for key in ("name", "version", "summary", "sports", "sources")},
+        **{key: page[key] for key in ("name", "version", "summary", "sports")},
+        "sources": [
+            {"id": source_id, **source}
+            for source_id, source in zip(source_ids, page["sources"], strict=True)
+        ],
         "distribution": {
             "low": shares(distribution["low"]),
             "moderate": shares(distribution["moderate"]),
@@ -206,8 +214,34 @@ def test_the_shipped_methodology_chosen_is_the_page_of_the_route(
     chosen = read(api, "/api/v1/methodologies")["chosen"]
 
     assert call(engine, installed, rows.athlete_id, GET_METHODOLOGY, {}) == as_the_tool(
-        read(api, f"/api/v1/methodologies/{chosen}")
+        read(api, f"/api/v1/methodologies/{chosen}"), SOURCE_IDS[f"{chosen}.yaml"]
     )
+
+
+def test_each_source_is_given_with_the_id_a_note_cites_it_by(
+    engine: Engine, tmp_path: Path
+) -> None:
+    """Worked out by hand: two sources by Nobody in 2001 share an id and take a letter
+    each in the file's order, one with no year takes nd, and Ødegård folds to odegard."""
+    data = document()
+    data["sources"] = [
+        {"title": "First", "author": "Nobody A, Other B", "year": 2001, "supports": "the zones"},
+        {"title": "Second", "author": "Nobody A", "supports": "the levels"},
+        {"title": "Third", "author": "Ødegård K", "year": 1999, "supports": "the taper"},
+        {"title": "Fourth", "author": "Nobody, Other", "year": 2001, "supports": "the rest"},
+    ]
+    write(tmp_path, data)
+    installed = load_installed(tmp_path)
+    athlete_id = an_athlete_who_chose(engine, "made_up")
+
+    sources = call(engine, installed, athlete_id, GET_METHODOLOGY, {})["sources"]
+
+    assert [(one["id"], one["title"], one["author"], one["year"]) for one in sources] == [
+        ("nobody-2001a", "First", "Nobody A, Other B", 2001),
+        ("nobody-nd", "Second", "Nobody A", None),
+        ("odegard-1999", "Third", "Ødegård K", 1999),
+        ("nobody-2001b", "Fourth", "Nobody, Other", 2001),
+    ]
 
 
 @pytest.mark.parametrize("stored", [None, "no_longer_installed"])
