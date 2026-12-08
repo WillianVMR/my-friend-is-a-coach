@@ -1,0 +1,193 @@
+"""The tool `get_methodology`: the chosen methodology as its page shows it (spec 15; step C1
+of the coach).
+
+Read from the methodology page's own read (`app.api.methodologies`). Shares
+stay fractions of 0 to 1 and durations whole seconds, as the file holds them.
+"""
+
+from pydantic import BaseModel
+
+from app.api.methodologies import ZoneShares, read_methodologies, read_methodology
+from app.chat.tool import Tool, ToolContext, ToolRefusal
+from app.chat.tools.common import NoArguments, the_athlete
+
+# The fixed sentence when no installed methodology is chosen.
+NONE_CHOSEN = "No methodology is chosen yet. The athlete chooses one in Settings"
+
+
+class Source(BaseModel):
+    title: str
+    author: str
+    year: int | None
+    url: str | None
+    # Which numbers of the file it backs.
+    supports: str
+
+
+class Shares(BaseModel):
+    """A zone's share of the week's time: its target, min and max."""
+
+    target_share: float
+    min_share: float
+    max_share: float
+
+
+class Distribution(BaseModel):
+    low: Shares
+    moderate: Shares
+    high: Shares
+    # Under this much planned time a week, the shares may miss by the tolerance.
+    short_week_under_seconds: int
+    short_week_tolerance_seconds: int
+
+
+class KeySessionsOfSport(BaseModel):
+    sport: str
+    most: int
+
+
+class KeySessions(BaseModel):
+    per_week_min: int
+    per_week_max: int
+    per_sport_most: list[KeySessionsOfSport]
+
+
+class Template(BaseModel):
+    name: str
+    description: str
+    # A key session, or an easy one that fills the week.
+    kind: str
+    sport: str
+    environment: str
+    category: str
+
+
+class LongSession(BaseModel):
+    sport: str
+    # The most of the week's time the long session may take.
+    most_of_week_share: float
+
+
+class Rule(BaseModel):
+    rule: str
+    sentence: str
+
+
+class Phase(BaseModel):
+    name: str
+    low: Shares
+    moderate: Shares
+    high: Shares
+    key_sessions_per_week_min: int
+    key_sessions_per_week_max: int
+    progression: str
+    # How many weeks it lasts; null for a phase with no length of its own.
+    weeks: int | None
+
+
+class MethodologyResult(BaseModel):
+    name: str
+    version: int
+    summary: str
+    sports: list[str]
+    sources: list[Source]
+    distribution: Distribution
+    key_sessions: KeySessions
+    # Key templates first, then fill templates.
+    templates: list[Template]
+    long_session: list[LongSession]
+    # The load progression, in words.
+    progression: str
+    rules: list[Rule]
+    # Only the phases the file has, in the order base, build, peak, taper.
+    phases: list[Phase]
+
+
+def get_methodology(context: ToolContext, arguments: NoArguments) -> MethodologyResult:
+    athlete = the_athlete(context)
+    chosen = read_methodologies(context.session, athlete, context.methodologies).chosen
+    if chosen is None:
+        raise ToolRefusal(NONE_CHOSEN)
+    detail = read_methodology(context.methodologies[chosen])
+    distribution = detail.distribution
+    return MethodologyResult(
+        name=detail.name,
+        version=detail.version,
+        summary=detail.summary,
+        sports=list(detail.sports),
+        sources=[
+            Source(
+                title=one.title,
+                author=one.author,
+                year=one.year,
+                url=one.url,
+                supports=one.supports,
+            )
+            for one in detail.sources
+        ],
+        distribution=Distribution(
+            low=_shares(distribution.low),
+            moderate=_shares(distribution.moderate),
+            high=_shares(distribution.high),
+            short_week_under_seconds=distribution.short_week_under_seconds,
+            short_week_tolerance_seconds=distribution.short_week_tolerance_seconds,
+        ),
+        key_sessions=KeySessions(
+            per_week_min=detail.key_sessions.per_week_min,
+            per_week_max=detail.key_sessions.per_week_max,
+            per_sport_most=[
+                KeySessionsOfSport(sport=one.sport, most=one.max)
+                for one in detail.key_sessions.per_sport_max
+            ],
+        ),
+        templates=[
+            Template(
+                name=one.name,
+                description=one.description,
+                kind=one.kind,
+                sport=one.sport,
+                environment=one.environment,
+                category=one.category,
+            )
+            for one in detail.templates
+        ],
+        long_session=[
+            LongSession(sport=one.sport, most_of_week_share=one.max_share_of_week)
+            for one in detail.long_session
+        ],
+        progression=detail.progression,
+        rules=[Rule(rule=one.rule, sentence=one.sentence) for one in detail.rules],
+        phases=[
+            Phase(
+                name=one.name,
+                low=_shares(one.low),
+                moderate=_shares(one.moderate),
+                high=_shares(one.high),
+                key_sessions_per_week_min=one.per_week_min,
+                key_sessions_per_week_max=one.per_week_max,
+                progression=one.progression,
+                weeks=one.weeks,
+            )
+            for one in detail.phases
+        ],
+    )
+
+
+def _shares(zone: ZoneShares) -> Shares:
+    return Shares(target_share=zone.target, min_share=zone.min, max_share=zone.max)
+
+
+GET_METHODOLOGY = Tool(
+    name="get_methodology",
+    description=(
+        "The methodology the athlete chose, as its page shows it: its summary, its sources,"
+        " the shares of the week's time in the low, moderate and high zones (fractions of 0"
+        " to 1), the key sessions a week, its session templates, the longest share of the"
+        " week a long session may take, the load progression, its rules, and each phase with"
+        " its own shares, key sessions and length. Call it when the athlete asks what the"
+        " methodology prescribes or why. Takes no arguments."
+    ),
+    arguments=NoArguments,
+    label="Reading the methodology",
+    run=get_methodology,
+)

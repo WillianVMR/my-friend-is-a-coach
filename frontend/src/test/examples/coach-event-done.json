@@ -1,0 +1,10 @@
+{
+  "message_id": "019a6b2e-7c44-7a03-8b13-0a1b2c3d4e03",
+  "unsupported_numbers": ["4"],
+  "tokens": {
+    "input_tokens": 9184,
+    "output_tokens": 412,
+    "cache_read_tokens": 7936,
+    "cache_write_tokens": 1150
+  }
+}

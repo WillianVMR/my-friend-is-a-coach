@@ -1,1 +1,1 @@
-"""Chat provider interface and tools, stage 4 (spec 15)."""
+"""The coach: what it says to a model provider, and its conversations (spec 15)."""

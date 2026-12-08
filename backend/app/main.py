@@ -3,6 +3,7 @@
 Run with `uvicorn app.main:create_app --factory`.
 """
 
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from app.api import (
     auth,
     availability,
     calendar,
+    coach,
     commands,
     goals,
     health,
@@ -28,6 +30,7 @@ from app.api import (
     sync,
 )
 from app.api import methodologies as methodology_routes
+from app.api.coach_stream import KEEP_ALIVE_SECONDS, CoachTurns
 from app.api.frontend import mount_frontend
 from app.api.no_store import NoStoreMiddleware
 from app.auth.rate_limit import LoginRateLimiter
@@ -90,6 +93,14 @@ def create_app(
     app.state.intervals_client_factory = lambda: IntervalsClient.from_settings(settings)
     app.state.clock = lambda: datetime.now(UTC)
 
+    # The coach (spec 15): its provider, built when first asked for, the
+    # conversations with a turn running, the clock of a turn's time bound and
+    # how long a stream stays silent. Each replaceable by a test.
+    app.state.coach_provider = coach.provider_once(settings)
+    app.state.coach_turns = CoachTurns()
+    app.state.coach_monotonic = time.monotonic
+    app.state.coach_keep_alive_seconds = KEEP_ALIVE_SECONDS
+
     # A refusal over deletions answers with its counts, not only its sentence.
     app.add_exception_handler(sync.RefusedOverDeletions, sync.deletions_refused)
 
@@ -108,6 +119,7 @@ def create_app(
     app.include_router(plan.router)
     app.include_router(commands.router)
     app.include_router(publish.router)
+    app.include_router(coach.router)
 
     if settings.frontend_dist_dir is not None:
         # Last, so the catch-all never shadows an API route.

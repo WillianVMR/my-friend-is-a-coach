@@ -715,9 +715,24 @@ def get_planned_session(
     step 12), like an id no row has (a ruling of step 12). What was published
     of it is what the publisher stored (`app.publishing.publish`).
     """
+    try:
+        return read_planned_session(session, session_id)
+    except NoSuchSession:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
+
+
+class NoSuchSession(Exception):
+    """The planned session is not found: `NO_SUCH_SESSION`."""
+
+    sentence = NO_SUCH_SESSION
+
+
+def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSessionDetail:
+    """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
+    it too. Raises NoSuchSession when it is not found."""
     athlete = the_athlete(session)
     if athlete is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     found = session.execute(
         select(PlannedSessionRow, PlanRow)
         .join(PlanWeekRow, PlanWeekRow.id == PlannedSessionRow.plan_week_id)
@@ -725,15 +740,15 @@ def get_planned_session(
         .where(PlannedSessionRow.id == session_id, PlanRow.athlete_id == athlete.id)
     ).first()
     if found is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     row, plan = found
     newest = store.newest_plan_of_week(session, athlete.id, plan.week_start)
     if newest is None or newest.id != plan.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     # A deleted session is shown nowhere: not found, like an id no row has; a
     # skipped one is answered (step 11 of stage 3).
     if not row.listed:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     # The other listed legs of its day, which say the kind of its brick.
     day_legs = (
         ()
@@ -781,6 +796,28 @@ def get_planned_session(
 
 
 # --- GET /plan ----------------------------------------------------------------------------
+
+
+def read_plan(
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> Plan:
+    """What `GET /plan` answers (`_plan`), for the coach's tools."""
+    return _plan(session, athlete, installed, now)
+
+
+def read_generated_week(
+    session: Session, athlete: Athlete, installed: Mapping[str, LoadedMethodology]
+) -> PlannedWeek | None:
+    """The week the newest plan generated, as `GET /plan/weeks` answers it (`planned_week`),
+    for the coach's tools; None while no plan has been generated. The newest plan is the
+    newest of its own week too, so this is that week's answer on Planning."""
+    newest = store.newest_plan(session, athlete.id)
+    if newest is None:
+        return None
+    return planned_week(store.generated_week(session, newest), installed)
 
 
 def _plan(

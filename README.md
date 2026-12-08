@@ -33,7 +33,9 @@ of our own from pace, and since its step 4 every activity can have a load of our
 from heart rate, with the swim's LTHR and maximum heart rate on Settings and a
 heart-rate weighting in your profile. Since its step 5 **Statistics** opens on your
 thresholds over time: one at a time, each value you confirmed from the first to
-today, with a table of them.
+today, with a table of them. Step C1 of the coach built its engine: a model that
+reads your data through tools and explains it, behind routes and with no screen yet
+(see "The coach" below).
 
 ## Run it locally
 
@@ -674,6 +676,65 @@ Its exit status says how it ended:
   its day, and wrote nothing; or `--clean` could not read the day or, without
   `--send`, found events of the probe's.
 
+## The coach
+
+Since step C1 of the coach (spec 15) the application has a coach's engine: a model
+that reads your data through tools of ours and explains it. It changes nothing, and
+it is asked to work out no number: it reads the numbers the application shows. A number in its
+reply that nothing it was shown supports is marked with a warning. There is no screen
+yet: Planning's chat panel and the Coach section of Settings come with step C2, and
+until then the coach answers only its routes (spec 16).
+
+**Turning it on.** The coach is off until two settings are set:
+
+- `COACH_PROVIDER=anthropic`, the only provider so far.
+- `ANTHROPIC_API_KEY`, a key from Anthropic's console.
+  It is a secret like the others: it goes in `.env`, never in the repository.
+
+Locally both go in `.env` (`.env.example` lists them empty). On Render, type them
+into the service's Environment page: `render.yaml` does not list them, so a Blueprint
+does not ask for them.
+
+**What it costs.** The infrastructure stays free; the model's API is the one paid
+thing, paid by the token from the athlete's own Anthropic credits (spec 1.4). Nothing
+is spent unless you send the coach a message. The application bounds each day and
+each turn, with these settings (`.env.example` has them with their defaults):
+
+| Variable                  | Meaning                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `COACH_MODEL`             | The model asked. Default `claude-opus-5-5`                                                |
+| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`                               |
+| `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true`                      |
+| `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
+| `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 8                                           |
+| `COACH_TURN_SECONDS`      | How long the coach may work on one message before it stops, 10 to 600 seconds. Default 90 |
+| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                                       |
+
+A conversation is kept with the model that started it: after `COACH_MODEL` changes,
+an older one can be read but not continued. For a hard limit on what is spent, set a
+spend limit on the key in Anthropic's console as well.
+
+**What leaves the application.** Each turn sends Anthropic your message, the
+conversation so far, and what the coach's tools read: where you stand (thresholds,
+fitness, fatigue and form, the methodology, your next event), your weeks, planned
+sessions, plan with the brief of its generated week and the reason you gave,
+activities with their names and devices, training load and the methodology's file.
+Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
+password or your Intervals.icu API key. Sleep, HRV, resting heart rate and the
+heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by
+tool.
+
+**Checking the connection.** One real turn through the configured provider, which
+prints counts and model names, no key and no reply (spec 15.5). It is a real call and
+spends a little of the credits, so run it only when you mean to:
+
+```bash
+docker compose exec backend python -m app.chat.check
+```
+
+It exits 0 when the turn went as expected, 2 when the coach is not connected, and 1
+otherwise.
+
 ## Database migrations
 
 From `backend/`, with `DATABASE_URL` set or a `.env` at the repository root:
@@ -708,6 +769,9 @@ It reads its settings from the environment:
 | `INTERVALS_API_KEY`                | Personal Intervals.icu API key. Optional: without it the sync answers 409                   |
 | `JOB_SECRET`                       | What a scheduled job sends to be let in, 32 characters or more. Optional: see below         |
 | `ALLOW_INTERVALS_WRITES`           | Must be `true` for Publish to write to Intervals.icu. `render.yaml` sets it; elsewhere off  |
+| `COACH_PROVIDER`                   | `anthropic` turns the coach on. Optional: without it a message to the coach is refused, 409 |
+| `ANTHROPIC_API_KEY`                | The coach's key at Anthropic. Optional, with `COACH_PROVIDER`; see "The coach"              |
+| `COACH_*`                          | The coach's model and bounds, each with a default: see "The coach"                          |
 
 ## Deploy (Render and Neon, free tiers)
 
@@ -868,4 +932,5 @@ docs/SPEC.md    the specification: source of truth
 
 - This repository is public. Never commit secrets, personal data or health data.
 - Every training number comes from deterministic, tested code (decisions D1 and D2).
-- No paid services.
+- No paid services. The one paid thing is the coach's model API, from the athlete's
+  own credits (spec 1.4).

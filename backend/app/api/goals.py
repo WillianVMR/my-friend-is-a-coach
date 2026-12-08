@@ -140,7 +140,7 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
 @router.get("/goals")
 def get_goals(request: Request, session: Session = Depends(get_session)) -> Goals:  # noqa: B008
     """The event in force, or the base, and the events before it. Writes nothing."""
-    return _goals(session, the_athlete(session), request.app.state.clock())
+    return read_goals(session, the_athlete(session), request.app.state.clock())
 
 
 @router.post("/goals", responses=_REFUSALS)
@@ -165,7 +165,7 @@ def set_goal(said: EventSent, request: Request) -> Goals:
                 ) from None
             except rules.NotNow as not_now:
                 raise HTTPException(status.HTTP_409_CONFLICT, not_now.sentence) from None
-        return _goals(session, athlete, now)
+        return read_goals(session, athlete, now)
 
 
 @router.put(
@@ -200,7 +200,7 @@ def change_goal(goal_id: uuid.UUID, said: EventChanged, request: Request) -> Goa
                 ) from None
             except rules.NotNow as not_now:
                 raise HTTPException(status.HTTP_409_CONFLICT, not_now.sentence) from None
-        return _goals(session, athlete, now)
+        return read_goals(session, athlete, now)
 
 
 def _sent(said: EventSent) -> rules.Sent:
@@ -213,7 +213,8 @@ def _sent(said: EventSent) -> rules.Sent:
     )
 
 
-def _goals(session: Session, athlete: Athlete | None, now: dt.datetime) -> Goals:
+def read_goals(session: Session, athlete: Athlete | None, now: dt.datetime) -> Goals:
+    """What `GET /goals` answers; the coach's tools read it too."""
     if athlete is None:
         return Goals(today=None, last_day=None, bounds=BOUNDS, in_force=None, earlier=[])
     today = today_of(athlete, now)
