@@ -9810,7 +9810,43 @@ point is ruled on in the plan of the step that needs it.
     the long session the methodology fills read by `long_planned` (`8dc6f19`); the
     screens and the mock's scenes (`58e1e03`); a share of the split that is not
     whole answered with a fixed sentence (`bbbade4`); and this record, in the spec
-    and `CLAUDE.md`.
+    and `CLAUDE.md` (`fae1256`).
+  - **How it was checked:** by the checker, each piece at its hand-back: the diff
+    read whole, and its checks run again with their exit status read, the
+    backend's lint, format check and type check and the tests of the areas it
+    touched (79 passed for the pure brief; 716 for the outline, the look-back and
+    the migration; 1,713 for the builder, over the planner, the validators and
+    the editing; 1,955 for the plan, the copy and the store; 1,306 for the levels
+    and the routes, with the frontend's type check and its 743 tests; 286 for
+    `long_planned`); the outline's hand-worked targets worked out again by hand;
+    the builder's proof run again by the checker, against `main` at `636223d`
+    checked out in a worktree of its own: 1,000 drawn weeks each of
+    `week_inputs`, `sports_week_inputs` and `bricks_week_inputs`, with no brief,
+    built on both sides and equal byte for byte, after the builder's piece, after
+    the plan's piece and on the final code; three faults found by the checker and
+    put right in the step: a first week of no planned days with a load asked
+    passed the outline's check and was then refused by the week's constructor
+    (put right in `e843a89`, with a test), `GET /plan/brief` answered no long
+    session for a sport whose one easy session is its long one (`8dc6f19`), and a
+    share of the split typed with a fraction was answered with the framework's
+    list, which the screen does not show (`bbbade4`, found when the form was
+    looked at); every fixed sentence this spec quotes for the brief compared with
+    the code's by a script, and equal: the 22 cases of `brief.SENTENCES`, the
+    three sentences of the brief's shape and `long_session_does_not_fit`; the
+    whole backend suite run once on the step's final code (`bbbade4`), 5,182
+    passed, with the backend's lint, format check and type check on it; the
+    frontend's lint, format check, type check, tests (785 passed) and build on
+    `58e1e03`, the last commit that changed it; the screens looked at in the mock
+    by the checker at 1280 and at 375 wide: the form with every group off and
+    with every group on (`?plan=brick`), a week made with a brief and the form
+    starting from that brief (`?plan=brief`), a brief refused with the server's
+    sentence (`?plan=brief-refused`), the form of a plan of the bike alone whose
+    week with no brief is refused (`?plan=refused`), and the brick days' words on
+    Settings; at 375 nothing but the Outline's table, which scrolls in its frame
+    as before, passes the width. Not checked by the checker: `?plan=ready` and
+    `?plan=triathlon` with their groups on, which the piece's writer looked at
+    and the tests of `PlanningBrief.test.tsx` hold. The documents' piece ran no
+    test: it changed no code.
   - **What it changed** for a week with no brief and no brick day: nothing. Every
     week is byte for byte what it was (3,000 drawn weeks of `build_week` and
     `ceiling.heaviest`, with no brief and with an empty one, compared with `main`
