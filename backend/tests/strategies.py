@@ -1452,6 +1452,35 @@ def edit_cases(draw: st.DrawFn) -> EditCase:
     return EditCase(held, commands, editing)
 
 
+# --- the revert of a change (step 13 of stage 3) --------------------------------------------
+
+
+@dataclass(frozen=True)
+class RevertCase:
+    """A change to revert and when: `case`, the week and the commands of the change, as
+    `edit_cases` draws them; `later`, the day the revert is asked on, in days from the
+    week's Monday; `named`, whether the revert names the change stored or an id no
+    change has."""
+
+    case: EditCase
+    later: int
+    named: bool
+
+
+@st.composite
+def revert_cases(draw: st.DrawFn) -> RevertCase:
+    """A change drawn by `edit_cases`, then, after everything it draws, so that its
+    examples are drawn as before: the day of the revert, most often the change's own
+    day, else from three days before the week to three days after it, so that the
+    change's sessions are ahead or passed; and whether the revert names the change,
+    most often it does."""
+    case = draw(edit_cases())
+    offset = (case.editing.today - case.editing.week.first_day).days
+    later = draw(st.just(offset) | st.integers(-3, 9))
+    named = draw(st.just(True) | st.booleans())
+    return RevertCase(case, later, named)
+
+
 # --- the preview of a change (step 11 of stage 3) -------------------------------------------
 
 
