@@ -6439,7 +6439,7 @@ sports, in `backend/tests/planner/test_week_sports_properties.py`, beside weeks
 worked out by hand (`test_week_sports.py`, `test_fill_sports.py`,
 `test_week_easy_sports.py`). `sports_week_inputs` in `backend/tests/strategies.py`
 draws `week_inputs` first, so that what it draws is drawn as it was, and then, all
-of it made up: by a drawn boolean the shipped Polarized file, the only one with
+of it made up: by a drawn boolean the shipped Polarized file, then the only one with
 easy runs and swims, in place of the methodology drawn; one of the seven sets of
 sports (`SETS_OF_SPORTS`, the bike alone first); by a drawn boolean each window's
 sports drawn again; a snapshot with every threshold; a long run's day that the
@@ -9747,6 +9747,10 @@ number of the twenty-one, so steps 11 to 21 keep theirs:
 - **C3:** the coach proposing a week's brief, once the brief is built (15.1).
 
 C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
+
+The same day, on the athlete's yes, step 18 (Pyramidal) was started in a lane of
+its own, lane C, beside the coach's, and built before the coach's step C2; its
+coach notes wait for C2 (17, the record of step 18).
 
 **Built so far:**
 
