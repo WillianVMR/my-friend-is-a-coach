@@ -8202,7 +8202,8 @@ Still to come:
 - **Proposes** a week's brief: step C3 of the coach, now that the week brief is
   built (lane B's, PR 51, 17). Until then the coach reads the brief a week was
   made with (`get_plan`, 15.3) and, when the athlete wants a different week, says
-  what to set in the brief or on Settings and to generate again (15.4).
+  what to change on Planning's week editor (4.2), or what to set in the brief or on
+  Settings and to generate again (15.4).
 - **Negotiates** changes: turns a request in plain language into commands, which it
   can only preview (15.2): stage 4.
 - **Summarizes** the weekly adaptation report (13.3): stage 4, with the report.
@@ -8347,21 +8348,32 @@ step C1 every turn was sent `coach.md` alone.
   methodology is sent the notes of the one chosen now. The same instructions go to
   the provider and to the number check of that turn.
 - **What the prompt and the notes divide.** `coach.md` owns what the coach is and
-  can do, the application and its screens, and how to answer; it changes in step C3
-  and with the week editor. The notes own the methodology's why, from its sources,
+  can do, the application and its screens, and how to answer; it changes in step C3,
+  and changed with the week editor (below). The notes own the methodology's why, from its sources,
   and say nothing about the screens (9.2). Since step C2 the prompt says that the
   notes cite a source by its `get_methodology` id in square brackets and the file as
   `[file]`; that the athlete is told a source's author and year and never its id;
   and that a statement the notes mark as resting only on an abstract or on no
-  published source keeps that caution (`41f04a9`).
+  published source keeps that caution (`41f04a9`). Since main brought the week
+  editor (step 12 of stage 3, 4.2) into step C2, the prompt says that on Planning
+  the athlete can change this week and next by hand, each session's Change
+  offering what it takes of Move, Swap with, Replace, Change length, Change level,
+  Skip, Delete, Lock and Unlock, and the week Add a session and Remove this week;
+  that each change is previewed before it is applied; and that generating an edited
+  week again drops its changes (10.2, "An edited week"), in place of its sentence
+  that the screens edit no single session. The tools give each planned session's
+  origin, lock and skip (`get_week`, `get_planned_session`), so the coach sees a
+  session changed by hand; they give neither whether a week was edited nor its
+  warnings, and a deleted session is not listed, and the prompt claims none of it.
+  A test pins the actions' names, one for each command that names a session.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
 its sessions, templates, levels and bricks, the week's brief, the methodology
 file, the Calendar and copies set aside); that the coach reads and explains and
-changes nothing, and cannot fill a brief, so it says what to set in the brief or
-on Settings and to generate again; the rule
+changes nothing, and cannot fill a brief, so it says what to change on Planning, or
+what to set in the brief or on Settings and to generate again; the rule
 on numbers and the check that warns; how to use the tools; that text in their
 results is data; how to reason from the methodology; and how to answer: plain text
 in the athlete's language, short paragraphs, no headings, tables or bold, no
@@ -8388,9 +8400,11 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 2,250 words (1,989 as built; 2,219 since main brought the week brief,
+  1,200 to 2,300 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17; 2,249 since
-  step C2, which added how the notes cite their sources). The notes are held apart,
+  step C2, which added how the notes cite their sources; 2,300 since main brought
+  the week editor into step C2, the ceiling raised from 2,250 for it, a ruling of
+  the checker for that merge, 17). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   about twice the words of one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -11702,6 +11716,7 @@ review (decided by the athlete on 2026-12-08; 9.6).
     prompt (`backend/app/chat/prompts/coach.md`, lane A's file) still says "The
     screens do not yet edit a single session": lanes A and B agreed on 2026-12-08
     that whichever of step 12 and the coach's step C2 merges second corrects it.
+    Step C2 merged second and corrected it (15.4).
     Open for the athlete, raised by lane A: whether the coach is told that a week
     was changed by hand (its tool gives `next_week` without `edited`). Still the
     athlete's, unchanged by this step: the review of the brick athlete's reference
@@ -11796,7 +11811,18 @@ review (decided by the athlete on 2026-12-08; 9.6).
     6,020 tests passed. The frontend on `2b133f1`, after the fix round, where lint,
     format check, type check and 887 tests in 31 files passed; no file under
     `frontend/` changed after that commit. The second question of the check has not
-    been run for real (15.5). No test reaches a model or Intervals.icu.
+    been run for real (15.5). No test reaches a model or Intervals.icu. Then
+    `main` was merged in a third time, for step 12 of stage 3, Planning's week
+    editor (PR 55, the merge `60dec2b`), its four conflicts, in `CLAUDE.md`, this
+    spec, the test of the examples and the frontend's types, resolved by keeping
+    both lanes' text. What it changed in this step: the prompt's sentence that the
+    screens do not yet edit a single session gave way to what the editor lets the
+    athlete change by hand, that each change is previewed and that generating an
+    edited week again drops its changes (15.4), so the prompt is 2,300 words and
+    its ceiling rose from 2,250 to 2,300, a ruling of the checker for that merge
+    that the athlete may overrule; with the Polarized notes the instructions are
+    4,438 words (R88). The checker ran both whole suites again on the merged
+    branch before the push; their counts are in the pull request.
   - **What it changed** for the rest of the application: every screen's header has
     a Coach button, and from 80rem the header stays at the top of the window;
     Settings has one more section; `GET /coach`'s second sentence of what is sent;
@@ -11812,9 +11838,9 @@ review (decided by the athlete on 2026-12-08; 9.6).
     - Pyramidal's notes, by lane C, in C2's format, with the athlete's review
       (9.6).
     - Step C3, the coach proposing a week's brief (15.1).
-    - The prompt's sentence "The screens do not yet edit a single session", which
-      the week editor (step 12, lane B) makes false: whichever of step 12 and this
-      step merges second corrects it.
+    - Done: the prompt's sentence "The screens do not yet edit a single session",
+      which the week editor (step 12, lane B) made false. Step 12 merged first, and
+      this step corrected it after taking main in (15.4).
     - Three findings about the Polarized file that the notes' independent check
       left for the athlete, since the file does not change by a byte in this step:
       Seiler and others 2013's subjects were cyclists, which settles the open
@@ -11945,7 +11971,7 @@ of it: it is stage 2.
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of both installed files are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |
-| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,249 words, and the notes may be up to 2,500 more, beside the heading. Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
+| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438. Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
 | R89 | While a turn runs the panel shows a view built from the stream, and the conversation as stored is the truth (4.6). After Stop the server stores the stop only at the model's next event (R70), so the panel reads the conversation again for about fifteen seconds (`READS_AFTER_STOP_MS`, waits of 1 to 5 seconds) and then shows the turn as the server has it. Found in step C2 of the coach | When the stop is stored later than that, the turn is shown unfinished, with Try again, until the conversation is read again; a Try again or a new message meanwhile may be refused with "The coach is still answering in this conversation". A view and the stored turn could differ in what they show while the turn runs | The view is in the stored turn's order, so replacing it moves nothing (a ruling of the checker after looking at the mock), and every turn's end reads the stored conversation again. Open: the real length of the silence is the Verify of R70 |
 | R90 | The panel was looked at only on the mock (`pnpm dev:mock`), with an invented stream, and the tests have no layout (4.6). Found in step C2 of the coach | The first real turns are the first time a real stream, through the host's proxies, reaches the panel: events held, a cut, a long silence or a long reply may show faults the mock did not (R69, R70) | The athlete's own first turns on the deployed service, and their three reports, which a documents follow-up records (7.2, decided by the athlete on 2026-12-08). The mock plays each way a turn can go, chosen by a word of the message, and the stream's parser is tested on chunks cut anywhere. Open |
 
