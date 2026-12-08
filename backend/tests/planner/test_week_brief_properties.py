@@ -11,7 +11,8 @@ from hypothesis import given
 
 from app.athlete.availability import WEEKDAYS
 from app.athlete.bricks import kind_of, main_leg
-from app.planner.brief import WeekBrief, narrowed
+from app.planner.brief import WeekBrief, limits_of, long_bounds, long_planned, narrowed
+from app.planner.fill import LONG_SPORTS, STEP
 from app.planner.model import PlannedSession
 from app.planner.week import SENTENCES, BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import WeekContext, validate_week
@@ -119,6 +120,38 @@ def test_a_week_built_holds_what_its_brief_asks(inputs: WeekInputs) -> None:
         for one in sessions:
             wanted = brief.days.get(WEEKDAYS[one.day.weekday()])
             assert wanted is None or one.sport in wanted
+
+
+@given(bricks_week_inputs())
+def test_a_brief_asking_the_long_session_the_week_holds_builds_it_that_long(
+    inputs: WeekInputs,
+) -> None:
+    """What `GET /plan/brief` answers as the long session the methodology fills
+    (`long_planned` of the week built with no brief) is a length a brief may send back:
+    asked, on a step and within `long_bounds`, it builds a week whose long session of
+    that sport lasts exactly that."""
+    answer = build_week(inputs)
+    if not isinstance(answer, BuiltWeek):
+        return
+    bounds = limits_of(
+        phase=inputs.methodology.phase(inputs.week.phase),
+        sports=inputs.sports,
+        week=inputs.week.week,
+        planned_days=inputs.week.planned_days,
+        windows=inputs.windows,
+        preferences=inputs.preferences,
+        load_most=None,
+    )
+    for sport in sorted(LONG_SPORTS):
+        seconds = long_planned(answer.week.sessions, sport)
+        held = long_bounds(sport, bounds)
+        if seconds is None or held is None or seconds % STEP:
+            continue
+        if not held[0] <= seconds <= held[1]:
+            continue
+        asked = build_week(replace(inputs, brief=WeekBrief(long={sport: seconds})))
+        assert isinstance(asked, BuiltWeek), asked
+        assert long_planned(asked.week.sessions, sport) == seconds
 
 
 @given(week_inputs())

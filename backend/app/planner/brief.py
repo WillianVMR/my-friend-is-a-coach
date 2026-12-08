@@ -14,7 +14,8 @@ or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
 `keys_least`, `long_bounds`, `long_lengths` and `on_the_steps` say what a brief may
-ask, for whoever fills one.
+ask, for whoever fills one, and `long_planned` how long the long session a week
+built holds is, the length its brief's `long` would set.
 """
 
 import math
@@ -26,7 +27,7 @@ from itertools import pairwise
 from typing import Literal
 
 from app.athlete.availability import WEEKDAYS, Weekday, Window
-from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.bricks import BRICKS, BrickKind, kind_of, main_leg
 from app.athlete.preferences import (
     BRICK_ON_LONG_RIDE_DAY,
     BRICK_ON_LONG_RUN_DAY,
@@ -394,6 +395,48 @@ def long_lengths(sport: Sport, limits: BriefLimits) -> tuple[int, ...]:
         return ()
     least, most = bounds
     return tuple(range(least, most + 1, STEP))
+
+
+def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None:
+    """The seconds of the session in the sport's first easy slot of a week built, which is
+    the length a brief's long session of that sport sets; None when the week holds none.
+
+    `sessions` are a week the week builder built, each of them standing. A
+    brief's `long` sets the length of the sport's first slot whatever it is
+    called (`app.planner.fill.allocate`'s `first`), while the builder calls that
+    session the long one only when the sport has two easy sessions or more
+    (`app.planner.fill.fill_sessions`). So:
+
+    - the sessions of the sport's easy slots are its sessions that are not key
+      and not a leg of a brick other than its main one (`main_leg` of the kind
+      `kind_of` gives the day's legs in their places): a brick's main leg is a
+      slot (`app.planner.bricks.brick_slots`), its other legs are not
+      (`app.planner.bricks.legs`), and a day whose legs make no kind has no leg
+      taken for a slot;
+    - with two or more of them, the first slot's is the one whose reason is
+      `long`;
+    - with exactly one, it is that one: `allocate` lays out the first n slots,
+      so a sport's one easy session is its first slot's;
+    - with none, None. A sport that is not one of `LONG_SPORTS` answers None.
+    """
+    if sport not in LONG_SPORTS:
+        return None
+    legs: dict[date, list[PlannedSession]] = {}
+    for one in sessions:
+        if one.brick is not None:
+            legs.setdefault(one.day, []).append(one)
+    mains: dict[date, Sport | None] = {}
+    for day, of_day in legs.items():
+        kind = kind_of([one.sport for one in sorted(of_day, key=lambda one: one.brick or 0)])
+        mains[day] = None if kind is None else main_leg(kind)
+    easy = [
+        one
+        for one in sessions
+        if one.sport == sport and not one.key and (one.brick is None or mains[one.day] == one.sport)
+    ]
+    if len(easy) == 1:
+        return easy[0].seconds
+    return next((one.seconds for one in easy if one.reason == "long"), None)
 
 
 def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:

@@ -55,6 +55,7 @@ from app.planner.brief import (
     kinds_allowed,
     long_bounds,
     long_lengths,
+    long_planned,
     on_the_steps,
 )
 from app.planner.fill import SPORTS, planned_shares
@@ -449,8 +450,9 @@ class BriefLong(BaseModel):
     most: int
     # Every length from the least to the most, one step apart.
     lengths: list[int]
-    # The seconds of the long session of the week built with no brief; null when it
-    # has none or is refused.
+    # The seconds of the session in the sport's first easy slot of the week built with
+    # no brief, which is what a brief's long session sets, whether or not the week
+    # calls it long (`brief.long_planned`); null when it has none or is refused.
     methodology: int | None
 
 
@@ -1051,14 +1053,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                 least=found[0],
                 most=found[1],
                 lengths=list(long_lengths(sport, limits)),
-                methodology=next(
-                    (
-                        one.seconds
-                        for one in sessions
-                        if one.sport == sport and one.reason == "long"
-                    ),
-                    None,
-                ),
+                methodology=long_planned(sessions, sport),
             )
             for sport in sports
             if (found := long_bounds(sport, limits)) is not None

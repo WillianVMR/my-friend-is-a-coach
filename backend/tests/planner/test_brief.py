@@ -43,12 +43,14 @@ from app.planner.brief import (
     limits_of,
     long_bounds,
     long_lengths,
+    long_planned,
     narrowed,
     on_the_steps,
     shares,
 )
+from app.planner.model import PlannedSession, PlannedStep
 from tests.methodology.documents import three_sports, write
-from tests.planner.plans import session
+from tests.planner.plans import session, step
 
 MONDAY = date(2027, 1, 4)
 WEEK = week_of(MONDAY)
@@ -835,6 +837,81 @@ def test_the_lengths_of_a_long_session(phase: Methodology) -> None:
     # No long swim, and no long run in a plan without the run.
     assert long_lengths("swim", bounds) == ()
     assert long_lengths("run", limits(phase, sports=("bike", "swim"))) == ()
+
+
+def ride(seconds: int, day: int, *, brick: int | None = None, **given: Any) -> PlannedSession:
+    """A made-up ride of one step of `seconds`, on the week's day `day` (0 is Monday), its
+    place in a brick `brick`."""
+    return replace(session(step(seconds), day=WEEK.days[day], **given), brick=brick)
+
+
+def run(seconds: int, day: int, **given: Any) -> PlannedSession:
+    """A made-up easy run of one step of `seconds` against a threshold pace of 270 s/km,
+    at 80% to 88% of its speed: 270 / 0.88 = 306.8 and 270 / 0.80 = 337.5 s/km."""
+    pace = PlannedStep(
+        kind="work",
+        seconds=seconds,
+        anchor="threshold_pace",
+        range=(0.80, 0.88),
+        power_equivalent=None,
+        resolved=(307, 338),
+    )
+    return replace(ride(seconds, day, **given), sport="run", environment="outdoor", steps=(pace,))
+
+
+def swim(seconds: int, day: int, **given: Any) -> PlannedSession:
+    """A made-up easy swim of one step of `seconds` at CSS + 4 to + 8 s/100 m."""
+    css = PlannedStep(
+        kind="work",
+        seconds=seconds,
+        anchor="css",
+        range=(4.0, 8.0),
+        power_equivalent=None,
+        resolved=(104, 108),
+    )
+    return replace(ride(seconds, day, **given), sport="swim", environment="pool", steps=(css,))
+
+
+def test_the_long_session_of_a_week_with_one_easy_ride_is_that_ride() -> None:
+    # A key ride of an hour on Tuesday and one easy ride of three hours on Saturday,
+    # not called long: the easy one is the first slot's.
+    week = (ride(3_600, 1, key=True), ride(10_800, 5))
+    assert long_planned(week, "bike") == 10_800
+    # No run in the week: no long run.
+    assert long_planned(week, "run") is None
+
+
+def test_the_long_session_of_a_week_with_two_easy_rides_is_the_one_called_long() -> None:
+    # An hour on Wednesday, then the long ride of two hours on Saturday: the first
+    # slot's is the long one, whatever its day.
+    week = (ride(3_600, 2), ride(7_200, 5, reason="long"))
+    assert long_planned(week, "bike") == 7_200
+
+
+def test_the_long_session_of_a_brick_whose_main_leg_is_the_only_easy_ride() -> None:
+    # A key run on Tuesday and, on Saturday, a brick of a ride of two hours and a half
+    # then a run of thirty minutes: the ride is the main leg and the one easy ride,
+    # and the run after it is no slot of the run's.
+    week = (
+        run(2_700, 1, key=True),
+        ride(9_000, 5, brick=1),
+        run(1_800, 5, start=time(20, 30), brick=2),
+    )
+    assert long_planned(week, "bike") == 9_000
+    assert long_planned(week, "run") is None
+    # With an easy run of forty minutes on Thursday, that run is the run's one slot.
+    assert long_planned((*week, run(2_400, 3)), "run") == 2_400
+
+
+def test_there_is_never_a_long_swim() -> None:
+    # One easy swim of forty minutes, the week's only swim.
+    assert long_planned((swim(2_400, 2),), "swim") is None
+
+
+def test_no_easy_session_of_the_sport_is_no_long_session() -> None:
+    # Key sessions alone, and no session at all.
+    assert long_planned((ride(3_600, 1, key=True), ride(3_600, 3, key=True)), "bike") is None
+    assert long_planned((), "bike") is None
 
 
 def test_the_fewest_key_sessions_a_brief_may_ask(phase: Methodology) -> None:

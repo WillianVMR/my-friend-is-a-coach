@@ -2320,6 +2320,8 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
         {"template": one.template_id, "level": one.level} for one in built.week.sessions if one.key
     ]
     run_long = [one.seconds for one in built.week.sessions if one.reason == "long"]
+    # Her easy rides: no brick in the first week (none with no generated week before).
+    rides = [one.seconds for one in built.week.sessions if one.sport == "bike" and not one.key]
     assert answer == {
         "week_start": "2027-01-18",
         "week_end": "2027-01-24",
@@ -2423,13 +2425,14 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
         },
         "long": [
             # Easy rides from 45 minutes (indoors) to 5 hours (outdoors); the week
-            # built has no session of the bike whose reason is long.
+            # built holds one easy ride, not called long, which is the bike's first
+            # slot and so what a brief's long ride sets.
             {
                 "sport": "bike",
                 "least": 2_700,
                 "most": 18_000,
                 "lengths": list(range(2_700, 18_001, 300)),
-                "methodology": None,
+                "methodology": rides[0],
             },
             # Easy runs from 30 minutes to 2 hours 30 minutes.
             {
@@ -2441,9 +2444,12 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
             },
         ],
     }
-    # Of the week built: a key session or more, and the long run its one long session.
+    # Of the week built: a key session or more, the long run its one long session, and
+    # one easy ride, with no leg of a brick.
     assert answer["keys"]["methodology"]
     assert len(run_long) == 1
+    assert len(rides) == 1
+    assert all(one.brick is None for one in built.week.sessions)
     assert answer["load"]["most"] > 477.0
 
 
