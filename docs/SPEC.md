@@ -7713,7 +7713,7 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 2,250 words (1,989 as built; 2,211 since main brought the week brief,
+  1,200 to 2,250 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17).
 - **The reason of a session.** A planned session stores its reason and its fixed
   sentence (10.1), not the rationale of text this section once named (6). The coach
