@@ -86,9 +86,10 @@ def assert_the_ladder(template: KeyTemplate) -> None:
     assert template.progression.params.hold_on_miss is True
 
 
-# The SHA-256 of `norwegian.yaml`, written when the file was added (2026-12-08). A
-# change to the file must change this constant on purpose, in the same commit.
-NORWEGIAN_SHA256 = "89fba69b7c1ca1f27edbb2fb784aaefb400d62b80f24b70c39032e17de6790c5"
+# The SHA-256 of `norwegian.yaml`, written anew on 2026-12-08 when the supports of
+# Jeffries 2021 and Inglis 2020 took their papers' own caveats. A change to the
+# file must change this constant on purpose, in the same commit.
+NORWEGIAN_SHA256 = "e37bcf8093ca69e013eed804c89a073074067f4725e4e91aabe813966cfd561e"
 
 # The order is part of the file's behaviour (R75).
 KEY_TEMPLATES = [

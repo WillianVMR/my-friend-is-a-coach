@@ -87,12 +87,12 @@ sources:
     author: Inglis EC, Iannetta D, Passfield L, Murias JM
     year: 2020
     url: https://doi.org/10.1123/ijspp.2019-0214
-    supports: the bike threshold templates' work range (the steady state at about 93% of FTP)
+    supports: the bike threshold templates' work range (the steady state at about 93% of FTP on average, with large variability; the paper advises against using a fraction of FTP for it)
   - title: Functional Threshold Power Is Not Equivalent to Lactate Parameters in Trained Cyclists
     author: Jeffries O, Simmons R, Patterson SD, Waldron M
     year: 2021
     url: https://doi.org/10.1519/JSC.0000000000003203
-    supports: the bike threshold templates' work range (FTP is about the power at 4 mmol/L)
+    supports: the bike threshold templates' work range (FTP was on average close to the power at 4 mmol/L, with wide differences between riders; the paper concludes the two are not equivalent)
   - title: Comparison of a field-based test to estimate functional threshold power and power output at lactate threshold
     author: Gavin TP, Van Meter JB, Brophy PM, Dubis GS, Potts KN, Hickner RC
     year: 2012
