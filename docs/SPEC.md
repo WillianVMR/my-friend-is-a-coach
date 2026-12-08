@@ -72,7 +72,11 @@ a rewrite.
 
 ### 1.4 Constraints
 
-- **Zero budget.** No hardware purchases, no paid services.
+- **Zero budget for the infrastructure.** No hardware purchases and no paid hosting,
+  database or other service. The one paid thing is the model's API for the coach
+  (15), paid from the athlete's own credits, asked only when the athlete sends the
+  coach a message, and under a daily ceiling of turns (decided by the athlete on
+  2026-12-08: the zero budget was meant for the infrastructure).
 - **Available equipment:** Garmin Fenix 6 (GPS pace, swim splits and strokes, sleep,
   resting HR, overnight HRV), Elite Direto smart trainer with built-in power meter
   (used with Zwift), Polar arm HR sensor (used on Zwift). No power meter on the road
@@ -99,15 +103,15 @@ a rewrite.
 | # | Topic | Decision | Rationale |
 |---|---|---|---|
 | D1 | Where numbers come from | Deterministic code (rules and formulas) | Testable, auditable, reproducible |
-| D2 | Role of the LLM | Conversation only: explain, negotiate changes, summarize | The LLM never writes a training number |
+| D2 | Role of the LLM | Conversation only: explain, negotiate changes, summarize | The LLM never writes a training number; a number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
 | D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
 | D5 | Users | Single user, all data athlete-scoped | Simple now, cheap to extend |
 | D6 | Languages | Python backend; TypeScript + React frontend | Best data and LLM ecosystem; chosen by the author |
-| D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis | *Proposed, open to change* |
+| D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis; `anthropic` for the coach's provider (5.2, step C1 of the coach) | *Proposed, open to change*; `anthropic` approved by the athlete on 2026-12-08 |
 | D8 | Hosting | Free cloud tier from the start | Always reachable, can receive webhooks |
 | D9 | Database | PostgreSQL from the start | Closer to a real product backend |
-| D10 | LLM provider | Provider-neutral contract; choose in stage 4 | Zero budget; options change quickly |
+| D10 | LLM provider | Provider-neutral contract and a loop of our own, with a thin adapter per provider on its official library; Claude's API first, `claude-opus-5-5` at medium effort, both settings (15.5). Chosen by the athlete on 2026-12-08 | The quality of the reasoning matters more than the cost for a coach asked a few times a day; the API is paid from the athlete's own credits, since the zero budget is for the infrastructure (1.4); the contract keeps another provider possible, since options change quickly |
 | D11 | Goals | User-defined; all four types supported (section 3.2) | Nothing about the target is hard-coded |
 | D12 | Availability | Time windows per weekday, plus date overrides | Needed for scheduling and calendar events |
 | D13 | Methodology format | YAML data validated by schema + named Python primitives | Files stay declarative and comparable |
@@ -924,9 +928,10 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   change intensity level, skip, add, delete, lock or unlock, regenerate the week.
 - **Impact panel:** before any change is applied, shows the week's load, hours,
   intensity distribution and every rule the change would break (section 12).
-- **Chat panel** (stage 4): a side panel on desktop, a bottom sheet on phones. Requests
-  such as "move Thursday's intervals to Saturday" produce the same preview as a manual
-  edit and need the same confirmation.
+- **Chat panel**: a side panel on desktop, a bottom sheet on phones. It arrives with
+  step C2 of the coach, where the coach reads and explains and changes nothing (15.1,
+  17). Requests such as "move Thursday's intervals to Saturday" produce the same
+  preview as a manual edit and need the same confirmation (stage 4).
 - **History:** every change with who made it (engine, athlete, chat), when, and why.
   Any change can be undone.
 
@@ -1065,6 +1070,10 @@ history stay stage 3's (17); the screen edits nothing.
   The Publish block still says "The events to remove are those of a week that was
   generated again.", which leaves out the events of skipped and deleted sessions
   (14.2); its words are left to step 12.
+- **The coach** (step C1 of the coach, 2026-12-08). The coach's engine is built on
+  the server alone (15): Planning has no chat panel yet, and shows nothing of the
+  coach. The panel is step C2's (17); the routes it will read already answer
+  (`/coach`, `/coach/conversations`, 16).
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -1722,6 +1731,12 @@ step 4 of stage 3. What steps 2 and 3 said above stands unless changed here.
   Statistics and the pages of activities are asked for again, since the server
   rebuilt the loads before it answered. The lede of the section is unchanged.
 
+**Not built yet: the Coach section** (step C2 of the coach). Settings will say
+whether the coach is connected, the provider and the model, and what talking to the
+coach sends to the provider, in words, from the server's list. Since step C1 of the
+coach (2026-12-08) `GET /coach` already answers all of it (16); no screen reads it
+yet.
+
 ### 4.5 Main flows
 
 1. **First run:** log in → import the history → confirm the thresholds → set a goal,
@@ -1800,7 +1815,7 @@ flowchart LR
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, PyYAML |
+| Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, httpx2, PyYAML, anthropic |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) with types-PyYAML |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
 | Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
@@ -1832,6 +1847,17 @@ and loaded in `backend/tests/conftest.py`, holds for every run: derandomized, so
 the same examples are drawn on every run and CI cannot fail by chance; no database
 of examples, so nothing is kept between runs; no deadline; and 100 examples a
 property.
+
+anthropic, Anthropic's official Python library, came in step C1 of the coach,
+approved by the athlete on 2026-12-08 (D7, D10). It is the coach's adapter to
+Claude's API (15.5): it builds the requests, streams the answers and raises typed
+errors that the adapter maps to the contract's. Only `app/chat/providers/` imports
+it, and a test walks `backend/app` and holds that. `pyproject.toml` pins it
+`>=2.18.0`, and 2.18.0 is the version locked. It reaches the network through
+httpx2, like the rest of the backend: httpx is nowhere in `uv.lock`, so no second
+HTTP client came with it. It brought four packages into `uv.lock`: anthropic,
+docstring-parser 0.18.0, jiter 0.19.0 and sniffio 1.3.1. The whole backend suite
+stayed green with it (4,845 passed, the first piece of step C1).
 
 **Charts** (chosen on 2026-11-30, in stage 1). The application draws its own SVG and
 takes only the arithmetic of a chart from three small modules: d3-scale (axes and
@@ -1870,7 +1896,19 @@ my-friend-is-a-coach/
 │   │   ├── editing/       # commands, preview, history
 │   │   ├── adaptation/    # planned vs completed, weekly rules
 │   │   ├── publishing/    # workout text renderer, Intervals.icu events
-│   │   ├── chat/          # provider interface and tools (stage 4)
+│   │   ├── chat/          # the coach (15), step C1 of the coach:
+│   │   │   ├── contract.py    # messages, parts, events, errors: no provider's import
+│   │   │   ├── loop.py        # one turn: ask, run tools, store, bounds
+│   │   │   ├── shown.py       # what a provider is shown of a conversation
+│   │   │   ├── numbers.py     # the number check
+│   │   │   ├── store.py       # the only writer of the conversation tables
+│   │   │   ├── stored.py      # a message's parts as stored JSON
+│   │   │   ├── tool.py        # a tool, its refusal, the registry
+│   │   │   ├── sentences.py   # every fixed sentence of a turn
+│   │   │   ├── check.py       # the one command that makes a real call
+│   │   │   ├── prompts/       # coach.md, the stable instructions
+│   │   │   ├── providers/     # one adapter per provider: anthropic.py
+│   │   │   └── tools/         # the seven tools that read
 │   │   └── db/            # models and migrations
 │   └── tests/
 ├── frontend/              # React + TypeScript
@@ -1967,6 +2005,21 @@ Consequences the design must absorb:
 - **1 GB of storage.** Streams are stored as one compressed array per activity and
   channel, not one row per second (section 6).
 - **Nothing on local disk.** The container's filesystem does not survive a restart.
+- **One process** (step C1 of the coach). The production image starts one uvicorn
+  without `--workers`, and the coach rests on it: one turn at a time per
+  conversation is held by a lock in the process's memory (`CoachTurns`, 15.5), which
+  a second process would not see. A test reads the Dockerfile's command and fails if
+  it names `--workers`. The lock dies with the process, so a restart cannot leave a
+  conversation taken.
+- **A long streamed request** (step C1 of the coach). A turn of the coach is answered
+  as server-sent events for as long as the turn runs, 90 seconds by default and
+  longer in the worst cases of 15.5: the first request of the application that is
+  meant to last. The stream writes a keep-alive comment after every 10 seconds of
+  silence, so a pause while the model thinks does not look idle to the proxies on
+  the way, and its response says `X-Accel-Buffering: no`. How long the host lets a
+  request run, and whether its proxies pass the events on at once or hold them,
+  are not known (7.2, **Verify**). A turn the host cuts is not lost: what was
+  stored stays, and the same message sent again continues it (15.5).
 
 ### 5.5 Scheduled jobs
 
@@ -2159,8 +2212,41 @@ quarter of an hour more. It adds a few minutes a day of runners.
   forwarded chain. Passwords are never logged. Refused job calls (5.5) are logged
   with the client address, and never with the secret they sent.
 - **Secrets** live in the host's environment settings: session signing key, password
-  hash, Intervals.icu API key, job secret, webhook secret, database URL. The repository
-  carries only `.env.example`.
+  hash, Intervals.icu API key, job secret, webhook secret, database URL, and since
+  step C1 of the coach the model provider's key. The repository carries only
+  `.env.example`.
+- **The coach's settings** (step C1 of the coach, 2026-12-08). The application
+  starts without any of them: without a provider, or without its key, the coach is
+  off, `GET /coach` says it is not connected, and starting a conversation or sending
+  a message is refused with "The coach is not connected: no model provider is set"
+  (16). An empty value means not set for the provider, the key, the model and the
+  effort. Each number is held to its range when the application starts, and one out
+  of it stops the start with a sentence that names the variable.
+  - `COACH_PROVIDER`: `anthropic`, or not set (the coach is off). Any other value is
+    refused at start.
+  - `ANTHROPIC_API_KEY`: the key of Claude's API, a secret (`SecretStr`). It is paid
+    from the athlete's own credits (1.4). It is never logged and never put in an
+    error, and it is given only to the library's client, which sends it to Anthropic
+    with each request.
+  - `COACH_MODEL`: the model a new conversation is pinned to, `claude-opus-5-5` by
+    default.
+  - `COACH_EFFORT`: how hard the model thinks, `low`, `medium`, `high`, `xhigh` or
+    `max`; `medium` by default.
+  - `COACH_FALLBACKS`: whether a request the model refuses may be answered by
+    another Claude model on Anthropic's side; true by default (15.5).
+  - `COACH_TURN_SECONDS`: the time bound of one request of a turn, 90 by default,
+    from 10 to 600. It also bounds how long the library's client waits for one read
+    of an answer, so in the worst case a turn lasts longer than this (15.5).
+  - `COACH_TOOL_ROUNDS`: the tool rounds of one turn, 8 by default, from 1 to 20.
+  - `COACH_MAX_OUTPUT_TOKENS`: the most tokens one call of the provider may write,
+    thinking included, 16000 by default, from 1000 to 64000.
+  - `COACH_TURNS_PER_DAY`: the turns the athlete may start in a day of their
+    calendar, 50 by default, from 1 to 1000. The spend limit the athlete can set on
+    the key in Anthropic's console is the second guard, outside the application.
+- **A provider's error carries nothing of the provider.** The contract's errors hold
+  no response body and no text of the provider's, and none is chained to the
+  library's error. The adapter logs a failure by the library error's class and its
+  HTTP status only, and the athlete is told one fixed sentence of ours (15.5).
 - **One secret is also kept outside the host** (decided on 2026-12-01): the job
   secret, which the scheduled workflows have to send, is a GitHub Actions secret as
   well, next to the address of the service (5.5). It can start a job and read
@@ -2233,7 +2319,8 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. `reverted_by` is not built: it comes with undo (step 13 of stage 3, 12.4) |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
-| `chat_message` | role, content, tool calls | Stage 4 |
+| `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0024 (`0024_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
+| `conversation_message` | conversation, its number in it (`seq`), role (user, assistant, tool), parts; of an assistant message the stop reason, the provider's own form (`native`), the model, the four token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and the unsupported numbers; of a user message the id its sender gave it (`client_id`) and how and when its turn ended (`turn_end`, `turn_ended_at`) | One row for each message, in the neutral form of the contract (15.5), migration 0024. Messages are numbered from 1 in the order they were stored, and a number is taken once in a conversation (`uq_conversation_message_conversation_id_seq`): a second writer that read the same last number fails instead of interleaving. `parts` is a JSON list of the message's text, tool calls and tool results, each an object with its `type`, the shapes `app/chat/stored.py` writes and alone reads back; a tool result keeps the JSON text the model was shown. `native` is the provider's own form of an assistant message, its content blocks as the library serializes them, kept so the same provider is handed its own blocks back unchanged, thinking blocks included, which Claude's API asks for; it is kept only on an answer that ended with text or asked for tools, and is null on any other message. The token counts are set on every assistant message the provider ended, and on no other. `unsupported_numbers`, a JSON list of the numbers as written, is set only on the last message of a turn the coach finished, by the number check (15.4), and is null elsewhere. A user message carries its `client_id`, taken once in a conversation (`uq_conversation_message_conversation_id_client_id`), letters, digits, `_` and `-`, at most 64. A turn is a user message and every message after it up to the next user message; its end is stored on that user message, null while it is unfinished: `end` (the coach finished), `rounds` or `time` (a bound), `max_tokens` (the length limit of one answer), `refused` (the model declined), `stopped` (the athlete stopped it or the connection closed) or `closed` (a new message came while it was unfinished). An end once stored is never changed. Named checks hold each column null where its role does not have it, the five stop reasons and the seven ends, a stopped message with no `native`, the four counts set together and from 0, and `turn_ended_at` set with `turn_end`. `created_at` is the application's clock, by which the turns of the athlete's day are counted (16). No message is changed once stored, but for its turn's end; only `app/chat/store.py` writes the two tables. Deleting the conversation deletes them |
 
 **The plan's four tables** came with step 11 of stage 2 and migration 0014, which
 only adds them. They hold only what the step writes (decided by the athlete on
@@ -2578,6 +2665,14 @@ Fitness needs at least 120 days of load to be meaningful.
   Render's pages were read again on 2026-12-01 and still do not say); the batch is
   sized to stay far below any limit seen so far, and a batch that is cut off loses
   one activity's work.
+  Since step C1 of the coach (2026-12-08) the application has its first request
+  meant to last: a turn of the coach, streamed as server-sent events, 90 seconds by
+  default (5.4, 15.5). It is not sized below a limit, since none is known: the
+  stream sends a keep-alive after every 10 seconds of silence, and a turn the host
+  cuts is continued by the same message sent again. How long the host lets such a
+  request run, and whether its proxies pass the events on as they come, stay
+  **Verify**: the first real turns on the deployed service, in step C2 of the coach,
+  settle both, and this paragraph says what they found (R69).
 
 ### 7.3 Deduplication
 
