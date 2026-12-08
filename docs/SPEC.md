@@ -7542,10 +7542,12 @@ yet; nothing was spent on it.
 
 **Settled** by that run on 2026-12-08: the provider accepted both requests as the
 adapter builds them. That covers the model id `claude-opus-5-5`, which the answers
-named too; the effort; strict tools whose schemas carry `format`, the seven real
+named too; the effort, which was the default, `medium`, since `COACH_EFFORT` was
+not set in that run; strict tools whose schemas carry `format`, the seven real
 tools' definitions sent beside the made-up one; the binding control with its beta,
-and the fallback with its beta when `COACH_FALLBACKS` is on, its default, as far as
-being accepted in a request goes; the cache marks, 2,574 tokens written by the first
+and the fallback with its beta, which were in both requests, since `COACH_FALLBACKS`
+was not set in that run and is on by default, as far as being accepted in a request
+goes; the cache marks, 2,574 tokens written by the first
 call and 2,574 read by the second; an answer sent back in its `native` form with its
 tool call answered, which the second call accepted and ended with `end`; and the
 stop reasons `tool_use` and `end_turn`, read as the contract's `tool_use` and `end`.
