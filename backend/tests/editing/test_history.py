@@ -18,8 +18,10 @@ from app.editing.commands import (
     Command,
     Held,
     LockSession,
+    Refusal,
     RevertChange,
     SkipSession,
+    apply,
 )
 from app.editing.history import changed_later, reverted, reverts, takes_revert
 from app.methodology.loader import LoadedMethodology, load_file
@@ -157,3 +159,13 @@ def test_whether_a_change_takes_a_revert_now(three: LoadedMethodology) -> None:
     assert takes_revert(B, now, editing) == "past_change"
     assert takes_revert(C, now, editing) == "no_such_change"
     assert takes_revert(A, (ride, swim_skipped), editing) == "already_as_before"
+
+
+def test_a_list_apply_refuses_leaves_no_change_to_revert(three: LoadedMethodology) -> None:
+    ride, swim = week_of_two(three)
+    week = (ride, swim)
+    # The swim of Monday has passed: the list is refused, and no change is stored.
+    assert apply(week, [SkipSession(an_id(2))], editing_of(three)) == Refusal(
+        at=0, case="past_session"
+    )
+    assert takes_revert(A, week, editing_of(three)) == "no_such_change"

@@ -16,13 +16,14 @@ the float allowances of the checks (1e-9) mean nothing.
 import copy
 import functools
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, time, timedelta
 from pathlib import Path
 from typing import Any, get_args
 from uuid import UUID
 
+from hypothesis import assume
 from hypothesis import strategies as st
 
 from app.athlete.availability import SPORTS as WINDOW_SPORTS
@@ -40,12 +41,21 @@ from app.editing.commands import (
     LockSession,
     MoveSession,
     Origin,
+    Refusal,
     ReplaceSession,
     ResizeSession,
     SkipSession,
     Status,
     SwapSessions,
     UnlockSession,
+    apply,
+)
+from app.editing.options import (
+    SessionCommand,
+    SessionOption,
+    TemplateOption,
+    WeekOptions,
+    options,
 )
 from app.editing.preview import Checked
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
@@ -1452,33 +1462,237 @@ def edit_cases(draw: st.DrawFn) -> EditCase:
     return EditCase(held, commands, editing)
 
 
-# --- the revert of a change (step 13 of stage 3) --------------------------------------------
+# --- commands drawn from the options of a week (steps 12 and 13 of stage 3) ----------------
+
+# A length a resize takes when nothing refuses it first, for a resize not listed.
+_HOUR = 3_600
+
+# How a value is drawn: `st.DataObject.draw` in a test, the `draw` of a composite strategy.
+Draw = Callable[[st.SearchStrategy[Any]], Any]
+
+
+def session_command(
+    draw: Draw,
+    kind: SessionCommand,
+    one: SessionOption,
+    found: WeekOptions,
+    held: Held,
+    others: Sequence[UUID],
+    every_template: Sequence[str],
+) -> Command | None:
+    """A command of the kind naming the session: with arguments from the options when the
+    kind is listed, any otherwise. None when the options give nothing to send it with
+    (a listed replace with no template, a listed resize with no length)."""
+    listed = kind in one.takes
+    session = held.session
+    open_days = [day.day for day in found.days if day.open]
+    match kind:
+        case "move_session":
+            day = draw(st.sampled_from(open_days)) if listed else session.day
+            start = draw(st.sampled_from([session.start, time(5, 0), time(19, 30)]))
+            return MoveSession(one.id, day, start)
+        case "swap_sessions":
+            if listed:
+                return SwapSessions(one.id, draw(st.sampled_from(others)))
+            other = draw(st.sampled_from([*others, one.id]))
+            return SwapSessions(one.id, other)
+        case "replace_session":
+            if listed:
+                if not found.templates:
+                    return None
+                template = draw(st.sampled_from(found.templates))
+                level = (
+                    draw(st.none() | st.integers(0, template.levels - 1))
+                    if template.levels is not None
+                    else None
+                )
+                return ReplaceSession(one.id, template.id, level)
+            return ReplaceSession(one.id, draw(st.sampled_from(every_template)), None)
+        case "resize_session":
+            if listed:
+                assert one.lengths is not None
+                if not one.lengths:
+                    return None
+                return ResizeSession(one.id, draw(st.sampled_from(one.lengths)))
+            return ResizeSession(one.id, _HOUR)
+        case "change_level":
+            if listed:
+                assert one.levels is not None
+                return ChangeLevel(one.id, draw(st.integers(0, one.levels - 1)))
+            return ChangeLevel(one.id, 0)
+        case "skip_session":
+            return SkipSession(one.id)
+        case "delete_session":
+            return DeleteSession(one.id)
+        case "lock_session":
+            return LockSession(one.id)
+        case "unlock_session":
+            return UnlockSession(one.id)
+
+
+def addable(found: WeekOptions) -> list[TemplateOption]:
+    """The templates an add may name with arguments from the options: a key one, or an
+    easy one with a length."""
+    return [one for one in found.templates if one.key or one.lengths]
+
+
+def add_command(draw: Draw, found: WeekOptions, templates: Sequence[TemplateOption]) -> AddSession:
+    """An add from the options: one of `templates` (`addable`, not empty), its level or
+    one of its lengths, an open day and a start."""
+    open_days = [day.day for day in found.days if day.open]
+    template = draw(st.sampled_from(templates))
+    if template.key:
+        level = (
+            None
+            if template.levels is None
+            else draw(st.none() | st.integers(0, template.levels - 1))
+        )
+        seconds = None
+    else:
+        assert template.lengths
+        level = None
+        seconds = draw(st.sampled_from(template.lengths))
+    return AddSession(
+        day=draw(st.sampled_from(open_days)),
+        start=draw(st.sampled_from([time(5, 0), time(18, 0)])),
+        template=template.id,
+        level=level,
+        seconds=seconds,
+    )
+
+
+def _offered(
+    draw: Draw, sessions: Sequence[Held], editing: Editing, named: frozenset[UUID]
+) -> Command | None:
+    """One command the options of the week offer, a listed kind of a listed session whose id
+    is among `named`, or an add when the options allow one: the first, from a drawn place in
+    the list of what is offered, that the options give arguments for. None when nothing is
+    offered."""
+    found = options(sessions, editing, {})
+    phase = editing.methodology.phase(editing.phase)
+    every_template = [one.id for one in phase.key_sessions.templates] + [
+        one.id for one in phase.fill_sessions.templates
+    ]
+    held_by_id = {one.id: one for one in sessions}
+    changeable = [
+        one.id for one in found.sessions if "move_session" in one.takes and one.id in named
+    ]
+    offered: list[tuple[SessionOption, SessionCommand] | None] = [
+        (one, kind) for one in found.sessions if one.id in named for kind in one.takes
+    ]
+    templates = addable(found)
+    if found.adds and templates:
+        offered.append(None)
+    if not offered:
+        return None
+    first = draw(st.integers(0, len(offered) - 1))
+    for picked in (*offered[first:], *offered[:first]):
+        if picked is None:
+            return add_command(draw, found, templates)
+        one, kind = picked
+        others = [other for other in changeable if other != one.id]
+        command = session_command(
+            draw, kind, one, found, held_by_id[one.id], others, every_template
+        )
+        if command is not None:
+            return command
+    return None
+
+
+@dataclass(frozen=True)
+class TakenChange:
+    """A change the commands take: `case`, the week and what it is applied in as
+    `edit_cases` draws them, with the commands drawn from the week's options in place of
+    its own; `after`, the week as the change leaves it and the store keeps it, every
+    session given, then each session added with the id of its new row."""
+
+    case: EditCase
+    after: tuple[Held, ...]
+
+
+# The ids of the rows of sessions a change adds: no session of a drawn week has one (theirs
+# are from 1 to `_SESSIONS_MAX`, and the id of none is `NO_SUCH_ID`).
+_ADDED_FROM = 20_000
+
+# How many commands offered are tried before a week is set aside: only a change to what a
+# locked session already is can be refused, and few sessions are so.
+_TRIES = 3
+
+
+def _with_ids(given: int, answer: tuple[Held, ...]) -> tuple[Held, ...]:
+    added = tuple(
+        replace(one, id=UUID(int=_ADDED_FROM + number)) for number, one in enumerate(answer[given:])
+    )
+    return (*answer[:given], *added)
+
+
+@st.composite
+def taken_changes(draw: st.DrawFn) -> TakenChange:
+    """A change `apply` takes, with nothing discarded but a week that offers nothing.
+
+    `edit_cases` is drawn first and its commands are set aside, so its own examples do
+    not move. Then one command the week's options offer (a listed kind of a listed
+    session with arguments from the options, or an add when the options allow one),
+    which `tests/editing/test_options_properties.py` holds is applied. Then, when the
+    week as that command left it offers one more for a session stored before the change
+    (an added session has no id in a list sent), a second, kept when the two sent as one
+    list are applied. A command listed for a session already changed by hand and locked
+    may change nothing (`changes_nothing`); another offered is drawn then, up to
+    `_TRIES` in all.
+    """
+    case = draw(edit_cases())
+    sessions, editing = case.sessions, case.editing
+    stored_ids = frozenset(one.id for one in sessions if one.id is not None)
+    first: Command | None = None
+    answer: tuple[Held, ...] | None = None
+    for _ in range(_TRIES):
+        command = _offered(draw, sessions, editing, stored_ids)
+        if command is None:
+            break
+        found = apply(sessions, [command], editing)
+        if not isinstance(found, Refusal):
+            first, answer = command, found
+            break
+    # A week that offers nothing to change (every session passed, deleted or skipped and
+    # no day open for an add), or only changes to what a locked session already is.
+    assume(first is not None and answer is not None)
+    assert first is not None
+    assert answer is not None
+    commands: tuple[Command, ...] = (first,)
+    given = len(sessions)
+    if draw(st.booleans()):
+        second = _offered(draw, _with_ids(given, answer), editing, stored_ids)
+        if second is not None:
+            both = apply(sessions, [first, second], editing)
+            if not isinstance(both, Refusal):
+                commands, answer = (first, second), both
+    return TakenChange(replace(case, commands=commands), _with_ids(given, answer))
 
 
 @dataclass(frozen=True)
 class RevertCase:
-    """A change to revert and when: `case`, the week and the commands of the change, as
-    `edit_cases` draws them; `later`, the day the revert is asked on, in days from the
-    week's Monday; `named`, whether the revert names the change stored or an id no
-    change has."""
+    """A change to revert and when: `taken`, a change the commands take
+    (`taken_changes`); `later`, the day the revert is asked on, in days from the week's
+    Monday; `named`, whether the revert names the change stored or an id no change
+    has."""
 
-    case: EditCase
+    taken: TakenChange
     later: int
     named: bool
 
 
 @st.composite
 def revert_cases(draw: st.DrawFn) -> RevertCase:
-    """A change drawn by `edit_cases`, then, after everything it draws, so that its
-    examples are drawn as before: the day of the revert, most often the change's own
-    day, else from three days before the week to three days after it, so that the
-    change's sessions are ahead or passed; and whether the revert names the change,
-    most often it does."""
-    case = draw(edit_cases())
-    offset = (case.editing.today - case.editing.week.first_day).days
+    """A change drawn by `taken_changes`, then the day of the revert, most often the
+    change's own day, else from three days before the week to three days after it, so
+    that the change's sessions are ahead or passed; and whether the revert names the
+    change, most often it does."""
+    taken = draw(taken_changes())
+    editing = taken.case.editing
+    offset = (editing.today - editing.week.first_day).days
     later = draw(st.just(offset) | st.integers(-3, 9))
     named = draw(st.just(True) | st.booleans())
-    return RevertCase(case, later, named)
+    return RevertCase(taken, later, named)
 
 
 # --- the preview of a change (step 11 of stage 3) -------------------------------------------
