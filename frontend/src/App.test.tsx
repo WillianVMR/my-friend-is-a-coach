@@ -7,6 +7,7 @@ import {
   availabilityExample,
   availabilityOverridesExample,
   calendarExample,
+  coachExample,
   curveCheckExample,
   dataCheckExample,
   goalsExample,
@@ -52,6 +53,7 @@ const SETTINGS = {
     Response.json(availabilityOverridesExample),
   'GET /api/v1/preferences': () => Response.json(preferencesExample),
   'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
+  'GET /api/v1/coach': () => Response.json(coachExample),
 }
 
 /**

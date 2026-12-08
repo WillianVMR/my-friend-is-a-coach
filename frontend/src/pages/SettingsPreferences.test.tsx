@@ -7,6 +7,7 @@ import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
   availabilityExample,
   availabilityOverridesExample,
+  coachExample,
   goalsExample,
   methodologiesExample,
   planExample,
@@ -60,6 +61,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
     [METHODOLOGIES]: json(methodologiesExample),
+    'GET /api/v1/coach': json(coachExample),
     'GET /api/v1/plan': json(planExample),
     ...routes,
   })
@@ -124,6 +126,7 @@ describe('the preferences', () => {
       'Availability',
       'Preferences',
       'Methodology',
+      'Coach',
       'Destinations',
     ])
   })
@@ -282,8 +285,8 @@ describe('the way to the preferences', () => {
     const links = within(
       await screen.findByRole('navigation', { name: 'On this page' }),
     ).getAllByRole('link')
-    const link = links[links.length - 3]!
-    expect(links[links.length - 4]).toHaveTextContent('Availability')
+    const link = links[links.length - 4]!
+    expect(links[links.length - 5]).toHaveTextContent('Availability')
     expect(link).toHaveTextContent('Preferences')
     expect(link).toHaveAttribute('href', '#preferences')
     expect(document.getElementById('preferences')).toBe(

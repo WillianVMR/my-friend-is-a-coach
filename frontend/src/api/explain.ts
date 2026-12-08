@@ -1,3 +1,4 @@
+import type { TurnEnding } from './coach'
 import { ApiError } from './http'
 
 /**
@@ -24,14 +25,41 @@ export function explain(error: unknown): string {
       error.status === 422 ||
       detail.startsWith('Intervals.icu'))
   ) {
-    const wait =
-      error.retryAfterSeconds === null
-        ? ''
-        : ` Try again in ${minutes(error.retryAfterSeconds)}.`
-    return `${detail}.${wait}`
+    return withWait(detail, error.retryAfterSeconds)
   }
   // It is up and it failed: waiting would not help.
   return 'The server answered with an error.'
+}
+
+/** What a turn of the coach that was cut off says, in our own words. */
+export const CUT_OFF = 'The answer was cut off before it finished.'
+
+/**
+ * How a turn of the coach ended, when it did not end well (spec 15).
+ *
+ * An error or a stop is the server's fixed sentence, with the wait of a rate
+ * limit when the provider gave one. A cut is ours. A turn the coach finished
+ * says nothing, and neither does one the athlete stopped: they know, and the
+ * server's sentence for it comes with the conversation read again.
+ */
+export function explainTurnEnding(ending: TurnEnding): string | null {
+  switch (ending.how) {
+    case 'error':
+      return withWait(ending.data.detail, ending.data.retry_after_seconds)
+    case 'stopped':
+      return ending.data.detail
+    case 'cut':
+      return CUT_OFF
+    case 'done':
+    case 'aborted':
+      return null
+  }
+}
+
+/** A sentence of the server, ended once, and the wait when there is one. */
+function withWait(detail: string, seconds: number | null): string {
+  const ended = /[.!?]$/.test(detail) ? detail : `${detail}.`
+  return seconds === null ? ended : `${ended} Try again in ${minutes(seconds)}.`
 }
 
 function minutes(seconds: number): string {

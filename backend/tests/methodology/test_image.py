@@ -1,14 +1,21 @@
-"""The production image carries the installed methodology files (spec 9.1).
+"""The production image carries the installed methodology files (spec 9.1) and their coach
+notes (step C2 of the coach).
 
 They live next to the code, so the image has them if it copies the code and
-the build context keeps them.
+the build context keeps them. The patterns are tested against the path of the notes
+that ship, beside the Polarized file.
 """
 
 from fnmatch import fnmatch
 from pathlib import Path
 
+from app.methodology.notes import notes_path
+
 REPOSITORY = Path(__file__).resolve().parents[3]
 FILES = "backend/app/methodology/files"
+SHIPPED = f"{FILES}/polarized_80_20.yaml"
+# Where the Polarized file's coach notes go (`app.methodology.notes.notes_path`).
+NOTES = f"{FILES}/polarized_80_20.coach.md"
 
 
 def production_stage() -> list[str]:
@@ -54,6 +61,28 @@ def test_the_build_context_keeps_the_methodology_files() -> None:
     for pattern in patterns:
         assert not ignored(shipped, pattern), f"{pattern} leaves out {shipped}"
         assert not fnmatch("any.yaml", pattern), f"{pattern} leaves out .yaml files"
+
+
+def test_the_notes_path_is_where_the_loader_looks() -> None:
+    assert notes_path(REPOSITORY / SHIPPED) == REPOSITORY / NOTES
+    assert (REPOSITORY / NOTES).is_file()
+
+
+def test_the_build_context_keeps_coach_notes() -> None:
+    patterns = ignore_patterns()
+    assert patterns, "the .dockerignore was not read"
+    for pattern in patterns:
+        assert not ignored(NOTES, pattern), f"{pattern} leaves out {NOTES}"
+        assert not fnmatch("any.coach.md", pattern), f"{pattern} leaves out .coach.md files"
+        assert not fnmatch("any.md", pattern), f"{pattern} leaves out .md files"
+
+
+def test_the_check_of_the_build_context_sees_a_pattern_that_would_leave_notes_out() -> None:
+    assert ignored(NOTES, "**/*.md")
+    assert ignored(NOTES, "**/*.coach.md")
+    assert ignored(NOTES, "backend/app/methodology/files/*")
+    assert not ignored(NOTES, "docs")
+    assert not ignored(NOTES, "**/__pycache__")
 
 
 def test_the_check_of_the_build_context_sees_a_pattern_that_would_leave_them_out() -> None:
