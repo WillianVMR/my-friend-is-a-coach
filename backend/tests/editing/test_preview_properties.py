@@ -40,9 +40,12 @@ def test_a_side_adds_up_the_sessions_that_stand(case: PreviewCase) -> None:
     assert found.load == math.fsum(one.load for one in stand)
     assert found.seconds == sum(one.seconds for one in stand)
     assert sum(one.seconds for one in found.by_sport) == found.seconds
-    assert [one.sport for one in found.by_sport] == [
-        sport for sport in ("bike", "run", "swim") if any(one.sport == sport for one in stand)
-    ]
+    assert [one.sport for one in found.by_sport] == list(case.checked.sports)
+    assert all(
+        one.seconds == 0
+        for one in found.by_sport
+        if not any(each.sport == one.sport for each in stand)
+    )
     assert found.zones.total == found.seconds
     assert [one.id for one in found.sessions] == [
         one.id
@@ -64,7 +67,9 @@ def test_a_week_with_nothing_standing_only_decays(case: PreviewCase) -> None:
 
     assert found.load == 0.0
     assert found.seconds == 0
-    assert found.by_sport == ()
+    assert [(one.sport, one.seconds, one.load) for one in found.by_sport] == [
+        (sport, 0, 0.0) for sport in case.checked.sports
+    ]
     assert found.shares is None
     # No violation is of a session: none has a start.
     assert all(one.where.start is None for one in found.violations)

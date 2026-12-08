@@ -1478,8 +1478,13 @@ def preview_cases(draw: st.DrawFn) -> PreviewCase:
     )
     return PreviewCase(
         sessions=held,
+        # Drawn with every sport (`checked_weeks`' default), so the plan plans all three.
         checked=Checked(
-            context=checked.context, week=week.week, phase=week.phase, fatigue_before=fatigue
+            context=checked.context,
+            week=week.week,
+            phase=week.phase,
+            fatigue_before=fatigue,
+            sports=("bike", "run", "swim"),
         ),
         field=field,
         session=session,

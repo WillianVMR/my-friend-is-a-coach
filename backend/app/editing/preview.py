@@ -43,12 +43,15 @@ class Checked:
     """What a week is judged against: the validator's context (the plan's methodology,
     each day's windows, the limits, the fitness of the day before the week, the
     sessions of the week before, the planned days), the week, the name of its
-    phase, and the fatigue of the day before the week, a finite number from 0."""
+    phase, the fatigue of the day before the week, a finite number from 0, and
+    the sports the plan plans, in the order bike, run, swim, which a side lists
+    whether or not a session of theirs stands (as `GET /plan/weeks` does)."""
 
     context: WeekContext
     week: Week
     phase: PhaseName
     fatigue_before: float
+    sports: tuple[Sport, ...]
 
     def __post_init__(self) -> None:
         if not isinstance(self.context, WeekContext):
@@ -64,6 +67,10 @@ class Checked:
             or self.fatigue_before < 0
         ):
             raise ValueError("the fatigue before the week is a finite number from 0")
+        if not self.sports or self.sports != tuple(
+            sport for sport in _SPORT_ORDER if sport in self.sports
+        ):
+            raise ValueError("a plan plans one sport or more, once each, bike, run, swim in order")
 
 
 @dataclass(frozen=True)
@@ -82,8 +89,9 @@ class Side:
     """One side of a preview: the week before a change, or after it.
 
     `sessions` are the listed ones (not deleted), a skipped one among them, in
-    the order day, start, then the order given. Every other figure is of the
-    sessions that stand alone. `shares` is None where `shares_against` answers
+    the order day, start, then the order given. `by_sport` holds each of the
+    plan's sports, one with nothing standing at zeros. Every other figure is of
+    the sessions that stand alone. `shares` is None where `shares_against` answers
     None, in a week of no planned time.
     """
 
@@ -151,7 +159,6 @@ def side(sessions: Sequence[Held], checked: Checked) -> Side:
     )
     standing = _standing(sessions)
     seconds = sum(one.seconds for one in standing)
-    sports = [sport for sport in _SPORT_ORDER if any(one.sport == sport for one in standing)]
     zones = _zones(standing)
     shares = shares_against(
         zones, checked.context.methodology.phase(checked.phase).intensity_distribution
@@ -169,7 +176,8 @@ def side(sessions: Sequence[Held], checked: Checked) -> Side:
         sessions=tuple(listed),
         load=math.fsum(one.load for one in standing),
         seconds=seconds,
-        by_sport=tuple(_sport_sum(sport, standing, seconds) for sport in sports),
+        # Every sport the plan plans, as `GET /plan/weeks` lists them (`_planned_week`).
+        by_sport=tuple(_sport_sum(sport, standing, seconds) for sport in checked.sports),
         zones=zones,
         shares=shares,
         fitness=fitness,

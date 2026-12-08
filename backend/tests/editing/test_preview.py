@@ -23,6 +23,7 @@ from app.editing.commands import Held
 from app.editing.preview import Checked, preview, side, token
 from app.methodology.loader import LoadedMethodology, load_file
 from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.targets import resolve
 from app.planner.zones import TimeInZones
 from app.validation.violation import Where, violation
 from app.validation.week import WeekContext
@@ -64,17 +65,23 @@ def checked(three: LoadedMethodology) -> Checked:
         week=WEEK,
         phase="base",
         fatigue_before=FATIGUE_BEFORE,
+        sports=("bike", "run", "swim"),
     )
 
 
 def step(seconds: int, anchor: str, low: float, high: float, kind: str = "work") -> PlannedStep:
+    """A step whose resolved target is what `resolve` gives against `SNAPSHOT`, as the
+    week builder stores one: the numbers of each step are worked out by hand in
+    `test_the_made_up_steps_are_resolved_against_the_snapshot`."""
+    resolved = resolve(anchor, (low, high), SNAPSHOT)  # type: ignore[arg-type]
+    assert resolved is not None
     return PlannedStep(
         kind=kind,  # type: ignore[arg-type]
         seconds=seconds,
         anchor=anchor,  # type: ignore[arg-type]
         range=(low, high),
         power_equivalent=None,
-        resolved=(round(low * 100), round(high * 100)),
+        resolved=resolved,
     )
 
 
@@ -195,6 +202,45 @@ DELETED = held(
 GIVEN = (LONG, DELETED, RUN, SKIPPED, SWIM, STEADY, KEY)
 
 
+def _resolved(held: Held) -> list[tuple[int, int]]:
+    return [
+        one.resolved
+        for item in held.session.steps
+        for one in (item.steps if isinstance(item, PlannedRepeat) else (item,))
+    ]
+
+
+def test_the_made_up_steps_are_resolved_against_the_snapshot() -> None:
+    # Against SNAPSHOT (FTP 250, threshold pace 270 s/km, CSS 100 s/100 m), each
+    # end to the nearest whole number, a half going up (spec 10.2 step 7):
+    # CSS + 8 and + 12 = 108, 112; 270 / 0.75 = 360 and 270 / 0.65 = 415.38 -> 415;
+    # 250 x 0.5 = 125, x 0.6 = 150, x 1.05 = 262.5 -> 263, x 1.15 = 287.5 -> 288,
+    # x 0.7 = 175; 270 / 0.96 = 281.25 -> 281 and 270 / 0.9 = 300.
+    assert _resolved(SWIM) == [(108, 112)]
+    assert _resolved(RUN) == [(360, 415)]
+    assert _resolved(KEY) == [(125, 150), (263, 288), (125, 150), (125, 150)]
+    assert _resolved(SKIPPED) == [(150, 175)]
+    assert _resolved(LONG) == [(150, 175)]
+    assert _resolved(STEADY) == [(281, 300)]
+
+
+def test_the_made_up_week_breaks_three_rules_and_no_target(checked: Checked) -> None:
+    # Low's share is above its max (worked out below), the swim starts before the
+    # morning window, and the long ride outdoors is by power, not heart rate.
+    # Every target is the snapshot's, so S-TARGET finds nothing.
+    found = side(GIVEN, checked).violations
+
+    assert [(one.invariant, one.case, one.where) for one in found] == [
+        ("W-DIST", "low_above_max", Where(week_first_day=MONDAY)),
+        outside(MONDAY, time(5, 0)),
+        (
+            "S-ENV",
+            "outdoor_not_by_heart_rate",
+            Where(week_first_day=MONDAY, day=SATURDAY, start=time(6, 0)),
+        ),
+    ]
+
+
 def test_a_side_lists_every_session_not_deleted_by_day_and_start(checked: Checked) -> None:
     assert side(GIVEN, checked).sessions == (SWIM, RUN, KEY, SKIPPED, LONG, STEADY)
 
@@ -282,7 +328,12 @@ def test_a_week_with_nothing_standing_decays(checked: Checked) -> None:
     # No load: 40 e^(-7/42) = 33.8592689956 and 50 e^(-1) = 18.3939720586.
     assert found.load == 0.0
     assert found.seconds == 0
-    assert found.by_sport == ()
+    # Each of the plan's sports, at zeros.
+    assert [(one.sport, one.seconds, one.load, one.share) for one in found.by_sport] == [
+        ("bike", 0, 0.0, 0.0),
+        ("run", 0, 0.0, 0.0),
+        ("swim", 0, 0.0, 0.0),
+    ]
     assert found.zones == TimeInZones(low=0, moderate=0, high=0)
     assert found.shares is None
     assert found.fitness == pytest.approx(33.8592689956, abs=1e-9)
@@ -343,6 +394,27 @@ def test_a_checked_week_has_a_phase(checked: Checked) -> None:
         dataclasses.replace(checked, phase="race")  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    "sports", [(), ("run", "bike"), ("bike", "bike"), ("bike", "ski"), ("swim", "run")]
+)
+def test_a_checked_week_plans_its_sports_once_each_in_order(
+    checked: Checked, sports: tuple[str, ...]
+) -> None:
+    with pytest.raises(ValueError, match="one sport or more"):
+        dataclasses.replace(checked, sports=sports)  # type: ignore[arg-type]
+
+
+def test_a_side_lists_only_the_plans_sports(checked: Checked) -> None:
+    # A plan of the bike and the run: the week of the bike alone, the long ride,
+    # still lists the run, at zeros.
+    found = side((LONG,), dataclasses.replace(checked, sports=("bike", "run")))
+
+    assert [(one.sport, one.seconds, one.load, one.share) for one in found.by_sport] == [
+        ("bike", 5_400, 70.0, 1.0),
+        ("run", 0, 0.0, 0.0),
+    ]
+
+
 # --- the token ------------------------------------------------------------------------------
 
 PLAN = UUID(int=7)
@@ -373,12 +445,12 @@ PINNED_TEXT = (
     '"environment":"pool","key":false,"level":null,"load":20.0,"reason":"fill",'
     '"snapshot":{"css":100.0,"ftp":null,"lthr":null},"sport":"swim",'
     '"steps":[{"anchor":"css","kind":"work","offset":[8,12],"power_equivalent":null,'
-    '"resolved":[800,1200],"seconds":1800}],"template_id":"swim_made_up_easy"},'
+    '"resolved":[108,112],"seconds":1800}],"template_id":"swim_made_up_easy"},'
     '"start":"05:00:00","status":"planned","title":"Made-up easy swim"}],'
     '"violations":[{"case":"outside_window","invariant":"S-WINDOW",'
     '"where":{"day":"2026-11-23","start":"05:00:00","step":null,"week":"2026-11-23"}}]}'
 )
-PINNED_TOKEN = "6224cad6ec41a6a388b52b78898de4983ef2a829607635002ee7c1d5e02843cb"
+PINNED_TOKEN = "3304e7260b49c638f40f20c2356e386762b9363e88c9819cfedf57ba730581cc"
 
 
 def test_the_token_of_a_fixed_week_is_pinned() -> None:
