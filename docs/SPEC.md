@@ -8987,6 +8987,21 @@ Of two new migrations, the one merged later takes the next revision, and
 What the plan of the stage found open is not settled by this approval. Each such
 point is ruled on in the plan of the step that needs it.
 
+**Added on 2026-12-08,** decided by the athlete: the order of the work is a brief
+for each week, built by lane B next and recorded by its own step; then the coach, in
+lane A; then the other methodologies (steps 18 to 20). The coach's steps take no
+number of the twenty-one, so steps 11 to 21 keep theirs:
+
+- **C1, the coach's engine:** the provider contract, the Claude adapter, the loop,
+  the tools that read, the prompt, the conversations stored and the routes, on the
+  server alone (15). Built on 2026-12-08 ("Built so far", below).
+- **C2, the coach on the screen:** the coach notes for Polarized, written from the
+  sources its file lists and reviewed by the athlete before they ship; the chat
+  panel on Planning; the Coach section of Settings (4.2, 4.4).
+- **C3:** the coach proposing a week's brief, once the brief is built (15.1).
+
+C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
+
 **Built so far:**
 
 - The profile (step 1; 3.1, 4.4, 6, 16), on 2026-12-05. `GET /athlete` answers the
@@ -9731,11 +9746,113 @@ point is ruled on in the plan of the step that needs it.
     `ApplyThreshold` (step 14). A level set by hand does not carry to the next week
     (R33). Of the screen lines under "Done when", the step meets none yet: each
     needs step 12 or 13. Open: R57, R58, R59, R60 and R61.
+- The coach's engine (step C1 of the coach; 1.4, 2, 4.2, 4.4, 5.2, 5.3, 5.4, 5.6, 6,
+  7.2, 15, 16, 18, Appendix A), on 2026-12-08. The provider-neutral contract, the
+  Claude adapter, the loop and its bounds, the seven tools that read, the prompt,
+  the conversations stored, and the coach's routes with a turn streamed; on the
+  server alone, with no screen (15, 16). Migration 0024 (`0024_conversation`): the
+  tables `conversation` and `conversation_message` (6). One new dependency,
+  `anthropic` (5.2). The coach reads and explains and changes nothing; it picks,
+  sets or proposes no number.
+  - **Decided by the athlete** on 2026-12-08, with the design of the coach's first
+    two steps, approved that day with eleven decisions: the dependency `anthropic`;
+    Claude Opus 5.5 (`claude-opus-5-5`) at medium effort by default, both settings;
+    what the coach may read is what its seven tools return, and sleep, HRV and
+    resting heart rate are not among them yet; conversations are stored until the
+    athlete deletes them, and the coach has no memory across conversations; a
+    number in a reply that the tools did not give is shown with a warning, not
+    hidden and not regenerated; one turn is bounded to 8 tool rounds and 90
+    seconds, both settings; Anthropic's refusal fallback is on by default, a
+    setting; replies are plain text, with no new frontend library; two pull
+    requests, C1 and then C2; one real call to the provider at the end of C1, on the
+    athlete's yes for that run; and a daily ceiling of 50 turns, a setting. Earlier
+    the same day: the zero budget of 1.4 was meant for the infrastructure, and the
+    model's API, paid from the athlete's own credits, is allowed; the coach works on
+    demand only, nothing calling a model unless the athlete sends a message; the
+    provider is Claude's API first, behind a provider-neutral contract and a loop of
+    our own (D10); and the order of the work (above).
+  - **Rulings of the checker,** made while the design was checked and while C1's
+    pieces were checked; they remain rulings of step C1, not the athlete's
+    decisions: the same `client_id` continues an unfinished turn and replays a
+    finished one, and a new message closes an unfinished turn first; a closed
+    connection is Stop, and the text shown so far is kept; one turn at a time in a
+    conversation, by a lock in the process, which rests on the service being one
+    process (5.4), the message's number as backstop; the host's request limit stays
+    a **Verify**, and the stream sends a keep-alive; the number check counts as
+    supported everything the model was shown in the conversation, the instructions
+    and what the athlete wrote, not only the turn's results; a turn the model
+    refused is left out of what is sent later; requests are append-only and ask the
+    API to drop a thinking block whose history changed rather than fail; the ceiling
+    of one call's output is `COACH_MAX_OUTPUT_TOKENS`, 16000 by default, and the
+    tool rounds `COACH_TOOL_ROUNDS`; the cache's five minutes are left as they are;
+    `get_activity` leaves out the resting heart rate a heart-rate load used; a load
+    history goes out at full precision, at most 180 days a call.
+  - **Rulings made while building:** a conversation starts with an empty title,
+    which its first message sets once, at most 60 characters cut on a word boundary
+    (6); a conversation never written in is not listed; `POST /coach/conversations`
+    answers 200; a message's text is 1 to 4,000 characters once trimmed, and its
+    `client_id` a UUID; an answer that reached its length limit keeps its text and
+    not its calls; a provider's failure leaves the turn unfinished, its text not
+    stored; the time bound is of the request, the rounds of the turn as stored; the
+    day's ceiling counts the messages of deleted conversations too, and a turn sent
+    again is not counted again; the stream's `stopped` can be `closed`, for a turn a
+    new message closed, sent again, and an exception of ours is the error
+    `interrupted`; any stop reason of Anthropic's but the five the loop can go on
+    from is a provider error; no read of an answer waits longer than the turn's
+    seconds; every coach number is held to a range at start (5.6); the week's target
+    load and phase are `get_plan`'s and not `get_week`'s, `get_methodology` gives no
+    template's levels or targets, and `get_athlete_state` also gives the event in
+    force (15.3); the three numbers of the prompt, 100, 42 and 7, pinned by a test
+    (15.4); and the check command sends the seven tools' definitions beside its
+    made-up tool, and makes a second call when the model asks for a tool (15.5).
+  - **Names made public** in `app/api/`, for the tools to read what the screens
+    read: `read_profile` and `read_thresholds` (`athlete.py`), `read_load` with
+    `PeriodBackwards` (`stats.py`), `read_calendar` with `PeriodRefused`
+    (`calendar.py`), `read_plan` and `read_planned_session` with `NoSuchSession`
+    (`plan.py`), `read_activity` (`activities.py`), `read_methodologies` and
+    `read_methodology` (`methodologies.py`), and `read_goals` (`goals.py`). The
+    routes call them, and no answer changed.
+  - **The pieces,** in order: the dependency and a test of the library as installed
+    (`cffc3cb`, `8e8389a`); the contract (`a6c0a6d`, with `Alive` in `8893c65`); the
+    stand-in provider (`f847fbd`); the tables, migration 0024 (`55bf0b5`); the stored
+    parts and the store (`c400532`, `2cb6096`, `ef215c1`); a tool and the registry
+    (`e63f1a2`); what a provider is shown (`afeffc7`); the number check (`4364f31`);
+    the loop (`b8579cf`, `21b7eaf`); the public reads (`6ea2b9e`, `b380b63`,
+    `de3d6bc`, `fe46029`, `1bce008`, `7f6b184`, `7d411e6`, `7dc7229`); the seven
+    tools (`494daaa`, `43cd048`, `46bc205`, `5e0473b`, `c522399`, `c14b48e`,
+    `ecdb146`, `7f4503b`, `c5ded31`); the settings (`ec4a636`); the Claude adapter
+    (`91135de`, `27178ae`, `8d7028d`, `5929bbb`, `669b13d`); the prompt (`7bc8555`,
+    `8e745b9`); the routes and the stream (`e0e799e`, `bbc1ec9`, `fdccfbd`); the
+    examples and the frontend's types (`d7f64de`); the check command (`39ba020`);
+    and this record, in the spec, `CLAUDE.md`, the README and `.env.example`.
+  - **How it was checked,** as far as this record knows it: each piece's diff read
+    by the checker; the whole backend suite run once with the dependency added,
+    4,845 passed; the prompt checked claim by claim against the code by the checker;
+    for the routes, 1,432 chat and API tests and the frontend's lint, format check
+    and type check run again by the checker. Tests reach no model: every one runs on
+    the stand-in provider, or on the library over a stand-in transport.
+  - **What it changed** for the rest of the application: no answer of a route that
+    existed before; the frontend gained the coach's types and examples and no
+    screen.
+  - **What is left:** step C2: the coach notes for Polarized, the sources of the
+    file given ids, the panel, the Coach section, the coach's routes added to the
+    test of the routes a screen reads, and the first real turns on the deployed
+    service, which settle the Verify of 7.2 and 15.5 (R69, R70); the one real call
+    is recorded in 15.5. The prompt says that Generate plans from the inputs on
+    Settings, which the week brief changes: whichever of the two pull requests,
+    this step's and the brief's, merges second brings the prompt in line. The
+    other branch holds a migration 0024 of its own: the pull request merged second
+    renumbers its own. Step C3 (15.1). D1 and D2 are not reworded by this step.
+    Open: R66 to R74.
 
 ### Stage 4 — Adaptation and conversation
 
 **Builds:** planned-to-completed matching; adaptation rules and report; recovery
-signals; chat provider, tools and panel.
+signals; and what the conversation layer adds to reading and explaining: a request
+in plain language turned into commands and previewed, the summary of the adaptation
+report, and the tools they need (15.1, 15.3). The chat provider, the tools that read
+and the loop were built in step C1 of the coach (stage 3, above), and the panel comes
+with step C2.
 
 **Done when:**
 
@@ -9744,6 +9861,9 @@ signals; chat provider, tools and panel.
 - A chat request to move a session produces the same preview as the manual action and
   changes nothing until confirmed.
 - No reply in the test conversations contains a number absent from tool results.
+  Since step C1 of the coach such a number is not hidden from the athlete: the
+  number check lists it and the reply is shown with a warning (decided by the
+  athlete on 2026-12-08, 15.2, 15.4).
 
 ### Stage 5 — Later
 
@@ -9776,7 +9896,7 @@ of it: it is stage 2.
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
 | R13 | Health data on a public cloud; public repository | Exposure | Login, secrets in environment, no data in logs or commits. A job answers with no body, and every run of the workflow takes the same time, because its log is public (5.5) |
-| R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function |
+| R14 | No zero-cost LLM is good enough at tool calling | Weak chat | Contract is provider-neutral; manual editing covers every function. Set aside on 2026-12-08, decided by the athlete: the zero budget is for the infrastructure, and the coach runs on Claude's API, paid from the athlete's own credits (1.4, D10). The contract stays provider-neutral (15.5). What the paid API costs, and how it is bounded, is R66 |
 | R15 | The scheduler finds no feasible week for tight availability | No plan | Fixed relaxation order and an explicit infeasibility report. Built in step 10 of stage 2 (10.2, 10.3): the week builder searches the amounts of easy riding and every count of key sessions down to the phase's least, each attempt judged by the checks of 11.1, and when no week passes it refuses in one of five fixed sentences, never with an exception, `no_week_passes` naming the invariants that stood in the way; a property holds that it never raises (11.2). Narrowed in step 11 of stage 2 (decided by the athlete on 2026-12-04): a refused Generate stores nothing, and Planning shows its one fixed sentence as an alert under the button; for `no_week_passes` the sentence goes on with "In the way:" and the check of each invariant that stood in the way, as table 11.1 writes it (4.2, 10.2). What is missing before the builder runs is listed on Planning and Settings, each item leading to where it is put right (4.4). Open: the sentence names the rules in the way, not which window or session to change |
 | R16 | Recovery signals read as medical advice | Misuse | Labeled as decision support everywhere they appear |
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
@@ -9824,6 +9944,15 @@ of it: it is stage 2.
 | R59 | The preview projects fitness, fatigue and form on the week's Sunday by stepping planned load over all seven days from the day before the week, whatever of the week was already done (12.1, a ruling of step 11 of stage 3). Found in step 11 of stage 3 | In a week under way the figures are those of the plan, not of the training done in its first days: a session missed, or done harder than planned, on a day gone by does not show in them | Open. The token leaves the training done out, so reading the series up to its last day for the days already done, as Generate's fitness does for the days before the week, would not by itself refuse an apply |
 | R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Open. Planning asks before a week is replaced (4.2). Whether a skip or a delete should lock the session, or the question name the week's edits, is the athlete's to decide, with step 12 or step 14 |
 | R61 | The copy of a plan's inputs names the week before by its plan and its place in the cycle, not by its sessions, and since step 11 of stage 3 that plan's sessions change in place (10.2, "The place in the cycle"). Found while writing the documents of step 11 of stage 3 | Once the next week is generated, an edit of the week before that changes neither the fitness nor the reference load of the next week's copy (a session's start moved on its own day, or a session replaced by one of the same planned load on its day) leaves that week's Generate the same plan: it answers the stored week, made and checked against the week before as it was, and writes nothing, so the checks that look back across the two weeks (`W-SPACING`, `W-HARDROW`, `W-CROSS`, 11.1) are not made again | Open. A preview of a change to the next week checks it against the week before as it stands now (12.1). The copy could name the week before's newest change as well as its plan |
+| R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach; the rows from R62 to R65 belong to another step's branch | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (8), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Open: no screen shows the tokens yet (step C2) |
+| R67 | The number check is a net, not a proof (15.2, 15.4). Found in step C1 of the coach | A wrong number that happens to equal a number shown, such as a difference worked out from two numbers and found elsewhere, passes; a small whole number is supported by every value within a half of it; a number written in words, or after a word, is not read; the text kept from a turn that did not finish is not checked | Open. The prompt tells the coach to work out no number, and the check flags what it can; the athlete decided on 2026-12-08 that a flagged reply is shown with a warning, not hidden or regenerated. Changing what the check accepts changes that promise, and its rules are pinned by tests |
+| R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows in step C2, and in the README (15.3, 15.5). A new field of a tool is a new thing sent, and the list names each tool (16) |
+| R69 | How long the free host lets a request run, and whether its proxies pass server-sent events on at once, are not known, and the coach's turn is the application's first request meant to last (5.4, 7.2). Found in step C1 of the coach | The host could cut a turn, or hold its events and deliver the reply at once at the end | Open, **Verify** in 7.2: the first real turns on the deployed service, in step C2 of the coach, settle it. Meanwhile the stream sends a keep-alive after every 10 seconds of silence and says `X-Accel-Buffering: no`, the turn's time is a setting, and a turn the host cuts is continued by the same message sent again, losing what was not stored (15.5). Events held would still bring the whole reply at the end; the fix would be in the response's headers |
+| R70 | While the model thinks with nothing to show, the provider's library passes no event on, so a stop and the time bound take effect only at its next event (15.5). Found in step C1 of the coach | After Stop or a closed tab the conversation stays taken until then: in the worst case, a provider that sends nothing, about three times `COACH_TURN_SECONDS` and the library's pauses, about four and a half minutes with the defaults. A new message or a delete meanwhile is refused with "The coach is still answering in this conversation" | Open, **Verify** in 15.5: the first real turns of step C2 measure the silent stretch. If it is long, either ask the provider for summarized thinking, so deltas flow, or have the screen wait and try again |
+| R71 | One turn at a time per conversation is held by a lock in the process's memory (`CoachTurns`), which rests on the service being one process (5.4, 15.5). Found in step C1 of the coach | With several workers or instances, two turns could run in one conversation at once | The production image starts one uvicorn without `--workers`, and a test reads the Dockerfile's command and fails if it names them. The message's number, taken once in a conversation, makes a second writer fail rather than interleave (6). A lock every process sees would be needed before more than one runs |
+| R72 | A request binds each thinking block to the prompt, the tools and every message before it, and a deploy that changes the prompt or the tools, as a methodology's coach notes will, changes that history for every older conversation (15.5). Found in step C1 of the coach | An older conversation continued after such a deploy loses its earlier thinking blocks: Anthropic's API drops them, as the request asks, instead of failing; the model then reasons on without its earlier reasoning | Open, by design (a ruling of step C1): the adapter logs how many blocks were dropped, by reason. The requests are append-only, so nothing else of a conversation changes |
+| R73 | A conversation is pinned to the provider and the model that started it (6). Found in step C1 of the coach | After `COACH_MODEL` or `COACH_PROVIDER` changes, an older conversation cannot be continued: a message to it is refused with "This conversation was started with another model. Start a new one." | Open, by design: its assistant messages keep the provider's own form, which only that provider takes back. The conversation can still be read and deleted |
+| R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call has confirmed it (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open, **Verify** in 15.5: the one real call of 15.5, on the athlete's yes, shows whether the request is accepted, and the first real turns of step C2 show the rest. Which model a fallback's answer names cannot be provoked by that call |
 
 ---
 
@@ -9854,6 +9983,12 @@ of it: it is stage 2.
 | **Locked session** | A session the engine will not change. A session changed by hand is locked; until step 14 Generate again refuses a week that holds one (12.1, 10.2) |
 | **Skipped session** | A planned session kept and marked as not to be done: it is listed, adds nothing to its week and is not published (12.1, 14.2) |
 | **Readiness** | Green, amber or red, from HRV, resting HR and sleep |
+| **Coach** | The conversation layer of chapter 15: a model that reads the athlete's data through tools and explains it. Since step C1 of the coach it reads and explains, and changes nothing (15.1) |
+| **Conversation** | The athlete's exchange with the coach, kept as numbered messages and pinned to the provider and model that started it (6, 15.5) |
+| **Turn** | One message of the athlete and everything the coach does to answer it, up to its end; at most `COACH_TURNS_PER_DAY` a day (15.5) |
+| **Tool round** | One answer of the model that asks for tools, and the results of those tools sent back; at most `COACH_TOOL_ROUNDS` in a turn (15.5) |
+| **Unsupported number** | A number in the coach's reply that nothing the model was shown supports, by the rules of the number check; the reply is shown with a warning (15.2, 15.4) |
+| **Stand-in provider** | The made-up model provider the tests talk to; no test, check or CI run reaches a real model (15.5) |
 
 ## Appendix B. References
 
