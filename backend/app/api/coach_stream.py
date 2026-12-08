@@ -35,9 +35,19 @@ provider error, which leaves the turn unfinished, so the same `client_id`
 continues it.
 """
 
+import asyncio
 import logging
+import queue
 import threading
+import time
 import uuid
+from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass
+
+from starlette.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
+
+from app.chat.loop import Done, Failed, Stopped, TurnEvent
 
 logger = logging.getLogger("app.chat")
 
@@ -53,6 +63,17 @@ QUEUE_SIZE = 256
 STALL_SECONDS = 30.0
 # How often a thread that waits for room looks at the stop.
 _PUT_SECONDS = 0.1
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    """The turn ended in an exception of ours, or without its last event."""
+
+
+type Outcome = TurnEvent | Interrupted
+
+# Run the turn: given what to ask for a stop, the loop's events.
+type RunTurn = Callable[[Callable[[], bool]], Iterator[TurnEvent]]
 
 
 class CoachTurns:
@@ -93,3 +114,137 @@ class CoachTurns:
         """The threads of turns that may still be running."""
         with self._guard:
             return tuple(self._threads)
+
+
+class _End:
+    """The last item of the queue: nothing follows."""
+
+
+_END = _End()
+
+
+def _last(event: TurnEvent) -> bool:
+    return isinstance(event, Done | Stopped | Failed)
+
+
+class TurnStream:
+    """One turn: its worker thread, its queue, its stop, and the body of its response.
+
+    Made inside the event loop that serves the response, after the route took
+    the conversation; from `start` on, the thread frees it.
+    """
+
+    def __init__(
+        self,
+        *,
+        turns: CoachTurns,
+        conversation_id: uuid.UUID,
+        run: RunTurn,
+        encode: Callable[[Outcome], bytes],
+        keep_alive_seconds: float,
+    ) -> None:
+        self.turns = turns
+        self.conversation_id = conversation_id
+        self.run = run
+        self.encode = encode
+        self.keep_alive_seconds = keep_alive_seconds
+        self.stop = threading.Event()
+        self._loop = asyncio.get_running_loop()
+        self._ready = asyncio.Event()
+        self._queue: queue.Queue[bytes | _End] = queue.Queue(QUEUE_SIZE)
+
+    def start(self) -> None:
+        """Start the worker thread. If it cannot start, the conversation is freed here."""
+        thread = threading.Thread(target=self._work, name="coach-turn", daemon=True)
+        try:
+            self.turns.started(thread)
+            thread.start()
+        except BaseException:
+            self.turns.release(self.conversation_id)
+            raise
+
+    # --- the worker thread ---
+
+    def _work(self) -> None:
+        ended = False
+        try:
+            for event in self.run(self.stop.is_set):
+                if ended:
+                    # Nothing goes out after the last event.
+                    continue
+                self._put(self.encode(event))
+                ended = _last(event)
+            if not ended:
+                logger.warning("The coach's turn ended without its last event")
+        except Exception as error:
+            # By its type only: its message could hold the athlete's data.
+            logger.warning("The coach's turn ended in an error: %s", type(error).__name__)
+        finally:
+            try:
+                if not ended:
+                    self._put(self.encode(Interrupted()))
+            finally:
+                self.turns.release(self.conversation_id)
+                self._put(_END)
+
+    def _put(self, item: bytes | _End) -> None:
+        """Put an item on the queue for the response, unless the stop is set: then nobody
+        reads it. A queue that stays full for `STALL_SECONDS` sets the stop."""
+        deadline = time.monotonic() + STALL_SECONDS
+        while not self.stop.is_set():
+            try:
+                self._queue.put(item, timeout=_PUT_SECONDS)
+            except queue.Full:
+                if time.monotonic() >= deadline:
+                    logger.warning("The coach's stream was not read: its turn is stopped")
+                    self.stop.set()
+                continue
+            self._wake()
+            return
+
+    def _wake(self) -> None:
+        try:
+            self._loop.call_soon_threadsafe(self._ready.set)
+        except RuntimeError:
+            # The event loop is closed: the response is gone.
+            self.stop.set()
+
+    # --- the response ---
+
+    async def body(self) -> AsyncIterator[bytes]:
+        """The events as they come, and a keep-alive after each silence of
+        `keep_alive_seconds`, until the end marker."""
+        while True:
+            # Cleared before the queue is looked at, so a wake that comes after
+            # the look is not lost.
+            self._ready.clear()
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                try:
+                    await asyncio.wait_for(self._ready.wait(), self.keep_alive_seconds)
+                except TimeoutError:
+                    yield KEEP_ALIVE
+                continue
+            if isinstance(item, _End):
+                return
+            yield item
+
+
+class TurnResponse(StreamingResponse):
+    """The stream of a turn. However the response ends, read to its end, cancelled by a
+    client that went away, or failed, the turn's stop is set."""
+
+    def __init__(self, stream: TurnStream) -> None:
+        super().__init__(
+            stream.body(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+        self._stream = stream
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._stream.stop.set()

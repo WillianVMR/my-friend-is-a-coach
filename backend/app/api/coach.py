@@ -15,24 +15,27 @@ turn: the provider caches them, and binds its thinking to them.
 
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel
-from sqlalchemy import func, select
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import State
 
 from app.api.athlete import NO_ATHLETE
-from app.api.coach_stream import CoachTurns
+from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
 from app.athlete.inputs import the_athlete
 from app.auth.session import require_session
 from app.chat import store
-from app.chat.contract import ChatProvider, ProviderNotConfigured
+from app.chat.contract import ChatProvider, ProviderNotConfigured, Usage
+from app.chat.loop import Bounds, Done, Failed, Reading, Stopped, TextOut, TurnEvent, run_turn
+from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
-from app.chat.sentences import FAILED, STOPPED
+from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
 from app.db.models import Conversation, ConversationMessage
 from app.db.session import get_session
@@ -40,11 +43,19 @@ from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1", tags=["coach"], dependencies=[Depends(require_session)])
 
+# The stable instructions of every turn in this step: the prompt without notes.
+INSTRUCTIONS = instructions(notes=None)
+
 # --- the route's own fixed sentences ------------------------------------------------------------
 
 NOT_CONNECTED = FAILED["not_configured"]
 NO_SUCH_CONVERSATION = "There is no such conversation"
 TURN_RUNNING = "The coach is still answering in this conversation"
+OTHER_MODEL = "This conversation was started with another model. Start a new one."
+INTERRUPTED = "The coach's answer was interrupted by an error on the server"
+
+# The longest message the athlete may send, after trimming.
+TEXT_LENGTH = 4000
 
 # --- what leaves the application -----------------------------------------------------------------
 
@@ -202,6 +213,109 @@ class ConversationDetail(BaseModel):
     # Every call of the provider in it, summed.
     tokens: Tokens
     messages: list[ShownMessage]
+
+
+class Said(BaseModel):
+    """A message of the athlete."""
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TEXT_LENGTH)
+    ]
+    # Made by the client; sent again, the same turn is replayed or continued.
+    client_id: uuid.UUID
+
+
+# --- the events of a stream -----------------------------------------------------------------------
+
+# Why a turn failed: the loop's kinds (`app.chat.sentences.FailedKind`), and the
+# route's own for a turn that ended in an exception of ours.
+ErrorKind = Literal[
+    "not_configured",
+    "key_refused",
+    "rate_limited",
+    "overloaded",
+    "provider_error",
+    "refused",
+    "ceiling",
+    "interrupted",
+]
+
+
+class TextEvent(BaseModel):
+    """`text`: a piece of the reply."""
+
+    text: str
+
+
+class ToolEvent(BaseModel):
+    """`tool`: the coach is reading something."""
+
+    label: str
+
+
+class DoneEvent(BaseModel):
+    """`done`: the coach finished."""
+
+    message_id: uuid.UUID
+    unsupported_numbers: list[str]
+    tokens: Tokens
+
+
+class StoppedEvent(BaseModel):
+    """`stopped`: the turn stopped before the coach finished."""
+
+    reason: StoppedKind
+    detail: str
+
+
+class ErrorEvent(BaseModel):
+    """`error`: the turn failed."""
+
+    kind: ErrorKind
+    detail: str
+    retry_after_seconds: int | None
+
+
+def _tokens(usage: Usage) -> Tokens:
+    return Tokens(
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cache_read_tokens=usage.cache_read_tokens,
+        cache_write_tokens=usage.cache_write_tokens,
+    )
+
+
+def _event(name: str, payload: BaseModel) -> bytes:
+    # Pydantic writes JSON on one line: a line break in a value is escaped.
+    return f"event: {name}\ndata: {payload.model_dump_json()}\n\n".encode()
+
+
+def encode(outcome: Outcome) -> bytes:
+    """An event of the turn as a server-sent event."""
+    match outcome:
+        case TextOut(text=text):
+            return _event("text", TextEvent(text=text))
+        case Reading(label=label):
+            return _event("tool", ToolEvent(label=label))
+        case Done(message_id=message_id, unsupported_numbers=found, usage=usage):
+            return _event(
+                "done",
+                DoneEvent(
+                    message_id=message_id, unsupported_numbers=list(found), tokens=_tokens(usage)
+                ),
+            )
+        case Stopped(reason=reason):
+            return _event("stopped", StoppedEvent(reason=reason, detail=outcome.sentence))
+        case Failed(kind=kind, retry_after_seconds=wait):
+            return _event(
+                "error",
+                ErrorEvent(kind=kind, detail=outcome.sentence, retry_after_seconds=wait),
+            )
+        case Interrupted():
+            return _event(
+                "error",
+                ErrorEvent(kind="interrupted", detail=INTERRUPTED, retry_after_seconds=None),
+            )
 
 
 # --- reading a conversation -----------------------------------------------------------------------
@@ -410,3 +524,95 @@ def delete_conversation(conversation_id: uuid.UUID, request: Request) -> Respons
     finally:
         turns.release(conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- the stream -----------------------------------------------------------------------------------
+
+
+def _find(engine: Engine, conversation_id: uuid.UUID) -> tuple[uuid.UUID, store.ConversationInfo]:
+    """The athlete's id and the conversation, in a short session closed before the stream."""
+    with Session(engine) as session:
+        athlete = the_athlete(session)
+        if athlete is None:
+            raise _not_found()
+        try:
+            return athlete.id, store.find_conversation(session, athlete.id, conversation_id)
+        except store.ConversationNotFound:
+            raise _not_found() from None
+
+
+_STREAMED = (
+    "The turn as server-sent events: text, tool, and last exactly one of done, "
+    "stopped and error, with keep-alive comments between"
+)
+
+
+@router.post(
+    "/coach/conversations/{conversation_id}/messages",
+    responses={
+        200: {"description": _STREAMED, "content": {"text/event-stream": {}}},
+        **_NOT_FOUND,
+        409: {
+            "description": (
+                "The coach is not connected, a turn is already running in the conversation, "
+                "or the conversation was started with another model"
+            )
+        },
+    },
+)
+async def send_message(conversation_id: uuid.UUID, said: Said, request: Request) -> Response:
+    """Answer the athlete's message as a stream. The same `client_id` sent again replays a
+    finished turn without asking the model, and continues an unfinished one."""
+    state = request.app.state
+    settings: Settings = state.settings
+    provider = _provider(state)
+    athlete_id, info = await run_in_threadpool(_find, state.engine, conversation_id)
+    if provider is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
+    if (info.provider, info.model) != (provider.name, settings.coach_model):
+        raise HTTPException(status.HTTP_409_CONFLICT, OTHER_MODEL)
+    turns: CoachTurns = state.coach_turns
+    if not turns.take(conversation_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, TURN_RUNNING)
+
+    engine: Engine = state.engine
+    clock: Callable[[], datetime] = state.clock
+    monotonic: Callable[[], float] = state.coach_monotonic
+    bounds = Bounds(
+        tool_rounds=settings.coach_tool_rounds,
+        seconds=settings.coach_turn_seconds,
+        max_output_tokens=settings.coach_max_output_tokens,
+        turns_per_day=settings.coach_turns_per_day,
+    )
+
+    def run(should_stop: Callable[[], bool]) -> Iterator[TurnEvent]:
+        return run_turn(
+            sessions=lambda: Session(engine),
+            provider=provider,
+            registry=TOOLS,
+            instructions=INSTRUCTIONS,
+            methodologies=state.methodologies,
+            athlete_id=athlete_id,
+            conversation_id=conversation_id,
+            client_id=str(said.client_id),
+            text=said.text,
+            bounds=bounds,
+            clock=clock,
+            monotonic=monotonic,
+            should_stop=should_stop,
+        )
+
+    try:
+        stream = TurnStream(
+            turns=turns,
+            conversation_id=conversation_id,
+            run=run,
+            encode=encode,
+            keep_alive_seconds=state.coach_keep_alive_seconds,
+        )
+    except BaseException:
+        turns.release(conversation_id)
+        raise
+    # From here the worker thread frees the conversation.
+    stream.start()
+    return TurnResponse(stream)

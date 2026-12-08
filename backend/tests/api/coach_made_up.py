@@ -209,6 +209,15 @@ def blocks_as_read(lines: Iterator[str]) -> Iterator[str]:
             block = []
 
 
+def next_event(blocks: Iterator[str]) -> tuple[str, Any]:
+    """The next event read that is not a keep-alive."""
+    for block in blocks:
+        (event,) = events_of([block])
+        if event != KEEP_ALIVE:
+            return event
+    raise AssertionError("the stream ended before another event")
+
+
 def without_keep_alives(events: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
     return [one for one in events if one != KEEP_ALIVE]
 

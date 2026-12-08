@@ -1,10 +1,14 @@
-"""The coach's JSON routes (spec 15, 16; step C1 of the coach), on the test database with
-the stand-in provider on `app.state`. Every athlete, conversation and reply is made up."""
+"""The coach's routes (spec 15, 16; step C1 of the coach), on the test database with the
+stand-in provider on `app.state`: the JSON routes, then the stream of a turn through the
+application's test client, which runs the real loop. Every athlete, conversation and reply
+is made up. The stream against a real server is `test_coach_server`."""
 
+import logging
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any, get_args
 
 import pytest
 from fastapi import FastAPI
@@ -14,38 +18,61 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.coach import (
+    INSTRUCTIONS,
+    INTERRUPTED,
     NEVER_SENT,
     NO_SUCH_CONVERSATION,
     NOT_CONNECTED,
+    OTHER_MODEL,
     SENT_ALWAYS,
     SENT_BY_TOOL,
     TURN_RUNNING,
+    ErrorKind,
+    StoppedEvent,
     sent_to_provider,
 )
 from app.chat import store
 from app.chat.contract import (
+    Alive,
     ChatProvider,
+    Event,
     Message,
+    ProviderAuthError,
+    ProviderError,
     ProviderNotConfigured,
+    ProviderOverloaded,
+    ProviderRateLimited,
     Text,
+    TextPiece,
     ToolCall,
+    ToolCallReady,
     ToolResult,
     Usage,
 )
-from app.chat.sentences import FAILED, STOPPED
+from app.chat.sentences import FAILED, STOPPED, STOPPED_HERE, FailedKind, StoppedKind
 from app.chat.tools import TOOLS
 from app.main import create_app
 from tests.api.coach_made_up import (
     CONNECTED,
     CONVERSATIONS,
+    KEEP_ALIVE,
     NOW,
+    Gate,
     a_conversation,
     an_athlete,
+    blocks_as_read,
+    blocks_of,
+    events_of,
     join_turns,
+    messages_url,
+    next_event,
     provide,
+    turn_end,
     turns_of,
+    without_keep_alives,
 )
-from tests.chat.standin import MODEL, NAME
+from tests.chat.standin import MODEL, NAME, Fails, Script, end
+from tests.chat.standin import USAGE as STANDIN_USAGE
 from tests.conftest import TEST_PASSWORD, make_settings
 
 pytestmark = pytest.mark.db
@@ -164,6 +191,7 @@ def test_every_route_needs_a_login_and_no_answer_is_to_be_stored(
 ) -> None:
     world = make_world(logged_in=False, **CONNECTED)
     some = uuid.uuid7()
+    sent = {"text": "Hello", "client_id": str(uuid.uuid4())}
 
     answers = [
         world.client.get(COACH),
@@ -171,9 +199,10 @@ def test_every_route_needs_a_login_and_no_answer_is_to_be_stored(
         world.client.post(CONVERSATIONS),
         world.client.get(f"{CONVERSATIONS}/{some}"),
         world.client.delete(f"{CONVERSATIONS}/{some}"),
+        world.client.post(messages_url(some), json=sent),
     ]
 
-    assert [one.status_code for one in answers] == [401] * 5
+    assert [one.status_code for one in answers] == [401] * 6
     assert all(one.headers["cache-control"] == "no-store" for one in answers)
 
 
@@ -548,3 +577,427 @@ def test_a_conversation_is_not_deleted_while_a_turn_runs_in_it(world: World) -> 
     assert world.client.delete(f"{CONVERSATIONS}/{conversation}").status_code == 204
     # The delete freed what it took.
     assert not turns.taken(conversation)
+
+
+# --- the stream: POST /coach/conversations/{id}/messages ------------------------------------------
+
+# What the stand-in's made-up counts give, summed over one call and over two.
+ONE_CALL = {
+    "input_tokens": STANDIN_USAGE.input_tokens,
+    "output_tokens": STANDIN_USAGE.output_tokens,
+    "cache_read_tokens": STANDIN_USAGE.cache_read_tokens,
+    "cache_write_tokens": STANDIN_USAGE.cache_write_tokens,
+}
+TWO_CALLS = {key: 2 * value for key, value in ONE_CALL.items()}
+
+
+@dataclass
+class Talk:
+    """A conversation of the made-up athlete, ready for a turn."""
+
+    world: World
+    athlete: uuid.UUID
+    conversation: uuid.UUID
+
+    def send(
+        self, text: str = "How is my week going?", client_id: uuid.UUID | None = None
+    ) -> tuple[uuid.UUID, list[tuple[str, Any]]]:
+        """Send a message and read the whole stream: its client_id and its events."""
+        client_id = client_id or uuid.uuid4()
+        answer = self.world.client.post(
+            messages_url(self.conversation), json={"text": text, "client_id": str(client_id)}
+        )
+        assert answer.status_code == 200, answer.text
+        return client_id, events_of(blocks_of(answer.text))
+
+    def refused(self, body: dict[str, Any]) -> tuple[int, Any]:
+        answer = self.world.client.post(messages_url(self.conversation), json=body)
+        assert answer.headers["content-type"] == "application/json"
+        return answer.status_code, answer.json()
+
+    def shown(self) -> Any:
+        return self.world.client.get(f"{CONVERSATIONS}/{self.conversation}").json()
+
+    def free(self) -> bool:
+        return not turns_of(self.world.app).taken(self.conversation)
+
+
+@pytest.fixture
+def talk(world: World) -> Talk:
+    athlete = an_athlete(world.engine)
+    return Talk(world, athlete, a_conversation(world.engine, athlete))
+
+
+def a_body(text: str = "Hello") -> dict[str, Any]:
+    return {"text": text, "client_id": str(uuid.uuid4())}
+
+
+def test_a_plain_answer_is_streamed_piece_by_piece_and_stored(talk: Talk) -> None:
+    standin = provide(
+        talk.world.app, [[TextPiece("Ride at "), Alive(), TextPiece("250 W today."), end()]]
+    )
+
+    answer = talk.world.client.post(messages_url(talk.conversation), json=a_body("Hello coach"))
+
+    assert answer.status_code == 200
+    assert answer.headers["content-type"] == "text/event-stream; charset=utf-8"
+    assert answer.headers["cache-control"] == "no-store"
+    assert answer.headers["x-accel-buffering"] == "no"
+    events = events_of(blocks_of(answer.text))
+    shown = talk.shown()
+    coach = shown["messages"][1]
+    # 250 is not among what the application gave: the prompt's numbers, the day the
+    # conversation started and what the athlete wrote.
+    assert events == [
+        ("text", {"text": "Ride at "}),
+        ("text", {"text": "250 W today."}),
+        (
+            "done",
+            {"message_id": coach["id"], "unsupported_numbers": ["250"], "tokens": ONE_CALL},
+        ),
+    ]
+    assert len(standin.calls) == 1
+    # The instructions and the tools are those of every turn.
+    assert standin.calls[0].instructions == INSTRUCTIONS
+    assert standin.calls[0].tools == TOOLS.specs
+    assert shown["title"] == "Hello coach"
+    assert shown["tokens"] == ONE_CALL
+    assert [(one["role"], one["text"]) for one in shown["messages"]] == [
+        ("athlete", "Hello coach"),
+        ("coach", "Ride at 250 W today."),
+    ]
+    assert coach["unsupported_numbers"] == ["250"]
+    assert shown["messages"][0]["ended"] == {"end": "end", "sentence": None}
+    assert talk.free()
+
+
+def test_a_turn_with_tools_says_what_the_coach_reads_and_shows_the_same_afterwards(
+    talk: Talk,
+) -> None:
+    standin = provide(
+        talk.world.app,
+        [
+            [
+                TextPiece("Let me look at your plan."),
+                ToolCallReady(ToolCall("call-1", "get_plan", {})),
+                end("tool_use"),
+            ],
+            [TextPiece("There is no plan yet."), end()],
+        ],
+    )
+
+    client_id, events = talk.send("What is planned?")
+
+    shown = talk.shown()
+    athlete, looked, replied = shown["messages"]
+    assert events == [
+        ("text", {"text": "Let me look at your plan."}),
+        ("tool", {"label": "Reading your plan"}),
+        ("text", {"text": "There is no plan yet."}),
+        ("done", {"message_id": replied["id"], "unsupported_numbers": [], "tokens": TWO_CALLS}),
+    ]
+    # What GET shows agrees with what was streamed.
+    assert "".join(data["text"] for name, data in events if name == "text") == (
+        looked["text"] + replied["text"]
+    )
+    assert [data["label"] for name, data in events if name == "tool"] == (
+        looked["tools"] + replied["tools"]
+    )
+    assert athlete["client_id"] == str(client_id)
+    assert athlete["ended"] == {"end": "end", "sentence": None}
+    assert shown["tokens"] == TWO_CALLS
+    # The second call was shown the tool's result, from the real tool.
+    (result,) = standin.calls[1].messages[-1].tool_results
+    assert result.is_error is False
+    assert talk.free()
+
+
+def test_the_bound_on_tool_rounds_stops_the_turn(make_world: Callable[..., World]) -> None:
+    world = make_world(coach_tool_rounds=1, **CONNECTED)
+    athlete = an_athlete(world.engine)
+    talk = Talk(world, athlete, a_conversation(world.engine, athlete))
+    asks: list[Event] = [ToolCallReady(ToolCall("call-1", "get_plan", {})), end("tool_use")]
+    provide(world.app, [asks])
+
+    client_id, events = talk.send()
+
+    assert events == [
+        ("tool", {"label": "Reading your plan"}),
+        ("stopped", {"reason": "rounds", "detail": STOPPED_HERE}),
+    ]
+    assert turn_end(world.engine, talk.conversation, client_id) == "rounds"
+    assert talk.free()
+
+
+def test_the_bound_on_time_stops_the_turn_and_closes_the_answer(talk: Talk) -> None:
+    standin = provide(talk.world.app, [[TextPiece("Never read"), end()]])
+    # The turn starts at 0, and every later look at the clock is past its 90 seconds.
+    readings = iter([0.0])
+    talk.world.app.state.coach_monotonic = lambda: next(readings, 1000.0)
+
+    client_id, events = talk.send()
+
+    assert events == [("stopped", {"reason": "time", "detail": STOPPED_HERE})]
+    assert standin.answers[0].closed_early
+    assert turn_end(talk.world.engine, talk.conversation, client_id) == "time"
+    assert talk.free()
+
+
+def test_a_reply_cut_at_its_length_limit_stops_the_turn(talk: Talk) -> None:
+    provide(talk.world.app, [[TextPiece("A long answer"), end("max_tokens")]])
+
+    client_id, events = talk.send()
+
+    assert events == [
+        ("text", {"text": "A long answer"}),
+        ("stopped", {"reason": "max_tokens", "detail": STOPPED["max_tokens"]}),
+    ]
+    assert turn_end(talk.world.engine, talk.conversation, client_id) == "max_tokens"
+    assert talk.shown()["messages"][1]["text"] == "A long answer"
+    assert talk.free()
+
+
+@pytest.mark.parametrize(
+    ("script", "kind", "wait", "end_stored"),
+    [
+        (ProviderNotConfigured(), "not_configured", None, None),
+        (ProviderAuthError(), "key_refused", None, None),
+        (ProviderRateLimited(30), "rate_limited", 30, None),
+        (ProviderRateLimited(), "rate_limited", None, None),
+        (ProviderOverloaded(), "overloaded", None, None),
+        (Fails((TextPiece("Half an"),), ProviderError()), "provider_error", None, None),
+        ([end("refused")], "refused", None, "refused"),
+    ],
+)
+def test_a_failed_turn_ends_with_its_error_and_its_sentence(
+    talk: Talk, script: Script, kind: FailedKind, wait: int | None, end_stored: str | None
+) -> None:
+    provide(talk.world.app, [script])
+
+    client_id, events = talk.send()
+
+    assert without_text(events) == [
+        ("error", {"kind": kind, "detail": FAILED[kind], "retry_after_seconds": wait})
+    ]
+    # A provider's failure leaves the turn unfinished, for "Try again".
+    assert turn_end(talk.world.engine, talk.conversation, client_id) == end_stored
+    assert talk.free()
+
+
+def without_text(events: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    return [one for one in events if one[0] != "text"]
+
+
+def test_the_day_s_ceiling_ends_a_new_turn_with_its_error(
+    make_world: Callable[..., World],
+) -> None:
+    world = make_world(coach_turns_per_day=1, **CONNECTED)
+    athlete = an_athlete(world.engine)
+    talk = Talk(world, athlete, a_conversation(world.engine, athlete))
+    standin = provide(world.app, [[TextPiece("Yes."), end()]])
+    talk.send()
+
+    _, events = talk.send()
+
+    assert events == [
+        ("error", {"kind": "ceiling", "detail": FAILED["ceiling"], "retry_after_seconds": None})
+    ]
+    assert len(standin.calls) == 1
+    assert [one["role"] for one in talk.shown()["messages"]] == ["athlete", "coach"]
+    assert talk.free()
+
+
+def test_a_turn_that_ends_in_an_exception_of_ours_is_interrupted_and_frees_the_conversation(
+    talk: Talk, caplog: pytest.LogCaptureFixture
+) -> None:
+    provide(
+        talk.world.app,
+        [Fails((TextPiece("So far"),), RuntimeError("a made-up private detail 4321"))],
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app.chat"):
+        client_id, events = talk.send()
+
+    assert events == [
+        ("text", {"text": "So far"}),
+        ("error", {"kind": "interrupted", "detail": INTERRUPTED, "retry_after_seconds": None}),
+    ]
+    # Logged by its type only.
+    assert "RuntimeError" in caplog.text
+    assert "4321" not in caplog.text
+    # Left as stored: unfinished, so the same client_id continues it.
+    assert turn_end(talk.world.engine, talk.conversation, client_id) is None
+    assert talk.free()
+
+
+def test_every_kind_of_failure_of_the_loop_has_its_error() -> None:
+    assert set(get_args(FailedKind)) | {"interrupted"} == set(get_args(ErrorKind))
+    assert set(get_args(StoppedKind)) == set(
+        get_args(StoppedEvent.model_fields["reason"].annotation)
+    )
+
+
+def test_the_same_client_id_after_a_finished_turn_is_replayed_without_asking(
+    talk: Talk,
+) -> None:
+    standin = provide(talk.world.app, [[TextPiece("Ride "), TextPiece("easy."), end()]])
+    client_id, first = talk.send("Hello")
+
+    _, again = talk.send("Hello, sent twice", client_id)
+
+    # The stored reply comes as one piece; the end is the same.
+    assert again == [("text", {"text": "Ride easy."}), first[-1]]
+    assert len(standin.calls) == 1
+    assert [one["text"] for one in talk.shown()["messages"]] == ["Hello", "Ride easy."]
+    assert talk.free()
+
+
+def test_the_same_client_id_after_an_unfinished_turn_continues_it(talk: Talk) -> None:
+    standin = provide(talk.world.app, [ProviderError(), [TextPiece("Here I am."), end()]])
+    client_id, first = talk.send("Hello")
+    assert first[-1][0] == "error"
+    (athlete,) = talk.shown()["messages"]
+    assert athlete["ended"] is None
+
+    _, again = talk.send("Hello", client_id)
+
+    shown = talk.shown()
+    assert again == [
+        ("text", {"text": "Here I am."}),
+        (
+            "done",
+            {
+                "message_id": shown["messages"][1]["id"],
+                "unsupported_numbers": [],
+                "tokens": ONE_CALL,
+            },
+        ),
+    ]
+    assert len(standin.calls) == 2
+    assert shown["messages"][0]["ended"] == {"end": "end", "sentence": None}
+
+
+def test_a_new_message_closes_an_unfinished_turn_which_then_replays_as_closed(
+    talk: Talk,
+) -> None:
+    provide(talk.world.app, [ProviderError(), [TextPiece("Yes."), end()]])
+    left, _ = talk.send("First")
+    talk.send("Second")
+
+    _, replayed = talk.send("First", left)
+
+    assert replayed == [("stopped", {"reason": "closed", "detail": STOPPED["closed"]})]
+    first = talk.shown()["messages"][0]
+    assert first["ended"] == {"end": "closed", "sentence": STOPPED["closed"]}
+
+
+def test_a_second_message_while_a_turn_runs_is_refused(talk: Talk) -> None:
+    gate = Gate()
+    provide(
+        talk.world.app,
+        [[TextPiece("Thinking"), TextPiece(" done."), end()]],
+        gates={(1, 1): gate},
+    )
+
+    with talk.world.client.stream("POST", messages_url(talk.conversation), json=a_body()) as answer:
+        blocks = blocks_as_read(answer.iter_lines())
+        assert next_event(blocks) == ("text", {"text": "Thinking"})
+        # The answer waits at its gate: the event came on its own, not at the end.
+        assert gate.reached.is_set()
+        assert not gate.opened.is_set()
+
+        refused = talk.refused(a_body("Another"))
+        deleted = talk.world.client.delete(f"{CONVERSATIONS}/{talk.conversation}")
+
+        gate.open()
+        rest = events_of(list(blocks))
+
+    assert refused == (409, {"detail": TURN_RUNNING})
+    assert (deleted.status_code, deleted.json()) == (409, {"detail": TURN_RUNNING})
+    assert [name for name, _ in rest] == ["text", "done"]
+    assert talk.free()
+
+
+def test_keep_alives_are_sent_while_the_coach_says_nothing(talk: Talk) -> None:
+    talk.world.app.state.coach_keep_alive_seconds = 0.02
+    gate = Gate()
+    provide(talk.world.app, [[TextPiece("Hm"), TextPiece("."), end()]], gates={(1, 1): gate})
+
+    with talk.world.client.stream("POST", messages_url(talk.conversation), json=a_body()) as answer:
+        blocks = blocks_as_read(answer.iter_lines())
+        # Comments may come before the first text too, while the turn starts.
+        assert next_event(blocks) == ("text", {"text": "Hm"})
+        # The answer waits at the gate: nothing but comments can come meanwhile.
+        assert events_of([next(blocks), next(blocks)]) == [KEEP_ALIVE, KEEP_ALIVE]
+        gate.open()
+        rest = without_keep_alives(events_of(list(blocks)))
+
+    assert [name for name, _ in rest] == ["text", "done"]
+    assert talk.free()
+
+
+def test_a_message_is_refused_before_any_stream_when_it_cannot_be_answered(
+    talk: Talk,
+) -> None:
+    other = an_athlete(talk.world.engine, "Another Athlete")
+    theirs = a_conversation(talk.world.engine, other)
+    pinned_elsewhere = a_conversation(talk.world.engine, talk.athlete, model="another-model")
+    deleted = a_conversation(talk.world.engine, talk.athlete)
+    assert talk.world.client.delete(f"{CONVERSATIONS}/{deleted}").status_code == 204
+    standin = provide(talk.world.app, [])
+
+    def refused(conversation: uuid.UUID) -> tuple[int, Any]:
+        return Talk(talk.world, talk.athlete, conversation).refused(a_body())
+
+    assert refused(uuid.uuid7()) == (404, {"detail": NO_SUCH_CONVERSATION})
+    assert refused(theirs) == (404, {"detail": NO_SUCH_CONVERSATION})
+    assert refused(deleted) == (404, {"detail": NO_SUCH_CONVERSATION})
+    assert refused(pinned_elsewhere) == (409, {"detail": OTHER_MODEL})
+    assert OTHER_MODEL == "This conversation was started with another model. Start a new one."
+
+    talk.world.app.state.coach_provider = not_configured
+    assert talk.refused(a_body()) == (409, {"detail": NOT_CONNECTED})
+
+    assert standin.calls == []
+    assert talk.shown()["messages"] == []
+
+
+def test_a_message_is_refused_on_another_provider_too(talk: Talk) -> None:
+    other = a_conversation(talk.world.engine, talk.athlete, provider="anthropic")
+    provide(talk.world.app, [])
+
+    answer = Talk(talk.world, talk.athlete, other).refused(a_body())
+
+    assert answer == (409, {"detail": OTHER_MODEL})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"text": "", "client_id": str(uuid.uuid4())},
+        {"text": " \n\t ", "client_id": str(uuid.uuid4())},
+        {"text": "a" * 4001, "client_id": str(uuid.uuid4())},
+        {"text": "Hello", "client_id": "not-a-uuid"},
+        {"text": "Hello"},
+        {"client_id": str(uuid.uuid4())},
+        {"text": 12, "client_id": str(uuid.uuid4())},
+    ],
+)
+def test_a_message_that_is_not_one_is_refused(talk: Talk, body: dict[str, Any]) -> None:
+    standin = provide(talk.world.app, [])
+
+    status_code, _ = talk.refused(body)
+
+    assert status_code == 422
+    assert standin.calls == []
+    assert talk.free()
+
+
+def test_a_message_is_trimmed_and_may_be_4000_characters_long(talk: Talk) -> None:
+    standin = provide(talk.world.app, [[TextPiece("Read."), end()]])
+    text = "a" * 4000
+
+    talk.send(f"  {text}\n")
+
+    assert talk.shown()["messages"][0]["text"] == text
+    assert standin.calls[0].messages[-1].text.endswith(f"\n\n{text}")
