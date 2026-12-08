@@ -34,8 +34,9 @@ from heart rate, with the swim's LTHR and maximum heart rate on Settings and a
 heart-rate weighting in your profile. Since its step 5 **Statistics** opens on your
 thresholds over time: one at a time, each value you confirmed from the first to
 today, with a table of them. Step C1 of the coach built its engine: a model that
-reads your data through tools and explains it, behind routes and with no screen yet
-(see "The coach" below).
+reads your data through tools and explains it. Since step C2 it has a screen: the
+header's **Coach** opens its panel on every screen, and Settings has a Coach
+section (see "The coach" below).
 
 ## Run it locally
 
@@ -681,9 +682,18 @@ Its exit status says how it ended:
 Since step C1 of the coach (spec 15) the application has a coach's engine: a model
 that reads your data through tools of ours and explains it. It changes nothing, and
 it is asked to work out no number: it reads the numbers the application shows. A number in its
-reply that nothing it was shown supports is marked with a warning. There is no screen
-yet: Planning's chat panel and the Coach section of Settings come with step C2, and
-until then the coach answers only its routes (spec 16).
+reply that nothing it was shown supports is marked with a warning.
+
+Since step C2 it has a screen (spec 4.6). **Coach**, in the header of every screen,
+opens a panel: a column beside the screen on a wide window, a sheet from the bottom
+on a narrower one. It stays open with its conversation from one screen to the next.
+You write a message, the reply comes in as it is written, with what the coach read,
+and Stop ends a turn. Conversations are kept until you delete them. The coach is not
+told which screen is open. The **Coach** section of Settings says whether the coach
+is connected, the provider and the model, the turns of the day, and what talking to
+it sends. When the chosen methodology has coach notes, prose written from its
+sources and accepted by the athlete (spec 9.2), the coach is sent them with its
+instructions.
 
 **Turning it on.** The coach is off until two settings are set:
 
@@ -715,25 +725,56 @@ an older one can be read but not continued. For a hard limit on what is spent, s
 spend limit on the key in Anthropic's console as well.
 
 **What leaves the application.** Each turn sends Anthropic your message, the
-conversation so far, and what the coach's tools read: where you stand (thresholds,
+conversation so far, the coach's instructions with the coach notes of the methodology
+you chose (public text of this repository, nothing about you), and what the coach's
+tools read: where you stand (thresholds,
 fitness, fatigue and form, the methodology, your next event), your weeks, planned
 sessions, plan with the brief of its generated week and the reason you gave,
 activities with their names and devices, training load and the methodology's file.
 Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
 password or your Intervals.icu API key. Sleep, HRV, resting heart rate and the
 heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by
-tool.
+tool, and the Coach section of Settings shows it.
 
-**Checking the connection.** One real turn through the configured provider, which
-prints counts and model names, no key and no reply (spec 15.5). It is a real call and
-spends a little of the credits, so run it only when you mean to:
+**Checking the connection.** Two made-up questions through the configured provider
+(spec 15.5). It is a real call and spends a little of the credits, so run it only
+when you mean to:
 
 ```bash
 docker compose exec backend python -m app.chat.check
 ```
 
-It exits 0 when the turn went as expected, 2 when the coach is not connected, and 1
-otherwise.
+The first question has short instructions and a made-up tool that always gives 42;
+it prints, for each call, the model that answered, the stop reason, the token
+counts, the pieces of text and whether the tool call arrived, then whether the
+answer holds 42. The second, asked only when the first held, sends the coach's real
+instructions, with the coach notes of the first installed methodology that has them,
+a small puzzle about invented riders to make the model think, and a made-up week
+tool. Besides the same, it prints the instructions' words, each call's first event,
+longest silence and wall time, the thinking blocks of the first answer, whether an
+answer with thinking was accepted when sent back, and whether the answer holds the
+puzzle's answer and the tool's fact. It prints no key, no header and no text of the
+model. It exits 0 when both questions held, 2 when the coach is not connected, and
+1 otherwise.
+
+**Looking at the panel without a provider.** The mock (`pnpm dev:mock`, above) plays
+the coach with invented conversations and a scripted stream, connected by default;
+<http://localhost:5174/calendar?coach=off> shows it not connected. A word in a
+message chooses how its turn goes:
+
+| Word      | What the turn does                                                      |
+| --------- | ----------------------------------------------------------------------- |
+| `refuse`  | Refused before any stream, as when a turn still runs; nothing is stored |
+| `ceiling` | The day's ceiling; nothing is stored                                    |
+| `cut`     | Some text, then the stream ends; Try again finishes it                  |
+| `busy`    | The provider's rate limit, with a wait; Try again follows               |
+| `limit`   | The reply stops at the length limit                                     |
+| `numbers` | A reply with numbers nothing supports, and its warning                  |
+| `long`    | A long reply in slow pieces, to scroll and to stop                      |
+| (other)   | A short reply after a pause, with one reading line                      |
+
+Stop is stored about two seconds later, as the server stores it. Everything is
+kept in memory while the mock runs.
 
 ## Database migrations
 

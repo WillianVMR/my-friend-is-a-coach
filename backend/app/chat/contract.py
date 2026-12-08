@@ -22,7 +22,7 @@ import math
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, get_args
+from typing import Any, Literal, Protocol, get_args, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -391,6 +391,21 @@ class ChatProvider(Protocol):
         read. Closing the stream before its end stops the provider's work at
         once: nothing more is generated, read or paid for.
         """
+        ...
+
+
+@runtime_checkable
+class CountsThinking(Protocol):
+    """A provider that can tell how many thinking blocks one of its answers carries.
+
+    Only the real-call check asks (`app.chat.check`), to say whether an answer with
+    thinking was sent back. A provider that cannot tell does not have this method, and
+    the check says it does not know.
+    """
+
+    def thinking_blocks(self, native: JSON) -> int:
+        """How many thinking blocks of an answer whose own form is `native` (the
+        `AnswerEnd`'s) go back with it when it is sent again."""
         ...
 
 

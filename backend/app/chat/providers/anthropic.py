@@ -179,6 +179,19 @@ def native_blocks(native: JSON) -> list[JSON]:
     return sent_after_fallback(native)
 
 
+# The kinds of block that are thinking.
+_THINKING = ("thinking", "redacted_thinking")
+
+
+def thinking_blocks(native: JSON) -> int:
+    """How many thinking blocks, redacted ones included, go back with an answer whose
+    `native` this is: those `sent_after_fallback` keeps. An answer with no native form
+    counts none."""
+    if native is None:
+        return 0
+    return sum(1 for block in native_blocks(native) if _kind(block) in _THINKING)
+
+
 def message_of(message: Message) -> BetaMessageParam:
     """One neutral message as one message of the API.
 
@@ -402,6 +415,10 @@ class AnthropicProvider:
     @property
     def client(self) -> anthropic.Anthropic:
         return self._client
+
+    def thinking_blocks(self, native: JSON) -> int:
+        """`CountsThinking`: the thinking blocks an answer of this provider sends back."""
+        return thinking_blocks(native)
 
     def answer(
         self,

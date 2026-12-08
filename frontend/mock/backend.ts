@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import type {
   ActivityCopy,
@@ -19,6 +20,12 @@ import type {
   Backfill,
   Calendar,
   CalendarActivity,
+  CoachEvent,
+  CoachSaid,
+  CoachStatus,
+  CoachTokens,
+  ConversationDetail,
+  Conversations,
   CalendarWeek,
   CopyChoice,
   CurvePoint,
@@ -74,6 +81,7 @@ import type {
   RideCheck,
   SeriesName,
   SessionStep,
+  ShownMessage,
   Sport,
   StreamsBatch,
   SyncCounts,
@@ -88,6 +96,7 @@ import type {
   Thresholds,
   ThresholdsConfirmed,
   ThresholdValue,
+  TurnEnded,
   Weekday,
   WeekPlanned,
   WindowSport,
@@ -6685,6 +6694,767 @@ function publishRun(
   }
 }
 
+// --- the coach -----------------------------------------------------------------------------------
+
+/**
+ * The coach (spec 15, 16), invented from end to end: no model is asked.
+ *
+ * How to ask for each state:
+ *
+ * - `?coach=off` in the page's address: the coach is not connected. A start
+ *   and a message are then refused, as on the server.
+ * - A word in the message to the coach chooses how the turn goes. The first
+ *   of these the message holds, as a word and in any case, wins:
+ *   - "refuse": refused before any stream (409), with the sentence of a turn
+ *     still running; nothing is stored.
+ *   - "ceiling": the error of the day's ceiling; nothing is stored.
+ *   - "cut": some text, then the stream ends with no last event. The same
+ *     message sent again (Try again) finishes it.
+ *   - "busy": the provider's rate limit, with a wait of 45 seconds. The turn
+ *     is left unfinished, so Try again follows.
+ *   - "limit": the reply stops at the length limit, with its sentence.
+ *   - "numbers": a reply with numbers nothing the application gave supports.
+ *   - "long": a reply of many paragraphs and a list, in slow pieces, long
+ *     enough to scroll and to stop.
+ *   - anything else: a short reply after a pause, with one reading line.
+ * - Stop, during any turn: the stop is stored about two seconds later, with
+ *   the text sent so far, as the server stores it when it sees the closed
+ *   connection.
+ * - The day's ceiling is reached for real too: after 40 turns.
+ *
+ * Three conversations are there from the start: one with a reply whose
+ * numbers are not supported, one whose turn stopped at the bound on tool
+ * rounds, and one with an unfinished turn (Try again). They, and whatever is
+ * started, are kept in memory while the dev server runs. Every word and
+ * number of them is invented.
+ */
+
+/** The server's fixed sentences (`backend/app/chat/sentences.py`, `app/api/coach.py`). */
+const COACH_SAYS = {
+  notConnected: 'The coach is not connected: no model provider is set',
+  noSuchConversation: 'There is no such conversation',
+  turnRunning: 'The coach is still answering in this conversation',
+  stoppedHere: 'The coach stopped here. Ask it to go on.',
+  maxTokens: 'The reply reached its length limit. Ask the coach to go on.',
+  stopped: 'You stopped the coach.',
+  closed: 'This answer was left unfinished when a new message was sent.',
+  rateLimited: "The model provider's rate limit was reached",
+  ceiling: "The coach's limit of turns for today is reached",
+  refused: 'The model declined to answer this',
+} as const
+
+/** What talking to the coach sends: the server's list (`sent_to_provider`), word for word. */
+const SENT_TO_PROVIDER = [
+  'Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.',
+  "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
+  "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, distance and duration.",
+  "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, and the week's sums.",
+  'When it reads a planned session: its title, day, steps and targets, its template and level, why it was planned, and the thresholds it was made with.',
+  "When it reads your plan: its phases, each week's kind and target load, your event's name and day, what the plan was made from, and the brief its generated week was made with, with the reason you gave.",
+  'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
+  'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
+  "When it reads the methodology: the chosen methodology's file, with its phases, distribution, templates, rules and sources.",
+  "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
+  'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
+]
+
+const COACH_PROVIDER = 'made-up-provider'
+const COACH_MODEL = 'made-up-model-1'
+const COACH_TURNS_PER_DAY = 40
+
+/** The labels of the coach's tools, as the server names them. */
+const READING = {
+  state: 'Reading where you stand',
+  week: 'Reading your week',
+  session: 'Reading a planned session',
+  plan: 'Reading your plan',
+  load: 'Reading your training load',
+  methodology: 'Reading the methodology',
+} as const
+
+/** How long the server takes to store a stop after the connection closed. */
+const STOP_STORED_MS = 2_000
+
+function coachSceneOf(referer: string | undefined): 'on' | 'off' {
+  if (referer === undefined) return 'on'
+  try {
+    return new URL(referer).searchParams.get('coach') === 'off' ? 'off' : 'on'
+  } catch {
+    // Not an address: connected.
+    return 'on'
+  }
+}
+
+interface MockConversation {
+  id: string
+  title: string
+  started_at: string
+  tokens: CoachTokens
+  messages: ShownMessage[]
+  deleted: boolean
+}
+
+let coachSerial = 0
+/** An invented id in the shape of the server's (UUIDv7). */
+const coachId = () =>
+  `019b0c0a-0000-7000-8000-${String(++coachSerial).padStart(12, '0')}`
+
+const noTokens = (): CoachTokens => ({
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+})
+
+/** The tokens of one invented turn. */
+const TURN_TOKENS: CoachTokens = {
+  input_tokens: 8_240,
+  output_tokens: 312,
+  cache_read_tokens: 7_390,
+  cache_write_tokens: 0,
+}
+
+function addTokens(to: CoachTokens, more: CoachTokens): void {
+  to.input_tokens += more.input_tokens
+  to.output_tokens += more.output_tokens
+  to.cache_read_tokens += more.cache_read_tokens
+  to.cache_write_tokens += more.cache_write_tokens
+}
+
+function athleteSaid(
+  text: string,
+  ended: TurnEnded | null,
+  clientId = coachId(),
+): ShownMessage {
+  return {
+    id: coachId(),
+    role: 'athlete',
+    text,
+    tools: [],
+    unsupported_numbers: [],
+    client_id: clientId,
+    ended,
+  }
+}
+
+function coachSaid(
+  text: string,
+  tools: string[] = [],
+  unsupported: string[] = [],
+): ShownMessage {
+  return {
+    id: coachId(),
+    role: 'coach',
+    text,
+    tools,
+    unsupported_numbers: unsupported,
+    client_id: null,
+    ended: null,
+  }
+}
+
+const FINISHED: TurnEnded = { end: 'end', sentence: null }
+
+/** The title of a conversation: its first message's words, cut on a word to at most 60 characters. */
+function titleOf(text: string): string {
+  const words = text.split(/\s+/).filter((word) => word !== '')
+  const whole = words.join(' ')
+  if (whole.length <= 60) return whole
+  const room = 60 - 1
+  let kept = (words[0] ?? '').slice(0, room)
+  for (const word of words.slice(1)) {
+    if (kept.length + 1 + word.length > room) break
+    kept = `${kept} ${word}`
+  }
+  return `${kept}…`
+}
+
+/** The instant `hours` hours before now. */
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * 3_600_000).toISOString()
+
+function seededConversations(): MockConversation[] {
+  const fitness = 'How is my fitness going?'
+  const move = 'Can I move the long ride to Saturday?'
+  const method = 'What does the method say about intervals?'
+  return [
+    {
+      id: coachId(),
+      title: titleOf(fitness),
+      started_at: hoursAgo(20),
+      tokens: { ...TURN_TOKENS },
+      messages: [
+        athleteSaid(fitness, FINISHED),
+        coachSaid('Let me read your training load.', [READING.load]),
+        coachSaid(
+          'Your fitness went from 41 to 48 over the last six weeks, a steady climb with no week that stands out. Your load came to about 520 a week, which is what the plan asked for.\n\nKeep the easy rides easy and the climb should go on.',
+          [],
+          ['520'],
+        ),
+        athleteSaid('And my form today?', FINISHED),
+        coachSaid('Let me look at where you stand.', [READING.state]),
+        coachSaid(
+          'Your form is a little below zero today, which is usual in the middle of a build week. The rest day on Monday should bring it back up.',
+        ),
+      ],
+      deleted: false,
+    },
+    {
+      id: coachId(),
+      title: titleOf(move),
+      started_at: hoursAgo(3 * 24 + 5),
+      tokens: { ...TURN_TOKENS },
+      messages: [
+        athleteSaid(move, { end: 'rounds', sentence: COACH_SAYS.stoppedHere }),
+        coachSaid('Let me look at your week.', [READING.week]),
+        coachSaid('', [READING.plan]),
+        coachSaid('', [READING.session]),
+      ],
+      deleted: false,
+    },
+    {
+      id: coachId(),
+      title: titleOf(method),
+      started_at: hoursAgo(6 * 24 + 2),
+      tokens: { ...TURN_TOKENS },
+      messages: [
+        athleteSaid(method, FINISHED),
+        coachSaid('Let me read the methodology.', [READING.methodology]),
+        coachSaid(
+          'The method keeps most of your time easy and puts the hard work into a few interval sessions. The easy rides are what let you do the intervals well.\n\n- Easy rides stay easy, even on a day you feel fresh.\n- An interval session comes after a rest day or an easy one.\n- The long ride is easy too.',
+        ),
+        // Its turn failed at the provider: unfinished, so Try again shows.
+        athleteSaid('Should I add a third interval session?', null),
+      ],
+      deleted: false,
+    },
+  ]
+}
+
+const coachState = {
+  turnsToday: 7,
+  conversations: seededConversations(),
+  /** The conversations a turn runs in now. */
+  running: new Set<string>(),
+}
+
+const foundConversation = (id: string) =>
+  coachState.conversations.find((one) => one.id === id && !one.deleted)
+
+const detailOf = (one: MockConversation): ConversationDetail => ({
+  id: one.id,
+  title: one.title,
+  started_at: one.started_at,
+  provider: COACH_PROVIDER,
+  model: COACH_MODEL,
+  tokens: { ...one.tokens },
+  messages: one.messages.map((message) => ({ ...message })),
+})
+
+function coachStatus(scene: 'on' | 'off'): CoachStatus {
+  const on = scene === 'on'
+  return {
+    connected: on,
+    provider: on ? COACH_PROVIDER : null,
+    model: on ? COACH_MODEL : null,
+    turns_per_day: COACH_TURNS_PER_DAY,
+    turns_today: coachState.turnsToday,
+    sent_to_provider: SENT_TO_PROVIDER,
+  }
+}
+
+function conversationsListed(): Conversations {
+  return {
+    conversations: coachState.conversations
+      .filter((one) => !one.deleted)
+      .map((one) => ({
+        one,
+        athlete: one.messages.filter((message) => message.role === 'athlete')
+          .length,
+      }))
+      .filter(({ athlete }) => athlete > 0)
+      .sort((a, b) => b.one.started_at.localeCompare(a.one.started_at))
+      .map(({ one, athlete }) => ({
+        id: one.id,
+        title: one.title,
+        started_at: one.started_at,
+        athlete_messages: athlete,
+      })),
+  }
+}
+
+// --- a turn's scripts ---
+
+/** A step of a turn: a pause, a reply written in pieces, a tool read, or the end. */
+type Beat =
+  | { pause: number }
+  | { write: string; every: number }
+  | { read: string }
+  | { end: TurnClose }
+
+/** How a turn ends, and what is stored of it. */
+type TurnClose =
+  | { how: 'done'; unsupported: string[] }
+  | { how: 'max_tokens' }
+  | { how: 'rate_limited' }
+  | { how: 'cut' }
+
+const SHORT_REPLY =
+  'This week holds four sessions: two easy rides, one with intervals on Wednesday and the long ride on Sunday. Nothing in it is harder than the plan asked for, so keep going as it stands.'
+
+/** The short reply: anything else, and what finishes an unfinished turn. */
+const SHORT: Beat[] = [
+  { pause: 1_800 },
+  { write: 'Let me look at your week.', every: 90 },
+  { read: READING.week },
+  { pause: 1_500 },
+  { write: SHORT_REPLY, every: 110 },
+  { end: { how: 'done', unsupported: [] } },
+]
+
+const LONG_REPLY = [
+  'Here is how the coming weeks of your plan fit together, and why each part is there.',
+  'The base phase you are in now is about time, not intensity. Most of your riding stays easy, at a pace where you could talk in full sentences. That is what builds the engine the later weeks rely on: more blood vessels in the legs, a heart that pumps more with each beat, and muscles that burn fat well.',
+  'Once a week there is a session with intervals. It is short on purpose. The work itself is hard, but there is little of it, so you recover in a day and the easy rides around it stay easy.',
+  'The long ride on the weekend is the centre of the week. Keep it easy from the first minute to the last, even on the climbs. Eat and drink from early on, before you feel you need to.',
+  'What to watch for in these weeks:',
+  '- Easy rides that creep up in effort. If you finish one tired, the next one should be easier still.\n- Sleep. A short night is a reason to make the day easier, not to skip the rest day.\n- The interval session feeling flat two weeks in a row. That usually means the easy days were not easy enough.\n- Pain that stays after a ride. That is a reason to stop and ask someone who can look at it.',
+  'After the base phase comes the build phase. The long ride stays, the second session with intervals comes back, and the easy rides get a little shorter so the week as a whole does not grow too fast.',
+  'Then a short taper before your event: less riding, a few short efforts to stay sharp, and plenty of rest. You should arrive at the start feeling fresh and a little restless.',
+  'If a week goes wrong, with an illness or a trip, do not try to make up for it. Pick the plan up where it stands, and let the next weeks do their work.',
+].join('\n\n')
+
+const LONG: Beat[] = [
+  { pause: 1_200 },
+  { read: READING.plan },
+  { pause: 1_500 },
+  { write: LONG_REPLY, every: 220 },
+  { end: { how: 'done', unsupported: [] } },
+]
+
+const NUMBERS: Beat[] = [
+  { pause: 1_000 },
+  { read: READING.load },
+  { pause: 1_200 },
+  {
+    write:
+      'Your fitness went up by 7 over the last six weeks. Riders at your stage usually gain about 3 a month, so you are a little ahead of that, with a load of about 520 a week.',
+    every: 110,
+  },
+  { end: { how: 'done', unsupported: ['3', '520'] } },
+]
+
+const LIMIT: Beat[] = [
+  { pause: 1_000 },
+  {
+    write:
+      'Here is how the build phase goes, week by week. The first week keeps the long ride and adds a second interval session in the middle of the week, and the',
+    every: 110,
+  },
+  { end: { how: 'max_tokens' } },
+]
+
+const BUSY: Beat[] = [{ pause: 1_500 }, { end: { how: 'rate_limited' } }]
+
+const CUT: Beat[] = [
+  { pause: 1_000 },
+  {
+    write: 'Your plan has three phases. The base phase comes first and',
+    every: 120,
+  },
+  { end: { how: 'cut' } },
+]
+
+/** The words that choose a script, in the order they are looked for. */
+const SCRIPTS: [string, Beat[] | 'refuse' | 'ceiling'][] = [
+  ['refuse', 'refuse'],
+  ['ceiling', 'ceiling'],
+  ['cut', CUT],
+  ['busy', BUSY],
+  ['limit', LIMIT],
+  ['numbers', NUMBERS],
+  ['long', LONG],
+]
+
+function scriptOf(text: string): Beat[] | 'refuse' | 'ceiling' {
+  for (const [word, script] of SCRIPTS) {
+    if (new RegExp(`\\b${word}\\b`, 'i').test(text)) return script
+  }
+  return SHORT
+}
+
+const STREAM_HEADERS = {
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-store',
+}
+
+/** An event as the server writes it (`encode` in `app/api/coach.py`). */
+const eventOf = (event: CoachEvent) =>
+  `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
+
+const KEEP_ALIVE = ': keep-alive\n\n'
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** The pieces a reply is written in: two or three words each, its spaces and line breaks kept. */
+function piecesOf(text: string): string[] {
+  const words = text.match(/\S+\s*/g) ?? []
+  const pieces: string[] = []
+  for (let at = 0; at < words.length; at += 3) {
+    pieces.push(words.slice(at, at + 3).join(''))
+  }
+  return pieces
+}
+
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body?: unknown,
+): void {
+  response.statusCode = status
+  response.setHeader('Cache-Control', 'no-store')
+  if (body === undefined) {
+    response.end()
+    return
+  }
+  response.setHeader('Content-Type', 'application/json')
+  response.end(JSON.stringify(body))
+}
+
+/** What the athlete sent, if it is a message: 1 to 4,000 characters once trimmed, and an id. */
+function saidOf(sent: unknown): CoachSaid | null {
+  if (typeof sent !== 'object' || sent === null) return null
+  const { text, client_id: clientId } = sent as Record<string, unknown>
+  if (typeof text !== 'string' || typeof clientId !== 'string') return null
+  const trimmed = text.trim()
+  if (trimmed.length < 1 || trimmed.length > 4_000 || clientId === '') {
+    return null
+  }
+  return { text: trimmed, client_id: clientId }
+}
+
+/**
+ * Play a turn as a stream, as the server would: the athlete's message is
+ * stored first, unfinished; what the coach says is stored when the turn ends.
+ * A closed connection is a stop, stored after a short delay.
+ */
+async function playTurn(
+  one: MockConversation,
+  athlete: ShownMessage,
+  beats: Beat[],
+  response: ServerResponse,
+): Promise<void> {
+  coachState.running.add(one.id)
+  response.writeHead(200, STREAM_HEADERS)
+  let closed = false
+  response.on('close', () => {
+    closed = !response.writableEnded
+  })
+  // What the coach said so far: messages ended by a tool read, and the text
+  // being written now.
+  const said: ShownMessage[] = []
+  let writing = ''
+  let tools: string[] = []
+  const write = (text: string) => {
+    if (!closed) response.write(text)
+  }
+  const keep = () => {
+    if (writing !== '' || tools.length > 0) {
+      said.push(coachSaid(writing, tools))
+    }
+    writing = ''
+    tools = []
+  }
+
+  for (const beat of beats) {
+    if (closed) break
+    if ('pause' in beat) {
+      // A keep-alive comment in the middle of a long silence, as the server writes one.
+      if (beat.pause >= 1_000) {
+        await sleep(beat.pause / 2)
+        write(KEEP_ALIVE)
+        await sleep(beat.pause / 2)
+      } else {
+        await sleep(beat.pause)
+      }
+    } else if ('write' in beat) {
+      for (const piece of piecesOf(beat.write)) {
+        if (closed) break
+        writing += piece
+        write(eventOf({ event: 'text', data: { text: piece } }))
+        await sleep(beat.every)
+      }
+    } else if ('read' in beat) {
+      tools.push(beat.read)
+      write(eventOf({ event: 'tool', data: { label: beat.read } }))
+      keep()
+    } else {
+      endTurn(one, athlete, beat.end, said, writing, response)
+      return
+    }
+  }
+  // Stopped: the server notices the closed connection, then stores the stop.
+  keep()
+  setTimeout(() => {
+    one.messages.push(...said)
+    athlete.ended = { end: 'stopped', sentence: COACH_SAYS.stopped }
+    coachState.running.delete(one.id)
+  }, STOP_STORED_MS)
+}
+
+function endTurn(
+  one: MockConversation,
+  athlete: ShownMessage,
+  close: TurnClose,
+  said: ShownMessage[],
+  writing: string,
+  response: ServerResponse,
+): void {
+  const last = coachSaid(writing)
+  switch (close.how) {
+    case 'done': {
+      last.unsupported_numbers = close.unsupported
+      one.messages.push(...said, last)
+      athlete.ended = FINISHED
+      addTokens(one.tokens, TURN_TOKENS)
+      response.write(
+        eventOf({
+          event: 'done',
+          data: {
+            message_id: last.id,
+            unsupported_numbers: close.unsupported,
+            tokens: { ...one.tokens },
+          },
+        }),
+      )
+      break
+    }
+    case 'max_tokens':
+      one.messages.push(...said, last)
+      athlete.ended = { end: 'max_tokens', sentence: COACH_SAYS.maxTokens }
+      addTokens(one.tokens, TURN_TOKENS)
+      response.write(
+        eventOf({
+          event: 'stopped',
+          data: { reason: 'max_tokens', detail: COACH_SAYS.maxTokens },
+        }),
+      )
+      break
+    case 'rate_limited':
+      // A provider's failure stores nothing of the answer: the turn stays unfinished.
+      response.write(
+        eventOf({
+          event: 'error',
+          data: {
+            kind: 'rate_limited',
+            detail: COACH_SAYS.rateLimited,
+            retry_after_seconds: 45,
+          },
+        }),
+      )
+      break
+    case 'cut':
+      // The host cut the stream: no last event, and the turn stays unfinished.
+      break
+  }
+  coachState.running.delete(one.id)
+  response.end()
+}
+
+/** A finished turn sent again: its stored text, then how it ended, asking nothing. */
+function replayTurn(
+  one: MockConversation,
+  athlete: ShownMessage,
+  response: ServerResponse,
+): void {
+  const at = one.messages.indexOf(athlete)
+  const after = one.messages.slice(at + 1)
+  const next = after.findIndex((message) => message.role === 'athlete')
+  const replies = next < 0 ? after : after.slice(0, next)
+  response.writeHead(200, STREAM_HEADERS)
+  for (const reply of replies) {
+    if (reply.text !== '') {
+      response.write(eventOf({ event: 'text', data: { text: reply.text } }))
+    }
+  }
+  const ended = athlete.ended
+  const last = replies.at(-1)
+  if (ended?.end === 'end' && last !== undefined) {
+    response.write(
+      eventOf({
+        event: 'done',
+        data: {
+          message_id: last.id,
+          unsupported_numbers: last.unsupported_numbers,
+          tokens: { ...one.tokens },
+        },
+      }),
+    )
+  } else if (ended !== null && ended !== undefined && ended.end !== 'end') {
+    if (ended.end === 'refused') {
+      response.write(
+        eventOf({
+          event: 'error',
+          data: {
+            kind: 'refused',
+            detail: COACH_SAYS.refused,
+            retry_after_seconds: null,
+          },
+        }),
+      )
+    } else {
+      response.write(
+        eventOf({
+          event: 'stopped',
+          data: { reason: ended.end, detail: ended.sentence ?? '' },
+        }),
+      )
+    }
+  }
+  response.end()
+}
+
+/** A turn: what the athlete said, answered as a stream, or refused. */
+function coachTurn(
+  id: string,
+  sent: unknown,
+  scene: 'on' | 'off',
+  response: ServerResponse,
+): void {
+  const one = foundConversation(id)
+  if (one === undefined) {
+    sendJson(response, 404, { detail: COACH_SAYS.noSuchConversation })
+    return
+  }
+  const said = saidOf(sent)
+  if (said === null) {
+    sendJson(response, 422, {
+      detail: [{ type: 'value_error', msg: 'Not a message' }],
+    })
+    return
+  }
+  if (scene === 'off') {
+    sendJson(response, 409, { detail: COACH_SAYS.notConnected })
+    return
+  }
+  if (coachState.running.has(one.id)) {
+    sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
+    return
+  }
+  const stored = one.messages.find(
+    (message) => message.client_id === said.client_id,
+  )
+  if (stored !== undefined) {
+    if (stored.ended !== null) {
+      replayTurn(one, stored, response)
+    } else {
+      // Unfinished: continued, and this time it finishes.
+      void playTurn(one, stored, SHORT, response)
+    }
+    return
+  }
+  const script = scriptOf(said.text)
+  if (script === 'refuse') {
+    sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
+    return
+  }
+  if (script === 'ceiling' || coachState.turnsToday >= COACH_TURNS_PER_DAY) {
+    // Refused by the day's ceiling: nothing is stored.
+    response.writeHead(200, STREAM_HEADERS)
+    setTimeout(() => {
+      if (response.writableEnded || response.destroyed) return
+      response.write(
+        eventOf({
+          event: 'error',
+          data: {
+            kind: 'ceiling',
+            detail: COACH_SAYS.ceiling,
+            retry_after_seconds: null,
+          },
+        }),
+      )
+      response.end()
+    }, 600)
+    return
+  }
+  // An unfinished last turn is closed first.
+  const last = one.messages.findLast((message) => message.role === 'athlete')
+  if (last !== undefined && last.ended === null) {
+    last.ended = { end: 'closed', sentence: COACH_SAYS.closed }
+  }
+  if (!one.messages.some((message) => message.role === 'athlete')) {
+    one.title = titleOf(said.text)
+  }
+  const athlete = athleteSaid(said.text, null, said.client_id)
+  one.messages.push(athlete)
+  coachState.turnsToday += 1
+  void playTurn(one, athlete, script, response)
+}
+
+const A_CONVERSATION = /^(GET|DELETE) \/api\/v1\/coach\/conversations\/([^/]+)$/
+const A_TURN = /^POST \/api\/v1\/coach\/conversations\/([^/]+)\/messages$/
+
+/** Answer a request of the coach's routes; false when it is none of them. */
+function coach(
+  method: string,
+  url: URL,
+  sent: unknown,
+  referer: string | undefined,
+  response: ServerResponse,
+): boolean {
+  const route = `${method} ${url.pathname}`
+  if (!route.includes(' /api/v1/coach')) return false
+  const scene = coachSceneOf(referer)
+  const turn = A_TURN.exec(route)
+  if (turn) {
+    coachTurn(decodeURIComponent(turn[1] ?? ''), sent, scene, response)
+    return true
+  }
+  const conversation = A_CONVERSATION.exec(route)
+  if (conversation) {
+    const one = foundConversation(decodeURIComponent(conversation[2] ?? ''))
+    if (one === undefined) {
+      sendJson(response, 404, { detail: COACH_SAYS.noSuchConversation })
+    } else if (conversation[1] === 'GET') {
+      sendJson(response, 200, detailOf(one))
+    } else if (coachState.running.has(one.id)) {
+      sendJson(response, 409, { detail: COACH_SAYS.turnRunning })
+    } else {
+      one.deleted = true
+      sendJson(response, 204)
+    }
+    return true
+  }
+  switch (route) {
+    case 'GET /api/v1/coach':
+      sendJson(response, 200, coachStatus(scene))
+      return true
+    case 'GET /api/v1/coach/conversations':
+      sendJson(response, 200, conversationsListed())
+      return true
+    case 'POST /api/v1/coach/conversations': {
+      if (scene === 'off') {
+        sendJson(response, 409, { detail: COACH_SAYS.notConnected })
+        return true
+      }
+      const one: MockConversation = {
+        id: coachId(),
+        title: '',
+        started_at: new Date().toISOString(),
+        tokens: noTokens(),
+        messages: [],
+        deleted: false,
+      }
+      coachState.conversations.push(one)
+      sendJson(response, 200, detailOf(one))
+      return true
+    }
+    default:
+      return false
+  }
+}
+
 /** The calls that take a while on the real server take a moment here. */
 const SLOW = new Set([
   'POST /api/v1/sync/run',
@@ -6892,7 +7662,8 @@ export function mockBackend(): Plugin {
         const url = new URL(request.url ?? '/', 'http://localhost')
         // The page that asked, for the scenes of what the rides show, of the
         // history, of the athlete's inputs, of the methodology, of the plan,
-        // of publishing and of the sports practiced.
+        // of publishing and of the sports practiced; and of the coach, read
+        // in its own part above.
         const scene = sceneOf(request.headers.referer)
         const history = historyOf(request.headers.referer)
         const inputs = inputsOf(request.headers.referer)
@@ -6901,6 +7672,10 @@ export function mockBackend(): Plugin {
         const publishScene = publishSceneOf(request.headers.referer)
         const sportScene = sportSceneOf(request.headers.referer)
         const reply = (sent: unknown) => {
+          // The coach's routes write their own answers: a turn's is a stream.
+          if (coach(method, url, sent, request.headers.referer, response)) {
+            return
+          }
           const found = answer(
             method,
             url,
@@ -6938,8 +7713,8 @@ export function mockBackend(): Plugin {
           return
         }
         // A write may say something: a choice about copies does, an event, a
-        // week, a single day, the preferences, the methodology chosen and
-        // whether Generate replaces.
+        // week, a single day, the preferences, the methodology chosen,
+        // whether Generate replaces and a message to the coach.
         let text = ''
         request.setEncoding('utf8')
         request.on('data', (chunk: string) => {

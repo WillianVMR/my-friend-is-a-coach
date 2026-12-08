@@ -9,13 +9,15 @@ sentences.
 
 The provider comes from `app.state.coach_provider`, and the clock, the
 monotonic clock and the keep-alive interval from `app.state` too, so a test can
-replace each. The instructions and the tools are the same objects for every
-turn: the provider caches them, and binds its thinking to them.
+replace each. The tools are the same objects for every turn, and the
+instructions are the same bytes for every turn on one methodology: the prompt,
+and the coach notes of the methodology chosen in Settings when the turn starts.
+The provider caches them, and binds its thinking to them.
 """
 
 import threading
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -28,6 +30,7 @@ from starlette.datastructures import State
 
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
+from app.api.methodologies import read_methodologies
 from app.athlete.inputs import the_athlete
 from app.auth.session import require_session
 from app.chat import store
@@ -39,12 +42,10 @@ from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
 from app.db.models import Conversation, ConversationMessage
 from app.db.session import get_session
+from app.methodology.loader import LoadedMethodology
 from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1", tags=["coach"], dependencies=[Depends(require_session)])
-
-# The stable instructions of every turn in this step: the prompt without notes.
-INSTRUCTIONS = instructions(notes=None)
 
 # --- the route's own fixed sentences ------------------------------------------------------------
 
@@ -63,7 +64,8 @@ TEXT_LENGTH = 4000
 SENT_ALWAYS = (
     "Your messages to the coach, its earlier replies in the same conversation, "
     "and the day the conversation started.",
-    "The coach's instructions, which are the same for everyone and hold nothing about you.",
+    "The coach's instructions, with the coach notes of the methodology you chose, "
+    "which are public text of the application and hold nothing about you.",
 )
 
 # Sent when the coach reads it, one sentence per tool, keyed by the tool's name:
@@ -530,16 +532,29 @@ def delete_conversation(conversation_id: uuid.UUID, request: Request) -> Respons
 # --- the stream -----------------------------------------------------------------------------------
 
 
-def _find(engine: Engine, conversation_id: uuid.UUID) -> tuple[uuid.UUID, store.ConversationInfo]:
-    """The athlete's id and the conversation, in a short session closed before the stream."""
+def turn_instructions(session: Session, installed: Mapping[str, LoadedMethodology]) -> str:
+    """The stable instructions of a turn: the prompt, and the coach notes of the methodology
+    chosen in Settings now, read as the tools read it. The prompt alone when none is chosen,
+    the one chosen is not installed, or it has no notes."""
+    chosen = read_methodologies(session, the_athlete(session), installed).chosen
+    notes = None if chosen is None else installed[chosen].notes
+    return instructions(notes=None if notes is None else notes.text)
+
+
+def _find(
+    engine: Engine, installed: Mapping[str, LoadedMethodology], conversation_id: uuid.UUID
+) -> tuple[uuid.UUID, store.ConversationInfo, str]:
+    """The athlete's id, the conversation and the turn's instructions, in a short session
+    closed before the stream."""
     with Session(engine) as session:
         athlete = the_athlete(session)
         if athlete is None:
             raise _not_found()
         try:
-            return athlete.id, store.find_conversation(session, athlete.id, conversation_id)
+            info = store.find_conversation(session, athlete.id, conversation_id)
         except store.ConversationNotFound:
             raise _not_found() from None
+        return athlete.id, info, turn_instructions(session, installed)
 
 
 _STREAMED = (
@@ -567,7 +582,11 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
     state = request.app.state
     settings: Settings = state.settings
     provider = _provider(state)
-    athlete_id, info = await run_in_threadpool(_find, state.engine, conversation_id)
+    # Read at each turn, a continuation's too: a turn continued after the athlete chose
+    # another methodology is sent the notes of the one chosen now.
+    athlete_id, info, stable = await run_in_threadpool(
+        _find, state.engine, state.methodologies, conversation_id
+    )
     if provider is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_CONNECTED)
     if (info.provider, info.model) != (provider.name, settings.coach_model):
@@ -591,7 +610,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
             sessions=lambda: Session(engine),
             provider=provider,
             registry=TOOLS,
-            instructions=INSTRUCTIONS,
+            instructions=stable,
             methodologies=state.methodologies,
             athlete_id=athlete_id,
             conversation_id=conversation_id,

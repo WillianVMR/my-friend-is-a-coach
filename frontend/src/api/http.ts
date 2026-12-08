@@ -33,10 +33,16 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Send a request and answer its response when it succeeded. `signal` aborts
+ * it, which fails it as no answer at all (`NetworkError`): the caller that
+ * aborted knows why.
+ */
 export async function request(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<Response> {
   let response: Response
   try {
@@ -46,6 +52,7 @@ export async function request(
       headers:
         body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
   } catch {
     throw new NetworkError()
