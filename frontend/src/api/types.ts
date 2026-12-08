@@ -1519,3 +1519,55 @@ export interface PublishRun {
   unchanged: number
   cannot: number
 }
+
+/** A session as the preview of a change shows it: its id null for one the change adds. */
+export interface EditedSession extends Omit<PlanSession, 'id'> {
+  id: string | null
+}
+
+/** A rule a week breaks, with its case's fixed sentence. */
+export interface EditViolation {
+  invariant: string
+  case: string
+  sentence: string
+  /** A day and a session's start ("HH:MM"), each null for a violation of the week or the day. */
+  day: string | null
+  start: string | null
+  /** Not broken before the change at the same place; always false before it. */
+  new: boolean
+}
+
+/** A week before a change or after it. */
+export interface PreviewSide {
+  /** The listed sessions by day and start, a skipped one marked. */
+  sessions: EditedSession[]
+  /** The sessions that stand, added up as GET /plan/weeks adds them. */
+  load: number
+  seconds: number
+  by_sport: SportShare[]
+  /** The zones against the week's phase, as the Calendar gives them; null with no planned time. */
+  intensity: PlannedIntensity | null
+  /** On the week's Sunday, projected from the day before the week over what is planned. */
+  fitness: number
+  fatigue: number
+  form: number
+  violations: EditViolation[]
+}
+
+/** The preview of a change (POST /commands/preview). */
+export interface CommandsPreview {
+  /** Sent back with the same commands, it applies them while the week is as shown. */
+  token: string
+  before: PreviewSide
+  after: PreviewSide
+}
+
+/** A change applied (POST /commands/apply). */
+export interface CommandsApplied {
+  /** The id of the change stored. */
+  change: string
+  /** The week as GET /plan/weeks answers it now. */
+  week: PlannedWeek
+  /** The rules the week breaks after the change, as the change keeps them. */
+  violations: EditViolation[]
+}

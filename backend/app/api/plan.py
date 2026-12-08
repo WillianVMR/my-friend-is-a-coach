@@ -378,7 +378,7 @@ def get_plan_weeks(
     weeks = weeks_touching(start, end)
     return PlanWeeks(
         weeks=[
-            _planned_week(one)
+            planned_week(one)
             for one in store.generated_weeks(
                 session, athlete.id, weeks[0].first_day, weeks[-1].first_day
             )
@@ -601,7 +601,9 @@ _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
 # --- GET /plan/weeks ----------------------------------------------------------------------
 
 
-def _planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
+def planned_week(generated: store.GeneratedWeek) -> PlannedWeek:
+    """A generated week as `GET /plan/weeks` answers it; the answer of an applied change
+    (`app.api.commands`) is built by it too, so the two cannot differ."""
     week = generated.week
     # The listed sessions are shown, a skipped one marked; only those that
     # stand add up (step 11 of stage 3).
