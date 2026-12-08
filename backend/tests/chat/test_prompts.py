@@ -56,6 +56,14 @@ def test_the_prompt_names_the_heading_its_notes_come_under() -> None:
     assert f'"{NOTES_HEADING.removeprefix("# ")}"' in COACH
 
 
+def test_the_prompt_says_how_the_notes_cite_and_how_the_coach_names_a_source() -> None:
+    # The notes' citations are app.methodology.notes's: an id in square brackets, [file]
+    # for the file itself.
+    assert "by its get_methodology id in square brackets and the file as [file]" in COACH
+    assert "never show the athlete such an id" in COACH
+    assert "name a source's author and year" in COACH
+
+
 def test_the_prompt_ends_with_one_line_break() -> None:
     assert COACH.endswith(".\n")
     assert not COACH.endswith("\n\n")
