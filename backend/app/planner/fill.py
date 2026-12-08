@@ -17,12 +17,14 @@ Every length is in whole seconds and a multiple of `STEP`: easy sessions are
 planned in steps of five minutes.
 """
 
+import functools
 import math
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from fractions import Fraction
+from types import MappingProxyType
 from typing import get_args
 
 from app.athlete.availability import WEEKDAYS, Limits, Window, length_seconds
@@ -50,8 +52,8 @@ SPORTS: tuple[Sport, ...] = get_args(Sport)
 
 # Each sport's share of a week's planned time, key sessions counted in their
 # sport. When fewer sports are planned, the shares of those planned are rescaled
-# to add up to one; rescaling changes no comparison made here, so the raw shares
-# are compared. Defaults the athlete has not reviewed, read from no published
+# to add up to one (`planned_shares`); rescaling changes no comparison made here.
+# Defaults the athlete has not reviewed, read from no published
 # source (spec R9), until the event's split and the athlete's weights replace
 # them (a later step of stage 3).
 SHARES: dict[Sport, float] = {"bike": 0.50, "run": 0.30, "swim": 0.20}
@@ -59,6 +61,26 @@ SHARES: dict[Sport, float] = {"bike": 0.50, "run": 0.30, "swim": 0.20}
 _EXACT_SHARES: dict[Sport, Fraction] = {
     sport: Fraction(str(share)) for sport, share in SHARES.items()
 }
+
+
+def planned_shares(sports: Iterable[Sport]) -> Mapping[Sport, Fraction]:
+    """The shares a week of `sports` aims at with no brief: `SHARES` of those sports,
+    rescaled exactly to add up to one, in the order bike, run, swim, read-only.
+    `furthest_behind` reads them, so the two cannot differ. No sport is a ValueError
+    (the week brief, stage 3)."""
+    given = set(sports)
+    chosen = tuple(sport for sport in SPORTS if sport in given)
+    if not chosen:
+        raise ValueError("shares are rescaled over one sport or more")
+    return _rescaled(chosen)
+
+
+@functools.cache
+def _rescaled(chosen: tuple[Sport, ...]) -> Mapping[Sport, Fraction]:
+    # Worked out once a set of sports: the week builder asks in its innermost loops.
+    total = sum((_EXACT_SHARES[sport] for sport in chosen), Fraction(0))
+    return MappingProxyType({sport: _EXACT_SHARES[sport] / total for sport in chosen})
+
 
 # The sports whose first easy session is the week's long one, when the sport has
 # two easy sessions or more. There is never a long swim.
@@ -136,13 +158,18 @@ def furthest_behind(
     `seconds` over its share, a tie going to the earlier in the order bike, run, swim.
     `among` holds at least one sport, or ValueError.
 
-    The shares are `SHARES`, as exact fractions, unless `shares` gives them: a week
-    brief's split (`app.planner.brief.shares`; the week brief, stage 3). A sport of
-    `among` that `shares` does not name, or names with a share that is not above 0, is
-    a ValueError: the caller's fault, which the brief's check refuses first.
+    The shares are `SHARES` rescaled over `among` (`planned_shares`), which changes no
+    comparison, unless `shares` gives them: a week brief's split
+    (`app.planner.brief.shares`; the week brief, stage 3). A sport of `among` that
+    `shares` does not name, or names with a share that is not above 0, is a
+    ValueError: the caller's fault, which the brief's check refuses first.
     """
-    of_sport = _EXACT_SHARES if shares is None else shares
     candidates = list(among)
+    if shares is not None:
+        of_sport: Mapping[Sport, Fraction] = shares
+    else:
+        # With no sport, `min` below says the sequence is empty.
+        of_sport = planned_shares(candidates) if candidates else {}
     if shares is not None and any(
         sport not in shares or not shares[sport] > 0 for sport in candidates
     ):

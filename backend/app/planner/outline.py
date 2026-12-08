@@ -438,7 +438,9 @@ def build_outline(inputs: OutlineInputs) -> Outline:
     With `first_target` the first week aims at it and is set by `brief`; a
     `first_target` above `first_week`'s most by more than `TIED` is a
     `ValueError`, since the caller checks the brief first
-    (`app.planner.brief.check`).
+    (`app.planner.brief.check`). A first week of no planned days aims at 0.0
+    whatever its `first_target`, which that bound holds within `TIED` of it, and
+    is still set by `brief`.
     """
     event = inputs.event_day
     if inputs.first_target is not None:
@@ -460,7 +462,9 @@ def build_outline(inputs: OutlineInputs) -> Outline:
 
         set_by: SetBy
         if index == 0 and inputs.first_target is not None:
-            set_by, target = "brief", inputs.first_target
+            # A week with no planned days aims at nothing (spec 10.2), even when its
+            # brief asks a load within `TIED` of 0, which the bound above lets by.
+            set_by, target = "brief", inputs.first_target if days != 0 else 0.0
         elif days == 0:
             # A week with no planned days aims at nothing (spec 10.2).
             set_by, target = "progression", 0.0

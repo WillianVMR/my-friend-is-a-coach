@@ -776,3 +776,17 @@ def test_a_week_of_no_planned_days_takes_a_brief_of_nothing_and_refuses_more(
     ]
     with pytest.raises(ValueError, match="above the most"):
         build_outline(replace(given, first_target=1.0))
+
+
+def test_a_week_of_no_planned_days_aims_at_nothing_when_its_brief_asks_within_tied_of_it(
+    tmp_path: Path,
+) -> None:
+    # Half of `TIED` above 0: within the bound the check and the outline allow,
+    # and still no load for a week of no planned days.
+    given = inputs(loaded(tmp_path, four_phases), event_day=FIRST)
+
+    built = build_outline(replace(given, first_target=5e-10))
+
+    assert [(one.planned_days, one.target_load, one.set_by) for one in built.weeks] == [
+        (0, 0.0, "brief")
+    ]

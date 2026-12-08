@@ -7,6 +7,7 @@ Polarized file, in the time zone of São Paulo, three hours behind UTC all
 year.
 """
 
+import dataclasses
 import math
 import uuid
 from collections.abc import Sequence
@@ -38,13 +39,24 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import Installed, LoadedMethodology
 from app.methodology.schema import Sport
+from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
-from app.planner.plan import Before, Event, MadePlan, PlanInputs, make_plan, title_of
+from app.planner.plan import (
+    Before,
+    BriefRefusal,
+    Event,
+    MadePlan,
+    PlanInputs,
+    brief_reading,
+    make_plan,
+    title_of,
+)
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
     HOLDS_LOCKED,
     NOT_THE_WEEK,
+    BriefRefused,
     GenerateReading,
     fatigue_before,
     fatigue_by_sport,
@@ -370,13 +382,24 @@ def generated(
     week_start: date = MONDAY,
     replace: bool = False,
     installed: Installed = INSTALLED,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
 ) -> uuid.UUID:
     """Generate the week from `week_start`; by default the 18th, the week Generate
     makes on Wednesday the 13th (`NOW`) and on Monday the 18th (`MONDAY_NOW`) while
-    that week is not planned."""
+    that week is not planned. `brief` and `why` are the week's brief and why."""
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, athlete_id)
-        return generate(session, athlete, installed, now, week_start=week_start, replace=replace).id
+        return generate(
+            session,
+            athlete,
+            installed,
+            now,
+            week_start=week_start,
+            replace=replace,
+            brief=brief,
+            why=why,
+        ).id
 
 
 def refusal_of(
@@ -2057,6 +2080,15 @@ def test_a_bricks_legs_are_stored_with_their_places_and_read_back_as_legs(
         ).one()
         # Sunday 07:00 to 10:00 allows every sport: a ride and then a run.
         setting.bricks = {"sun": "bike_run"}
+        # A week before with no leg: with no brief the week holds its bricks
+        # every second week, and none with no generated week before it.
+        a_stored_week(
+            session,
+            session.get_one(Athlete, athlete_id),
+            THIS_MONDAY,
+            (ride(date(2027, 1, 12), 40.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
     made = made_from(inputs_of(engine, athlete_id))
     built_legs = [one for one in made.built.week.sessions if one.brick is not None]
     assert [(one.day, one.sport, one.brick) for one in built_legs] == [
@@ -2288,3 +2320,172 @@ def test_a_week_begun_with_a_locked_session_says_it_has_begun(
 
     # ALREADY_BEGUN comes first.
     assert sentence == ALREADY_BEGUN
+
+
+# --- the week brief (stage 3) ------------------------------------------------------------------
+
+WHY = "A made-up reason"
+# A brief of the cyclist's week, planned for the bike alone: a load of 200, the
+# whole split on the bike, and a long ride of three hours.
+A_BRIEF = WeekBrief(load=200.0, split={"bike": 100}, long={"bike": 10_800})
+# A split of two sports for a plan of the bike alone: refused by its check.
+A_BRIEF_REFUSED = WeekBrief(split={"bike": 50, "run": 50})
+
+
+def brief_refusal_of(engine: Engine, athlete_id: uuid.UUID, brief: WeekBrief) -> BriefRefused:
+    with pytest.raises(BriefRefused) as caught:
+        generated(engine, athlete_id, brief=brief)
+    return caught.value
+
+
+def test_the_cyclists_week_may_carry_the_load_of_the_brief(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # What the brief below is held against: a build week with no event and no
+    # series, whose most, the ramp's, is above 200 (and the ceiling's above that).
+    reading = brief_reading(inputs_of(engine, athlete_id))
+    assert reading.first.kind == "build"
+    assert reading.first.most is not None
+    assert reading.first.most >= 200.0
+
+
+def test_generate_with_a_brief_stores_it_and_a_target_set_by_it(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    plan_id = generated(engine, athlete_id, brief=A_BRIEF, why=WHY)
+
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert plan.parameters["brief"] == {
+            "load": 200.0,
+            "split": {"bike": 100},
+            "long": {"bike": 10_800},
+        }
+        assert (plan.parameters["brief_by"], plan.parameters["brief_why"]) == ("athlete", WHY)
+        first = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan_id, PlanWeek.week_start == MONDAY)
+        ).one()
+        assert (first.set_by, first.target_load) == ("brief", 200.0)
+    # One key session and one easy ride, on Saturday, the long ride's day: the
+    # first easy slot of the bike, which lasts the three hours asked.
+    _, sessions = week_read_back(engine, athlete_id, MONDAY)
+    assert [(one.day, one.seconds) for one in sessions if not one.key] == [
+        (date(2027, 1, 23), 10_800)
+    ]
+
+
+def test_a_brief_refused_raises_its_case_and_sentence_and_stores_nothing(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    refused = brief_refusal_of(engine, athlete_id, A_BRIEF_REFUSED)
+
+    assert refused.case == "split_not_the_sports"
+    assert refused.sentence == "The split names every sport of this week's plan, and no other"
+    assert str(refused) == refused.sentence
+    assert nothing_stored(engine)
+    inputs = dataclasses.replace(inputs_of(engine, athlete_id), brief=A_BRIEF_REFUSED)
+    assert make_plan(inputs) == BriefRefusal("split_not_the_sports")
+
+
+def test_what_is_missing_is_refused_before_the_brief(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+
+    with pytest.raises(Refused) as caught:
+        generated(engine, athlete_id, brief=A_BRIEF_REFUSED)
+
+    assert caught.value.sentence.endswith("No methodology is chosen.")
+    assert nothing_stored(engine)
+
+
+def test_the_brief_is_refused_before_the_week(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        # Every day of the week the athlete cannot train: no window for a key session.
+        for day in week_of(MONDAY).days:
+            an_override(session, athlete, day, [])
+        athlete_id = athlete.id
+
+    assert brief_refusal_of(engine, athlete_id, A_BRIEF_REFUSED).case == "split_not_the_sports"
+    # A brief that passes reaches the week, which is refused.
+    with pytest.raises(Refused) as caught:
+        generated(engine, athlete_id, brief=WeekBrief(split={"bike": 100}))
+    assert caught.value.sentence == "No window of the week is long enough for a key session."
+    assert nothing_stored(engine)
+
+
+def test_the_same_brief_twice_stores_one_plan_whatever_why(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id, brief=A_BRIEF, why=WHY)
+    stored = counts(engine)
+
+    again = generated(engine, athlete_id, NOW + timedelta(hours=1), brief=A_BRIEF, why=WHY)
+    other_why = generated(engine, athlete_id, NOW + timedelta(hours=2), brief=A_BRIEF, why=None)
+
+    assert again == first
+    assert other_why == first
+    assert counts(engine) == stored
+
+
+def test_another_brief_stores_a_second_plan_when_asked_to_replace(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    first = generated(engine, athlete_id, brief=A_BRIEF, why=WHY)
+    other = WeekBrief(load=150.0, keys=(KeyChoice("bike_long_intervals"),))
+
+    with pytest.raises(Refused) as caught:
+        generated(engine, athlete_id, NOW + timedelta(hours=1), brief=other)
+    assert caught.value.sentence == ALREADY_PLANNED
+    second = generated(engine, athlete_id, NOW + timedelta(hours=1), brief=other, replace=True)
+
+    assert second != first
+    assert counts(engine)["plan"] == 2
+    with Session(engine) as session:
+        plan = session.get_one(Plan, second)
+        assert plan.parameters["brief"] == {
+            "load": 150.0,
+            "keys": [{"template": "bike_long_intervals", "level": None}],
+        }
+        assert plan.parameters["brief_why"] is None
+    _, sessions = week_read_back(engine, athlete_id, MONDAY)
+    assert [one.template_id for one in sessions if one.key] == ["bike_long_intervals"]
+
+
+def legs_of(engine: Engine, athlete_id: uuid.UUID, monday: date) -> list[tuple[date, str, int]]:
+    _, sessions = week_read_back(engine, athlete_id, monday)
+    return [(one.day, one.sport, one.brick) for one in sessions if one.brick is not None]
+
+
+def test_with_no_brief_the_bricks_come_every_second_week_from_the_second(
+    engine: Engine, triathlete_with_a_series: uuid.UUID
+) -> None:
+    athlete_id = triathlete_with_a_series
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        # Sunday 07:00 to 10:00 allows every sport: a ride and then a run.
+        setting.bricks = {"sun": "bike_run"}
+
+    plans = [generated(engine, athlete_id)]
+    for weeks, monday in ((1, NEXT_MONDAY), (2, NEXT_MONDAY + timedelta(days=7))):
+        # A week later, after a sync that day, Generate makes the next week.
+        later = NOW + timedelta(days=7 * weeks)
+        with Session(engine) as session, session.begin():
+            synced(session, session.get_one(Athlete, athlete_id), later)
+        plans.append(generated(engine, athlete_id, later, week_start=monday))
+
+    # The first week has no generated week before it: no brick.
+    assert legs_of(engine, athlete_id, MONDAY) == []
+    # Sunday 31 January: a ride and then a run.
+    assert legs_of(engine, athlete_id, NEXT_MONDAY) == [
+        (date(2027, 1, 31), "bike", 1),
+        (date(2027, 1, 31), "run", 2),
+    ]
+    assert legs_of(engine, athlete_id, NEXT_MONDAY + timedelta(days=7)) == []
+    with Session(engine) as session:
+        copies = [session.get_one(Plan, one).parameters for one in plans]
+    assert [one["bricks_asked"] for one in copies] == [[], [["sun", "bike_run"]], []]
+    assert all(one["preferences"]["bricks"] == [["sun", "bike_run"]] for one in copies)
+    assert all("brief" not in one for one in copies)

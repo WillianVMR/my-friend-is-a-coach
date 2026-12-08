@@ -1944,6 +1944,44 @@ def test_a_weeks_legs_say_their_brick_and_a_brick_it_does_not_hold_is_left_out(
     ]
 
 
+def test_a_brick_the_week_was_not_asked_to_hold_is_not_left_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # The same plan, whose copy says the week was asked for no brick (the week
+    # brief, stage 3: with no brief, the bricks come every second week).
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS],
+        made_at=NOW,
+        parameters={**WITH_BRICKS, "bricks_asked": []},
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == []
+
+
+def test_a_brick_the_week_was_asked_to_hold_and_does_not_is_left_out(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS, RIDE_LEG, RUN_LEG],
+        made_at=NOW,
+        parameters={**WITH_BRICKS, "bricks_asked": [["wed", "bike_run"], ["sun", "bike_run"]]},
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["left_out"] == [
+        {"day": "2027-01-20", "kind": "bike_run", "sentence": LEFT_OUT_SENTENCE}
+    ]
+
+
 def test_a_week_of_a_plan_that_reads_no_brick_leaves_none_out(
     api: TestClient, engine: Engine, athlete_id: uuid.UUID
 ) -> None:

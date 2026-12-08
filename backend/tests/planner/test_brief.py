@@ -38,8 +38,11 @@ from app.planner.brief import (
     allowed,
     bricks_by_default,
     check,
+    kinds_allowed,
     limits_of,
+    long_bounds,
     narrowed,
+    on_the_steps,
     shares,
 )
 from tests.methodology.documents import three_sports, write
@@ -790,3 +793,100 @@ def test_bricks_by_default() -> None:
     assert bricks_by_default(may, ()) == may
     assert bricks_by_default((), (easy,)) == ()
     assert bricks_by_default([("sat", "bike_run")], (easy,)) == may
+
+
+def test_the_kinds_a_brief_may_ask_on_a_day(phase: Methodology) -> None:
+    bounds = limits(phase)
+    # Wednesday is a brick day and no rule binds it: every kind, in race order.
+    assert kinds_allowed("wed", bounds) == ("bike_run", "swim_bike", "swim_run", "swim_bike_run")
+    # Monday is the rest day; Tuesday is no brick day.
+    assert kinds_allowed("mon", bounds) == ()
+    assert kinds_allowed("tue", bounds) == ()
+    # Saturday, the long ride's day: a kind with a ride. Thursday, the long run's:
+    # the swim then the run alone.
+    assert kinds_allowed("sat", bounds) == ("bike_run", "swim_bike", "swim_bike_run")
+    assert kinds_allowed("thu", bounds) == ("swim_run",)
+    # The bike and the run planned: only the kind of those two.
+    assert kinds_allowed("wed", limits(phase, sports=("bike", "run"))) == ("bike_run",)
+    # Sunday is not planned in a week of six days, and is no brick day anyway.
+    assert kinds_allowed("sun", six_days(phase)) == ()
+
+
+def test_the_bounds_of_a_long_session(phase: Methodology) -> None:
+    bounds = limits(phase)
+    # Rides from 45 minutes to 3 hours, runs from 30 minutes to an hour.
+    assert long_bounds("bike", bounds) == (2_700, 10_800)
+    assert long_bounds("run", bounds) == (1_800, 3_600)
+    # There is never a long swim, nor a long session of a sport not planned.
+    assert long_bounds("swim", bounds) is None
+    assert long_bounds("run", limits(phase, sports=("bike", "swim"))) is None
+
+
+def test_a_sport_with_no_easy_template_has_no_bounds(phase: Methodology) -> None:
+    no_easy_run = phase.model_copy(
+        update={
+            "fill_sessions": phase.fill_sessions.model_copy(
+                update={
+                    "templates": tuple(
+                        one for one in phase.fill_sessions.templates if one.sport != "run"
+                    )
+                }
+            )
+        }
+    )
+    assert long_bounds("run", limits(phase, phase=no_easy_run)) is None
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        # Each starts at 10; the 70 left goes 5 at a time to the furthest behind
+        # its share of the hundred: 50, 30 and 20 are reached exactly.
+        (
+            {"bike": Fraction(1, 2), "run": Fraction(3, 10), "swim": Fraction(1, 5)},
+            {"bike": 50, "run": 30, "swim": 20},
+        ),
+        # 62.5 and 37.5: at 60 and 35 both are 2.5 behind, and the tie goes to the
+        # bike.
+        ({"bike": Fraction(5, 8), "run": Fraction(3, 8)}, {"bike": 65, "run": 35}),
+        # Thirds: at 30 each, every sport is 10/3 behind; the bike then the run take
+        # the last two steps.
+        (
+            {"bike": Fraction(1, 3), "run": Fraction(1, 3), "swim": Fraction(1, 3)},
+            {"bike": 35, "run": 35, "swim": 30},
+        ),
+        # A share of 0 still keeps the least.
+        ({"bike": Fraction(1), "swim": Fraction(0)}, {"bike": 90, "swim": 10}),
+        # One sport alone holds the whole.
+        ({"run": Fraction(1)}, {"run": 100}),
+        # Given out of order, answered in the order bike, run, swim.
+        ({"swim": Fraction(1, 2), "run": Fraction(1, 2)}, {"run": 50, "swim": 50}),
+    ],
+)
+def test_the_split_on_the_steps_nearest_the_shares(
+    given: dict[Sport, Fraction], expected: dict[Sport, int]
+) -> None:
+    found = on_the_steps(given)
+    assert found == expected
+    assert list(found) == list(expected)
+
+
+def test_the_split_on_the_steps_passes_the_check(phase: Methodology) -> None:
+    split = on_the_steps({"bike": Fraction(1, 2), "run": Fraction(3, 10), "swim": Fraction(1, 5)})
+    assert check(WeekBrief(split=split), limits(phase)) is None
+
+
+@pytest.mark.parametrize(
+    ("given", "message"),
+    [
+        ({}, "one sport or more"),
+        ({"ski": Fraction(1)}, "a share is of a sport"),
+        ({"bike": Fraction(3, 2), "run": Fraction(-1, 2)}, "a share is from 0"),
+        ({"bike": Fraction(1, 2), "run": Fraction(1, 3)}, "add up to 1"),
+    ],
+)
+def test_the_split_on_the_steps_refuses_shares_that_cannot_be(
+    given: dict[Any, Fraction], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        on_the_steps(given)

@@ -39,9 +39,12 @@ from app.db.models import Athlete, DailyLoad, Plan, PlanPhase, PlanWeek, SyncSta
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, Environment, Sport
+from app.planner.brief import SENTENCES as BRIEF_SENTENCES
+from app.planner.brief import BriefCase, WeekBrief
 from app.planner.model import PlannedSession, Reason, Snapshot
 from app.planner.plan import (
     Before,
+    BriefRefusal,
     Event,
     MadePlan,
     PlanInputs,
@@ -90,6 +93,17 @@ HOLDS_LOCKED = "That week holds a locked session. Unlock it before the week is g
 
 # The priority of the event the outline counts back from (spec 3.2, 10.2).
 A_EVENT = "A"
+
+
+class BriefRefused(Exception):
+    """A Generate whose brief cannot be (the week brief, stage 3): the case `brief.check`
+    found first and its fixed sentence (`app.planner.brief.SENTENCES`). Raised beside
+    `Refused`, having stored nothing."""
+
+    def __init__(self, case: BriefCase) -> None:
+        self.case = case
+        self.sentence = BRIEF_SENTENCES[case]
+        super().__init__(self.sentence)
 
 
 # --- the plans stored ---------------------------------------------------------------------
@@ -617,11 +631,15 @@ def week_reading(
     today: date,
     mondays: Sequence[date],
     week: Week,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
 ) -> GenerateReading:
     """What Generate would work with today to make `week`, read from the tables.
 
     `mondays` are the Mondays of the weeks already generated; `installed` is the
-    application's installed methodologies (`app.state.methodologies`). Each
+    application's installed methodologies (`app.state.methodologies`). `brief`
+    and `why` are the week's brief and why it was filled as it was, filled by
+    the athlete (the week brief, stage 3), and go into the inputs as given. Each
     input is read as the step decided:
 
     - the sports of the athlete's profile, in the order bike, run, swim
@@ -681,6 +699,9 @@ def week_reading(
         series_last_day=last_day,
         before=week_before(session, athlete_id, week),
         sports=sports,
+        brief=brief,
+        brief_by="athlete",
+        brief_why=why,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
 
@@ -696,17 +717,26 @@ def generate(
     *,
     week_start: date,
     replace: bool,
+    brief: WeekBrief | None = None,
+    why: str | None = None,
 ) -> Plan:
     """Make the plan of the week from `week_start` and store it; the stored plan.
 
+    `brief` is the week's brief, filled by the athlete, and `why` why it was
+    filled as it was (the week brief, stage 3); with none the week is made as
+    the methodology fills it.
+
     The caller opens the transaction; this works inside it. Raises `Refused`,
-    having stored nothing, with one fixed sentence, checked in this order:
+    or `BriefRefused` for the brief, having stored nothing, with one fixed
+    sentence, checked in this order:
 
     - `NOT_THE_WEEK` when `week_start` names no week Generate makes now
       (`asked_week`; a ruling of step 11: the request names the week it means,
       so the same request means the same week before and after it was carried
       out, and a page left open does not make a week it did not show);
     - the sentences of what is missing (`MISSING`), in order, joined by a space;
+    - `BriefRefused` with the first case of the brief `brief.check` finds, and
+      its sentence (the week brief, stage 3);
     - `refusal_text` of a refused week (decided: a refusal stores nothing);
     - `ALREADY_BEGUN` when the week is planned, the plan made differs from the
       one that holds it, and the week's Monday is today or earlier, whatever
@@ -733,10 +763,12 @@ def generate(
     week = asked_week(today, mondays, week_start)
     if week is None:
         raise Refused(NOT_THE_WEEK)
-    reading = week_reading(session, athlete, installed, today, mondays, week)
+    reading = week_reading(session, athlete, installed, today, mondays, week, brief, why)
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
     made = make_plan(reading.inputs)
+    if isinstance(made, BriefRefusal):
+        raise BriefRefused(made.case)
     if isinstance(made, Refusal):
         raise Refused(refusal_text(made))
     copy = parameters(made)

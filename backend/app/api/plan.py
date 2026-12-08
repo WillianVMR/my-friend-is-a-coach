@@ -44,7 +44,7 @@ from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import empty_phase_text
 from app.planner.ready import MISSING, MissingCase
-from app.planner.stored import bricks_planned, sports_planned
+from app.planner.stored import bricks_asked, sports_planned
 from app.planner.week import LimitedBy, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
@@ -639,7 +639,7 @@ def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
     or deleted, the week is the athlete's (step 11 of stage 3).
     """
     copy = generated.plan.parameters
-    asked = bricks_planned(copy)
+    asked = bricks_asked(copy)
     if not asked or generated.edited:
         return []
     found = bricks.left_out(

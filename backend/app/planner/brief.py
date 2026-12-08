@@ -10,8 +10,10 @@ brief is optional: one left out (None) is filled as the engine fills it today.
 
 `WeekBrief` holds what is asked, `BriefLimits` what it is checked against, built
 by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
-or None. `shares`, `allowed`, `narrowed` and `bricks_by_default` are what the
-week builder will read of a brief. Nothing calls this module yet.
+or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
+brief, and `bricks_by_default` what the plan fills a week's bricks with when its
+brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
+`long_bounds` and `on_the_steps` say what a brief may ask, for whoever fills one.
 """
 
 import math
@@ -359,18 +361,30 @@ def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | N
     return None
 
 
+def long_bounds(sport: Sport, limits: BriefLimits) -> tuple[int, int] | None:
+    """The least and the most seconds a long session of the sport may be asked this week,
+    or None when the sport has no long session this week.
+
+    None when the sport is not planned, is not one of `LONG_SPORTS` or has no easy
+    template in the week's phase. Otherwise the least of its easy templates' least
+    rounded up to a step (`STEP`) and the most of their most rounded down to one:
+    what an easy session of the sport may last. `check` reads the bounds here.
+    """
+    easy = [one for one in limits.phase.fill_sessions.templates if one.sport == sport]
+    if sport not in limits.sports or sport not in LONG_SPORTS or not easy:
+        return None
+    return _up(min(one.duration.min for one in easy)), _down(max(one.duration.max for one in easy))
+
+
 def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:
-    easy = {
-        sport: [one for one in limits.phase.fill_sessions.templates if one.sport == sport]
-        for sport in long
-    }
-    if any(
-        sport not in limits.sports or sport not in LONG_SPORTS or not easy[sport] for sport in long
-    ):
+    held = [
+        (seconds, bounds)
+        for sport, seconds in long.items()
+        if (bounds := long_bounds(sport, limits)) is not None
+    ]
+    if len(held) != len(long):
         return "no_long_session"
-    for sport, seconds in long.items():
-        least = _up(min(one.duration.min for one in easy[sport]))
-        most = _down(max(one.duration.max for one in easy[sport]))
+    for seconds, (least, most) in held:
         if seconds % STEP != 0 or not least <= seconds <= most:
             return "long_not_a_length"
     return None
@@ -405,6 +419,41 @@ def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
     if found is None and brief.long is not None:
         found = _check_long(brief.long, limits)
     return found
+
+
+def kinds_allowed(day: Weekday, limits: BriefLimits) -> tuple[BrickKind, ...]:
+    """The kinds of brick, in the order of `BRICKS`, a brief may ask on `day`: those for
+    which the bricks' rules of `check` find nothing in the one brick (day, kind)."""
+    return tuple(kind for kind in BRICKS if _check_bricks(((day, kind),), limits) is None)
+
+
+def on_the_steps(shares: Mapping[Sport, Fraction]) -> dict[Sport, int]:
+    """The split in whole percents that `check` passes and is nearest to `shares`, which
+    add up to 1, in the order bike, run, swim (a ruling approved with the plan: the form
+    starts from it).
+
+    Every sport starts at `LEAST_PERCENT`; what is left of the hundred is handed out
+    one step (`STEP_PERCENT`) at a time, each to the sport furthest behind its share:
+    its share of the hundred less the percents it holds, exactly, the largest first,
+    a tie going to the first in the order bike, run, swim. One sport alone holds 100.
+    A ValueError for no sport, a key that is not a sport, a share below 0 or shares
+    that do not add up to 1.
+    """
+    if not shares:
+        raise ValueError("a split is worked out for one sport or more")
+    if any(sport not in SPORTS for sport in shares):
+        raise ValueError("a share is of a sport: bike, run or swim")
+    if any(share < 0 for share in shares.values()):
+        raise ValueError("a share is from 0")
+    if sum(shares.values(), Fraction(0)) != 1:
+        raise ValueError("the shares add up to 1")
+    order = [sport for sport in SPORTS if sport in shares]
+    held = dict.fromkeys(order, LEAST_PERCENT)
+    for _ in range((100 - LEAST_PERCENT * len(order)) // STEP_PERCENT):
+        # `max` keeps the first of equals, and `order` is bike, run, swim.
+        behind = max(order, key=lambda sport: Fraction(shares[sport]) * 100 - held[sport])
+        held[behind] += STEP_PERCENT
+    return held
 
 
 def shares(split: Mapping[Sport, int]) -> dict[Sport, Fraction]:

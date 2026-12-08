@@ -10,7 +10,13 @@ What a brick must show is read from the plan and the file, not typed in: in a
 week that holds the brick, Saturday holds exactly a ride then a run, back to
 back, places 1 and 2, the run (the leg that is not the main one) lasting the
 least of the outdoor easy run, rounded up to a step (`app.planner.bricks`); a
-week that does not hold it names it in `left_out`.
+week asked for it that does not hold it names it in `left_out`.
+
+With no brief a week is asked for its bricks every second week, and for none
+in a week with no generated week before it (decided by the athlete on
+2026-12-08; `app.planner.plan.week_brief`): her first week holds no brick, and
+from there they alternate, so her build week (the sixth) and her event week
+(the twelfth) hold it and her recovery week (the seventh) does not.
 """
 
 import json
@@ -54,10 +60,21 @@ def sessions_of(planned: Planned) -> tuple[PlannedSession, ...]:
     return built_of(planned).week.sessions
 
 
+def _asked(planned: Planned) -> tuple[tuple[str, str], ...]:
+    """The bricks the week was asked to hold: its brief's, which the plan fills for her."""
+    brief = planned.inputs.brief
+    assert brief is not None
+    assert brief.bricks is not None
+    return tuple(brief.bricks)
+
+
 def _left_out(planned: Planned) -> tuple[tuple[date, str], ...]:
     inputs = planned.inputs
+    brief = inputs.brief
+    assert brief is not None
+    assert brief.bricks is not None
     return left_out(
-        inputs.preferences.bricks,
+        brief.bricks,
         inputs.week.week,
         inputs.week.planned_days,
         inputs.preferences.rest_day,
@@ -122,21 +139,41 @@ def test_a_week_that_holds_the_brick_has_a_ride_then_a_run_back_to_back_on_satur
         assert run.template_id == easy_run.id
         assert run.seconds == math.ceil(easy_run.duration.min / STEP) * STEP
         assert _left_out(planned) == ()
-    # Every reference week of hers holds the brick: what she is for.
-    assert held == len(weeks())
+    # Her build and event weeks hold the brick, her recovery week does not.
+    assert held == 2
+    assert [(one.which, _asked(one)) for one in weeks()] == [
+        ("build", (("sat", "bike_run"),)),
+        ("recovery", ()),
+        ("event", (("sat", "bike_run"),)),
+    ]
 
 
-def test_a_week_that_does_not_hold_the_brick_names_it_as_left_out() -> None:
+def test_the_brick_is_asked_every_second_week_from_the_second() -> None:
+    # Twelve weeks, from Monday 4 January 2027 to the event's week: the first
+    # has no generated week before it, and each later one is asked for the
+    # brick when the week before holds none of its legs.
+    asked = [_asked(one) for one in plan(BRICK_TRIATHLETE)]
+    assert len(asked) == 12
+    assert asked == [() if at % 2 == 0 else (("sat", "bike_run"),) for at in range(12)]
+
+
+def test_a_week_asked_for_the_brick_holds_it_or_names_it_as_left_out() -> None:
     for planned in plan(BRICK_TRIATHLETE):
         holds = any(
             one.brick is not None and one.day.weekday() == SATURDAY for one in sessions_of(planned)
         )
         missing = _left_out(planned)
-        if holds:
+        if holds or not _asked(planned):
             assert missing == ()
         else:
             saturday = planned.outline_week.week.first_day + timedelta(days=SATURDAY)
             assert missing == ((saturday, "bike_run"),)
+
+
+def test_a_week_not_asked_for_the_brick_holds_no_leg() -> None:
+    for planned in plan(BRICK_TRIATHLETE):
+        if not _asked(planned):
+            assert all(one.brick is None for one in sessions_of(planned))
 
 
 def test_no_session_but_a_saturday_leg_is_a_leg() -> None:
