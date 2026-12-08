@@ -930,6 +930,13 @@ def shown_pyramidal() -> Shown:
     return _shown(load_file(INSTALLED_DIR / "pyramidal.yaml"), "pyramidal")
 
 
+@functools.cache
+def shown_norwegian() -> Shown:
+    """The shipped Norwegian file (spec 9.5), loaded once. No strategy draws it: a test
+    puts it in place of the drawn methodology, so every example is drawn as before."""
+    return _shown(load_file(INSTALLED_DIR / "norwegian.yaml"), "norwegian")
+
+
 def week_methodologies() -> st.SearchStrategy[Shown]:
     """A made-up methodology for three of the four values 0 to 3, the shipped Polarized
     file for the fourth: the made-up files vary what the builder reads, and the shipped

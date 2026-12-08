@@ -330,8 +330,9 @@ def test_a_phase_that_writes_its_templates_without_a_ceiling_has_none(tmp_path: 
 # --- the shipped files --------------------------------------------------------------------
 
 
+# The Norwegian file carries ceilings on four templates, held in `test_norwegian.py`.
 @pytest.mark.parametrize("name", ["polarized_80_20.yaml", "pyramidal.yaml"])
-def test_no_shipped_file_carries_a_ceiling(name: str) -> None:
+def test_polarized_and_pyramidal_carry_no_ceiling(name: str) -> None:
     loaded = load_file(INSTALLED_DIR / name)
 
     for methodology in (loaded.methodology, *loaded.phases.values()):

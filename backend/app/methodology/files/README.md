@@ -5,9 +5,10 @@ holds `id: polarized_80_20`). The application reads and checks every file here w
 it starts (spec 9), and a file that fails stops the start with a message naming the
 file and the field at fault.
 
-Two files ship: `polarized_80_20.yaml`, the first and the example of the format, and
-`pyramidal.yaml` (spec 9.3, 9.6). Each is pinned by its SHA-256 in a test of its own,
-so a change to a shipped file is made on purpose.
+Three files ship: `polarized_80_20.yaml`, the first and the example of the format,
+`pyramidal.yaml` (spec 9.3, 9.6) and `norwegian.yaml` (spec 9.5), an approximation of
+the Norwegian method without lactate control. Each is pinned by its SHA-256 in a test
+of its own, so a change to a shipped file is made on purpose.
 
 The order of the key templates matters. The week builder takes each sport's key
 templates in turn, in the order the file writes them, so that order decides which
@@ -57,7 +58,7 @@ changing them changes no stored plan. Notes with no methodology file of their na
 refused, and so is any other file here.
 
 One notes file ships: `polarized_80_20.coach.md`, accepted by the athlete on
-2026-12-08. `pyramidal.yaml` has none.
+2026-12-08. `pyramidal.yaml` and `norwegian.yaml` have none.
 
 The application checks the notes when it starts, with the file:
 

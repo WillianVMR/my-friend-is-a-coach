@@ -1,7 +1,7 @@
 """Made-up methodology files with a heart rate ceiling (the Norwegian step of stage 3).
 
-No shipped file carries a heart rate ceiling yet, so the tests write their own:
-a shipped file, or the made-up file of `tests.methodology.documents`, with
+The tests that vary a heart rate ceiling write their own files: a shipped file
+without one, or the made-up file of `tests.methodology.documents`, with
 `hr_ceiling: {below_lthr: N}` on its key templates of the bike and the run.
 Every number here is made up; none is a recommendation.
 """
