@@ -221,10 +221,43 @@ def get_calendar(
     its generated week as the newest plan that generated it stored it, the
     rule of GET /plan/weeks; a week no plan generated has none. Writes nothing.
     """
+    try:
+        return read_calendar(
+            session,
+            start,
+            end,
+            now=request.app.state.clock(),
+            installed=request.app.state.methodologies,
+        )
+    except PeriodRefused as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+
+
+class PeriodRefused(Exception):
+    """A period the Calendar does not answer, with its fixed sentence."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+
+
+def read_calendar(
+    session: Session,
+    start: date,
+    end: date,
+    *,
+    now: datetime,
+    installed: Mapping[str, LoadedMethodology],
+) -> Calendar:
+    """The period as `GET /calendar` answers it; the coach's tools read it too.
+
+    Raises PeriodRefused, with its sentence, for a period that ends before it
+    starts or is `MAX_PERIOD_DAYS` days or more from `start` to `end`.
+    """
     if start > end:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_ENDS_BEFORE_IT_STARTS)
+        raise PeriodRefused(PERIOD_ENDS_BEFORE_IT_STARTS)
     if (end - start).days >= MAX_PERIOD_DAYS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
+        raise PeriodRefused(PERIOD_TOO_LONG)
     # Version 1 has one athlete (decision D5); it exists after the first sync.
     athlete = session.scalars(select(Athlete)).first()
     if athlete is None:
@@ -290,11 +323,10 @@ def get_calendar(
         one.week.week_start: one
         for one in store.generated_weeks(session, athlete.id, first_day, weeks[-1].first_day)
     }
-    installed: Mapping[str, LoadedMethodology] = request.app.state.methodologies
 
     return Calendar(
         timezone=athlete.timezone,
-        today=request.app.state.clock().astimezone(ZoneInfo(athlete.timezone)).date(),
+        today=now.astimezone(ZoneInfo(athlete.timezone)).date(),
         series_last_day=series_last_day,
         weeks=[
             _week(week, stored, series, generated.get(week.first_day), installed) for week in weeks
