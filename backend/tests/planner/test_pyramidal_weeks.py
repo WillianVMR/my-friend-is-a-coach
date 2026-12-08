@@ -1,4 +1,4 @@
-"""The week builder on the shipped Pyramidal file (spec 9.3, 10.2, 11.1), over made-up inputs.
+"""The week builder on the shipped Pyramidal file (spec 9.6, 10.2, 11.1), over made-up inputs.
 
 The drawn inputs are `week_inputs` and `sports_week_inputs` as they are, with the
 methodology put in place afterwards, so every example is drawn as before. The

@@ -2831,7 +2831,9 @@ the zone of its target, so the warm-up, the recoveries and the cool-down of an
 interval session are low time, and only its work above the second boundary is high.
 The shares of the Polarized file (9.3) are set for this counting, which is why its
 high share aims at 7% and not at the 20% of its name, a share of sessions. The
-validator applies it to `W-DIST` (11.1).
+Pyramidal file's shares (9.6) are set for the same counting: its threshold work
+lies between the two boundaries, so its moderate share comes from that work alone.
+The validator applies it to `W-DIST` (11.1).
 
 **The zone of a step** (decided by the athlete on 2026-12-03, step 9 of stage 2;
 `app/planner/zones.py`). A target is a range, and a range may straddle a boundary.
@@ -2848,7 +2850,8 @@ boundaries of its own anchor, so all of a step's time goes to one zone:
   and [0.95, 1.05] is moderate against `ftp` and high against `lthr`.
 
 These boundaries are the defaults of the table above, still not reviewed by the
-athlete (R9). None of the Polarized file's steps straddles one.
+athlete (R9). None of the Polarized file's steps straddles one, nor any of the
+Pyramidal file's.
 
 **Built in step 6 of stage 3** (2026-12-06): a planned step of a run and of a swim
 is zoned by the same rule, the middle of its range against its own anchor
@@ -3767,6 +3770,9 @@ no formulas and no code.
   step 10 as `W-LONG` and `S-LENGTH` (decided by the athlete on 2026-12-03, 11.1).
 
 Methodologies planned: Polarized 80/20 (first), Pyramidal, Long distance, Norwegian.
+Two are built: Polarized 80/20 (9.3) and, since step 18 of stage 3 (2026-12-08),
+Pyramidal (9.6, "Pyramidal as built"). Settings lists them in the order of their
+names, Polarized 80/20 then Pyramidal (4.4).
 
 **Built** (step 8 of stage 2, decided and built on 2026-12-02): the schema, the
 loader, the primitives the Polarized file names (9.4) and that file (9.3). The
@@ -3977,7 +3983,10 @@ that nothing reads.
     `per_sport_max` does not name the bike, down to `per_week.min` (10.2, the
     counts). A week that plans fewer than seven days, the event's, is not
     held to `per_week.min` and tries down to none (decided by the athlete on
-    2026-12-03; `W-KEYS`, 11.1). The templates are taken in the file's order.
+    2026-12-03; `W-KEYS`, 11.1). The templates are taken in the file's order,
+    each sport's in turn (10.2, "Which templates: the key cycle"), so the order a
+    file writes its key templates in decides which sessions a week takes: it is
+    part of the file's behaviour, not a matter of layout (R75).
   - `intensity_distribution`: its min and max bound every week through `W-DIST`,
     and its targets choose between the counts: of the weeks within their target
     load, the one kept is the one whose shares of time in the three zones are
@@ -4045,14 +4054,15 @@ who writes a file.
   across sports"). In step 6 a test held that the
   Polarized file widened with a made-up run and swim, and with `per_sport_max`
   naming the three sports, plans the reference cyclist's weeks as the file alone
-  does. Since step 7 the shipped file holds the run and the swim itself, and the
+  does. Since step 7 the shipped Polarized file holds the run and the swim itself, and the
   test holds that it plans the reference cyclist's weeks as the same file narrowed
   to the bike does (`backend/tests/planner/test_bike_only_builder.py`).
 
 ### 9.3 The Polarized 80/20 file
 
-The file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is the
-example of the format now. It replaced, in step 8 of stage 2, the example for three
+The first file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is
+the example of the format; since step 18 of stage 3 a second ships beside it,
+`pyramidal.yaml` (9.6, "Pyramidal as built"). It replaced, in step 8 of stage 2, the example for three
 sports that stood here, whose numbers only illustrated the format. It was for the
 bike only until step 7 of stage 3, which added the run and the swim (below). It
 holds:
@@ -4158,7 +4168,10 @@ the comments beside their numbers still say so.
 - **The rest at the wall.** The rest between swim repeats is easy swimming, a step
   by distance with a target, not a pause without one: the schema, the plan in
   memory and the workout text have no step without a target (a ruling of step 7
-  of stage 3; step 6 had left the question to this step).
+  of stage 3; step 6 had left the question to this step). That ruling is the
+  Polarized file's: the Pyramidal file writes the rest of its CSS hundreds as 15
+  seconds of easy swimming by time, a step by duration among steps by distance,
+  which the schema allows (9.6).
 - **Zones.** By the rule of 8.1, every warm-up, recovery, cool-down and fill of the
   run and the swim is low, and every work step high, which a test holds
   (`backend/tests/methodology/test_shipped.py`). So a run's or a swim's key
@@ -4313,12 +4326,106 @@ The file's `summary` states that this is an approximation without lactate contro
 
 - **Pyramidal** uses the same structure as the polarized file with a different
   distribution: most time low, a clear moderate share, the smallest share high. Its
-  key templates are threshold-type sessions.
+  key templates are threshold sessions and one high template for each sport (the
+  athlete's choice of 2026-12-08; this line first said that they were all
+  threshold-type sessions). Built in step 18 of stage 3 (below).
 - **Long distance** puts aerobic volume first. It adds long-session progressions
   (`extend_duration`), brick templates, race-pace templates anchored to the event's
   target intensity, and durability sessions (quality work late in a long session). It
   is meant for 70.3 and full-distance event goals; the planner warns when it is chosen
   for anything else.
+
+**Pyramidal as built** (step 18 of stage 3, 2026-12-08). The file that ships is
+`backend/app/methodology/files/pyramidal.yaml`, id `pyramidal`, name "Pyramidal",
+version 1, for the bike, the run and the swim. The athlete approved the step's
+plan on 2026-12-08 and accepted every number of the file the same day (R9, 17); a
+test pins its SHA-256 (`backend/tests/methodology/test_pyramidal.py`). It holds:
+
+- **The distribution**, by time in zone over the week, counted as 8.1 counts it:
+  low aims at 85%, between 70% and 97%; moderate at 10%, between 0% and 20%; high at
+  5%, between 0% and 10%; and the short week of the Polarized file, under 4 hours,
+  whose shares may miss by 15 minutes (11.1). The targets lie between the median of
+  elite distributions in Sperlich 2023 (85/7/6) and the pyramidal group of Filipas
+  2022 (78/15/7 as reported). The minimums of moderate and high are 0 because a
+  week of a single key session holds only one of the two. The bands were set so that
+  the week builder's weeks pass, measured on 2026-12-08, and no source gives them;
+  the file's comment says so. Plans land below the studies' moderate share, because
+  warm-ups and recoveries count as low and the made-up athletes train 8 to 10 hours
+  a week: the reference cyclist's plan on Pyramidal averages about 89.6% low, 7.2%
+  moderate and 3.2% high, the triathlete's about 91.7%, 5.4% and 2.9% (11.3).
+- **Six key templates**, two for each sport, in this order: for the bike, threshold
+  intervals then VO2max intervals; for the run, VO2max run intervals then tempo
+  intervals; for the swim, CSS hundreds then VO2max swim intervals. Each climbs by
+  the `ladder`, moving up after two weeks at a level.
+  - Threshold intervals, on the trainer by power: a 20-minute warm-up at 56–75% of
+    FTP; repeats at 95–100% with 2 minutes at 45–55% between; a 15-minute cool-down
+    at 45–65%. Three levels: 5 × 6 minutes, 6 × 7 and 6 × 8. The levels and the
+    recovery are the threshold arm of Stöggl and Sperlich 2014; the work is the top
+    of Coggan's level 4 cut at 100%, so that no work step is high.
+  - Tempo intervals, outdoors by threshold pace: a 15-minute warm-up at 78–88% of
+    threshold speed; repeats of 10 minutes at 88–94%, Friel's run zone 3, with 2
+    minutes at 65–78% between; a 10-minute cool-down at 78–88%. Four levels, 3, 4,
+    5 and 6 repeats; the top one is Talsnes 2024's session.
+  - CSS hundreds, in the pool: a 400 m warm-up at CSS + 8 to CSS + 14 s per 100 m;
+    repeats of 100 m at CSS to CSS + 3 s, with 15 seconds of easy swimming at
+    CSS + 8 to + 14 between, a step by time; a 200 m cool-down at CSS + 8 to + 14.
+    Five levels, 8, 10, 12, 15 and 20 repeats. The pace at CSS, the 15-second rest
+    and the 20 repeats are Mosley 2015, the slower end of CSS + 3 s Freeman 2016,
+    and the 10 repeats Botyarov 2021.
+  - The three high templates, VO2max intervals for the bike, the run and the swim,
+    are the Polarized file's short intervals of each sport (9.3) with ids and names
+    of their own (`bike_vo2_intervals`, `run_vo2_intervals`,
+    `swim_vo2_intervals`), every number as it is there.
+- **What it copies from the Polarized file**, numbers accepted with that file and
+  written here again: `per_week` one to two and `per_sport_max` bike 2, run 1,
+  swim 1; the six fill templates and the long sessions (a long ride of at most 40%,
+  a long run of at most 30%, no long swim); the `step_cycle` of three build weeks
+  and one recovery week; the phases, `base`, a `build` of 7 weeks, no `peak`, and a
+  `taper` of two weeks at 65% and 45% that keeps the intensity; and the six
+  constraints. A test holds them equal to Polarized's.
+- **The phases**, pyramidal in every one: the base aims at 88/9/3, with more low time
+  and less intensity before the build (Tønnessen 2014, Sperlich 2023, and the
+  general period of Selles-Perez 2019); the taper at 83/11/6, its key sessions kept
+  while the volume falls (Bosquet 2007, Mujika 2003). Their values come from no
+  source; the file says so.
+- **The swim's rest by time.** The rest between the CSS hundreds is 15 seconds of
+  easy swimming, a step by duration inside a template whose other steps are by
+  distance, which the schema already allowed (9.2). The Polarized file's rest at the
+  wall is a step by distance (9.3, a ruling of step 7 of stage 3); the Pyramidal file
+  writes the rest by time, a choice the athlete accepted on 2026-12-08.
+- **Why two templates for each sport, in this order** (measured on 2026-12-08 on the
+  reference plans and on 6,000 drawn weeks; nothing of the measurement is
+  committed). The builder takes each sport's key templates in turn in the file's
+  order (`key_cycle`, `_first_after`, 10.2). With three templates for a sport (a
+  sweet-spot ride, cruise intervals and CSS 200s were tried) half the cyclist's
+  weeks held threshold sessions only, and the triathlete's recovery weeks two high
+  sessions. With two in the order above every week of two key sessions in the
+  reference plans holds one threshold and one high session, which a test holds for
+  the triathlete (`backend/tests/planner/test_pyramidal_weeks.py`); with the run's
+  two the other way round, four of the triathlete's twelve weeks lose one or the
+  other (R75). On drawn weeks the file was refused by `W-DIST` about as often as the
+  Polarized file, 24 against 23 of 2,000 chained draws (R76).
+- **Its sources**, each with the numbers it backs. Read in full by the checker on
+  2026-12-08: Filipas 2022, Stöggl and Sperlich 2014, Talsnes 2024, Friel's quick
+  guide to setting zones, Coggan's power levels, Mosley 2015 and Oliveira 2024. Read
+  by a research assistant and not checked by the checker: Sperlich 2023,
+  Selles-Perez 2019, Freeman 2016 and Botyarov 2021. Read as an abstract only:
+  Esteve-Lanao 2007. The sources of the numbers copied from the Polarized file are
+  listed again with them. Oliveira 2024, a meta-analysis, backs no number: it found
+  polarized training raising VO2peak a little more and no distribution better for
+  performance, and the file does not claim to be better than the Polarized file.
+- **What no source gives**, each said in a comment beside it: the bands, the base's
+  and the taper's targets, the run's warm-up of 15 minutes and cool-down of 10, the
+  tempo intervals' 3, 4 and 5 repeats, the CSS hundreds' 8, 12 and 15, the swim's
+  VO2max offsets, distances and levels, and the two weeks at a level, as in the
+  Polarized file.
+- **What it changes.** Nothing for an athlete on the Polarized file: its bytes and
+  its hash are unchanged, so nothing published is sent again. The athlete chooses
+  Pyramidal on Settings, which lists Polarized 80/20 then Pyramidal (4.4), and
+  Generate plans from it like any methodology. No schema, primitive, invariant,
+  migration, route or screen changed. The workout text of each of its templates is
+  written out in `backend/tests/publishing/test_text.py`. Two reference athletes
+  plan with it (11.3).
 
 ---
 
@@ -4836,7 +4943,7 @@ rules of `W-CROSS` that the builder shares with the validator.
   no key template in the phase counting none, down to the least (a ruling).
 - **Which templates: the key cycle** (`key_cycle`, a ruling). The planned sports'
   key templates are laid out in rounds, a template of each sport a round in the
-  order bike, run, swim, each sport's in the file's order; with the shipped file:
+  order bike, run, swim, each sport's in the file's order; with the Polarized file:
   short ride, short run, short swim, long ride, long run, long swim. A week takes
   its count of places going on from where the week before stopped (`_first_after`):
   for several sports, after the one end of the run of places the week before took;
@@ -6381,10 +6488,14 @@ in the commit message.
 
 **Built so far** (step 10 of stage 2, decided by the athlete on 2026-12-03): one
 made-up cyclist on the Polarized file, with three reference weeks; since step 9 of
-stage 3 a made-up triathlete beside it, and since the brick step of stage 3 the
-triathlete with a brick (below). That stays short of the aim above, a few athletes
-for each methodology. The code is `backend/tests/planner/reference.py`, which
-builds every plan by the same steps and code.
+stage 3 a made-up triathlete beside it, since the brick step of stage 3 the
+triathlete with a brick, and since step 18 of stage 3 the cyclist and the
+triathlete on the Pyramidal file: five athletes, three on the Polarized file and
+two on the Pyramidal file (below). That stays short of the aim above, a few
+athletes for each methodology. The code is `backend/tests/planner/reference.py`,
+which builds every plan by the same steps and code. Which file an athlete is
+planned with is `Athlete.file`, the Polarized file by default, read through
+`methodology_of`.
 
 - **The cyclist**, all of it made up: an FTP of 250 W and an LTHR of 160 bpm; windows
   for any sport, none on Monday, 06:00 to 07:30 on Tuesday, Wednesday and Thursday,
@@ -6419,7 +6530,8 @@ builds every plan by the same steps and code.
   then the whole plan of 12 weeks, a line a week. Since step 9 of stage 3 both
   commands cover both athletes: `--write` writes both fixtures, the cyclist's
   coming out byte for byte as before, and `--show` prints the cyclist character
-  for character as before, then the triathlete.
+  for character as before, then the triathlete. Since step 18 of stage 3 they
+  cover all five athletes (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -6503,6 +6615,30 @@ are those of the triathlete without the brick; the Saturday ride is `fill`, not
 is not called its long one (10.2); and the event's week holds the brick on the
 Saturday, the day before the event. Nothing forbids a brick on the day before an
 A event; that stays open (R54).
+
+**The reference athletes on Pyramidal** (step 18 of stage 3, 2026-12-08; decided by
+the athlete with the step's plan). The cyclist on Pyramidal (`PYRAMIDAL_CYCLIST`)
+and the triathlete on Pyramidal (`PYRAMIDAL_TRIATHLETE`) are the cyclist and the
+triathlete exactly, the same windows, limits, preferences, thresholds, event,
+reference load and fitness, so the same twelve weeks, phases and three reference
+weeks, planned with `pyramidal.yaml` (9.6), but for their levels: the cyclist's and
+the triathlete's levels name only the Polarized file's templates, so these two name
+none, and every key template of the Pyramidal file stands at its first level. Their
+fixtures are `backend/tests/planner/reference_pyramidal_weeks.json`, in the
+cyclist's form, and `backend/tests/planner/reference_pyramidal_triathlon_weeks.json`,
+in the triathlete's. `test_reference_pyramidal_weeks.py` and
+`test_reference_pyramidal_triathlon_weeks.py` hold each fixture against the plan
+built anew, every week against the checks of 11.1 in the context it was built in,
+every key session at its first level, and what the rules guarantee of days,
+windows, sports and hours; the triathlete's also holds her key cycle, two rounds of
+a template of each sport, taken in turn from its first place. `--write` now writes
+five fixtures, the three of the Polarized file byte for byte as before, and
+`--show` prints the five athletes, the two on Pyramidal last. No week of either
+plan is refused. A change to what the builder answers for them on the Pyramidal
+file means the athlete reviews their weeks again.
+
+**Reviewed by the athlete.** On 2026-12-08 the athlete looked at both plans on
+Pyramidal, as `--show` prints them, and accepted them ("Accept the weeks"; R9).
 
 ### 11.4 Conformance in the product
 
@@ -8843,7 +8979,10 @@ Step 5 of stage 3 built them on 2026-12-07.
 
 **Done when:**
 
-- A triathlon week for each methodology passes every invariant.
+- A triathlon week for each methodology passes every invariant. Holds for the
+  Polarized file and, since step 18 (2026-12-08), for the Pyramidal file: every
+  week of the reference triathlete's plan on Pyramidal passes every invariant
+  (`backend/tests/planner/test_pyramidal_weeks.py`, 11.3).
 - Every command can be previewed, applied and undone from the Planning screen.
 - An edit that breaks a rule shows the warning before it is applied and is kept after.
 - The test matrix rows for run and swim in 14.5 pass, or their limits are recorded.
@@ -8926,7 +9065,7 @@ Goals:
 
 More methodologies, each with its numbers reviewed by the athlete (R9):
 
-18. Pyramidal (9.6).
+18. Pyramidal (9.6). Built on 2026-12-08 ("Built so far", below, "Pyramidal").
 19. Norwegian, an approximation (9.5).
 20. Long distance: bricks, race pace, durability (9.6).
 
@@ -9867,6 +10006,50 @@ point is ruled on in the plan of the step that needs it.
     step 14, which would let a week with a locked session be made again from a
     changed brief (R57, R63); the athlete's review of the brick athlete's weeks
     made anew (11.3). Open: R62, R63, R64 and R65.
+- Pyramidal (step 18; 8.1, 9.1, 9.2, 9.3, 9.6, 11.3, 18), on 2026-12-08. A second
+  methodology file ships, `backend/app/methodology/files/pyramidal.yaml`, for the
+  bike, the run and the swim: most time low, a clear share moderate, the least
+  high, from a threshold template and a high template for each sport (9.6,
+  "Pyramidal as built"). Built in lane C, a worktree of its own. Planned and checked
+  on Opus 5.5 (the checker), written by subagents on Opus at medium effort.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-08 ("Approve as written"), nine picks: threshold templates plus one high
+    template for each sport, the high share's minimum 0; the bike, the run and the
+    swim; the Polarized file's phases (a base, a build of 7 weeks, no peak, a taper
+    of 2 weeks), pyramidal in every phase; the numbers that do not depend on the
+    distribution reused from the Polarized file, accepted with it; a band that makes
+    the builder refuse ordinary weeks widened, with a comment saying so; template
+    ids of the file's own; the id `pyramidal` and the name "Pyramidal"; the made-up
+    cyclist and triathlete on Pyramidal as its reference athletes; and
+    `reference.py` naming the file an athlete is planned with.
+  - **The numbers accepted** the same day ("Accept as proposed"), with four more
+    picks: two key templates a sport, in the order bike [threshold, high], run
+    [high, threshold], swim [threshold, high]; targets of 85/10/5; the swim's rest
+    at the wall as 15 seconds of easy swimming by time; and the bands, low 70% to
+    97%, moderate 0% to 20%, high 0% to 10%. The base aims at 88/9/3 and the taper
+    at 83/11/6. Why two templates in that order, and how far each source was read,
+    is in 9.6 (R75, R76).
+  - **The reference weeks reviewed:** the same day the athlete looked at the two
+    plans on Pyramidal, as `--show` prints them, and accepted them ("Accept the
+    weeks"; 11.3).
+  - **The pieces**, one commit each: the file and its tests, pinned by its SHA-256
+    (`95fe548`); the workout text of every Pyramidal template worked out by hand,
+    the week builder on Pyramidal over drawn weeks of `week_inputs` and
+    `sports_week_inputs` answering a passing week or a refusal, and the made-up
+    triathlete's plan on Pyramidal passing every invariant (`cbbc89c`); `main`
+    merged in, the week brief (`9b75421`); the reference weeks on Pyramidal,
+    `Athlete.file` and two new fixtures, the three of the Polarized file unchanged
+    (`fd1a714`); the triathlete's plan of `test_pyramidal_weeks.py` read from
+    `reference.plan` (`2a33db5`); and this record, in the spec, the methodologies'
+    README and `CLAUDE.md`.
+  - **What it changed:** for an athlete on the Polarized file, nothing: its bytes
+    and its hash are unchanged, so nothing published is sent again, and the three
+    reference fixtures of the Polarized file come out of `--write` byte for byte as
+    before. Settings lists Polarized 80/20 then Pyramidal, and an athlete who
+    chooses Pyramidal has Generate plan from it like any methodology. No schema,
+    primitive, invariant, migration, route or screen changed.
+  - **What is left:** the coach's notes for Pyramidal, owed once lane A's step C2
+    defines their format. Open: R75 and R76.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -9907,7 +10090,7 @@ of it: it is stage 2.
 | R6 | Cold starts of about a minute | Slow first load; webhook retries | "Waking up" state; idempotent handlers; reconciliation |
 | R7 | Scheduled GitHub workflows are best-effort, and stop after 60 days without activity in the repository (5.5) | Late sync, publish or adaptation; no sync, or no publish, at all until the workflow is turned on again | Jobs are idempotent. The sync catches up: its window reaches back to the last run that succeeded (7.2). Sync now on Settings; the screens name the day of the last sync. A late publish sends what is to be sent by then, and Publish on Planning publishes without the job (14.2, step 14 of stage 2) |
 | R8 | Our HR-based load differs from Intervals.icu's | Fitness mismatch for outdoor rides | Closed on 2026-12-07 for the formula, by step 4 of stage 3: our heart-rate load is built (8.5) and measured against Intervals.icu's. Worked out on the heart rates Intervals.icu recorded and with the weighting set in the profile, it agreed within 3% or 2 points on 258 of 266 activities, 9 of 9 outdoor rides among them; the 8 that do not are rides with power, whose load of ours is from power (8.8). The data check compares every activity's heart-rate load on every read, in five groups, reported and judged against nothing, and counts those whose stored load is on other heart rates of the athlete's. A stored heart-rate load counts only on the athlete's own LTHR and maximum heart rate, and from then on can part from Intervals.icu's by design, as an FTP of the athlete's can (R19). Runs and swims are not among the activities with HR only since step 3 of stage 3: on the athlete's own threshold they bring our load from pace (8.5). Intervals.icu's training load for a run or a swim is a heart-rate load, and ours from pace on its threshold was 1.5 times it or more on every one of 65 swims measured on 2026-12-07; that gap is between two formulas, documented and not chased (8.8). What stays open is in R55 and R56 |
-| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17) |
+| R9 | Methodology numbers and zone boundaries are starting defaults | Plans that misrepresent a methodology | Review each file against published sources; record sources in the file. The Polarized file shipped in step 8 of stage 2 (9.3) with its sources recorded, each saying which numbers it backs, and every number proposed from them; a number no published source gives says so beside it. On 2026-12-02 the athlete reviewed and accepted every number in that file, and that its zone shares count time by intensity (8.1, 9.3). A number added to or changed in a shipped file is a default until the athlete reviews it. Settled on 2026-12-03, in step 9: a step that straddles a boundary counts in the zone of the middle of its range (8.1). Also on 2026-12-03 the athlete approved the limits of a resolved target, 1 to 2,000 W and 30 to 250 beats per minute (11.1). The same day, at the review of step 9, the athlete reviewed and accepted the Polarized file's build of 7 weeks with no peak, from a check of the sources made that day (9.3). Added in step 6 of stage 3 (2026-12-06), defaults the athlete has not reviewed: the bounds of a resolved pace, 120 to 1,200 seconds per kilometre and 40 to 600 seconds per 100 m (11.1), and the zone boundaries of a planned run and swim step, built from the table of 8.1 as written (8.1). Added in step 7 of stage 3 (2026-12-06), and reviewed and accepted by the athlete the same day, after the step's pull request was opened: every number of the Polarized file's run and swim templates, its `per_sport_max` of one run and one swim, and its long run of at most 30% of the week (9.3). The papers that could not be read that day (Helgerud 2007, Seiler and others 2013, Seiler and Hetlelid 2005) are still not checked for the run, as the file says beside each. Open: the zone boundaries of 8.1, a default the athlete has not reviewed. Since step 8 of stage 3 (2026-12-07) `W-CROSS` checks the 24 hours of 10.4 between a key ride and a key run, a default of this spec and not of a file, which no methodology file tightens yet (10.4, 11.1). Added in step 9 of stage 3 (2026-12-07), defaults the athlete has not reviewed against a source: the shares of a week's planned time by sport, 50% bike, 30% run and 20% swim, rescaled over the sports planned (`SHARES`, 10.2), from no published source, until the event's typical split and the athlete's weights replace them in a later step of stage 3. The athlete decided on these shares with the plan of step 9; they stay a default from no published source. The made-up triathlete's three reference weeks were reviewed and accepted by the athlete on 2026-12-07, before the step was pushed (11.3, 17). Added in step 18 of stage 3, and reviewed and accepted by the athlete on 2026-12-08: every number of the Pyramidal file (9.6), with its sources recorded as the Polarized file's are, and those no source gives, its bands, its base's and taper's targets and some lengths and levels among them, marked so in a comment beside each; the same day the athlete accepted the reference plans of the cyclist and the triathlete on Pyramidal (11.3). Four of its sources were read by a research assistant and not checked by the checker (Sperlich 2023, Selles-Perez 2019, Freeman 2016, Botyarov 2021), and one as an abstract only (Esteve-Lanao 2007), as the file says |
 | R10 | Overnight HRV quality and availability from the Fenix 6 | Weak readiness signal | "Not enough data" state; readiness never blocks, only suggests |
 | R11 | FTP differs between Zwift, Intervals.icu and the application | Wrong trainer targets | Reminder on change, built in stage 2: Settings shows it once an FTP is confirmed (4.4, 14.3). The difference between the application and Intervals.icu is measured since step 4 of stage 2, a ride's load by our own threshold: the data check counts the rides compared whose stored load used another FTP than Intervals.icu's, on the Statistics screen and in the command (8.5, 8.8). It judges nothing by that count, and its own comparison uses Intervals.icu's FTP, so a difference of FTPs does not show as a fault of the formulas. The checklist item (14.5) is on Settings since step 13 of stage 2, in Destinations, with a link to the thresholds (4.4) |
 | R12 | Run pace ignores hills | Wrong run load on hilly routes | Grade-adjusted pace in stage 5 |
@@ -9964,6 +10147,8 @@ of it: it is stage 2.
 | R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide |
 | R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
 | R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%; the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2) |
+| R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone |
+| R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
 
 ---
 

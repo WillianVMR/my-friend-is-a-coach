@@ -1,4 +1,4 @@
-"""The Pyramidal file that ships with the application (spec 9.3).
+"""The Pyramidal file that ships with the application (spec 9.6).
 
 Every number of its key templates and of its zone shares is written out here,
 so a changed number fails a test. The numbers it shares with Polarized 80/20
