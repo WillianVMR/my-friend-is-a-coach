@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import anthropic
+import httpx2
 from anthropic.lib.streaming import ParsedBetaContentBlockStopEvent, ParsedBetaMessageStopEvent
 from anthropic.types.anthropic_beta_param import AnthropicBetaParam
 from anthropic.types.beta import (
@@ -47,6 +48,7 @@ from anthropic.types.beta import (
     BetaToolResultBlockParam,
     BetaToolUseBlockParam,
 )
+from pydantic import SecretStr
 
 from app.chat.contract import (
     JSON,
@@ -69,7 +71,7 @@ from app.chat.contract import (
     ToolSpec,
     Usage,
 )
-from app.settings import CoachEffort
+from app.settings import CoachEffort, Settings
 
 logger = logging.getLogger("app.chat")
 
@@ -385,6 +387,22 @@ class AnthropicProvider:
     def name(self) -> str:
         return NAME
 
+    @property
+    def model(self) -> str:
+        return self._model
+
+    @property
+    def effort(self) -> CoachEffort:
+        return self._effort
+
+    @property
+    def fallbacks(self) -> bool:
+        return self._fallbacks
+
+    @property
+    def client(self) -> anthropic.Anthropic:
+        return self._client
+
     def answer(
         self,
         instructions: str,
@@ -473,3 +491,29 @@ class AnthropicProvider:
         yield AnswerEnd(
             stop_reason=stop, usage=_usage_of(final), native=native, model=str(final.model)
         )
+
+
+# --- built from the settings -------------------------------------------------------------------
+
+# How long to wait for a connection to the provider, as the library's own default.
+_CONNECT_SECONDS = 5.0
+
+
+def provider_from(settings: Settings, api_key: SecretStr) -> AnthropicProvider:
+    """The provider the settings describe, on a client of its own.
+
+    The library's retries (two) are kept. No read of the answer may wait longer
+    than the turn's bound, where the library's default is ten minutes: the
+    loop looks at its time between two events, and a silent connection would
+    otherwise hold it far longer.
+    """
+    client = anthropic.Anthropic(
+        api_key=api_key.get_secret_value(),
+        timeout=httpx2.Timeout(settings.coach_turn_seconds, connect=_CONNECT_SECONDS),
+    )
+    return AnthropicProvider(
+        client,
+        model=settings.coach_model,
+        effort=settings.coach_effort,
+        fallbacks=settings.coach_fallbacks,
+    )
