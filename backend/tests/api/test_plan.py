@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step, read_brief_options
+from app.api.plan import _session_step, generate_week, read_brief_options
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.inputs import Refused
 from app.athlete.preferences import Preferences
@@ -43,8 +44,9 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
+from app.planner.brief import WeekBrief
 from app.planner.model import REASONS, PlannedStep, Snapshot
-from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
+from app.planner.plan import BriefBy, MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -2678,6 +2680,54 @@ def test_the_read_behind_the_brief_refuses_as_the_route_does(
     sentence = options_read_refused(engine, api, athlete_id)
     assert sentence.removesuffix(".") == options_refused(api)
     assert sentence.endswith("No methodology is chosen.")
+
+
+# --- the one function both Generate routes call (step C3 of the coach) ----------------------
+
+
+def generated_by(
+    api: TestClient, brief: WeekBrief | None, by: BriefBy, *, replace: bool = False
+) -> dict[str, Any]:
+    """`generate_week` called as a route calls it, for the week of the 18th; its answer as JSON."""
+    state = api.app.state  # type: ignore[attr-defined]
+    answer: dict[str, Any] = generate_week(
+        state.engine,
+        state.methodologies,
+        state.clock(),
+        week_start=MONDAY,
+        replace=replace,
+        brief=brief,
+        why=WHY,
+        by=by,
+    ).model_dump(mode="json")
+    return answer
+
+
+def test_generate_week_stores_who_filled_the_brief_and_answers_what_get_plan_answers(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    answer = generated_by(api, WeekBrief(load=200.0), "coach")
+
+    assert answer == the_plan(api)
+    assert (stored_copy(engine)["brief_by"], stored_copy(engine)["brief_why"]) == ("coach", WHY)
+    assert the_week(api)["brief"]["by"] == "coach"
+
+
+def test_generate_week_refuses_as_the_route_refuses(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    with pytest.raises(HTTPException) as no_brief:
+        # A split of two sports for a plan of the bike alone.
+        generated_by(api, WeekBrief(split={"bike": 50, "run": 50}), "coach")
+    assert no_brief.value.status_code == 422
+    assert no_brief.value.detail == brief_refused(api, {"split": {"bike": 50, "run": 50}})
+
+    generated_by(api, WeekBrief(load=200.0), "coach")
+    with pytest.raises(HTTPException) as planned:
+        generated_by(api, WeekBrief(load=150.0), "coach")
+    assert planned.value.status_code == 409
+    assert planned.value.detail == ALREADY_PLANNED.removesuffix(".")
+    assert counts(engine)["plan"] == 1
 
 
 # --- Generate with a brief -------------------------------------------------------------------

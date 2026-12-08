@@ -24,7 +24,7 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
@@ -669,9 +669,40 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         brief, why = brief_of(said.brief)
     except BriefShapeRefused as refused:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
-    installed = request.app.state.methodologies
-    now = request.app.state.clock()
-    with Session(request.app.state.engine) as session:
+    return generate_week(
+        request.app.state.engine,
+        request.app.state.methodologies,
+        request.app.state.clock(),
+        week_start=said.week_start,
+        replace=said.replace,
+        brief=brief,
+        why=why,
+        by="athlete",
+    )
+
+
+def generate_week(
+    engine: Engine,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+    *,
+    week_start: date,
+    replace: bool,
+    brief: WeekBrief | None,
+    why: str | None,
+    by: BriefBy,
+) -> Plan:
+    """Generate the week from `week_start` with `brief`, filled by `by` for the reason
+    `why`, and answer what GET /plan answers afterwards. `POST /plan/generate` calls it
+    for the athlete's brief, and the coach's draft will for the coach's (step C3 of the
+    coach), so the two cannot store or refuse apart.
+
+    It holds the transaction: the athlete is found and `store.generate` runs inside
+    it, and a refusal stores nothing. No athlete is a 409 with `NO_ATHLETE`; a
+    `Refused` a 409 with its sentence; a `store.BriefRefused` a 422 with its case's
+    sentence.
+    """
+    with Session(engine) as session:
         with session.begin():
             athlete = the_athlete(session)
             if athlete is None:
@@ -682,10 +713,11 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
                     athlete,
                     installed,
                     now,
-                    week_start=said.week_start,
-                    replace=said.replace,
+                    week_start=week_start,
+                    replace=replace,
                     brief=brief,
                     why=why,
+                    by=by,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the
