@@ -47,6 +47,7 @@ from app.editing.commands import (
     SwapSessions,
     UnlockSession,
 )
+from app.editing.preview import Checked
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
     ANCHORS,
@@ -1426,3 +1427,60 @@ def edit_cases(draw: st.DrawFn) -> EditCase:
     others = (*(session.template_id for session in week.sessions), NO_SUCH_TEMPLATE)
     commands = tuple(_command(one, ids, templates, others, week.week) for one in drawn)
     return EditCase(held, commands, editing)
+
+
+# --- the preview of a change (step 11 of stage 3) -------------------------------------------
+
+
+@dataclass(frozen=True)
+class PreviewCase:
+    """The held sessions of a week and what they are checked against, with two picks
+    for a test to resolve against them: a field (`field`) and a session (`session`)."""
+
+    sessions: tuple[Held, ...]
+    checked: Checked
+    field: int
+    session: int
+
+
+@st.composite
+def preview_cases(draw: st.DrawFn) -> PreviewCase:
+    """A week of held sessions, each with an id and a drawn origin, lock and status, and
+    what it is checked against. Drawn first, before the week, since what is drawn
+    after the large draw of a week varies little in the one profile: each session's
+    flags, the fatigue of the day before the week (from 0, in hundredths), and the
+    two picks. Then the week: `checked_weeks` with bricks and every sport."""
+    flags = draw(
+        st.lists(
+            st.tuples(st.sampled_from(ORIGINS), st.booleans(), st.sampled_from(STATUSES)),
+            min_size=_SESSIONS_MAX,
+            max_size=_SESSIONS_MAX,
+        )
+    )
+    fatigue = draw(hundredths(0, 20_000))
+    field = draw(st.integers(0, 999))
+    session = draw(st.integers(0, 999))
+    checked = draw(checked_weeks(bricks=True))
+    week = checked.week
+    assert len(week.sessions) <= _SESSIONS_MAX, "flags for every session"
+    held = tuple(
+        Held(
+            id=UUID(int=number),
+            session=one,
+            title="A made-up title",
+            origin=origin,
+            locked=locked,
+            status=status,
+        )
+        for number, one, (origin, locked, status) in zip(
+            range(1, _SESSIONS_MAX + 1), week.sessions, flags, strict=False
+        )
+    )
+    return PreviewCase(
+        sessions=held,
+        checked=Checked(
+            context=checked.context, week=week.week, phase=week.phase, fatigue_before=fatigue
+        ),
+        field=field,
+        session=session,
+    )
