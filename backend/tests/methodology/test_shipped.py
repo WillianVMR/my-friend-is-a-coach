@@ -143,6 +143,57 @@ def test_its_sources_back_the_length_of_the_build(polarized: LoadedMethodology) 
     assert len(set(backing)) == len(backing)
 
 
+# The id of each source of every shipped file, in the file's order, worked out by hand
+# from the rule of `app.methodology.citation` and the file's authors and years. A file
+# shipped later adds its list here.
+SOURCE_IDS = {
+    "polarized_80_20.yaml": [
+        "seiler-2010",  # Seiler S, 2010
+        "sylta-2014",  # Sylta Ø, Tønnessen E, Seiler S, 2014
+        "tonnessen-2014",  # Tønnessen E, Sylta Ø, ..., 2014
+        "neal-2013",  # Neal CM, Hunter AM, ..., 2013
+        "seiler-2006",  # Seiler S, Kjerland GØ, 2006
+        "stoggl-2015",  # Stöggl TL, Sperlich B, 2015
+        "seiler-2013",  # Seiler S, Jøranson K, ..., 2013
+        "stoggl-2014",  # Stöggl T, Sperlich B, 2014
+        "helgerud-2007",  # Helgerud J et al., 2007
+        "ronnestad-2020",  # Rønnestad BR, Hansen J, ..., 2020
+        "ronnestad-2021",  # Rønnestad BR, Øfsteng SJ, ..., 2021
+        "seiler-2005",  # Seiler S, Hetlelid KJ, 2005
+        "ronnestad-2014a",  # Rønnestad, Hansen, Ellefsen, 2014
+        "ronnestad-2014b",  # Rønnestad et al., 2014
+        "lindsay-1996",  # Lindsay et al., 1996
+        "hickson-1981",  # Hickson, Hagberg, Ehsani, Holloszy, 1981
+        "coggan-nd",  # Coggan A, no year
+        "friel-2012a",  # Friel J, 2012, Recovery week design
+        "trainerroad-nd",  # TrainerRoad, no year
+        "friel-nd",  # Friel J, no year
+        "stanley-2013",  # Stanley J, Peake JM, Buchheit M, 2013
+        "bosquet-2007",  # Bosquet L, Montpetit J, ..., 2007
+        "mujika-2003",  # Mujika I, Padilla S, 2003
+        "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
+        "friel-2012b",  # Friel J, 2012, Joe Friel's Quick Guide to Setting Zones
+        "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "file_name", sorted(path.name for path in INSTALLED_DIR.glob("*.yaml")), ids=str
+)
+def test_the_sources_of_every_shipped_file_have_the_ids_pinned(file_name: str) -> None:
+    loaded = load_file(INSTALLED_DIR / file_name)
+
+    assert file_name in SOURCE_IDS, (
+        f"{file_name} has no pinned source ids: add its list to SOURCE_IDS, worked out by hand"
+    )
+    assert [one.id for one in loaded.sources] == SOURCE_IDS[file_name]
+
+
+def test_every_file_with_pinned_source_ids_is_shipped() -> None:
+    assert {path.name for path in INSTALLED_DIR.glob("*.yaml")} >= set(SOURCE_IDS)
+
+
 def test_its_runs_are_by_pace_and_its_swims_against_css(polarized: LoadedMethodology) -> None:
     methodology = polarized.methodology
     key = {t.id: t for t in methodology.key_sessions.templates}

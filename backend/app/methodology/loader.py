@@ -28,6 +28,7 @@ from pydantic import ValidationError
 from yaml.events import AliasEvent, Event
 from yaml.nodes import MappingNode, Node
 
+from app.methodology.citation import CitedSource, cited, uncitable
 from app.methodology.errors import MethodologyError, Problem
 from app.methodology.phases import merged_phases
 from app.methodology.primitives import Taper
@@ -114,7 +115,9 @@ class LoadedMethodology:
     """A file that loaded: the methodology, its phases, and the hash a plan stores.
 
     `phases` holds the merged view of each phase the file has, in the order
-    base, build, peak, taper; it cannot be changed.
+    base, build, peak, taper; it cannot be changed. `sources` holds each of the
+    file's sources with the id a note cites it by, in the file's order
+    (`app.methodology.citation`): worked out here, never read from the file.
     """
 
     methodology: Methodology
@@ -122,6 +125,10 @@ class LoadedMethodology:
     sha256: str
     file_name: str
     phases: Mapping[PhaseName, Methodology] = field(default_factory=lambda: MappingProxyType({}))
+    sources: tuple[CitedSource, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sources", cited(self.methodology.sources))
 
     def phase(self, name: PhaseName) -> Methodology:
         """The blocks that hold in a phase: its merged view, or the base where it has none."""
@@ -159,6 +166,7 @@ def load_file(path: Path) -> LoadedMethodology:
     except ValidationError as invalid:
         raise MethodologyError.of(path.name, problems_of(invalid)) from None
     problems = cross_checks(methodology)
+    problems.extend(uncitable(methodology.sources))
     if methodology.id != path.stem:
         problems.insert(0, Problem("id", NOT_THE_FILE_NAME))
     if problems:
