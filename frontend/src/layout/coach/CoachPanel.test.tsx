@@ -985,22 +985,27 @@ describe('a turn', () => {
     expect(asked(calls, TURN)).toHaveLength(1)
   })
 
-  it('puts the text back in the box when the day’s ceiling refused it and nothing was stored', async () => {
+  it('puts the text back in the box when the day’s ceiling refused it and nothing was stored, and says so under the box', async () => {
     const user = userEvent.setup()
     const sentence = "The coach's limit of turns for today is reached"
+    const again = held()
+    let turns = 0
     backend({
       [LIST]: () => Response.json({ conversations: [LISTED] }),
       [ONE]: () => Response.json(ANSWERED),
-      [TURN]: streamed([
-        {
-          event: 'error',
-          data: {
-            kind: 'ceiling',
-            detail: sentence,
-            retry_after_seconds: null,
-          },
-        },
-      ]),
+      [TURN]: (asked) =>
+        ++turns === 1
+          ? streamed([
+              {
+                event: 'error',
+                data: {
+                  kind: 'ceiling',
+                  detail: sentence,
+                  retry_after_seconds: null,
+                },
+              },
+            ])(asked)
+          : again.handler(asked),
     })
     renderApp('/calendar')
     await openCoach(user)
@@ -1008,7 +1013,11 @@ describe('a turn', () => {
 
     await user.type(box(), 'And Monday?{Enter}')
 
-    expect(await within(panel()).findByText(`${sentence}.`)).toBeInTheDocument()
+    // Where a refusal is said, under the box, and nowhere among the messages.
+    const alert = await within(panel()).findByRole('alert')
+    expect(alert).toHaveTextContent(`${sentence}.`)
+    expect(within(panel()).getByText(`${sentence}.`)).toBe(alert)
+    expect(alert.closest('form')).toBe(box().closest('form'))
     expect(box()).toHaveValue('And Monday?')
     expect(
       within(panel()).queryByText('And Monday?', { ignore: 'textarea' }),
@@ -1016,6 +1025,14 @@ describe('a turn', () => {
     expect(
       within(panel()).queryByRole('button', { name: 'Try again' }),
     ).toBeNull()
+
+    // Sending again clears it.
+    await user.type(box(), '{Enter}')
+    await waitFor(() => expect(turns).toBe(2))
+    expect(within(panel()).queryByRole('alert')).toBeNull()
+    expect(within(panel()).queryByText(`${sentence}.`)).toBeNull()
+
+    act(() => again.end())
   })
 
   it('says a cut turn was cut, and Try again sends the same client_id', async () => {

@@ -47,7 +47,11 @@ export interface LiveReply {
   tools: string[]
 }
 
-/** A sentence about how a turn ended that the stored conversation does not hold. */
+/**
+ * A sentence about how a stored turn ended that the stored conversation does
+ * not hold. A turn the server holds nothing of has its sentence said under
+ * the message box instead (`onNotStored`).
+ */
 export interface Notice {
   conversationId: string
   clientId: string
@@ -59,8 +63,8 @@ interface Handlers {
   onStarted: (id: string) => void
   /** Refused before any stream: nothing of it was stored. */
   onRefused: (said: CoachSaid, error: unknown) => void
-  /** Ended, and the server holds no message of it. */
-  onNotStored: (said: CoachSaid) => void
+  /** Ended, and the server holds no message of it; with how it ended, if that is to be said. */
+  onNotStored: (said: CoachSaid, sentence: string | null) => void
 }
 
 /**
@@ -117,7 +121,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
       if (stop.signal.aborted) {
         // Stopped before anything was sent: nothing is stored.
         setLive(null)
-        onNotStored(said)
+        onNotStored(said, null)
         return
       }
       const ending = await sendTurn(
@@ -156,7 +160,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
       const sentence = explainTurnEnding(ending)
       const turn = turnOf(stored?.messages ?? [], said.client_id)
       setNotice(
-        sentence === null
+        sentence === null || turn === null
           ? null
           : { conversationId: id, clientId: said.client_id, sentence },
       )
@@ -169,7 +173,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
           .join('\n\n'),
       )
       setLive(null)
-      if (turn === null) onNotStored(said)
+      if (turn === null) onNotStored(said, sentence)
     } catch (error) {
       if (gone.current) return
       setLive(null)

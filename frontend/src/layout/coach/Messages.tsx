@@ -16,7 +16,7 @@ export function Messages({
   messages: ShownMessage[]
   /** The turn running in this conversation, if one is. */
   live: LiveTurn | null
-  /** A sentence about how this conversation's last turn ended, if the server holds none. */
+  /** A sentence about how this conversation's last stored turn ended, if the server holds none. */
   notice: Notice | null
   onTryAgain: (message: ShownMessage) => void
 }) {
@@ -26,9 +26,6 @@ export function Messages({
     ? messages.findIndex((message) => message.client_id === live.said.client_id)
     : -1
   const turns = turnsOf(cut < 0 ? messages : messages.slice(0, cut))
-  const noticed = turns.some(
-    (turn) => turn.athlete.client_id === notice?.clientId,
-  )
 
   return (
     <div className={styles.messages}>
@@ -74,9 +71,6 @@ export function Messages({
             />
           ))}
         </div>
-      )}
-      {notice !== null && !noticed && live === null && (
-        <p className={styles.ended}>{notice.sentence}</p>
       )}
     </div>
   )

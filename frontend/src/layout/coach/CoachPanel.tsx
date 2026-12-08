@@ -64,7 +64,12 @@ export function CoachPanel({
       setRefusal(explain(error))
       giveBack(said)
     },
-    onNotStored: giveBack,
+    onNotStored: (said, sentence) => {
+      // Said where a refusal is, beside the text put back: nothing of the
+      // turn is among the messages.
+      if (sentence !== null) setRefusal(sentence)
+      giveBack(said)
+    },
   })
   const running = turn.live !== null
 
