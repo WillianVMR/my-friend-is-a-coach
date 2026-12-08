@@ -42,7 +42,7 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
-from app.planner.model import REASONS, PlannedStep, Snapshot
+from app.planner.model import REASONS, PlannedHrCeiling, PlannedStep, Snapshot
 from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
@@ -516,6 +516,8 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             # A plan of the bike alone holds neither.
             "threshold_pace": None,
             "css": None,
+            # A plan of the bike alone reads no run's LTHR.
+            "run_lthr": None,
             "reference_load": inputs.reference_load,
             "fitness": inputs.fitness,
             "series_last_day": None
@@ -1286,7 +1288,13 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "skipped": False,
         "warned": False,
         "week_start": "2027-01-18",
-        "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
+        "snapshot": {
+            "ftp": 250.0,
+            "lthr": 160.0,
+            "threshold_pace": None,
+            "css": None,
+            "run_lthr": None,
+        },
         "steps": [
             {
                 "kind": "warmup",
@@ -1295,6 +1303,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "target": [141, 188],
                 "percent": [57, 75],
                 "metres": None,
+                "hr_ceiling": None,
             },
             {
                 "count": 5,
@@ -1306,6 +1315,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "target": [265, 300],
                         "percent": [106, 120],
                         "metres": None,
+                        "hr_ceiling": None,
                     },
                     {
                         "kind": "recovery",
@@ -1314,6 +1324,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "target": [100, 138],
                         "percent": [40, 55],
                         "metres": None,
+                        "hr_ceiling": None,
                     },
                 ],
             },
@@ -1324,6 +1335,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "target": [100, 138],
                 "percent": [40, 55],
                 "metres": None,
+                "hr_ceiling": None,
             },
         ],
         # 900 s is 15m, 180 s 3m, 600 s 10m.
@@ -1418,6 +1430,7 @@ def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_l
             "target": [110, 133],
             "percent": [69, 83],
             "metres": None,
+            "hr_ceiling": None,
         }
     ]
     # 5,400 s is 1h30m.
@@ -1444,7 +1457,13 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
 
     answer = a_planned_session(api, str(one))
 
-    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None, "threshold_pace": None, "css": None}
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": None,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+    }
     assert answer["steps"] == [
         {
             "kind": "work",
@@ -1453,6 +1472,7 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
             "target": [140, 188],
             "percent": [56, 75],
             "metres": None,
+            "hr_ceiling": None,
         }
     ]
     assert answer["text"] == "- 1h30m 56-75%"
@@ -1850,6 +1870,8 @@ def test_the_page_of_a_triathletes_run_has_its_paces_and_percentages(
         "lthr": 160.0,
         "threshold_pace": 270.0,
         "css": 105.0,
+        # Polarized has no heart rate ceiling: its plan reads no run's LTHR.
+        "run_lthr": None,
     }
     shown, stored = flat(answer["steps"]), flat(run.steps)
     assert len(shown) == len(stored) > 0
@@ -1926,7 +1948,13 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
         "case": "fill",
         "sentence": "Easy swimming that brings the week to its load.",
     }
-    assert answer["snapshot"] == {"ftp": None, "lthr": None, "threshold_pace": None, "css": 105.0}
+    assert answer["snapshot"] == {
+        "ftp": None,
+        "lthr": None,
+        "threshold_pace": None,
+        "css": 105.0,
+        "run_lthr": None,
+    }
     assert answer["steps"] == [
         {
             "kind": "warmup",
@@ -1935,6 +1963,7 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
             "target": [113, 119],
             "percent": None,
             "metres": 400,
+            "hr_ceiling": None,
         },
         {
             "kind": "work",
@@ -1943,6 +1972,7 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
             "target": [103, 105],
             "percent": None,
             "metres": None,
+            "hr_ceiling": None,
         },
     ]
     assert answer["text"] is not None
@@ -3038,3 +3068,188 @@ def test_a_new_runs_lthr_for_a_day_of_the_week_changes_the_thresholds(
         a_threshold(session, athlete_id, "lthr", 172.0, date(2027, 1, 20), sport="run")
 
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+# --- a heart rate ceiling on the page of a session (the Norwegian step of stage 3) ---------
+
+# Made up: a threshold ride whose work steps stay at or below 5 beats under the bike's
+# LTHR of 160, 160 - 5 = 155 bpm; 0.88-0.94 of an FTP of 250 W is 220 to 235 W, 88% and
+# 94%; the recoveries 0.45-0.55, 112.5, 113 W, to 137.5, 138 W, 45% and 55%, with none.
+# 2 x (480 + 120) = 1,200 s.
+CEILINGED_RIDE = Made(
+    date(2027, 1, 19),
+    time(18, 0),
+    "Threshold 8-minute repeats",
+    60.0,
+    repeat(
+        2,
+        PlannedStep(
+            kind="work",
+            seconds=480,
+            anchor="ftp",
+            range=(0.88, 0.94),
+            power_equivalent=None,
+            resolved=(220, 235),
+            hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=155),
+        ),
+        ftp_step("recovery", 120, (0.45, 0.55), (113, 138)),
+    ),
+    reason="key",
+)
+
+# Made up: a threshold run of one work step 0.92-0.97 of the threshold speed at a
+# threshold pace of 270 s/km: 270 / 0.97 = 278.35, 278 s/km, and 270 / 0.92 = 293.48,
+# 293 s/km, the faster end first; 92% and 97%. Its ceiling is 5 beats under the run's LTHR,
+# which the snapshot does not hold: no beats.
+NO_RUN_LTHR = Made(
+    date(2027, 1, 20),
+    time(7, 0),
+    "Threshold 6-minute run repeats",
+    50.0,
+    PlannedStep(
+        kind="work",
+        seconds=360,
+        anchor="threshold_pace",
+        range=(0.92, 0.97),
+        power_equivalent=None,
+        resolved=(278, 293),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=None),
+    ),
+    sport="run",
+    environment="outdoor",
+    reason="key",
+    snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+)
+
+
+def test_a_rides_work_steps_say_their_heart_rate_ceiling_and_its_recoveries_none(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [CEILINGED_RIDE], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+    }
+    assert answer["steps"] == [
+        {
+            "count": 2,
+            "steps": [
+                {
+                    "kind": "work",
+                    "seconds": 480,
+                    "anchor": "ftp",
+                    "target": [220, 235],
+                    "percent": [88, 94],
+                    "metres": None,
+                    "hr_ceiling": {"below_lthr": 5, "beats": 155},
+                },
+                {
+                    "kind": "recovery",
+                    "seconds": 120,
+                    "anchor": "ftp",
+                    "target": [113, 138],
+                    "percent": [45, 55],
+                    "metres": None,
+                    "hr_ceiling": None,
+                },
+            ],
+        }
+    ]
+
+
+def test_a_runs_ceiling_without_the_runs_lthr_has_no_beats(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [NO_RUN_LTHR], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"]["run_lthr"] is None
+    (step,) = answer["steps"]
+    assert step["hr_ceiling"] == {"below_lthr": 5, "beats": None}
+
+
+def test_a_runs_ceiling_with_the_runs_lthr_has_its_beats_and_the_snapshot_that_lthr(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # Made up: a run's LTHR of 170, 170 - 5 = 165 bpm.
+    step = PlannedStep(
+        kind="work",
+        seconds=360,
+        anchor="threshold_pace",
+        range=(0.92, 0.97),
+        power_equivalent=None,
+        resolved=(278, 293),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=165),
+    )
+    run = Made(
+        NO_RUN_LTHR.day,
+        NO_RUN_LTHR.start,
+        NO_RUN_LTHR.title,
+        NO_RUN_LTHR.load,
+        step,
+        sport="run",
+        environment="outdoor",
+        reason="key",
+        snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, run_lthr=170.0),
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [run], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": 270.0,
+        "css": None,
+        "run_lthr": 170.0,
+    }
+    assert answer["steps"][0]["hr_ceiling"] == {"below_lthr": 5, "beats": 165}
+
+
+def test_a_step_without_a_ceiling_says_none() -> None:
+    # Made up: 0.56-0.75 of an FTP of 250 W, 140 to 188 W.
+    shown = _session_step(
+        PlannedStep(
+            kind="work",
+            seconds=600,
+            anchor="ftp",
+            range=(0.56, 0.75),
+            power_equivalent=None,
+            resolved=(140, 188),
+        )
+    )
+
+    assert shown.hr_ceiling is None
+
+
+def test_a_plan_that_read_the_runs_lthr_was_made_from_it(api: TestClient, engine: Engine) -> None:
+    athlete_id = on_ceilings(api, engine, 170.0)
+
+    made_from = generate(api)["plan"]["made_from"]
+
+    assert made_from["run_lthr"] == 170.0
+    assert the_plan(api)["plan"]["made_from"] == made_from
+    # Its key ride's work steps carry the ceiling in beats under the bike's LTHR of 160,
+    # 160 - 5 = 155, and its snapshot the run's LTHR the plan read.
+    (ride,) = [row for row in stored_rows(engine, athlete_id) if row.is_key]
+    page = a_planned_session(api, str(ride.id))
+    assert (page["sport"], page["snapshot"]["run_lthr"]) == ("bike", 170.0)
+    steps = flat(page["steps"])
+    assert [one["hr_ceiling"] for one in steps if one["kind"] == "work"] == [
+        {"below_lthr": 5, "beats": 155}
+    ] * len([one for one in steps if one["kind"] == "work"])
+    assert all(one["hr_ceiling"] is None for one in steps if one["kind"] != "work")
+
+
+def test_a_plan_that_read_no_runs_lthr_was_made_from_none(api: TestClient, engine: Engine) -> None:
+    # The run's LTHR not confirmed: read, and none.
+    on_ceilings(api, engine, None)
+
+    assert generate(api)["plan"]["made_from"]["run_lthr"] is None

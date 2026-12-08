@@ -83,8 +83,9 @@ SENT_BY_TOOL: dict[str, str] = {
         "week's sums."
     ),
     "get_planned_session": (
-        "When it reads a planned session: its title, day, steps and targets, its template "
-        "and level, why it was planned, and the thresholds it was made with."
+        "When it reads a planned session: its title, day, steps and targets, the heart rate "
+        "ceiling of a step that has one, its template and level, why it was planned, and the "
+        "thresholds it was made with, the run's LTHR among them when the plan read it."
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "

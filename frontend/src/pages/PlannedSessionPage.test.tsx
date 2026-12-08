@@ -54,13 +54,20 @@ const OUTDOORS: Partial<PlannedSessionDetail> = {
       target: [112, 133],
       percent: [70, 83],
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: '- 1h30m 70-83% LTHR',
 }
 
 /** Made up: a plan that holds every threshold, 270 s per km and 100 s per 100 m. */
-const EVERY = { ftp: 250, lthr: 160, threshold_pace: 270, css: 100 }
+const EVERY = {
+  ftp: 250,
+  lthr: 160,
+  threshold_pace: 270,
+  css: 100,
+  run_lthr: null,
+}
 
 /**
  * A run on the treadmill, made up: targets of 270 s per km over the fraction,
@@ -86,6 +93,7 @@ const RUN: Partial<PlannedSessionDetail> = {
       target: [307, 346],
       percent: [78, 88],
       metres: null,
+      hr_ceiling: null,
     },
     {
       count: 4,
@@ -97,6 +105,7 @@ const RUN: Partial<PlannedSessionDetail> = {
           target: [245, 260],
           percent: [104, 110],
           metres: null,
+          hr_ceiling: null,
         },
         {
           kind: 'recovery',
@@ -105,6 +114,7 @@ const RUN: Partial<PlannedSessionDetail> = {
           target: [346, 415],
           percent: [65, 78],
           metres: null,
+          hr_ceiling: null,
         },
       ],
     },
@@ -115,6 +125,7 @@ const RUN: Partial<PlannedSessionDetail> = {
       target: [307, 346],
       percent: [78, 88],
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: 'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 4m 4:05/km-4:20/km Pace\n- 3m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace',
@@ -139,6 +150,7 @@ const SWIM: Partial<PlannedSessionDetail> = {
       target: [108, 114],
       percent: null,
       metres: 400,
+      hr_ceiling: null,
     },
     {
       kind: 'work',
@@ -147,6 +159,7 @@ const SWIM: Partial<PlannedSessionDetail> = {
       target: [96, 99],
       percent: null,
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: 'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n- 5m 1:36/100m-1:39/100m Pace',
@@ -232,7 +245,13 @@ describe('the page of a planned session', () => {
   it('says None for a threshold it was made without', async () => {
     backend({
       [SESSION]: session({
-        snapshot: { ftp: 250, lthr: null, threshold_pace: null, css: null },
+        snapshot: {
+          ftp: 250,
+          lthr: null,
+          threshold_pace: null,
+          css: null,
+          run_lthr: null,
+        },
       }),
     })
 
@@ -297,6 +316,7 @@ describe('the page of a planned session', () => {
             target: [250, 250],
             percent: [100, 100],
             metres: null,
+            hr_ceiling: null,
           },
         ],
       }),
@@ -321,6 +341,7 @@ describe('the page of a planned session', () => {
             target: [307, 338],
             percent: [80, 88],
             metres: null,
+            hr_ceiling: null,
           },
           {
             kind: 'work',
@@ -330,6 +351,7 @@ describe('the page of a planned session', () => {
             target: [113, 119],
             percent: null,
             metres: 400,
+            hr_ceiling: null,
           },
         ],
       }),

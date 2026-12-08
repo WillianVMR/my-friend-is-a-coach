@@ -292,6 +292,15 @@ def test_what_is_sent_names_every_tool_once() -> None:
     assert len(set(sent_to_provider())) == len(sent_to_provider())
 
 
+def test_what_a_planned_session_sends_names_its_heart_rate_ceiling_and_the_runs_lthr() -> None:
+    # `get_planned_session` gives each step's heart rate ceiling (`hr_ceiling_bpm`,
+    # `hr_ceiling_beats_below_lthr`) and the run's LTHR the plan read (`made_with.
+    # run_lthr_bpm`): the athlete decided they are sent (the Norwegian step of stage 3).
+    sent = SENT_BY_TOOL["get_planned_session"]
+    assert "heart rate ceiling" in sent
+    assert "the run's LTHR" in sent
+
+
 def test_what_is_never_sent_names_what_the_tools_never_return() -> None:
     # What `tests.chat.tools.world.assert_nothing_never_returned` holds of every tool.
     never = " ".join(NEVER_SENT)

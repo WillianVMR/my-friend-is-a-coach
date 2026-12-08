@@ -3344,6 +3344,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'moderate',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_spin',
@@ -3353,6 +3354,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [{ sport: 'bike', max_share_of_week: 0.4 }],
@@ -3425,6 +3427,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_long_intervals',
@@ -3435,6 +3438,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'run_made_up_intervals',
@@ -3445,6 +3449,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'run',
         environment: 'outdoor',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'swim_made_up_sets',
@@ -3455,6 +3460,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'swim',
         environment: 'pool',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_easy_trainer',
@@ -3464,6 +3470,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_easy_outdoor',
@@ -3473,6 +3480,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'run_made_up_easy_outdoor',
@@ -3482,6 +3490,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'run',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'swim_made_up_easy_pool',
@@ -3491,6 +3500,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'swim',
         environment: 'pool',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [
@@ -3597,6 +3607,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'moderate',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_endurance',
@@ -3606,6 +3617,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [{ sport: 'bike', max_share_of_week: 0.3 }],
@@ -4575,6 +4587,7 @@ function planTowardsEvent(
       lthr: 165,
       threshold_pace: null,
       css: null,
+      run_lthr: null,
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
@@ -6119,7 +6132,13 @@ function weekPlanned({
  * heart rate. Reach it from `/calendar?plan=marked` or `/planning?plan=marked`.
  * The Over-unders of this week, under every scene, has one kind.
  */
-const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
+const SNAPSHOT = {
+  ftp: 250,
+  lthr: 165,
+  threshold_pace: null,
+  css: null,
+  run_lthr: null,
+}
 
 /**
  * The `triathlon` and `brick` scenes' plans hold every threshold: a threshold pace of
@@ -6130,6 +6149,7 @@ const TRIATHLON_SNAPSHOT = {
   lthr: 165,
   threshold_pace: 270,
   css: 100,
+  run_lthr: null,
 }
 
 const by = (
@@ -6145,6 +6165,7 @@ const by = (
   target,
   percent,
   metres: null,
+  hr_ceiling: null,
 })
 
 /** A ride's target and its percentages. */
@@ -6253,6 +6274,7 @@ const byPace = (
   target,
   percent,
   metres: null,
+  hr_ceiling: null,
 })
 const EASY_RUN: [[number, number], [number, number]] = [
   [307, 346],
@@ -6295,6 +6317,7 @@ const byCss = (
   target,
   percent: null,
   metres,
+  hr_ceiling: null,
 })
 
 /**
@@ -6749,7 +6772,7 @@ const SENT_TO_PROVIDER = [
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
   "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, distance and duration.",
   "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, and the week's sums.",
-  'When it reads a planned session: its title, day, steps and targets, its template and level, why it was planned, and the thresholds it was made with.',
+  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, what the plan was made from, and the brief its generated week was made with, with the reason you gave.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',

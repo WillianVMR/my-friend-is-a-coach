@@ -166,6 +166,10 @@ class MadeFrom(BaseModel):
     lthr: float | None
     threshold_pace: float | None
     css: float | None
+    # The run's LTHR in beats per minute, which only a run's heart rate ceiling
+    # reads: null unless the plan's snapshot holds it, so null for a plan that
+    # read none or for which none was confirmed (the Norwegian step of stage 3).
+    run_lthr: float | None
     reference_load: float
     fitness: float
     series_last_day: date | None
@@ -505,6 +509,17 @@ class WeekBriefOptions(BaseModel):
     long: list[BriefLong]
 
 
+class SessionHrCeiling(BaseModel):
+    """A heart rate a work step stays at or below, as the session stored it (spec 9.5; the
+    Norwegian step of stage 3)."""
+
+    # How many beats below the LTHR of the session's sport, as its template says.
+    below_lthr: int
+    # The ceiling in beats per minute, worked out by the planner from the LTHR of
+    # the session's sport in its snapshot; null when the snapshot held none.
+    beats: int | None
+
+
 class SessionStep(BaseModel):
     """A stretch of a planned session at one target."""
 
@@ -524,6 +539,8 @@ class SessionStep(BaseModel):
     percent: tuple[int, int] | None
     # The distance of a swim step measured by distance, in metres; else null.
     metres: int | None
+    # The heart rate it stays at or below; null for a step without one.
+    hr_ceiling: SessionHrCeiling | None
 
 
 class SessionRepeat(BaseModel):
@@ -541,6 +558,8 @@ class SessionSnapshot(BaseModel):
     # Seconds per kilometre and seconds per 100 m.
     threshold_pace: float | None
     css: float | None
+    # The run's LTHR, which only a run's heart rate ceiling reads.
+    run_lthr: float | None
 
 
 class PlannedSessionDetail(PlanSession):
@@ -807,6 +826,7 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
                 lthr=value.snapshot.lthr,
                 threshold_pace=value.snapshot.threshold_pace,
                 css=value.snapshot.css,
+                run_lthr=value.snapshot.run_lthr,
             ),
             "steps": [_session_item(item) for item in value.steps],
             "text": text,
@@ -975,6 +995,8 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
         lthr=snapshot["lthr"],
         threshold_pace=snapshot.get("threshold_pace"),
         css=snapshot.get("css"),
+        # Written in a snapshot only when it holds it (`snapshot_to_json`).
+        run_lthr=snapshot.get("run_lthr"),
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
@@ -1307,6 +1329,9 @@ def _session_step(step: PlannedStep) -> SessionStep:
         # `percents` refuses a step against CSS, which has no percentage.
         percent=None if step.anchor == "css" else percents(step),
         metres=step.metres,
+        hr_ceiling=None
+        if step.hr_ceiling is None
+        else SessionHrCeiling(below_lthr=step.hr_ceiling.below_lthr, beats=step.hr_ceiling.beats),
     )
 
 
