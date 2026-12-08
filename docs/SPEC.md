@@ -7535,8 +7535,8 @@ started, and the coach's instructions, which are the same for everyone. When the
 coach reads it, what each tool returns (15.3), one sentence per tool, kept with the
 tools so that a new tool fails a test until it has one. Never: streams, positions,
 the athlete's name, Intervals.icu's ids, the password. Not read at all yet: sleep,
-HRV, resting heart rate and the heart-rate weighting. All of it goes to Anthropic,
-a third party (R68).
+HRV, resting heart rate and the heart-rate weighting. What is sent goes to
+Anthropic, a third party (R68).
 
 ---
 
