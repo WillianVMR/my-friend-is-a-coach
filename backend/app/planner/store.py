@@ -138,7 +138,9 @@ def sessions_to_publish(
 
     Every session of the newest plan of each week, and every published session of
     any plan: an earlier plan's session that was never published has nothing to
-    send and nothing to remove. The newest plan of a week is worked out from the
+    send and nothing to remove. A skipped or deleted session of the newest plan
+    is among them, whatever its status, so that its event can be removed (step
+    11 of stage 3). The newest plan of a week is worked out from the
     plans themselves, so a week generated again with no session at all still
     leaves its earlier sessions out of the newest. Two queries, whatever the
     length of the history.

@@ -7,7 +7,7 @@ included.
 
 import uuid
 from dataclasses import replace
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -57,10 +57,15 @@ def stored(
     *,
     start: time = time(18, 0),
     newest: bool = True,
+    stands: bool = True,
     published: str | None = None,
     two_kinds: bool = False,
 ) -> StoredSession:
-    """A stored session; `published` is "same" for its own event's hash, "stale" for another."""
+    """A stored session; `published` is "same" for its own event's hash, "stale" for another.
+
+    `stands` False is a session skipped or deleted (step 11 of stage 3): the
+    publisher reads the row's `stands`, which is the same for both.
+    """
     items: tuple[Item, ...] = (step(600, kind="warmup"), lthr_step(3_600)) if two_kinds else ()
     session = a_session(day, start, *items)
     title = f"Made-up ride {number}"
@@ -76,6 +81,7 @@ def stored(
         title=title,
         session=session,
         newest=newest,
+        stands=stands,
         remote_event_id=EVENT_ID + number if published is not None else None,
         published_hash=hash_sent,
     )
@@ -187,6 +193,81 @@ def test_a_replaced_weeks_session_never_published_is_in_no_list() -> None:
     assert lists(what_to_publish(TODAY, sessions)) == NOTHING
 
 
+# --- an edited week (step 11 of stage 3) -------------------------------------------------
+
+
+def test_a_session_that_does_not_stand_and_is_published_is_removed_whatever_its_day() -> None:
+    sessions = [
+        stored(1, date(2026, 11, 20), stands=False, published="same"),
+        stored(2, DAY_BEFORE, stands=False, published="stale"),
+        stored(3, TODAY, stands=False, published="same"),
+        stored(4, LAST_DAY, stands=False, published="stale"),
+        stored(5, DAY_AFTER, stands=False, published="same"),
+        # Two target kinds change nothing: its event goes all the same.
+        stored(6, TODAY + timedelta(days=2), stands=False, published="stale", two_kinds=True),
+    ]
+
+    # By day: 20 November, 1, 2, 4, 15 and 16 December.
+    assert lists(what_to_publish(TODAY, sessions)) == only("remove", 1, 2, 3, 6, 4, 5)
+
+
+def test_a_session_that_does_not_stand_and_was_never_published_is_in_no_list() -> None:
+    sessions = [
+        stored(1, DAY_BEFORE, stands=False),
+        stored(2, TODAY, stands=False),
+        stored(3, LAST_DAY, stands=False),
+        stored(4, DAY_AFTER, stands=False),
+        stored(5, TODAY, stands=False, two_kinds=True),
+    ]
+
+    assert lists(what_to_publish(TODAY, sessions)) == NOTHING
+
+
+def test_an_edited_session_of_another_start_is_updated_under_its_own_id() -> None:
+    # Published at 18:00 with its own event's hash, then moved by hand to 07:00 of
+    # the same id: the event it now makes differs from the one sent, by its start.
+    before = stored(1, TODAY, start=time(18, 0), published="same")
+    moved = replace(before, session=replace(before.session, start=time(7, 0)))
+
+    publish = what_to_publish(TODAY, [moved])
+
+    assert lists(publish) == only("update", 1)
+    (sent,) = publish.update
+    assert sent.event.external_id == str(an_id(1))
+    assert sent.event.start_date_local == datetime(2026, 12, 2, 7, 0)
+    assert sent.hash != before.published_hash
+
+
+def test_an_added_session_of_the_newest_plan_is_created() -> None:
+    assert lists(what_to_publish(TODAY, [stored(1, TODAY + timedelta(days=4))])) == only(
+        "create", 1
+    )
+
+
+def test_in_an_edited_week_each_session_is_in_one_list_at_most() -> None:
+    sessions = [
+        stored(1, TODAY, published="same"),
+        stored(2, TODAY, stands=False, published="same"),
+        stored(3, TODAY + timedelta(days=1), stands=False),
+        stored(4, TODAY + timedelta(days=1), start=time(7, 0), published="stale"),
+        stored(5, TODAY + timedelta(days=2)),
+        stored(6, TODAY + timedelta(days=3), stands=False, newest=False, published="same"),
+        stored(7, TODAY + timedelta(days=3), stands=False, newest=False),
+    ]
+
+    found = lists(what_to_publish(TODAY, sessions))
+
+    assert found == {
+        "create": [an_id(5)],
+        "update": [an_id(4)],
+        "unchanged": [an_id(1)],
+        "cannot": [],
+        "remove": [an_id(2), an_id(6)],
+    }
+    every = [one for listed in found.values() for one in listed]
+    assert len(every) == len(set(every))
+
+
 # --- what is sent is what was counted ----------------------------------------------------
 
 
@@ -246,9 +327,9 @@ def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
 
     Each is on a day from ten days before today to 24 after, so some are gone
     by, some in the window and some after it; of the newest plan of its week or
-    not; and not published, published with its own event's hash, or published
-    with another hash. A ride, a run or a swim. Some rides have steps of both
-    target kinds, and so no event.
+    not; standing or not (skipped or deleted); and not published, published
+    with its own event's hash, or published with another hash. A ride, a run or
+    a swim. Some rides have steps of both target kinds, and so no event.
     """
     today = draw(st.dates(date(2026, 1, 1), date(2028, 12, 31)))
     days = [today + timedelta(days=offset) for offset in range(-10, 25)]
@@ -271,6 +352,8 @@ def stored_sets(draw: st.DrawFn) -> tuple[date, list[StoredSession]]:
                 newest=draw(st.booleans()),
                 remote_event_id=None if hash_sent is None else EVENT_ID + number,
                 published_hash=hash_sent,
+                # Drawn last, so every other value is drawn as before it was added.
+                stands=draw(st.booleans()),
             )
         )
     return today, found
@@ -349,6 +432,7 @@ def test_the_legs_of_a_brick_are_each_decided_as_their_own_event() -> None:
             title=f"Made-up leg {number}",
             session=one,
             newest=True,
+            stands=True,
             remote_event_id=None,
             published_hash=None,
         )

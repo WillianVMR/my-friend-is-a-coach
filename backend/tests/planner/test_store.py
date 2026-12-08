@@ -624,6 +624,37 @@ def test_a_publish_reads_the_newest_plans_sessions_and_every_published_one(
         assert old_not_published not in [row.id for row, _ in found]
 
 
+def test_a_publish_reads_the_newest_plans_skipped_and_deleted_sessions_too(
+    engine: Engine,
+) -> None:
+    # Step 11 of stage 3: so that their events can be removed, whatever the status.
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        plan = a_stored_week(
+            session,
+            athlete,
+            MONDAY,
+            (
+                ride(date(2027, 1, 19), 50.0),
+                ride(date(2027, 1, 20), 40.0),
+                ride(date(2027, 1, 21), 30.0),
+            ),
+            made_at=datetime(2027, 1, 12, 9, 0, tzinfo=UTC),
+        )
+        skipped, deleted, planned = ids_of(session, plan)
+        session.get_one(PlannedSessionRow, skipped).status = "skipped"
+        session.get_one(PlannedSessionRow, deleted).status = "deleted"
+        published_as(session, deleted, 7005)
+
+        found = sessions_to_publish(session, athlete.id)
+
+        assert [(row.id, newest, row.stands) for row, newest in found] == [
+            (skipped, True, False),
+            (deleted, True, False),
+            (planned, True, True),
+        ]
+
+
 def test_an_athlete_with_no_plan_has_no_session_to_publish(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)

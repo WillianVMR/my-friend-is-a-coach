@@ -13,10 +13,16 @@ Decided by the athlete on 2026-12-04 (step 13 of stage 2):
 - A session with no workout text is counted as one that cannot be sent, and
   nothing is sent for it.
 
+Decided by the athlete on 2026-12-07 (step 11 of stage 3): an edit sends
+nothing to Intervals.icu, and the next publish carries it out. An edited session
+keeps its id, so its event is updated under the same `external_id`; an added one
+is a session of the newest plan like any other, and is created. A session that
+does not stand (skipped or deleted) is never sent: its event, when it has one,
+is removed whatever its day, as a replaced week's is.
+
 A ruling of step 13: a session that was published and has no event now cannot
-be sent, and its event is not removed. Nothing in stage 2 changes a stored
-session, so this cannot arise yet. A session of two target kinds can still be
-stored from before the methodology loader refused such a template (R46).
+be sent, and its event is not removed. A session of two target kinds can still
+be stored from before the methodology loader refused such a template (R46).
 """
 
 import uuid
@@ -36,7 +42,8 @@ WINDOW_DAYS = 14
 class StoredSession:
     """A stored planned session, as much of it as a publish reads.
 
-    `newest` is whether it is in the newest plan of its week; `remote_event_id`
+    `newest` is whether it is in the newest plan of its week; `stands` whether
+    it stands (the row's `stands`: neither skipped nor deleted); `remote_event_id`
     and `published_hash` are both None when it is not published.
     """
 
@@ -44,6 +51,7 @@ class StoredSession:
     title: str
     session: PlannedSession
     newest: bool
+    stands: bool
     remote_event_id: int | None
     published_hash: str | None
 
@@ -74,7 +82,8 @@ class Publish:
     unchanged: tuple[StoredSession, ...]
     # In the window, with no event: it has no workout text.
     cannot: tuple[StoredSession, ...]
-    # Published, and not in the newest plan of its week, whatever its day.
+    # Published, and not in the newest plan of its week or not standing (skipped or
+    # deleted), whatever its day.
     remove: tuple[StoredSession, ...]
 
 
@@ -83,7 +92,12 @@ def _order(one: StoredSession) -> tuple[date, int, uuid.UUID]:
 
 
 def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
-    """What a publish on the athlete's `today` would do with the stored `sessions`."""
+    """What a publish on the athlete's `today` would do with the stored `sessions`.
+
+    A session of an earlier plan of its week, or one that does not stand, is
+    removed when it is published, whatever its day, and is in no list when it
+    is not. Every other session is looked at only on a day of the window.
+    """
     last_day = today + timedelta(days=WINDOW_DAYS - 1)
     create: list[ToSend] = []
     update: list[ToSend] = []
@@ -91,7 +105,7 @@ def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
     cannot: list[StoredSession] = []
     remove: list[StoredSession] = []
     for one in sorted(sessions, key=_order):
-        if not one.newest:
+        if not one.newest or not one.stands:
             if one.published:
                 remove.append(one)
             continue
