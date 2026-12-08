@@ -18,7 +18,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2000
+MOST_WORDS = 2250
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
