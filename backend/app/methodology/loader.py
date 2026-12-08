@@ -14,8 +14,13 @@ What the data must then hold is `app.methodology.schema`'s. Once the base
 file holds, each phase it has is merged onto it and checked as a whole file
 (`app.methodology.phases`). Every problem of every file is gathered before the
 files are refused, so one start-up shows them all.
+
+A file may have coach notes beside it, `<id>.coach.md`, read and checked with
+it once the file holds (`app.methodology.notes`). The notes are not part of the
+file's hash.
 """
 
+import dataclasses
 import hashlib
 from collections.abc import Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -30,6 +35,7 @@ from yaml.nodes import MappingNode, Node
 
 from app.methodology.citation import CitedSource, cited, uncitable
 from app.methodology.errors import MethodologyError, Problem
+from app.methodology.notes import CoachNotes, methodology_of_notes, notes_path, read_notes
 from app.methodology.phases import merged_phases
 from app.methodology.primitives import Taper
 from app.methodology.schema import Methodology, PhaseName, cross_checks, problems_of
@@ -40,7 +46,13 @@ NO_REFERENCES = "anchors, aliases and the merge key << are not allowed in a meth
 NOT_YAML = "the file is not YAML in UTF-8"
 NOT_THE_FILE_NAME = "is not the file's name without .yaml"
 NOT_YML = "the extension of a methodology file is .yaml"
-NOT_A_FILE_OF_HERE = "only methodology files, ending in .yaml, and a README.md belong here"
+NOT_A_FILE_OF_HERE = (
+    "only methodology files, ending in .yaml, their coach notes, ending in .coach.md, "
+    "and a README.md belong here"
+)
+NO_FILE_FOR_NOTES = (
+    "coach notes belong beside a methodology file of the same name, and none is here"
+)
 NONE_INSTALLED = "no methodology is installed"
 
 # Where the installed files live: next to the code, so that the production
@@ -118,6 +130,7 @@ class LoadedMethodology:
     base, build, peak, taper; it cannot be changed. `sources` holds each of the
     file's sources with the id a note cites it by, in the file's order
     (`app.methodology.citation`): worked out here, never read from the file.
+    `notes` are the coach notes beside the file, None where it has none.
     """
 
     methodology: Methodology
@@ -125,6 +138,7 @@ class LoadedMethodology:
     sha256: str
     file_name: str
     phases: Mapping[PhaseName, Methodology] = field(default_factory=lambda: MappingProxyType({}))
+    notes: CoachNotes | None = None
     sources: tuple[CitedSource, ...] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -154,7 +168,8 @@ class LoadedMethodology:
 
 
 def load_file(path: Path) -> LoadedMethodology:
-    """Read one file once, hash its bytes, and validate what they hold.
+    """Read one file once, hash its bytes, and validate what they hold, then the coach
+    notes beside it, if any.
 
     Raises MethodologyError with every problem found, one line each.
     """
@@ -177,12 +192,18 @@ def load_file(path: Path) -> LoadedMethodology:
     phases, problems = merged_phases(fields, methodology)
     if problems:
         raise MethodologyError.of(path.name, problems)
-    return LoadedMethodology(
+    loaded = LoadedMethodology(
         methodology=methodology,
         sha256=sha256,
         file_name=path.name,
         phases=MappingProxyType(phases),
     )
+    beside = notes_path(path)
+    if not beside.is_file():
+        return loaded
+    # Only once the file holds: a note cites the ids of its sources.
+    notes = read_notes(beside.read_bytes(), beside.name, [one.id for one in loaded.sources])
+    return dataclasses.replace(loaded, notes=notes)
 
 
 class Installed(Mapping[str, LoadedMethodology]):
@@ -207,15 +228,24 @@ def load_installed(directory: Path) -> Installed:
 
     The files are read in the order of their names, and the problems of all of
     them are listed before anything is refused. Two files cannot hold the same
-    id: an id is its file's name.
+    id: an id is its file's name. Coach notes are read with the file they belong
+    beside; notes with no such file are refused.
     """
     entries = (
         sorted(directory.iterdir(), key=lambda entry: entry.name) if directory.is_dir() else []
     )
     loaded: list[LoadedMethodology] = []
     lines: list[str] = []
+    names = {entry.name for entry in entries if entry.is_file()}
     for entry in entries:
         if entry.name == README:
+            continue
+        belongs_to = methodology_of_notes(entry.name)
+        if belongs_to is not None and entry.is_file():
+            if belongs_to not in names:
+                lines.extend(
+                    MethodologyError.of(entry.name, [Problem("", NO_FILE_FOR_NOTES)]).lines
+                )
             continue
         if entry.suffix == ".yml" and entry.is_file():
             lines.extend(MethodologyError.of(entry.name, [Problem("", NOT_YML)]).lines)
