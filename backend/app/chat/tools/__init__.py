@@ -1,1 +1,26 @@
-"""The coach's tools, which only read (spec 15; step C1 of the coach)."""
+"""The coach's tools, which only read (spec 15; step C1 of the coach).
+
+`TOOLS` holds them in a fixed order, so what a provider is told about them is
+the same bytes on every request.
+"""
+
+from app.chat.tool import Registry
+from app.chat.tools.activity import GET_ACTIVITY
+from app.chat.tools.athlete_state import GET_ATHLETE_STATE
+from app.chat.tools.load_history import GET_LOAD_HISTORY
+from app.chat.tools.methodology import GET_METHODOLOGY
+from app.chat.tools.plan import GET_PLAN
+from app.chat.tools.planned_session import GET_PLANNED_SESSION
+from app.chat.tools.week import GET_WEEK
+
+TOOLS = Registry(
+    [
+        GET_ATHLETE_STATE,
+        GET_WEEK,
+        GET_PLANNED_SESSION,
+        GET_PLAN,
+        GET_ACTIVITY,
+        GET_LOAD_HISTORY,
+        GET_METHODOLOGY,
+    ]
+)
