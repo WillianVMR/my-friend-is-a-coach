@@ -4061,11 +4061,11 @@ who writes a file.
 ### 9.3 The Polarized 80/20 file
 
 The first file that ships, `backend/app/methodology/files/polarized_80_20.yaml`, is
-the example of the format; since step 18 of stage 3 a second ships beside it,
-`pyramidal.yaml` (9.6, "Pyramidal as built"). It replaced, in step 8 of stage 2, the example for three
-sports that stood here, whose numbers only illustrated the format. It was for the
-bike only until step 7 of stage 3, which added the run and the swim (below). It
-holds:
+the example of the format. The Polarized file replaced, in step 8 of stage 2, the
+example for three sports that stood here, whose numbers only illustrated the
+format. It was for the bike only until step 7 of stage 3, which added the run and
+the swim (below). Since step 18 of stage 3 a second file ships beside it,
+`pyramidal.yaml` (9.6, "Pyramidal as built"). The Polarized file holds:
 
 - its sources, each with the numbers it backs;
 - the distribution by time in zone over the week: low aims at 93%, between 85% and
@@ -10040,8 +10040,40 @@ point is ruled on in the plan of the step that needs it.
     merged in, the week brief (`9b75421`); the reference weeks on Pyramidal,
     `Athlete.file` and two new fixtures, the three of the Polarized file unchanged
     (`fd1a714`); the triathlete's plan of `test_pyramidal_weeks.py` read from
-    `reference.plan` (`2a33db5`); and this record, in the spec, the methodologies'
-    README and `CLAUDE.md`.
+    `reference.plan` (`2a33db5`); this record, in the spec, the methodologies'
+    README and `CLAUDE.md` (`691eee5`); and its "How it was checked", this
+    sub-bullet.
+  - **How it was checked:** by the checker, each piece at its hand-back: the diff
+    read, and its checks run again. After the file and its tests, and after the
+    merge of `main` with the week brief (`9b75421`), the three Pyramidal test files
+    run again, 72 passed; after the reference weeks, `tests/planner`,
+    `tests/methodology` and `tests/publishing` without the database, 2,048 passed,
+    and `git diff` against `main` showed the three fixtures of the Polarized file
+    unchanged. Redone by hand: every number of `pyramidal.yaml` read against the
+    numbers the athlete accepted, line by line; the Polarized file's bytes
+    unchanged (its SHA-256 `fd158f3e…`, the pinned one); the workout text's paces,
+    for example the tempo intervals' work at a threshold pace of 270 s/km,
+    270 / 0.94 = 287.2 s, 4:47/km, and 270 / 0.88 = 306.8 s, 5:07/km, and the CSS
+    hundreds at CSS + 8 to + 14 s from 100 s, 1:48 and 1:54; the reference plans'
+    targets, 95% to 100% of 250 W being 238 to 250 W, and 1:41 to 1:44 per 100 m
+    from a CSS of 105 s at − 4 to − 1 s; and two weeks' shares: the cyclist's week
+    of 4 January 2027, 30 minutes of threshold work and 16 of VO2max work in 438
+    minutes, 6.8% and 3.7%, and the triathlete's week of 11 January, 8 × 100 m at
+    the middle of CSS to CSS + 3 s, 106.5 s per 100 m, 14.2 minutes in 495.9,
+    2.9%. The sources the file says were read in full were read by the checker
+    from their own pages or Europe PMC's full text on 2026-12-08, for the numbers
+    they back: Filipas 2022's table of weekly minutes by zone and its weekly plan,
+    Stöggl and Sperlich 2014's threshold arm, Talsnes 2024's methods, Friel's run
+    zones, Coggan's levels, Mosley 2015's four sets and Oliveira 2024's
+    conclusions. The draft's behaviour in the builder was measured in a scratch
+    script outside the repository, nothing of it committed: the reference plans
+    and 6,000 drawn weeks against the Polarized file (9.6). The whole backend
+    suite run once on the head before the documents (`2a33db5`), with the
+    database of this lane, 5,243 passed; the backend's lint, format check and type
+    check clean on the head after the documents (`691eee5`), which changed two
+    test docstrings and no code. No test run was piped into anything that hides
+    its exit status. No frontend file changed, so no frontend check was run, and
+    no screen changed, so none was looked at.
   - **What it changed:** for an athlete on the Polarized file, nothing: its bytes
     and its hash are unchanged, so nothing published is sent again, and the three
     reference fixtures of the Polarized file come out of `--write` byte for byte as
