@@ -3872,6 +3872,7 @@ function session(
     origin: 'engine',
     locked: false,
     skipped: false,
+    warned: false,
   }
 }
 
@@ -3941,6 +3942,8 @@ function plannedWeek(
     sessions,
     left_out: [],
     brief: null,
+    edited: false,
+    warnings: [],
   }
 }
 
@@ -3993,6 +3996,7 @@ function sportSession(
     origin: 'engine',
     locked: false,
     skipped: false,
+    warned: false,
   }
 }
 
@@ -4141,6 +4145,8 @@ function severalSportsWeek(
     sessions,
     left_out: leftOut,
     brief: null,
+    edited: false,
+    warnings: [],
   }
 }
 
@@ -4513,6 +4519,7 @@ function planAnswer(
       week_start: nextMonday,
       week_end: daysAfter(nextMonday, 6),
       planned: state.weeks.has(nextMonday),
+      edited: false,
     },
     missing: missing.map((one) => ({
       case: one,
@@ -5161,6 +5168,8 @@ function weekPlanned({ sessions, noTarget }: CalendarPlan): WeekPlanned {
     seconds,
     load: round(sessions.reduce((sum, one) => sum + one.load, 0)),
     intensity: seconds === 0 ? null : { zones, no_target: noTarget },
+    edited: false,
+    warnings: [],
   }
 }
 

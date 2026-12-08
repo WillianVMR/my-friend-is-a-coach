@@ -433,7 +433,12 @@ def test_what_is_missing_comes_with_its_sentences_in_order(api: TestClient, engi
     assert the_plan(api) == {
         "athlete": True,
         "today": "2027-01-13",
-        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False},
+        "next": {
+            "week_start": "2027-01-18",
+            "week_end": "2027-01-24",
+            "planned": False,
+            "edited": False,
+        },
         "missing": [
             {
                 "case": "stale_sync",
@@ -453,7 +458,12 @@ def test_a_ready_athlete_with_no_plan_has_the_next_week_and_nothing_missing(
     assert the_plan(api) == {
         "athlete": True,
         "today": "2027-01-13",
-        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False},
+        "next": {
+            "week_start": "2027-01-18",
+            "week_end": "2027-01-24",
+            "planned": False,
+            "edited": False,
+        },
         "missing": [],
         "plan": None,
     }
@@ -528,7 +538,12 @@ def test_generate_makes_the_plan_and_answers_it_as_get_plan_does(
     assert answer == {
         "athlete": True,
         "today": "2027-01-13",
-        "next": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": True},
+        "next": {
+            "week_start": "2027-01-18",
+            "week_end": "2027-01-24",
+            "planned": True,
+            "edited": False,
+        },
         "missing": [],
         "plan": expected_plan(made, made_on="2027-01-13"),
     }
@@ -791,6 +806,7 @@ def test_once_its_week_has_begun_the_plan_is_not_the_next(
         "week_start": "2027-01-25",
         "week_end": "2027-01-31",
         "planned": False,
+        "edited": False,
     }
     assert answer["plan"]["week_start"] == "2027-01-18"
     assert answer["plan"]["is_next"] is False
@@ -824,7 +840,12 @@ def test_on_a_monday_the_same_request_twice_stores_one_plan_and_answers_it_both_
 ) -> None:
     # The Monday the screen sends back is the one GET /plan gave: today, the 18th.
     shown = the_plan(api)["next"]
-    assert shown == {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": False}
+    assert shown == {
+        "week_start": "2027-01-18",
+        "week_end": "2027-01-24",
+        "planned": False,
+        "edited": False,
+    }
 
     first = generate(api, week_start=date.fromisoformat(shown["week_start"]))
     stored = every_table(engine)
@@ -836,7 +857,12 @@ def test_on_a_monday_the_same_request_twice_stores_one_plan_and_answers_it_both_
     assert counts(engine)["plan"] == 1
     assert first["plan"]["week_start"] == "2027-01-18"
     # Generate now makes the week of the 25th, and naming it stores the second plan.
-    assert first["next"] == {"week_start": "2027-01-25", "week_end": "2027-01-31", "planned": False}
+    assert first["next"] == {
+        "week_start": "2027-01-25",
+        "week_end": "2027-01-31",
+        "planned": False,
+        "edited": False,
+    }
     second = generate(api, week_start=NEXT_MONDAY)
     assert counts(engine)["plan"] == 2
     assert second["plan"]["week_start"] == "2027-01-25"
@@ -1025,12 +1051,17 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
                 "origin": "engine",
                 "locked": False,
                 "skipped": False,
+                # No change was stored: no warning names it.
+                "warned": False,
             }
             for id, one in zip(ids, sessions, strict=True)
         ],
         "left_out": [],
         # Made with no brief.
         "brief": None,
+        # Never changed by a command (step 12 of stage 3).
+        "edited": False,
+        "warnings": [],
     }
 
 
@@ -1214,6 +1245,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "origin": "engine",
         "locked": False,
         "skipped": False,
+        "warned": False,
         "week_start": "2027-01-18",
         "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
         "steps": [

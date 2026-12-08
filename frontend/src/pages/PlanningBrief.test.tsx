@@ -41,7 +41,12 @@ const json = (body: unknown) => () => Response.json(body)
 /** Nothing missing and nothing generated: Generate makes the week of the brief's example. */
 const READY: Plan = {
   ...planExample,
-  next: { week_start: '2027-01-18', week_end: '2027-01-24', planned: false },
+  next: {
+    week_start: '2027-01-18',
+    week_end: '2027-01-24',
+    planned: false,
+    edited: false,
+  },
   plan: null,
 }
 
@@ -829,7 +834,12 @@ describe('a brief refused', () => {
 const PLANNED_WEEK = '/api/v1/plan/weeks?from=2026-12-14&to=2026-12-14'
 const PLANNED: Plan = {
   ...planExample,
-  next: { week_start: '2026-12-14', week_end: '2026-12-20', planned: true },
+  next: {
+    week_start: '2026-12-14',
+    week_end: '2026-12-20',
+    planned: true,
+    edited: false,
+  },
   plan: { ...planExample.plan!, week_start: '2026-12-14' },
 }
 

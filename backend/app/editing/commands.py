@@ -375,6 +375,16 @@ class _Applying:
             raise _Refused("no_such_level")
         return level
 
+    def easy_template_of(self, session: PlannedSession) -> FillTemplate | None:
+        """The easy template of the week's phase a session was made from, or None when the
+        phase has none of its id."""
+        return next((one for one in self.fills if one.id == session.template_id), None)
+
+    def key_template_of(self, session: PlannedSession) -> KeyTemplate | None:
+        """The key template of the week's phase a session was made from, or None when the
+        phase has none of its id."""
+        return next((one for one in self.keys if one.id == session.template_id), None)
+
     @staticmethod
     def a_length(seconds: int | None) -> int:
         if seconds is None or seconds % _MINUTE or not _MINUTE <= seconds <= SECONDS_IN_A_DAY:
@@ -482,7 +492,7 @@ class _Applying:
         if old.key:
             raise _Refused("key_length")
         seconds = self.a_length(command.seconds)
-        template = next((one for one in self.fills if one.id == old.template_id), None)
+        template = self.easy_template_of(old)
         if template is None:
             raise _Refused("no_such_template")
         self.resolvable(template)
@@ -503,7 +513,7 @@ class _Applying:
         old = held.session
         if not old.key:
             raise _Refused("no_levels")
-        template = next((one for one in self.keys if one.id == old.template_id), None)
+        template = self.key_template_of(old)
         if template is None:
             raise _Refused("no_such_template")
         if template.levels is None:

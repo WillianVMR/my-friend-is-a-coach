@@ -378,6 +378,8 @@ def test_a_move_through_the_routes_field_by_field(
         "origin": "manual",
         "locked": True,
         "skipped": False,
+        # Inside its window: no warning names it.
+        "warned": False,
     }
     moved = by_id(answer["week"]["sessions"])[str(week.easy_indoors)]
     assert moved["load"] == pytest.approx(42.9025, abs=TOLERANCE)
@@ -440,6 +442,8 @@ def test_an_add_through_the_routes_field_by_field(
         "origin": "manual",
         "locked": True,
         "skipped": False,
+        # Inside its window: no warning names it.
+        "warned": False,
     }
     (in_preview,) = [one for one in shown["after"]["sessions"] if one["id"] is None]
     assert in_preview["load"] == pytest.approx(32.176875, abs=TOLERANCE)

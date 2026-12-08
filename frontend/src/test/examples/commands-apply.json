@@ -43,7 +43,8 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a004",
@@ -63,7 +64,8 @@
         "brick": null,
         "origin": "manual",
         "locked": true,
-        "skipped": false
+        "skipped": false,
+        "warned": false
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a002",
@@ -83,7 +85,8 @@
         "brick": null,
         "origin": "manual",
         "locked": true,
-        "skipped": false
+        "skipped": false,
+        "warned": true
       },
       {
         "id": "0195f3a0-7c00-7000-8000-00000000a003",
@@ -103,11 +106,23 @@
         "brick": null,
         "origin": "engine",
         "locked": false,
-        "skipped": false
+        "skipped": false,
+        "warned": false
       }
     ],
     "left_out": [],
-    "brief": null
+    "brief": null,
+    "edited": true,
+    "warnings": [
+      {
+        "invariant": "S-WINDOW",
+        "case": "outside_window",
+        "sentence": "This session does not lie inside one of the day's windows.",
+        "day": "2027-01-22",
+        "start": "20:30",
+        "new": true
+      }
+    ]
   },
   "violations": [
     {

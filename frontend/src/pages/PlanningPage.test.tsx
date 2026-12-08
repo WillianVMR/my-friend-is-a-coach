@@ -48,7 +48,12 @@ const NO_ATHLETE: Plan = {
 
 /** Nothing missing and nothing generated yet. */
 const READY = plan({
-  next: { week_start: '2026-12-07', week_end: '2026-12-13', planned: false },
+  next: {
+    week_start: '2026-12-07',
+    week_end: '2026-12-13',
+    planned: false,
+    edited: false,
+  },
   plan: null,
 })
 
@@ -411,6 +416,7 @@ describe('the week', () => {
             week_start: '2026-12-14',
             week_end: '2026-12-20',
             planned: false,
+            edited: false,
           },
           plan: {
             ...planExample.plan!,
@@ -676,6 +682,7 @@ describe('generating', () => {
             week_start: '2026-12-14',
             week_end: '2026-12-20',
             planned: false,
+            edited: false,
           },
           plan: null,
         }),
@@ -712,6 +719,7 @@ describe('generating', () => {
                   week_start: '2026-12-14',
                   week_end: '2026-12-20',
                   planned: false,
+                  edited: false,
                 },
                 plan: null,
               }),
@@ -1363,6 +1371,7 @@ const SEVERAL: Partial<PlannedWeek> = {
       origin: 'engine',
       locked: false,
       skipped: false,
+      warned: false,
     },
     {
       id: '01938a2e-7c00-7000-8000-000000000012',
@@ -1383,6 +1392,7 @@ const SEVERAL: Partial<PlannedWeek> = {
       origin: 'engine',
       locked: false,
       skipped: false,
+      warned: false,
     },
   ],
 }
