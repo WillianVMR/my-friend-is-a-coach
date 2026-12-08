@@ -208,6 +208,43 @@ SOURCE_IDS = {
         "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
         "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
     ],
+    "norwegian.yaml": [
+        "tonnessen-2024",  # Tønnessen E, Sandbakk Ø, ..., 2024
+        "casado-2023",  # Casado A, Foster C, Bakken M, Tjelta LI, 2023
+        "haugen-2022",  # Haugen T, Sandbakk Ø, Seiler S, Tønnessen E, 2022
+        "talsnes-2024",  # Talsnes RK, Torvik PØ, ..., 2024
+        "tjelta-2013",  # Tjelta LI, 2013
+        "ronnestad-2025",  # Rønnestad BR, Odden IU, ..., 2025
+        "nikitakis-2019",  # Nikitakis IS, Paradisis GP, ..., 2019
+        "bakken-2026",  # Bakken M, 2026
+        "stanley-2013",  # Stanley J, Peake JM, Buchheit M, 2013
+        "inglis-2020",  # Inglis EC, Iannetta D, ..., 2020
+        "jeffries-2021",  # Jeffries O, Simmons R, ..., 2021
+        "gavin-2012",  # Gavin TP, Van Meter JB, ..., 2012
+        "toubekis-2013",  # Toubekis AG, Tokmakidis SP, 2013
+        "toubekis-2011",  # Toubekis AG, Vasilaki A, ..., 2011
+        "dekerle-2005",  # Dekerle J, Pelayo P, ..., 2005
+        "stoggl-2014",  # Stöggl T, Sperlich B, 2014
+        "friel-2012a",  # Friel J, 2012, Joe Friel's Quick Guide to Setting Zones
+        "coggan-nd",  # Coggan A, no year
+        "mosley-2015",  # Mosley P, 2015
+        "sylta-2014",  # Sylta Ø, Tønnessen E, Seiler S, 2014
+        "seiler-2013",  # Seiler S, Jøranson K, ..., 2013
+        "helgerud-2007",  # Helgerud J et al., 2007
+        "ronnestad-2020",  # Rønnestad BR, Hansen J, ..., 2020
+        "ronnestad-2021",  # Rønnestad BR, Øfsteng SJ, ..., 2021
+        "ronnestad-2014a",  # Rønnestad, Hansen, Ellefsen, 2014
+        "ronnestad-2014b",  # Rønnestad et al., 2014
+        "lindsay-1996",  # Lindsay et al., 1996
+        "hickson-1981",  # Hickson, Hagberg, Ehsani, Holloszy, 1981
+        "friel-2012b",  # Friel J, 2012, Recovery week design
+        "trainerroad-nd",  # TrainerRoad, no year
+        "friel-nd",  # Friel J, no year
+        "bosquet-2007",  # Bosquet L, Montpetit J, ..., 2007
+        "mujika-2003",  # Mujika I, Padilla S, 2003
+        "wang-2023",  # Wang Z, Wang YT, Gao W, Zhong Y, 2023
+        "wakayoshi-1992",  # Wakayoshi K, Ikuta K, ..., 1992
+    ],
 }
 
 
