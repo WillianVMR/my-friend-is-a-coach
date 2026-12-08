@@ -688,7 +688,7 @@ until then the coach answers only its routes (spec 16).
 **Turning it on.** The coach is off until two settings are set:
 
 - `COACH_PROVIDER=anthropic`, the only provider so far.
-- `ANTHROPIC_API_KEY`, a key from [Anthropic's console](https://console.anthropic.com).
+- `ANTHROPIC_API_KEY`, a key from Anthropic's console.
   It is a secret like the others: it goes in `.env`, never in the repository.
 
 Locally both go in `.env` (`.env.example` lists them empty). On Render, type them
@@ -700,15 +700,15 @@ thing, paid by the token from the athlete's own Anthropic credits (spec 1.4). No
 is spent unless you send the coach a message. The application bounds each day and
 each turn, with these settings (`.env.example` has them with their defaults):
 
-| Variable                  | Meaning                                                              |
-| ------------------------- | -------------------------------------------------------------------- |
-| `COACH_MODEL`             | The model asked. Default `claude-opus-5-5`                           |
-| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`          |
-| `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true` |
-| `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                   |
-| `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 8                      |
-| `COACH_TURN_SECONDS`      | Longest wait for one request, 10 to 600 seconds. Default 90          |
-| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                  |
+| Variable                  | Meaning                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `COACH_MODEL`             | The model asked. Default `claude-opus-5-5`                                                |
+| `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`                               |
+| `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true`                      |
+| `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
+| `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 8                                           |
+| `COACH_TURN_SECONDS`      | How long the coach may work on one message before it stops, 10 to 600 seconds. Default 90 |
+| `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                                       |
 
 A conversation is kept with the model that started it: after `COACH_MODEL` changes,
 an older one can be read but not continued. For a hard limit on what is spent, set a

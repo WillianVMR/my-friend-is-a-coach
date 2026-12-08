@@ -9829,8 +9829,10 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     by the checker; the whole backend suite run once with the dependency added,
     4,845 passed; the prompt checked claim by claim against the code by the checker;
     for the routes, 1,432 chat and API tests and the frontend's lint, format check
-    and type check run again by the checker. Tests reach no model: every one runs on
-    the stand-in provider, or on the library over a stand-in transport.
+    and type check run again by the checker; on the finished step, before its last
+    wording fixes, the whole backend suite run once more by the checker, 5,449
+    passed, and the frontend's whole suite, 743 passed. Tests reach no model: every
+    one runs on the stand-in provider, or on the library over a stand-in transport.
   - **What it changed** for the rest of the application: no answer of a route that
     existed before; the frontend gained the coach's types and examples and no
     screen.
