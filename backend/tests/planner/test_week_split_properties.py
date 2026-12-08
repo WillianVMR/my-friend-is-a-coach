@@ -13,6 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.planner.brief import shares as brief_shares
+from app.planner.ceiling import heaviest
 from app.planner.fill import planned_shares
 from app.planner.week import WeekInputs, build_week
 from tests.strategies import athlete_splits, brief_week_inputs, sports_week_inputs
@@ -33,6 +34,15 @@ def test_the_default_shares_as_the_athletes_build_the_week_none_builds(
     """(b) `SHARES` rescaled over the week's sports, given as the athlete's own, are read
     as `furthest_behind` reads them when none are given: the same week."""
     assert build_week(replace(inputs, shares=planned_shares(inputs.sports))) == build_week(inputs)
+
+
+@given(sports_week_inputs())
+def test_the_default_shares_as_the_athletes_give_the_heaviest_week_none_gives(
+    inputs: WeekInputs,
+) -> None:
+    """(b) The same for the heaviest week a phase's ceiling is (`ceiling.heaviest`), over
+    every start and every count of key sessions."""
+    assert heaviest(replace(inputs, shares=planned_shares(inputs.sports))) == heaviest(inputs)
 
 
 @given(brief_week_inputs())
