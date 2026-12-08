@@ -10,6 +10,7 @@ from app.chat import prompts
 from app.chat.numbers import support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
 from app.chat.tools import TOOLS
+from app.editing.options import SESSION_COMMANDS
 from tests.methodology.test_image import ignore_patterns, ignored, production_stage
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -18,7 +19,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2250
+MOST_WORDS = 2300
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -62,6 +63,29 @@ def test_the_prompt_says_how_the_notes_cite_and_how_the_coach_names_a_source() -
     assert "by its get_methodology id in square brackets and the file as [file]" in COACH
     assert "never show the athlete such an id" in COACH
     assert "name a source's author and year" in COACH
+
+
+def test_the_prompt_names_the_week_editors_actions_as_planning_shows_them() -> None:
+    # Planning's editor (spec 4.2, "The week editor as built"): a session's actions in the
+    # server's order, one for each command that names a session, and the week's own two.
+    actions = [
+        "Move",
+        "Swap with",
+        "Replace",
+        "Change length",
+        "Change level",
+        "Skip",
+        "Delete",
+        "Lock",
+        "Unlock",
+    ]
+
+    assert len(actions) == len(SESSION_COMMANDS)
+    assert f"offers what it takes of {', '.join(actions[:-1])} and {actions[-1]};" in COACH
+    assert "a week has Add a session and Remove this week" in COACH
+    assert "Each change is previewed before it is applied." in COACH
+    assert "Generating an edited week again drops its changes." in COACH
+    assert "do not yet edit" not in COACH
 
 
 def test_the_prompt_ends_with_one_line_break() -> None:
