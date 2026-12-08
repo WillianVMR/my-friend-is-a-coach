@@ -31,6 +31,7 @@ from app.planner.stored import (
     same_inputs,
     snapshot_from_json,
     snapshot_to_json,
+    split_planned,
     sports_planned,
     steps_from_json,
     steps_to_json,
@@ -1117,3 +1118,73 @@ def test_who_filled_a_brief_and_why_of_another_shape_are_refused(
 def test_bricks_asked_stored_in_another_shape_are_refused(stored: Any, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         bricks_asked({"bricks_asked": stored})
+
+
+# --- the athlete's own split (events, stage 3) -------------------------------------------------
+
+TOWARD_THE_SWIM: tuple[tuple[Sport, int], ...] = (("bike", 20), ("run", 20), ("swim", 60))
+
+
+def copy_with_split(split: tuple[tuple[Sport, int], ...] | None) -> dict[str, Any]:
+    """The parameters of the reference build week of the three sports made with the
+    athlete's own split `split`."""
+    answer = make_plan(replace(sports_inputs(), split=split))
+    assert isinstance(answer, MadePlan), answer
+    return parameters(answer)
+
+
+def test_the_copy_of_a_plan_with_no_split_of_the_athletes_names_none() -> None:
+    found = copy_with_split(None)
+
+    assert "split" not in found
+    assert split_planned(found) is None
+    assert split_planned(parameters(reference_plan())) is None
+
+
+def test_the_copy_of_a_plan_with_a_split_holds_it_in_sport_order_and_reads_it_back() -> None:
+    found = copy_with_split(TOWARD_THE_SWIM)
+
+    assert set(found) == KEYS | {"sports", "split"}
+    assert found["split"] == {"bike": 20, "run": 20, "swim": 60}
+    assert list(found["split"]) == ["bike", "run", "swim"]
+    assert found["version"] == 1
+    assert split_planned(found) == TOWARD_THE_SWIM
+    assert split_planned(through_json(found)) == TOWARD_THE_SWIM
+
+
+def test_a_split_read_back_does_not_read_the_order_of_its_keys() -> None:
+    # A JSON column may keep the keys in another order.
+    assert split_planned({"split": {"swim": 60, "run": 20, "bike": 20}}) == TOWARD_THE_SWIM
+
+
+def test_copies_that_differ_only_by_the_athletes_split_are_not_the_same() -> None:
+    plain = copy_with_split(None)
+    own = copy_with_split(TOWARD_THE_SWIM)
+    other = copy_with_split((("bike", 20), ("run", 30), ("swim", 50)))
+
+    assert not same_inputs(plain, own)
+    assert not same_inputs(own, other)
+    assert same_inputs(own, through_json(own))
+    assert "split" not in NOT_COMPARED
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        None,
+        [],
+        {},
+        [["bike", 20], ["run", 20], ["swim", 60]],
+        {"bike": 20, "run": 20, "rowing": 60},
+        {"bike": 20.0, "run": 20, "swim": 60},
+        {"bike": True, "run": 20, "swim": 79},
+        {"bike": "20", "run": 20, "swim": 60},
+        # What the rule of a split faults: off the steps, below the least, not the whole.
+        {"bike": 33, "run": 33, "swim": 34},
+        {"bike": 5, "run": 35, "swim": 60},
+        {"bike": 50, "run": 30, "swim": 10},
+    ],
+)
+def test_a_split_stored_in_another_shape_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match="a plan's split"):
+        split_planned({"split": stored})
