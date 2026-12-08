@@ -12766,9 +12766,21 @@ athlete on 2026-12-08).
     backend's `ruff check`, `ruff format --check` and `mypy` clean; after the page's
     sentence, the frontend's lint, format check and type check clean and 959 tests
     in 32 files passed. No test run was piped into anything that hides its exit
-    status. The whole backend suite, run once by the checker on the lane's own
-    test database after every commit of the step but the one that writes this line
-    (at `167fdbc`): 6,325 passed, none failed.
+    status. The whole backend suite, run by the checker on the lane's own test
+    database at the step's last commit before this line (`167fdbc`): 6,325 passed,
+    none failed. Then `main` moved (history, undo and revert, PR 57) and was merged
+    in (`027ea51`), with three conflicts, each keeping both sides: `CLAUDE.md`, this
+    section and the risks' table, and the mock's list of scenes. On the merged tree:
+    the backend's `ruff check`, `ruff format --check` and `mypy` clean; the
+    frontend's lint, format check and type check clean and 975 tests in 33 files
+    passed; the whole backend suite again, 6,403 passed, none failed; and the
+    mock's `?plan=norwegian` looked at once more, the run's page with the reworded
+    sentence at desktop and at phone width, and Planning with its History opened.
+    No test draws a revert of a week with a heart rate ceiling: a revert sets back
+    what the change stored, and the stored form's round trip with a ceiling is
+    tested (12.4); a throwaway run outside the repository of 110 changes stored,
+    read back and reverted on weeks drawn with `hr_ceiling=True` left every session
+    as it was.
   - **What it changed:** for an athlete on another file, nothing: the Polarized and
     Pyramidal files' bytes and hashes are unchanged, so nothing published is sent
     again; a plan of a file without a heart rate ceiling is stored byte for byte as
