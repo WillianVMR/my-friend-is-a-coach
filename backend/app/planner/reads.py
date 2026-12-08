@@ -14,10 +14,11 @@ that the rule never reads is not judged.
 """
 
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, timedelta
 
 from app.athlete.availability import Weekday, Window, windows_on
+from app.athlete.fitness import FATIGUE_DAYS, averaged
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Sport
@@ -168,8 +169,24 @@ def fitness_of(sports: Sequence[Sport], by_sport: Mapping[Sport, float]) -> floa
     A planned sport that `by_sport` does not name adds 0.0; a sport not
     planned is not read. `sports` are refused as in `loads_done`.
     """
+    return _added_up(sports, by_sport, "a fitness")
+
+
+def fatigue_of(sports: Sequence[Sport], by_sport: Mapping[Sport, float]) -> float:
+    """The fatigue of a plan of `sports`: the `math.fsum` of their fatigue, as `fitness_of`.
+
+    What an edited week is checked against (step 11 of stage 3) reads the
+    fatigue of the day before the week exactly as Generate reads the fitness.
+    Fatigue is a running average of the whole daily load (spec 8.6) by the same
+    linear step, `averaged`, so the fatigue of the planned sports' loads added
+    up is the sum of each one's, for the reason `fitness_of` gives.
+    """
+    return _added_up(sports, by_sport, "a fatigue")
+
+
+def _added_up(sports: Sequence[Sport], by_sport: Mapping[Sport, float], what: str) -> float:
     _planned(sports)
-    return math.fsum(_from_zero(by_sport.get(sport, 0.0), "a fitness") for sport in sports)
+    return math.fsum(_from_zero(by_sport.get(sport, 0.0), what) for sport in sports)
 
 
 def cycle_weeks(methodology: LoadedMethodology) -> int:
@@ -194,15 +211,58 @@ def fitness_carried(
     load planned on it, 0.0 where nothing is. The same day answers `fitness`;
     a `from_day` after `to_day` is a `ValueError`.
     """
-    _from_zero(fitness, "the fitness")
+    return _carried(
+        fitness,
+        from_day=from_day,
+        to_day=to_day,
+        planned=planned,
+        after=fitness_after,
+        what="the fitness",
+    )
+
+
+def _fatigue_after(fatigue: float, loads: Sequence[float]) -> float:
+    for load in loads:
+        fatigue = averaged(fatigue, load, FATIGUE_DAYS)
+    return fatigue
+
+
+def fatigue_carried(
+    fatigue: float, *, from_day: date, to_day: date, planned: Mapping[date, float]
+) -> float:
+    """Fatigue on `to_day`, carried from `fatigue` on `from_day` over what is planned, as
+    `fitness_carried` carries fitness, each day stepped by `averaged` over
+    `FATIGUE_DAYS` (spec 8.6; step 11 of stage 3)."""
+    return _carried(
+        fatigue,
+        from_day=from_day,
+        to_day=to_day,
+        planned=planned,
+        after=_fatigue_after,
+        what="the fatigue",
+    )
+
+
+def _carried(
+    value: float,
+    *,
+    from_day: date,
+    to_day: date,
+    planned: Mapping[date, float],
+    after: Callable[[float, Sequence[float]], float],
+    what: str,
+) -> float:
+    _from_zero(value, what)
     if from_day > to_day:
-        raise ValueError("fitness is carried from a day to the same day or a later one")
+        raise ValueError(
+            f"{what.removeprefix('the ')} is carried from a day to the same day or a later one"
+        )
     days = (to_day - from_day).days
     loads = [
         _from_zero(planned.get(from_day + timedelta(days=offset), 0.0), "a planned load")
         for offset in range(1, days + 1)
     ]
-    return fitness_after(fitness, loads)
+    return after(value, loads)
 
 
 def week_windows(

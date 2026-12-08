@@ -1,0 +1,394 @@
+"""The stored shapes of a change to a week (spec 12.2, step 11 of stage 3).
+
+Every form is written out by hand from the definition in `app.editing.stored`;
+the properties read back what was written, through JSON text as a JSONB column
+holds it, for commands, sessions and violations drawn by the strategies of the
+commands and the preview.
+"""
+
+import json
+from datetime import date, time
+from typing import Any
+from uuid import UUID
+
+import pytest
+from hypothesis import given
+
+from app.editing.commands import (
+    AddSession,
+    ChangeLevel,
+    Command,
+    DeleteSession,
+    Held,
+    LockSession,
+    MoveSession,
+    Refusal,
+    ReplaceSession,
+    ResizeSession,
+    SkipSession,
+    SwapSessions,
+    UnlockSession,
+    apply,
+)
+from app.editing.preview import side
+from app.editing.stored import (
+    COMMAND_TYPES,
+    command_from_json,
+    command_to_json,
+    held_from_json,
+    held_to_json,
+    violation_from_json,
+    violation_to_json,
+)
+from app.planner.model import PlannedSession, PlannedStep, Snapshot
+from app.validation.violation import Where, violation
+from tests.strategies import EditCase, PreviewCase, edit_cases, preview_cases
+
+ONE = UUID(int=1)
+TWO = UUID(int=2)
+
+
+def through_json(data: Any) -> Any:
+    """What a JSONB column gives back of `data`."""
+    return json.loads(json.dumps(data))
+
+
+# --- commands -----------------------------------------------------------------------------
+
+COMMANDS: list[tuple[Command, dict[str, Any]]] = [
+    (
+        MoveSession(session=ONE, day=date(2027, 1, 20), start=time(18, 0)),
+        {
+            "type": "move_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "day": "2027-01-20",
+            "start": "18:00:00",
+        },
+    ),
+    (
+        SwapSessions(one=ONE, other=TWO),
+        {
+            "type": "swap_sessions",
+            "one": "00000000-0000-0000-0000-000000000001",
+            "other": "00000000-0000-0000-0000-000000000002",
+        },
+    ),
+    (
+        ReplaceSession(session=ONE, template="bike_vo2max", level=2),
+        {
+            "type": "replace_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "template": "bike_vo2max",
+            "level": 2,
+        },
+    ),
+    (
+        ReplaceSession(session=ONE, template="bike_endurance_trainer", level=None),
+        {
+            "type": "replace_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "template": "bike_endurance_trainer",
+            "level": None,
+        },
+    ),
+    (
+        ResizeSession(session=ONE, seconds=3_600),
+        {
+            "type": "resize_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "seconds": 3600,
+        },
+    ),
+    (
+        ChangeLevel(session=TWO, level=0),
+        {"type": "change_level", "session": "00000000-0000-0000-0000-000000000002", "level": 0},
+    ),
+    (
+        SkipSession(session=ONE),
+        {"type": "skip_session", "session": "00000000-0000-0000-0000-000000000001"},
+    ),
+    (
+        DeleteSession(session=ONE),
+        {"type": "delete_session", "session": "00000000-0000-0000-0000-000000000001"},
+    ),
+    (
+        LockSession(session=ONE),
+        {"type": "lock_session", "session": "00000000-0000-0000-0000-000000000001"},
+    ),
+    (
+        UnlockSession(session=ONE),
+        {"type": "unlock_session", "session": "00000000-0000-0000-0000-000000000001"},
+    ),
+    (
+        AddSession(
+            day=date(2027, 1, 21),
+            start=time(6, 30, 15),
+            template="run_endurance_outdoor",
+            level=None,
+            seconds=2_700,
+        ),
+        {
+            "type": "add_session",
+            "day": "2027-01-21",
+            "start": "06:30:15",
+            "template": "run_endurance_outdoor",
+            "level": None,
+            "seconds": 2700,
+        },
+    ),
+]
+
+
+def test_every_command_has_its_example() -> None:
+    assert {type(command) for command, _ in COMMANDS} == set(COMMAND_TYPES.values())
+
+
+@pytest.mark.parametrize(("command", "stored"), COMMANDS)
+def test_a_command_is_stored_with_its_type_and_fields(
+    command: Command, stored: dict[str, Any]
+) -> None:
+    assert command_to_json(command) == stored
+    assert command_from_json(through_json(stored)) == command
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"type": "teleport_session", "session": "00000000-0000-0000-0000-000000000001"},
+        {"session": "00000000-0000-0000-0000-000000000001"},
+        {"type": "skip_session"},
+        {"type": "skip_session", "session": "00000000-0000-0000-0000-000000000001", "day": None},
+        {"type": "skip_session", "session": 1},
+        {"type": "resize_session", "session": "00000000-0000-0000-0000-000000000001"},
+        {
+            "type": "resize_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "seconds": 3600.0,
+        },
+        {
+            "type": "resize_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "seconds": True,
+        },
+        {
+            "type": "move_session",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "day": "2027-01-20",
+            "start": "18:00",
+        },
+        {
+            "type": "change_level",
+            "session": "00000000-0000-0000-0000-000000000001",
+            "level": None,
+        },
+        "skip_session",
+    ],
+)
+def test_a_command_of_another_shape_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match=r"."):  # each shape has its own sentence
+        command_from_json(stored)
+
+
+@given(edit_cases())
+def test_every_command_reads_back_as_it_was_written(case: EditCase) -> None:
+    for command in case.commands:
+        assert command_from_json(through_json(command_to_json(command))) == command
+
+
+# --- held sessions ------------------------------------------------------------------------
+
+SWIM = Held(
+    id=ONE,
+    session=PlannedSession(
+        day=date(2027, 1, 19),
+        start=time(7, 0),
+        sport="swim",
+        environment="pool",
+        template_id="swim_endurance_pool",
+        level=None,
+        key=False,
+        reason="fill",
+        category="low",
+        steps=(
+            PlannedStep(
+                kind="work",
+                seconds=1_800,
+                anchor="css",
+                range=(8.0, 12.0),
+                power_equivalent=None,
+                # CSS 100 + 8 and + 12 (`targets.resolve`).
+                resolved=(108, 112),
+            ),
+        ),
+        load=20.5,
+        snapshot=Snapshot(ftp=None, lthr=None, css=100.0),
+        brick=None,
+    ),
+    title="Endurance swim in the pool",
+    origin="manual",
+    locked=True,
+    status="skipped",
+)
+SWIM_STORED = {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "day": "2027-01-19",
+    "start": "07:00:00",
+    "title": "Endurance swim in the pool",
+    "origin": "manual",
+    "locked": True,
+    "status": "skipped",
+    "session": {
+        "sport": "swim",
+        "environment": "pool",
+        "template_id": "swim_endurance_pool",
+        "level": None,
+        "key": False,
+        "reason": "fill",
+        "category": "low",
+        "steps": [
+            {
+                "kind": "work",
+                "seconds": 1800,
+                "anchor": "css",
+                "offset": [8.0, 12.0],
+                "power_equivalent": None,
+                "resolved": [108, 112],
+            }
+        ],
+        "load": 20.5,
+        "snapshot": {"ftp": None, "lthr": None, "css": 100.0},
+        "brick": None,
+    },
+}
+
+
+def test_a_held_session_is_stored_in_the_form_the_token_hashes() -> None:
+    assert held_to_json(SWIM) == SWIM_STORED
+    assert held_from_json(through_json(SWIM_STORED)) == SWIM
+
+
+def test_an_added_session_is_stored_with_a_null_id() -> None:
+    added = Held(
+        id=None,
+        session=SWIM.session,
+        title=SWIM.title,
+        origin="manual",
+        locked=True,
+        status="planned",
+    )
+    stored = {**SWIM_STORED, "id": None, "status": "planned"}
+
+    assert held_to_json(added) == stored
+    assert held_from_json(through_json(stored)) == added
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {key: value for key, value in SWIM_STORED.items() if key != "title"},
+        {**SWIM_STORED, "more": 1},
+        {**SWIM_STORED, "origin": "chat"},
+        {**SWIM_STORED, "status": "done"},
+        {**SWIM_STORED, "locked": 1},
+        {**SWIM_STORED, "start": "07:00"},
+        {**SWIM_STORED, "session": {**SWIM_STORED["session"], "load": "20.5"}},  # type: ignore[dict-item]
+        {**SWIM_STORED, "session": {**SWIM_STORED["session"], "level": 1.0}},  # type: ignore[dict-item]
+        {**SWIM_STORED, "session": {**SWIM_STORED["session"], "sport": "ski"}},  # type: ignore[dict-item]
+    ],
+)
+def test_a_held_session_of_another_shape_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match=r"."):  # each shape has its own sentence
+        held_from_json(stored)
+
+
+@given(edit_cases())
+def test_every_session_reads_back_as_it_was_written(case: EditCase) -> None:
+    answer = apply(case.sessions, case.commands, case.editing)
+    after = () if isinstance(answer, Refusal) else answer
+    for one in (*case.sessions, *after):
+        assert held_from_json(through_json(held_to_json(one))) == one
+
+
+# --- violations ---------------------------------------------------------------------------
+
+
+def test_a_violation_is_stored_with_its_place_and_whether_it_is_new() -> None:
+    one = violation(
+        "S-TARGET",
+        "low_watts_not_derived",
+        Where(
+            week_first_day=date(2027, 1, 18), day=date(2027, 1, 20), start=time(7, 0), step=(1, 0)
+        ),
+        measured=140.0,
+        bound=125.0,
+    )
+    stored = {
+        "invariant": "S-TARGET",
+        "case": "low_watts_not_derived",
+        "where": {"week": "2027-01-18", "day": "2027-01-20", "start": "07:00:00", "step": [1, 0]},
+        "new": True,
+    }
+
+    assert violation_to_json(one, True) == stored
+    found = violation_from_json(through_json(stored))
+    assert (found.invariant, found.case, found.where, found.new) == (
+        one.invariant,
+        one.case,
+        one.where,
+        True,
+    )
+    # No measured number is kept; the sentence is the case's.
+    assert found.sentence == one.sentence
+
+
+def test_a_violation_of_the_week_has_no_day_start_or_step() -> None:
+    one = violation("W-DIST", "low_above_max", Where(week_first_day=date(2027, 1, 18)))
+
+    assert violation_to_json(one, False) == {
+        "invariant": "W-DIST",
+        "case": "low_above_max",
+        "where": {"week": "2027-01-18", "day": None, "start": None, "step": None},
+        "new": False,
+    }
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {
+            "invariant": "S-TARGET",
+            "case": "no_such_case",
+            "where": {"week": "2027-01-18", "day": None, "start": None, "step": None},
+            "new": False,
+        },
+        {
+            "invariant": "W-DIST",
+            "case": "low_above_max",
+            "where": {"week": "2027-01-18", "day": None, "start": None},
+            "new": False,
+        },
+        {
+            "invariant": "W-DIST",
+            "case": "low_above_max",
+            "where": {"week": "2027-01-18", "day": None, "start": None, "step": None},
+            "new": "no",
+        },
+    ],
+)
+def test_a_violation_of_another_shape_is_refused(stored: Any) -> None:
+    with pytest.raises(ValueError, match=r"."):  # each shape has its own sentence
+        violation_from_json(stored)
+
+
+@given(preview_cases())
+def test_every_violation_reads_back_as_it_was_written(case: PreviewCase) -> None:
+    for at, one in enumerate(side(case.sessions, case.checked).violations):
+        new = at % 2 == 0
+        found = violation_from_json(through_json(violation_to_json(one, new)))
+        assert (found.invariant, found.case, found.where, found.new, found.sentence) == (
+            one.invariant,
+            one.case,
+            one.where,
+            new,
+            one.sentence,
+        )

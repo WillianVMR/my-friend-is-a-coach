@@ -7,7 +7,7 @@ definition. Every value is invented.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -16,7 +16,18 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Plan, PlanPhase, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
-from app.planner.model import Item, PlannedRepeat, PlannedStep, Reason, Snapshot, StepKind
+from app.methodology.loader import LoadedMethodology
+from app.planner.model import (
+    Item,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    Reason,
+    Snapshot,
+    StepKind,
+)
+from app.planner.plan import title_of
+from app.planner.store import row_values
 from app.planner.stored import snapshot_to_json, steps_to_json, zones_to_json
 from app.planner.zones import time_in_zones
 from tests.planner import reference
@@ -117,6 +128,59 @@ def store_plan(
     weeks, and whatever `parameters` adds. Answers the sessions' ids, in the
     order given.
     """
+    return _stored(
+        engine,
+        athlete_id,
+        monday,
+        lambda week: [_row(week, one) for one in sessions],
+        made_at=made_at,
+        phase=phase,
+        methodology_hash=methodology_hash,
+        parameters=parameters,
+    )
+
+
+def store_planned(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    monday: date,
+    sessions: Sequence[PlannedSession],
+    methodology: LoadedMethodology,
+    *,
+    made_at: datetime,
+    phase: str = "build",
+    parameters: dict[str, Any] | None = None,
+) -> list[uuid.UUID]:
+    """Store a plan as `store_plan` does, with the planner's own `sessions` written as
+    Generate writes them (`app.planner.store.row_values`, titled by `title_of`), made
+    with `methodology`, whose hash the plan holds. Answers the sessions' ids, in the
+    order given (step 11 of stage 3)."""
+    return _stored(
+        engine,
+        athlete_id,
+        monday,
+        lambda week: [
+            PlannedSessionRow(plan_week_id=week.id, **row_values(one, title_of(methodology, one)))
+            for one in sessions
+        ],
+        made_at=made_at,
+        phase=phase,
+        methodology_hash=methodology.sha256,
+        parameters=parameters,
+    )
+
+
+def _stored(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    monday: date,
+    rows_of: Callable[[PlanWeek], list[PlannedSessionRow]],
+    *,
+    made_at: datetime,
+    phase: str,
+    methodology_hash: str,
+    parameters: dict[str, Any] | None,
+) -> list[uuid.UUID]:
     with Session(engine) as session, session.begin():
         plan = Plan(
             athlete_id=athlete_id,
@@ -146,31 +210,32 @@ def store_plan(
         )
         session.add(week)
         session.flush()
-        rows = [
-            PlannedSessionRow(
-                plan_week_id=week.id,
-                local_date=one.day,
-                start_time=one.start,
-                sport=one.sport,
-                environment=one.environment,
-                template_id="made_up",
-                level=one.level,
-                title=one.title,
-                is_key=one.reason == "key",
-                reason=one.reason,
-                category="low",
-                steps=steps_to_json(one.steps),
-                seconds=_seconds(one.steps),
-                planned_load=one.load,
-                time_in_zones=zones_to_json(time_in_zones(one.steps)),
-                snapshot=snapshot_to_json(one.snapshot),
-                brick_leg=one.brick,
-            )
-            for one in sessions
-        ]
+        rows = rows_of(week)
         session.add_all(rows)
         session.flush()
         return [row.id for row in rows]
+
+
+def _row(week: PlanWeek, one: Made) -> PlannedSessionRow:
+    return PlannedSessionRow(
+        plan_week_id=week.id,
+        local_date=one.day,
+        start_time=one.start,
+        sport=one.sport,
+        environment=one.environment,
+        template_id="made_up",
+        level=one.level,
+        title=one.title,
+        is_key=one.reason == "key",
+        reason=one.reason,
+        category="low",
+        steps=steps_to_json(one.steps),
+        seconds=_seconds(one.steps),
+        planned_load=one.load,
+        time_in_zones=zones_to_json(time_in_zones(one.steps)),
+        snapshot=snapshot_to_json(one.snapshot),
+        brick_leg=one.brick,
+    )
 
 
 def _seconds(items: Sequence[Item]) -> int:
@@ -184,7 +249,7 @@ def _seconds(items: Sequence[Item]) -> int:
 
 def edited(engine: Engine, session_id: uuid.UUID | str, **columns: Any) -> None:
     """Set `origin`, `locked` or `status` of a stored session by hand, as a command of
-    step 11 of stage 3 would; nothing else writes them yet."""
+    step 11 of stage 3 would, without going through one."""
     with Session(engine) as session, session.begin():
         row = session.get_one(PlannedSessionRow, uuid.UUID(str(session_id)))
         for name, value in columns.items():

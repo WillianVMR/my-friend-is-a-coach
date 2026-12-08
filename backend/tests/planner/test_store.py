@@ -37,6 +37,7 @@ from app.db.models import (
 )
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.methodology.loader import Installed, LoadedMethodology
+from app.methodology.schema import Sport
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.plan import Before, Event, MadePlan, PlanInputs, make_plan, title_of
 from app.planner.store import (
@@ -45,6 +46,9 @@ from app.planner.store import (
     HOLDS_LOCKED,
     NOT_THE_WEEK,
     GenerateReading,
+    fatigue_before,
+    fatigue_by_sport,
+    fitness_before,
     fitness_by_sport,
     generate,
     generated_weeks,
@@ -713,6 +717,58 @@ def test_the_series_are_read_by_sport_and_end_where_all_sports_end(engine: Engin
             "swim": 5.0,
         }
         assert fitness_by_sport(session, athlete.id, ("bike",), date(2027, 1, 12)) == {}
+
+
+def test_fatigue_is_read_and_carried_as_fitness_is(engine: Engine) -> None:
+    # Step 11 of stage 3: the fatigue of the day before a week, for what an edited
+    # week is checked against, read by the same rules as the fitness.
+    with Session(engine) as session, session.begin():
+        athlete = an_athlete(session)
+        sunday = date(2027, 1, 10)
+        for sport, fitness, fatigue in (
+            ("bike", 30.0, 40.0),
+            ("swim", 5.0, 9.0),
+            ("run", 12.0, 20.0),
+            ("all", 47.0, 69.0),
+        ):
+            session.add(
+                DailyLoad(
+                    athlete_id=athlete.id,
+                    local_date=sunday,
+                    sport=sport,
+                    load=0.0,
+                    fitness_load=0.0,
+                    fitness=fitness,
+                    fatigue=fatigue,
+                    form=fitness - fatigue,
+                )
+            )
+        session.flush()
+        sports: tuple[Sport, ...] = ("bike", "swim")
+        last_day = series_last_day(session, athlete.id)
+
+        assert fatigue_by_sport(session, athlete.id, ("bike", "run", "swim"), sunday) == {
+            "bike": 40.0,
+            "run": 20.0,
+            "swim": 9.0,
+        }
+        assert fatigue_by_sport(session, athlete.id, ("bike",), date(2027, 1, 11)) == {}
+        # The week from Monday the 11th: its Sunday is the series' last day. The bike
+        # and the swim: fitness 30 + 5 = 35, fatigue 40 + 9 = 49; the run is not read.
+        this_week = week_of(date(2027, 1, 11))
+        assert fitness_before(session, athlete.id, this_week, sports, last_day) == 35.0
+        assert fatigue_before(session, athlete.id, this_week, sports, last_day) == 49.0
+        # The week from Monday the 18th: seven days of no planned load after the
+        # series ends, 35 e^(-7/42) = 29.6268603712 and 49 e^(-7/7) = 18.0260926175.
+        next_week = week_of(date(2027, 1, 18))
+        assert fitness_before(session, athlete.id, next_week, sports, last_day) == pytest.approx(
+            29.6268603712, abs=1e-9
+        )
+        assert fatigue_before(session, athlete.id, next_week, sports, last_day) == pytest.approx(
+            18.0260926175, abs=1e-9
+        )
+        # No series: 0.0 for both.
+        assert fatigue_before(session, athlete.id, this_week, sports, None) == 0.0
 
 
 def test_the_last_syncs_day_is_on_the_athletes_calendar(engine: Engine) -> None:

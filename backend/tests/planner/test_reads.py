@@ -21,6 +21,8 @@ from app.planner.reads import (
     asked_week,
     counted_load,
     cycle_weeks,
+    fatigue_carried,
+    fatigue_of,
     fitness_carried,
     fitness_of,
     loads_done,
@@ -337,6 +339,53 @@ def test_a_planned_load_carried_that_is_not_a_finite_number_from_zero_is_refused
 ) -> None:
     with pytest.raises(ValueError, match="load"):
         fitness_carried(40.0, from_day=day(0), to_day=day(1), planned={day(1): bad})
+
+
+# --- fatigue_carried (step 11 of stage 3) --------------------------------------------------
+
+# 1 - e^(-1/7), the step of fatigue (spec 8.6): about 0.1331221.
+FATIGUE_STEP = 1 - math.exp(-1 / 7)
+
+
+def test_fatigue_is_carried_a_day_at_a_time_by_its_own_step() -> None:
+    # From 50 on Sunday: 82 on Monday, nothing on Tuesday, 60 on Wednesday:
+    # 50 + 32 x 0.1331221 = 54.259907; 54.259907 x 0.8668779 = 47.036714;
+    # 47.036714 + 12.963286 x 0.1331221 = 48.762414.
+    monday = 50.0 + (82.0 - 50.0) * FATIGUE_STEP
+    tuesday = monday + (0.0 - monday) * FATIGUE_STEP
+    wednesday = tuesday + (60.0 - tuesday) * FATIGUE_STEP
+    planned = {day(-1): 500.0, day(0): 82.0, day(2): 60.0, day(3): 500.0}
+
+    answer = fatigue_carried(50.0, from_day=day(-1), to_day=day(2), planned=planned)
+
+    assert answer == pytest.approx(wednesday, abs=1e-12)
+    assert answer == pytest.approx(48.762414, abs=1e-5)
+
+
+def test_the_same_day_is_the_fatigue_given() -> None:
+    assert fatigue_carried(50.0, from_day=day(0), to_day=day(0), planned={day(0): 82.0}) == 50.0
+
+
+def test_fatigue_from_a_day_after_the_to_day_is_refused() -> None:
+    with pytest.raises(ValueError, match="fatigue is carried from a day"):
+        fatigue_carried(50.0, from_day=day(1), to_day=day(0), planned={})
+
+
+@pytest.mark.parametrize("bad", [-1.0, math.nan, math.inf, True])
+def test_a_fatigue_that_is_not_a_finite_number_from_zero_is_refused(bad: Any) -> None:
+    with pytest.raises(ValueError, match="fatigue"):
+        fatigue_carried(bad, from_day=day(0), to_day=day(1), planned={})
+    with pytest.raises(ValueError, match="fatigue"):
+        fatigue_of(("bike", "run"), {"bike": 42.5, "run": bad})
+
+
+def test_the_fatigue_of_three_sports_is_their_sum() -> None:
+    # 42.5 + 20 + 7.25 = 69.75; a planned sport with none adds nothing, one not
+    # planned is not read.
+    assert fatigue_of(("bike", "run", "swim"), FITNESS) == 69.75
+    assert fatigue_of(("bike", "run"), {"bike": 42.5, "swim": math.nan}) == 42.5
+    with pytest.raises(ValueError, match="each once"):
+        fatigue_of(("bike", "bike"), FITNESS)
 
 
 # --- week_windows ---------------------------------------------------------------------------

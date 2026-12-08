@@ -9,7 +9,7 @@ no clock, no client: the same inputs give an equal answer.
 No rule is written again here: the violations are `validate_week`'s, the shares
 of time in the zones `shares_against`'s, a step's zone `time_in_zones`'s and a
 day's step of fitness and fatigue `averaged`'s. The sums are the arithmetic of
-`GET /plan/weeks` (`_planned_week` and `_sport_share` in `app/api/plan.py`) and
+`GET /plan/weeks` (`planned_week` and `_sport_share` in `app/api/plan.py`) and
 the zones that of the Calendar (`_planned` in `app/api/calendar.py`), done on
 held sessions in place of stored rows.
 """
@@ -19,17 +19,16 @@ import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
-from typing import Any, get_args
+from typing import get_args
 from uuid import UUID
 
 from app.athlete.fitness import FATIGUE_DAYS, FITNESS_DAYS, averaged
 from app.athlete.week import Week, week_of
 from app.editing.commands import Held
+from app.editing.stored import held_to_json, where_to_json
 from app.methodology.schema import PHASE_NAMES, PhaseName, Sport
 from app.planner.model import PlannedSession, PlannedWeek
 from app.planner.shares import ZoneAgainst, shares_against
-from app.planner.stored import snapshot_to_json, steps_to_json
 from app.planner.zones import ZONES, TimeInZones, time_in_zones
 from app.validation.violation import Violation, Where
 from app.validation.week import WeekContext, validate_week
@@ -176,7 +175,7 @@ def side(sessions: Sequence[Held], checked: Checked) -> Side:
         sessions=tuple(listed),
         load=math.fsum(one.load for one in standing),
         seconds=seconds,
-        # Every sport the plan plans, as `GET /plan/weeks` lists them (`_planned_week`).
+        # Every sport the plan plans, as `GET /plan/weeks` lists them (`planned_week`).
         by_sport=tuple(_sport_sum(sport, standing, seconds) for sport in checked.sports),
         zones=zones,
         shares=shares,
@@ -220,51 +219,6 @@ def preview(before: Sequence[Held], after: Sequence[Held], checked: Checked) -> 
     )
 
 
-def _day(day: date | None) -> str | None:
-    return None if day is None else day.isoformat()
-
-
-def _session_json(held: Held) -> dict[str, Any]:
-    session = held.session
-    return {
-        "id": None if held.id is None else str(held.id),
-        "day": session.day.isoformat(),
-        "start": session.start.isoformat(),
-        "title": held.title,
-        "origin": held.origin,
-        "locked": held.locked,
-        "status": held.status,
-        # The session in its stored form (`app.planner.store._rows`).
-        "session": {
-            "sport": session.sport,
-            "environment": session.environment,
-            "template_id": session.template_id,
-            "level": session.level,
-            "key": session.key,
-            "reason": session.reason,
-            "category": session.category,
-            "steps": steps_to_json(session.steps),
-            "load": session.load,
-            "snapshot": snapshot_to_json(session.snapshot),
-            "brick": session.brick,
-        },
-    }
-
-
-def _violation_json(one: Violation) -> dict[str, Any]:
-    where = one.where
-    return {
-        "invariant": one.invariant,
-        "case": one.case,
-        "where": {
-            "week": where.week_first_day.isoformat(),
-            "day": _day(where.day),
-            "start": None if where.start is None else where.start.isoformat(),
-            "step": None if where.step is None else list(where.step),
-        },
-    }
-
-
 def token(
     plan: UUID,
     last_change: UUID | None,
@@ -279,13 +233,14 @@ def token(
 
     - `plan`: the plan's id; `last_change`: the id of its newest change, or null;
     - `sessions`: every session of `after` in the order given, deleted ones
-      included: `id` (null for one added), `day`, `start`, `title`, `origin`,
-      `locked`, `status`, and `session`, its stored form (`sport`,
+      included, each as `app.editing.stored.held_to_json` writes it (the form
+      a change stores): `id` (null for one added), `day`, `start`, `title`,
+      `origin`, `locked`, `status`, and `session`, its stored form (`sport`,
       `environment`, `template_id`, `level`, `key`, `reason`, `category`,
       `steps` by `steps_to_json`, `load`, `snapshot` by `snapshot_to_json`,
       `brick`);
     - `violations`: each in the order given, `invariant`, `case` and `where`
-      (`week`, `day`, `start`, `step`).
+      (`week`, `day`, `start`, `step`, as `where_to_json` writes it).
 
     No number a violation measured, no fitness and no sum goes into it, so a token
     holds while only the training done moves.
@@ -294,8 +249,11 @@ def token(
         {
             "plan": str(plan),
             "last_change": None if last_change is None else str(last_change),
-            "sessions": [_session_json(one) for one in after],
-            "violations": [_violation_json(one) for one in violations],
+            "sessions": [held_to_json(one) for one in after],
+            "violations": [
+                {"invariant": one.invariant, "case": one.case, "where": where_to_json(one.where)}
+                for one in violations
+            ],
         },
         sort_keys=True,
         separators=(",", ":"),
