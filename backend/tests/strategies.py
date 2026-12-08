@@ -60,6 +60,7 @@ from app.methodology.schema import (
     PhaseName,
     Sport,
 )
+from app.planner.brief import BriefLimits, KeyChoice, WeekBrief, limits_of
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -1488,4 +1489,91 @@ def preview_cases(draw: st.DrawFn) -> PreviewCase:
         ),
         field=field,
         session=session,
+    )
+
+
+# --- the week brief -------------------------------------------------------------------------
+
+# A template id no methodology file has, which a brief may still ask for.
+NO_SUCH_KEY = "no_such_key"
+
+
+def _in_sport_order(sports: Sequence[Sport]) -> tuple[Sport, ...]:
+    return tuple(one for one in get_args(Sport) if one in sports)
+
+
+@st.composite
+def briefs(draw: st.DrawFn, templates: Sequence[str] = ()) -> WeekBrief:
+    """A week brief (`app.planner.brief.WeekBrief`), every value one its constructor accepts,
+    each field None or drawn, None first since Hypothesis draws the first choice more often
+    and a failing example shrinks towards it.
+
+    - The load: 0 or from 1 to 1,000, in hundredths (see `LOADS`).
+    - The split: one to three sports, each a percent on the grid of 5 from 0 to 100.
+    - The bricks: up to three weekdays in weekday order, each of any kind.
+    - The days: up to three weekdays, each with one to three sports in order.
+    - The keys: none to four, each of `templates` or `NO_SUCH_KEY`, with no level or one
+      from 0 to 3.
+    - The long sessions: one or two sports, each a number of five minutes from 5 to 240
+      minutes, or by a drawn boolean any whole number of seconds up to four hours.
+    """
+    sports = get_args(Sport)
+    load = draw(st.none() | st.just(0.0) | hundredths(100, 100_000))
+    split = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(sports),
+            st.integers(0, 20).map(lambda fives: fives * 5),
+            min_size=1,
+            max_size=3,
+        )
+    )
+    bricks = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(WEEKDAYS), st.sampled_from(tuple(BRICKS)), max_size=3
+        ).map(lambda chosen: in_weekday_order(chosen.items()))
+    )
+    days = draw(
+        st.none()
+        | st.dictionaries(
+            st.sampled_from(WEEKDAYS),
+            st.lists(st.sampled_from(sports), min_size=1, max_size=3, unique=True).map(
+                _in_sport_order
+            ),
+            max_size=3,
+        )
+    )
+    keys = draw(
+        st.none()
+        | st.lists(
+            st.builds(
+                KeyChoice,
+                st.sampled_from((*templates, NO_SUCH_KEY)),
+                st.none() | st.integers(0, 3),
+            ),
+            max_size=4,
+        ).map(tuple)
+    )
+    seconds = st.integers(1, 48).map(lambda fives: fives * 300) | st.integers(1, 14_400)
+    long = draw(
+        st.none() | st.dictionaries(st.sampled_from(sports), seconds, min_size=1, max_size=2)
+    )
+    return WeekBrief(load=load, split=split, bricks=bricks, days=days, keys=keys, long=long)
+
+
+@st.composite
+def brief_limits(draw: st.DrawFn) -> BriefLimits:
+    """What a brief is checked against, made by `limits_of` from a week of
+    `bricks_week_inputs` (its phase merged, sports, week, planned days, windows and
+    preferences), with no most load (the first choice) or 0 or from 1 to 1,000."""
+    inputs = draw(bricks_week_inputs())
+    return limits_of(
+        phase=inputs.methodology.phase(inputs.week.phase),
+        sports=inputs.sports,
+        week=inputs.week.week,
+        planned_days=inputs.week.planned_days,
+        windows=inputs.windows,
+        preferences=inputs.preferences,
+        load_most=draw(st.none() | st.just(0.0) | hundredths(100, 100_000)),
     )

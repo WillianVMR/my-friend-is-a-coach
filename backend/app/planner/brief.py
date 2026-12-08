@@ -1,0 +1,462 @@
+"""The week brief: what a week may be asked for, its limits and its check (the week brief,
+stage 3).
+
+Pure: no table, no clock. As decided by the athlete on 2026-12-08, a brief per
+week may decide the week's load inside the engine's range, the split between
+the sports, a brick or not and which kind, which sport on which day, which key
+sessions and at which level, and how long the long sessions are. The engine
+keeps every target, each session's steps and every rule check. Every field of a
+brief is optional: one left out (None) is filled as the engine fills it today.
+
+`WeekBrief` holds what is asked, `BriefLimits` what it is checked against, built
+by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
+or None. `shares`, `allowed`, `narrowed` and `bricks_by_default` are what the
+week builder will read of a brief. Nothing calls this module yet.
+"""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from fractions import Fraction
+from itertools import pairwise
+from typing import Literal
+
+from app.athlete.availability import WEEKDAYS, Weekday, Window
+from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.preferences import (
+    BRICK_ON_LONG_RIDE_DAY,
+    BRICK_ON_LONG_RUN_DAY,
+    BRICK_ON_REST_DAY,
+    Preferences,
+)
+from app.athlete.week import DAYS_IN_A_WEEK, Week
+from app.methodology.schema import KeyTemplate, Methodology, Sport
+from app.planner.fill import LONG_SPORTS, SPORTS, STEP, _down, _up
+from app.planner.model import PlannedSession
+from app.validation.week import ON_THE_BOUND
+
+# A share of the split is a multiple of this many percent, and a planned sport
+# keeps at least the second. Rulings approved with the plan, read from no
+# published source (spec R9).
+STEP_PERCENT = 5
+LEAST_PERCENT = 10
+
+BriefCase = Literal[
+    "load_above_most",
+    "split_not_the_sports",
+    "split_not_in_steps",
+    "split_share_too_small",
+    "split_not_whole",
+    "brick_not_on_a_brick_day",
+    "brick_sport_not_planned",
+    "brick_on_rest_day",
+    "brick_on_long_ride_day",
+    "brick_on_long_run_day",
+    "day_not_planned",
+    "day_sport_not_planned",
+    "day_sport_not_allowed",
+    "no_such_key_session",
+    "key_sport_not_planned",
+    "too_many_key_sessions",
+    "too_few_key_sessions",
+    "too_many_of_a_sport",
+    "key_has_no_levels",
+    "no_such_level",
+    "no_long_session",
+    "long_not_a_length",
+]
+
+# One fixed sentence a case, in the order `check` tries them, with no number,
+# nothing of the athlete's and no full stop. The three of a brick on the rest
+# day, the long ride's day and the long run's day are the preferences' own.
+SENTENCES: dict[BriefCase, str] = {
+    "load_above_most": "The load asked is more than this week may carry",
+    "split_not_the_sports": "The split names every sport of this week's plan, and no other",
+    "split_not_in_steps": "A sport's share is not on the split's steps",
+    "split_share_too_small": "A sport's share is below the least a sport keeps",
+    "split_not_whole": "The shares of the split do not add up to the whole week",
+    "brick_not_on_a_brick_day": "A brick goes only on a brick day of this week",
+    "brick_sport_not_planned": "A brick has a sport that is not in this week's plan",
+    "brick_on_rest_day": BRICK_ON_REST_DAY,
+    "brick_on_long_ride_day": BRICK_ON_LONG_RIDE_DAY,
+    "brick_on_long_run_day": BRICK_ON_LONG_RUN_DAY,
+    "day_not_planned": "A day of the brief is not a planned day of this week",
+    "day_sport_not_planned": "A day names a sport that is not in this week's plan",
+    "day_sport_not_allowed": "A day names a sport its windows do not allow",
+    "no_such_key_session": "This week's methodology has no such key session",
+    "key_sport_not_planned": "A key session is of a sport that is not in this week's plan",
+    "too_many_key_sessions": "The key sessions asked are more than this week's methodology allows",
+    "too_few_key_sessions": "The key sessions asked are fewer than this week's methodology asks",
+    "too_many_of_a_sport": (
+        "The key sessions asked of one sport are more than this week's methodology allows"
+    ),
+    "key_has_no_levels": "That key session has no levels",
+    "no_such_level": "That key session has no such level",
+    "no_long_session": "That sport has no long session this week",
+    "long_not_a_length": (
+        "A long session's length is in steps, within what an easy session may last"
+    ),
+}
+
+
+def _whole(value: object) -> bool:
+    # True and False are ints to Python, and never a count, a share or a level.
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _in_sport_order(sports: object) -> bool:
+    """Whether `sports` is a tuple of one or more sports, each once, in the order bike, run,
+    swim."""
+    if not isinstance(sports, tuple) or not sports:
+        return False
+    if not all(isinstance(one, str) and one in SPORTS for one in sports):
+        return False
+    places = [SPORTS.index(one) for one in sports]
+    return all(earlier < later for earlier, later in pairwise(places))
+
+
+@dataclass(frozen=True)
+class KeyChoice:
+    """A key session a brief asks for: its template's id and the index of its level, None
+    for the level the engine would give it."""
+
+    template: str
+    level: int | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.template, str) or not self.template.strip():
+            raise ValueError("a key choice names a key template's id")
+        if self.level is not None and (not _whole(self.level) or self.level < 0):
+            raise ValueError("a level is a whole number from 0")
+
+
+@dataclass(frozen=True)
+class WeekBrief:
+    """What a week is asked for; a field left None is filled as the engine fills it.
+
+    `load` is the load the week aims at. `split` is each sport's share of the
+    week in whole percents. `bricks` is the bricks asked of this week, weekday
+    and kind in weekday order, the empty tuple being no brick this week. `days`
+    gives, for a weekday, the sports wanted on it; a weekday it does not name is
+    as its windows allow. `keys` is the week's key sessions, the empty tuple
+    being none; the same template may be asked twice. `long` is the seconds of
+    the long session, by sport.
+    """
+
+    load: float | None = None
+    split: Mapping[Sport, int] | None = None
+    bricks: tuple[tuple[Weekday, BrickKind], ...] | None = None
+    days: Mapping[Weekday, tuple[Sport, ...]] | None = None
+    keys: tuple[KeyChoice, ...] | None = None
+    long: Mapping[Sport, int] | None = None
+
+    def __post_init__(self) -> None:
+        if self.load is not None and (
+            not isinstance(self.load, int | float)
+            or isinstance(self.load, bool)
+            or not math.isfinite(self.load)
+            or self.load < 0
+        ):
+            raise ValueError("a week's load is a finite number from 0")
+        if self.split is not None:
+            if not isinstance(self.split, Mapping) or not self.split:
+                raise ValueError("a split names one sport or more")
+            for sport, share in self.split.items():
+                if sport not in SPORTS:
+                    raise ValueError("a split's keys are sports")
+                if not _whole(share) or not 0 <= share <= 100:
+                    raise ValueError("a share of the split is a whole number from 0 to 100")
+        if self.bricks is not None:
+            if not isinstance(self.bricks, tuple):
+                raise ValueError("a brief's bricks are a tuple")
+            for brick in self.bricks:
+                if (
+                    not isinstance(brick, tuple)
+                    or len(brick) != 2
+                    or brick[0] not in WEEKDAYS
+                    or brick[1] not in BRICKS
+                ):
+                    raise ValueError("a brick is a weekday and a kind")
+            places = [WEEKDAYS.index(day) for day, _ in self.bricks]
+            if len(set(places)) != len(places):
+                raise ValueError("a weekday holds one brick at most")
+            if places != sorted(places):
+                raise ValueError("a brief's bricks are in weekday order, Monday first")
+        if self.days is not None:
+            if not isinstance(self.days, Mapping):
+                raise ValueError("a brief's days are a mapping")
+            for weekday, sports in self.days.items():
+                if weekday not in WEEKDAYS:
+                    raise ValueError("a day of the brief is a weekday")
+                if not _in_sport_order(sports):
+                    raise ValueError(
+                        "a day of the brief names one sport or more, each once, "
+                        "in the order bike, run, swim"
+                    )
+        if self.keys is not None and (
+            not isinstance(self.keys, tuple)
+            or not all(isinstance(one, KeyChoice) for one in self.keys)
+        ):
+            raise ValueError("a brief's keys are a tuple of key choices")
+        if self.long is not None:
+            if not isinstance(self.long, Mapping):
+                raise ValueError("a brief's long sessions are a mapping")
+            for sport, seconds in self.long.items():
+                if sport not in SPORTS:
+                    raise ValueError("a long session's key is a sport")
+                if not _whole(seconds) or seconds <= 0:
+                    raise ValueError("a long session lasts a whole number of seconds above 0")
+
+    @property
+    def empty(self) -> bool:
+        """Whether nothing is asked: every field is None."""
+        return (
+            self.load is None
+            and self.split is None
+            and self.bricks is None
+            and self.days is None
+            and self.keys is None
+            and self.long is None
+        )
+
+
+@dataclass(frozen=True)
+class BriefLimits:
+    """What a brief is checked against.
+
+    `load_most` is the most load the week may be asked to carry, None for no
+    bound. `sports` is the plan's sports, in order. `days` holds each planned
+    weekday of the week with the planned sports its windows allow, in order (the
+    empty tuple for a planned day with no window that allows one); a weekday it
+    does not hold is not a planned day. `preferences` gives the brick days and
+    the days the three brick rules read; `phase` is the merged view of the
+    week's phase; `planned_days` the week's planned days.
+    """
+
+    load_most: float | None
+    sports: tuple[Sport, ...]
+    days: Mapping[Weekday, tuple[Sport, ...]]
+    preferences: Preferences
+    phase: Methodology
+    planned_days: int
+
+    def __post_init__(self) -> None:
+        # A ruling of the week brief step: the limits refuse the two values no
+        # week can have, as `WeekInputs` and `OutlineWeek` do.
+        if not _in_sport_order(self.sports):
+            raise ValueError(
+                "a week's sports are one or more of bike, run and swim, each once, in that order"
+            )
+        if not _whole(self.planned_days) or not 0 <= self.planned_days <= DAYS_IN_A_WEEK:
+            raise ValueError("a week's planned days are a whole number from 0 to 7")
+
+
+def _allows(window: Window, sport: Sport) -> bool:
+    # A window that names no sports allows every one.
+    return window.sports is None or sport in window.sports
+
+
+def allowed(windows: Sequence[Window], sports: Sequence[Sport]) -> tuple[Sport, ...]:
+    """The sports of `sports` that one of a day's windows allows, in the order of `sports`;
+    a window that names no sports allows every one."""
+    return tuple(sport for sport in sports if any(_allows(one, sport) for one in windows))
+
+
+def limits_of(
+    *,
+    phase: Methodology,
+    sports: tuple[Sport, ...],
+    week: Week,
+    planned_days: int,
+    windows: Mapping[date, Sequence[Window]],
+    preferences: Preferences,
+    load_most: float | None,
+) -> BriefLimits:
+    """The limits of a week: its planned days are the first `planned_days` from its Monday,
+    each with the planned sports its windows allow (a date `windows` does not hold has
+    none)."""
+    return BriefLimits(
+        load_most=load_most,
+        sports=sports,
+        days={
+            WEEKDAYS[day.weekday()]: allowed(windows.get(day, ()), sports)
+            for day in week.days[:planned_days]
+        },
+        preferences=preferences,
+        phase=phase,
+        planned_days=planned_days,
+    )
+
+
+def _check_split(split: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:
+    if set(split) != set(limits.sports):
+        return "split_not_the_sports"
+    if any(share % STEP_PERCENT != 0 for share in split.values()):
+        return "split_not_in_steps"
+    if any(share < LEAST_PERCENT for share in split.values()):
+        return "split_share_too_small"
+    if sum(split.values()) != 100:
+        return "split_not_whole"
+    return None
+
+
+def _check_bricks(
+    bricks: Sequence[tuple[Weekday, BrickKind]], limits: BriefLimits
+) -> BriefCase | None:
+    wishes = limits.preferences
+    brick_days = {day for day, _ in wishes.bricks}
+    if any(day not in brick_days or day not in limits.days for day, _ in bricks):
+        return "brick_not_on_a_brick_day"
+    if any(sport not in limits.sports for _, kind in bricks for sport in BRICKS[kind]):
+        return "brick_sport_not_planned"
+    # The three brick rules of `app.athlete.preferences.check`, held against the
+    # kind the brief asks, which may be another than the preferences' own.
+    if any(day == wishes.rest_day for day, _ in bricks):
+        return "brick_on_rest_day"
+    if any(day == wishes.long_ride_day and "bike" not in BRICKS[kind] for day, kind in bricks):
+        return "brick_on_long_ride_day"
+    if any(day == wishes.long_run_day and kind != "swim_run" for day, kind in bricks):
+        return "brick_on_long_run_day"
+    return None
+
+
+def _check_days(days: Mapping[Weekday, tuple[Sport, ...]], limits: BriefLimits) -> BriefCase | None:
+    if any(day not in limits.days for day in days):
+        return "day_not_planned"
+    if any(sport not in limits.sports for sports in days.values() for sport in sports):
+        return "day_sport_not_planned"
+    if any(sport not in limits.days[day] for day, sports in days.items() for sport in sports):
+        return "day_sport_not_allowed"
+    return None
+
+
+def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | None:
+    bounds = limits.phase.key_sessions
+    by_id: dict[str, KeyTemplate] = {one.id: one for one in bounds.templates}
+    if any(one.template not in by_id for one in keys):
+        return "no_such_key_session"
+    templates = [(by_id[one.template], one.level) for one in keys]
+    if any(template.sport not in limits.sports for template, _ in templates):
+        return "key_sport_not_planned"
+    if len(keys) > bounds.per_week.max:
+        return "too_many_key_sessions"
+    # W-KEYS holds no week of fewer than seven planned days to its least (spec 11.1).
+    if limits.planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
+        return "too_few_key_sessions"
+    counts: dict[Sport, int] = {}
+    for template, _ in templates:
+        counts[template.sport] = counts.get(template.sport, 0) + 1
+    if any(count > bounds.per_sport_max.get(sport, 0) for sport, count in counts.items()):
+        return "too_many_of_a_sport"
+    if any(level is not None and template.levels is None for template, level in templates):
+        return "key_has_no_levels"
+    if any(
+        level is not None and template.levels is not None and level >= len(template.levels)
+        for template, level in templates
+    ):
+        return "no_such_level"
+    return None
+
+
+def _check_long(long: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:
+    easy = {
+        sport: [one for one in limits.phase.fill_sessions.templates if one.sport == sport]
+        for sport in long
+    }
+    if any(
+        sport not in limits.sports or sport not in LONG_SPORTS or not easy[sport] for sport in long
+    ):
+        return "no_long_session"
+    for sport, seconds in long.items():
+        least = _up(min(one.duration.min for one in easy[sport]))
+        most = _down(max(one.duration.max for one in easy[sport]))
+        if seconds % STEP != 0 or not least <= seconds <= most:
+            return "long_not_a_length"
+    return None
+
+
+def check(brief: WeekBrief, limits: BriefLimits) -> BriefCase | None:
+    """The first case of `SENTENCES` that applies to the brief, in that order, or None.
+
+    A field that is None is not checked. Within one field, a rule is checked on
+    every item before the next rule is. It never raises on values the
+    constructors accepted.
+
+    Whether a long session fits its window, and whether the key sessions asked
+    can be placed in the week's windows and keep the rules between them, is not
+    judged here: that is the week builder's to say.
+    """
+    if (
+        brief.load is not None
+        and limits.load_most is not None
+        and brief.load > limits.load_most + ON_THE_BOUND
+    ):
+        return "load_above_most"
+    found: BriefCase | None = None
+    if brief.split is not None:
+        found = _check_split(brief.split, limits)
+    if found is None and brief.bricks is not None:
+        found = _check_bricks(brief.bricks, limits)
+    if found is None and brief.days is not None:
+        found = _check_days(brief.days, limits)
+    if found is None and brief.keys is not None:
+        found = _check_keys(brief.keys, limits)
+    if found is None and brief.long is not None:
+        found = _check_long(brief.long, limits)
+    return found
+
+
+def shares(split: Mapping[Sport, int]) -> dict[Sport, Fraction]:
+    """Each sport's share of the week, its percent over 100, exactly."""
+    return {sport: Fraction(percent, 100) for sport, percent in split.items()}
+
+
+def narrowed(
+    windows: Mapping[date, Sequence[Window]],
+    days: Mapping[Weekday, tuple[Sport, ...]] | None,
+    sports: Sequence[Sport],
+) -> dict[date, tuple[Window, ...]]:
+    """The windows a week is built with once the brief's days are applied.
+
+    A date whose weekday `days` does not name, or every date when `days` is
+    None, keeps its windows as they are. On a named weekday each window keeps
+    the planned sports it allows that are also wanted: when that is every
+    planned sport it allowed, it is kept exactly as it is, the same object;
+    when it is none, it is dropped; otherwise it is the same window with its
+    sports set to those kept, in order. A window that allowed no planned sport
+    keeps all it allowed, none, and so is kept as it is (a ruling of the week
+    brief step). No window allows more than before.
+    """
+    made: dict[date, tuple[Window, ...]] = {}
+    for day, of_day in windows.items():
+        wanted = None if days is None else days.get(WEEKDAYS[day.weekday()])
+        if wanted is None:
+            made[day] = tuple(of_day)
+            continue
+        kept: list[Window] = []
+        for window in of_day:
+            allows = allowed((window,), sports)
+            keeps = tuple(sport for sport in allows if sport in wanted)
+            if keeps == allows:
+                kept.append(window)
+            elif keeps:
+                kept.append(replace(window, sports=keeps))
+        made[day] = tuple(kept)
+    return made
+
+
+def bricks_by_default[T](
+    may: Sequence[T], before: Sequence[PlannedSession] | None
+) -> tuple[T, ...]:
+    """The bricks a week holds when its brief does not say: `may` whole every second week,
+    and none in a week with no generated week before it (decided by the athlete on
+    2026-12-08).
+
+    `before` is the sessions that stand of the generated week just before, or None
+    when there is none. `may` is answered whole when `before` is not None and none
+    of its sessions is a leg of a brick; the empty tuple otherwise.
+    """
+    if before is None or any(one.brick is not None for one in before):
+        return ()
+    return tuple(may)

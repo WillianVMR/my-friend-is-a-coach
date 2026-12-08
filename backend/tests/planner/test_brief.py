@@ -1,0 +1,792 @@
+"""The week brief (`app.planner.brief`): its constructors, its limits, its check and its
+helpers, each from values written out here. Every number is made up.
+
+The phase is the made-up file of three sports (`tests.methodology.documents`):
+key sessions one or two a week, at most two rides, one run and one swim; the
+key templates `bike_made_up_intervals` (two levels), `bike_made_up_tempo` (no
+levels), `run_made_up_repeats` (two levels) and `swim_made_up_sets` (no
+levels); easy rides from 45 minutes (trainer) to 3 hours (outdoors), easy runs
+from 30 minutes to an hour, easy swims from 20 to 45 minutes.
+"""
+
+import math
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import date, time, timedelta
+from fractions import Fraction
+from typing import Any
+
+import pytest
+
+from app.athlete.availability import Window
+from app.athlete.preferences import (
+    BRICK_ON_LONG_RIDE_DAY,
+    BRICK_ON_LONG_RUN_DAY,
+    BRICK_ON_REST_DAY,
+    Preferences,
+)
+from app.athlete.week import week_of
+from app.methodology.loader import load_file
+from app.methodology.schema import Methodology, Sport
+from app.planner.brief import (
+    LEAST_PERCENT,
+    SENTENCES,
+    STEP_PERCENT,
+    BriefLimits,
+    KeyChoice,
+    WeekBrief,
+    allowed,
+    bricks_by_default,
+    check,
+    limits_of,
+    narrowed,
+    shares,
+)
+from tests.methodology.documents import three_sports, write
+from tests.planner.plans import session
+
+MONDAY = date(2027, 1, 4)
+WEEK = week_of(MONDAY)
+ALL: tuple[Sport, ...] = ("bike", "run", "swim")
+SEVEN = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+INTERVALS = "bike_made_up_intervals"
+TEMPO = "bike_made_up_tempo"
+REPEATS = "run_made_up_repeats"
+SETS = "swim_made_up_sets"
+
+# Rest on Monday, ride long on Saturday, run long on Thursday, and brick days on
+# Monday, Wednesday, Thursday and Saturday. Written without `check` of the
+# preferences, which would refuse a brick on the rest day: the brief's check
+# must answer for preferences as given.
+WISHES = Preferences(
+    long_ride_day="sat",
+    rest_day="mon",
+    easy_rides="trainer",
+    long_run_day="thu",
+    bricks=(("mon", "bike_run"), ("wed", "bike_run"), ("thu", "swim_run"), ("sat", "bike_run")),
+)
+
+
+@pytest.fixture(scope="module")
+def phase(tmp_path_factory: pytest.TempPathFactory) -> Methodology:
+    loaded = load_file(write(tmp_path_factory.mktemp("brief"), three_sports()))
+    return loaded.phase("build")
+
+
+def limits(base: Methodology, /, **changed: Any) -> BriefLimits:
+    """Seven planned days of the three sports, Friday's windows allowing the bike alone, no
+    most load, and `WISHES`; `changed` replaces any of them."""
+    given: dict[str, Any] = {
+        "load_most": None,
+        "sports": ALL,
+        "days": {day: ("bike",) if day == "fri" else ALL for day in SEVEN},
+        "preferences": WISHES,
+        "phase": base,
+        "planned_days": 7,
+    }
+    given.update(changed)
+    if "sports" in changed and "days" not in changed:
+        given["days"] = {
+            day: tuple(one for one in changed["sports"] if day != "fri" or one == "bike")
+            for day in SEVEN
+        }
+    return BriefLimits(**given)
+
+
+def six_days(phase: Methodology, **changed: Any) -> BriefLimits:
+    """Monday to Saturday planned, Sunday not."""
+    return limits(
+        phase,
+        planned_days=6,
+        days={day: ("bike",) if day == "fri" else ALL for day in SEVEN[:6]},
+        **changed,
+    )
+
+
+def with_keys(phase: Methodology, **changed: Any) -> Methodology:
+    """The phase with its key sessions' blocks changed, unchecked, as a test needs them."""
+    return phase.model_copy(update={"key_sessions": phase.key_sessions.model_copy(update=changed)})
+
+
+# --- the constructors -----------------------------------------------------------------------
+
+
+def test_a_key_choice_names_a_template() -> None:
+    for template in ("", "  ", 3, None):
+        with pytest.raises(ValueError, match="names a key template"):
+            KeyChoice(template)  # type: ignore[arg-type]
+
+
+def test_a_key_choice_level_is_a_whole_number_from_zero() -> None:
+    for level in (-1, 1.0, True, "1"):
+        with pytest.raises(ValueError, match="a level is a whole number from 0"):
+            KeyChoice(INTERVALS, level)  # type: ignore[arg-type]
+    assert KeyChoice(INTERVALS, 0).level == 0
+    assert KeyChoice(INTERVALS).level is None
+
+
+def test_a_brief_with_nothing_set_is_empty() -> None:
+    assert WeekBrief().empty
+    for one in (
+        WeekBrief(load=0.0),
+        WeekBrief(split={"bike": 100}),
+        WeekBrief(bricks=()),
+        WeekBrief(days={}),
+        WeekBrief(keys=()),
+        WeekBrief(long={}),
+    ):
+        assert not one.empty
+
+
+def test_a_load_is_a_finite_number_from_zero() -> None:
+    for load in (-1.0, math.inf, math.nan, True, "10"):
+        with pytest.raises(ValueError, match="a finite number from 0"):
+            WeekBrief(load=load)  # type: ignore[arg-type]
+    assert WeekBrief(load=0).load == 0
+    assert WeekBrief(load=0.0).load == 0.0
+
+
+def test_a_split_names_a_sport_or_more() -> None:
+    with pytest.raises(ValueError, match="one sport or more"):
+        WeekBrief(split={})
+    with pytest.raises(ValueError, match="one sport or more"):
+        WeekBrief(split=[("bike", 100)])  # type: ignore[arg-type]
+
+
+def test_a_split_keys_are_sports() -> None:
+    with pytest.raises(ValueError, match="keys are sports"):
+        WeekBrief(split={"row": 100})  # type: ignore[dict-item]
+
+
+def test_a_share_is_a_whole_number_from_zero_to_a_hundred() -> None:
+    for share in (-5, 105, 50.0, True):
+        with pytest.raises(ValueError, match="whole number from 0 to 100"):
+            WeekBrief(split={"bike": share})  # type: ignore[dict-item]
+    assert WeekBrief(split={"bike": 0}).split == {"bike": 0}
+    assert WeekBrief(split={"bike": 100}).split == {"bike": 100}
+
+
+def test_a_brick_is_a_weekday_and_a_kind() -> None:
+    for brick in (("monday", "bike_run"), ("mon", "run_bike"), ("mon",), "mon"):
+        with pytest.raises(ValueError, match="a weekday and a kind"):
+            WeekBrief(bricks=(brick,))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="a tuple"):
+        WeekBrief(bricks=[("mon", "bike_run")])  # type: ignore[arg-type]
+
+
+def test_a_weekday_holds_one_brick_at_most() -> None:
+    with pytest.raises(ValueError, match="one brick at most"):
+        WeekBrief(bricks=(("wed", "bike_run"), ("wed", "swim_run")))
+
+
+def test_bricks_are_in_weekday_order() -> None:
+    with pytest.raises(ValueError, match="weekday order"):
+        WeekBrief(bricks=(("sat", "bike_run"), ("wed", "bike_run")))
+    assert WeekBrief(bricks=(("mon", "bike_run"), ("sun", "swim_run"))).bricks is not None
+
+
+def test_a_day_of_the_brief_is_a_weekday() -> None:
+    with pytest.raises(ValueError, match="is a weekday"):
+        WeekBrief(days={"someday": ("bike",)})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match="a mapping"):
+        WeekBrief(days=[("mon", ("bike",))])  # type: ignore[arg-type]
+
+
+def test_a_day_names_sports_each_once_in_order() -> None:
+    for sports in ((), ("run", "bike"), ("bike", "bike"), ("row",), ["bike"], "bike"):
+        with pytest.raises(ValueError, match="in the order bike, run, swim"):
+            WeekBrief(days={"mon": sports})  # type: ignore[dict-item]
+    assert WeekBrief(days={"mon": ("bike", "run", "swim")}).days is not None
+
+
+def test_keys_are_a_tuple_of_key_choices() -> None:
+    for keys in ((INTERVALS,), [KeyChoice(INTERVALS)]):
+        with pytest.raises(ValueError, match="a tuple of key choices"):
+            WeekBrief(keys=keys)  # type: ignore[arg-type]
+
+
+def test_a_long_session_is_of_a_sport() -> None:
+    with pytest.raises(ValueError, match="key is a sport"):
+        WeekBrief(long={"row": 3600})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match="a mapping"):
+        WeekBrief(long=[("bike", 3600)])  # type: ignore[arg-type]
+
+
+def test_a_long_session_lasts_whole_seconds_above_zero() -> None:
+    for seconds in (0, -300, 3600.0, True):
+        with pytest.raises(ValueError, match="whole number of seconds above 0"):
+            WeekBrief(long={"bike": seconds})  # type: ignore[dict-item]
+    assert WeekBrief(long={"bike": 1}).long == {"bike": 1}
+
+
+def test_the_limits_hold_sports_in_order(phase: Methodology) -> None:
+    for sports in ((), ("run", "bike"), ("bike", "bike"), ["bike"]):
+        with pytest.raises(ValueError, match="each once, in that order"):
+            limits(phase, sports=sports, days={})
+
+
+def test_the_limits_hold_zero_to_seven_planned_days(phase: Methodology) -> None:
+    for days in (-1, 8, True, 7.0):
+        with pytest.raises(ValueError, match="whole number from 0 to 7"):
+            limits(phase, planned_days=days)
+    assert limits(phase, planned_days=0, days={}).planned_days == 0
+
+
+# --- the sentences --------------------------------------------------------------------------
+
+
+def test_every_case_has_a_fixed_sentence_once() -> None:
+    assert list(SENTENCES) == [
+        "load_above_most",
+        "split_not_the_sports",
+        "split_not_in_steps",
+        "split_share_too_small",
+        "split_not_whole",
+        "brick_not_on_a_brick_day",
+        "brick_sport_not_planned",
+        "brick_on_rest_day",
+        "brick_on_long_ride_day",
+        "brick_on_long_run_day",
+        "day_not_planned",
+        "day_sport_not_planned",
+        "day_sport_not_allowed",
+        "no_such_key_session",
+        "key_sport_not_planned",
+        "too_many_key_sessions",
+        "too_few_key_sessions",
+        "too_many_of_a_sport",
+        "key_has_no_levels",
+        "no_such_level",
+        "no_long_session",
+        "long_not_a_length",
+    ]
+    for sentence in SENTENCES.values():
+        assert sentence.strip() == sentence
+        assert not sentence.endswith(".")
+        assert not any(character.isdigit() for character in sentence)
+
+
+def test_the_brick_sentences_are_the_preferences_own() -> None:
+    assert SENTENCES["brick_on_rest_day"] is BRICK_ON_REST_DAY
+    assert SENTENCES["brick_on_long_ride_day"] is BRICK_ON_LONG_RIDE_DAY
+    assert SENTENCES["brick_on_long_run_day"] is BRICK_ON_LONG_RUN_DAY
+
+
+def test_the_values_of_the_split() -> None:
+    assert STEP_PERCENT == 5
+    assert LEAST_PERCENT == 10
+
+
+# --- the check, case by case ----------------------------------------------------------------
+
+
+def test_a_brief_with_nothing_set_passes(phase: Methodology) -> None:
+    assert check(WeekBrief(), limits(phase, load_most=0.0)) is None
+
+
+def test_a_brief_within_every_limit_passes(phase: Methodology) -> None:
+    brief = WeekBrief(
+        load=100.0,
+        split={"bike": 50, "run": 30, "swim": 20},
+        bricks=(("wed", "bike_run"), ("thu", "swim_run"), ("sat", "swim_bike_run")),
+        days={"tue": ("run", "swim"), "fri": ("bike",)},
+        keys=(KeyChoice(INTERVALS, 1), KeyChoice(REPEATS)),
+        long={"bike": 10_800, "run": 3_600},
+    )
+    assert check(brief, limits(phase, load_most=100.0)) is None
+
+
+def test_the_load_above_the_most(phase: Methodology) -> None:
+    assert check(WeekBrief(load=101.0), limits(phase, load_most=100.0)) == "load_above_most"
+    assert check(WeekBrief(load=100.001), limits(phase, load_most=100.0)) == "load_above_most"
+
+
+def test_the_load_on_the_most_or_with_no_most_passes(phase: Methodology) -> None:
+    assert check(WeekBrief(load=100.0), limits(phase, load_most=100.0)) is None
+    assert check(WeekBrief(load=100.0 + 1e-10), limits(phase, load_most=100.0)) is None
+    assert check(WeekBrief(load=1e9), limits(phase, load_most=None)) is None
+
+
+def test_the_split_names_the_plans_sports(phase: Methodology) -> None:
+    assert check(WeekBrief(split={"bike": 50, "run": 50}), limits(phase)) == "split_not_the_sports"
+    bike_and_run = limits(phase, sports=("bike", "run"))
+    assert (
+        check(WeekBrief(split={"bike": 50, "run": 30, "swim": 20}), bike_and_run)
+        == "split_not_the_sports"
+    )
+    assert check(WeekBrief(split={"bike": 60, "run": 40}), bike_and_run) is None
+
+
+def test_a_share_on_the_steps(phase: Methodology) -> None:
+    brief = WeekBrief(split={"bike": 52, "run": 28, "swim": 20})
+    assert check(brief, limits(phase)) == "split_not_in_steps"
+
+
+def test_a_share_below_the_least(phase: Methodology) -> None:
+    brief = WeekBrief(split={"bike": 85, "run": 10, "swim": 5})
+    assert check(brief, limits(phase)) == "split_share_too_small"
+    assert check(WeekBrief(split={"bike": 80, "run": 10, "swim": 10}), limits(phase)) is None
+
+
+def test_the_shares_add_up_to_the_whole(phase: Methodology) -> None:
+    brief = WeekBrief(split={"bike": 50, "run": 30, "swim": 15})
+    assert check(brief, limits(phase)) == "split_not_whole"
+    brief = WeekBrief(split={"bike": 60, "run": 30, "swim": 20})
+    assert check(brief, limits(phase)) == "split_not_whole"
+
+
+def test_a_split_of_one_sport_is_the_whole(phase: Methodology) -> None:
+    bike = limits(phase, sports=("bike",))
+    assert check(WeekBrief(split={"bike": 100}), bike) is None
+
+
+def test_a_brick_on_a_day_that_is_no_brick_day(phase: Methodology) -> None:
+    assert (
+        check(WeekBrief(bricks=(("tue", "bike_run"),)), limits(phase)) == "brick_not_on_a_brick_day"
+    )
+
+
+def test_a_brick_on_a_brick_day_that_is_not_planned(phase: Methodology) -> None:
+    two = limits(phase, planned_days=2, days={"mon": ALL, "tue": ALL})
+    assert check(WeekBrief(bricks=(("wed", "bike_run"),)), two) == "brick_not_on_a_brick_day"
+
+
+def test_a_brick_on_a_brick_day_may_be_another_kind(phase: Methodology) -> None:
+    assert check(WeekBrief(bricks=(("wed", "swim_bike"),)), limits(phase)) is None
+
+
+def test_no_brick_this_week_passes(phase: Methodology) -> None:
+    assert check(WeekBrief(bricks=()), limits(phase)) is None
+
+
+def test_a_brick_of_a_sport_not_planned(phase: Methodology) -> None:
+    bike_and_run = limits(phase, sports=("bike", "run"))
+    assert (
+        check(WeekBrief(bricks=(("wed", "swim_run"),)), bike_and_run) == "brick_sport_not_planned"
+    )
+
+
+def test_a_brick_on_the_rest_day(phase: Methodology) -> None:
+    assert check(WeekBrief(bricks=(("mon", "bike_run"),)), limits(phase)) == "brick_on_rest_day"
+
+
+def test_a_brick_with_no_ride_on_the_long_rides_day(phase: Methodology) -> None:
+    assert (
+        check(WeekBrief(bricks=(("sat", "swim_run"),)), limits(phase)) == "brick_on_long_ride_day"
+    )
+    assert check(WeekBrief(bricks=(("sat", "swim_bike"),)), limits(phase)) is None
+
+
+def test_a_brick_on_the_long_runs_day_that_is_not_a_swim_then_a_run(phase: Methodology) -> None:
+    assert check(WeekBrief(bricks=(("thu", "bike_run"),)), limits(phase)) == "brick_on_long_run_day"
+    assert check(WeekBrief(bricks=(("thu", "swim_run"),)), limits(phase)) is None
+
+
+def test_a_day_that_is_not_planned(phase: Methodology) -> None:
+    assert check(WeekBrief(days={"sun": ("bike",)}), six_days(phase)) == "day_not_planned"
+
+
+def test_a_day_with_a_sport_not_planned(phase: Methodology) -> None:
+    bike_and_run = limits(phase, sports=("bike", "run"))
+    assert check(WeekBrief(days={"tue": ("swim",)}), bike_and_run) == "day_sport_not_planned"
+
+
+def test_a_day_with_a_sport_its_windows_do_not_allow(phase: Methodology) -> None:
+    assert check(WeekBrief(days={"fri": ("run",)}), limits(phase)) == "day_sport_not_allowed"
+    no_window = limits(phase, days={**limits(phase).days, "tue": ()})
+    assert check(WeekBrief(days={"tue": ("bike",)}), no_window) == "day_sport_not_allowed"
+
+
+def test_no_such_key_session(phase: Methodology) -> None:
+    brief = WeekBrief(keys=(KeyChoice("bike_made_up_easy_trainer"),))
+    assert check(brief, limits(phase)) == "no_such_key_session"
+
+
+def test_a_key_session_of_a_sport_not_planned(phase: Methodology) -> None:
+    bike_and_swim = limits(phase, sports=("bike", "swim"))
+    assert check(WeekBrief(keys=(KeyChoice(REPEATS),)), bike_and_swim) == "key_sport_not_planned"
+
+
+def test_too_many_key_sessions(phase: Methodology) -> None:
+    brief = WeekBrief(keys=(KeyChoice(INTERVALS), KeyChoice(TEMPO), KeyChoice(REPEATS)))
+    assert check(brief, limits(phase)) == "too_many_key_sessions"
+
+
+def test_too_few_key_sessions_in_a_week_of_seven_planned_days(phase: Methodology) -> None:
+    assert check(WeekBrief(keys=()), limits(phase)) == "too_few_key_sessions"
+
+
+def test_fewer_key_sessions_in_a_shorter_week_pass(phase: Methodology) -> None:
+    assert check(WeekBrief(keys=()), six_days(phase)) is None
+
+
+def test_the_same_template_may_be_asked_twice(phase: Methodology) -> None:
+    assert (
+        check(WeekBrief(keys=(KeyChoice(INTERVALS), KeyChoice(INTERVALS, 1))), limits(phase))
+        is None
+    )
+
+
+def test_too_many_of_a_sport(phase: Methodology) -> None:
+    brief = WeekBrief(keys=(KeyChoice(REPEATS), KeyChoice(REPEATS)))
+    assert check(brief, limits(phase)) == "too_many_of_a_sport"
+
+
+def test_a_sport_the_most_by_sport_does_not_name_holds_none(phase: Methodology) -> None:
+    no_swim = with_keys(phase, per_sport_max={"bike": 2, "run": 1})
+    brief = WeekBrief(keys=(KeyChoice(SETS),))
+    assert check(brief, limits(phase, phase=no_swim)) == "too_many_of_a_sport"
+
+
+def test_a_level_of_a_key_session_without_levels(phase: Methodology) -> None:
+    assert check(WeekBrief(keys=(KeyChoice(TEMPO, 0),)), limits(phase)) == "key_has_no_levels"
+
+
+def test_a_level_past_the_last(phase: Methodology) -> None:
+    assert check(WeekBrief(keys=(KeyChoice(INTERVALS, 2),)), limits(phase)) == "no_such_level"
+    assert check(WeekBrief(keys=(KeyChoice(INTERVALS, 1),)), limits(phase)) is None
+    assert check(WeekBrief(keys=(KeyChoice(INTERVALS, 0),)), limits(phase)) is None
+
+
+def test_no_long_swim(phase: Methodology) -> None:
+    assert check(WeekBrief(long={"swim": 1_800}), limits(phase)) == "no_long_session"
+
+
+def test_no_long_session_of_a_sport_not_planned(phase: Methodology) -> None:
+    bike_and_swim = limits(phase, sports=("bike", "swim"))
+    assert check(WeekBrief(long={"run": 1_800}), bike_and_swim) == "no_long_session"
+
+
+def test_no_long_session_of_a_sport_with_no_easy_template(phase: Methodology) -> None:
+    no_easy_run = phase.model_copy(
+        update={
+            "fill_sessions": phase.fill_sessions.model_copy(
+                update={
+                    "templates": tuple(
+                        one for one in phase.fill_sessions.templates if one.sport != "run"
+                    )
+                }
+            )
+        }
+    )
+    assert check(WeekBrief(long={"run": 1_800}), limits(phase, phase=no_easy_run)) == (
+        "no_long_session"
+    )
+
+
+@pytest.mark.parametrize(
+    ("long", "expected"),
+    [
+        # The rides last from 45 minutes (the trainer's least) to 3 hours (the
+        # outdoor ride's most), in steps of five minutes.
+        ({"bike": 2_700}, None),
+        ({"bike": 10_800}, None),
+        ({"bike": 2_701}, "long_not_a_length"),
+        ({"bike": 2_400}, "long_not_a_length"),
+        ({"bike": 11_100}, "long_not_a_length"),
+        # The runs from 30 minutes to an hour.
+        ({"run": 1_800}, None),
+        ({"run": 3_600}, None),
+        ({"run": 1_500}, "long_not_a_length"),
+        ({"run": 3_900}, "long_not_a_length"),
+        ({"bike": 3_600, "run": 3_900}, "long_not_a_length"),
+    ],
+)
+def test_a_long_sessions_length(
+    phase: Methodology, long: Mapping[str, int], expected: str | None
+) -> None:
+    assert check(WeekBrief(long=long), limits(phase)) == expected  # type: ignore[arg-type]
+
+
+def test_a_long_sessions_bounds_are_rounded_to_steps(phase: Methodology) -> None:
+    # One easy ride from 44 minutes 10 seconds to 3 hours 0 minutes 50 seconds:
+    # rounded up to 45 minutes and down to 3 hours.
+    ride = next(
+        one for one in phase.fill_sessions.templates if one.id == "bike_made_up_easy_trainer"
+    )
+    odd = ride.model_copy(
+        update={"duration": ride.duration.model_copy(update={"min": 2_650, "max": 10_850})}
+    )
+    one_ride = phase.model_copy(
+        update={"fill_sessions": phase.fill_sessions.model_copy(update={"templates": (odd,)})}
+    )
+    bounds = limits(phase, phase=one_ride)
+    assert check(WeekBrief(long={"bike": 2_700}), bounds) is None
+    assert check(WeekBrief(long={"bike": 10_800}), bounds) is None
+    assert check(WeekBrief(long={"bike": 2_400}), bounds) == "long_not_a_length"
+    assert check(WeekBrief(long={"bike": 11_100}), bounds) == "long_not_a_length"
+
+
+# --- the order of the checks ----------------------------------------------------------------
+
+
+def _orders(phase: Methodology) -> list[tuple[int, WeekBrief, BriefLimits, str]]:
+    """For each case i from 1 to 21, a brief that breaks rule i and rule i + 1 at once.
+
+    Rules 16 and 17 cannot both be broken, since a methodology's least of key
+    sessions is never above its most: the brief of 16 breaks 16 and 18."""
+    bike_and_run = limits(phase, sports=("bike", "run"))
+    bike_and_swim = limits(phase, sports=("bike", "swim"))
+    return [
+        (
+            1,
+            WeekBrief(load=101.0, split={"bike": 100}),
+            limits(phase, load_most=100.0),
+            "load_above_most",
+        ),
+        (2, WeekBrief(split={"bike": 52, "run": 48}), limits(phase), "split_not_the_sports"),
+        (
+            3,
+            WeekBrief(split={"bike": 83, "run": 7, "swim": 10}),
+            limits(phase),
+            "split_not_in_steps",
+        ),
+        (
+            4,
+            WeekBrief(split={"bike": 85, "run": 5, "swim": 5}),
+            limits(phase),
+            "split_share_too_small",
+        ),
+        (
+            5,
+            WeekBrief(split={"bike": 50, "run": 30, "swim": 15}, bricks=(("tue", "bike_run"),)),
+            limits(phase),
+            "split_not_whole",
+        ),
+        (6, WeekBrief(bricks=(("tue", "swim_run"),)), bike_and_run, "brick_not_on_a_brick_day"),
+        (7, WeekBrief(bricks=(("mon", "swim_run"),)), bike_and_run, "brick_sport_not_planned"),
+        (
+            8,
+            WeekBrief(bricks=(("sat", "swim_run"),)),
+            limits(phase, preferences=replace(WISHES, rest_day="sat")),
+            "brick_on_rest_day",
+        ),
+        (
+            9,
+            WeekBrief(bricks=(("thu", "bike_run"), ("sat", "swim_run"))),
+            limits(phase),
+            "brick_on_long_ride_day",
+        ),
+        (
+            10,
+            WeekBrief(bricks=(("thu", "bike_run"),), days={"sun": ("bike",)}),
+            six_days(phase),
+            "brick_on_long_run_day",
+        ),
+        (
+            11,
+            WeekBrief(days={"sun": ("swim",)}),
+            limits(
+                phase,
+                sports=("bike", "run"),
+                planned_days=6,
+                days=dict.fromkeys(SEVEN[:6], ("bike", "run")),
+            ),
+            "day_not_planned",
+        ),
+        (12, WeekBrief(days={"fri": ("swim",)}), bike_and_run, "day_sport_not_planned"),
+        (
+            13,
+            WeekBrief(days={"fri": ("run",)}, keys=(KeyChoice("nothing"),)),
+            limits(phase),
+            "day_sport_not_allowed",
+        ),
+        (
+            14,
+            WeekBrief(keys=(KeyChoice(REPEATS), KeyChoice("nothing"))),
+            bike_and_swim,
+            "no_such_key_session",
+        ),
+        (
+            15,
+            WeekBrief(keys=(KeyChoice(REPEATS), KeyChoice(INTERVALS), KeyChoice(TEMPO))),
+            bike_and_swim,
+            "key_sport_not_planned",
+        ),
+        (
+            16,
+            WeekBrief(keys=(KeyChoice(REPEATS), KeyChoice(REPEATS), KeyChoice(INTERVALS))),
+            limits(phase),
+            "too_many_key_sessions",
+        ),
+        (
+            17,
+            WeekBrief(keys=(KeyChoice(REPEATS),)),
+            limits(
+                phase,
+                phase=with_keys(
+                    phase,
+                    per_week=phase.key_sessions.per_week.model_copy(update={"min": 2, "max": 2}),
+                    per_sport_max={"bike": 2, "swim": 1},
+                ),
+            ),
+            "too_few_key_sessions",
+        ),
+        (
+            18,
+            WeekBrief(keys=(KeyChoice(SETS, 0), KeyChoice(SETS))),
+            limits(phase),
+            "too_many_of_a_sport",
+        ),
+        (
+            19,
+            WeekBrief(keys=(KeyChoice(TEMPO, 0), KeyChoice(INTERVALS, 2))),
+            limits(phase),
+            "key_has_no_levels",
+        ),
+        (
+            20,
+            WeekBrief(keys=(KeyChoice(INTERVALS, 2),), long={"swim": 1_800}),
+            limits(phase),
+            "no_such_level",
+        ),
+        (
+            21,
+            WeekBrief(long={"bike": 2_701, "swim": 1_800}),
+            limits(phase),
+            "no_long_session",
+        ),
+    ]
+
+
+def test_each_rule_is_checked_before_the_next(phase: Methodology) -> None:
+    orders = _orders(phase)
+    assert [number for number, *_ in orders] == list(range(1, 22))
+    for number, brief, bounds, expected in orders:
+        assert list(SENTENCES).index(expected) == number - 1  # type: ignore[arg-type]
+        assert check(brief, bounds) == expected, number
+
+
+def test_every_brick_is_held_to_a_rule_before_the_next(phase: Methodology) -> None:
+    # Monday's brick has a swim, which is not planned (rule 7); Tuesday is no
+    # brick day (rule 6).
+    brief = WeekBrief(bricks=(("mon", "swim_run"), ("tue", "bike_run")))
+    assert check(brief, limits(phase, sports=("bike", "run"))) == "brick_not_on_a_brick_day"
+
+
+# --- the helpers ----------------------------------------------------------------------------
+
+
+def window(start: int, end: int, *sports: str) -> Window:
+    return Window(start=time(start), end=time(end), sports=sports or None)
+
+
+def test_shares_are_exact() -> None:
+    assert shares({"bike": 50, "run": 35, "swim": 15}) == {
+        "bike": Fraction(1, 2),
+        "run": Fraction(7, 20),
+        "swim": Fraction(3, 20),
+    }
+    assert shares({"bike": 100}) == {"bike": Fraction(1)}
+
+
+def test_allowed_is_the_planned_sports_some_window_allows_in_order() -> None:
+    assert allowed([window(6, 8)], ("bike", "swim")) == ("bike", "swim")
+    assert allowed([window(6, 8, "swim"), window(18, 19, "run", "bike")], ALL) == ALL
+    assert allowed([window(6, 8, "swim")], ("bike", "run")) == ()
+    assert allowed([], ALL) == ()
+
+
+def test_limits_of_a_week(phase: Methodology) -> None:
+    days = WEEK.days
+    windows = {
+        days[0]: [window(6, 8)],
+        days[1]: [window(6, 8, "run")],
+        days[2]: [window(6, 8, "swim")],
+        # Thursday has no entry: a day with no windows.
+        days[4]: [window(6, 8, "bike"), window(18, 20, "run", "swim")],
+        days[5]: [window(6, 12)],
+    }
+    made = limits_of(
+        phase=phase,
+        sports=("bike", "run"),
+        week=WEEK,
+        planned_days=5,
+        windows=windows,
+        preferences=WISHES,
+        load_most=120.0,
+    )
+    assert made == BriefLimits(
+        load_most=120.0,
+        sports=("bike", "run"),
+        days={
+            "mon": ("bike", "run"),
+            "tue": ("run",),
+            "wed": (),
+            "thu": (),
+            "fri": ("bike", "run"),
+        },
+        preferences=WISHES,
+        phase=phase,
+        planned_days=5,
+    )
+
+
+def test_limits_of_a_week_of_no_planned_day(phase: Methodology) -> None:
+    made = limits_of(
+        phase=phase,
+        sports=("bike",),
+        week=WEEK,
+        planned_days=0,
+        windows={WEEK.days[0]: [window(6, 8)]},
+        preferences=WISHES,
+        load_most=None,
+    )
+    assert made.days == {}
+    assert made.load_most is None
+
+
+def test_narrowed_applies_the_days_of_the_brief() -> None:
+    monday, tuesday = WEEK.days[0], WEEK.days[1]
+    anything = window(6, 8)
+    a_ride = window(9, 10, "bike")
+    a_swim = window(11, 12, "swim")
+    a_run = window(13, 14, "run")
+    a_ride_or_run = window(17, 19, "bike", "run")
+    tuesdays = [window(6, 9)]
+    windows = {monday: [anything, a_ride, a_swim, a_run, a_ride_or_run], tuesday: tuesdays}
+    made = narrowed(windows, {"mon": ("bike",)}, ("bike", "run"))
+    assert list(made) == [monday, tuesday]
+    kept = made[monday]
+    assert kept == (
+        Window(start=time(6), end=time(8), sports=("bike",)),
+        a_ride,
+        a_swim,
+        Window(start=time(17), end=time(19), sports=("bike",)),
+    )
+    # A window that allows the bike alone is kept as it is, and so is one that
+    # allows no planned sport.
+    assert kept[1] is a_ride
+    assert kept[2] is a_swim
+    assert made[tuesday] == tuple(tuesdays)
+    assert made[tuesday][0] is tuesdays[0]
+
+
+def test_narrowed_keeps_a_window_that_keeps_every_sport_it_allowed() -> None:
+    monday = WEEK.days[0]
+    anything = window(6, 8)
+    made = narrowed({monday: [anything]}, {"mon": ("bike", "run")}, ("bike", "run"))
+    assert made[monday][0] is anything
+    assert made[monday][0].sports is None
+
+
+def test_narrowed_with_no_days_keeps_every_window() -> None:
+    windows = {day: [window(6, 8), window(9, 10, "run")] for day in WEEK.days[:3]}
+    made = narrowed(windows, None, ("bike",))
+    assert list(made) == list(windows)
+    for day, of_day in windows.items():
+        assert made[day] == tuple(of_day)
+        assert all(one is other for one, other in zip(made[day], of_day, strict=True))
+
+
+def test_bricks_by_default() -> None:
+    may = (("sat", "bike_run"),)
+    easy = session(day=MONDAY - timedelta(days=3))
+    leg = replace(session(day=MONDAY - timedelta(days=2)), brick=1)
+    assert bricks_by_default(may, None) == ()
+    assert bricks_by_default(may, (easy, leg)) == ()
+    assert bricks_by_default(may, (easy,)) == may
+    assert bricks_by_default(may, ()) == may
+    assert bricks_by_default((), (easy,)) == ()
+    assert bricks_by_default([("sat", "bike_run")], (easy,)) == may
