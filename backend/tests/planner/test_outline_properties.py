@@ -5,10 +5,13 @@ The cases worked out by hand are in `tests.planner.test_outline`: these hold
 for every input the constructors accept.
 """
 
+import math
+from dataclasses import replace
 from datetime import timedelta
 from itertools import pairwise
 
 from hypothesis import given
+from hypothesis import strategies as st
 
 from app.methodology.primitives import MaxFitnessRampPerWeek
 from app.methodology.schema import PHASE_NAMES
@@ -17,11 +20,12 @@ from app.planner.outline import (
     Outline,
     OutlineInputs,
     build_outline,
+    first_week,
     fitness_after,
     spread,
 )
 from app.validation.outline import validate_outline
-from tests.strategies import outline_inputs
+from tests.strategies import LOADS, hundredths, outline_inputs
 
 # How far a target may be from the ceiling it sits on, and a gain from the
 # ramp it sits on: the first is one comparison of floats, the second a week of
@@ -127,3 +131,48 @@ def test_set_by_names_what_the_target_sits_on(inputs: OutlineInputs) -> None:
             assert ceiling is not None
             assert abs(one.target_load - ceiling * one.planned_days / 7) <= ON_THE_CEILING
         fitness = after
+
+
+# --- the first week and its brief (the week brief, decided by the athlete on 2026-12-08) ---
+
+
+@given(outline_inputs())
+def test_first_week_is_the_first_week_of_the_outline_built_with_no_load_asked(
+    inputs: OutlineInputs,
+) -> None:
+    found = first_week(inputs)
+    first = build_outline(inputs).weeks[0]
+
+    assert (found.kind, found.planned_days, found.target, found.set_by) == (
+        first.kind,
+        first.planned_days,
+        first.target_load,
+        first.set_by,
+    )
+
+
+@given(outline_inputs())
+def test_a_first_target_of_none_builds_the_outline_built_without_one(
+    inputs: OutlineInputs,
+) -> None:
+    assert build_outline(replace(inputs, first_target=None)) == build_outline(inputs)
+
+
+@given(outline_inputs(), st.data())
+def test_an_outline_with_a_first_target_up_to_the_most_passes_its_own_checks(
+    inputs: OutlineInputs, data: st.DataObject
+) -> None:
+    most = first_week(inputs).most
+    # A load is 0 or at least 1, never between; with no most, any load drawn.
+    if most is None:
+        target = data.draw(LOADS)
+    elif most < 1:
+        target = 0.0
+    else:
+        target = data.draw(st.just(0.0) | st.just(most) | hundredths(100, math.floor(most * 100)))
+    asked = replace(inputs, first_target=target)
+
+    built = build_outline(asked)
+
+    assert (built.weeks[0].target_load, built.weeks[0].set_by) == (target, "brief")
+    assert validate_outline(built, asked.methodology, asked.fitness) == []

@@ -961,6 +961,12 @@ def before(
     return tuple(made)
 
 
+# What a week's target is drawn as set by: the three there were before the week
+# brief, so that every week is drawn as it was; the week builder reads no
+# set_by (a ruling of the week brief step).
+SET_BYS: tuple[SetBy, ...] = ("progression", "ramp", "ceiling")
+
+
 @st.composite
 def week_inputs(draw: st.DrawFn) -> WeekInputs:
     """What a week is built from (`app.planner.week.WeekInputs`), every value one its
@@ -990,14 +996,13 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
     # the values between, so a week of no planned day is still drawn.
     planned_days = draw(st.just(7) | st.integers(0, 6).map(lambda fewer: 6 - fewer))
     kinds: tuple[WeekKind, ...] = get_args(WeekKind)
-    set_bys: tuple[SetBy, ...] = get_args(SetBy)
     outline = OutlineWeek(
         week=week,
         phase=phase,
         kind=draw(st.sampled_from(kinds)),
         planned_days=planned_days,
         target_load=0.0 if planned_days == 0 else draw(TARGETS),
-        set_by=draw(st.sampled_from(set_bys)),
+        set_by=draw(st.sampled_from(SET_BYS)),
     )
     windows: dict[date, tuple[Window, ...]]
     if draw(st.booleans()):

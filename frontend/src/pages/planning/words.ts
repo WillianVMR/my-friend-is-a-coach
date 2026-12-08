@@ -29,6 +29,7 @@ export const SET_BY_NAMES: Record<SetBy, string> = {
   progression: 'The progression',
   ramp: 'The ramp limit',
   ceiling: 'The ceiling',
+  brief: "The week's brief",
 }
 
 /**

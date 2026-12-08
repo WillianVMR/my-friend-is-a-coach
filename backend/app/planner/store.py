@@ -525,8 +525,9 @@ def _reference_load(
     last_day: date | None,
 ) -> float:
     """`reference_load` over the step cycle's weeks before the week, with the loads done of
-    `sports` added up by `loads_done`, the series' last day `last_day` and the planned
-    loads of those weeks (decided)."""
+    `sports` added up by `loads_done`, the series' last day `last_day`, the planned
+    loads of those weeks (decided) and the Mondays of those set in a brief
+    (`_set_in_a_brief`)."""
     weeks = cycle_weeks(methodology)
     first_day = week.first_day - timedelta(days=DAYS_IN_A_WEEK * weeks)
     sunday = week.first_day - timedelta(days=1)
@@ -536,7 +537,33 @@ def _reference_load(
         done=loads_done(sports, loads_by_sport(session, athlete_id, sports, first_day, sunday)),
         series_last_day=last_day,
         planned=planned_loads(session, athlete_id, first_day, sunday),
+        set_in_a_brief=_set_in_a_brief(session, athlete_id, week, weeks),
     )
+
+
+def _set_in_a_brief(session: Session, athlete_id: uuid.UUID, week: Week, weeks: int) -> set[date]:
+    """The Mondays, among the `weeks` weeks just before `week`, of the build weeks whose load
+    was set in a brief: those whose newest plan stored its generated week with `set_by`
+    `brief` and kind `build`.
+
+    A load set in a brief carries the progression on (decided by the athlete on
+    2026-12-08). A recovery or taper week set in a brief does not stop the
+    look-back (a ruling approved with the plan: only a build week is a level to
+    go on from), and neither does an earlier plan of a week whose newest plan
+    was not set in a brief.
+    """
+    found: set[date] = set()
+    for back in range(1, weeks + 1):
+        monday = week.first_day - timedelta(days=DAYS_IN_A_WEEK * back)
+        plan = newest_plan_of_week(session, athlete_id, monday)
+        if plan is None:
+            continue
+        stored = session.scalars(
+            select(PlanWeek).where(PlanWeek.plan_id == plan.id, PlanWeek.week_start == monday)
+        ).one()
+        if stored.set_by == "brief" and stored.kind == "build":
+            found.add(monday)
+    return found
 
 
 def _in_force(

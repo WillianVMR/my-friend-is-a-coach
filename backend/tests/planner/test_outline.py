@@ -7,6 +7,7 @@ then 50% has no ramp, so the progression stands alone.
 """
 
 import math
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -17,9 +18,11 @@ from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import PHASE_NAMES
 from app.planner.outline import (
     WEEKS_WITHOUT_EVENT,
+    FirstWeek,
     OutlineInputs,
     PlanPhase,
     build_outline,
+    first_week,
 )
 from app.validation.outline import validate_outline
 from tests.planner.outlines import (
@@ -606,3 +609,170 @@ def test_an_event_on_the_first_monday_is_accepted(tmp_path: Path) -> None:
     built = build_outline(inputs(loaded(tmp_path, four_phases), event_day=FIRST))
 
     assert [(one.planned_days, one.target_load) for one in built.weeks] == [(0, 0.0)]
+
+
+# --- the first week and its brief (the week brief, decided by the athlete on 2026-12-08) ---
+
+
+def test_a_build_week_is_bounded_by_the_ramp_when_it_is_lower_than_the_ceiling(
+    tmp_path: Path,
+) -> None:
+    # The ramp of 4 from a fitness of 40: 7 (40 + 4 / c) = 280 + 28 / c =
+    # 462.388...; the ceiling 600 is above it. The progression is 100 x 1.05.
+    found = first_week(inputs(loaded(tmp_path), ceilings={"base": 600.0}))
+
+    assert found == FirstWeek(
+        kind="build", planned_days=7, target=105.0, set_by="progression", most=found.most
+    )
+    assert found.most == pytest.approx(280 + 28 / C)
+
+
+def test_a_build_week_is_bounded_by_the_ceiling_when_it_is_lower_than_the_ramp(
+    tmp_path: Path,
+) -> None:
+    # The ceiling 300 is below the ramp's 462.388...
+    found = first_week(inputs(loaded(tmp_path), ceilings={"base": 300.0}))
+
+    assert found == FirstWeek(
+        kind="build", planned_days=7, target=105.0, set_by="progression", most=300.0
+    )
+
+
+def test_a_build_week_with_no_ramp_and_no_ceiling_has_no_most(tmp_path: Path) -> None:
+    found = first_week(inputs(loaded(tmp_path, no_ramp)))
+
+    assert found == FirstWeek(
+        kind="build", planned_days=7, target=105.0, set_by="progression", most=None
+    )
+
+
+def test_a_recovery_week_may_ask_no_more_than_its_own_target(tmp_path: Path) -> None:
+    # Place 2 of the cycle: 100 x 0.7.
+    found = first_week(inputs(loaded(tmp_path, no_ramp), first_position=2))
+
+    assert found == FirstWeek(
+        kind="recovery", planned_days=7, target=70.0, set_by="progression", most=70.0
+    )
+
+
+def test_a_taper_week_may_ask_no_more_than_its_own_target(tmp_path: Path) -> None:
+    # Two weeks to an event on the Sunday of week 1, both of the taper: 0.75 x 100.
+    found = first_week(inputs(loaded(tmp_path, four_phases), event_day=sunday(1)))
+
+    assert found == FirstWeek(
+        kind="taper", planned_days=7, target=75.0, set_by="progression", most=75.0
+    )
+
+
+def test_a_week_of_no_planned_days_may_ask_nothing(tmp_path: Path) -> None:
+    found = first_week(inputs(loaded(tmp_path, four_phases), event_day=FIRST))
+
+    assert found == FirstWeek(
+        kind="taper", planned_days=0, target=0.0, set_by="progression", most=0.0
+    )
+
+
+def test_a_first_target_under_the_most_is_the_first_weeks_and_the_next_follow_it(
+    tmp_path: Path,
+) -> None:
+    # The ramp of 4, a fitness of 40, the most 462.388...; the brief asks 200.
+    # Fitness after week 0: 40 + c (200 / 7 - 40) = 38.245...; the most under
+    # the ramp in week 1 is 7 (38.245... + 4 / c) = 450.1..., above the
+    # progression 200 x 1.05 = 210.
+    methodology = loaded(tmp_path)
+    built = build_outline(replace(inputs(methodology), first_target=200.0))
+
+    assert [one.set_by for one in built.weeks[:4]] == [
+        "brief",
+        "progression",
+        "progression",
+        "progression",
+    ]
+    assert targets(built)[:4] == pytest.approx(
+        [
+            200.0,
+            210.0,  # 200 x 1.05
+            147.0,  # 210 x 0.7
+            220.5,  # 210 x 1.05, across the recovery week
+        ]
+    )
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_first_target_at_the_most_is_accepted(tmp_path: Path) -> None:
+    # As the ramp's cut above: week 1 is 1.05 x cut, under 7 (44 + 4 / c).
+    methodology = loaded(tmp_path)
+    cut = 280 + 28 / C
+    built = build_outline(replace(inputs(methodology), first_target=cut))
+
+    assert [one.set_by for one in built.weeks[:3]] == ["brief", "progression", "progression"]
+    assert targets(built)[:3] == pytest.approx([cut, 1.05 * cut, 0.7 * 1.05 * cut])
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_first_target_over_the_most_is_refused(tmp_path: Path) -> None:
+    given = replace(inputs(loaded(tmp_path)), first_target=280 + 28 / C + 1e-6)
+
+    with pytest.raises(ValueError, match="above the most"):
+        build_outline(given)
+
+
+def test_a_first_target_is_not_bounded_when_the_week_has_no_most(tmp_path: Path) -> None:
+    # No ramp, no ceiling: the brief asks 1,000, and week 1 climbs from it.
+    methodology = loaded(tmp_path, no_ramp)
+    built = build_outline(replace(inputs(methodology), first_target=1000.0))
+
+    assert targets(built)[:3] == pytest.approx([1000.0, 1050.0, 735.0])
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_taper_week_set_in_its_brief_is_what_the_next_taper_week_falls_from(
+    tmp_path: Path,
+) -> None:
+    # Two taper weeks to an event on the Sunday of week 1; the brief asks 60 of
+    # week 0, under its 75. Week 1: 60 x 0.5 / 0.75 = 40, x 6 / 7.
+    methodology = loaded(tmp_path, four_phases)
+    built = build_outline(replace(inputs(methodology, event_day=sunday(1)), first_target=60.0))
+
+    assert [one.set_by for one in built.weeks] == ["brief", "progression"]
+    assert targets(built) == pytest.approx([60.0, 240 / 7])
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_taper_week_may_not_be_made_heavier_by_its_brief(tmp_path: Path) -> None:
+    given = replace(inputs(loaded(tmp_path, four_phases), event_day=sunday(1)), first_target=76.0)
+
+    with pytest.raises(ValueError, match="above the most"):
+        build_outline(given)
+
+
+def test_a_recovery_week_set_in_its_brief_leaves_the_next_build_week_where_it_was(
+    tmp_path: Path,
+) -> None:
+    # Place 2: a recovery week, which the brief makes 50 in place of 70. The
+    # next build week climbs from the reference load, 100 x 1.05, as without it.
+    methodology = loaded(tmp_path, no_ramp)
+    built = build_outline(replace(inputs(methodology, first_position=2), first_target=50.0))
+
+    assert [one.set_by for one in built.weeks[:4]] == [
+        "brief",
+        "progression",
+        "progression",
+        "progression",
+    ]
+    assert targets(built)[:4] == pytest.approx([50.0, 105.0, 110.25, 77.175])
+    assert validate_outline(built, methodology, 40.0) == []
+
+
+def test_a_week_of_no_planned_days_takes_a_brief_of_nothing_and_refuses_more(
+    tmp_path: Path,
+) -> None:
+    given = inputs(loaded(tmp_path, four_phases), event_day=FIRST)
+
+    built = build_outline(replace(given, first_target=0.0))
+
+    assert [(one.planned_days, one.target_load, one.set_by) for one in built.weeks] == [
+        (0, 0.0, "brief")
+    ]
+    with pytest.raises(ValueError, match="above the most"):
+        build_outline(replace(given, first_target=1.0))

@@ -1242,8 +1242,8 @@ export interface PlanPhase {
 /** A build, a recovery or a taper week. */
 export type WeekKind = 'build' | 'recovery' | 'taper'
 
-/** What gave a week its target load. */
-export type SetBy = 'progression' | 'ramp' | 'ceiling'
+/** What gave a week its target load: `brief` when the week's brief set it. */
+export type SetBy = 'progression' | 'ramp' | 'ceiling' | 'brief'
 
 /** A week of a plan's outline. */
 export interface PlanWeek {

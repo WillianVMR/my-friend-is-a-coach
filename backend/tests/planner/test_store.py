@@ -259,9 +259,12 @@ def a_stored_week(
     event: bool = False,
     first_position: int = 0,
     plan_id: uuid.UUID | None = None,
+    kind: str = "build",
+    set_by: str = "progression",
 ) -> Plan:
-    """A plan stored by hand: one base phase and one week, the week from `monday`, with
-    the sessions given, and in its parameters only what is read back of them."""
+    """A plan stored by hand: one base phase and one week, the week from `monday`, of
+    `kind` and with its target `set_by`, with the sessions given, and in its parameters
+    only what is read back of them."""
     plan = Plan(
         athlete_id=athlete.id,
         made_at=made_at,
@@ -290,10 +293,10 @@ def a_stored_week(
         plan_id=plan.id,
         week_start=monday,
         phase="base",
-        kind="build",
+        kind=kind,
         planned_days=7,
         target_load=300.0,
-        set_by="progression",
+        set_by=set_by,
         limited_by="target",
         above_target=False,
     )
@@ -1106,6 +1109,71 @@ def test_the_reference_load_is_the_heaviest_of_the_cycles_weeks_done_then_planne
     # 4 to 10 January: 90 + 180 = 270 (done, not the 500 planned on the 9th).
     # 11 to 17 January: 80 + 0 done to Thursday, then 60 + 150 + 120 planned = 410.
     assert inputs.reference_load == 410.0
+
+
+# A load set in a brief carries the progression on (decided by the athlete on
+# 2026-12-08). The four weeks before the 18th, the series ending on Thursday the
+# 14th: 21 December 500, 28 December 120, 4 January 90, and 11 January 80 done to
+# Thursday then 60 planned on Saturday, 140. With nothing set in a brief the
+# heaviest is 500.
+DECEMBER_28 = date(2026, 12, 28)
+
+
+def reference_with(engine: Engine, *plans_of_december_28: tuple[str, str]) -> float:
+    """The reference load with the plans of the week of 28 December given, oldest first,
+    each as its week's kind and set_by."""
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_athlete(session)
+        synced(session, athlete, THURSDAY_NOW)
+        for day, load in (
+            (date(2026, 12, 22), 500.0),
+            (date(2026, 12, 29), 120.0),
+            (date(2027, 1, 5), 90.0),
+            (date(2027, 1, 12), 80.0),
+            (THURSDAY, 0.0),
+        ):
+            a_day(session, athlete, day, load)
+        for hour, (kind, set_by) in enumerate(plans_of_december_28, start=9):
+            a_stored_week(
+                session,
+                athlete,
+                DECEMBER_28,
+                (),
+                made_at=datetime(2026, 12, 27, hour, 0, tzinfo=UTC),
+                kind=kind,
+                set_by=set_by,
+            )
+        a_stored_week(
+            session,
+            athlete,
+            THIS_MONDAY,
+            (ride(date(2027, 1, 16), 60.0),),
+            made_at=datetime(2027, 1, 10, 9, 0, tzinfo=UTC),
+        )
+        athlete_id = athlete.id
+    return inputs_of(engine, athlete_id, THURSDAY_NOW).reference_load
+
+
+def test_with_nothing_set_in_a_brief_the_reference_is_the_heaviest_of_the_cycle(
+    engine: Engine,
+) -> None:
+    assert reference_with(engine, ("build", "progression")) == 500.0
+
+
+def test_a_build_week_set_in_a_brief_limits_the_reference_to_the_weeks_from_it_on(
+    engine: Engine,
+) -> None:
+    # 28 December, 4 January and 11 January: 120, 90 and 140.
+    assert reference_with(engine, ("build", "brief")) == 140.0
+
+
+def test_a_recovery_week_set_in_a_brief_does_not_stop_the_look_back(engine: Engine) -> None:
+    assert reference_with(engine, ("recovery", "brief")) == 500.0
+
+
+def test_an_earlier_plan_set_in_a_brief_does_not_stop_the_look_back(engine: Engine) -> None:
+    # The newest plan of 28 December is the progression's.
+    assert reference_with(engine, ("build", "brief"), ("build", "progression")) == 500.0
 
 
 def test_without_a_plan_of_the_week_before_there_is_no_week_before(

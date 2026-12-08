@@ -30,6 +30,7 @@ from app.planner.week import (
     weeks_by_count,
 )
 from tests.strategies import (
+    SET_BYS,
     SETS_OF_SPORTS,
     TARGETS,
     Shown,
@@ -181,7 +182,7 @@ def test_a_ceiling_is_the_load_of_the_heaviest_week_the_builder_makes(athlete: A
     TARGETS,
     hundredths(0, 15_000),
     st.sampled_from(get_args(WeekKind)),
-    st.sampled_from(get_args(SetBy)),
+    st.sampled_from(SET_BYS),
 )
 def test_a_week_of_one_easy_ride_template_is_never_heavier_than_its_ceiling(
     athlete: Athlete,

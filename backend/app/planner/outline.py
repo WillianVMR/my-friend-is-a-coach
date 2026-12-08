@@ -31,6 +31,13 @@ spec 10.2 says each point, and which the athlete decided.
 - Cuts (spec 10.2) take the lowest of the progression, the most the phase's
   ramp allows, and the phase's ceiling when it has one. What later weeks build
   on is the value as cut.
+
+The week brief (decided by the athlete on 2026-12-08) may set the first week's
+load (`OutlineInputs.first_target`): that week aims at it, `set_by` says
+`brief`, and the weeks after follow from it as from any first week's target.
+`first_week` says what the methodology would fill in that week and the most a
+brief may ask of it; the caller checks a brief against that most before it
+builds the outline.
 """
 
 import math
@@ -56,7 +63,9 @@ WEEKS_WITHOUT_EVENT = 8
 TIED = 1e-9
 
 WeekKind = Literal["build", "recovery", "taper"]
-SetBy = Literal["progression", "ramp", "ceiling"]
+# `brief`: the week's load was set in its brief (the week brief, decided by the
+# athlete on 2026-12-08); only the first week of an outline can be.
+SetBy = Literal["progression", "ramp", "ceiling", "brief"]
 
 # The phases a step cycle runs through: every one but the taper (spec 9.4).
 _CYCLED: tuple[PhaseName, ...] = ("base", "build", "peak")
@@ -139,7 +148,9 @@ class OutlineInputs:
     first week, and `ceilings`, by phase, the most load a week of that phase can
     carry (`app.planner.ceiling` works them out); a phase it does not name has
     no ceiling. `first_position` is the first week's place in the cycle without
-    an event, and 0 with one (spec 10.1).
+    an event, and 0 with one (spec 10.1). `first_target` is the load the first
+    week aims at when its brief sets one, None when the methodology fills it
+    (the week brief, decided by the athlete on 2026-12-08).
     """
 
     methodology: LoadedMethodology
@@ -149,6 +160,7 @@ class OutlineInputs:
     fitness: float
     ceilings: Mapping[PhaseName, float] = field(default_factory=dict)
     first_position: int = 0
+    first_target: float | None = None
 
     def __post_init__(self) -> None:
         if not _a_whole_week(self.first_week):
@@ -173,6 +185,8 @@ class OutlineInputs:
             raise ValueError(
                 "with an event the places come from counting back: first_position is 0"
             )
+        if self.first_target is not None:
+            _from_zero(self.first_target, "the first week's target")
 
 
 @dataclass(frozen=True)
@@ -195,7 +209,7 @@ class OutlineWeek:
     """One week of the outline: its phase, its kind, its planned days and the load it aims at.
 
     `set_by` names which of the progression, the ramp and the ceiling gave the
-    target (spec 10.2).
+    target (spec 10.2), or `brief` when the week's brief set it.
     """
 
     week: Week
@@ -218,7 +232,7 @@ class OutlineWeek:
         if self.planned_days == 0 and self.target_load != 0:
             raise ValueError("a week with no planned days aims at no load")
         if self.set_by not in get_args(SetBy):
-            raise ValueError("a week's target is set by progression, ramp or ceiling")
+            raise ValueError("a week's target is set by progression, ramp, ceiling or brief")
 
 
 @dataclass(frozen=True)
@@ -284,8 +298,22 @@ def _lowest(candidates: list[tuple[SetBy, float]]) -> tuple[SetBy, float]:
     return next((name, value) for name, value in candidates if value <= lowest + TIED)
 
 
-def build_outline(inputs: OutlineInputs) -> Outline:
-    """The outline the inputs give: its phases and each week's kind and target load."""
+@dataclass(frozen=True)
+class _Layout:
+    """What an outline's inputs lay out before any load: its weeks, each one's phase, the
+    phases, and what places a week in the cycle and the taper."""
+
+    weeks: tuple[Week, ...]
+    names: tuple[PhaseName, ...]
+    phases: tuple[PlanPhase, ...]
+    build_weeks: int
+    length: int
+    before_taper: int
+    taper: Taper | None
+    first_factor: int
+
+
+def _layout(inputs: OutlineInputs) -> _Layout:
     loaded = inputs.methodology
     event = inputs.event_day
     first = inputs.first_week.first_day
@@ -299,14 +327,125 @@ def build_outline(inputs: OutlineInputs) -> Outline:
     phases = _phases(names, weeks, event if event is not None else weeks[-1].last_day)
 
     file_cycle = step_cycle(loaded.methodology).params
-    length = file_cycle.build_weeks + file_cycle.recovery_weeks
     taper_weeks = names.count("taper")
-    before_taper = count - taper_weeks
     weekly_load = loaded.phase("taper").progression.weekly_load
-    # A taper phase that loads by a step cycle lasts no weeks (`LoadedMethodology.weeks`).
-    taper = weekly_load if isinstance(weekly_load, Taper) else None
-    # The taper's first week in the outline: its last weeks are kept when cut short.
-    first_factor = (loaded.weeks("taper") or 0) - taper_weeks
+    return _Layout(
+        weeks=tuple(weeks),
+        names=tuple(names),
+        phases=phases,
+        build_weeks=file_cycle.build_weeks,
+        length=file_cycle.build_weeks + file_cycle.recovery_weeks,
+        before_taper=count - taper_weeks,
+        # A taper phase that loads by a step cycle lasts no weeks (`LoadedMethodology.weeks`).
+        taper=weekly_load if isinstance(weekly_load, Taper) else None,
+        # The taper's first week in the outline: its last weeks are kept when cut short.
+        first_factor=(loaded.weeks("taper") or 0) - taper_weeks,
+    )
+
+
+def _progression(
+    inputs: OutlineInputs,
+    layout: _Layout,
+    index: int,
+    last_build: float,
+    taper_before: tuple[float, float] | None,
+) -> tuple[WeekKind, float, float]:
+    """Week `index`'s kind, its load by the progression in full-week terms, and its taper
+    factor (1.0 unless a taper week), from the last build week and the taper week before."""
+    name = layout.names[index]
+    kind: WeekKind
+    factor = 1.0
+    if name == "taper" and layout.taper is not None:
+        kind = "taper"
+        factor = layout.taper.factor(layout.first_factor + index - layout.before_taper)
+        if taper_before is None:
+            full = factor * last_build
+        else:
+            full = taper_before[0] * factor / taper_before[1]
+    else:
+        cycle = step_cycle(inputs.methodology.phase(name))
+        if inputs.event_day is not None:
+            place = (layout.build_weeks - (layout.before_taper - index)) % layout.length
+        else:
+            place = (inputs.first_position + index) % layout.length
+        if cycle.is_recovery_week(place):
+            kind = "recovery"
+            full = cycle.recovery_load(last_build)
+        else:
+            kind = "build"
+            full = cycle.next_build_load(last_build)
+    return kind, full, factor
+
+
+def _candidates(
+    inputs: OutlineInputs, name: PhaseName, full: float, days: int, fitness: float
+) -> list[tuple[SetBy, float]]:
+    """A week's candidate targets, in the order progression, ramp, ceiling: the progression's
+    `full` in proportion to its planned `days` (at least one), the most its phase's ramp
+    allows from `fitness`, and its phase's ceiling in proportion, each when there is one."""
+    share = days / DAYS_IN_A_WEEK
+    candidates: list[tuple[SetBy, float]] = [("progression", full * share)]
+    ramp = inputs.methodology.phase(name).constraint(MaxFitnessRampPerWeek)
+    if ramp is not None:
+        candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days)))
+    ceiling = inputs.ceilings.get(name)
+    if ceiling is not None:
+        candidates.append(("ceiling", ceiling * share))
+    return candidates
+
+
+@dataclass(frozen=True)
+class FirstWeek:
+    """What the methodology fills in an outline's first week, and the most a brief may ask.
+
+    `kind`, `planned_days`, `target` and `set_by` are what `build_outline` gives
+    the first week when no load is asked. `most` is the most load the week's
+    brief may set (decided by the athlete on 2026-12-08): in a build week the
+    lowest of what the ramp and the ceiling allow, None when its phase has
+    neither; in a recovery or a taper week its own target, so a brief can only
+    make it lighter; 0.0 in a week of no planned days.
+    """
+
+    kind: WeekKind
+    planned_days: int
+    target: float
+    set_by: SetBy
+    most: float | None
+
+
+def first_week(inputs: OutlineInputs) -> FirstWeek:
+    """What the methodology fills in the outline's first week, `first_target` not looked at."""
+    layout = _layout(inputs)
+    days = planned_days(layout.weeks[0], inputs.event_day)
+    kind, full, _ = _progression(inputs, layout, 0, inputs.reference_load, None)
+    if days == 0:
+        # A week with no planned days aims at nothing (spec 10.2).
+        return FirstWeek(kind, days, 0.0, "progression", 0.0)
+    candidates = _candidates(inputs, layout.names[0], full, days, inputs.fitness)
+    set_by, target = _lowest(candidates)
+    most: float | None
+    if kind == "build":
+        bounds = [value for name, value in candidates if name != "progression"]
+        most = min(bounds) if bounds else None
+    else:
+        most = target
+    return FirstWeek(kind, days, target, set_by, most)
+
+
+def build_outline(inputs: OutlineInputs) -> Outline:
+    """The outline the inputs give: its phases and each week's kind and target load.
+
+    With `first_target` the first week aims at it and is set by `brief`; a
+    `first_target` above `first_week`'s most by more than `TIED` is a
+    `ValueError`, since the caller checks the brief first
+    (`app.planner.brief.check`).
+    """
+    event = inputs.event_day
+    if inputs.first_target is not None:
+        most = first_week(inputs).most
+        if most is not None and inputs.first_target > most + TIED:
+            raise ValueError("the first week's target is above the most its brief may ask")
+    layout = _layout(inputs)
 
     fitness = inputs.fitness
     # The last build week as cut, in full-week terms; the reference load stands in.
@@ -314,44 +453,20 @@ def build_outline(inputs: OutlineInputs) -> Outline:
     # The taper week before, as cut and in full-week terms, with its factor.
     taper_before: tuple[float, float] | None = None
     built: list[OutlineWeek] = []
-    for index, (week, name) in enumerate(zip(weeks, names, strict=True)):
+    for index, (week, name) in enumerate(zip(layout.weeks, layout.names, strict=True)):
         days = planned_days(week, event)
         share = days / DAYS_IN_A_WEEK
-        kind: WeekKind
-        factor = 1.0
-        if name == "taper" and taper is not None:
-            kind = "taper"
-            factor = taper.factor(first_factor + index - before_taper)
-            if taper_before is None:
-                full = factor * last_build
-            else:
-                full = taper_before[0] * factor / taper_before[1]
-        else:
-            cycle = step_cycle(loaded.phase(name))
-            if event is not None:
-                place = (file_cycle.build_weeks - (before_taper - index)) % length
-            else:
-                place = (inputs.first_position + index) % length
-            if cycle.is_recovery_week(place):
-                kind = "recovery"
-                full = cycle.recovery_load(last_build)
-            else:
-                kind = "build"
-                full = cycle.next_build_load(last_build)
+        kind, full, factor = _progression(inputs, layout, index, last_build, taper_before)
 
         set_by: SetBy
-        if days == 0:
+        if index == 0 and inputs.first_target is not None:
+            set_by, target = "brief", inputs.first_target
+        elif days == 0:
             # A week with no planned days aims at nothing (spec 10.2).
             set_by, target = "progression", 0.0
         else:
-            candidates: list[tuple[SetBy, float]] = [("progression", full * share)]
-            ramp = loaded.phase(name).constraint(MaxFitnessRampPerWeek)
-            if ramp is not None:
-                candidates.append(("ramp", most_under_ramp(fitness, ramp.value, days)))
-            ceiling = inputs.ceilings.get(name)
-            if ceiling is not None:
-                candidates.append(("ceiling", ceiling * share))
-            set_by, target = _lowest(candidates)
+            set_by, target = _lowest(_candidates(inputs, name, full, days, fitness))
+        if days != 0:
             if kind == "build":
                 last_build = target / share
             elif kind == "taper":
@@ -360,4 +475,4 @@ def build_outline(inputs: OutlineInputs) -> Outline:
         built.append(OutlineWeek(week, name, kind, days, target, set_by))
         fitness = fitness_after(fitness, spread(target, days))
 
-    return Outline(phases=phases, weeks=tuple(built), event_day=event)
+    return Outline(phases=layout.phases, weeks=tuple(built), event_day=event)
