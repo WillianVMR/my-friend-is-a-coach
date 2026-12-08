@@ -94,6 +94,8 @@ const SPLIT_IS =
 const NO_SPLIT =
   'You have no split of your own: the plan splits each week by its default shares.'
 const SPLIT_OFF = 'With none, the plan splits each week by its default shares.'
+const SPLIT_KEPT =
+  'Your split names other sports than your profile does, so the plan does not read it. It is kept as it is unless you change this part.'
 const SPLIT_NOT_READ =
   'Your split names other sports than your profile does, so the plan does not read it.'
 
@@ -186,11 +188,14 @@ export function PreferencesSection() {
 
 /**
  * What stands in the form: the choices as made, and how many times it was
- * opened. `split` is the split as stored, sent while its part is hidden;
- * `splitOn` and `shares` are its part's, as typed, by sport.
+ * opened. `split` is the split as stored, sent while its part is hidden or
+ * untouched; `splitOn` and `shares` are its part's, as typed, by sport, and
+ * `splitTouched` says whether the box was turned or a share typed since the
+ * form opened: only then is the split sent as the part shows it.
  */
 interface Draft extends PreferencesSent {
   splitOn: boolean
+  splitTouched: boolean
   shares: Partial<Record<PracticedSport, string>>
   opened: number
 }
@@ -246,9 +251,12 @@ function Standing({
       bricks: preferences.bricks,
       // Sent as stored while its part is not shown, likewise.
       split: splitSent(preferences.split),
-      // On when a split is stored. The fields start from it when the plan
-      // reads it, and otherwise from where the server says a split starts.
-      splitOn: preferences.split !== null,
+      // On when the plan reads the split stored; off with none, and off for
+      // a split the plan does not read, which is kept unless the part is
+      // changed. The fields start from the split read, and otherwise from
+      // where the server says a split starts.
+      splitOn: preferences.split !== null && preferences.split_read,
+      splitTouched: false,
       shares: Object.fromEntries(
         (preferences.split_read && preferences.split !== null
           ? preferences.split
@@ -279,7 +287,9 @@ function Standing({
         easy_rides: draft.easy_rides,
         long_run_day: draft.long_run_day,
         bricks: inWeekdayOrder(draft.bricks),
-        split: !splitShown
+        // The split as stored unless its part is shown and was changed, so
+        // a save never changes a split the athlete did not touch.
+        split: !(splitShown && draft.splitTouched)
           ? draft.split
           : draft.splitOn
             ? Object.fromEntries(
@@ -358,13 +368,16 @@ function Standing({
               {preferences.split === null ? (
                 <p className={styles.wish}>{NO_SPLIT}</p>
               ) : (
-                <Figures
-                  label="Your own split"
-                  figures={preferences.split.map(({ sport, percent }) => ({
-                    name: SPORT_NAMES[sport],
-                    value: `${percent}%`,
-                  }))}
-                />
+                // Apart from the button under it, as the lines of the other parts are.
+                <div className={styles.splitShares}>
+                  <Figures
+                    label="Your own split"
+                    figures={preferences.split.map(({ sport, percent }) => ({
+                      name: SPORT_NAMES[sport],
+                      value: `${percent}%`,
+                    }))}
+                  />
+                </div>
               )}
               {preferences.split !== null && !preferences.split_read && (
                 <p className={styles.wish}>{SPLIT_NOT_READ}</p>
@@ -386,6 +399,7 @@ function Standing({
           runs={runs}
           sports={bricksShown ? sports : null}
           splitRules={preferences.split_rules}
+          notRead={preferences.split !== null && !preferences.split_read}
           sending={sending}
           failure={failure}
           onType={(changes) =>
@@ -413,6 +427,7 @@ function PreferencesForm({
   runs,
   sports,
   splitRules,
+  notRead,
   sending,
   failure,
   onType,
@@ -426,6 +441,8 @@ function PreferencesForm({
   sports: PracticedSport[] | null
   /** What a split is held to, for the hint: the server's. */
   splitRules: Preferences['split_rules']
+  /** A split is stored that the plan does not read: it is kept unless the part is changed. */
+  notRead: boolean
   sending: boolean
   failure: unknown
   onType: (changes: Partial<Draft>) => void
@@ -585,7 +602,9 @@ function PreferencesForm({
             <input
               type="checkbox"
               checked={draft.splitOn}
-              onChange={(event) => onType({ splitOn: event.target.checked })}
+              onChange={(event) =>
+                onType({ splitOn: event.target.checked, splitTouched: true })
+              }
             />
             Set your own split
           </label>
@@ -614,6 +633,7 @@ function PreferencesForm({
                               ...draft.shares,
                               [sport]: event.target.value,
                             },
+                            splitTouched: true,
                           })
                         }
                       />
@@ -623,7 +643,7 @@ function PreferencesForm({
               </div>
             </>
           ) : (
-            <p className={styles.hint}>{SPLIT_OFF}</p>
+            <p className={styles.hint}>{notRead ? SPLIT_KEPT : SPLIT_OFF}</p>
           )}
         </fieldset>
       )}

@@ -1147,28 +1147,130 @@ describe('your own split', () => {
     ])
   })
 
-  it('starts from where the server says when the split stored is not read, a field for each sport of the profile', async () => {
-    const { part } = await startChanging({
-      [PROFILE]: bikeAndRun,
-      [PREFERENCES]: json(
-        preferences({
-          split: [
-            { sport: 'bike', percent: 50 },
-            { sport: 'swim', percent: 50 },
-          ],
-          split_read: false,
-          split_start: [
-            { sport: 'bike', percent: 65 },
-            { sport: 'run', percent: 35 },
-          ],
-        }),
-      ),
-    })
+  /** A stored split the plan does not read: of the bike and the swim, the profile naming the bike and the run. */
+  const notRead = {
+    [PROFILE]: bikeAndRun,
+    [PREFERENCES]: json(
+      preferences({
+        split: [
+          { sport: 'bike', percent: 50 },
+          { sport: 'swim', percent: 50 },
+        ],
+        split_read: false,
+        split_start: [
+          { sport: 'bike', percent: 65 },
+          { sport: 'run', percent: 35 },
+        ],
+      }),
+    ),
+    [SAVE]: json(preferencesExample),
+  }
+  const KEPT =
+    'Your split names other sports than your profile does, so the plan does not read it. It is kept as it is unless you change this part.'
 
+  it('opens off for a split stored that is not read, and says it is kept unless the part is changed', async () => {
+    const { part } = await startChanging(notRead)
+
+    expect(
+      part().getByRole('checkbox', { name: 'Set your own split' }),
+    ).not.toBeChecked()
+    expect(shares(part())).toEqual([])
+    expect(part().getByText(KEPT)).toBeInTheDocument()
+    expect(
+      part().queryByText(
+        'With none, the plan splits each week by its default shares.',
+      ),
+    ).toBeNull()
+  })
+
+  it('says nothing of a split kept for a split read', async () => {
+    const read = await startChanging({ [PROFILE]: bikeAndRun })
+    expect(read.part().queryByText(KEPT)).toBeNull()
+  })
+
+  it('says nothing of a split kept when none is stored', async () => {
+    const { part } = await startChanging({
+      [PREFERENCES]: json(preferences({ split: null, split_read: false })),
+    })
+    expect(part().queryByText(KEPT)).toBeNull()
+  })
+
+  it('sends a split that is not read back as stored when another field is changed', async () => {
+    const { calls, user, form } = await startChanging(notRead)
+
+    await user.selectOptions(
+      form.getByRole('combobox', { name: 'Rest day' }),
+      'Friday',
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toEqual({
+      long_ride_day: 'sat',
+      rest_day: 'fri',
+      easy_rides: 'trainer',
+      long_run_day: 'thu',
+      bricks: { sat: 'bike_run' },
+      split: { bike: 50, swim: 50 },
+    })
+  })
+
+  it('turned on over a split that is not read, starts from where the server says and sends those shares', async () => {
+    const { calls, user, part, form } = await startChanging(notRead)
+
+    await user.click(
+      part().getByRole('checkbox', { name: 'Set your own split' }),
+    )
     expect(shares(part())).toEqual([
       ['Bike, in %', '65'],
       ['Run, in %', '35'],
     ])
+    expect(part().queryByText(KEPT)).toBeNull()
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      split: { bike: 65, run: 35 },
+    })
+  })
+
+  it('turned on and off again over a split that is not read, sends none', async () => {
+    const { calls, user, part, form } = await startChanging(notRead)
+
+    const box = part().getByRole('checkbox', { name: 'Set your own split' })
+    await user.click(box)
+    await user.click(box)
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({ split: null })
+  })
+
+  it('sends a split read and left untouched as it is', async () => {
+    const { calls, user, form } = await startChanging({
+      [SAVE]: json(preferencesExample),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Outdoors' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      easy_rides: 'outdoor',
+      split: { bike: 45, run: 35, swim: 20 },
+    })
+  })
+
+  it('sends none when none is stored and the part is left untouched', async () => {
+    const { calls, user, form } = await startChanging({
+      [PREFERENCES]: json(preferences({ split: null, split_read: false })),
+      [SAVE]: json(preferences({ split: null, split_read: false })),
+    })
+
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({ split: null })
   })
 
   it('sends each share as typed, as an object, and shows the answer', async () => {
@@ -1207,7 +1309,7 @@ describe('your own split', () => {
     ).toEqual({ Bike: '40%', Run: '35%', Swim: '25%' })
   })
 
-  it('sends null once turned off', async () => {
+  it('sends null once a split read is turned off', async () => {
     const { calls, user, part, form } = await startChanging({
       [SAVE]: json(preferences({ split: null, split_read: false })),
     })
