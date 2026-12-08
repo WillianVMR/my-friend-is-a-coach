@@ -31,8 +31,9 @@ from app.athlete.availability import overrides_from, stored_limits, stored_week
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.methodology import standing, stored_choice
-from app.athlete.preferences import stored_preferences
+from app.athlete.preferences import Preferences, stored_preferences
 from app.athlete.profile import sports_of
+from app.athlete.split import names_exactly
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.db.models import Athlete, DailyLoad, Plan, PlanPhase, PlanWeek, SyncState
@@ -699,6 +700,8 @@ def week_reading(
       read only when its sport is planned; no heart rate of the run;
     - the weekly template, the limits and the preferences as stored, defaults
       included;
+    - the athlete's own split, when it names exactly the planned sports, else
+      none (`own_split`; decided by the athlete on 2026-12-08, events, stage 3);
     - the event from the event in force today (`event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
@@ -751,8 +754,26 @@ def week_reading(
         brief=brief,
         brief_by="athlete",
         brief_why=why,
+        split=own_split(preferences, sports),
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+def own_split(
+    preferences: Preferences, sports: Sequence[Sport]
+) -> tuple[tuple[Sport, int], ...] | None:
+    """The athlete's own split as a plan of `sports` reads it (`PlanInputs.split`): each
+    planned sport and its whole percent in the order of `sports`, which is bike, run,
+    swim, when the stored split names exactly those sports (`names_exactly`); else None,
+    and the plan is made as with none (decided by the athlete on 2026-12-08, events,
+    stage 3). A triathlon's format changes no split."""
+    split = preferences.split
+    if split is None or not names_exactly(split, sports):
+        return None
+    shares = dict(split)
+    # A stored split passed the rule of `app.athlete.split` when it was saved, so
+    # each share is a whole number, held as a float once read back: `int` is exact.
+    return tuple((sport, int(shares[sport])) for sport in sports)
 
 
 def asked_reading(
