@@ -229,7 +229,7 @@ class BriefSent(_Sent):
     load: float | None = None
     # Each planned sport's share of the week, in whole percents. A share is taken as
     # typed, a number of any kind, so that one that is not whole is refused with a
-    # fixed sentence (`_brief_of`) and not with the framework's list.
+    # fixed sentence (`brief_of`) and not with the framework's list.
     split: dict[Sport, float] | None = None
     # The bricks of this week, in any order; the empty list for no brick.
     bricks: list[BrickSent] | None = None
@@ -619,13 +619,16 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
     whatever `replace` says (`store.ALREADY_BEGUN`).
 
     The week's brief, when sent, is part of the request (the week brief, stage
-    3): one its shape refuses is a 422 with a fixed sentence (`_brief_of`), and
+    3): one its shape refuses is a 422 with a fixed sentence (`brief_of`), and
     one the brief's check refuses a 422 with its case's sentence, both having
     written nothing. The same request means the same week and the same brief
     before and after it was carried out, and the same plan twice writes
     nothing (decided), so this is safe to send twice.
     """
-    brief, why = _brief_of(said.brief)
+    try:
+        brief, why = brief_of(said.brief)
+    except BriefShapeRefused as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
     installed = request.app.state.methodologies
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
@@ -980,22 +983,31 @@ _MADE_WITH: dict[Sport, tuple[stored_thresholds.Kind, ...]] = {
 # --- the week's brief (the week brief, stage 3) -------------------------------------------
 
 
-def _unprocessable(sentence: str) -> HTTPException:
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, sentence)
+class BriefShapeRefused(Exception):
+    """A brief whose shape cannot be (`brief_of`): `sentence` is its fixed sentence,
+    `DAY_WITHOUT_SPORT`, `NOT_A_BRIEF` or `WHY_TOO_LONG`. Generate's route answers it
+    with a 422 (step C3 of the coach)."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
 
 
-def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
-    """The brief and its reason a Generate was sent, or (None, None) for none.
+def brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
+    """The brief and its reason, as sent, or (None, None) for none. Generate's route
+    asks it, and so will the coach's draft (step C3 of the coach), so the two judge a
+    brief's shape alike.
 
     A brief whose every field is null is no brief, and its reason is dropped. The
     server puts the bricks in weekday order and each day's sports in the order
     bike, run, swim, as it orders the profile's sports, then the constructors
-    judge the rest. Refused with a 422 and a fixed sentence, in this order: a day
-    with no sport (`DAY_WITHOUT_SPORT`), a share of the split that is not finite
-    or not whole, anything `WeekBrief` or `KeyChoice` refuses, a weekday with two
-    bricks or a day naming a sport twice among them (`NOT_A_BRIEF`), a reason of
-    more than `WHY_MOST` characters (`WHY_TOO_LONG`). A whole share sent as a
-    float (`50.0`) is taken as its whole number. A reason of only spaces is none.
+    judge the rest. Refused with `BriefShapeRefused` and a fixed sentence, in this
+    order: a day with no sport (`DAY_WITHOUT_SPORT`), a share of the split that is
+    not finite or not whole, anything `WeekBrief` or `KeyChoice` refuses, a weekday
+    with two bricks or a day naming a sport twice among them (`NOT_A_BRIEF`), a
+    reason of more than `WHY_MOST` characters (`WHY_TOO_LONG`). A whole share sent
+    as a float (`50.0`) is taken as its whole number. A reason of only spaces is
+    none.
     """
     if sent is None:
         return None, None
@@ -1003,11 +1015,11 @@ def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
     if all(one is None for one in fields):
         return None, None
     if sent.days is not None and any(not sports for sports in sent.days.values()):
-        raise _unprocessable(DAY_WITHOUT_SPORT)
+        raise BriefShapeRefused(DAY_WITHOUT_SPORT)
     split: dict[Sport, int] | None = None
     if sent.split is not None:
         if any(not math.isfinite(one) or not one.is_integer() for one in sent.split.values()):
-            raise _unprocessable(NOT_A_BRIEF)
+            raise BriefShapeRefused(NOT_A_BRIEF)
         split = {sport: int(one) for sport, one in sent.split.items()}
     try:
         brief = WeekBrief(
@@ -1034,10 +1046,10 @@ def _brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
             long=sent.long,
         )
     except ValueError:
-        raise _unprocessable(NOT_A_BRIEF) from None
+        raise BriefShapeRefused(NOT_A_BRIEF) from None
     why = sent.why
     if why is not None and len(why) > WHY_MOST:
-        raise _unprocessable(WHY_TOO_LONG)
+        raise BriefShapeRefused(WHY_TOO_LONG)
     if why is not None and not why.strip():
         why = None
     return brief, why
