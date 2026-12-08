@@ -1838,6 +1838,11 @@ export type CommandSent =
       /** An easy template's length; none for a key one, whose level sets it. */
       seconds?: number | null
     }
+  /** A stored change of the week's current plan, by its id (step 13 of stage 3). */
+  | { type: 'revert_change'; change: string }
+
+/** A command's `type`, as a change of the History lists its kinds. */
+export type CommandKind = CommandSent['type']
 
 /** What POST /commands/preview takes: the Monday of the week and the commands, in order. */
 export interface PreviewSent {
@@ -1881,7 +1886,7 @@ export interface ChangeEntry {
   /** Who made it; only "athlete" yet. */
   actor: string
   /** The commands' own `type`s, in the order sent. */
-  kinds: string[]
+  kinds: CommandKind[]
   /** For a revert, the change it reverts; null for any other change. */
   reverts: RevertedChange | null
   /** A revert of it stands that was not itself reverted. */

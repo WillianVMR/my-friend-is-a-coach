@@ -9,6 +9,7 @@ import type {
   EditOptions,
   PlanWeeks,
   PreviewSent,
+  WeekHistory,
 } from './types'
 import { whenAwake } from './wake'
 
@@ -20,6 +21,9 @@ import { whenAwake } from './wake'
  */
 
 export type {
+  ChangedSession,
+  ChangeEntry,
+  CommandKind,
   CommandsApplied,
   CommandSent,
   CommandsPreview,
@@ -28,8 +32,11 @@ export type {
   EditOptions,
   EditSessionOptions,
   EditTemplate,
+  HistorySession,
+  PlanHistory,
   PreviewSide,
   SessionCommand,
+  WeekHistory,
 } from './types'
 
 /**
@@ -57,6 +64,35 @@ export function useEditOptions(weekStart: string) {
           ),
         signal,
       ),
+  })
+}
+
+/**
+ * Where the History of the week from a Monday is kept, once read (step 13 of
+ * stage 3). It is under the plan's key, so that an apply, answered or failed,
+ * asks it again with everything else (`askAgainAfterEdit`), and so does a
+ * Generate (`showGenerated`), since a week generated again has a new current
+ * plan.
+ */
+export const weekHistoryKey = (weekStart: string) =>
+  ['plan', 'changes', weekStart] as const
+
+/**
+ * The History of the week from `weekStart`: every plan that generated it,
+ * newest first, each with its changes, newest first, and whether each takes
+ * a revert now (spec 12.4, 16). Asked only while `enabled`: the History is
+ * read once it is first opened. Writes nothing, so it waits for a sleeping
+ * server like any read.
+ */
+export function useWeekHistory(weekStart: string, enabled: boolean) {
+  return useQuery({
+    queryKey: weekHistoryKey(weekStart),
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<WeekHistory>(`/api/v1/changes?week_start=${weekStart}`),
+        signal,
+      ),
+    enabled,
   })
 }
 
