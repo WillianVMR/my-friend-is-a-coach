@@ -39,13 +39,13 @@ State = Literal["in_force", "past", "set_aside"]
 Status = Literal["active", "set_aside"]
 Priority = Literal["A", "B", "C"]
 Discipline = Literal["cycling", "running", "swimming", "triathlon"]
-Format = Literal["sprint", "olympic", "half", "full", "custom"]
+NamedFormat = Literal["sprint", "olympic", "half", "full"]
+Format = NamedFormat | Literal["custom"]
 Sport = Literal["bike", "run", "swim"]
 
 EVENT = "event"
 TRIATHLON = "triathlon"
 SWIMMING = "swimming"
-CUSTOM = "custom"
 
 # The sports of each discipline, set by the server, in the order bike, run, swim.
 SPORTS: dict[Discipline, tuple[Sport, ...]] = {
@@ -72,7 +72,7 @@ class Legs:
 # The legs of the named formats of a triathlon, in the order the API lists
 # them: the standard distances, rounded as written here. They are a default
 # until the athlete has reviewed them (R9).
-FORMATS: dict[Format, Legs] = {
+FORMATS: dict[NamedFormat, Legs] = {
     "sprint": Legs(swim_m=750, bike_m=20_000, run_m=5_000),
     "olympic": Legs(swim_m=1_500, bike_m=40_000, run_m=10_000),
     "half": Legs(swim_m=1_900, bike_m=90_000, run_m=21_100),
@@ -268,7 +268,7 @@ def _triathlon_legs(event_format: Format | None, legs: LegsSent | None) -> tuple
     """
     if event_format is None:
         raise Refused(NEEDS_A_FORMAT)
-    if event_format != CUSTOM:
+    if event_format != "custom":
         return event_format, FORMATS[event_format]
     if legs is None or legs.swim_km is None or legs.bike_km is None or legs.run_km is None:
         raise Refused(NEEDS_EACH_LEG)

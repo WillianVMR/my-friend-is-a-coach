@@ -700,3 +700,18 @@ def test_the_coach_examples_say_what_the_code_says() -> None:
     (reply,) = [one for one in shown["messages"] if one["id"] == done["message_id"]]
     assert (reply["role"], reply["unsupported_numbers"]) == ("coach", done["unsupported_numbers"])
     assert done["tokens"] == shown["tokens"]
+
+
+def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
+    """The named formats and the Olympic event in force are the rules' own legs."""
+    example = json.loads((_examples() / "goals.json").read_text())
+
+    assert example["formats"] == [one.model_dump(mode="json") for one in goals.FORMATS]
+    # The table's Olympic legs, 1,500 m, 40,000 m and 10,000 m, in kilometres.
+    in_force = example["in_force"]
+    assert (in_force["discipline"], in_force["format"]) == ("triathlon", "olympic")
+    assert in_force["legs"] == {"swim_km": 1.5, "bike_km": 40, "run_km": 10}
+    # 1.5 + 40 + 10 = 51.5 km.
+    assert in_force["distance_km"] == 51.5
+    # At least one earlier event is a cycling one.
+    assert "cycling" in {one["discipline"] for one in example["earlier"]}

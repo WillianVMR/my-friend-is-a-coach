@@ -3,21 +3,31 @@
   "last_day": "2028-11-30",
   "bounds": {
     "distance_km": { "min": 1, "max": 1000 },
+    "swim_km": { "min": 0.1, "max": 100 },
     "duration": { "min": "0:10", "max": "48:00" },
     "name_length": { "min": 1, "max": 80 }
   },
+  "formats": [
+    { "id": "sprint", "swim_km": 0.75, "bike_km": 20, "run_km": 5 },
+    { "id": "olympic", "swim_km": 1.5, "bike_km": 40, "run_km": 10 },
+    { "id": "half", "swim_km": 1.9, "bike_km": 90, "run_km": 21.1 },
+    { "id": "full", "swim_km": 3.8, "bike_km": 180, "run_km": 42.2 }
+  ],
   "in_force": {
     "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d01",
     "type": "event",
     "state": "in_force",
-    "name": "Made-up Gran Fondo",
-    "discipline": "cycling",
-    "sports": ["bike"],
-    "date": "2027-05-16",
-    "distance_km": 120.5,
-    "duration": "5:30",
+    "name": "Made-up Lake Triathlon",
+    "discipline": "triathlon",
+    "sports": ["bike", "run", "swim"],
+    "format": "olympic",
+    "legs": { "swim_km": 1.5, "bike_km": 40, "run_km": 10 },
+    "date": "2027-06-20",
+    "distance_km": 51.5,
+    "duration": "2:45",
     "priority": "A",
-    "can_take_back": false
+    "can_take_back": false,
+    "not_practiced": ["swim"]
   },
   "earlier": [
     {
@@ -27,11 +37,14 @@
       "name": "Made-up Hill Climb",
       "discipline": "cycling",
       "sports": ["bike"],
+      "format": null,
+      "legs": null,
       "date": "2027-03-07",
       "distance_km": 42.195,
       "duration": null,
       "priority": "B",
-      "can_take_back": false
+      "can_take_back": false,
+      "not_practiced": []
     },
     {
       "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d03",
@@ -40,11 +53,14 @@
       "name": "Made-up Autumn Century",
       "discipline": "cycling",
       "sports": ["bike"],
+      "format": null,
+      "legs": null,
       "date": "2026-10-11",
       "distance_km": null,
       "duration": "0:45",
       "priority": "C",
-      "can_take_back": false
+      "can_take_back": false,
+      "not_practiced": []
     }
   ]
 }

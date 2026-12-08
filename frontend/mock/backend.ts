@@ -2371,18 +2371,30 @@ const BASE_GOAL: Goal = {
   name: null,
   discipline: null,
   sports: ['bike'],
+  format: null,
+  legs: null,
   date: null,
   distance_km: null,
   duration: null,
   priority: null,
   can_take_back: false,
+  not_practiced: [],
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
   distance_km: { min: 1, max: 1000 },
+  swim_km: { min: 0.1, max: 100 },
   duration: { min: '0:10', max: '48:00' },
   name_length: { min: 1, max: 80 },
 }
+
+/** The named formats of a triathlon, as the server's table gives them. */
+const GOAL_FORMATS: Goals['formats'] = [
+  { id: 'sprint', swim_km: 0.75, bike_km: 20, run_km: 5 },
+  { id: 'olympic', swim_km: 1.5, bike_km: 40, run_km: 10 },
+  { id: 'half', swim_km: 1.9, bike_km: 90, run_km: 21.1 },
+  { id: 'full', swim_km: 3.8, bike_km: 180, run_km: 42.2 },
+]
 
 function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
   const state = stateOf(one)
@@ -2393,6 +2405,8 @@ function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
     name: one.name,
     discipline: 'cycling',
     sports: ['bike'],
+    format: null,
+    legs: null,
     date: one.date,
     distance_km: one.distance_km,
     duration: one.duration === null ? null : durationText(one.duration),
@@ -2401,6 +2415,7 @@ function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
       eventInForce(events) === undefined,
+    not_practiced: [],
   }
 }
 
@@ -2413,6 +2428,7 @@ function goals(inputs: Inputs, history: History): Goals {
       today: null,
       last_day: null,
       bounds: GOAL_BOUNDS,
+      formats: GOAL_FORMATS,
       in_force: null,
       earlier: [],
     }
@@ -2423,6 +2439,7 @@ function goals(inputs: Inputs, history: History): Goals {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
     bounds: GOAL_BOUNDS,
+    formats: GOAL_FORMATS,
     in_force: current ? goalOf(current, events) : BASE_GOAL,
     earlier: events
       .filter((one) => one !== current)

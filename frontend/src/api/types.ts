@@ -870,6 +870,27 @@ export type GoalState = 'in_force' | 'past' | 'set_aside'
 
 export type GoalPriority = 'A' | 'B' | 'C'
 
+/** The disciplines of an event. */
+export type GoalDiscipline = 'cycling' | 'running' | 'swimming' | 'triathlon'
+
+/** The named formats of a triathlon. */
+export type NamedTriathlonFormat = 'sprint' | 'olympic' | 'half' | 'full'
+
+/** The formats of a triathlon: a named one, or custom distances per leg. */
+export type TriathlonFormat = NamedTriathlonFormat | 'custom'
+
+/** A triathlon's three legs, in kilometres. */
+export interface TriathlonLegs {
+  swim_km: number
+  bike_km: number
+  run_km: number
+}
+
+/** A named format of a triathlon and its legs, from the server's table. */
+export interface TriathlonFormatLegs extends TriathlonLegs {
+  id: NamedTriathlonFormat
+}
+
 /** What the athlete trains for: a stored event, or the base when no event is in force. */
 export interface Goal {
   /** Null for the base, which is no stored row. */
@@ -878,16 +899,24 @@ export interface Goal {
   state: GoalState
   /** Null for the base. */
   name: string | null
-  discipline: 'cycling' | null
+  /** Null for the base. */
+  discipline: GoalDiscipline | null
+  /** Set by the server, in the order bike, run, swim; for the base, the profile's sports. */
   sports: ('bike' | 'run' | 'swim')[]
+  /** A triathlon's format and legs; null for any other discipline and the base. */
+  format: TriathlonFormat | null
+  legs: TriathlonLegs | null
   /** The day of the event, on the athlete's calendar, as YYYY-MM-DD. Null for the base. */
   date: string | null
+  /** For a triathlon, its three legs added up. */
   distance_km: number | null
   /** Hours without a leading zero and two digits of minutes: "5:30". */
   duration: string | null
   priority: GoalPriority | null
   /** Set aside, its day not passed, and no event in force: the server says so. */
   can_take_back: boolean
+  /** The event's sports the profile does not name, in the order bike, run, swim; empty for the base. */
+  not_practiced: ('bike' | 'run' | 'swim')[]
 }
 
 export interface GoalRange<T> {
@@ -897,7 +926,10 @@ export interface GoalRange<T> {
 
 /** What may be sent at all. Outside them the server refuses with a fixed sentence. */
 export interface GoalBounds {
+  /** Every distance and leg but a swim's. */
   distance_km: GoalRange<number>
+  /** A swimming event's distance and a custom triathlon's swim leg. */
+  swim_km: GoalRange<number>
   duration: GoalRange<string>
   name_length: GoalRange<number>
 }
@@ -908,19 +940,32 @@ export interface Goals {
   /** The latest day an event may be on. Null before there is an athlete. */
   last_day: string | null
   bounds: GoalBounds
+  /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
+  formats: TriathlonFormatLegs[]
   /** The event in force, else the base. Null before there is an athlete. */
   in_force: Goal | null
   /** Past and set-aside events, latest event day first, then latest created first. */
   earlier: Goal[]
 }
 
-/** An event the athlete sets (POST /goals). The server checks every field. */
+/**
+ * An event the athlete sets (POST /goals). The server checks every field, and
+ * reads no format or legs for a single sport, and for a triathlon no distance,
+ * and legs only for a custom format.
+ */
 export interface EventSent {
   type: 'event'
   name: string
-  discipline: 'cycling'
+  discipline: GoalDiscipline
   /** As YYYY-MM-DD. */
   date: string
+  format?: TriathlonFormat | null
+  /** Each leg in kilometres, or null. */
+  legs?: {
+    swim_km: number | null
+    bike_km: number | null
+    run_km: number | null
+  } | null
   distance_km: number | null
   /** Hours and minutes, like "5:30"; null when not given. */
   duration: string | null

@@ -39,9 +39,28 @@ const json = (body: unknown) => () => Response.json(body)
 const refused = (status: number, detail: string) => () =>
   Response.json({ detail }, { status })
 
-const GRAN_FONDO = goalsExample.in_force!
+/**
+ * A cycling event in force. The example's is a triathlon, which the form cannot
+ * set yet ("Only cycling events can be set so far"), so these tests put a
+ * cycling one in its place.
+ */
+const GRAN_FONDO: Goal = {
+  ...goalsExample.in_force!,
+  name: 'Made-up Gran Fondo',
+  discipline: 'cycling',
+  sports: ['bike'],
+  format: null,
+  legs: null,
+  date: '2027-05-16',
+  distance_km: 120.5,
+  duration: '5:30',
+  priority: 'A',
+  not_practiced: [],
+}
 const HILL_CLIMB = goalsExample.earlier[0]!
 const AUTUMN_CENTURY = goalsExample.earlier[1]!
+/** The example with the cycling event in force. */
+const CYCLING_GOALS: Goals = { ...goalsExample, in_force: GRAN_FONDO }
 const CHANGE = `PUT /api/v1/goals/${GRAN_FONDO.id}`
 const TAKE_BACK = `PUT /api/v1/goals/${HILL_CLIMB.id}`
 
@@ -53,16 +72,19 @@ const BASE: Goal = {
   name: null,
   discipline: null,
   sports: ['bike'],
+  format: null,
+  legs: null,
   date: null,
   distance_km: null,
   duration: null,
   priority: null,
   can_take_back: false,
+  not_practiced: [],
 }
 
 /** The example with some of its fields changed. */
 const goals = (changes: Partial<Goals>): Goals => ({
-  ...goalsExample,
+  ...CYCLING_GOALS,
   ...changes,
 })
 
@@ -88,7 +110,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
-    [GOALS]: json(goalsExample),
+    [GOALS]: json(CYCLING_GOALS),
     [AVAILABILITY]: json(availabilityExample),
     [OVERRIDES]: json(availabilityOverridesExample),
     [PREFERENCES]: json(preferencesExample),
@@ -331,7 +353,7 @@ describe('the goal', () => {
     const calls = backend({
       [GOALS]: () => {
         if (!up) throw new TypeError('Failed to fetch')
-        return Response.json(goalsExample)
+        return Response.json(CYCLING_GOALS)
       },
       [HEALTH]: () => {
         up = true
