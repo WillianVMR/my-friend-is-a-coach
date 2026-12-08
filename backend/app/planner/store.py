@@ -889,6 +889,10 @@ def generate(
     - `ALREADY_PLANNED` when the week is planned, the plan made differs from
       the one that holds it, and `replace` is false.
 
+    The last three, and whether a stored plan answers, are judged in one place,
+    `what_generate_answers`, which a draft of the week asks too (step C3 of the
+    coach).
+
     The athlete's row is held first: one Generate at a time, and no input
     changes under it (a ruling). When the newest plan of the week was made with
     the same methodology file and from the same inputs (`same_inputs`) and its
@@ -908,31 +912,124 @@ def generate(
     reading, inputs = asked_reading(
         session, athlete, installed, today, week_start, brief, why, by=by
     )
-    week = reading.week
     made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
         raise BriefRefused(made.case)
     if isinstance(made, Refusal):
         raise Refused(refusal_text(made))
-    copy = parameters(made)
-    methodology = inputs.methodology
-    holding = newest_plan_of_week(session, athlete.id, reading.week.first_day)
+    answer = what_generate_answers(session, athlete.id, reading, made)
+    if answer.stored is not None:
+        return answer.stored
+    if answer.in_the_way is not None:
+        raise Refused(answer.in_the_way)
+    if answer.planned and not replace:
+        raise Refused(ALREADY_PLANNED)
+    return _store(session, athlete, made, parameters(made), now)
+
+
+@dataclass(frozen=True)
+class GenerateAnswer:
+    """What Generate answers for a plan made, as `what_generate_answers` judges it
+    (step C3 of the coach).
+
+    `stored` is the plan already stored that Generate answers with, writing
+    nothing, or None; `in_the_way` the sentence Generate refuses with whatever
+    `replace` says, `ALREADY_BEGUN` or `HOLDS_LOCKED`, or None, and always None
+    when a stored plan answers; `planned` whether the week is planned, so that
+    Generate refuses with `ALREADY_PLANNED` unless asked to replace it; `edited`
+    whether that planned week was changed by hand (`GeneratedWeek.edited`),
+    False when it is not planned. With none of them, Generate stores the plan.
+    """
+
+    stored: Plan | None
+    in_the_way: str | None
+    planned: bool
+    edited: bool
+
+
+def what_generate_answers(
+    session: Session, athlete_id: uuid.UUID, reading: GenerateReading, made: MadePlan
+) -> GenerateAnswer:
+    """What Generate answers for `made`, the plan made from `reading`'s inputs, as the
+    tables stand. It reads and writes nothing else, and takes no lock: `generate` acts
+    on it, and so does a draft (`draft_week`), so the order lives here alone (step C3
+    of the coach).
+
+    In `generate`'s order: when the newest plan of the week was made with the same
+    methodology file and from the same inputs (`same_inputs`) and its week is not
+    edited, that plan answers; else, when the week is planned and its Monday is
+    today or earlier, `ALREADY_BEGUN`; else, when the holding plan's week has a
+    session locked and listed, `HOLDS_LOCKED`.
+    """
+    week = reading.week
+    methodology = made.inputs.methodology
+    holding = newest_plan_of_week(session, athlete_id, week.first_day)
+    edited = holding is not None and generated_week(session, holding).edited
     if (
         holding is not None
         and holding.methodology_id == methodology.methodology.id
         and holding.methodology_hash == methodology.sha256
-        and same_inputs(holding.parameters, copy)
+        and same_inputs(holding.parameters, parameters(made))
         # A lock alone is no edit, so a week only locked still answers its plan.
-        and not generated_week(session, holding).edited
+        and not edited
     ):
-        return holding
-    if reading.planned and week.first_day <= today:
-        raise Refused(ALREADY_BEGUN)
-    if holding is not None and _holds_locked(session, holding):
-        raise Refused(HOLDS_LOCKED)
-    if reading.planned and not replace:
-        raise Refused(ALREADY_PLANNED)
-    return _store(session, athlete, made, copy, now)
+        return GenerateAnswer(stored=holding, in_the_way=None, planned=True, edited=False)
+    in_the_way = None
+    if reading.planned and week.first_day <= reading.today:
+        in_the_way = ALREADY_BEGUN
+    elif holding is not None and _holds_locked(session, holding):
+        in_the_way = HOLDS_LOCKED
+    return GenerateAnswer(
+        stored=None, in_the_way=in_the_way, planned=reading.planned, edited=edited
+    )
+
+
+@dataclass(frozen=True)
+class Draft:
+    """A week drafted (`draft_week`; step C3 of the coach): the week Generate makes now,
+    what `make_plan` gave for it (a plan made, a refused week or a refused brief), and,
+    for a plan made, what Generate would answer for it now; None otherwise."""
+
+    week: Week
+    made: MadePlan | Refusal | BriefRefusal
+    answer: GenerateAnswer | None
+
+
+def draft_week(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+    *,
+    brief: WeekBrief | None,
+    why: str | None,
+    by: BriefBy,
+) -> Draft:
+    """The week Generate makes now (`next_week`, the week GET /plan names as next), made
+    in memory with `brief`, filled by `by` for the reason `why`, and judged as Generate
+    would judge it now (`what_generate_answers`). Step C3 of the coach: the coach's
+    draft of a week's brief.
+
+    It reads what Generate reads (`asked_reading`) and makes the plan as Generate
+    makes it (`make_plan`), so a brief it builds is one Generate builds from the same
+    tables at the same moment. It takes no lock and stores nothing: the caller's
+    session may be closed without a commit. Raises `Refused` as `asked_reading`
+    does, with the sentences of what is missing. A refused brief or a refused week
+    is a value, not an exception.
+    """
+    today = today_of(athlete, now)
+    week = next_week(today, planned_mondays(session, athlete.id))
+    reading, inputs = asked_reading(
+        session, athlete, installed, today, week.first_day, brief, why, by=by
+    )
+    made = make_plan(inputs)
+    if isinstance(made, MadePlan):
+        return Draft(
+            week=reading.week,
+            made=made,
+            answer=what_generate_answers(session, athlete.id, reading, made),
+        )
+    return Draft(week=reading.week, made=made, answer=None)
 
 
 def _holds_locked(session: Session, plan: Plan) -> bool:
