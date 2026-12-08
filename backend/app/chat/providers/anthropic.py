@@ -21,14 +21,25 @@ What a request holds:
 """
 
 import copy
-from collections.abc import Sequence
+import json
+import logging
+from collections import Counter
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
+import anthropic
+from anthropic.lib.streaming import ParsedBetaContentBlockStopEvent, ParsedBetaMessageStopEvent
 from anthropic.types.anthropic_beta_param import AnthropicBetaParam
 from anthropic.types.beta import (
     BetaContentBlockParam,
+    BetaMessage,
     BetaMessageParam,
+    BetaRawContentBlockDeltaEvent,
+    BetaRawContentBlockStartEvent,
+    BetaRawMessageDeltaEvent,
+    BetaRawMessageStartEvent,
+    BetaStopReason,
     BetaTextBlockParam,
     BetaThinkingConfigAdaptiveParam,
     BetaToolParam,
@@ -36,8 +47,26 @@ from anthropic.types.beta import (
     BetaToolUseBlockParam,
 )
 
-from app.chat.contract import JSON, Message, Text, ToolCall, ToolResult, ToolSpec
+from app.chat.contract import (
+    JSON,
+    Alive,
+    AnswerEnd,
+    Event,
+    EventStream,
+    Message,
+    ProviderError,
+    ProviderStop,
+    Text,
+    TextPiece,
+    ToolCall,
+    ToolCallReady,
+    ToolResult,
+    ToolSpec,
+    Usage,
+)
 from app.settings import CoachEffort
+
+logger = logging.getLogger("app.chat")
 
 NAME = "anthropic"
 
@@ -229,3 +258,159 @@ def request_of(
         betas=betas,
         fallbacks=fallbacks,
     )
+
+
+# --- the answer, as the contract's events ------------------------------------------------------
+
+# The stop reasons of the library the loop can go on from, as the contract names them.
+# Any other (`pause_turn`, `model_context_window_exceeded`, `compaction`) is a
+# provider error: the loop cannot continue it.
+_STOPS: dict[BetaStopReason, ProviderStop] = {
+    "end_turn": "end",
+    "stop_sequence": "end",
+    "tool_use": "tool_use",
+    "max_tokens": "max_tokens",
+    "refusal": "refused",
+}
+
+
+def _plain(value: object) -> JSON:
+    """A value made of dicts, lists and scalars, as JSON holds it."""
+    plain: JSON = json.loads(json.dumps(value))
+    return plain
+
+
+def native_of(message: BetaMessage) -> list[JSON]:
+    """An answer's content blocks as plain JSON, by the library's own serialization."""
+    return [_plain(block.to_dict(mode="json")) for block in message.content]
+
+
+def calls_of(native: list[JSON]) -> list[ToolCall]:
+    """The tool calls of an answer that are sent back with it: those after its last
+    `fallback` block, if it has one."""
+    calls: list[ToolCall] = []
+    for block in sent_after_fallback(native):
+        if isinstance(block, dict) and block.get("type") == "tool_use":
+            arguments = block.get("input")
+            if not isinstance(arguments, dict):
+                raise ValueError("a tool call's arguments are a JSON object")
+            calls.append(
+                ToolCall(id=str(block.get("id")), name=str(block.get("name")), arguments=arguments)
+            )
+    return calls
+
+
+def _log_transformations(message: BetaMessage) -> None:
+    """Log how many blocks of the request the API dropped or let through unchecked, by
+    reason, and nothing else of them."""
+    entries = message.input_transformations or []
+    counts = Counter(str(getattr(entry, "reason", "unknown")) for entry in entries)
+    if counts:
+        named = ", ".join(f"{reason}={count}" for reason, count in sorted(counts.items()))
+        logger.info("The provider changed thinking blocks of the request: %s", named)
+
+
+def _usage_of(message: BetaMessage) -> Usage:
+    return Usage(
+        input_tokens=message.usage.input_tokens,
+        output_tokens=message.usage.output_tokens,
+        cache_read_tokens=message.usage.cache_read_input_tokens or 0,
+        cache_write_tokens=message.usage.cache_creation_input_tokens or 0,
+    )
+
+
+class AnthropicProvider:
+    """The coach's `ChatProvider` on Anthropic's library.
+
+    `client` is built by `app.chat.providers.configured_provider`, with the
+    library's own retries and a timeout held to the turn's bound. No retry loop
+    is written here.
+    """
+
+    def __init__(
+        self, client: anthropic.Anthropic, *, model: str, effort: CoachEffort, fallbacks: bool
+    ) -> None:
+        self._client = client
+        self._model = model
+        self._effort = effort
+        self._fallbacks = fallbacks
+
+    @property
+    def name(self) -> str:
+        return NAME
+
+    def answer(
+        self,
+        instructions: str,
+        tools: Sequence[ToolSpec],
+        messages: Sequence[Message],
+        max_output_tokens: int,
+    ) -> EventStream:
+        request = request_of(
+            instructions,
+            tools,
+            messages,
+            model=self._model,
+            effort=self._effort,
+            max_output_tokens=max_output_tokens,
+            fallbacks=self._fallbacks,
+        )
+        # Nothing is asked until the events are read; closing them closes the stream.
+        return self._events(request)
+
+    def _events(self, request: Request) -> Generator[Event]:
+        yield from self._read(request)
+
+    def _read(self, request: Request) -> Generator[Event]:
+        with self._client.beta.messages.stream(
+            model=request.model,
+            max_tokens=request.max_tokens,
+            system=request.system,
+            tools=request.tools,
+            messages=request.messages,
+            thinking=request.thinking,
+            output_config={"effort": request.effort},
+            betas=request.betas,
+            fallbacks="default" if request.fallbacks else anthropic.omit,
+        ) as stream:
+            stopped = False
+            for event in stream:
+                if isinstance(event, BetaRawContentBlockDeltaEvent):
+                    if event.delta.type == "text_delta" and event.delta.text:
+                        yield TextPiece(event.delta.text)
+                    else:
+                        yield Alive()
+                elif isinstance(
+                    event,
+                    BetaRawMessageStartEvent
+                    | BetaRawContentBlockStartEvent
+                    | ParsedBetaContentBlockStopEvent
+                    | BetaRawMessageDeltaEvent,
+                ):
+                    yield Alive()
+                elif isinstance(event, ParsedBetaMessageStopEvent):
+                    stopped = True
+                # Any other event is one the library adds beside a delta already seen.
+            if not stopped:
+                # The stream ended before the answer did.
+                raise ProviderError()
+            final = stream.get_final_message()
+        yield from self._ended(final)
+
+    def _ended(self, final: BetaMessage) -> Generator[Event]:
+        # The stop reason first: it says what the content may be trusted for.
+        stop = _STOPS.get(final.stop_reason) if final.stop_reason is not None else None
+        if stop is None:
+            logger.warning(
+                "The provider's answer ended with %s: not one to go on from", final.stop_reason
+            )
+            raise ProviderError()
+        _log_transformations(final)
+        native = native_of(final)
+        if stop == "tool_use":
+            # Only calls complete by the stop reason: with max_tokens the last may be cut.
+            for call in calls_of(native):
+                yield ToolCallReady(call)
+        yield AnswerEnd(
+            stop_reason=stop, usage=_usage_of(final), native=native, model=str(final.model)
+        )
