@@ -42,9 +42,6 @@ export const legInWords = (legs: TriathlonLegs) =>
     ({ leg, name }) => `${name.toLowerCase()} ${formatKilometres(legs[leg])}`,
   )
 
-/** "swim 1.5 km, ride 40 km, run 10 km": the legs as the server gives them. */
-export const legsInWords = (legs: TriathlonLegs) => legInWords(legs).join(', ')
-
 /** A sport of an event as a sentence names it. */
 const SPORT_IN_A_SENTENCE: Record<Goal['not_practiced'][number], string> = {
   bike: 'the bike',

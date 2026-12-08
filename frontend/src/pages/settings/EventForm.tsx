@@ -1,4 +1,4 @@
-import { Fragment, useId, type FormEvent } from 'react'
+import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type {
   GoalDiscipline,
@@ -6,12 +6,8 @@ import type {
   TriathlonFormatLegs,
 } from '../../api/goals'
 import type { EventDraft } from './eventDraft'
-import {
-  DISCIPLINE_NAMES,
-  FORMAT_NAMES,
-  LEG_NAMES,
-  legInWords,
-} from './goalWords'
+import { DISCIPLINE_NAMES, FORMAT_NAMES, LEG_NAMES } from './goalWords'
+import { Legs } from './Legs'
 import styles from './settings.module.css'
 
 const PRIORITIES: GoalPriority[] = ['A', 'B', 'C']
@@ -134,13 +130,7 @@ export function EventForm({
                     {FORMAT_NAMES[one.id]}
                   </span>{' '}
                   <span className={styles.formatLegs}>
-                    {/* Each leg kept on one line, so no unit is left alone. */}
-                    {legInWords(one).map((leg, index) => (
-                      <Fragment key={leg}>
-                        {index === 0 ? '' : ', '}
-                        <span className={styles.formatLeg}>{leg}</span>
-                      </Fragment>
-                    ))}
+                    <Legs legs={one} />
                   </span>
                 </span>
               </label>

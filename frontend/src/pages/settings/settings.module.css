@@ -1122,3 +1122,8 @@
 .splitHeading {
   margin-top: 1.25rem;
 }
+
+/* The split's figures keep the space a line of the section keeps before the button. */
+.splitShares {
+  margin-bottom: 1rem;
+}

@@ -33,9 +33,9 @@ import {
   DISCIPLINE_NAMES,
   FORMAT_NAMES,
   LEG_NAMES,
-  legsInWords,
   notPracticedSentence,
 } from './goalWords'
+import { Legs } from './Legs'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -387,10 +387,21 @@ function InForce({
  * triathlon's format and legs, "Triathlon, Olympic (swim 1.5 km, ride 40 km,
  * run 10 km), ".
  */
-function whatItWas(goal: Goal): string {
+function whatItWas(goal: Goal): ReactNode {
   if (goal.discipline === null) return ''
   const discipline = DISCIPLINE_NAMES[goal.discipline]
   if (goal.format === null) return `${discipline}, `
-  const legs = goal.legs === null ? '' : ` (${legsInWords(goal.legs)})`
-  return `${discipline}, ${FORMAT_NAMES[goal.format]}${legs}, `
+  return (
+    <>
+      {`${discipline}, ${FORMAT_NAMES[goal.format]}`}
+      {goal.legs !== null && (
+        <>
+          {' ('}
+          <Legs legs={goal.legs} />
+          {')'}
+        </>
+      )}
+      {', '}
+    </>
+  )
 }
