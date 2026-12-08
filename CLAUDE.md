@@ -49,8 +49,8 @@ uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
-uv run python -m tests.planner.reference --show   # both athletes' reference weeks, for a person to read
-uv run python -m tests.planner.reference --write  # writes both fixtures anew (spec 11.3)
+uv run python -m tests.planner.reference --show   # the five athletes' reference weeks, for a person to read
+uv run python -m tests.planner.reference --write  # writes the five fixtures anew (spec 11.3)
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
@@ -257,7 +257,7 @@ both sides on every push.
 - The workout text (`app/publishing/text.py`, spec 14.3) is a pure function of a
   planned session. `percents` is shared with the route of a planned session
   (`GET /plan/sessions/{id}`), so the page and the text never round apart. A
-  template added to the shipped file fails `tests/publishing/test_text.py` until
+  template added to a shipped file fails `tests/publishing/test_text.py` until
   its text is written there. A run's step is `- 3m 3:54/km-4:05/km Pace`, a swim's
   `- 400mtr 1:33/100m-1:38/100m Pace` (or a duration in place of the distance), the
   faster end first; `percents` refuses a step against `css`. A ride's text must
@@ -415,7 +415,11 @@ both sides on every push.
   `phases.merge` alone, and the merged phase passes the same model and
   cross-checks. A change to a shipped file is reviewed against the sources it
   lists, and a number added or changed in it is a default until the athlete has
-  reviewed it (R9). `Sport`, `ENVIRONMENTS` and `ANCHORS` in `schema.py` are the
+  reviewed it (R9). Two files ship, `polarized_80_20.yaml` and `pyramidal.yaml`,
+  each pinned by its SHA-256 in its own test (`test_shipped.py`,
+  `test_pyramidal.py`). A file's order of key templates is part of its behaviour:
+  the week builder takes each sport's in turn in that order (R75), and a test holds
+  Pyramidal's on the reference triathlete (`test_pyramidal_weeks.py`). `Sport`, `ENVIRONMENTS` and `ANCHORS` in `schema.py` are the
   one place that says which environments and anchors a sport has; the plan's
   model and the strategies read them. A target against `css` is an offset in
   seconds per 100 m, not a fraction, and only a swim step may be by `distance_m`.
@@ -586,21 +590,27 @@ both sides on every push.
   in the order `no_ftp`, `no_lthr` (both only when the bike is planned),
   `no_threshold_pace` (runs), `no_css` (swims), each only for a template the week
   needs (`needed_templates`, by sport).
-- The reference weeks (`tests/planner/reference.py`, spec 11.3) are three fixtures
-  that tests compare with the plans built anew: the made-up cyclist's,
-  `tests/planner/reference_weeks.json`, the made-up triathlete's,
-  `tests/planner/reference_triathlon_weeks.json`, and the triathlete with a brick
-  of bike then run on Saturday's, `tests/planner/reference_brick_weeks.json`, where
-  a leg writes its place (`brick`) and a session that is no leg writes nothing of
-  it. Change them only on purpose, made anew with
+- The reference weeks (`tests/planner/reference.py`, spec 11.3) are five fixtures
+  that tests compare with the plans built anew. Three are planned with the
+  Polarized file: the made-up cyclist's, `tests/planner/reference_weeks.json`, the
+  made-up triathlete's, `tests/planner/reference_triathlon_weeks.json`, and the
+  triathlete with a brick of bike then run on Saturday's,
+  `tests/planner/reference_brick_weeks.json`, where a leg writes its place
+  (`brick`) and a session that is no leg writes nothing of it. Two are the
+  cyclist and the triathlete planned with the Pyramidal file, with no levels so
+  every key template at its first: `tests/planner/reference_pyramidal_weeks.json`
+  and `tests/planner/reference_pyramidal_triathlon_weeks.json`. Which file an
+  athlete is planned with is `Athlete.file`, the Polarized file by default, read
+  through `methodology_of`. Change them only on purpose, made anew with
   `uv run python -m tests.planner.reference --write` from `backend/`, which writes
-  all three, and give the reason in the commit message; the cyclist's must come
-  out unchanged unless the bike alone is meant to change, and the triathlete's
-  unless her weeks without a brick are. The brick athlete's weeks follow the
+  all five, and give the reason in the commit message; the cyclist's must come
+  out unchanged unless the bike alone is meant to change, the triathlete's
+  unless her weeks without a brick are, and the two on Pyramidal unless the
+  Pyramidal file or what the builder makes of it is meant to change. The brick athlete's weeks follow the
   default cadence of `week_brief`: her Saturday brick is asked in weeks 2, 4, 6,
   8, 10 and 12. A change to what the builder answers for
   any of them means the athlete reviews those weeks again (`--show`, which prints
-  all three).
+  all five).
 - The plan stored (spec 10.2, "The plan as built"): the rules of what Generate
   reads (`app/planner/reads.py`), what it still misses (`ready.py`), the plan made
   from them (`make_plan` in `plan.py`) and its stored form (`stored.py`) are pure

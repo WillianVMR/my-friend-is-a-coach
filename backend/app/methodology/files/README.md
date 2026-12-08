@@ -5,6 +5,15 @@ holds `id: polarized_80_20`). The application reads and checks every file here w
 it starts (spec 9), and a file that fails stops the start with a message naming the
 file and the field at fault.
 
+Two files ship: `polarized_80_20.yaml`, the first and the example of the format, and
+`pyramidal.yaml` (spec 9.3, 9.6). Each is pinned by its SHA-256 in a test of its own,
+so a change to a shipped file is made on purpose.
+
+The order of the key templates matters. The week builder takes each sport's key
+templates in turn, in the order the file writes them, so that order decides which
+sessions a week takes (spec 10.2, R75). Reorder them, or add one, and check what the
+weeks hold again.
+
 A file names its sports, from `bike`, `run` and `swim`. Each template, key or fill,
 is of one of them, and its environment and its targets are that sport's own:
 

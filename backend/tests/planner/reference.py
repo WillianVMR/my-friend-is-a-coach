@@ -1,4 +1,5 @@
-"""The reference weeks (spec 11.3): the plans of three made-up athletes on the Polarized file.
+"""The reference weeks (spec 11.3): the plans of five made-up athletes, three on the Polarized
+file and two on the Pyramidal file.
 
 Everything about the athletes is invented; nothing is taken from a real athlete.
 
@@ -40,6 +41,15 @@ The triathlete with a brick (`BRICK_TRIATHLETE`), there to show a brick as the
 week builder places it: the triathlete exactly as she is, with one more
 preference, a brick of bike then run on Saturday, her long ride's day.
 
+These three are planned with the Polarized file (`polarized_80_20.yaml`). The
+cyclist on Pyramidal (`PYRAMIDAL_CYCLIST`) and the triathlete on Pyramidal
+(`PYRAMIDAL_TRIATHLETE`) are the cyclist and the triathlete exactly, the same
+windows, limits, preferences, thresholds, event, reference load and fitness,
+planned with the Pyramidal file (`pyramidal.yaml`), but for their levels: the
+levels above name only Polarized's templates, so these athletes name none, and
+every key template of the Pyramidal file stands at its first level. Which file
+an athlete is planned with is `Athlete.file`, read through `methodology_of`.
+
 Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
 
@@ -69,12 +79,14 @@ with its `offset` in place of `fraction`, and a step by distance with its
 legs, and a session that is no leg writes nothing of it. The cyclist's weeks
 are in `reference_weeks.json`, the triathlete's in
 `reference_triathlon_weeks.json`, the triathlete with a brick's in
-`reference_brick_weeks.json`. `--show` says a leg as a leg, and each week the
+`reference_brick_weeks.json`, the cyclist on Pyramidal's in
+`reference_pyramidal_weeks.json` and the triathlete on Pyramidal's in
+`reference_pyramidal_triathlon_weeks.json`. `--show` says a leg as a leg, and each week the
 bricks asked of it that it left out (`app.planner.bricks.left_out`) when there are
 any. Run from
 `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes the three files anew
+    uv run python -m tests.planner.reference --write   # writes the five files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -111,9 +123,14 @@ from app.planner.zones import ZONES, time_in_zones
 from app.publishing.text import PACE_UNITS, pace_text
 from app.validation.week import WeekContext
 
+POLARIZED_FILE = "polarized_80_20.yaml"
+PYRAMIDAL_FILE = "pyramidal.yaml"
+
 FIXTURE = Path(__file__).with_name("reference_weeks.json")
 TRIATHLON_FIXTURE = Path(__file__).with_name("reference_triathlon_weeks.json")
 BRICK_FIXTURE = Path(__file__).with_name("reference_brick_weeks.json")
+PYRAMIDAL_FIXTURE = Path(__file__).with_name("reference_pyramidal_weeks.json")
+PYRAMIDAL_TRIATHLON_FIXTURE = Path(__file__).with_name("reference_pyramidal_triathlon_weeks.json")
 
 MINUTE = 60
 
@@ -179,8 +196,9 @@ BRICK_PREFERENCES = replace(TRIATHLON_PREFERENCES, bricks=(("sat", "bike_run"),)
 class Athlete:
     """A made-up athlete whose plan gives reference weeks: what the plan is built from,
     and the file its reference weeks are stored in. Both start on `FIRST_MONDAY` and
-    have their event on `EVENT_DAY`. The methodology is never held here: every step
-    reads it through `polarized`, so a test may put another file in its place."""
+    have their event on `EVENT_DAY`. The methodology is named here (`file`) and never
+    held: every step reads it through `methodology_of`, which reads the Polarized file
+    through `polarized`, so a test may put another file in its place."""
 
     name: str
     snapshot: Snapshot
@@ -192,6 +210,8 @@ class Athlete:
     reference_load: float
     fitness: float
     fixture: Path
+    # The name of the methodology file in `INSTALLED_DIR` the athlete is planned with.
+    file: str = POLARIZED_FILE
 
 
 CYCLIST = Athlete(
@@ -230,12 +250,46 @@ BRICK_TRIATHLETE = Athlete(
     fitness=TRIATHLON_FITNESS,
     fixture=BRICK_FIXTURE,
 )
-ATHLETES: tuple[Athlete, ...] = (CYCLIST, TRIATHLETE, BRICK_TRIATHLETE)
+# The cyclist and the triathlete exactly, planned with the Pyramidal file. The levels
+# of the two above name only Polarized's templates, so these name none: every key
+# template stands at its first level.
+PYRAMIDAL_CYCLIST = replace(
+    CYCLIST,
+    name="cyclist on Pyramidal",
+    levels={},
+    fixture=PYRAMIDAL_FIXTURE,
+    file=PYRAMIDAL_FILE,
+)
+PYRAMIDAL_TRIATHLETE = replace(
+    TRIATHLETE,
+    name="triathlete on Pyramidal",
+    levels={},
+    fixture=PYRAMIDAL_TRIATHLON_FIXTURE,
+    file=PYRAMIDAL_FILE,
+)
+ATHLETES: tuple[Athlete, ...] = (
+    CYCLIST,
+    TRIATHLETE,
+    BRICK_TRIATHLETE,
+    PYRAMIDAL_CYCLIST,
+    PYRAMIDAL_TRIATHLETE,
+)
 
 
 @cache
 def polarized() -> LoadedMethodology:
-    return load_file(INSTALLED_DIR / "polarized_80_20.yaml")
+    return load_file(INSTALLED_DIR / POLARIZED_FILE)
+
+
+@cache
+def _installed(file: str) -> LoadedMethodology:
+    return load_file(INSTALLED_DIR / file)
+
+
+def methodology_of(athlete: Athlete) -> LoadedMethodology:
+    """The file the athlete is planned with: the Polarized one through `polarized`, so a
+    test that puts another file in its place changes every athlete planned with it."""
+    return polarized() if athlete.file == POLARIZED_FILE else _installed(athlete.file)
 
 
 @dataclass(frozen=True)
@@ -258,7 +312,7 @@ def phase_ceilings(athlete: Athlete = CYCLIST) -> dict[PhaseName, float]:
     """The ceiling of each phase, from the weekly template, for the athlete's sports
     (spec 10.2)."""
     return ceilings(
-        methodology=polarized(),
+        methodology=methodology_of(athlete),
         template=athlete.template,
         limits=athlete.limits,
         preferences=athlete.preferences,
@@ -271,7 +325,7 @@ def phase_ceilings(athlete: Athlete = CYCLIST) -> dict[PhaseName, float]:
 def outline(ceilings_by_phase: dict[PhaseName, float], athlete: Athlete = CYCLIST) -> Outline:
     return build_outline(
         OutlineInputs(
-            methodology=polarized(),
+            methodology=methodology_of(athlete),
             first_week=week_of(FIRST_MONDAY),
             event_day=EVENT_DAY,
             reference_load=athlete.reference_load,
@@ -332,7 +386,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
     planned: list[Planned] = []
     for index, week in enumerate(weeks):
         inputs = WeekInputs(
-            methodology=polarized(),
+            methodology=methodology_of(athlete),
             week=week,
             windows=windows_of(week, athlete),
             limits=athlete.limits,
@@ -509,10 +563,10 @@ def _day(day: date) -> str:
     return f"{day.strftime('%a')} {day.day} {day.strftime('%b')}"
 
 
-def _names() -> dict[str, str]:
+def _names(methodology: LoadedMethodology) -> dict[str, str]:
     names: dict[str, str] = {}
     for phase in ("base", "build", "peak", "taper"):
-        merged = polarized().phase(phase)
+        merged = methodology.phase(phase)
         for key in merged.key_sessions.templates:
             names[key.id] = key.name
         for fill in merged.fill_sessions.templates:
@@ -557,7 +611,7 @@ def _week_lines(planned: Planned) -> list[str]:
             "  Bricks left out: "
             + "; ".join(f"{_day(day)} ({_kind_words(kind)})" for day, kind in missing)
         )
-    names = _names()
+    names = _names(inputs.methodology)
     for one in sessions:
         level = "" if one.level is None else f", level {one.level}"
         if one.brick is not None:
@@ -656,7 +710,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the three fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the five fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -672,6 +726,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete with a brick:")
         print()
         print(shown(BRICK_TRIATHLETE), end="")
+        print()
+        print("The cyclist on Pyramidal:")
+        print()
+        print(shown(PYRAMIDAL_CYCLIST), end="")
+        print()
+        print("The triathlete on Pyramidal:")
+        print()
+        print(shown(PYRAMIDAL_TRIATHLETE), end="")
 
 
 if __name__ == "__main__":
