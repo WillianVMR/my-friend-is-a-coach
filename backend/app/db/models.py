@@ -335,9 +335,11 @@ class PlanningSetting(Base):
     # choice. No foreign key: the files are not in the database, and an id no
     # longer installed counts as none chosen.
     methodology_id: Mapped[str | None] = mapped_column(Text)
-    # The athlete's own split by sport, sport to whole percent; written by the
-    # next piece (step 15 of stage 3). Null: none set.
-    split: Mapped[dict[str, int] | None] = mapped_column(JSONB)
+    # The athlete's own split by sport, sport to whole percent; written by
+    # `app.athlete.preferences` (step 15 of stage 3). Null: none set, which
+    # Python's None writes as SQL null, never as JSON's null, which the check
+    # refuses.
+    split: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

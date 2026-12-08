@@ -29,6 +29,7 @@ PLANNING_DEFAULTS: dict[str, Any] = {
     "methodology_id": None,
     "long_run_day": None,
     "bricks": {},
+    "split": None,
 }
 
 
