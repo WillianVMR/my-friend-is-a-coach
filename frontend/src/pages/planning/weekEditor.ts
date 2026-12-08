@@ -13,6 +13,7 @@ import {
   askAgainAfterEdit,
   previewCommands,
   showApplied,
+  weekHistoryKey,
 } from '../../api/commands'
 import { ApiError } from '../../api/http'
 import type {
@@ -44,17 +45,27 @@ import {
  * "Remove this week" is one more thing it opens, and its preview and apply
  * are those of any change (decided by the athlete on 2026-12-08, step 12 of
  * stage 3).
+ *
+ * An Undo or a Revert of the week's History is one more thing it opens (step
+ * 13 of stage 3): the revert of one stored change, previewed at once with no
+ * question first, the impact panel being the confirmation as for a skip, and
+ * applied like any change (a ruling approved with the plan).
  */
 
 /**
  * What is open under the week: one session's actions, the form of a session
- * added, or the question before the week's sessions are removed.
+ * added, the question before the week's sessions are removed, or the revert
+ * of one change of the week's History, named by its id.
  */
 export type Opened =
-  { kind: 'session'; id: string } | { kind: 'add' } | { kind: 'remove' }
+  | { kind: 'session'; id: string }
+  | { kind: 'add' }
+  | { kind: 'remove' }
+  | { kind: 'revert'; change: string }
 
 /** The button whose request is out, so that it alone says so. */
-export type Pressed = 'preview' | 'apply' | 'again' | 'remove' | SessionCommand
+export type Pressed =
+  'preview' | 'apply' | 'again' | 'remove' | 'revert' | SessionCommand
 
 /** A preview answered: the commands it shows, the server's answer and the button that asked. */
 export interface Shown {
@@ -84,6 +95,8 @@ export interface Editor {
   changeButtonId: (session: string) => string
   addButtonId: string
   removeButtonId: string
+  /** The id of the Undo or Revert button of a change of the History. */
+  revertButtonId: (change: string) => string
   /** No other session's actions and no add may be opened now. */
   oneAtATime: boolean
   toggleSession: (session: string) => void
@@ -96,6 +109,8 @@ export interface Editor {
     from: HTMLElement,
   ) => void
   setDraft: (draft: EditDraft) => void
+  /** Preview the revert of the change of this id, opened in place of anything else. */
+  revert: (change: string, from: HTMLElement) => void
   preview: (
     commands: CommandSent[],
     from: HTMLElement,
@@ -142,6 +157,7 @@ export function useWeekEditor(
   const changeButtonId = (session: string) => `${ids}-change-${session}`
   const addButtonId = `${ids}-add`
   const removeButtonId = `${ids}-remove`
+  const revertButtonId = (change: string) => `${ids}-revert-${change}`
   const byId = (id: string) => () => document.getElementById(id)
 
   const reset = () => {
@@ -163,7 +179,9 @@ export function useWeekEditor(
           ? addButtonId
           : was.kind === 'remove'
             ? removeButtonId
-            : changeButtonId(was.id),
+            : was.kind === 'revert'
+              ? revertButtonId(was.change)
+              : changeButtonId(was.id),
       )
     }
   }
@@ -208,10 +226,27 @@ export function useWeekEditor(
       setShown({ commands, answer, from })
     } catch (error) {
       setRefused(error)
+      // A revert refused since the History was read: the History is asked
+      // again, so that what it says of the change is the server's now.
+      if (
+        which === 'revert' &&
+        error instanceof ApiError &&
+        error.status === 422
+      ) {
+        void client.invalidateQueries({
+          queryKey: weekHistoryKey(week.week_start),
+        })
+      }
     } finally {
       out.current = false
       setPressed(null)
     }
+  }
+
+  const revert = (change: string, from: HTMLElement) => {
+    if (out.current) return
+    open({ kind: 'revert', change })
+    void preview([{ type: 'revert_change', change }], from, 'revert')
   }
 
   const choose = (
@@ -304,6 +339,7 @@ export function useWeekEditor(
     changeButtonId,
     addButtonId,
     removeButtonId,
+    revertButtonId,
     oneAtATime: shown !== null || pressed !== null,
     toggleSession,
     toggleAdd,
@@ -311,6 +347,7 @@ export function useWeekEditor(
     close,
     choose,
     setDraft,
+    revert,
     preview: (commands, from, which) => void preview(commands, from, which),
     cancel,
     apply: () => void apply(),

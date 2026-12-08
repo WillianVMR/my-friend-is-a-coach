@@ -39,6 +39,7 @@ import type {
   Thresholds,
   ThresholdsConfirmed,
   WeekBriefOptions,
+  WeekHistory,
 } from '../api/types'
 import activity from './examples/activity.json'
 import profile from './examples/athlete.json'
@@ -50,6 +51,7 @@ import thresholds from './examples/athlete-thresholds.json'
 import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
 import calendar from './examples/calendar.json'
+import changes from './examples/changes.json'
 import coachConversation from './examples/coach-conversation.json'
 import coachConversations from './examples/coach-conversations.json'
 import coachDone from './examples/coach-event-done.json'
@@ -139,6 +141,7 @@ const checkedPublishRun: AsJson<PublishRun> = publishRun
 const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
 const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
 const checkedCommandsOptions: AsJson<EditOptions> = commandsOptions
+const checkedChanges: AsJson<WeekHistory> = changes
 const checkedCoach: AsJson<CoachStatus> = coach
 const checkedCoachConversations: AsJson<Conversations> = coachConversations
 const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
@@ -184,6 +187,7 @@ export const publishRunExample = checkedPublishRun as PublishRun
 export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
 export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied
 export const commandsOptionsExample = checkedCommandsOptions as EditOptions
+export const changesExample = checkedChanges as WeekHistory
 export const coachExample = checkedCoach as CoachStatus
 export const coachConversationsExample =
   checkedCoachConversations as Conversations

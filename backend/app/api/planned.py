@@ -17,7 +17,10 @@ A session says whether a warning of its week names its day and its start
 of step 12 of stage 3). The warnings of a week are the violations stored with its
 newest change (`app.planner.store.GeneratedWeek.warnings`), each answered as the
 commands' routes answer a violation (`EditViolation`), which lives here because
-`app.api.commands` reads this module and the plan's, not the other way.
+`app.api.commands` reads this module and the plan's, not the other way. So do a
+held session as a row in memory (`held_row`) and a change's violations
+(`change_violations`), which the commands' routes and the history's routes
+(`app.api.changes`) both answer.
 """
 
 import uuid
@@ -29,10 +32,13 @@ from pydantic import BaseModel
 
 from app.athlete.availability import clock_text
 from app.athlete.bricks import BrickKind, kind_of
+from app.db.models import PlanChange
 from app.db.models import PlannedSession as PlannedSessionRow
-from app.editing.stored import StoredViolation
+from app.editing.commands import Held
+from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.schema import Environment, Sport
 from app.planner.model import Reason, reason_sentence
+from app.planner.store import row_values
 from app.validation.violation import Where
 
 
@@ -115,6 +121,26 @@ def stored_violations(stored: Sequence[StoredViolation]) -> list[EditViolation]:
     return [
         edit_violation(one.where, one.invariant, one.case, one.sentence, one.new) for one in stored
     ]
+
+
+def change_violations(change: PlanChange) -> list[EditViolation]:
+    """The violations stored with a change, read back, as the routes answer them. The
+    commands' routes and the history's both answer them (step 13 of stage 3)."""
+    return stored_violations([violation_from_json(one) for one in change.violations])
+
+
+def held_row(held: Held, week_id: uuid.UUID) -> PlannedSessionRow:
+    """A held session as a row built in memory and never added to the database session,
+    so `session_fields` and `brick_of` describe it as they describe a stored one. The
+    commands' routes and the history's both build them (step 13 of stage 3)."""
+    return PlannedSessionRow(
+        id=held.id,
+        plan_week_id=week_id,
+        **row_values(held.session, held.title),
+        origin=held.origin,
+        locked=held.locked,
+        status=held.status,
+    )
 
 
 def warned(row: PlannedSessionRow, warnings: Iterable[Where]) -> bool:

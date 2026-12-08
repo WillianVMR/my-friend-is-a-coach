@@ -703,9 +703,80 @@
 }
 
 .weekEdits > .actions,
-.weekEdits > .question {
+.weekEdits > .question,
+.weekEdits > .history {
   flex-basis: 100%;
   order: 1;
+}
+
+/* --- a week's History (step 13 of stage 3) ---------------------------------- */
+
+/* The History opened: under the row of buttons, the whole width, set apart by a rule. */
+.history {
+  min-width: 0;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.historyPlan + .historyPlan {
+  margin-top: 1rem;
+}
+
+.historyPlanLine {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.historyList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A change: its sessions before and after, its rules and its button, one under the other. */
+.historyEntry {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.historyEntry:last-child {
+  border-bottom: 0;
+}
+
+.historyWhen {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.historyWhat {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.historySessions {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.historySessions > li + li {
+  margin-top: 0.5rem;
+}
+
+.historyRevert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.historyRevert .says {
+  flex: 1 1 16rem;
+  margin: 0;
 }
 
 /* Where the days of a week with no listed session were. */

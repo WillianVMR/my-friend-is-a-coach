@@ -27,6 +27,7 @@ import {
 import { shiftDays } from '../calendar/days'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { AddSession } from './AddSession'
+import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { RemoveWeek } from './RemoveWeek'
 import styles from './planning.module.css'
@@ -196,10 +197,15 @@ function WeekSection({
           newest={newest}
           generatesIt={week.week_start === nextMonday}
         />
-        {/* The buttons in a row; what one opens goes under them. */}
+        {/*
+         * The buttons in a row; what one opens goes under them. The week's
+         * History stands after them (step 13 of stage 3), whether or not the
+         * week takes an edit.
+         */}
         <div className={styles.weekEdits}>
           <AddSession />
           <RemoveWeek />
+          <HistoryPart weekStart={week.week_start} />
         </div>
         <ImpactPanel />
       </EditorContext.Provider>

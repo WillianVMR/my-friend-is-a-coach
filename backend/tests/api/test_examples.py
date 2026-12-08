@@ -27,6 +27,7 @@ from app.api import (
     athlete,
     availability,
     calendar,
+    changes,
     coach,
     commands,
     goals,
@@ -48,7 +49,9 @@ from app.chat.contract import Usage
 from app.chat.loop import Done, Failed, Reading, Stopped, TextOut
 from app.chat.sentences import FAILED, STOPPED
 from app.chat.tools import TOOLS
+from app.editing.commands import SENTENCES
 from app.editing.options import SESSION_COMMANDS, lengths_of
+from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
@@ -104,15 +107,17 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan.json": plan.Plan,
     "plan-weeks.json": plan.PlanWeeks,
     "plan-session.json": plan.PlannedSessionDetail,
-    # What a brief of the week may hold (the week brief, stage 3); no screen reads it yet.
+    # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
     "publish-run.json": publish.PublishRun,
-    # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
+    # The commands that edit a week (step 11 of stage 3), read by Planning's editor since step 12.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,
     # What an edit of a week may hold now (step 12 of stage 3).
     "commands-options.json": commands.EditOptions,
+    # The history of a week (step 13 of stage 3), read by Planning's History.
+    "changes.json": changes.WeekHistory,
     # The coach (step C1 of the coach), read by its panel and Settings since step C2.
     # Each event of a turn's stream has its own, checked against the model of its data.
     "coach.json": coach.CoachStatus,
@@ -164,6 +169,7 @@ def test_every_example_has_a_model() -> None:
         plan,
         publish,
         commands,
+        changes,
         coach,
     ],
 )
@@ -870,3 +876,50 @@ def test_the_preferences_example_holds_its_split_to_the_rule() -> None:
     ]
     # The planner's 50, 30 and 20 are on the steps already.
     assert [one["percent"] for one in example["split_start"]] == [50, 30, 20]
+
+
+def test_the_history_example_says_what_the_history_can_say() -> None:
+    """The made-up history (step 13 of stage 3) holds together as `GET /changes` answers:
+    the current plan first and alone, its newest change first and alone marked so, a
+    revert naming a change of its own plan that is reverted, an earlier plan's changes
+    taking no revert and saying nothing, every refusal a sentence of the commands and
+    every kind a command's own `type`."""
+    example = json.loads((_examples() / "changes.json").read_text())
+    current, *earlier = example["plans"]
+
+    assert current["current"] is True
+    assert all(one["current"] is False for one in earlier)
+    entries = current["changes"]
+    assert [one["newest"] for one in entries] == [True] + [False] * (len(entries) - 1)
+    # Newest first, in each plan.
+    for plan_history in example["plans"]:
+        made = [one["made_at"] for one in plan_history["changes"]]
+        assert made == sorted(made, reverse=True)
+    by_id = {one["id"]: one for one in entries}
+    for one in entries:
+        if one["reverts"] is not None:
+            target = by_id[one["reverts"]["id"]]
+            assert target["made_at"] == one["reverts"]["made_at"]
+            assert one["kinds"] == ["revert_change"]
+            assert target["reverted"] is True
+        assert (one["refused"] is None) == one["takes_revert"]
+        assert one["refused"] is None or one["refused"] in SENTENCES.values()
+    assert {SENTENCES["past_change"], SENTENCES["already_as_before"]} <= {
+        one["refused"] for one in entries
+    }
+    for plan_history in earlier:
+        for one in plan_history["changes"]:
+            assert (one["takes_revert"], one["refused"], one["changed_later"], one["newest"]) == (
+                False,
+                None,
+                False,
+                False,
+            )
+    for plan_history in example["plans"]:
+        for one in plan_history["changes"]:
+            assert set(one["kinds"]) <= set(COMMAND_TYPES)
+            for pair in one["sessions"]:
+                # Shown on its own: no brick and no warning's place.
+                for side in (pair["before"], pair["after"]):
+                    if side is not None:
+                        assert (side["brick"], side["warned"]) == (None, False)
