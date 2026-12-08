@@ -626,16 +626,6 @@
 
 /* --- the week editor (step 12 of stage 3) ---------------------------------- */
 
-/* For a screen reader only: why a button waits. */
-.unseen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* A quiet button that waits says so by its colour as well as by being disabled. */
 .quiet:disabled {
   color: var(--ink-soft);

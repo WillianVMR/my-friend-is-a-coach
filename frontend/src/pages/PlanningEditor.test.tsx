@@ -860,6 +860,17 @@ describe('the impact panel', () => {
     ).toBeEnabled()
   })
 
+  it('while nothing is previewed, the sentence of why a button waits is not read and describes no button', async () => {
+    const { region } = await openEditable()
+
+    const sentence =
+      'One change at a time: apply or cancel the change previewed first.'
+    expect(within(region).getByText(sentence)).not.toBeVisible()
+    for (const button of within(region).getAllByRole('button')) {
+      expect(button).not.toHaveAccessibleDescription(sentence)
+    }
+  })
+
   it('Cancel closes the panel and puts the focus back on the button that asked for the preview', async () => {
     const user = userEvent.setup()
     const { region } = await openEditable()

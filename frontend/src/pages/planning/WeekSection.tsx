@@ -203,7 +203,8 @@ function WeekSection({
         </div>
         <ImpactPanel />
       </EditorContext.Provider>
-      <p id={editor.waitsId} className={styles.unseen}>
+      {/* Hidden, so it is read only as the description of a button that waits. */}
+      <p id={editor.waitsId} hidden>
         One change at a time: apply or cancel the change previewed first.
       </p>
       <p role="status" className={styles.done}>
