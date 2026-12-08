@@ -12,8 +12,10 @@
 
 - Every training number comes from deterministic, tested code. No LLM-produced
   numbers anywhere (decisions D1 and D2).
-- This is a public repository with a zero budget. Never commit secrets, personal
-  data or health data. Do not add paid services.
+- This is a public repository with a zero budget for its infrastructure. Never
+  commit secrets, personal data or health data. Do not add paid services. The one
+  paid thing is the coach's model API, paid from the athlete's own credits, which
+  the athlete decided on 2026-12-08 (spec 1.4, D10).
 - The libraries in spec section 5.2 are proposals. If you want something different,
   or need a dependency that is not listed, say why and ask first.
 - Statements marked **Verify** in the spec are unconfirmed. Do not build on one
@@ -60,6 +62,13 @@ local database, and prints counts only:
 ```bash
 docker compose exec backend python -m app.ingestion.backfill
 docker compose exec backend python -m app.athlete.check    # ours against Intervals.icu's, as counts
+```
+
+One real turn of the coach through the configured provider, which prints no key and
+no reply (spec 15.5). It is a real, paid call: run it only on the athlete's yes.
+
+```bash
+docker compose exec backend python -m app.chat.check
 ```
 
 ### Frontend (run from `frontend/`)
@@ -850,6 +859,31 @@ both sides on every push.
     is counted, compared exactly. In the day comparison an outdoor ride and
     another sport bring that load. With no weighting nothing is compared, and
     neither the command nor a route ever says which weighting is set.
+- The coach (`app/chat/`, spec 15) reads and explains, and changes nothing. Its
+  loop, its tools and its number check are ours; a provider is behind the neutral
+  contract of `app/chat/contract.py`, and only `app/chat/providers/` imports
+  `anthropic` (a test says so).
+  - No test, check or CI run reaches a model: tests use the stand-in
+    (`tests/chat/standin.py`) or the real adapter over a mock transport. The one
+    real call is `app.chat.check`, on the athlete's yes.
+  - A tool reads through the screens' own reads (`read_*`) and works out no number.
+    Whatever a tool returns leaves the machine for the provider, so a new field is
+    a decision: `GET /coach` lists what is sent, tool by tool (`sent_to_provider`),
+    and a test names what no tool may return.
+  - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
+    the athlete, and a conversation is shown to the provider the same way every
+    time (`shown.py`): requests are append-only, so the cache and the thinking
+    blocks hold. Do not put the day, a count or anything that changes in them.
+  - A provider's error carries nothing of the provider: it is mapped to a contract
+    error and logged by class and status only. What the athlete reads is one of the
+    fixed sentences of `app/chat/sentences.py`; the coach's screen, from step C2,
+    repeats only those.
+  - A turn streams from one worker thread and holds no database connection while
+    the provider is asked (`app/api/coach_stream.py`). One turn at a time per
+    conversation is a lock in the process's memory, which rests on the production
+    image starting one process; a test fails if its command names `--workers`.
+  - The number check (`numbers.py`) is the promise of D2's warning: change what it
+    accepts and you change that promise, in the spec in the same commit.
 - The frontend's types (`src/api/types.ts`) are written by hand after the response
   models. The made-up answers in `frontend/src/test/examples` hold the two together:
   `backend/tests/api/test_examples.py` checks each against its response model, and
