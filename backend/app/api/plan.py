@@ -18,7 +18,7 @@ the brief it was made with; none of them works out a number of its own.
 
 import math
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Annotated, Any, cast
 
@@ -31,7 +31,9 @@ from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.api.planned import (
     EditViolation,
+    MadeSession,
     PlanSession,
+    made_session,
     plan_session,
     session_fields,
     stored_violations,
@@ -65,18 +67,26 @@ from app.planner.brief import (
     on_the_steps,
 )
 from app.planner.fill import SPORTS, planned_shares
-from app.planner.model import Anchor, Item, PlannedRepeat, PlannedStep, StepKind
+from app.planner.model import Anchor, Item, PlannedRepeat, PlannedSession, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
     BriefReading,
+    MadePlan,
     PlanInputs,
     brief_reading,
     empty_phase_text,
     refusal_text,
+    title_of,
 )
 from app.planner.ready import MISSING, MissingCase
-from app.planner.stored import bricks_asked, brief_filled, brief_planned, sports_planned
+from app.planner.stored import (
+    bricks_asked,
+    brief_filled,
+    brief_planned,
+    parameters,
+    sports_planned,
+)
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
 from app.publishing.text import percents, workout_text
 
@@ -368,6 +378,35 @@ class PlannedWeek(BaseModel):
     # in their stored order; empty when it has no change. Not judged again when read
     # (a ruling approved with the plan of step 12 of stage 3).
     warnings: list[EditViolation]
+
+
+class MadeWeek(BaseModel):
+    """A week made and not stored, as the coach's draft shows it (step C3 of the coach):
+    every field of `PlannedWeek` but the day it was made, whether it was edited and its
+    warnings, which only a stored week has, and its sessions without ids."""
+
+    week_start: date
+    week_end: date
+    phase: PhaseName
+    kind: WeekKind
+    planned_days: int
+    target_load: float
+    # What gave the week its target load: `brief` when its brief set it.
+    set_by: SetBy
+    # The sum of its sessions' planned loads, and of their seconds.
+    load: float
+    seconds: int
+    # Each of the plan's sports in the order bike, run, swim, one with no session
+    # in the week with zeros.
+    by_sport: list[SportShare]
+    limited_by: WeekLimitedBy
+    above_target: bool
+    # By day, then start.
+    sessions: list[MadeSession]
+    # The bricks asked of the week that it does not hold, by day.
+    left_out: list[LeftOut]
+    # The brief the week was made with; null when it was made with none.
+    brief: WeekBriefSet | None
 
 
 class PlanWeeks(BaseModel):
@@ -1158,8 +1197,10 @@ def planned_week(
     rows = generated.rows
     standing = generated.standing
     places = [one.where for one in generated.warnings]
-    sports = sports_planned(generated.plan.parameters)
+    copy = generated.plan.parameters
+    sports = sports_planned(copy)
     seconds = sum(row.seconds for row in standing)
+    counted = [(row.sport, row.seconds, row.planned_load) for row in standing]
     return PlannedWeek(
         week_start=week.week_start,
         week_end=week_of(week.week_start).last_day,
@@ -1172,47 +1213,101 @@ def planned_week(
         set_by=cast(SetBy, week.set_by),
         load=math.fsum(row.planned_load for row in standing),
         seconds=seconds,
-        by_sport=[_sport_share(sport, standing, seconds) for sport in sports],
+        by_sport=[_sport_share(sport, counted, seconds) for sport in sports],
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
         sessions=[plan_session(row, rows, places) for row in rows],
-        left_out=_left_out(generated),
-        brief=_brief_set(generated, installed),
+        # A week that was edited says none: once a session was changed by hand,
+        # skipped or deleted, the week is the athlete's (step 11 of stage 3).
+        left_out=[]
+        if generated.edited
+        else _left_out(
+            copy, week.week_start, week.planned_days, store.session_values(generated.rows)
+        ),
+        brief=_brief_set(
+            copy,
+            generated.plan.methodology_id,
+            generated.plan.methodology_hash,
+            # The table takes only the planner's names.
+            cast(PhaseName, generated.phase.name),
+            installed,
+        ),
         edited=generated.edited,
         warnings=stored_violations(generated.warnings),
     )
 
 
+def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> MadeWeek:
+    """The first week of a plan made and not stored, as `planned_week` would answer it once
+    Generate stored the plan, but for what only a stored week has (`MadeWeek`). The
+    coach's draft shows it (step C3 of the coach).
+
+    Each field is worked out by the functions the stored week is built with, from
+    the values Generate stores (`app.planner.store._store`): the outline's first
+    week, what the builder answered, the copy of the inputs (`parameters`) and the
+    sessions built, by day and start in the order Generate stores them. A session is
+    described by `made_session`. `installed` names the key sessions of the week's
+    brief, as for a stored week.
+    """
+    first = made.outline.weeks[0]
+    methodology = made.inputs.methodology
+    copy = parameters(made)
+    sports = sports_planned(copy)
+    # A stable sort: two sessions of one day and start stay in the order built, as
+    # their stored ids would keep them.
+    sessions = sorted(made.built.week.sessions, key=lambda one: (one.day, one.start))
+    seconds = sum(one.seconds for one in sessions)
+    counted = [(one.sport, one.seconds, one.load) for one in sessions]
+    return MadeWeek(
+        week_start=first.week.first_day,
+        week_end=first.week.last_day,
+        phase=first.phase,
+        kind=first.kind,
+        planned_days=first.planned_days,
+        target_load=first.target_load,
+        set_by=first.set_by,
+        load=math.fsum(one.load for one in sessions),
+        seconds=seconds,
+        by_sport=[_sport_share(sport, counted, seconds) for sport in sports],
+        limited_by=_limited_by(made.built.limited_by, sports),
+        above_target=made.built.above_target,
+        sessions=[made_session(one, title_of(methodology, one), sessions) for one in sessions],
+        left_out=_left_out(copy, first.week.first_day, first.planned_days, sessions),
+        brief=_brief_set(
+            copy, methodology.methodology.id, methodology.sha256, first.phase, installed
+        ),
+    )
+
+
 def _brief_set(
-    generated: store.GeneratedWeek, installed: Mapping[str, LoadedMethodology]
+    copy: Mapping[str, Any],
+    methodology_id: str,
+    methodology_hash: str,
+    phase: PhaseName,
+    installed: Mapping[str, LoadedMethodology],
 ) -> WeekBriefSet | None:
-    """The brief the week was made with, read from its plan's copy alone
+    """The brief a week was made with, read from its plan's copy of the inputs alone
     (`brief_planned`, `brief_filled`), or None when it was made with none (the week
-    brief, stage 3).
+    brief, stage 3). A stored week gives its plan's copy, and a week made and not
+    stored the copy Generate would store (step C3 of the coach).
 
     The copy is JSON stored in a column that keeps no order of keys, so the split and
     the long sessions are put in the order bike, run, swim and the days in weekday
     order here. A key session is named as its template is in the week's phase of
-    the plan's own methodology file when that file is installed with the same hash,
-    else by its id.
+    the plan's own methodology file, `methodology_id` of `methodology_hash`, when
+    that file is installed with the same hash, else by its id.
     """
-    copy = generated.plan.parameters
     brief = brief_planned(copy)
     filled = brief_filled(copy)
     if brief is None or filled is None:
         return None
     by, why = filled
-    plan = generated.plan
-    loaded = installed.get(plan.methodology_id)
+    loaded = installed.get(methodology_id)
     names = (
         {}
-        if loaded is None or loaded.sha256 != plan.methodology_hash
-        else {
-            one.id: one.name
-            # The table takes only the planner's names.
-            for one in loaded.phase(cast(PhaseName, generated.phase.name)).key_sessions.templates
-        }
+        if loaded is None or loaded.sha256 != methodology_hash
+        else {one.id: one.name for one in loaded.phase(phase).key_sessions.templates}
     )
     split, long = brief.split, brief.long
     return WeekBriefSet(
@@ -1248,38 +1343,42 @@ def _brief_set(
     )
 
 
-def _left_out(generated: store.GeneratedWeek) -> list[LeftOut]:
-    """The bricks the plan's copy asks of the week that its stored sessions do not hold, by
-    the planner's own rule (`app.planner.bricks.left_out`), each with its fixed sentence.
-
-    A week that was edited says none: once a session was changed by hand, skipped
-    or deleted, the week is the athlete's (step 11 of stage 3).
-    """
-    copy = generated.plan.parameters
+def _left_out(
+    copy: Mapping[str, Any],
+    monday: date,
+    planned_days: int,
+    sessions: Sequence[PlannedSession],
+) -> list[LeftOut]:
+    """The bricks a plan's copy asks of the week from `monday` that `sessions`, the week's
+    listed sessions, do not hold, by the planner's own rule (`app.planner.bricks.left_out`),
+    each with its fixed sentence. A stored week and a week made and not stored both ask
+    it (step C3 of the coach)."""
     asked = bricks_asked(copy)
-    if not asked or generated.edited:
+    if not asked:
         return []
     found = bricks.left_out(
         asked,
-        week_of(generated.week.week_start),
-        generated.week.planned_days,
+        week_of(monday),
+        planned_days,
         copy["preferences"]["rest_day"],
         sports_planned(copy),
-        store.session_values(generated.rows),
+        sessions,
     )
     return [LeftOut(day=day, kind=kind, sentence=bricks.LEFT_OUT) for day, kind in found]
 
 
 def _sport_share(
-    sport: Sport, rows: tuple[PlannedSessionRow, ...], week_seconds: int
+    sport: Sport, counted: Sequence[tuple[str, int, float]], week_seconds: int
 ) -> SportShare:
-    """What the sessions of `sport` add up to in a week of `week_seconds` seconds."""
-    own = [row for row in rows if row.sport == sport]
-    seconds = sum(row.seconds for row in own)
+    """What the sessions of `sport` add up to in a week of `week_seconds` seconds;
+    `counted` holds the sport, the seconds and the planned load of each session the week
+    adds up."""
+    own = [(seconds, load) for one, seconds, load in counted if one == sport]
+    seconds = sum(one for one, _ in own)
     return SportShare(
         sport=sport,
         seconds=seconds,
-        load=math.fsum(row.planned_load for row in own),
+        load=math.fsum(load for _, load in own),
         share=0.0 if week_seconds == 0 else seconds / week_seconds,
     )
 
