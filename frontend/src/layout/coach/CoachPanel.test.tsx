@@ -19,6 +19,7 @@ import {
   type StreamPart,
 } from '../../test/backend'
 import { itIs } from '../../test/clock'
+import { nothingToOfferRoutes } from '../../test/editOptions'
 import {
   availabilityExample,
   availabilityOverridesExample,
@@ -79,11 +80,17 @@ const SETTINGS = {
   'GET /api/v1/methodologies': () => Response.json(methodologiesExample),
 }
 
+/**
+ * What Planning reads as it opens: the plan, this week and the next from its
+ * today to the end of its next week, what a publish would do, and what an
+ * edit of each week shown may hold (step 12 of stage 3).
+ */
 const PLANNING = {
   'GET /api/v1/plan': () => Response.json(planExample),
-  'GET /api/v1/plan/weeks?from=2026-12-07&to=2026-12-07': () =>
+  'GET /api/v1/plan/weeks?from=2026-12-02&to=2026-12-13': () =>
     Response.json(planWeeksExample),
   'GET /api/v1/publish/status': () => Response.json(publishStatusExample),
+  ...nothingToOfferRoutes,
 }
 
 const STATISTICS = {
