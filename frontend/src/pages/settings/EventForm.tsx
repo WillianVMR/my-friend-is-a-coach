@@ -1,10 +1,29 @@
-import { useId, type FormEvent } from 'react'
+import { Fragment, useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
-import type { GoalPriority } from '../../api/goals'
+import type {
+  GoalDiscipline,
+  GoalPriority,
+  TriathlonFormatLegs,
+} from '../../api/goals'
 import type { EventDraft } from './eventDraft'
+import {
+  DISCIPLINE_NAMES,
+  FORMAT_NAMES,
+  LEG_NAMES,
+  legInWords,
+} from './goalWords'
 import styles from './settings.module.css'
 
 const PRIORITIES: GoalPriority[] = ['A', 'B', 'C']
+
+const DISCIPLINES = Object.keys(DISCIPLINE_NAMES) as GoalDiscipline[]
+
+/** Where each leg of a custom triathlon is typed in the draft. */
+const LEG_FIELDS = {
+  swim_km: 'swim',
+  bike_km: 'bike',
+  run_km: 'run',
+} as const
 
 /**
  * The one form an event is set or changed in. It checks nothing itself: the
@@ -14,6 +33,7 @@ export function EventForm({
   draft,
   today,
   lastDay,
+  formats,
   sending,
   failure,
   onType,
@@ -24,6 +44,8 @@ export function EventForm({
   /** The first and the last day an event may be on, as the server says. */
   today: string
   lastDay: string | null
+  /** A triathlon's named formats and their legs, as the server lists them. */
+  formats: TriathlonFormatLegs[]
   sending: boolean
   failure: unknown
   onType: (changes: Partial<EventDraft>) => void
@@ -38,6 +60,11 @@ export function EventForm({
   const durationHintId = useId()
   const priorityHintId = useId()
   const priorityName = useId()
+  const disciplineName = useId()
+  const formatName = useId()
+  const legIds = useId()
+  const legHintId = useId()
+  const triathlon = draft.discipline === 'triathlon'
 
   return (
     <form
@@ -72,23 +99,116 @@ export function EventForm({
           onChange={(event) => onType({ date: event.target.value })}
         />
       </div>
-      <div className={styles.field}>
-        <label htmlFor={distanceId}>Distance, in km</label>
-        {/* Text, not a number field: whatever is typed reaches the server, which says what it makes of it. */}
-        <input
-          id={distanceId}
-          className={styles.input}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={draft.distance}
-          aria-describedby={distanceHintId}
-          onChange={(event) => onType({ distance: event.target.value })}
-        />
-        <p id={distanceHintId} className={styles.hint}>
-          A distance, a duration, or both. Decimals with a point, like 120.5.
-        </p>
-      </div>
+      <fieldset className={`${styles.priorities} ${styles.whole}`}>
+        <legend>Discipline</legend>
+        <div className={styles.choices}>
+          {DISCIPLINES.map((discipline) => (
+            <label key={discipline} className={styles.choice}>
+              <input
+                type="radio"
+                name={disciplineName}
+                value={discipline}
+                checked={draft.discipline === discipline}
+                onChange={() => onType({ discipline })}
+              />
+              {DISCIPLINE_NAMES[discipline]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {triathlon && (
+        <fieldset className={`${styles.priorities} ${styles.whole}`}>
+          <legend>Format</legend>
+          <div className={styles.formats}>
+            {formats.map((one) => (
+              <label key={one.id} className={styles.formatChoice}>
+                <input
+                  type="radio"
+                  name={formatName}
+                  value={one.id}
+                  checked={draft.format === one.id}
+                  onChange={() => onType({ format: one.id })}
+                />
+                <span>
+                  <span className={styles.formatName}>
+                    {FORMAT_NAMES[one.id]}
+                  </span>{' '}
+                  <span className={styles.formatLegs}>
+                    {/* Each leg kept on one line, so no unit is left alone. */}
+                    {legInWords(one).map((leg, index) => (
+                      <Fragment key={leg}>
+                        {index === 0 ? '' : ', '}
+                        <span className={styles.formatLeg}>{leg}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                </span>
+              </label>
+            ))}
+            <label className={styles.formatChoice}>
+              <input
+                type="radio"
+                name={formatName}
+                value="custom"
+                checked={draft.format === 'custom'}
+                onChange={() => onType({ format: 'custom' })}
+              />
+              <span>
+                <span className={styles.formatName}>{FORMAT_NAMES.custom}</span>{' '}
+                <span className={styles.formatLegs}>
+                  Your own distance for each leg
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+      )}
+      {triathlon && draft.format === 'custom' && (
+        <>
+          {LEG_NAMES.map(({ leg, name }) => {
+            const field = LEG_FIELDS[leg]
+            const id = `${legIds}-${field}`
+            return (
+              <div key={leg} className={styles.field}>
+                <label htmlFor={id}>{name}, in km</label>
+                {/* Text, like the distance: the server says what it makes of it. */}
+                <input
+                  id={id}
+                  className={styles.input}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={draft[field]}
+                  aria-describedby={legHintId}
+                  onChange={(event) => onType({ [field]: event.target.value })}
+                />
+              </div>
+            )
+          })}
+          <p id={legHintId} className={`${styles.hint} ${styles.whole}`}>
+            Decimals with a point, like 1.5.
+          </p>
+        </>
+      )}
+      {!triathlon && (
+        <div className={styles.field}>
+          <label htmlFor={distanceId}>Distance, in km</label>
+          {/* Text, not a number field: whatever is typed reaches the server, which says what it makes of it. */}
+          <input
+            id={distanceId}
+            className={styles.input}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.distance}
+            aria-describedby={distanceHintId}
+            onChange={(event) => onType({ distance: event.target.value })}
+          />
+          <p id={distanceHintId} className={styles.hint}>
+            A distance, a duration, or both. Decimals with a point, like 120.5.
+          </p>
+        </div>
+      )}
       <div className={styles.field}>
         <label htmlFor={durationId}>Duration</label>
         <input
@@ -102,7 +222,9 @@ export function EventForm({
           onChange={(event) => onType({ duration: event.target.value })}
         />
         <p id={durationHintId} className={styles.hint}>
-          Hours and minutes, like 5:30.
+          {triathlon
+            ? 'Optional for a triathlon. Hours and minutes, like 5:30.'
+            : 'Hours and minutes, like 5:30.'}
         </p>
       </div>
       <fieldset
@@ -129,9 +251,6 @@ export function EventForm({
           a C event is trained through.
         </p>
       </fieldset>
-      <p className={`${styles.aside} ${styles.whole}`}>
-        Only cycling events can be set so far.
-      </p>
       <div className={styles.confirmingButtons}>
         <button
           type="submit"

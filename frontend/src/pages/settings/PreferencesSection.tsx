@@ -17,7 +17,7 @@ import type { PracticedSport, Weekday } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { BRICK_NAMES } from '../planning/words'
+import { BRICK_NAMES, SPORT_NAMES } from '../planning/words'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -74,16 +74,42 @@ const inWeekdayOrder = (bricks: Bricks): Bricks =>
 
 /**
  * The split as it is sent, an object of sport to percent, from the list the
- * server answers; null for none. No field shows it yet: it is sent back as
- * stored, so that a save never clears it.
+ * server answers; null for none. When the split's part is hidden it is sent
+ * back as stored, so that a save never clears it.
  */
 const splitSent = (split: Preferences['split']): PreferencesSent['split'] =>
   split === null
     ? null
     : Object.fromEntries(split.map(({ sport, percent }) => [sport, percent]))
 
-/** The bricks are shown only to an athlete of two sports or more. */
+/**
+ * The bricks are shown only to an athlete of two sports or more, and so is
+ * the athlete's own split.
+ */
 const showsBricks = (sports: readonly PracticedSport[]) => sports.length >= 2
+
+/** What the screen says of the athlete's own split. */
+const SPLIT_IS =
+  'Each sport’s share of a week’s planned time. A week’s brief on Planning can set another for its week.'
+const NO_SPLIT =
+  'You have no split of your own: the plan splits each week by its default shares.'
+const SPLIT_OFF = 'With none, the plan splits each week by its default shares.'
+const SPLIT_NOT_READ =
+  'Your split names other sports than your profile does, so the plan does not read it.'
+
+/** "Each share in steps of 5%, at least 10%, all adding up to 100%.", from the server's rules. */
+const splitHint = ({ step, least }: Preferences['split_rules']) =>
+  `Each share in steps of ${step}%, at least ${least}%, all adding up to 100%.`
+
+/**
+ * A share as typed, as it is sent: the number typed. A number field holds
+ * only a number or nothing, and Save waits while one holds nothing; were it
+ * anything else, 0 goes, for the server to refuse in its sentence.
+ */
+function shareSent(text: string): number {
+  const read = Number(text.trim())
+  return Number.isFinite(read) ? read : 0
+}
 
 /**
  * What the section opens with: the things it holds, the long run's day only
@@ -95,7 +121,7 @@ function lede(runs: boolean, bricksShown: boolean): string {
     'a rest day',
     'where the easy rides are done',
     ...(runs ? ['the day of the long run'] : []),
-    ...(bricksShown ? ['the days of the bricks'] : []),
+    ...(bricksShown ? ['the days of the bricks', 'your own split'] : []),
   ]
   const last = things.pop()
   return `How you like your week to go: ${things.join(', ')}, and ${last}.`
@@ -158,8 +184,14 @@ export function PreferencesSection() {
   )
 }
 
-/** What stands in the form: the choices as made, and how many times it was opened. */
+/**
+ * What stands in the form: the choices as made, and how many times it was
+ * opened. `split` is the split as stored, sent while its part is hidden;
+ * `splitOn` and `shares` are its part's, as typed, by sport.
+ */
 interface Draft extends PreferencesSent {
+  splitOn: boolean
+  shares: Partial<Record<PracticedSport, string>>
   opened: number
 }
 
@@ -193,6 +225,9 @@ function Standing({
     const kind = preferences.bricks[day]
     return kind === undefined ? [] : [{ day, kind }]
   })
+  // The split's part goes with the bricks: shown to an athlete of two sports
+  // or more, and otherwise the stored split is sent back as it is.
+  const splitShown = bricksShown
   /** The form closes: the focus goes back to the button that opens it. */
   const closed = () =>
     returnFocus(
@@ -209,8 +244,17 @@ function Standing({
       long_run_day: preferences.long_run_day,
       // Kept when they are not shown, likewise.
       bricks: preferences.bricks,
-      // Never shown yet, and kept likewise.
+      // Sent as stored while its part is not shown, likewise.
       split: splitSent(preferences.split),
+      // On when a split is stored. The fields start from it when the plan
+      // reads it, and otherwise from where the server says a split starts.
+      splitOn: preferences.split !== null,
+      shares: Object.fromEntries(
+        (preferences.split_read && preferences.split !== null
+          ? preferences.split
+          : preferences.split_start
+        ).map(({ sport, percent }) => [sport, String(percent)]),
+      ),
       opened: (before?.opened ?? 0) + 1,
     }))
     setFailure(null)
@@ -235,7 +279,16 @@ function Standing({
         easy_rides: draft.easy_rides,
         long_run_day: draft.long_run_day,
         bricks: inWeekdayOrder(draft.bricks),
-        split: draft.split,
+        split: !splitShown
+          ? draft.split
+          : draft.splitOn
+            ? Object.fromEntries(
+                sports.map((sport) => [
+                  sport,
+                  shareSent(draft.shares[sport] ?? ''),
+                ]),
+              )
+            : null,
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)
@@ -296,6 +349,28 @@ function Standing({
             ))}
           {bricksShown && <p className={styles.wish}>{BRICK_IS}</p>}
           {bricksShown && <p className={styles.wish}>{BRICK_DAY}</p>}
+          {splitShown && (
+            <>
+              <h3 className={`${styles.subheading} ${styles.splitHeading}`}>
+                Your own split
+              </h3>
+              <p className={styles.wish}>{SPLIT_IS}</p>
+              {preferences.split === null ? (
+                <p className={styles.wish}>{NO_SPLIT}</p>
+              ) : (
+                <Figures
+                  label="Your own split"
+                  figures={preferences.split.map(({ sport, percent }) => ({
+                    name: SPORT_NAMES[sport],
+                    value: `${percent}%`,
+                  }))}
+                />
+              )}
+              {preferences.split !== null && !preferences.split_read && (
+                <p className={styles.wish}>{SPLIT_NOT_READ}</p>
+              )}
+            </>
+          )}
           <button
             ref={changeButton}
             type="button"
@@ -310,6 +385,7 @@ function Standing({
           draft={draft}
           runs={runs}
           sports={bricksShown ? sports : null}
+          splitRules={preferences.split_rules}
           sending={sending}
           failure={failure}
           onType={(changes) =>
@@ -336,6 +412,7 @@ function PreferencesForm({
   draft,
   runs,
   sports,
+  splitRules,
   sending,
   failure,
   onType,
@@ -345,11 +422,13 @@ function PreferencesForm({
   draft: Draft
   /** Whether the long run's day is shown, and so can be changed. */
   runs: boolean
-  /** The sports practiced when the bricks are shown, and null when not. */
+  /** The sports practiced when the bricks and the split are shown, and null when not. */
   sports: PracticedSport[] | null
+  /** What a split is held to, for the hint: the server's. */
+  splitRules: Preferences['split_rules']
   sending: boolean
   failure: unknown
-  onType: (changes: Partial<PreferencesSent>) => void
+  onType: (changes: Partial<Draft>) => void
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
@@ -361,6 +440,15 @@ function PreferencesForm({
   const easyName = useId()
   const bricksId = useId()
   const bricksHintId = useId()
+  const sharesId = useId()
+  const splitIsId = useId()
+  const splitHintId = useId()
+  // Save waits while the split is on and a share is empty, as Settings holds
+  // Save while a day or a time is empty; nothing else of the split is checked.
+  const splitHeld =
+    sports !== null &&
+    draft.splitOn &&
+    sports.some((sport) => (draft.shares[sport] ?? '').trim() === '')
 
   const days = (
     <>
@@ -484,6 +572,61 @@ function PreferencesForm({
           </div>
         </fieldset>
       )}
+      {sports !== null && (
+        <fieldset
+          className={`${styles.priorities} ${styles.whole}`}
+          aria-describedby={splitIsId}
+        >
+          <legend>Your own split</legend>
+          <p id={splitIsId} className={styles.hint}>
+            {SPLIT_IS}
+          </p>
+          <label className={styles.splitSwitch}>
+            <input
+              type="checkbox"
+              checked={draft.splitOn}
+              onChange={(event) => onType({ splitOn: event.target.checked })}
+            />
+            Set your own split
+          </label>
+          {draft.splitOn ? (
+            <>
+              <p id={splitHintId} className={styles.hint}>
+                {splitHint(splitRules)}
+              </p>
+              <div className={styles.bricks}>
+                {sports.map((sport) => {
+                  const id = `${sharesId}-${sport}`
+                  return (
+                    <div key={sport} className={styles.brick}>
+                      <label htmlFor={id}>{SPORT_NAMES[sport]}, in %</label>
+                      <input
+                        id={id}
+                        className={styles.input}
+                        type="number"
+                        inputMode="numeric"
+                        step={1}
+                        value={draft.shares[sport] ?? ''}
+                        aria-describedby={splitHintId}
+                        onChange={(event) =>
+                          onType({
+                            shares: {
+                              ...draft.shares,
+                              [sport]: event.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          ) : (
+            <p className={styles.hint}>{SPLIT_OFF}</p>
+          )}
+        </fieldset>
+      )}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
         <legend>Easy rides</legend>
         <div className={styles.choices}>
@@ -502,7 +645,11 @@ function PreferencesForm({
         </div>
       </fieldset>
       <div className={styles.confirmingButtons}>
-        <button type="submit" className="button" disabled={sending}>
+        <button
+          type="submit"
+          className="button"
+          disabled={sending || splitHeld}
+        >
           Save
         </button>
         <button

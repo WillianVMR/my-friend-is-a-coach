@@ -41,9 +41,8 @@ const refused = (status: number, detail: string) => () =>
   Response.json({ detail }, { status })
 
 /**
- * A cycling event in force. The example's is a triathlon, which the form cannot
- * set yet ("Only cycling events can be set so far"), so these tests put a
- * cycling one in its place.
+ * A cycling event in force. The example's is a triathlon, which the tests of
+ * a triathlon below read; these put a cycling one in its place.
  */
 const GRAN_FONDO: Goal = {
   ...goalsExample.in_force!,
@@ -272,8 +271,8 @@ describe('the goal', () => {
     )
     const items = earlier.getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual([
-      'Made-up Hill Climb7 Mar 2027, set aside',
-      'Made-up Autumn Century11 Oct 2026, past',
+      'Made-up Hill ClimbCycling, 7 Mar 2027, set aside',
+      'Made-up Autumn CenturyCycling, 11 Oct 2026, past',
     ])
     // The server says none may be taken back: one event is in force.
     expect(earlier.queryByRole('button')).toBeNull()
@@ -436,9 +435,16 @@ describe('setting an event', () => {
     expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
     expect(form.getByRole('radio', { name: 'B' })).not.toBeChecked()
     expect(form.getByRole('radio', { name: 'C' })).not.toBeChecked()
+    // Cycling to start with, and every discipline offered.
+    const discipline = within(form.getByRole('group', { name: 'Discipline' }))
     expect(
-      form.getByText('Only cycling events can be set so far.'),
-    ).toBeInTheDocument()
+      discipline
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['Cycling', 'Running', 'Swimming', 'Triathlon'])
+    expect(discipline.getByRole('radio', { name: 'Cycling' })).toBeChecked()
+    expect(form.queryByRole('group', { name: 'Format' })).toBeNull()
+    expect(form.queryByText(/Only cycling/)).toBeNull()
     expect(form.getByRole('button', { name: 'Save' })).toBeInTheDocument()
     expect(form.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     // The form, not a button beside it, is where the event is set now.
@@ -475,6 +481,8 @@ describe('setting an event', () => {
           type: 'event',
           name: 'Made-up Spring Classic',
           discipline: 'cycling',
+          format: null,
+          legs: null,
           date: '2027-04-18',
           distance_km: 95,
           duration: null,
@@ -674,6 +682,8 @@ describe('changing the event', () => {
           type: 'event',
           name: 'Made-up Gran Fondo, the long route',
           discipline: 'cycling',
+          format: null,
+          legs: null,
           date: '2027-05-16',
           distance_km: 120.5,
           duration: '5:30',
@@ -751,7 +761,7 @@ describe('setting aside and taking back', () => {
       within(section).getByRole('list', { name: 'Earlier events' }),
     )
     expect(earlier.getAllByRole('listitem')[0]).toHaveTextContent(
-      'Made-up Gran Fondo16 May 2027, set aside',
+      'Made-up Gran FondoCycling, 16 May 2027, set aside',
     )
     expect(
       earlier.getByRole('button', { name: 'Take back Made-up Gran Fondo' }),
@@ -764,6 +774,8 @@ describe('setting aside and taking back', () => {
           type: 'event',
           name: 'Made-up Gran Fondo',
           discipline: 'cycling',
+          format: null,
+          legs: null,
           date: '2027-05-16',
           distance_km: 120.5,
           duration: '5:30',
@@ -813,6 +825,8 @@ describe('setting aside and taking back', () => {
           type: 'event',
           name: 'Made-up Hill Climb',
           discipline: 'cycling',
+          format: null,
+          legs: null,
           date: '2027-03-07',
           distance_km: 42.195,
           duration: null,
@@ -1083,5 +1097,444 @@ describe('where the focus goes after setting aside and taking back', () => {
         name: 'Take back Made-up Hill Climb',
       }),
     ).toHaveFocus()
+  })
+})
+
+describe('an event of any discipline', () => {
+  /** The example's triathlon in force: Olympic, its swim not in the profile. */
+  const LAKE_TRIATHLON = goalsExample.in_force!
+  /** A custom triathlon in force. */
+  const QUARRY: Goal = {
+    ...LAKE_TRIATHLON,
+    name: 'Made-up Quarry Triathlon',
+    format: 'custom',
+    legs: { swim_km: 1, bike_km: 30, run_km: 7.5 },
+    distance_km: 38.5,
+    duration: null,
+    priority: 'B',
+    not_practiced: [],
+  }
+  const RIVER_SWIM: Goal = {
+    ...HILL_CLIMB,
+    name: 'Made-up River Swim',
+    discipline: 'swimming',
+    sports: ['swim'],
+    distance_km: 2.5,
+  }
+  const HARBOUR_10K: Goal = {
+    ...AUTUMN_CENTURY,
+    name: 'Made-up Harbour 10K',
+    discipline: 'running',
+    sports: ['run'],
+    distance_km: 10,
+  }
+
+  const fields = (section: HTMLElement) =>
+    Object.fromEntries(
+      within(within(section).getByRole('group', { name: 'The event' }))
+        .getAllByRole('term')
+        .map((term) => [term.textContent, term.nextSibling?.textContent]),
+    )
+
+  it('shows a triathlon in force: its discipline, its format, its three legs and its distance in all', async () => {
+    const { section } = await open({ [GOALS]: json(goalsExample) })
+
+    expect(fields(section)).toEqual({
+      Day: 'Sunday 20 June 2027',
+      Discipline: 'Triathlon',
+      Format: 'Olympic',
+      Swim: '1.5 km',
+      Ride: '40 km',
+      Run: '10 km',
+      Distance: '51.5 km',
+      Duration: '2:45',
+      Priority: 'A',
+    })
+  })
+
+  it('shows the discipline of a cycling event in force, and no format or legs', async () => {
+    const { section } = await open()
+
+    expect(fields(section)).toMatchObject({ Discipline: 'Cycling' })
+    expect(fields(section)).not.toHaveProperty('Format')
+    expect(fields(section)).not.toHaveProperty('Swim')
+  })
+
+  it.each([
+    { event: HARBOUR_10K, discipline: 'Running' },
+    { event: RIVER_SWIM, discipline: 'Swimming' },
+  ])(
+    'shows the discipline of an event in force in words: $discipline',
+    async ({ event, discipline }) => {
+      const { section } = await open({
+        [GOALS]: json(goals({ in_force: { ...event, state: 'in_force' } })),
+      })
+
+      expect(fields(section)).toMatchObject({ Discipline: discipline })
+    },
+  )
+
+  it('says each earlier event’s discipline, and a triathlon’s format and legs', async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          earlier: [
+            { ...QUARRY, state: 'set_aside' },
+            { ...RIVER_SWIM, state: 'past', date: '2026-11-08' },
+            { ...HARBOUR_10K, state: 'past' },
+          ],
+        }),
+      ),
+    })
+
+    expect(
+      within(within(section).getByRole('list', { name: 'Earlier events' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Made-up Quarry TriathlonTriathlon, Custom (swim 1 km, ride 30 km, run 7.5 km), 20 Jun 2027, set aside',
+      'Made-up River SwimSwimming, 8 Nov 2026, past',
+      'Made-up Harbour 10KRunning, 11 Oct 2026, past',
+    ])
+  })
+
+  it('says, under the event, the sports the profile does not name, in the server’s order', async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: { ...LAKE_TRIATHLON, not_practiced: ['run', 'swim'] },
+        }),
+      ),
+    })
+
+    expect(
+      within(section).getByText(
+        'Your profile does not name the run and the swim. The plan trains the sports of your profile.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('names one sport the profile does not name', async () => {
+    const { section } = await open({ [GOALS]: json(goalsExample) })
+    expect(
+      within(section).getByText(
+        'Your profile does not name the swim. The plan trains the sports of your profile.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('names three sports the profile does not name', async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: {
+            ...LAKE_TRIATHLON,
+            not_practiced: ['bike', 'run', 'swim'],
+          },
+        }),
+      ),
+    })
+    expect(
+      within(section).getByText(
+        'Your profile does not name the bike, the run and the swim. The plan trains the sports of your profile.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of the profile when the server lists no sport', async () => {
+    const { section } = await open({
+      [GOALS]: json(goals({ in_force: QUARRY })),
+    })
+
+    expect(within(section).queryByText(/Your profile/)).toBeNull()
+  })
+})
+
+describe('setting an event of any discipline', () => {
+  async function openTheForm(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open({ [GOALS]: json(onBase), ...routes })
+    await user.click(
+      within(opened.section).getByRole('button', { name: 'Set an event' }),
+    )
+    const form = theForm(opened.section, 'Set an event')
+    await user.type(form.getByLabelText('Name'), 'Made-up Lake Triathlon')
+    await user.type(form.getByLabelText('Day'), '2027-06-20')
+    return { ...opened, user, form }
+  }
+
+  it('sends a swimming event with its distance, and no format or legs', async () => {
+    const { section, calls, user, form } = await openTheForm({
+      [SET]: json(goals({ in_force: GRAN_FONDO })),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Swimming' }))
+    await user.type(form.getByLabelText('Distance, in km'), '2.5')
+    await user.type(form.getByLabelText('Duration'), '1:05')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)[0]?.body).toEqual({
+      type: 'event',
+      name: 'Made-up Lake Triathlon',
+      discipline: 'swimming',
+      date: '2027-06-20',
+      format: null,
+      legs: null,
+      distance_km: 2.5,
+      duration: '1:05',
+      priority: 'A',
+    })
+  })
+
+  it('offers a triathlon’s formats with the legs the server gives, and Custom, and no distance', async () => {
+    const formats = goalsExample.formats.map((one) =>
+      one.id === 'sprint' ? { ...one, swim_km: 0.8 } : one,
+    )
+    const { user, form } = await openTheForm({
+      [GOALS]: json({ ...onBase, formats }),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Triathlon' }))
+
+    const format = within(form.getByRole('group', { name: 'Format' }))
+    expect(
+      format
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual([
+      'Sprint swim 0.8 km, ride 20 km, run 5 km',
+      'Olympic swim 1.5 km, ride 40 km, run 10 km',
+      'Half distance swim 1.9 km, ride 90 km, run 21.1 km',
+      'Full distance swim 3.8 km, ride 180 km, run 42.2 km',
+      'Custom Your own distance for each leg',
+    ])
+    expect(
+      format
+        .getAllByRole('radio')
+        .some((radio) => (radio as HTMLInputElement).checked),
+    ).toBe(false)
+    expect(form.queryByLabelText('Distance, in km')).toBeNull()
+    expect(form.queryByLabelText('Swim, in km')).toBeNull()
+    expect(form.getByLabelText('Duration')).toHaveAccessibleDescription(
+      'Optional for a triathlon. Hours and minutes, like 5:30.',
+    )
+  })
+
+  it('sends a named triathlon with its format, and no legs and no distance', async () => {
+    const { section, calls, user, form } = await openTheForm({
+      [SET]: json(goalsExample),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Triathlon' }))
+    await user.click(form.getByRole('radio', { name: /^Olympic/ }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/goals',
+        body: {
+          type: 'event',
+          name: 'Made-up Lake Triathlon',
+          discipline: 'triathlon',
+          date: '2027-06-20',
+          format: 'olympic',
+          legs: null,
+          distance_km: null,
+          duration: null,
+          priority: 'A',
+        },
+      },
+    ])
+  })
+
+  it('sends a custom triathlon with its legs as typed: a number, 0 for what is not one, null for an empty one', async () => {
+    const sentence = 'A custom triathlon needs the distance of each leg'
+    const { calls, user, form } = await openTheForm({
+      [SET]: refused(422, sentence),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Triathlon' }))
+    await user.click(form.getByRole('radio', { name: /^Custom/ }))
+    const swim = form.getByLabelText('Swim, in km')
+    expect(swim).toHaveAccessibleDescription('Decimals with a point, like 1.5.')
+    expect(form.getByLabelText('Ride, in km')).toHaveAccessibleDescription(
+      'Decimals with a point, like 1.5.',
+    )
+    await user.type(swim, '1.2')
+    await user.type(form.getByLabelText('Ride, in km'), '30,5')
+    await user.type(form.getByLabelText('Duration'), '3:10')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^A custom triathlon needs the distance of each leg\.$/,
+    )
+    expect(writes(calls)[0]?.body).toEqual({
+      type: 'event',
+      name: 'Made-up Lake Triathlon',
+      discipline: 'triathlon',
+      date: '2027-06-20',
+      format: 'custom',
+      legs: { swim_km: 1.2, bike_km: 0, run_km: null },
+      distance_km: null,
+      duration: '3:10',
+      priority: 'A',
+    })
+    // What was typed stays.
+    expect(form.getByLabelText('Ride, in km')).toHaveValue('30,5')
+  })
+
+  it('sends a triathlon with no format chosen as none, for the server to refuse', async () => {
+    const { calls, user, form } = await openTheForm({
+      [SET]: refused(422, 'A triathlon needs a format'),
+    })
+
+    await user.click(form.getByRole('radio', { name: 'Triathlon' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^A triathlon needs a format\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({
+      discipline: 'triathlon',
+      format: null,
+      legs: null,
+      distance_km: null,
+    })
+  })
+
+  it('sends no distance typed before the discipline became a triathlon, and the distance again once it is not', async () => {
+    const { calls, user, form } = await openTheForm({
+      [SET]: json(goals({ in_force: GRAN_FONDO })),
+    })
+
+    await user.type(form.getByLabelText('Distance, in km'), '95')
+    await user.click(form.getByRole('radio', { name: 'Triathlon' }))
+    await user.click(form.getByRole('radio', { name: 'Running' }))
+    expect(form.getByLabelText('Distance, in km')).toHaveValue('95')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      discipline: 'running',
+      format: null,
+      legs: null,
+      distance_km: 95,
+    })
+  })
+})
+
+describe('changing a triathlon', () => {
+  const LAKE_TRIATHLON = goalsExample.in_force!
+  const QUARRY: Goal = {
+    ...LAKE_TRIATHLON,
+    name: 'Made-up Quarry Triathlon',
+    format: 'custom',
+    legs: { swim_km: 1, bike_km: 30, run_km: 7.5 },
+    distance_km: 38.5,
+  }
+
+  async function startChanging(inForce: Goal, routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open({
+      [GOALS]: json(goals({ in_force: inForce })),
+      ...routes,
+    })
+    await user.click(
+      within(opened.section).getByRole('button', { name: 'Change' }),
+    )
+    return {
+      ...opened,
+      user,
+      form: theForm(opened.section, 'Change the event'),
+    }
+  }
+
+  it('starts a custom triathlon from its discipline, its format and its legs', async () => {
+    const { form } = await startChanging(QUARRY)
+
+    expect(form.getByRole('radio', { name: 'Triathlon' })).toBeChecked()
+    expect(form.getByRole('radio', { name: /^Custom/ })).toBeChecked()
+    expect(form.getByLabelText('Swim, in km')).toHaveValue('1')
+    expect(form.getByLabelText('Ride, in km')).toHaveValue('30')
+    expect(form.getByLabelText('Run, in km')).toHaveValue('7.5')
+    expect(form.getByLabelText('Duration')).toHaveValue('2:45')
+    expect(form.queryByLabelText('Distance, in km')).toBeNull()
+  })
+
+  it('starts a named triathlon from its format, with no legs to type', async () => {
+    const { form } = await startChanging(LAKE_TRIATHLON)
+
+    expect(form.getByRole('radio', { name: /^Olympic/ })).toBeChecked()
+    expect(form.queryByLabelText('Swim, in km')).toBeNull()
+  })
+
+  it('sends a custom triathlon changed with its legs, still active', async () => {
+    const { section, calls, user, form } = await startChanging(QUARRY, {
+      [`PUT /api/v1/goals/${QUARRY.id}`]: json(goals({ in_force: QUARRY })),
+    })
+
+    const run = form.getByLabelText('Run, in km')
+    await user.clear(run)
+    await user.type(run, '10')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByText('Saved.')
+    expect(writes(calls)[0]?.body).toEqual({
+      type: 'event',
+      name: 'Made-up Quarry Triathlon',
+      discipline: 'triathlon',
+      date: '2027-06-20',
+      format: 'custom',
+      legs: { swim_km: 1, bike_km: 30, run_km: 10 },
+      distance_km: null,
+      duration: '2:45',
+      priority: 'A',
+      status: 'active',
+    })
+  })
+
+  it('sets a custom triathlon aside as the server gave it: its format and legs, and no distance', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [GOALS]: json(goals({ in_force: QUARRY })),
+      [`PUT /api/v1/goals/${QUARRY.id}`]: json(onBase),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await within(section).findByText('Set aside.')
+    expect(writes(calls)[0]?.body).toEqual({
+      type: 'event',
+      name: 'Made-up Quarry Triathlon',
+      discipline: 'triathlon',
+      date: '2027-06-20',
+      format: 'custom',
+      legs: { swim_km: 1, bike_km: 30, run_km: 7.5 },
+      distance_km: null,
+      duration: '2:45',
+      priority: 'A',
+      status: 'set_aside',
+    })
+  })
+
+  it('sets a named triathlon aside with its format and no legs', async () => {
+    const user = userEvent.setup()
+    const { section, calls } = await open({
+      [GOALS]: json(goalsExample),
+      [`PUT /api/v1/goals/${LAKE_TRIATHLON.id}`]: json(onBase),
+    })
+
+    await user.click(within(section).getByRole('button', { name: 'Set aside' }))
+
+    await within(section).findByText('Set aside.')
+    expect(writes(calls)[0]?.body).toMatchObject({
+      discipline: 'triathlon',
+      format: 'olympic',
+      legs: null,
+      distance_km: null,
+    })
   })
 })

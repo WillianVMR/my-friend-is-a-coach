@@ -42,6 +42,15 @@ const refused = (status: number, detail: string) => () =>
 /** A profile of the bike alone: the long run's day is not shown. */
 const bikeAlone = json({ ...profileExample, sports: ['bike'] })
 
+/**
+ * A profile of the three sports, which the example's split names, so the
+ * plan reads it (`split_read`): the tests' profile unless they say otherwise.
+ */
+const allThreeSports = json({
+  ...profileExample,
+  sports: ['bike', 'run', 'swim'],
+})
+
 /** The example's split as the form sends it back: 45, 35 and 20, an object. */
 const STORED_SPLIT = { bike: 45, run: 35, swim: 20 }
 
@@ -56,7 +65,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     [STATUS]: json(syncStatusExample),
-    [PROFILE]: json(profileExample),
+    [PROFILE]: allThreeSports,
     [THRESHOLDS]: json(thresholdsExample),
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
@@ -183,7 +192,7 @@ describe('the preferences', () => {
     })
     expect(
       within(section).getByText(
-        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, the day of the long run, and the days of the bricks.',
+        'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, the day of the long run, the days of the bricks, and your own split.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -453,13 +462,15 @@ describe('changing the preferences', () => {
     })
   })
 
-  it('sends the stored split back unchanged, as an object, so a save keeps it', async () => {
+  it('sends the stored split back unchanged, as an object, so a save keeps it, while its part is hidden', async () => {
     const split: Preferences['split'] = [
       { sport: 'bike', percent: 60 },
       { sport: 'run', percent: 40 },
     ]
     const { calls, user, form } = await startChanging({
-      // A split of two sports on a profile of others is kept all the same.
+      // One sport: the split's part is hidden. A split of two sports on a
+      // profile of others is kept all the same.
+      [PROFILE]: bikeAlone,
       [PREFERENCES]: json(preferences({ split, split_read: false })),
       [SAVE]: json(
         preferences({ long_ride_day: 'sun', split, split_read: false }),
@@ -482,6 +493,7 @@ describe('changing the preferences', () => {
 
   it('sends a null split when none is stored', async () => {
     const { calls, user, form } = await startChanging({
+      [PROFILE]: bikeAlone,
       [PREFERENCES]: json(preferences({ split: null, split_read: false })),
       [SAVE]: json(preferences({ split: null, split_read: false })),
     })
@@ -825,7 +837,7 @@ describe('the bricks', () => {
 
   it('are named in the section’s opening sentence only to an athlete of two sports or more', async () => {
     const bikeAndSwimLede =
-      'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, and the days of the bricks.'
+      'How you like your week to go: the day of the long ride, a rest day, where the easy rides are done, the days of the bricks, and your own split.'
     const { section } = await open({ [PROFILE]: bikeAndSwim })
     expect(within(section).getByText(bikeAndSwimLede)).toBeInTheDocument()
   })
@@ -1003,6 +1015,247 @@ describe('the bricks', () => {
       rest_day: 'mon',
       bricks: { mon: 'bike_run', sat: 'bike_run' },
     })
+    expect(within(section).getByRole('status')).toHaveTextContent('')
+  })
+})
+
+describe('your own split', () => {
+  const bikeAndRun = json({ ...profileExample, sports: ['bike', 'run'] })
+  const SPLIT_IS =
+    'Each sport’s share of a week’s planned time. A week’s brief on Planning can set another for its week.'
+  const NOT_READ =
+    'Your split names other sports than your profile does, so the plan does not read it.'
+  const NONE =
+    'You have no split of your own: the plan splits each week by its default shares.'
+  /** A split of the bike and the run, stored while the profile names three sports. */
+  const twoSports: Preferences['split'] = [
+    { sport: 'bike', percent: 60 },
+    { sport: 'run', percent: 40 },
+  ]
+
+  async function startChanging(routes = {}) {
+    const user = userEvent.setup()
+    const opened = await open(routes)
+    await user.click(
+      within(opened.section).getByRole('button', {
+        name: 'Change the preferences',
+      }),
+    )
+    const form = within(
+      within(opened.section).getByRole('form', {
+        name: 'Change the preferences',
+      }),
+    )
+    const part = () =>
+      within(form.getByRole('group', { name: 'Your own split' }))
+    return { ...opened, user, form, part }
+  }
+
+  /** Each share's field, by its label, and what it holds. */
+  const shares = (part: ReturnType<typeof within>) =>
+    part
+      .queryAllByRole('spinbutton')
+      .map((field: HTMLElement) => [
+        (field as HTMLInputElement).labels?.[0]?.textContent,
+        (field as HTMLInputElement).value,
+      ])
+
+  it('is not shown to an athlete of one sport', async () => {
+    const { section } = await open({ [PROFILE]: bikeAlone })
+
+    expect(within(section).queryByText(/split/i)).toBeNull()
+    expect(
+      within(section).queryByRole('group', { name: 'Your own split' }),
+    ).toBeNull()
+  })
+
+  it('is shown to an athlete of two sports: each sport and its percent, in the server’s order', async () => {
+    const { section } = await open({ [PROFILE]: bikeAndRun })
+
+    expect(
+      figures(within(section).getByRole('group', { name: 'Your own split' })),
+    ).toEqual({ Bike: '45%', Run: '35%', Swim: '20%' })
+    expect(within(section).getByText(SPLIT_IS)).toBeInTheDocument()
+    expect(within(section).queryByText(NOT_READ)).toBeNull()
+    expect(within(section).queryByText(NONE)).toBeNull()
+  })
+
+  it('says there is none, and that the plan splits by its default shares, with no number', async () => {
+    const { section } = await open({
+      [PREFERENCES]: json(preferences({ split: null, split_read: false })),
+    })
+
+    const said = within(section).getByText(NONE)
+    expect(said.textContent).not.toMatch(/\d/)
+    expect(
+      within(section).queryByRole('group', { name: 'Your own split' }),
+    ).toBeNull()
+  })
+
+  it('says a split of other sports than the profile’s is not read', async () => {
+    const { section } = await open({
+      [PREFERENCES]: json(preferences({ split: twoSports, split_read: false })),
+    })
+
+    expect(
+      figures(within(section).getByRole('group', { name: 'Your own split' })),
+    ).toEqual({ Bike: '60%', Run: '40%' })
+    expect(within(section).getByText(NOT_READ)).toBeInTheDocument()
+  })
+
+  it('opens on, a field for each sport of the profile starting from the split stored, with its rule from the server', async () => {
+    const { part } = await startChanging({
+      [PREFERENCES]: json(
+        preferences({ split_rules: { step: 10, least: 20 } }),
+      ),
+    })
+
+    expect(
+      part().getByRole('checkbox', { name: 'Set your own split' }),
+    ).toBeChecked()
+    expect(shares(part())).toEqual([
+      ['Bike, in %', '45'],
+      ['Run, in %', '35'],
+      ['Swim, in %', '20'],
+    ])
+    // The steps and the least are the server's, not the form's.
+    expect(
+      part().getByRole('spinbutton', { name: 'Bike, in %' }),
+    ).toHaveAccessibleDescription(
+      'Each share in steps of 10%, at least 20%, all adding up to 100%.',
+    )
+  })
+
+  it('opens off with none stored, and turned on starts from where the server says', async () => {
+    const { user, part } = await startChanging({
+      [PREFERENCES]: json(preferences({ split: null, split_read: false })),
+    })
+
+    const box = part().getByRole('checkbox', { name: 'Set your own split' })
+    expect(box).not.toBeChecked()
+    expect(shares(part())).toEqual([])
+    expect(
+      part().getByText(
+        'With none, the plan splits each week by its default shares.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(box)
+    expect(shares(part())).toEqual([
+      ['Bike, in %', '50'],
+      ['Run, in %', '30'],
+      ['Swim, in %', '20'],
+    ])
+  })
+
+  it('starts from where the server says when the split stored is not read, a field for each sport of the profile', async () => {
+    const { part } = await startChanging({
+      [PROFILE]: bikeAndRun,
+      [PREFERENCES]: json(
+        preferences({
+          split: [
+            { sport: 'bike', percent: 50 },
+            { sport: 'swim', percent: 50 },
+          ],
+          split_read: false,
+          split_start: [
+            { sport: 'bike', percent: 65 },
+            { sport: 'run', percent: 35 },
+          ],
+        }),
+      ),
+    })
+
+    expect(shares(part())).toEqual([
+      ['Bike, in %', '65'],
+      ['Run, in %', '35'],
+    ])
+  })
+
+  it('sends each share as typed, as an object, and shows the answer', async () => {
+    const answered = preferences({
+      split: [
+        { sport: 'bike', percent: 40 },
+        { sport: 'run', percent: 35 },
+        { sport: 'swim', percent: 25 },
+      ],
+    })
+    const { section, calls, user, part, form } = await startChanging({
+      [SAVE]: json(answered),
+    })
+
+    const bike = part().getByRole('spinbutton', { name: 'Bike, in %' })
+    await user.clear(bike)
+    await user.type(bike, '40')
+    const swim = part().getByRole('spinbutton', { name: 'Swim, in %' })
+    await user.clear(swim)
+    await user.type(swim, '25')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByRole('status')).toHaveTextContent(
+      /^Saved\.$/,
+    )
+    expect(writes(calls)[0]?.body).toEqual({
+      long_ride_day: 'sat',
+      rest_day: 'mon',
+      easy_rides: 'trainer',
+      long_run_day: 'thu',
+      bricks: { sat: 'bike_run' },
+      split: { bike: 40, run: 35, swim: 25 },
+    })
+    expect(
+      figures(within(section).getByRole('group', { name: 'Your own split' })),
+    ).toEqual({ Bike: '40%', Run: '35%', Swim: '25%' })
+  })
+
+  it('sends null once turned off', async () => {
+    const { calls, user, part, form } = await startChanging({
+      [SAVE]: json(preferences({ split: null, split_read: false })),
+    })
+
+    await user.click(
+      part().getByRole('checkbox', { name: 'Set your own split' }),
+    )
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({ split: null })
+  })
+
+  it('holds Save while the split is on and a share is empty, and only then', async () => {
+    const { user, part, form } = await startChanging()
+
+    const save = form.getByRole('button', { name: 'Save' })
+    expect(save).toBeEnabled()
+    const run = part().getByRole('spinbutton', { name: 'Run, in %' })
+    await user.clear(run)
+    expect(save).toBeDisabled()
+    const box = part().getByRole('checkbox', { name: 'Set your own split' })
+    await user.click(box)
+    expect(save).toBeEnabled()
+    await user.click(box)
+    expect(save).toBeDisabled()
+    await user.type(part().getByRole('spinbutton', { name: 'Run, in %' }), '35')
+    expect(save).toBeEnabled()
+  })
+
+  it('sends shares that break the rule, and shows the server’s refusal in its sentence', async () => {
+    const sentence = 'The shares of the split do not add up to the whole week'
+    const { section, calls, user, part, form } = await startChanging({
+      [SAVE]: refused(422, sentence),
+    })
+
+    const run = part().getByRole('spinbutton', { name: 'Run, in %' })
+    await user.clear(run)
+    await user.type(run, '50')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      /^The shares of the split do not add up to the whole week\.$/,
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({
+      split: { bike: 45, run: 50, swim: 20 },
+    })
+    expect(run).toHaveValue(50)
     expect(within(section).getByRole('status')).toHaveTextContent('')
   })
 })
