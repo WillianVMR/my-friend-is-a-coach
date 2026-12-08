@@ -1,5 +1,5 @@
-"""The reference weeks (spec 11.3): the plans of five made-up athletes, three on the Polarized
-file and two on the Pyramidal file.
+"""The reference weeks (spec 11.3): the plans of seven made-up athletes, three on the Polarized
+file, two on the Pyramidal file and two on the Norwegian file.
 
 Everything about the athletes is invented; nothing is taken from a real athlete.
 
@@ -47,8 +47,13 @@ cyclist on Pyramidal (`PYRAMIDAL_CYCLIST`) and the triathlete on Pyramidal
 windows, limits, preferences, thresholds, event, reference load and fitness,
 planned with the Pyramidal file (`pyramidal.yaml`), but for their levels: the
 levels above name only Polarized's templates, so these athletes name none, and
-every key template of the Pyramidal file stands at its first level. Which file
-an athlete is planned with is `Athlete.file`, read through `methodology_of`.
+every key template of the Pyramidal file stands at its first level. The cyclist
+on Norwegian (`NORWEGIAN_CYCLIST`) and the triathlete on Norwegian
+(`NORWEGIAN_TRIATHLETE`) are the same two planned with the Norwegian file
+(`norwegian.yaml`), with no levels either, and with one made-up number more for the
+triathlete alone: a run's LTHR of 170 bpm in her snapshot, which the file's heart
+rate ceiling on its threshold runs is worked out from (the bike's stays 160). Which
+file an athlete is planned with is `Athlete.file`, read through `methodology_of`.
 
 Each plan is built in order with the code that exists, and nothing here works
 out a number of its own:
@@ -75,18 +80,23 @@ week.
 week planned for the bike alone keeps the form of stage 2, byte for byte; a
 week of other sports adds each session's `sport`, writes a step against CSS
 with its `offset` in place of `fraction`, and a step by distance with its
-`metres`; a session that is a leg of a brick adds `brick`, its place among the
-legs, and a session that is no leg writes nothing of it. The cyclist's weeks
+`metres`; a work step with a heart rate ceiling adds `hr_ceiling`, with its
+`below_lthr` and `beats` as the stored form has them, and a step without one
+writes nothing of it; a session that is a leg of a brick adds `brick`, its place
+among the legs, and a session that is no leg writes nothing of it. The cyclist's weeks
 are in `reference_weeks.json`, the triathlete's in
 `reference_triathlon_weeks.json`, the triathlete with a brick's in
 `reference_brick_weeks.json`, the cyclist on Pyramidal's in
 `reference_pyramidal_weeks.json` and the triathlete on Pyramidal's in
-`reference_pyramidal_triathlon_weeks.json`. `--show` says a leg as a leg, and each week the
+`reference_pyramidal_triathlon_weeks.json`, the cyclist on Norwegian's in
+`reference_norwegian_weeks.json` and the triathlete on Norwegian's in
+`reference_norwegian_triathlon_weeks.json`. `--show` says a leg as a leg, each week the
 bricks asked of it that it left out (`app.planner.bricks.left_out`) when there are
-any. Run from
+any, and a session's heart rate ceiling once, after its steps, when it has one. Run
+from
 `backend/`:
 
-    uv run python -m tests.planner.reference --write   # writes the five files anew
+    uv run python -m tests.planner.reference --write   # writes the seven files anew
     uv run python -m tests.planner.reference --show    # prints the weeks for a person to read
 """
 
@@ -108,7 +118,15 @@ from app.methodology.schema import PhaseName, Sport
 from app.planner.bricks import left_out
 from app.planner.ceiling import ceilings
 from app.planner.fill import SHARES
-from app.planner.model import Item, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.model import (
+    Item,
+    PlannedHrCeiling,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    Snapshot,
+    flat_steps,
+)
 from app.planner.outline import (
     Outline,
     OutlineInputs,
@@ -125,12 +143,15 @@ from app.validation.week import WeekContext
 
 POLARIZED_FILE = "polarized_80_20.yaml"
 PYRAMIDAL_FILE = "pyramidal.yaml"
+NORWEGIAN_FILE = "norwegian.yaml"
 
 FIXTURE = Path(__file__).with_name("reference_weeks.json")
 TRIATHLON_FIXTURE = Path(__file__).with_name("reference_triathlon_weeks.json")
 BRICK_FIXTURE = Path(__file__).with_name("reference_brick_weeks.json")
 PYRAMIDAL_FIXTURE = Path(__file__).with_name("reference_pyramidal_weeks.json")
 PYRAMIDAL_TRIATHLON_FIXTURE = Path(__file__).with_name("reference_pyramidal_triathlon_weeks.json")
+NORWEGIAN_FIXTURE = Path(__file__).with_name("reference_norwegian_weeks.json")
+NORWEGIAN_TRIATHLON_FIXTURE = Path(__file__).with_name("reference_norwegian_triathlon_weeks.json")
 
 MINUTE = 60
 
@@ -267,12 +288,34 @@ PYRAMIDAL_TRIATHLETE = replace(
     fixture=PYRAMIDAL_TRIATHLON_FIXTURE,
     file=PYRAMIDAL_FILE,
 )
+# The cyclist and the triathlete exactly, planned with the Norwegian file and no levels,
+# as on Pyramidal. The triathlete's snapshot alone holds a made-up run's LTHR of 170 bpm,
+# from which the file's heart rate ceiling on her threshold runs is worked out; the
+# cyclist plans no run, so his snapshot is the cyclist's.
+NORWEGIAN_RUN_LTHR = 170.0
+NORWEGIAN_CYCLIST = replace(
+    CYCLIST,
+    name="cyclist on Norwegian",
+    levels={},
+    fixture=NORWEGIAN_FIXTURE,
+    file=NORWEGIAN_FILE,
+)
+NORWEGIAN_TRIATHLETE = replace(
+    TRIATHLETE,
+    name="triathlete on Norwegian",
+    snapshot=replace(TRIATHLON_SNAPSHOT, run_lthr=NORWEGIAN_RUN_LTHR),
+    levels={},
+    fixture=NORWEGIAN_TRIATHLON_FIXTURE,
+    file=NORWEGIAN_FILE,
+)
 ATHLETES: tuple[Athlete, ...] = (
     CYCLIST,
     TRIATHLETE,
     BRICK_TRIATHLETE,
     PYRAMIDAL_CYCLIST,
     PYRAMIDAL_TRIATHLETE,
+    NORWEGIAN_CYCLIST,
+    NORWEGIAN_TRIATHLETE,
 )
 
 
@@ -458,6 +501,13 @@ def _step_data(item: Item) -> dict[str, Any]:
     }
     if item.metres is not None:
         data["metres"] = item.metres
+    # A step with a heart rate ceiling writes it as the stored form does; one without
+    # writes nothing of it.
+    if item.hr_ceiling is not None:
+        data["hr_ceiling"] = {
+            "below_lthr": item.hr_ceiling.below_lthr,
+            "beats": item.hr_ceiling.beats,
+        }
     return data
 
 
@@ -629,6 +679,25 @@ def _week_lines(planned: Planned) -> list[str]:
                 f"  {_read_minutes(one.seconds)} min  {one.reason}  load {one.load:.1f}"
             )
         lines.extend(f"      {described_item(item)}" for item in one.steps)
+        lines.extend(f"      {words}" for words in _hr_ceiling_lines(one))
+    return lines
+
+
+def _hr_ceiling_lines(one: PlannedSession) -> list[str]:
+    """A session's heart rate ceilings in words, once for each one its steps hold, in the
+    order its steps first hold it: `heart rate at or below 155 bpm on the work steps (5
+    below LTHR)`. None for a session with no ceiling, so the lines of a file without one
+    are as they were."""
+    found: list[PlannedHrCeiling] = []
+    for step in flat_steps(one.steps):
+        if step.hr_ceiling is not None and step.hr_ceiling not in found:
+            found.append(step.hr_ceiling)
+    lines = []
+    for ceiling in found:
+        at = "no LTHR to work it out from" if ceiling.beats is None else f"{ceiling.beats} bpm"
+        lines.append(
+            f"heart rate at or below {at} on the work steps ({ceiling.below_lthr} below LTHR)"
+        )
     return lines
 
 
@@ -710,7 +779,7 @@ def shown(athlete: Athlete = CYCLIST) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The reference weeks (spec 11.3).")
     what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--write", action="store_true", help="write the five fixture files anew")
+    what.add_argument("--write", action="store_true", help="write the seven fixture files anew")
     what.add_argument("--show", action="store_true", help="print the weeks for a person")
     arguments = parser.parse_args(argv)
     if arguments.write:
@@ -734,6 +803,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("The triathlete on Pyramidal:")
         print()
         print(shown(PYRAMIDAL_TRIATHLETE), end="")
+        print()
+        print("The cyclist on Norwegian:")
+        print()
+        print(shown(NORWEGIAN_CYCLIST), end="")
+        print()
+        print("The triathlete on Norwegian:")
+        print()
+        print(shown(NORWEGIAN_TRIATHLETE), end="")
 
 
 if __name__ == "__main__":
