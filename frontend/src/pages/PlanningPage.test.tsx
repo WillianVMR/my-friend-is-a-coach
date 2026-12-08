@@ -571,6 +571,27 @@ describe('what the plan was made from', () => {
     ])
   })
 
+  it('names the run’s LTHR the plan read, after the other thresholds', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            threshold_pace: 270,
+            run_lthr: 170,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(2, 6)).toEqual([
+      ['FTP', '250 W'],
+      ['LTHR', '160 bpm'],
+      ['Threshold pace', '4:30/km'],
+      ["Run's LTHR", '170 bpm'],
+    ])
+  })
+
   it('gives the day of a series that reaches past the Sunday before the week as it is', async () => {
     await open({
       [PLAN]: json(
