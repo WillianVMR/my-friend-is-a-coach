@@ -313,7 +313,7 @@ def get_plan(
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Plan:
     """What Generate would make now, what stands in its way, and the newest plan. Writes nothing."""
-    return _plan(
+    return read_plan(
         session, the_athlete(session), request.app.state.methodologies, request.app.state.clock()
     )
 
@@ -352,7 +352,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
                 ) from None
-        return _plan(session, athlete, installed, now)
+        return read_plan(session, athlete, installed, now)
 
 
 @router.get("/plan/weeks")
@@ -399,9 +399,24 @@ def get_planned_session(
     step 12), like an id no row has (a ruling of step 12). What was published
     of it is what the publisher stored (`app.publishing.publish`).
     """
+    try:
+        return read_planned_session(session, session_id)
+    except NoSuchSession:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION) from None
+
+
+class NoSuchSession(Exception):
+    """The planned session is not found: `NO_SUCH_SESSION`."""
+
+    sentence = NO_SUCH_SESSION
+
+
+def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSessionDetail:
+    """One planned session as `GET /plan/sessions/{id}` answers it; the coach's tools read
+    it too. Raises NoSuchSession when it is not found."""
     athlete = the_athlete(session)
     if athlete is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     found = session.execute(
         select(PlannedSessionRow, PlanRow)
         .join(PlanWeekRow, PlanWeekRow.id == PlannedSessionRow.plan_week_id)
@@ -409,15 +424,15 @@ def get_planned_session(
         .where(PlannedSessionRow.id == session_id, PlanRow.athlete_id == athlete.id)
     ).first()
     if found is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     row, plan = found
     newest = store.newest_plan_of_week(session, athlete.id, plan.week_start)
     if newest is None or newest.id != plan.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     # A deleted session is shown nowhere: not found, like an id no row has; a
     # skipped one is answered (step 11 of stage 3).
     if not row.listed:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_SESSION)
+        raise NoSuchSession
     # The other listed legs of its day, which say the kind of its brick.
     day_legs = (
         ()
@@ -467,12 +482,13 @@ def get_planned_session(
 # --- GET /plan ----------------------------------------------------------------------------
 
 
-def _plan(
+def read_plan(
     session: Session,
     athlete: Athlete | None,
     installed: Mapping[str, LoadedMethodology],
     now: datetime,
 ) -> Plan:
+    """What `GET /plan` answers; the coach's tools read it too."""
     if athlete is None:
         return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
     reading = store.what_generate_reads(session, athlete, installed, now)
