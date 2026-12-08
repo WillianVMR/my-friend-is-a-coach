@@ -11254,10 +11254,19 @@ coach notes wait for C2 (17, the record of step 18).
     three clean and 273 tests of the editing and the commands' routes passed,
     and the frontend's five clean with 834 tests; after `4ac36aa`, the
     frontend's five clean with 846 tests; after `f90a31c`, the frontend's five
-    clean with 847 tests. The whole backend suite run once, on the final backend
+    clean with 847 tests. The whole backend suite run, on the final backend
     code (head `4ac36aa`; no backend file changed after `c8f99a3`), against a
     test database of lane B's own on the local PostgreSQL: 5,856 passed, none
-    failed, in 23 min 46 s. The screens looked at in the mock only, at 1280 and
+    failed, in 23 min 46 s. After those checks `main` was merged into the branch
+    (`1488422`: Pyramidal, PR 53, and the faster tests, PR 54, whose set-up
+    migrates the test database once a run and empties every table before each
+    test), the two conflicts of this file resolved by keeping both sides; on the
+    merged code the backend's lint, format check and type check were clean, the
+    subagent that merged ran 1,169 tests of the step's areas, the database's and
+    the methodology's, all passing, and the orchestrator ran the whole backend
+    suite again: 5,917 passed, none failed, in 13 min 52 s. `main` changed no
+    file of the frontend, so its checks stand as run after `f90a31c`. The
+    screens looked at in the mock only, at 1280 and
     at 375 wide: the edited week on Planning and on the Calendar and a planned
     session's page (`?plan=edited`); this week beside next week
     (`?plan=two-weeks`); a move previewed and applied; "Add a session" and the
