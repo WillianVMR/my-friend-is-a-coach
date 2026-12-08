@@ -223,6 +223,105 @@ def test_a_fill_template_at_a_made_up_length(
     assert workout_text(session) == EXPECTED[template_id]
 
 
+# --- every template of the Pyramidal file, at its first level -------------------------------
+#
+# The same made-up snapshot. What differs from the Polarized file, worked out by hand:
+#   bike_threshold_intervals: level 0 is 5 reps of 6m work; its work (0.95, 1.00) is
+#     95-100%, its 2m recovery 45-55%, the warm-up and cool-down as Polarized's;
+#   run_tempo_intervals: level 0 is 3 reps of 10m work and 2m recovery; its work
+#     (0.88, 0.94) is 270 / 0.94 = 287.23 -> 287 = 4:47 and 270 / 0.88 = 306.82 -> 307
+#     = 5:07; the recovery, warm-up and cool-down as the Polarized runs';
+#   swim_css_100s: level 0 is 8 reps; its work, 100 m at (0, 3), is 100 + 0 = 100 = 1:40
+#     and 100 + 3 = 103 = 1:43; the rest is by time, 15 s, written 15s as any duration,
+#     at (8, 14), 108 = 1:48 and 114 = 1:54, as every easy swim step.
+# The three VO2 templates are copies of Polarized's short intervals, and the fill
+# templates are Polarized's: their texts are the same, written once above.
+
+
+@pytest.fixture(scope="module")
+def pyramidal() -> LoadedMethodology:
+    return load_file(INSTALLED_DIR / "pyramidal.yaml")
+
+
+PYRAMIDAL_KEY_TEXTS: dict[str, str] = {
+    "bike_threshold_intervals": lines(
+        "Warm-up",
+        "- 20m 56-75%",
+        "",
+        "5x",
+        "- 6m 95-100%",
+        "- 2m 45-55%",
+        "",
+        "Cool-down",
+        "- 15m 45-65%",
+    ),
+    "bike_vo2_intervals": EXPECTED["bike_short_intervals"],
+    "run_vo2_intervals": EXPECTED["run_short_intervals"],
+    "run_tempo_intervals": lines(
+        "Warm-up",
+        "- 15m 5:07/km-5:46/km Pace",
+        "",
+        "3x",
+        "- 10m 4:47/km-5:07/km Pace",
+        "- 2m 5:46/km-6:55/km Pace",
+        "",
+        "Cool-down",
+        "- 10m 5:07/km-5:46/km Pace",
+    ),
+    "swim_css_100s": lines(
+        "Warm-up",
+        "- 400mtr 1:48/100m-1:54/100m Pace",
+        "",
+        "8x",
+        "- 100mtr 1:40/100m-1:43/100m Pace",
+        "- 15s 1:48/100m-1:54/100m Pace",
+        "",
+        "Cool-down",
+        "- 200mtr 1:48/100m-1:54/100m Pace",
+    ),
+    "swim_vo2_intervals": EXPECTED["swim_short_intervals"],
+}
+PYRAMIDAL_EXPECTED: dict[str, str] = {
+    **PYRAMIDAL_KEY_TEXTS,
+    **{template_id: EXPECTED[template_id] for template_id in FILL_SECONDS},
+}
+
+
+def test_every_template_of_the_pyramidal_file_has_its_text_here(
+    pyramidal: LoadedMethodology,
+) -> None:
+    # A template added to the file later fails here until its text is written above.
+    methodology = pyramidal.methodology
+    shipped = {t.id for t in methodology.key_sessions.templates} | {
+        t.id for t in methodology.fill_sessions.templates
+    }
+    assert shipped == set(PYRAMIDAL_EXPECTED)
+
+
+@pytest.mark.parametrize("template_id", list(PYRAMIDAL_KEY_TEXTS))
+def test_a_pyramidal_key_template_at_its_first_level(
+    pyramidal: LoadedMethodology, template_id: str
+) -> None:
+    session = key_session(
+        key_template(pyramidal, template_id), 0, day=DAY, start=START, snapshot=RUN_AND_SWIM
+    )
+    assert workout_text(session) == PYRAMIDAL_EXPECTED[template_id]
+
+
+@pytest.mark.parametrize("template_id", list(FILL_SECONDS))
+def test_a_pyramidal_fill_template_at_a_made_up_length(
+    pyramidal: LoadedMethodology, template_id: str
+) -> None:
+    session = fill_session(
+        fill_template(pyramidal, template_id),
+        FILL_SECONDS[template_id],
+        day=DAY,
+        start=START,
+        snapshot=RUN_AND_SWIM,
+    )
+    assert workout_text(session) == PYRAMIDAL_EXPECTED[template_id]
+
+
 # --- the rules one by one, on sessions made by hand -------------------------------------------
 
 
