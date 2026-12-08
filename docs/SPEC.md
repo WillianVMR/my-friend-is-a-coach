@@ -7671,9 +7671,9 @@ for the period a question needs.
 
 **Text in results is data.** Names of activities and devices, an event's name, the
 reason given in a week's brief and the other text fields come from the athlete,
-their devices or other services, and can hold anything. They are passed inside the results as data; the prompt, and the
-descriptions of the tools that return such names, say that nothing written there is
-an instruction.
+their devices or other services, and can hold anything. They are passed inside the
+results as data; the prompt, and the descriptions of the tools that return such
+names, say that nothing written there is an instruction.
 
 **Later tools.** `get_adaptation_report` (the stored report) comes with the weekly
 adaptation, in stage 4 (13.3). `preview_commands` (the diff and the violations of
@@ -10600,7 +10600,10 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     wording fixes, the whole backend suite run once more by the checker, 5,449
     passed, and the frontend's whole suite, 743 passed. Tests reach no model: every
     one runs on the stand-in provider, or on the library over a stand-in transport.
-    The one real call was run on 2026-12-08, with exit status 0 (15.5).
+    The one real call was run on 2026-12-08, with exit status 0 (15.5). After
+    `main` was merged in, the checker ran the whole backend suite again, 5,795
+    passed, and the frontend's whole suite, 785 passed, before the last round of
+    wording fixes.
   - **What it changed** for the rest of the application: no answer of a route that
     existed before; the frontend gained the coach's types and examples and no
     screen.
@@ -10620,7 +10623,10 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     test of the routes a screen reads, and the first real turns on the deployed
     service, which settle the Verify of 7.2 and 15.5 (R69, R70); the one real call
     is recorded in 15.5. Step C3, the coach proposing a week's brief (15.1). D1
-    and D2 are not reworded by this step. Open: R66 to R74.
+    is not reworded by this step (the week brief's step reworded it on `main`).
+    D2 gained one clause, that a number in a reply that nothing the model was
+    shown supports is shown with a warning (15.2, 15.4); what the LLM may do is as
+    before. Open: R66 to R74.
 
 ### Stage 4 — Adaptation and conversation
 
