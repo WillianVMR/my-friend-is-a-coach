@@ -2,29 +2,18 @@
 
 The drawn inputs are `week_inputs` and `sports_week_inputs` as they are, with the
 methodology put in place afterwards, so every example is drawn as before. The
-made-up triathlete is `tests.planner.reference`'s; her plan is built here from the
-module's public pieces and the code that builds a plan, because the module reads
-the Polarized file alone.
+made-up triathlete's plan on this file is `tests.planner.reference`'s
+`PYRAMIDAL_TRIATHLETE`, whose weeks are also its reference weeks
+(`test_reference_pyramidal_triathlon_weeks.py`).
 """
 
 from dataclasses import replace
-from functools import cache
 
 from hypothesis import given
 
-from app.athlete.week import week_of
-from app.planner.ceiling import ceilings
-from app.planner.model import PlannedSession
-from app.planner.outline import OutlineInputs, build_outline, fitness_after, spread
 from app.planner.week import BuiltWeek, Refusal, WeekInputs, build_week
 from app.validation.week import validate_week
-from tests.planner.reference import (
-    EVENT_DAY,
-    FIRST_MONDAY,
-    TRIATHLETE,
-    context_of,
-    windows_of,
-)
+from tests.planner.reference import PYRAMIDAL_TRIATHLETE, context_of, plan
 from tests.strategies import shown_pyramidal, sports_week_inputs, week_inputs
 
 
@@ -50,55 +39,11 @@ def test_a_week_of_any_sports_on_pyramidal_passes_every_check_or_is_refused(
     _passes_or_refuses(replace(inputs, methodology=shown_pyramidal()))
 
 
-@cache
 def triathlete_plan() -> tuple[tuple[WeekInputs, BuiltWeek | Refusal], ...]:
-    """The made-up triathlete's plan on the Pyramidal file, built as `reference.plan`
-    builds hers on Polarized: the ceilings, the outline, then each week in order from
-    the one before. Her levels name only Polarized's templates, so every key template
-    of this file stands at its first level."""
-    athlete = TRIATHLETE
-    methodology = shown_pyramidal()
-    by_phase = ceilings(
-        methodology=methodology,
-        template=athlete.template,
-        limits=athlete.limits,
-        preferences=athlete.preferences,
-        snapshot=athlete.snapshot,
-        levels=athlete.levels,
-        sports=athlete.sports,
-    )
-    outline = build_outline(
-        OutlineInputs(
-            methodology=methodology,
-            first_week=week_of(FIRST_MONDAY),
-            event_day=EVENT_DAY,
-            reference_load=athlete.reference_load,
-            fitness=athlete.fitness,
-            ceilings=by_phase,
-        )
-    )
-    fitness = athlete.fitness
-    before: tuple[PlannedSession, ...] = ()
-    planned: list[tuple[WeekInputs, BuiltWeek | Refusal]] = []
-    for week in outline.weeks:
-        inputs = WeekInputs(
-            methodology=methodology,
-            week=week,
-            windows=windows_of(week, athlete),
-            limits=athlete.limits,
-            preferences=athlete.preferences,
-            snapshot=athlete.snapshot,
-            levels=athlete.levels,
-            fitness_before=fitness,
-            before=before,
-            sports=athlete.sports,
-        )
-        answer = build_week(inputs)
-        planned.append((inputs, answer))
-        fitness = fitness_after(fitness, spread(week.target_load, week.planned_days))
-        if isinstance(answer, BuiltWeek):
-            before = answer.week.sessions
-    return tuple(planned)
+    """The made-up triathlete's plan on the Pyramidal file, `reference.plan` of
+    `PYRAMIDAL_TRIATHLETE`, as pairs of what each week was built from and what came of
+    it."""
+    return tuple((one.inputs, one.answer) for one in plan(PYRAMIDAL_TRIATHLETE))
 
 
 def test_every_week_of_the_triathletes_plan_on_pyramidal_passes_every_invariant() -> None:
