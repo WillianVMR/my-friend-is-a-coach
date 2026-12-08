@@ -8938,6 +8938,7 @@ point is ruled on in the plan of the step that needs it.
   Appendix A), on 2026-12-07. The ten commands that edit a generated week, their
   preview and its token, their apply and the history row it stores, and what an
   edit does to a published session; no screen (12.1, "Commands as built"; 16).
+  Planned and checked on Fable, written by subagents on Opus at medium effort.
   Migration 0023 (`0023_plan_change`): `planned_session` gains `origin`, `locked`
   and `status`, and the table `plan_change` (6).
   - **Decided by the athlete** with the step's plan, approved as written on
@@ -9018,6 +9019,24 @@ point is ruled on in the plan of the step that needs it.
     their examples and types (`app/api/commands.py`; `cbd6c6f`); the publisher
     removing the events of sessions that do not stand (`app/publishing/decide.py`,
     `publish.py`; `450a5f9`); and this record, in the spec and `CLAUDE.md`.
+  - **How it was checked:** every piece's diff read by the orchestrating
+    session; for the pieces of the columns, the commands, the preview, the store
+    and the routes, their lint, format, types and the tests of their areas run
+    again by the orchestrating session, and the publisher's piece read and its
+    tests run with the whole suite; redone by hand from the definitions, the
+    planned loads of the commands' made-up sessions, the fitness, fatigue and
+    form of the Sunday in the preview's made-up week, and the fitness and
+    fatigue of the day before the week in the store's; the check of the pinned
+    token's text found the made-up steps of the preview's tests resolved
+    wrongly, which `b1c963f` put right, with tests that pin the resolved targets
+    and the week's exact violations; for this record's commit (`dea7d93`), the
+    four Python files it touched compared with `450a5f9` by their syntax trees
+    with the docstrings left out, and equal, and the change to
+    `src/api/types.ts` comments alone; the whole backend suite run once on the
+    step's final code (`450a5f9`), 4,838 passed; on the head, the backend's
+    lint, format check and type check, and the frontend's lint, format check,
+    type check, tests (716 passed) and build; no screen changed, so nothing
+    looked at in the mock.
   - **What it changed** for a week never edited: three new fields on a session in
     the answers of the plan's routes and the Calendar (16), and nothing else.
     Generate's answers, the reference weeks of 11.3, a ride's event and the stored
