@@ -21,8 +21,9 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step
+from app.api.plan import _session_step, read_brief_options
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
+from app.athlete.inputs import Refused
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
 from app.db.base import Base
@@ -2624,6 +2625,59 @@ def test_the_brief_reading_writes_nothing_and_needs_a_login(
     assert response.headers["cache-control"] == "no-store"
     assert anonymous.get(BRIEF).status_code == 422
     assert every_table(engine) == before
+
+
+def options_read(engine: Engine, api: TestClient, athlete_id: uuid.UUID | None) -> dict[str, Any]:
+    """What `read_brief_options` answers now, as JSON, in a session closed without a commit."""
+    with Session(engine) as session:
+        athlete = None if athlete_id is None else session.get_one(Athlete, athlete_id)
+        found = read_brief_options(
+            session,
+            athlete,
+            installed_of(api),
+            api.app.state.clock(),  # type: ignore[attr-defined]
+        )
+    answer: dict[str, Any] = found.model_dump(mode="json")
+    return answer
+
+
+def options_read_refused(engine: Engine, api: TestClient, athlete_id: uuid.UUID | None) -> str:
+    with pytest.raises(Refused) as caught:
+        options_read(engine, api, athlete_id)
+    return caught.value.sentence
+
+
+def test_the_read_behind_the_brief_answers_what_the_route_answers_for_the_next_week(
+    api: TestClient, engine: Engine, clock: Clock, brick_triathlete: uuid.UUID
+) -> None:
+    before = every_table(engine)
+    next_week = date.fromisoformat(the_plan(api)["next"]["week_start"])
+    assert next_week == MONDAY
+
+    assert options_read(engine, api, brick_triathlete) == options(api, next_week)
+    assert every_table(engine) == before
+
+    # On Monday the 18th with that week generated, Generate makes the next week.
+    generate(api)
+    clock.now = MONDAY_NOW
+    with Session(engine) as session, session.begin():
+        synced(session, brick_triathlete, MONDAY_NOW)
+    assert the_plan(api)["next"]["week_start"] == NEXT_MONDAY.isoformat()
+    assert options_read(engine, api, brick_triathlete) == options(api, NEXT_MONDAY)
+
+
+def test_the_read_behind_the_brief_refuses_as_the_route_does(
+    api: TestClient, engine: Engine
+) -> None:
+    assert options_read_refused(engine, api, None) == NO_ATHLETE
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+
+    # What is missing, each sentence as Generate says it, with its last full stop,
+    # which only the route drops.
+    sentence = options_read_refused(engine, api, athlete_id)
+    assert sentence.removesuffix(".") == options_refused(api)
+    assert sentence.endswith("No methodology is chosen.")
 
 
 # --- Generate with a brief -------------------------------------------------------------------

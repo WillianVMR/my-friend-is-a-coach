@@ -79,6 +79,7 @@ from app.planner.plan import (
     refusal_text,
     title_of,
 )
+from app.planner.reads import next_week
 from app.planner.ready import MISSING, MissingCase
 from app.planner.stored import (
     bricks_asked,
@@ -721,11 +722,41 @@ def get_plan_brief(
         raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
     today = today_of(athlete, request.app.state.clock())
     try:
-        _, inputs = store.asked_reading(
-            session, athlete, request.app.state.methodologies, today, week_start
-        )
+        return _options_of(session, athlete, request.app.state.methodologies, today, week_start)
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
+
+
+def read_brief_options(
+    session: Session,
+    athlete: Athlete | None,
+    installed: Mapping[str, LoadedMethodology],
+    now: datetime,
+) -> WeekBriefOptions:
+    """What `GET /plan/brief` answers for the week Generate makes now (`next_week`, the
+    week GET /plan names as next), for the coach's tools (step C3 of the coach).
+
+    Raises `Refused` with Generate's own sentences, as the route refuses: `NO_ATHLETE`
+    with no athlete, then what is missing (`store.asked_reading`), its last full stop
+    kept. Writes nothing.
+    """
+    if athlete is None:
+        raise Refused(NO_ATHLETE)
+    today = today_of(athlete, now)
+    week = next_week(today, store.planned_mondays(session, athlete.id))
+    return _options_of(session, athlete, installed, today, week.first_day)
+
+
+def _options_of(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    today: date,
+    week_start: date,
+) -> WeekBriefOptions:
+    """What a brief of the week from `week_start` may hold, or `Refused` as
+    `store.asked_reading` refuses."""
+    _, inputs = store.asked_reading(session, athlete, installed, today, week_start)
     return _brief_options(inputs, brief_reading(inputs))
 
 
