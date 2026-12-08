@@ -28,6 +28,9 @@ How a turn goes:
   provider's answer is closed, the text received so far is stored as a
   `stopped` message, every tool call left without a result gets an error
   result, so the history a provider is sent stays whole, and the turn ends.
+- `should_stop`, asked at every event of the provider and between two tool
+  calls, stops the turn the same way as a close, and the request ends with the
+  athlete's stop.
 - A provider's failure ends the request and leaves the turn unfinished: its
   text is not stored, and the same `client_id` continues it.
 
@@ -192,6 +195,10 @@ def _texts(state: store.TurnState) -> list[str]:
     ]
 
 
+def _never() -> bool:
+    return False
+
+
 def run_turn(
     *,
     sessions: Sessions,
@@ -206,12 +213,17 @@ def run_turn(
     bounds: Bounds,
     clock: Callable[[], datetime],
     monotonic: Callable[[], float],
+    should_stop: Callable[[], bool] = _never,
 ) -> Generator[TurnEvent]:
     """Answer the athlete's `text`, sent with `client_id` in their conversation, as events.
 
     `sessions` opens a short database session; `clock` gives the time stored
     with each message and given to the tools; `monotonic` measures the time
-    bound. `store.ConversationNotFound` goes up, before any event, when the
+    bound. `should_stop` is asked at every event of the provider and between
+    two tool calls: true, the turn stops there as for a close of the generator
+    (the route runs the turn in a worker thread, which cannot close a generator
+    waiting on the provider), and the last event is the athlete's stop.
+    `store.ConversationNotFound` goes up, before any event, when the
     conversation is not the athlete's or is deleted.
     """
     return _Turn(
@@ -227,6 +239,7 @@ def run_turn(
         bounds=bounds,
         clock=clock,
         monotonic=monotonic,
+        should_stop=should_stop,
     ).run()
 
 
@@ -248,6 +261,7 @@ class _Turn:
         bounds: Bounds,
         clock: Callable[[], datetime],
         monotonic: Callable[[], float],
+        should_stop: Callable[[], bool],
     ) -> None:
         self.sessions = sessions
         self.provider = provider
@@ -261,6 +275,7 @@ class _Turn:
         self.bounds = bounds
         self.clock = clock
         self.monotonic = monotonic
+        self.should_stop = should_stop
         self.started = 0.0
         # The pinned model, for a stopped message, whose answer never said its model.
         self.model = ""
@@ -573,6 +588,8 @@ class _Turn:
     # --- halting ---
 
     def _halt_reason(self) -> StoppedKind | None:
+        if self.should_stop():
+            return "stopped"
         if self.monotonic() - self.started >= self.bounds.seconds:
             return "time"
         return None

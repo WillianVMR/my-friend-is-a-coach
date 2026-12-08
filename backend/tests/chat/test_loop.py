@@ -227,7 +227,9 @@ class World:
         text: str = "How was my week?",
         bounds: Bounds = BOUNDS,
         before: Callable[[Event], None] = lambda event: None,
+        should_stop: Callable[[], bool] | None = None,
     ) -> Generator[TurnEvent]:
+        stop = {} if should_stop is None else {"should_stop": should_stop}
         return run_turn(
             sessions=self.sessions,
             provider=Guarded(provider, self.sessions, before),
@@ -241,6 +243,7 @@ class World:
             bounds=bounds,
             clock=lambda: NOW,
             monotonic=self.ticker,
+            **stop,
         )
 
     def run(self, provider: StandIn, **values: Any) -> list[TurnEvent]:
@@ -868,6 +871,87 @@ def test_the_time_is_looked_at_when_the_provider_is_alive(world: World) -> None:
     assert events == [TextOut("A "), Stopped("time")]
     assert world.stored()[-1].message.text == "A "
     assert provider.answers[0].closed_early
+
+
+# --- rule 8a: told to stop -----------------------------------------------------------------------
+
+
+class Stop:
+    """A should_stop a test sets."""
+
+    def __init__(self) -> None:
+        self.now = False
+        self.asked = 0
+
+    def __call__(self) -> bool:
+        self.asked += 1
+        return self.now
+
+
+def test_told_to_stop_during_an_answer_the_turn_keeps_its_text_and_stops(world: World) -> None:
+    stop = Stop()
+    provider = StandIn([says("A good ", "week.")])
+
+    def told(event: Event) -> None:
+        stop.now = True
+
+    events = world.run(provider, before=told, should_stop=stop)
+
+    assert events == [TextOut("A good "), Stopped("stopped")]
+    assert events[-1].sentence == "You stopped the coach."  # type: ignore[union-attr]
+    assert world.stored()[-1].message == Message(
+        role="assistant", parts=(Text("A good "),), stop_reason="stopped", model=MODEL
+    )
+    assert world.user_of("turn-1").turn_end == "stopped"
+    assert provider.answers[0].closed_early
+
+
+def test_told_to_stop_while_the_provider_is_alive_the_turn_stops_there(world: World) -> None:
+    stop = Stop()
+    provider = StandIn([[Alive(), Alive(), TextPiece("A good week."), end()]])
+
+    def told(event: Event) -> None:
+        stop.now = True
+
+    events = world.run(provider, before=told, should_stop=stop)
+
+    assert events == [Stopped("stopped")]
+    # Nothing was received, so no message but the athlete's is stored.
+    assert roles(world.stored()) == ["user"]
+    assert world.user_of("turn-1").turn_end == "stopped"
+    assert provider.answers[0].closed_early
+
+
+def test_told_to_stop_between_tool_calls_the_rest_get_an_error_result(world: World) -> None:
+    stop = Stop()
+    world.tools.during_week = lambda: setattr(stop, "now", True)
+    provider = StandIn([asks("Let me look.", week_call("c1"), week_call("c2", "2027-01-27"))])
+
+    events = world.run(provider, should_stop=stop)
+
+    assert events == [TextOut("Let me look."), Reading("Reading your week"), Stopped("stopped")]
+    assert results(world.stored()) == [
+        ToolResult("c1", week_result(), False),
+        ToolResult("c2", error_result(NOT_RUN), True),
+    ]
+    assert world.user_of("turn-1").turn_end == "stopped"
+
+
+def test_should_stop_is_asked_at_every_provider_event_and_before_every_call(
+    world: World,
+) -> None:
+    stop = Stop()
+
+    world.run(
+        StandIn(
+            [asks("One.", week_call("c1"), week_call("c2")), [Alive(), TextPiece("Done."), end()]]
+        ),
+        should_stop=stop,
+    )
+
+    # Before each of the four events of the first answer, before each of the two
+    # calls, and before each of the three events of the second answer.
+    assert stop.asked == 4 + 2 + 3
 
 
 # --- rule 8: the consumer's close ---------------------------------------------------------------
