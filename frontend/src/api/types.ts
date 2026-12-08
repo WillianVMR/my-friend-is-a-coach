@@ -1724,3 +1724,143 @@ export interface CommandsApplied {
   /** The rules the week breaks after the change, as the change keeps them. */
   violations: EditViolation[]
 }
+
+// --- The coach (step C1 of the coach); no screen reads it yet. ---
+
+/** Tokens of the model provider, summed. */
+export interface CoachTokens {
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+}
+
+/** Whether the coach is connected, and what talking to it sends (GET /coach). */
+export interface CoachStatus {
+  connected: boolean
+  /** Null when not connected. */
+  provider: string | null
+  model: string | null
+  /** The ceiling of turns for a day, and the turns started today. */
+  turns_per_day: number
+  turns_today: number
+  /** What leaves the application when the athlete talks to the coach, in words. */
+  sent_to_provider: string[]
+}
+
+/** A conversation as listed. */
+export interface ConversationListed {
+  id: string
+  title: string
+  started_at: string
+  /** The athlete's messages in it, at least one. */
+  athlete_messages: number
+}
+
+/** The conversations that hold a message, newest first (GET /coach/conversations). */
+export interface Conversations {
+  conversations: ConversationListed[]
+}
+
+/** How a turn ended: the coach finished it, a bound, the length limit, the athlete's
+ * stop, a new message sent while it was unfinished, or the model's refusal. */
+export type TurnEnd =
+  'end' | 'rounds' | 'time' | 'max_tokens' | 'stopped' | 'closed' | 'refused'
+
+/** How a turn ended, with its fixed sentence; null for one the coach finished. */
+export interface TurnEnded {
+  end: TurnEnd
+  sentence: string | null
+}
+
+/** A message as the screen shows it. */
+export interface ShownMessage {
+  id: string
+  role: 'athlete' | 'coach'
+  text: string
+  /** The labels of the tools a coach message read, in order; empty for the athlete's. */
+  tools: string[]
+  /** The numbers of a coach's reply nothing the application gave supports. */
+  unsupported_numbers: string[]
+  /** An athlete message's own id; null for the coach's. */
+  client_id: string | null
+  /** How an athlete message's turn ended, null while it is unfinished ("Try again");
+   * null for the coach's. */
+  ended: TurnEnded | null
+}
+
+/** A conversation and its messages (GET /coach/conversations/{id}, and what POST
+ * /coach/conversations answers). */
+export interface ConversationDetail {
+  id: string
+  title: string
+  started_at: string
+  provider: string
+  model: string
+  /** Every call of the provider in it, summed. */
+  tokens: CoachTokens
+  messages: ShownMessage[]
+}
+
+/** What POST /coach/conversations/{id}/messages takes. */
+export interface CoachSaid {
+  /** 1 to 4,000 characters once trimmed. */
+  text: string
+  /** A UUID the client made; sent again, the same turn is replayed or continued. */
+  client_id: string
+}
+
+/** The data of a `text` event: a piece of the reply. */
+export interface CoachTextEvent {
+  text: string
+}
+
+/** The data of a `tool` event: the coach is reading something. */
+export interface CoachToolEvent {
+  label: string
+}
+
+/** The data of a `done` event: the coach finished. */
+export interface CoachDoneEvent {
+  message_id: string
+  unsupported_numbers: string[]
+  tokens: CoachTokens
+}
+
+/** Why a turn stopped before the coach finished. */
+export type CoachStoppedReason =
+  'rounds' | 'time' | 'max_tokens' | 'stopped' | 'closed'
+
+/** The data of a `stopped` event, with its fixed sentence. */
+export interface CoachStoppedEvent {
+  reason: CoachStoppedReason
+  detail: string
+}
+
+/** Why a turn failed. */
+export type CoachErrorKind =
+  | 'not_configured'
+  | 'key_refused'
+  | 'rate_limited'
+  | 'overloaded'
+  | 'provider_error'
+  | 'refused'
+  | 'ceiling'
+  | 'interrupted'
+
+/** The data of an `error` event, with its fixed sentence and, for a rate limit, the
+ * wait in whole seconds when the provider said it. */
+export interface CoachErrorEvent {
+  kind: CoachErrorKind
+  detail: string
+  retry_after_seconds: number | null
+}
+
+/** An event of a turn's stream, by its name. Exactly one of done, stopped and error
+ * ends a stream; keep-alive comments carry nothing. */
+export type CoachEvent =
+  | { event: 'text'; data: CoachTextEvent }
+  | { event: 'tool'; data: CoachToolEvent }
+  | { event: 'done'; data: CoachDoneEvent }
+  | { event: 'stopped'; data: CoachStoppedEvent }
+  | { event: 'error'; data: CoachErrorEvent }

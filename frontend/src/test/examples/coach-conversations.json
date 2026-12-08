@@ -1,0 +1,16 @@
+{
+  "conversations": [
+    {
+      "id": "019a6b2e-7c41-7d3a-9f10-2b6c8d4e5f61",
+      "title": "Why is Sunday's ride so long?",
+      "started_at": "2026-12-08T09:12:00Z",
+      "athlete_messages": 2
+    },
+    {
+      "id": "019a5f10-3a22-7b8e-8c01-4d5e6f708192",
+      "title": "How was my week?",
+      "started_at": "2026-12-06T19:40:00Z",
+      "athlete_messages": 1
+    }
+  ]
+}

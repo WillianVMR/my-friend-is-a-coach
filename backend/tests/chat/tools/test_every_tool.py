@@ -1,0 +1,251 @@
+"""What holds for every tool of the coach (spec 15). Every row and number here is made up."""
+
+import json
+import types
+import typing
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import Engine
+
+from app.chat.contract import closed_schema
+from app.chat.tools import TOOLS
+from app.methodology.loader import Installed
+from tests.chat.tools.test_plan import BRIEF
+from tests.chat.tools.world import (
+    MONDAY,
+    TODAY,
+    Rows,
+    a_long_series,
+    assert_nothing_never_returned,
+    call,
+)
+
+# Arguments each tool takes, for the tests of their shape.
+SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
+    "get_athlete_state": {},
+    "get_week": {"day": "2027-01-13"},
+    "get_planned_session": {"session_id": "01940000-0000-7000-8000-000000000000"},
+    "get_plan": {},
+    "get_activity": {"activity_id": "01940000-0000-7000-8000-000000000000"},
+    "get_load_history": {"first_day": "2027-01-01", "last_day": "2027-01-13", "series": "all"},
+    "get_methodology": {},
+}
+
+
+def test_the_registry_holds_the_seven_tools_in_their_order() -> None:
+    assert [(name, tool.label) for name, tool in TOOLS.items()] == [
+        ("get_athlete_state", "Reading where you stand"),
+        ("get_week", "Reading your week"),
+        ("get_planned_session", "Reading a planned session"),
+        ("get_plan", "Reading your plan"),
+        ("get_activity", "Reading an activity"),
+        ("get_load_history", "Reading your training load"),
+        ("get_methodology", "Reading the methodology"),
+    ]
+    assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
+    assert len(set(TOOLS)) == 7
+
+
+@pytest.mark.parametrize("name", list(SOME_ARGUMENTS))
+def test_each_tools_arguments_are_closed(name: str) -> None:
+    tool = TOOLS[name]
+    schema = closed_schema(tool.arguments)
+
+    assert tool.spec.schema == schema
+    assert schema["additionalProperties"] is False
+    assert sorted(schema["required"]) == sorted(schema["properties"])
+    assert sorted(schema["properties"]) == sorted(SOME_ARGUMENTS[name])
+    tool.arguments.model_validate_json(json.dumps(SOME_ARGUMENTS[name]), strict=True)
+    with pytest.raises(ValidationError):
+        tool.arguments.model_validate_json(
+            json.dumps({**SOME_ARGUMENTS[name], "more": 1}), strict=True
+        )
+
+
+@pytest.mark.parametrize("name", [name for name, given in SOME_ARGUMENTS.items() if given])
+def test_each_tool_with_arguments_needs_all_of_them(name: str) -> None:
+    for left_out in SOME_ARGUMENTS[name]:
+        given = {key: value for key, value in SOME_ARGUMENTS[name].items() if key != left_out}
+        with pytest.raises(ValidationError):
+            TOOLS[name].arguments.model_validate_json(json.dumps(given), strict=True)
+
+
+# --- the units in the field names -------------------------------------------------------------
+
+
+def models_in(annotation: Any) -> Iterator[type[BaseModel]]:
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        yield annotation
+    for inner in typing.get_args(annotation):
+        yield from models_in(inner)
+
+
+def field_paths(model: type[BaseModel], prefix: str) -> Iterator[str]:
+    for name, field in model.model_fields.items():
+        path = f"{prefix}.{name}"
+        yield path
+        for inner in models_in(field.annotation):
+            yield from field_paths(inner, path)
+
+
+def every_field() -> list[str]:
+    paths: list[str] = []
+    for name, tool in TOOLS.items():
+        result = typing.get_type_hints(tool.run)["return"]
+        assert not isinstance(result, types.UnionType)
+        paths.extend(field_paths(result, name))
+    return paths
+
+
+def unit_of(path: str) -> str | None:
+    """The unit the number check reads from a field's name (`app.chat.numbers`)."""
+    key = path.rsplit(".", 1)[-1]
+    if key.endswith(("_s_per_km", "_s_per_100m")):
+        return "pace"
+    if key == "seconds" or key.endswith(("_s", "_seconds")):
+        return "duration"
+    if key == "meters" or key.endswith(("_m", "_meters")):
+        return "distance"
+    return None
+
+
+def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
+    by_unit: dict[str, list[str]] = {"duration": [], "distance": [], "pace": []}
+    for path in every_field():
+        unit = unit_of(path)
+        if unit is not None:
+            by_unit[unit].append(path)
+
+    assert by_unit == {
+        "duration": [
+            "get_week.done.seconds",
+            "get_week.planned.seconds",
+            "get_week.planned.zones.seconds",
+            "get_week.days.planned.seconds",
+            "get_week.days.done.seconds",
+            "get_planned_session.seconds",
+            "get_planned_session.steps.seconds",
+            "get_planned_session.steps.steps.seconds",
+            "get_plan.plan.brief.long.seconds",
+            "get_activity.moving_seconds",
+            "get_activity.elapsed_seconds",
+            "get_activity.flags.start_seconds",
+            "get_activity.flags.end_seconds",
+            "get_methodology.distribution.short_week_under_seconds",
+            "get_methodology.distribution.short_week_tolerance_seconds",
+        ],
+        "distance": [
+            "get_week.days.done.distance_m",
+            "get_planned_session.steps.distance_m",
+            "get_planned_session.steps.steps.distance_m",
+            "get_activity.distance_m",
+        ],
+        "pace": [
+            "get_athlete_state.thresholds.value_s_per_km",
+            "get_athlete_state.thresholds.value_s_per_100m",
+            "get_planned_session.made_with.threshold_pace_s_per_km",
+            "get_planned_session.made_with.css_s_per_100m",
+            "get_planned_session.steps.target_s_per_km",
+            "get_planned_session.steps.target_s_per_100m",
+            "get_planned_session.steps.steps.target_s_per_km",
+            "get_planned_session.steps.steps.target_s_per_100m",
+            "get_plan.plan.made_from.threshold_pace_s_per_km",
+            "get_plan.plan.made_from.css_s_per_100m",
+            "get_activity.threshold_pace_s_per_km",
+            "get_activity.css_s_per_100m",
+        ],
+    }
+
+
+# --- on stored rows ---------------------------------------------------------------------------
+
+
+@pytest.mark.db
+def test_no_tool_returns_what_is_stored_and_never_returned(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    """On rows that hold a stream, a raw payload with a position, ids of Intervals.icu, the
+    athlete's name, a heart-rate weighting and a resting heart rate, and a week generated
+    with a brief."""
+    generated = api.post(
+        "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
+    )
+    assert generated.status_code == 200, generated.text
+    planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
+    (session_id, *_) = [one["id"] for day in planned["days"] for one in day["planned"]]
+
+    results = [
+        call(engine, installed, rows.athlete_id, TOOLS[name], arguments)
+        for name, arguments in (
+            ("get_athlete_state", {}),
+            ("get_week", {"day": "2027-01-12"}),
+            ("get_week", {"day": "2027-01-20"}),
+            ("get_planned_session", {"session_id": session_id}),
+            ("get_plan", {}),
+            *(
+                ("get_activity", {"activity_id": str(one)})
+                for one in (rows.ride_id, rows.run_id, rows.swim_id, rows.hr_run_id)
+            ),
+            ("get_load_history", SOME_ARGUMENTS["get_load_history"]),
+            ("get_methodology", {}),
+        )
+    ]
+
+    # The plan's result holds the brief, its reason too.
+    assert results[4]["plan"]["brief"]["why"] == BRIEF["why"]
+    for result in results:
+        assert_nothing_never_returned(result)
+
+
+@pytest.mark.db
+def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_under_20000(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    """With 180 days of series written as stored series are, at full precision, a week
+    generated with a brief and a week of three activities. Nothing is rounded in a tool: the
+    model reads the numbers the Statistics screen reads."""
+    first = TODAY - timedelta(days=179)
+    a_long_series(engine, rows.athlete_id, TODAY, 180)
+    generated = api.post(
+        "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
+    )
+    assert generated.status_code == 200, generated.text
+    planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
+    (session_id, *_) = [one["id"] for day in planned["days"] for one in day["planned"]]
+
+    sizes = {
+        # Written compact, as `model_dump_json` writes what the model reads.
+        label: len(
+            json.dumps(
+                call(engine, installed, rows.athlete_id, TOOLS[name], arguments),
+                separators=(",", ":"),
+            )
+        )
+        for label, name, arguments in (
+            ("get_athlete_state", "get_athlete_state", {}),
+            ("get_week done", "get_week", {"day": "2027-01-12"}),
+            ("get_week planned", "get_week", {"day": "2027-01-20"}),
+            ("get_planned_session", "get_planned_session", {"session_id": session_id}),
+            ("get_plan", "get_plan", {}),
+            ("get_activity", "get_activity", {"activity_id": str(rows.ride_id)}),
+            (
+                "get_load_history 180 days",
+                "get_load_history",
+                {
+                    "first_day": first.isoformat(),
+                    "last_day": TODAY.isoformat(),
+                    "series": "all",
+                },
+            ),
+            ("get_methodology", "get_methodology", {}),
+        )
+    }
+
+    load_history = sizes.pop("get_load_history 180 days")
+    assert load_history < 30_000, load_history
+    assert all(size < 20_000 for size in sizes.values()), sizes

@@ -608,6 +608,138 @@ class PlanChange(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# A conversation's title is at most this many characters (`app.chat.store.TITLE_LENGTH`).
+CONVERSATION_TITLE_LENGTH = 60
+
+# Why an assistant message ended (`app.chat.contract.StopReason`).
+STOP_REASONS = "('end', 'tool_use', 'max_tokens', 'refused', 'stopped')"
+
+# How a turn ended (`app.chat.store.TurnEnd`).
+TURN_ENDS = "('end', 'rounds', 'time', 'max_tokens', 'refused', 'stopped', 'closed')"
+
+_TOKEN_COLUMNS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+
+
+class Conversation(Base):
+    """One conversation of the athlete with the coach (spec 15; step C1 of the coach).
+
+    Pinned to the provider and the model that started it: it is never continued
+    on another, since an assistant message keeps the provider's own form of it.
+    Deleting one sets `deleted_at`, and from then on it is not found; its rows
+    are kept until a later step purges them.
+    """
+
+    __tablename__ = "conversation"
+    __table_args__ = (
+        CheckConstraint("provider <> ''", name="provider"),
+        CheckConstraint("model <> ''", name="model"),
+        # Empty from the start until the athlete's first message names it.
+        CheckConstraint(f"char_length(title) <= {CONVERSATION_TITLE_LENGTH}", name="title"),
+        # The athlete's conversations, newest first; read backwards.
+        Index("ix_conversation_athlete_id_started_at", "athlete_id", "started_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # When it started, from the application's clock, so a test can set it.
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    # The first words of the athlete's first message (`app.chat.store.title_of`),
+    # empty until that message is stored.
+    title: Mapped[str] = mapped_column(Text)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ConversationMessage(Base):
+    """One message of a conversation, in the neutral form of `app.chat.contract` (spec 15).
+
+    Messages are numbered from 1 in the order they were stored, and a number is
+    taken once in a conversation: a second writer that read the same last
+    number fails on the unique key instead of interleaving. A message is never
+    changed, but for how the turn of a user message ended.
+
+    A turn is a user message and every message after it up to the next user
+    message. Its end is stored on the user message that started it: null while
+    it is unfinished. The columns that belong to one role are null on the others.
+    The athlete is reached through the conversation.
+    """
+
+    __tablename__ = "conversation_message"
+    __table_args__ = (
+        UniqueConstraint(
+            "conversation_id", "seq", name="uq_conversation_message_conversation_id_seq"
+        ),
+        UniqueConstraint(
+            "conversation_id", "client_id", name="uq_conversation_message_conversation_id_client_id"
+        ),
+        CheckConstraint("seq >= 1", name="seq"),
+        CheckConstraint("role in ('user', 'assistant', 'tool')", name="role"),
+        CheckConstraint("jsonb_typeof(parts) = 'array'", name="parts"),
+        CheckConstraint(f"stop_reason in {STOP_REASONS}", name="stop_reason"),
+        # An assistant message says why it ended and which model wrote it; no
+        # other message does.
+        CheckConstraint(
+            "(role = 'assistant') = (stop_reason is not null) "
+            "and (role = 'assistant') = (model is not null)",
+            name="assistant",
+        ),
+        CheckConstraint(
+            "role = 'assistant' or (native is null and unsupported_numbers is null)",
+            name="assistant_only",
+        ),
+        # A stopped message is the text shown so far, sent back as plain text.
+        CheckConstraint("stop_reason <> 'stopped' or native is null", name="stopped_native"),
+        # The four counts come together with an answer the provider ended; a
+        # message that is not the assistant's, or that was stopped, has none.
+        CheckConstraint(
+            "(stop_reason is null or stop_reason = 'stopped') = (input_tokens is null) and "
+            + " and ".join(
+                f"(input_tokens is null) = ({column} is null)" for column in _TOKEN_COLUMNS[1:]
+            ),
+            name="usage",
+        ),
+        CheckConstraint(" and ".join(f"{column} >= 0" for column in _TOKEN_COLUMNS), name="tokens"),
+        CheckConstraint("jsonb_typeof(unsupported_numbers) = 'array'", name="unsupported_numbers"),
+        # A user message, and only one, carries the id its sender gave it.
+        CheckConstraint("(role = 'user') = (client_id is not null)", name="user"),
+        CheckConstraint("client_id ~ '^[A-Za-z0-9_-]{1,64}$'", name="client_id"),
+        CheckConstraint("role = 'user' or turn_end is null", name="user_only"),
+        CheckConstraint(f"turn_end in {TURN_ENDS}", name="turn_end"),
+        CheckConstraint("(turn_end is null) = (turn_ended_at is null)", name="turn_ended_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversation.id", ondelete="CASCADE")
+    )
+    # Its place in the conversation, from 1.
+    seq: Mapped[int]
+    role: Mapped[str] = mapped_column(Text)
+    # The parts, as `app.chat.stored.parts_to_json` writes them.
+    parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # An assistant message's: why it ended, the provider's own form of it (null
+    # for none), the model that wrote it, the tokens its call used, and the
+    # numbers of its text that no tool gave (null where they were not checked).
+    stop_reason: Mapped[str | None] = mapped_column(Text)
+    native: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    model: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    cache_read_tokens: Mapped[int | None]
+    cache_write_tokens: Mapped[int | None]
+    unsupported_numbers: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    # A user message's: the id its sender gave it, so the same message sent
+    # twice is found, and how and when the turn it started ended.
+    client_id: Mapped[str | None] = mapped_column(Text)
+    turn_end: Mapped[str | None] = mapped_column(Text)
+    turn_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When it was stored, from the application's clock: the athlete's turns of
+    # a day are counted by it.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Activity(Base):
     """One completed activity, as Intervals.icu reports it (spec 6 and 7).
 

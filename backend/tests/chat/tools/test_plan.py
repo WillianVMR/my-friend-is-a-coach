@@ -1,0 +1,271 @@
+"""The tool `get_plan` (spec 15). Every plan and number here is made up."""
+
+import uuid
+from datetime import time
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, update
+from sqlalchemy.orm import Session
+
+from app.api.athlete import NO_ATHLETE
+from app.chat.tools.plan import GET_PLAN
+from app.db.models import PlanWeek
+from app.methodology.loader import Installed
+from app.planner.ready import MISSING
+from tests.api.made_up_plans import Made, ftp_step, store_plan
+from tests.api.test_plan import an_athlete
+from tests.chat.tools.world import MONDAY, NOW, Rows, call, read, refusal
+
+pytestmark = pytest.mark.db
+
+# A made-up reason, as an athlete might write one.
+WHY = "A made-up reason: a lighter week before a made-up trip."
+# A brief the reference cyclist's week of the 18th can take: one key session at a level
+# set, and a reason. Made up.
+BRIEF: dict[str, Any] = {
+    "keys": [{"template": "bike_long_intervals", "level": 1}],
+    "why": WHY,
+}
+
+
+def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Installed) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [
+            Made(
+                MONDAY,
+                time(18, 0),
+                "Made-up ride",
+                50.0,
+                ftp_step("work", 3600, (0.6, 0.7), (150, 175)),
+            )
+        ],
+        made_at=NOW,
+        parameters={
+            "event": {"name": "A made-up race", "day": "2027-03-28"},
+            "snapshot": {"ftp": 250.0, "lthr": 160.0},
+            "reference_load": 280.0,
+            "fitness": 42.0,
+            "series_last_day": "2027-01-12",
+        },
+    )
+
+    assert call(engine, installed, athlete_id, GET_PLAN, {}) == {
+        "today": "2027-01-13",
+        # On a Wednesday Generate makes the next Monday's week, which this plan holds.
+        "next_week": {"week_start": "2027-01-18", "week_end": "2027-01-24", "planned": True},
+        # The athlete has no sync, no FTP, no window and no methodology.
+        "missing": [
+            MISSING["stale_sync"],
+            MISSING["no_ftp"],
+            MISSING["no_window"],
+            MISSING["no_methodology"],
+        ],
+        "plan": {
+            "made_on": "2027-01-13",
+            "week_start": "2027-01-18",
+            "is_next": True,
+            "methodology_name": "Polarized 80/20",
+            "methodology_installed": True,
+            "methodology_changed": False,
+            "event_name": "A made-up race",
+            "event_day": "2027-03-28",
+            "phases": [
+                {
+                    "name": "build",
+                    "first_day": "2027-01-18",
+                    "last_day": "2027-01-24",
+                    "no_week": None,
+                }
+            ],
+            "weeks": [
+                {
+                    "week_start": "2027-01-18",
+                    "week_end": "2027-01-24",
+                    "phase": "build",
+                    "kind": "build",
+                    "planned_days": 7,
+                    "target_load": 300.0,
+                    "set_by": "progression",
+                    "generated": True,
+                }
+            ],
+            # No FTP or LTHR is confirmed now, and the plan was made with both:
+            # its thresholds have changed.
+            "made_from": {
+                "ftp_watts": 250.0,
+                "lthr_bpm": 160.0,
+                "threshold_pace_s_per_km": None,
+                "css_s_per_100m": None,
+                "reference_load": 280.0,
+                "fitness": 42.0,
+                "series_last_day": "2027-01-12",
+                "thresholds_changed": True,
+            },
+            # Its week was made with no brief.
+            "brief": None,
+        },
+    }
+
+
+def test_the_brief_its_week_was_made_with_is_given_as_planning_shows_it(
+    engine: Engine, installed: Installed, api: TestClient
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [
+            Made(
+                MONDAY,
+                time(18, 0),
+                "Made-up ride",
+                50.0,
+                ftp_step("work", 3600, (0.6, 0.7), (150, 175)),
+            )
+        ],
+        made_at=NOW,
+        parameters={
+            "event": None,
+            "snapshot": {"ftp": 250.0, "lthr": 160.0},
+            "reference_load": 280.0,
+            "fitness": 42.0,
+            "series_last_day": "2027-01-12",
+            "sports": ["bike", "run"],
+            # As the copy keeps it: a JSON column holds no order of keys, so the
+            # run comes first here and the tool still lists the bike first.
+            "brief": {
+                "load": 320.5,
+                "split": {"run": 30, "bike": 70},
+                "bricks": [["sat", "bike_run"]],
+                "days": {"tue": ["bike"], "sun": ["bike", "run"]},
+                "keys": [
+                    {"template": "bike_short_intervals", "level": 2},
+                    {"template": "run_long_intervals", "level": None},
+                ],
+                "long": {"run": 5_400, "bike": 10_800},
+            },
+            "brief_by": "athlete",
+            "brief_why": WHY,
+        },
+    )
+    with Session(engine) as session, session.begin():
+        session.execute(update(PlanWeek).values(set_by="brief", target_load=320.5))
+
+    plan = call(engine, installed, athlete_id, GET_PLAN, {})["plan"]
+
+    assert plan["weeks"][0]["set_by"] == "brief"
+    assert plan["weeks"][0]["target_load"] == 320.5
+    assert plan["brief"] == {
+        "by": "athlete",
+        "why": WHY,
+        "load": 320.5,
+        "split": [{"sport": "bike", "percent": 70}, {"sport": "run", "percent": 30}],
+        "bricks": [{"day": "sat", "kind": "bike_run"}],
+        "days": [{"day": "tue", "sports": ["bike"]}, {"day": "sun", "sports": ["bike", "run"]}],
+        # Named as the plan's own methodology file names them.
+        "keys": [
+            {"template": "bike_short_intervals", "name": "Short intervals", "level": 2},
+            {"template": "run_long_intervals", "name": "Long run intervals", "level": None},
+        ],
+        "long": [{"sport": "bike", "seconds": 10_800}, {"sport": "run", "seconds": 5_400}],
+    }
+    (week,) = read(api, "/api/v1/plan/weeks", **{"from": "2027-01-18", "to": "2027-01-18"})["weeks"]
+    assert plan["brief"] == week["brief"]
+
+
+def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str, Any]:
+    """GET /plan's answer, its fields selected and renamed as the tool's, with the brief of
+    the generated week as GET /plan/weeks answers that week (`week`)."""
+    plan = screen["plan"]
+    return {
+        "today": screen["today"],
+        "next_week": screen["next"],
+        "missing": [one["sentence"] for one in screen["missing"]],
+        "plan": None
+        if plan is None
+        else {
+            "made_on": plan["made_on"],
+            "week_start": plan["week_start"],
+            "is_next": plan["is_next"],
+            "methodology_name": plan["methodology"]["name"],
+            "methodology_installed": plan["methodology"]["installed"],
+            "methodology_changed": plan["methodology"]["changed"],
+            "event_name": None if plan["event"] is None else plan["event"]["name"],
+            "event_day": None if plan["event"] is None else plan["event"]["day"],
+            "phases": plan["phases"],
+            "weeks": plan["weeks"],
+            "made_from": {
+                "ftp_watts": plan["made_from"]["ftp"],
+                "lthr_bpm": plan["made_from"]["lthr"],
+                "threshold_pace_s_per_km": plan["made_from"]["threshold_pace"],
+                "css_s_per_100m": plan["made_from"]["css"],
+                "reference_load": plan["made_from"]["reference_load"],
+                "fitness": plan["made_from"]["fitness"],
+                "series_last_day": plan["made_from"]["series_last_day"],
+                "thresholds_changed": plan["made_from"]["thresholds_changed"],
+            },
+            "brief": None if week is None else week["brief"],
+        },
+    }
+
+
+def generated_week(api: TestClient) -> dict[str, Any]:
+    (week,) = read(
+        api, "/api/v1/plan/weeks", **{"from": MONDAY.isoformat(), "to": MONDAY.isoformat()}
+    )["weeks"]
+    assert isinstance(week, dict)
+    return week
+
+
+def test_a_plan_generated_is_the_one_planning_shows(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    assert call(engine, installed, rows.athlete_id, GET_PLAN, {}) == as_the_tool(
+        read(api, "/api/v1/plan"), None
+    )
+    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    assert generated.status_code == 200, generated.text
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["plan"] is not None
+    assert plan["plan"]["brief"] is None
+    assert plan["missing"] == []
+
+
+def test_a_plan_generated_with_a_brief_is_the_one_planning_shows(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated = api.post(
+        "/api/v1/plan/generate",
+        json={"week_start": MONDAY.isoformat(), "brief": BRIEF},
+    )
+    assert generated.status_code == 200, generated.text
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["plan"]["brief"] == {
+        "by": "athlete",
+        "why": WHY,
+        "load": None,
+        "split": None,
+        "bricks": None,
+        "days": None,
+        "keys": [{"template": "bike_long_intervals", "name": "Long intervals", "level": 1}],
+        "long": None,
+    }
+
+
+def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:
+    assert refusal(engine, installed, uuid.uuid7(), GET_PLAN, {}) == NO_ATHLETE

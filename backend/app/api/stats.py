@@ -107,10 +107,29 @@ def get_load(
     `from` and `to` are days on the athlete's calendar, both included; without
     them the whole series comes back.
     """
+    try:
+        return read_load(session, sport, start, end)
+    except PeriodBackwards as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence) from None
+
+
+# The fixed sentence for a period whose `to` is before its `from`.
+PERIOD_ENDS_BEFORE_IT_STARTS = "The period ends before it starts"
+
+
+class PeriodBackwards(Exception):
+    """A period that ends before it starts, with its fixed sentence."""
+
+    sentence = PERIOD_ENDS_BEFORE_IT_STARTS
+
+
+def read_load(session: Session, sport: Series, start: date | None, end: date | None) -> LoadSeries:
+    """One series as `GET /stats/load` answers it; the coach's tools read it too.
+
+    Raises PeriodBackwards for a period that ends before it starts.
+    """
     if start is not None and end is not None and start > end:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "The period ends before it starts"
-        )
+        raise PeriodBackwards
     # Version 1 has one athlete (decision D5); it exists after the first sync.
     athlete = session.scalars(select(Athlete)).first()
     if athlete is None:

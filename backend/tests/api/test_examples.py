@@ -26,6 +26,7 @@ from app.api import (
     athlete,
     availability,
     calendar,
+    coach,
     commands,
     goals,
     methodologies,
@@ -40,6 +41,8 @@ from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
+from app.chat.sentences import FAILED, STOPPED
+from app.chat.tools import TOOLS
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import Sport
@@ -102,6 +105,16 @@ MODELS: dict[str, type[BaseModel]] = {
     # The commands that edit a week (step 11 of stage 3); no screen reads them yet.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,
+    # The coach (step C1 of the coach); no screen reads it yet. Each event of a turn's
+    # stream has its own, checked against the model of its data.
+    "coach.json": coach.CoachStatus,
+    "coach-conversations.json": coach.Conversations,
+    "coach-conversation.json": coach.ConversationDetail,
+    "coach-event-text.json": coach.TextEvent,
+    "coach-event-tool.json": coach.ToolEvent,
+    "coach-event-done.json": coach.DoneEvent,
+    "coach-event-stopped.json": coach.StoppedEvent,
+    "coach-event-error.json": coach.ErrorEvent,
 }
 
 
@@ -661,3 +674,29 @@ def test_the_planned_session_example_is_what_its_steps_give() -> None:
         None,
     )
     assert date.fromisoformat(example["week_start"]) == week_of(session.day).first_day
+
+
+def test_the_coach_examples_say_what_the_code_says() -> None:
+    """The made-up coach's list of what is sent is the route's own, its labels are the
+    tools', and its sentences the loop's for the ends they name. The done event is the
+    end of the made-up conversation's last finished turn."""
+    status = json.loads((_examples() / "coach.json").read_text())
+    shown = json.loads((_examples() / "coach-conversation.json").read_text())
+    tool = json.loads((_examples() / "coach-event-tool.json").read_text())
+    done = json.loads((_examples() / "coach-event-done.json").read_text())
+    stopped = json.loads((_examples() / "coach-event-stopped.json").read_text())
+    error = json.loads((_examples() / "coach-event-error.json").read_text())
+    labels = {one.label for one in TOOLS.values()}
+
+    assert status["sent_to_provider"] == coach.sent_to_provider()
+    assert tool["label"] in labels
+    for one in shown["messages"]:
+        assert set(one["tools"]) <= labels
+        ended = one["ended"]
+        if ended is not None and ended["end"] != "end":
+            assert ended["sentence"] == STOPPED[ended["end"]]
+    assert stopped["detail"] == STOPPED[stopped["reason"]]
+    assert error["detail"] == FAILED[error["kind"]]
+    (reply,) = [one for one in shown["messages"] if one["id"] == done["message_id"]]
+    assert (reply["role"], reply["unsupported_numbers"]) == ("coach", done["unsupported_numbers"])
+    assert done["tokens"] == shown["tokens"]

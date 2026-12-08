@@ -1088,3 +1088,71 @@ def test_downgrade_from_0024_is_refused_while_a_week_set_in_a_brief_is_stored(
         command.downgrade(alembic_config(migrated_database), "0023")
 
     assert _plan_week_rows(engine) == before
+
+
+# --- migration 0025: the coach's conversations --------------------------------------------
+
+CONVERSATION_TABLES = ("conversation", "conversation_message")
+
+
+def test_migration_0025_adds_the_conversation_tables_empty_beside_stored_rows(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0024")
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"),
+            {"id": uuid.uuid7()},
+        )
+    athletes_before = _athlete_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0025")
+
+    with engine.connect() as connection:
+        for name in CONVERSATION_TABLES:
+            count = connection.execute(text(f"select count(*) from {name}")).scalar_one()  # noqa: S608
+            assert count == 0, name
+    assert _athlete_rows(engine) == athletes_before
+
+
+def test_downgrade_from_0025_removes_the_conversation_tables_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0024")
+    tables_before = set(inspect(engine).get_table_names())
+
+    command.upgrade(alembic_config(migrated_database), "0025")
+    command.downgrade(alembic_config(migrated_database), "0024")
+
+    assert set(inspect(engine).get_table_names()) == tables_before
+
+    command.upgrade(alembic_config(migrated_database), "0025")
+
+    assert set(CONVERSATION_TABLES) <= set(inspect(engine).get_table_names())
+
+
+def test_the_conversation_tables_are_found_by_the_keys_their_reads_use(engine: Engine) -> None:
+    inspector = inspect(engine)
+
+    assert {
+        (index["name"], tuple(index["column_names"]))
+        for index in inspector.get_indexes("conversation")
+    } == {("ix_conversation_athlete_id_started_at", ("athlete_id", "started_at", "id"))}
+    assert {
+        (unique["name"], tuple(unique["column_names"]))
+        for unique in inspector.get_unique_constraints("conversation_message")
+    } == {
+        ("uq_conversation_message_conversation_id_seq", ("conversation_id", "seq")),
+        ("uq_conversation_message_conversation_id_client_id", ("conversation_id", "client_id")),
+    }
+
+
+def test_migration_0025_lets_a_conversation_start_untitled_and_holds_a_title_to_60(
+    engine: Engine,
+) -> None:
+    checks = {
+        check["name"]: check["sqltext"]
+        for check in inspect(engine).get_check_constraints("conversation")
+    }
+
+    assert checks["ck_conversation_title"] == "char_length(title) <= 60"

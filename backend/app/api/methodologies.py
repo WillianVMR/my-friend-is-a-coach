@@ -8,6 +8,7 @@ seconds, and the primitives speak through their own sentences, so the
 frontend formats and computes nothing (decisions D1 and D2).
 """
 
+from collections.abc import Mapping
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -167,7 +168,7 @@ def get_methodologies(
     session: Session = Depends(get_session),  # noqa: B008
 ) -> Methodologies:
     """The installed methodologies and the athlete's choice. Writes nothing."""
-    return _methodologies(session, the_athlete(session), request.app.state.methodologies)
+    return read_methodologies(session, the_athlete(session), request.app.state.methodologies)
 
 
 @router.put("/methodologies/chosen", responses=_CHOICE_REFUSALS)
@@ -185,7 +186,7 @@ def choose_methodology(said: MethodologyChoice, request: Request) -> Methodologi
             if said.id not in installed:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_INSTALLED)
             rules.choose(session, athlete, said.id)
-        return _methodologies(session, athlete, installed)
+        return read_methodologies(session, athlete, installed)
 
 
 @router.get("/methodologies/{methodology_id}", responses=_NOT_INSTALLED)
@@ -194,12 +195,13 @@ def get_methodology(methodology_id: str, request: Request) -> MethodologyDetail:
     installed: Installed = request.app.state.methodologies
     if methodology_id not in installed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_INSTALLED)
-    return _detail(installed[methodology_id])
+    return read_methodology(installed[methodology_id])
 
 
-def _methodologies(
-    session: Session, athlete: Athlete | None, installed: Installed
+def read_methodologies(
+    session: Session, athlete: Athlete | None, installed: Mapping[str, LoadedMethodology]
 ) -> Methodologies:
+    """What `GET /methodologies` answers; the coach's tools read it too."""
     stored = rules.stored_choice(session, athlete.id) if athlete is not None else None
     standing = rules.standing(stored, installed)
     return Methodologies(
@@ -224,7 +226,9 @@ def _shares(zone: Zone) -> ZoneShares:
     return ZoneShares(target=zone.target, min=zone.min, max=zone.max)
 
 
-def _detail(loaded: LoadedMethodology) -> MethodologyDetail:
+def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
+    """An installed methodology as `GET /methodologies/{id}` answers it; the coach's tools
+    read it too."""
     methodology = loaded.methodology
     distribution = methodology.intensity_distribution
     key_sessions = methodology.key_sessions

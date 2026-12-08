@@ -345,7 +345,7 @@ def get_profile(session: Session = Depends(get_session)) -> Profile:  # noqa: B0
 
     Before the first sync there is no athlete: no time zone and no sports.
     """
-    return _profile(the_athlete(session))
+    return read_profile(the_athlete(session))
 
 
 @router.put(
@@ -384,7 +384,7 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
             profile.save_hr_weighting(session, athlete, said.hr_weighting)
-        answer = _profile(athlete)
+        answer = read_profile(athlete)
     # As a confirmed threshold does: both wait for a rebuild that is running,
     # so neither is skipped.
     rebuild_activity_loads(engine)
@@ -392,7 +392,8 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
     return answer
 
 
-def _profile(athlete: Athlete | None) -> Profile:
+def read_profile(athlete: Athlete | None) -> Profile:
+    """The profile as `GET /athlete` answers it; the coach's tools read it too."""
     if athlete is None:
         return Profile(timezone=None, sports=[], hr_weighting=None)
     return Profile(
@@ -405,7 +406,7 @@ def _profile(athlete: Athlete | None) -> Profile:
 @router.get("/thresholds")
 def get_thresholds(request: Request, session: Session = Depends(get_session)) -> Thresholds:  # noqa: B008
     """The thresholds that hold today, since when, and what held before."""
-    return _thresholds(session, request.app.state.clock())
+    return read_thresholds(session, request.app.state.clock())
 
 
 @router.post(
@@ -477,7 +478,7 @@ def confirm_threshold(said: Confirmation, request: Request) -> ThresholdsConfirm
         loads_changed = rebuild_activity_loads(engine)
         rebuild_daily_load(engine, now=now, wait=True)
     with Session(engine) as session:
-        after = _thresholds(session, now)
+        after = read_thresholds(session, now)
     return ThresholdsConfirmed(
         today=after.today, thresholds=after.thresholds, loads_changed=loads_changed
     )
@@ -576,7 +577,9 @@ def _value_of(said: Confirmation) -> float:
     return read_pace(said.pace or "", half=said.kind == "css")
 
 
-def _thresholds(session: Session, now: datetime) -> Thresholds:
+def read_thresholds(session: Session, now: datetime) -> Thresholds:
+    """The thresholds as `GET /athlete/thresholds` answers them; the coach's tools read
+    them too."""
     athlete = session.scalars(select(Athlete)).first()
     sports = dict.fromkeys(sport for sport, _ in THRESHOLDS)
     stored = {

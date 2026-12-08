@@ -159,7 +159,7 @@ def get_activity(
     An activity that is gone from Intervals.icu is not found, like one that was
     never stored: it is kept, but shown nowhere.
     """
-    detail = _detail(session, activity_id)
+    detail = read_activity(session, activity_id)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
@@ -210,14 +210,15 @@ def choose(activity_id: uuid.UUID, said: Said, request: Request) -> ActivityDeta
     rebuild_daily_load(engine, now=now)
 
     with Session(engine) as session:
-        detail = _detail(session, activity_id)
+        detail = read_activity(session, activity_id)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return detail
 
 
-def _detail(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
-    """The detail of an activity that is still at Intervals.icu; None for any other."""
+def read_activity(session: Session, activity_id: uuid.UUID) -> ActivityDetail | None:
+    """The detail of an activity that is still at Intervals.icu, as `GET /activities/{id}`
+    answers it; None for any other. The coach's tools read it too."""
     found = session.execute(
         select(
             Athlete.timezone,
