@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from app.chat.contract import Message, Text, ToolResult
 from app.chat.numbers import Support, reply_of, support_of, unsupported, unsupported_numbers
+from app.chat.prompts import instructions
 
 
 def check(reply: str, *results: object, texts: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -155,6 +156,21 @@ def test_support_comes_from_the_user_and_tool_messages_shown_not_the_assistants(
     support = support_of(instructions="Answer in 2 paragraphs.", shown=shown)
 
     assert unsupported("3 rides, 400 load, 2 paragraphs, 9 rides.", support) == ("9",)
+
+
+def test_the_year_of_a_citation_in_the_coach_notes_supports_that_year_in_a_reply() -> None:
+    # A ruling of the checker: the prompt asks the coach to name a source's author and
+    # year, and a year the notes cite is one the application gave. The notes cite 2010
+    # and 2014 and nothing gives 2019; the prompt alone gives none of the three.
+    notes = "## Why\n\nMost of the week is easy. [seiler-2010] [stoggl-2014]\n"
+    shown = [Message(role="user", parts=(Text("Where does this come from?"),))]
+    reply = "Seiler wrote this in 2010, and a study of 2014 found the same. In 2019 nothing."
+
+    with_notes = support_of(instructions=instructions(notes=notes), shown=shown)
+    without = support_of(instructions=instructions(notes=None), shown=shown)
+
+    assert unsupported(reply, with_notes) == ("2019",)
+    assert unsupported(reply, without) == ("2010", "2014", "2019")
 
 
 # --- how a number is written ------------------------------------------------------------------
