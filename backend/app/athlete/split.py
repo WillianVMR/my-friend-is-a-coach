@@ -3,8 +3,10 @@ percent (spec 10.2, events, stage 3).
 
 One rule for the two places a split is said: a week's brief
 (`app.planner.brief`) and the athlete's own standing split
-(`app.athlete.preferences`), so the two cannot disagree. Which sports a split
-names is not judged here: each caller holds it against its own sports.
+(`app.athlete.preferences`), so the two cannot disagree. Whether the athlete's
+own split is read for some sports (`names_exactly`) is said here too, so that
+the Preferences screen and the planner cannot disagree; the brief holds its
+split against the week's sports with its own case.
 
 Pure: no table, no clock.
 """
@@ -55,3 +57,12 @@ def fault(shares: Iterable[float]) -> SplitFault | None:
     if sum(given) != 100:
         return "not_the_whole"
     return None
+
+
+def names_exactly(split: Iterable[tuple[str, object]], sports: Iterable[str]) -> bool:
+    """Whether a split, as pairs of a sport and its share, names exactly `sports`: each
+    of them once and no other, in any order. The athlete's own split is read for a plan,
+    and said to be read on the screen, only when it names exactly the plan's sports, or
+    the profile's (events, stage 3)."""
+    named = [sport for sport, _ in split]
+    return len(named) == len(set(named)) and set(named) == set(sports)

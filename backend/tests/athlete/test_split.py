@@ -115,3 +115,38 @@ def test_the_faults_come_in_their_order(shares: list[float], found: str) -> None
 def test_the_shares_are_read_in_any_iterable() -> None:
     assert fault({"bike": 60, "run": 40}.values()) is None
     assert fault(share for share in (60, 45)) == "not_the_whole"
+
+
+@pytest.mark.parametrize(
+    ("named", "sports"),
+    [
+        (["bike"], ["bike"]),
+        (["bike", "run", "swim"], ["bike", "run", "swim"]),
+        # The order does not matter.
+        (["swim", "bike"], ["bike", "swim"]),
+        (["run", "bike"], ["bike", "run"]),
+    ],
+)
+def test_a_split_that_names_exactly_the_sports_is_read(named: list[str], sports: list[str]) -> None:
+    assert split.names_exactly([(sport, 50) for sport in named], sports)
+
+
+@pytest.mark.parametrize(
+    ("named", "sports"),
+    [
+        # A sport left out.
+        (["bike", "run"], ["bike", "run", "swim"]),
+        # A sport too many.
+        (["bike", "run", "swim"], ["bike", "run"]),
+        # Another sport.
+        (["swim"], ["bike"]),
+        # A sport twice, though the sports are the same.
+        (["bike", "bike", "run"], ["bike", "run"]),
+        # No sport.
+        ([], ["bike"]),
+    ],
+)
+def test_a_split_that_does_not_name_exactly_the_sports_is_not_read(
+    named: list[str], sports: list[str]
+) -> None:
+    assert not split.names_exactly([(sport, 50) for sport in named], sports)

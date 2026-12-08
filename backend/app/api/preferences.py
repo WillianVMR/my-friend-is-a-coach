@@ -18,7 +18,7 @@ from app.athlete.availability import Sport, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.profile import sports_of
-from app.athlete.split import LEAST_PERCENT, STEP_PERCENT
+from app.athlete.split import LEAST_PERCENT, STEP_PERCENT, names_exactly
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.session import get_session
@@ -163,7 +163,7 @@ def _preferences(session: Session, athlete: Athlete | None) -> Preferences:
         split=None
         if split is None
         else [SplitShare(sport=sport, percent=int(share)) for sport, share in split],
-        split_read=split is not None and [sport for sport, _ in split] == sports,
+        split_read=split is not None and names_exactly(split, sports),
         split_rules=SplitRules(step=STEP_PERCENT, least=LEAST_PERCENT),
         split_start=[]
         if not sports
