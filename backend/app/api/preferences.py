@@ -54,7 +54,8 @@ class Preferences(BaseModel):
     # empty when none. The week builder plans by them (`app.planner.bricks`).
     bricks: dict[Weekday, BrickKind]
     # The athlete's own split, each sport's share of a week's planned time, in
-    # the order bike, run, swim; null when none. The planner does not read it yet.
+    # the order bike, run, swim; null when none. Generate plans by it when it
+    # names exactly the plan's sports (`app.planner.store.own_split`).
     split: list[SplitShare] | None
     # Whether a split is stored and names exactly the sports of the profile,
     # which are the sports Generate plans: one that does not is kept and not
@@ -65,7 +66,7 @@ class Preferences(BaseModel):
     # What the form starts from when the athlete has no split: the planner's
     # shares for the profile's sports (`planned_shares`) on the split's steps
     # (`on_the_steps`), in the order bike, run, swim; empty before the first
-    # sync. A later piece of step 15 makes it follow the event's format.
+    # sync. An event's format changes none of it.
     split_start: list[SplitShare]
 
 

@@ -1084,8 +1084,8 @@ export interface Preferences {
   bricks: Bricks
   /**
    * The athlete's own split: each sport's share of a week's planned time, in
-   * whole percent, in the order bike, run, swim. Null when none. The planner
-   * does not read it yet.
+   * whole percent, in the order bike, run, swim. Null when none. Generate plans
+   * by it when it names exactly the plan's sports.
    */
   split: SplitShare[] | null
   /**

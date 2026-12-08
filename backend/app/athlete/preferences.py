@@ -55,7 +55,8 @@ class Preferences:
 
     `split` is the athlete's own split, each sport and its share of a week's
     planned time in whole percent, in the order bike, run, swim; None when they
-    have none. It is stored and answered; the planner does not read it yet.
+    have none. It is stored and answered, and Generate puts it into the plan
+    when it names exactly the plan's sports (`app.planner.store.own_split`).
     Saving one never looks at the sports practiced: a split that does not name
     exactly the sports a plan is made for is kept, and not read.
     """
