@@ -23,6 +23,7 @@ What a request holds:
 import copy
 import json
 import logging
+import re
 from collections import Counter
 from collections.abc import Generator, Sequence
 from dataclasses import dataclass
@@ -54,7 +55,11 @@ from app.chat.contract import (
     Event,
     EventStream,
     Message,
+    ProviderAuthError,
     ProviderError,
+    ProviderFailure,
+    ProviderOverloaded,
+    ProviderRateLimited,
     ProviderStop,
     Text,
     TextPiece,
@@ -319,6 +324,47 @@ def _usage_of(message: BetaMessage) -> Usage:
     )
 
 
+# --- what can go wrong -----------------------------------------------------------------------
+
+_WHOLE_SECONDS = re.compile(r"[0-9]+")
+
+# An error event inside a stream that began well comes with the stream's own
+# status (200), so the library raises its plain status error; the error's type,
+# a fixed word of the API, says which it was.
+_IN_A_STREAM: dict[str, type[ProviderFailure]] = {
+    "authentication_error": ProviderAuthError,
+    "permission_error": ProviderAuthError,
+    "rate_limit_error": ProviderRateLimited,
+    "overloaded_error": ProviderOverloaded,
+}
+
+
+def _wait(value: str | None) -> int | None:
+    """The wait a `retry-after` header gives, when it is a whole number of seconds."""
+    if value is None or not _WHOLE_SECONDS.fullmatch(value.strip()):
+        return None
+    return int(value.strip())
+
+
+def failure_of(error: anthropic.APIError) -> ProviderFailure:
+    """The contract's failure for an error of the library, most specific first. Only the
+    error's class and status are logged: never its message, body or headers."""
+    status = getattr(error, "status_code", None)
+    logger.warning(
+        "The model provider failed: %s %s", type(error).__name__, status if status else ""
+    )
+    if isinstance(error, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
+        return ProviderAuthError()
+    if isinstance(error, anthropic.RateLimitError):
+        return ProviderRateLimited(_wait(error.response.headers.get("retry-after")))
+    if isinstance(error, anthropic.OverloadedError):
+        return ProviderOverloaded()
+    if isinstance(error, anthropic.APIStatusError) and error.status_code < 400:
+        return _IN_A_STREAM.get(error.type or "", ProviderError)()
+    # APITimeoutError, APIConnectionError and any other APIError.
+    return ProviderError()
+
+
 class AnthropicProvider:
     """The coach's `ChatProvider` on Anthropic's library.
 
@@ -359,7 +405,20 @@ class AnthropicProvider:
         return self._events(request)
 
     def _events(self, request: Request) -> Generator[Event]:
-        yield from self._read(request)
+        """The answer's events, and each failure of the library as one of the contract's,
+        raised outside the handler so it is not chained to the library's error, whose
+        text holds what the provider said."""
+        failure: ProviderFailure
+        try:
+            yield from self._read(request)
+            return
+        except anthropic.APIError as error:
+            failure = failure_of(error)
+        except ValueError as error:
+            # A malformed answer: the library's message may quote the model's output.
+            logger.warning("The model provider's answer was malformed: %s", type(error).__name__)
+            failure = ProviderError()
+        raise failure
 
     def _read(self, request: Request) -> Generator[Event]:
         with self._client.beta.messages.stream(
