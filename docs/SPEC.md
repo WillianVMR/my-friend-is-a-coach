@@ -7512,15 +7512,49 @@ adapter's warning line goes to standard error. Its exit status is 0 when every
 expectation held, 1 when one did not, and 2 when no provider or key is set. Nothing
 else in the repository asks a model anything. It is a paid call, run by the checker
 only on the athlete's yes for that run (decided by the athlete on 2026-12-08).
-**It has not been run yet** (2026-12-08): nothing in this section rests on the
-provider having accepted a request.
+**It was run once,** by the checker on the athlete's yes, on 2026-12-08, on head
+`211bcdc`. The branch's worktree had no `.env` and no backend container of it was
+running, so it was not `docker compose exec`: it was a throwaway Compose run of the
+branch's code under a project name of its own,
+`docker compose run --rm --no-deps backend python -m app.chat.check`, with a second
+Compose file outside the repository that only pointed the service's `env_file` at
+the athlete's `.env`. It started no database and published no port, and the network
+and empty volume it created were removed afterwards. It printed, in full:
 
-**Verify,** until that run or the first real turns of step C2 settle it:
+```
+Provider: anthropic, configured model claude-opus-5-5
+Call 1: answered by claude-opus-5-5, stop reason tool_use
+  tokens: input 4, output 30, read from cache 0, written to cache 2574
+  text pieces: 0; tool call arrived: yes; its name matched: yes
+Call 2: answered by claude-opus-5-5, stop reason end
+  tokens: input 2, output 8, read from cache 2574, written to cache 44
+  text pieces: 1; tool call arrived: no
+  read anything from the cache: yes
+Final text holds 42: yes
+Wall time: 3 s
+The coach's provider answers as the adapter expects.
+```
 
-- That the provider accepts the request as the adapter builds it: the model id
-  `claude-opus-5-5`, the effort, strict tools whose schemas carry `format`, the
-  binding control and the fallback with their betas, the cache marks, and an answer
-  sent back as its `native`, thinking blocks included.
+Its exit status was 0, with nothing on standard error. A first try the same day
+stopped with exit status 2 and "The coach is not connected: no model provider is
+set." before any call was sent, because the two settings were not in the `.env`
+yet; nothing was spent on it.
+
+**Settled** by that run on 2026-12-08: the provider accepted both requests as the
+adapter builds them. That covers the model id `claude-opus-5-5`, which the answers
+named too; the effort; strict tools whose schemas carry `format`, the seven real
+tools' definitions sent beside the made-up one; the binding control with its beta,
+and the fallback with its beta when `COACH_FALLBACKS` is on, its default, as far as
+being accepted in a request goes; the cache marks, 2,574 tokens written by the first
+call and 2,574 read by the second; an answer sent back in its `native` form with its
+tool call answered, which the second call accepted and ended with `end`; and the
+stop reasons `tool_use` and `end_turn`, read as the contract's `tool_use` and `end`.
+
+**Verify,** until the first real turns of step C2 settle it:
+
+- That an answer sent back with thinking blocks in it is accepted. The check does
+  not print whether the first answer held a thinking block, and 30 output tokens on
+  a trivial question make it unlikely that it did.
 - Which model an answer of the fallback names: the adapter reads the final message's
   `model`. No fallback can be provoked in the one real call.
 - How long the model is silent while it thinks, during which a stop and the time
@@ -9833,6 +9867,7 @@ C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
     wording fixes, the whole backend suite run once more by the checker, 5,449
     passed, and the frontend's whole suite, 743 passed. Tests reach no model: every
     one runs on the stand-in provider, or on the library over a stand-in transport.
+    The one real call was run on 2026-12-08, with exit status 0 (15.5).
   - **What it changed** for the rest of the application: no answer of a route that
     existed before; the frontend gained the coach's types and examples and no
     screen.
@@ -9954,7 +9989,7 @@ of it: it is stage 2.
 | R71 | One turn at a time per conversation is held by a lock in the process's memory (`CoachTurns`), which rests on the service being one process (5.4, 15.5). Found in step C1 of the coach | With several workers or instances, two turns could run in one conversation at once | The production image starts one uvicorn without `--workers`, and a test reads the Dockerfile's command and fails if it names them. The message's number, taken once in a conversation, makes a second writer fail rather than interleave (6). A lock every process sees would be needed before more than one runs |
 | R72 | A request binds each thinking block to the prompt, the tools and every message before it, and a deploy that changes the prompt or the tools, as a methodology's coach notes will, changes that history for every older conversation (15.5). Found in step C1 of the coach | An older conversation continued after such a deploy loses its earlier thinking blocks: Anthropic's API drops them, as the request asks, instead of failing; the model then reasons on without its earlier reasoning | Open, by design (a ruling of step C1): the adapter logs how many blocks were dropped, by reason. The requests are append-only, so nothing else of a conversation changes |
 | R73 | A conversation is pinned to the provider and the model that started it (6). Found in step C1 of the coach | After `COACH_MODEL` or `COACH_PROVIDER` changes, an older conversation cannot be continued: a message to it is refused with "This conversation was started with another model. Start a new one." | Open, by design: its assistant messages keep the provider's own form, which only that provider takes back. The conversation can still be read and deleted |
-| R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call has confirmed it (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open, **Verify** in 15.5: the one real call of 15.5, on the athlete's yes, shows whether the request is accepted, and the first real turns of step C2 show the rest. Which model a fallback's answer names cannot be provoked by that call |
+| R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, and which model a fallback's answer names, both for the first real turns of step C2 |
 
 ---
 
