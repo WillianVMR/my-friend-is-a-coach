@@ -1367,7 +1367,8 @@ export interface MadeFrom {
   thresholds_changed: boolean
   /**
    * The event the plan was made for (its name and day, or none) is not the event
-   * Generate would read now for the plan's week.
+   * Generate would read now for the plan's week; an event whose day has passed is
+   * not a change.
    */
   event_changed: boolean
 }

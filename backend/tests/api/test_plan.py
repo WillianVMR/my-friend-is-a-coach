@@ -22,7 +22,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step
+from app.api.plan import _session_step, event_changed
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
@@ -44,7 +44,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
 from app.planner.model import REASONS, PlannedStep, Snapshot
-from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
+from app.planner.plan import Event, MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -3223,3 +3223,84 @@ def test_a_b_event_in_force_then_and_now_has_not_changed(
     assert answer["plan"]["event"] is None
     assert answer["plan"]["made_from"]["event_changed"] is False
     assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+# The day after the A event of 28 March, and that day itself, at noon in São Paulo.
+DAY_AFTER_THE_EVENT = datetime(2027, 3, 29, 15, 0, tzinfo=UTC)
+ON_THE_EVENTS_DAY = datetime(2027, 3, 28, 15, 0, tzinfo=UTC)
+
+
+def test_an_event_that_has_passed_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    # No event is in force once its day has passed, but the plan's event only took
+    # place: an event whose day has passed is not a change.
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_an_event_that_has_passed_has_not_changed_whatever_is_set_after_it(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, with_an_event), date(2027, 5, 30))
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_unchanged_event_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_event_set_aside_has_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+    the_event_row(engine, with_an_event, status="set_aside")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+MADE_FOR = {"name": EVENT_NAME, "day": "2027-03-28"}
+THE_EVENT = Event(name=EVENT_NAME, day=EVENT_DAY)
+
+
+@pytest.mark.parametrize(
+    ("made_for", "now", "today", "changed"),
+    [
+        # The day after the plan's event: not a change, whatever is read now.
+        (MADE_FOR, None, date(2027, 3, 29), False),
+        (
+            MADE_FOR,
+            Event(name="Another made-up race", day=date(2027, 5, 30)),
+            date(2027, 3, 29),
+            False,
+        ),
+        # On its day: compared.
+        (MADE_FOR, THE_EVENT, EVENT_DAY, False),
+        (MADE_FOR, None, EVENT_DAY, True),
+        # Before it: a name or a day that differs.
+        (MADE_FOR, THE_EVENT, TODAY, False),
+        (MADE_FOR, Event(name="Another made-up race", day=EVENT_DAY), TODAY, True),
+        (MADE_FOR, Event(name=EVENT_NAME, day=date(2027, 4, 4)), TODAY, True),
+        (MADE_FOR, None, TODAY, True),
+        # A base: none then and none now, or an event now.
+        (None, None, TODAY, False),
+        (None, THE_EVENT, TODAY, True),
+        (None, THE_EVENT, date(2027, 3, 29), True),
+    ],
+)
+def test_whether_the_event_changed(
+    made_for: dict[str, str] | None, now: Event | None, today: date, changed: bool
+) -> None:
+    assert event_changed(made_for, now, today) is changed

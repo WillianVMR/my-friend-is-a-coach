@@ -64,6 +64,7 @@ from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
     BriefReading,
+    Event,
     PlanInputs,
     SharesBy,
     brief_reading,
@@ -176,7 +177,8 @@ class MadeFrom(BaseModel):
     # when the run is, the swim's CSS when the swim is.
     thresholds_changed: bool
     # The event the plan was made for (its name and day, or none) is not the
-    # event Generate would read now for the plan's week (events, stage 3).
+    # event Generate would read now for the plan's week; an event whose day has
+    # passed is not a change (events, stage 3).
     event_changed: bool
 
 
@@ -946,6 +948,8 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     event the plan was made for, its name and day as the copy holds them, or none,
     is not the event Generate would read for the plan's week today
     (`store.event_and_closed`); one where the copy has none, or the reverse, counts.
+    An event whose day has passed is not a change (`event_changed`, a ruling inside
+    the athlete's pick).
     """
     snapshot = copy["snapshot"]
     days = week_of(plan.week_start).days
@@ -959,7 +963,6 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
                 if (None if one is None else one.value) != snapshot.get(kind):
                     changed = True
     event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
-    now = None if event is None else {"name": event.name, "day": event.day.isoformat()}
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
@@ -971,8 +974,25 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
         own_split=_own_split(copy),
         thresholds_changed=changed,
-        event_changed=now != copy["event"],
+        event_changed=event_changed(copy["event"], event, today),
     )
+
+
+def event_changed(made_for: Mapping[str, Any] | None, now: Event | None, today: date) -> bool:
+    """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
+    None for a base), is not `now`, the event Generate reads for the plan's week today
+    (events, stage 3).
+
+    A plan made for an event whose day is before `today` has not changed, whatever is
+    in force now: no event is in force once its day has passed, and the plan's event
+    only took place (a ruling inside the athlete's pick of 2026-12-08). Otherwise a
+    name or a day that differs counts, and so does an event where the plan had none,
+    or the reverse.
+    """
+    if made_for is not None and date.fromisoformat(made_for["day"]) < today:
+        return False
+    read = None if now is None else {"name": now.name, "day": now.day.isoformat()}
+    return read != made_for
 
 
 def _own_split(copy: Mapping[str, Any]) -> list[BriefPercent] | None:
