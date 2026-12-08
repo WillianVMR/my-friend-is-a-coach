@@ -2,8 +2,9 @@
 
 Two tables (spec 6 and 15; step C1 of the coach). `conversation`: one row a
 conversation, pinned to the provider and model that started it, with its title
-and, once deleted, when. `conversation_message`: its messages in the neutral
-form of `app.chat.contract`, numbered from 1 and each number taken once in a
+(empty until the first message names it) and, once deleted, when.
+`conversation_message`: its messages in the neutral form of
+`app.chat.contract`, numbered from 1 and each number taken once in a
 conversation, with the columns of an assistant message (stop reason, the
 provider's own form, model, the four token counts, the unsupported numbers)
 and of a user message (the id its sender gave it, how and when its turn ended),
@@ -31,7 +32,7 @@ _TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_to
 _CONVERSATION_CHECKS = {
     "provider": "provider <> ''",
     "model": "model <> ''",
-    "title": "char_length(title) between 1 and 60",
+    "title": "char_length(title) <= 60",
 }
 _MESSAGE_CHECKS = {
     "seq": "seq >= 1",

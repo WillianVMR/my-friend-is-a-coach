@@ -23,6 +23,7 @@ from app.chat.store import (
     end_turn,
     find_conversation,
     last_turn,
+    name_conversation,
     read_conversation,
     start_conversation,
     title_of,
@@ -107,13 +108,9 @@ def an_athlete(engine: Engine, timezone: str = "America/Sao_Paulo") -> Athlete:
     return athlete
 
 
-def a_conversation(
-    engine: Engine, athlete: Athlete, now: datetime = NOW, text: str = "How was my week?"
-) -> ConversationInfo:
+def a_conversation(engine: Engine, athlete: Athlete, now: datetime = NOW) -> ConversationInfo:
     with Session(engine) as session, session.begin():
-        return start_conversation(
-            session, athlete.id, provider="standin", model=MODEL, first_text=text, now=now
-        )
+        return start_conversation(session, athlete.id, provider="standin", model=MODEL, now=now)
 
 
 def append(
@@ -152,21 +149,75 @@ def read_conversation_of(session: Session, conversation: ConversationInfo) -> li
     )
 
 
-def test_a_conversation_starts_pinned_titled_and_empty(engine: Engine) -> None:
+def test_a_conversation_starts_pinned_untitled_and_empty(engine: Engine) -> None:
     athlete = an_athlete(engine)
 
-    started = a_conversation(engine, athlete, text="Why is Thursday so hard?")
+    started = a_conversation(engine, athlete)
 
     assert (started.started_at, started.provider, started.model, started.title) == (
         NOW,
         "standin",
         MODEL,
-        "Why is Thursday so hard?",
+        "",
     )
     with Session(engine) as session:
         assert read_conversation(session, athlete.id, started.id).messages == ()
         row = session.get_one(Conversation, started.id)
-        assert (row.athlete_id, row.deleted_at) == (athlete.id, None)
+        assert (row.athlete_id, row.deleted_at, row.title) == (athlete.id, None, "")
+
+
+def name(engine: Engine, conversation: ConversationInfo, text: str) -> bool:
+    with Session(engine) as session, session.begin():
+        return name_conversation(session, conversation.id, text)
+
+
+def title(engine: Engine, conversation: ConversationInfo) -> str:
+    with Session(engine) as session:
+        return session.get_one(Conversation, conversation.id).title
+
+
+def test_a_conversation_is_named_by_its_first_text(engine: Engine) -> None:
+    athlete = an_athlete(engine)
+    conversation = a_conversation(engine, athlete)
+    other = a_conversation(engine, athlete)
+
+    assert name(engine, conversation, "  Why is\nThursday   so hard? ") is True
+
+    assert title(engine, conversation) == "Why is Thursday so hard?"
+    with Session(engine) as session:
+        assert find_conversation(session, athlete.id, conversation.id).title == (
+            "Why is Thursday so hard?"
+        )
+    # Only that conversation is named.
+    assert title(engine, other) == ""
+
+
+def test_a_long_first_text_names_a_conversation_cut_as_title_of_cuts_it(engine: Engine) -> None:
+    conversation = a_conversation(engine, an_athlete(engine))
+    word = "abcdefghi"
+
+    name(engine, conversation, " ".join([word] * 8))
+
+    assert title(engine, conversation) == " ".join([word] * 6) + CUT
+
+
+def test_a_title_once_given_is_never_changed(engine: Engine) -> None:
+    conversation = a_conversation(engine, an_athlete(engine))
+    name(engine, conversation, "How was my week?")
+
+    assert name(engine, conversation, "Why is Thursday so hard?") is False
+
+    assert title(engine, conversation) == "How was my week?"
+
+
+def test_a_text_with_no_word_leaves_the_title_empty(engine: Engine) -> None:
+    conversation = a_conversation(engine, an_athlete(engine))
+
+    assert name(engine, conversation, " \n ") is False
+
+    assert title(engine, conversation) == ""
+    assert name(engine, conversation, "How was my week?") is True
+    assert title(engine, conversation) == "How was my week?"
 
 
 def test_the_athletes_conversations_are_listed_newest_first(engine: Engine) -> None:

@@ -1072,3 +1072,14 @@ def test_the_conversation_tables_are_found_by_the_keys_their_reads_use(engine: E
         ("uq_conversation_message_conversation_id_seq", ("conversation_id", "seq")),
         ("uq_conversation_message_conversation_id_client_id", ("conversation_id", "client_id")),
     }
+
+
+def test_migration_0024_lets_a_conversation_start_untitled_and_holds_a_title_to_60(
+    engine: Engine,
+) -> None:
+    checks = {
+        check["name"]: check["sqltext"]
+        for check in inspect(engine).get_check_constraints("conversation")
+    }
+
+    assert checks["ck_conversation_title"] == "char_length(title) <= 60"

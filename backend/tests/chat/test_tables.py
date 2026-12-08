@@ -160,7 +160,6 @@ def test_removing_the_athlete_removes_their_conversations_whole(engine: Engine) 
     [
         ({"provider": ""}, "ck_conversation_provider"),
         ({"model": ""}, "ck_conversation_model"),
-        ({"title": ""}, "ck_conversation_title"),
         ({"title": "x" * 61}, "ck_conversation_title"),
     ],
 )
@@ -173,9 +172,10 @@ def test_what_is_not_a_conversation_is_refused(
         assert_check(caught.value, constraint)
 
 
-def test_a_title_of_sixty_characters_is_stored(engine: Engine) -> None:
+@pytest.mark.parametrize("title", ["", "x" * 60])
+def test_an_empty_title_and_one_of_sixty_characters_are_stored(engine: Engine, title: str) -> None:
     with Session(engine) as session, session.begin():
-        a_conversation(session, title="x" * 60)
+        a_conversation(session, title=title)
 
 
 @pytest.mark.parametrize(

@@ -632,9 +632,8 @@ class Conversation(Base):
     __table_args__ = (
         CheckConstraint("provider <> ''", name="provider"),
         CheckConstraint("model <> ''", name="model"),
-        CheckConstraint(
-            f"char_length(title) between 1 and {CONVERSATION_TITLE_LENGTH}", name="title"
-        ),
+        # Empty from the start until the athlete's first message names it.
+        CheckConstraint(f"char_length(title) <= {CONVERSATION_TITLE_LENGTH}", name="title"),
         # The athlete's conversations, newest first; read backwards.
         Index("ix_conversation_athlete_id_started_at", "athlete_id", "started_at", "id"),
     )
@@ -645,7 +644,8 @@ class Conversation(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     provider: Mapped[str] = mapped_column(Text)
     model: Mapped[str] = mapped_column(Text)
-    # The first words of the athlete's first message (`app.chat.store.title_of`).
+    # The first words of the athlete's first message (`app.chat.store.title_of`),
+    # empty until that message is stored.
     title: Mapped[str] = mapped_column(Text)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

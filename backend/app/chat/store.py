@@ -71,7 +71,7 @@ class TurnAlreadyEnded(Exception):
 @dataclass(frozen=True)
 class ConversationInfo:
     """A conversation as listed: its id, when it started, the provider and model it is
-    pinned to, and its title."""
+    pinned to, and its title, empty until its first message names it."""
 
     id: uuid.UUID
     started_at: datetime
@@ -177,21 +177,36 @@ def start_conversation(
     *,
     provider: str,
     model: str,
-    first_text: str,
     now: datetime,
 ) -> ConversationInfo:
-    """Store a new conversation of the athlete, pinned to `provider` and `model`, titled
-    by `title_of(first_text)` and started at `now`. It holds no message yet."""
+    """Store a new conversation of the athlete, pinned to `provider` and `model` and
+    started at `now`. It holds no message yet, and its title is empty until
+    `name_conversation` gives it one."""
     row = Conversation(
         athlete_id=athlete_id,
         started_at=now,
         provider=provider,
         model=model,
-        title=title_of(first_text),
+        title="",
     )
     session.add(row)
     session.flush()
     return _info(row)
+
+
+def name_conversation(session: Session, conversation_id: uuid.UUID, text: str) -> bool:
+    """Title the conversation `title_of(text)` when, and only when, its title is still
+    empty, and say whether it did. A title once given is never changed, and a text
+    with no word leaves the title empty."""
+    if not text.split():
+        return False
+    named = session.scalar(
+        update(Conversation)
+        .where(Conversation.id == conversation_id, Conversation.title == "")
+        .values(title=title_of(text))
+        .returning(Conversation.id)
+    )
+    return named is not None
 
 
 def conversations_of(session: Session, athlete_id: uuid.UUID) -> tuple[ConversationInfo, ...]:
