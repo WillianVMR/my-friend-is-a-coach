@@ -1090,15 +1090,15 @@ def test_downgrade_from_0024_is_refused_while_a_week_set_in_a_brief_is_stored(
     assert _plan_week_rows(engine) == before
 
 
-# --- migration 0024: the coach's conversations --------------------------------------------
+# --- migration 0025: the coach's conversations --------------------------------------------
 
 CONVERSATION_TABLES = ("conversation", "conversation_message")
 
 
-def test_migration_0024_adds_the_conversation_tables_empty_beside_stored_rows(
+def test_migration_0025_adds_the_conversation_tables_empty_beside_stored_rows(
     migrated_database: str, engine: Engine
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "0023")
+    command.downgrade(alembic_config(migrated_database), "0024")
     with engine.begin() as connection:
         connection.execute(
             text("insert into athlete (id, name) values (:id, 'Test Athlete')"),
@@ -1106,7 +1106,7 @@ def test_migration_0024_adds_the_conversation_tables_empty_beside_stored_rows(
         )
     athletes_before = _athlete_rows(engine)
 
-    command.upgrade(alembic_config(migrated_database), "0024")
+    command.upgrade(alembic_config(migrated_database), "0025")
 
     with engine.connect() as connection:
         for name in CONVERSATION_TABLES:
@@ -1115,18 +1115,18 @@ def test_migration_0024_adds_the_conversation_tables_empty_beside_stored_rows(
     assert _athlete_rows(engine) == athletes_before
 
 
-def test_downgrade_from_0024_removes_the_conversation_tables_and_upgrade_works_again(
+def test_downgrade_from_0025_removes_the_conversation_tables_and_upgrade_works_again(
     migrated_database: str, engine: Engine
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "0023")
+    command.downgrade(alembic_config(migrated_database), "0024")
     tables_before = set(inspect(engine).get_table_names())
 
-    command.upgrade(alembic_config(migrated_database), "0024")
-    command.downgrade(alembic_config(migrated_database), "0023")
+    command.upgrade(alembic_config(migrated_database), "0025")
+    command.downgrade(alembic_config(migrated_database), "0024")
 
     assert set(inspect(engine).get_table_names()) == tables_before
 
-    command.upgrade(alembic_config(migrated_database), "0024")
+    command.upgrade(alembic_config(migrated_database), "0025")
 
     assert set(CONVERSATION_TABLES) <= set(inspect(engine).get_table_names())
 
@@ -1147,7 +1147,7 @@ def test_the_conversation_tables_are_found_by_the_keys_their_reads_use(engine: E
     }
 
 
-def test_migration_0024_lets_a_conversation_start_untitled_and_holds_a_title_to_60(
+def test_migration_0025_lets_a_conversation_start_untitled_and_holds_a_title_to_60(
     engine: Engine,
 ) -> None:
     checks = {
