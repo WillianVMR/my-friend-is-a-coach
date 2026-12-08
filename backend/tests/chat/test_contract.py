@@ -8,6 +8,7 @@ import pytest
 from pydantic import BaseModel
 
 from app.chat.contract import (
+    Alive,
     AnswerEnd,
     Message,
     ProviderAuthError,
@@ -213,6 +214,9 @@ def test_the_events_hold_what_they_are_given() -> None:
 
     assert TextPiece("Hel").text == "Hel"
     assert ToolCallReady(CALL).call == CALL
+    # Alive carries nothing: any two are the same.
+    assert Alive() == Alive()
+    assert vars(Alive()) == {}
     assert (end.stop_reason, end.usage, end.native, end.model) == (
         "tool_use",
         USAGE,

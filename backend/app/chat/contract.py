@@ -328,6 +328,13 @@ class ToolCallReady:
 
 
 @dataclass(frozen=True)
+class Alive:
+    """Something arrived from the model that is neither text nor a tool call: thinking
+    in progress, or a keep-alive of the provider. It carries nothing; it only says
+    the answer is still coming, so the caller may look at the time and at a stop."""
+
+
+@dataclass(frozen=True)
 class AnswerEnd:
     """The end of the provider's answer: why it ended, the tokens it used, its own form
     of the answer (None for none) and the model that answered."""
@@ -346,7 +353,7 @@ class AnswerEnd:
         _some_text(self.model, "the model that answered")
 
 
-type Event = TextPiece | ToolCallReady | AnswerEnd
+type Event = TextPiece | ToolCallReady | Alive | AnswerEnd
 
 
 class EventStream(Protocol):
@@ -378,7 +385,8 @@ class ChatProvider(Protocol):
         `tools` it may call, writing at most `max_output_tokens`.
 
         The events come as the provider sends them: pieces of text, tool calls
-        once complete, and last the end of the answer, once. An error is one of
+        once complete, `Alive` whenever something else arrives from the model,
+        and last the end of the answer, once. An error is one of
         the `ProviderFailure` kinds, raised by this call or while the events are
         read. Closing the stream before its end stops the provider's work at
         once: nothing more is generated, read or paid for.

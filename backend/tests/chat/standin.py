@@ -2,7 +2,8 @@
 
 Each call of `answer` takes the next scripted answer:
 
-- a list of events, yielded one by one as the call's stream is read;
+- a list of events, yielded one by one as the call's stream is read (`Alive`
+  included, between any two);
 - an exception, raised by the call itself, before any stream;
 - a `Fails`, whose events are yielded and whose error is raised after them.
 

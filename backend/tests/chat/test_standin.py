@@ -3,6 +3,7 @@
 import pytest
 
 from app.chat.contract import (
+    Alive,
     ChatProvider,
     Event,
     Message,
@@ -118,3 +119,11 @@ def test_asking_for_more_answers_than_were_scripted_fails_the_test() -> None:
 
     with pytest.raises(pytest.fail.Exception, match="asked for answer 2, but only 1 were scripted"):
         provider.answer("Be brief.", [TOOL], [QUESTION], 1_000)
+
+
+def test_an_answer_can_say_it_is_alive_between_its_events() -> None:
+    events: list[Event] = [Alive(), TextPiece("A good "), Alive(), TextPiece("week."), end()]
+    provider = StandIn([events])
+
+    assert list(provider.answer("Be brief.", [TOOL], [QUESTION], 1_000)) == events
+    assert provider.answers == [Answered(ended=True)]
