@@ -29,7 +29,13 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
-from app.api.planned import PlanSession, plan_session, session_fields
+from app.api.planned import (
+    EditViolation,
+    PlanSession,
+    plan_session,
+    session_fields,
+    stored_violations,
+)
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
@@ -90,6 +96,10 @@ class NextWeek(BaseModel):
     week_end: date
     # It already has a generated week: Generate would replace it.
     planned: bool
+    # It is planned and its generated week was changed by hand: a session of it was
+    # changed by a command, skipped or deleted (step 12 of stage 3). False when it
+    # is not planned.
+    edited: bool
 
 
 class Missing(BaseModel):
@@ -351,6 +361,13 @@ class PlannedWeek(BaseModel):
     left_out: list[LeftOut]
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
+    # A session of it was changed by a command, skipped or deleted; a lock alone
+    # is no edit (step 11 of stage 3).
+    edited: bool
+    # The rules the week broke after its newest change, as that change stored them,
+    # in their stored order; empty when it has no change. Not judged again when read
+    # (a ruling approved with the plan of step 12 of stage 3).
+    warnings: list[EditViolation]
 
 
 class PlanWeeks(BaseModel):
@@ -765,6 +782,8 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
         )
     )
     (value,) = store.session_values([row])
+    # Its week's warnings, which say whether it is named by one.
+    warnings = store.warnings_of(session, [plan.id]).get(plan.id, ())
     try:
         text: str | None = workout_text(value)
     except ValueError:
@@ -775,7 +794,7 @@ def read_planned_session(session: Session, session_id: uuid.UUID) -> PlannedSess
     published = row.remote_event_id is not None
     return PlannedSessionDetail.model_validate(
         {
-            **session_fields(row, day_legs),
+            **session_fields(row, day_legs, [one.where for one in warnings]),
             "week_start": plan.week_start,
             "snapshot": SessionSnapshot(
                 ftp=value.snapshot.ftp,
@@ -830,6 +849,11 @@ def _plan(
         return Plan(athlete=False, today=None, next=None, missing=[], plan=None)
     reading = store.what_generate_reads(session, athlete, installed, now)
     newest = store.newest_plan(session, athlete.id)
+    holding = (
+        store.newest_plan_of_week(session, athlete.id, reading.week.first_day)
+        if reading.planned
+        else None
+    )
     return Plan(
         athlete=True,
         today=reading.today,
@@ -837,6 +861,7 @@ def _plan(
             week_start=reading.week.first_day,
             week_end=reading.week.last_day,
             planned=reading.planned,
+            edited=holding is not None and store.generated_week(session, holding).edited,
         ),
         missing=[Missing(case=case, sentence=MISSING[case]) for case in reading.missing],
         plan=None
@@ -1120,6 +1145,7 @@ def planned_week(
     # stand add up (step 11 of stage 3).
     rows = generated.rows
     standing = generated.standing
+    places = [one.where for one in generated.warnings]
     sports = sports_planned(generated.plan.parameters)
     seconds = sum(row.seconds for row in standing)
     return PlannedWeek(
@@ -1138,9 +1164,11 @@ def planned_week(
         # The generated week of a plan always says what limited it.
         limited_by=_limited_by(cast(LimitedBy, week.limited_by), sports),
         above_target=bool(week.above_target),
-        sessions=[plan_session(row, rows) for row in rows],
+        sessions=[plan_session(row, rows, places) for row in rows],
         left_out=_left_out(generated),
         brief=_brief_set(generated, installed),
+        edited=generated.edited,
+        warnings=stored_violations(generated.warnings),
     )
 
 

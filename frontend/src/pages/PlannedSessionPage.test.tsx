@@ -655,3 +655,57 @@ describe('when the page of a planned session cannot be shown', () => {
     expect(await heading()).toBeInTheDocument()
   })
 })
+
+describe('the marks of a planned session and the way to change it (step 12 of stage 3)', () => {
+  it('says in words that it was changed by hand, is locked and breaks a rule', async () => {
+    backend({
+      [SESSION]: session({ origin: 'manual', locked: true, warned: true }),
+    })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.getByText('Changed by hand')).toBeInTheDocument()
+    expect(screen.getByText('Locked')).toBeInTheDocument()
+    expect(screen.getByText('Breaks a rule')).toBeInTheDocument()
+    expect(screen.queryByText('Skipped')).toBeNull()
+  })
+
+  it('says in words that it was skipped', async () => {
+    backend({ [SESSION]: session({ skipped: true }) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.getByText('Skipped')).toBeInTheDocument()
+    expect(screen.queryByText('Changed by hand')).toBeNull()
+    expect(screen.queryByText('Locked')).toBeNull()
+  })
+
+  it('carries no mark as the engine made it', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    for (const mark of [
+      'Changed by hand',
+      'Locked',
+      'Skipped',
+      'Breaks a rule',
+    ]) {
+      expect(screen.queryByText(mark)).toBeNull()
+    }
+  })
+
+  it('leads to Planning to change it, whatever the session', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(
+      screen.getByRole('link', { name: 'Change it on Planning' }),
+    ).toHaveAttribute('href', '/planning')
+  })
+})

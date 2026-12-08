@@ -38,7 +38,8 @@
           "brick": null,
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000002",
@@ -58,7 +59,8 @@
           "brick": null,
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000003",
@@ -78,11 +80,14 @@
           "brick": null,
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         }
       ],
       "left_out": [],
-      "brief": null
+      "brief": null,
+      "edited": false,
+      "warnings": []
     },
     {
       "week_start": "2026-12-14",
@@ -133,7 +138,8 @@
           "brick": null,
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000012",
@@ -157,7 +163,8 @@
           },
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         },
         {
           "id": "01938a2e-7c00-7000-8000-000000000013",
@@ -181,7 +188,8 @@
           },
           "origin": "engine",
           "locked": false,
-          "skipped": false
+          "skipped": false,
+          "warned": false
         }
       ],
       "left_out": [
@@ -206,7 +214,9 @@
         "days": null,
         "keys": null,
         "long": null
-      }
+      },
+      "edited": false,
+      "warnings": []
     }
   ]
 }

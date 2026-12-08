@@ -481,6 +481,10 @@ export interface WeekPlanned {
   load: number
   /** Null when the week has no planned time. */
   intensity: PlannedIntensity | null
+  /** A session of it was changed by a command, skipped or deleted, as GET /plan/weeks says. */
+  edited: boolean
+  /** The rules it broke after its newest change, as that change stored them. */
+  warnings: EditViolation[]
 }
 
 export interface CalendarDay {
@@ -1194,6 +1198,8 @@ export interface NextWeek {
   week_end: string
   /** It already has a generated week: Generate would replace it. */
   planned: boolean
+  /** It is planned and its generated week was changed by hand; false when it is not planned. */
+  edited: boolean
 }
 
 /** What can still stand in the way of Generate. */
@@ -1408,6 +1414,8 @@ export interface PlanSession {
   locked: boolean
   /** True for a session kept and marked, which adds nothing to its week. */
   skipped: boolean
+  /** True when a warning of its week names its day and its start; the server matches. */
+  warned: boolean
 }
 
 /** What one of the plan's sports adds up to in a generated week. */
@@ -1445,6 +1453,10 @@ export interface PlannedWeek {
   left_out: LeftOut[]
   /** The brief the week was made with; null when it was made with none. */
   brief: WeekBriefSet | null
+  /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
+  edited: boolean
+  /** The rules it broke after its newest change, as that change stored them; empty with none. */
+  warnings: EditViolation[]
 }
 
 /** Who filled a week's brief. */
@@ -1676,6 +1688,11 @@ export interface PublishRun {
 /** A session as the preview of a change shows it: its id null for one the change adds. */
 export interface EditedSession extends Omit<PlanSession, 'id'> {
   id: string | null
+  /**
+   * The change touches it, as the server says: before the change, a session it
+   * moves, alters or takes away; after it, one it adds or alters.
+   */
+  changed: boolean
 }
 
 /** A rule a week breaks, with its case's fixed sentence. */
@@ -1723,6 +1740,114 @@ export interface CommandsApplied {
   week: PlannedWeek
   /** The rules the week breaks after the change, as the change keeps them. */
   violations: EditViolation[]
+}
+
+/** A command that names one session, by the `type` it is sent with. */
+export type SessionCommand =
+  | 'move_session'
+  | 'swap_sessions'
+  | 'replace_session'
+  | 'resize_session'
+  | 'change_level'
+  | 'skip_session'
+  | 'delete_session'
+  | 'lock_session'
+  | 'unlock_session'
+
+/** A day of the week to edit: whether a session may still be put on it, and its windows. */
+export interface EditDay {
+  date: string
+  /** Not before today on the athlete's calendar. */
+  open: boolean
+  /** As stored now, by start, as the availability routes answer a window. */
+  windows: AvailabilityWindow[]
+}
+
+/** A listed session and the commands it takes now. */
+export interface EditSessionOptions {
+  id: string
+  /** In the order of spec 12.1's table. */
+  takes: SessionCommand[]
+  /** The lengths in seconds it may be resized to; null unless it takes `resize_session`. */
+  lengths: number[] | null
+  /** How many levels its template has; null unless it takes `change_level`. */
+  levels: number | null
+}
+
+/** A template a replace or an add may name. */
+export interface EditTemplate {
+  id: string
+  name: string
+  sport: PlannedSport
+  key: boolean
+  /** Null for a key template without levels and for an easy one. */
+  levels: number | null
+  /** An easy template's lengths in seconds; null for a key one. */
+  lengths: number[] | null
+}
+
+/**
+ * What an edit of a generated week may hold now (GET /commands/options). The
+ * screen offers only what is listed and decides nothing itself.
+ */
+export interface EditOptions {
+  week_start: string
+  week_end: string
+  /** Why the week takes no edit, its fixed sentence; null when it takes one. */
+  refused: string | null
+  /** The week's seven days, Monday first; empty when refused. */
+  days: EditDay[]
+  /** The listed sessions in the order GET /plan/weeks lists them. */
+  sessions: EditSessionOptions[]
+  /** Keys first, then easy ones, each in the methodology file's order. */
+  templates: EditTemplate[]
+  /** A session can be added: a day is open and there is a template. */
+  adds: boolean
+}
+
+/**
+ * A command that edits a generated week, as POST /commands/preview and
+ * /commands/apply take it. A day is "YYYY-MM-DD", a start "HH:MM" on the
+ * athlete's own clock, a level the index of one of its template's levels from
+ * 0, a length in seconds.
+ */
+export type CommandSent =
+  | { type: 'move_session'; session: string; day: string; start: string }
+  | { type: 'swap_sessions'; one: string; other: string }
+  | {
+      type: 'replace_session'
+      session: string
+      template: string
+      /** None for a template without levels. */
+      level?: number | null
+    }
+  | { type: 'resize_session'; session: string; seconds: number }
+  | { type: 'change_level'; session: string; level: number }
+  | {
+      type:
+        'skip_session' | 'delete_session' | 'lock_session' | 'unlock_session'
+      session: string
+    }
+  | {
+      type: 'add_session'
+      day: string
+      start: string
+      template: string
+      /** A key template's level; none for a template without levels. */
+      level?: number | null
+      /** An easy template's length; none for a key one, whose level sets it. */
+      seconds?: number | null
+    }
+
+/** What POST /commands/preview takes: the Monday of the week and the commands, in order. */
+export interface PreviewSent {
+  week_start: string
+  commands: CommandSent[]
+}
+
+/** What POST /commands/apply takes: the preview's commands and its token. */
+export interface ApplySent extends PreviewSent {
+  token: string
 }
 
 // --- The coach (spec 15): read by its panel and by the Coach section of Settings. ---

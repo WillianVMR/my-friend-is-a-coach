@@ -51,7 +51,9 @@
             }
           ],
           "no_target": null
-        }
+        },
+        "edited": false,
+        "warnings": []
       },
       "days": [
         {
@@ -96,7 +98,8 @@
               "brick": null,
               "origin": "engine",
               "locked": false,
-              "skipped": false
+              "skipped": false,
+              "warned": false
             }
           ],
           "activities": [
@@ -189,7 +192,8 @@
               "brick": null,
               "origin": "engine",
               "locked": false,
-              "skipped": false
+              "skipped": false,
+              "warned": false
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000103",
@@ -209,7 +213,8 @@
               "brick": null,
               "origin": "engine",
               "locked": false,
-              "skipped": false
+              "skipped": false,
+              "warned": false
             }
           ],
           "activities": []
@@ -236,7 +241,8 @@
               "brick": null,
               "origin": "engine",
               "locked": false,
-              "skipped": false
+              "skipped": false,
+              "warned": false
             }
           ],
           "activities": []

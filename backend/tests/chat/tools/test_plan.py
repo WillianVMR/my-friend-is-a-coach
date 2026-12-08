@@ -186,9 +186,14 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
     """GET /plan's answer, its fields selected and renamed as the tool's, with the brief of
     the generated week as GET /plan/weeks answers that week (`week`)."""
     plan = screen["plan"]
+    after = screen["next"]
     return {
         "today": screen["today"],
-        "next_week": screen["next"],
+        # The tool gives the provider these three and no more: a field the screen gains
+        # is not a field the tool gained.
+        "next_week": None
+        if after is None
+        else {key: after[key] for key in ("week_start", "week_end", "planned")},
         "missing": [one["sentence"] for one in screen["missing"]],
         "plan": None
         if plan is None

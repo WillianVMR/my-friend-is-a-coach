@@ -17,6 +17,7 @@ import type {
   CssFromTest,
   DataCheck,
   DeletionsRefused,
+  EditOptions,
   Goals,
   IntervalsThresholds,
   LoadSeries,
@@ -58,6 +59,7 @@ import coachText from './examples/coach-event-text.json'
 import coachTool from './examples/coach-event-tool.json'
 import coach from './examples/coach.json'
 import commandsApply from './examples/commands-apply.json'
+import commandsOptions from './examples/commands-options.json'
 import commandsPreview from './examples/commands-preview.json'
 import goals from './examples/goals.json'
 import methodologies from './examples/methodologies.json'
@@ -136,6 +138,7 @@ const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
 const checkedCommandsPreview: AsJson<CommandsPreview> = commandsPreview
 const checkedCommandsApplied: AsJson<CommandsApplied> = commandsApply
+const checkedCommandsOptions: AsJson<EditOptions> = commandsOptions
 const checkedCoach: AsJson<CoachStatus> = coach
 const checkedCoachConversations: AsJson<Conversations> = coachConversations
 const checkedCoachConversation: AsJson<ConversationDetail> = coachConversation
@@ -180,6 +183,7 @@ export const publishStatusExample = checkedPublishStatus as PublishStatus
 export const publishRunExample = checkedPublishRun as PublishRun
 export const commandsPreviewExample = checkedCommandsPreview as CommandsPreview
 export const commandsAppliedExample = checkedCommandsApplied as CommandsApplied
+export const commandsOptionsExample = checkedCommandsOptions as EditOptions
 export const coachExample = checkedCoach as CoachStatus
 export const coachConversationsExample =
   checkedCoachConversations as Conversations

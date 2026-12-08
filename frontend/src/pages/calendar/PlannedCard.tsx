@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import type { PlanSession } from '../../api/types'
 import { formatDuration, formatNumber } from '../../format'
-import { SESSION_SPORTS } from '../planning/words'
+import { SESSION_SPORTS, sessionMarks } from '../planning/words'
 import styles from './calendar.module.css'
 
 /**
@@ -17,6 +17,11 @@ import styles from './calendar.module.css'
  *
  * In the list of a week it also says when it starts, "HH:MM" on the
  * athlete's clock as the server sends it; the month has no room for that.
+ *
+ * Its marks, changed by hand, locked, skipped and breaking a rule, are words
+ * read from the server's fields, in the month and in the week, and a skipped
+ * one has its title struck through (rulings approved with the plan, step 12
+ * of stage 3). The month says them in their short words, which fit its cell.
  */
 export function PlannedCard({
   session,
@@ -25,6 +30,7 @@ export function PlannedCard({
   session: PlanSession
   compact: boolean
 }) {
+  const marks = sessionMarks(session, compact)
   return (
     <li className={styles.planned} data-sport={session.sport}>
       <span className={styles.kind}>
@@ -45,8 +51,15 @@ export function PlannedCard({
         to={`/calendar/planned/${session.id}`}
         title={session.title}
       >
-        {session.title}
+        {session.skipped ? <s>{session.title}</s> : session.title}
       </Link>
+      {marks.length > 0 && (
+        <span className={styles.marks}>
+          {marks.map((mark) => (
+            <span key={mark}>{mark}</span>
+          ))}
+        </span>
+      )}
       <span className={styles.numbers}>
         <span>{formatDuration(session.seconds)}</span>
         <span>Load {formatNumber(session.load)}</span>

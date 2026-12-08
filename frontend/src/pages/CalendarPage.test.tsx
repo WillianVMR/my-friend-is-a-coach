@@ -839,6 +839,72 @@ describe('what is planned', () => {
     }
   }
 
+  /**
+   * The example after changes by hand (step 12 of stage 3), made up:
+   * Tuesday's Short intervals changed by hand, locked and named by a warning,
+   * Thursday's first easy ride skipped, and the week's one warning, at
+   * Tuesday's session, as the server matched it.
+   */
+  function withEdits(calendar: Calendar): Calendar {
+    const [first, ...rest] = calendar.weeks
+    return {
+      ...calendar,
+      weeks: [
+        {
+          ...first!,
+          planned: {
+            ...first!.planned!,
+            edited: true,
+            warnings: [
+              {
+                invariant: 'S-WINDOW',
+                case: 'outside_window',
+                sentence:
+                  "This session does not lie inside one of the day's windows.",
+                day: '2026-11-24',
+                start: '17:00',
+                new: false,
+              },
+            ],
+          },
+          days: first!.days.map((one) =>
+            one.day === '2026-11-24'
+              ? {
+                  ...one,
+                  planned: one.planned.map((session) => ({
+                    ...session,
+                    origin: 'manual' as const,
+                    locked: true,
+                    warned: true,
+                  })),
+                }
+              : one.day === '2026-11-26'
+                ? {
+                    ...one,
+                    planned: [
+                      { ...one.planned[0]!, skipped: true },
+                      ...one.planned.slice(1),
+                    ],
+                  }
+                : one,
+          ),
+        },
+        ...rest,
+      ],
+    }
+  }
+
+  /** The marks of a planned card, as its words read; the month says "By hand". */
+  const MARKS = [
+    'Changed by hand',
+    'By hand',
+    'Locked',
+    'Skipped',
+    'Breaks a rule',
+  ]
+  const marksOf = (place: HTMLElement) =>
+    MARKS.filter((mark) => within(place).queryByText(mark) !== null)
+
   describe('in the month', () => {
     it("puts a day's planned session before what was done, and says Planned in words", async () => {
       backend({ [NOVEMBER]: json(calendarExample) })
@@ -913,6 +979,56 @@ describe('what is planned', () => {
       expect(
         card(await day('Tuesday 24 November 2026'), 'Short intervals'),
       ).not.toHaveTextContent(/brick/i)
+    })
+
+    it('marks a card in words, short enough for the month: by hand, locked, breaking a rule, and skipped with its title struck through', async () => {
+      backend({ [NOVEMBER]: json(withEdits(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await day('Tuesday 24 November 2026')
+      expect(marksOf(card(tuesday, 'Short intervals'))).toEqual([
+        'By hand',
+        'Locked',
+        'Breaks a rule',
+      ])
+      const thursday = await day('Thursday 26 November 2026')
+      const [skipped, other] = within(thursday)
+        .getAllByRole('link')
+        .map((link) => link.closest('li')!)
+      expect(marksOf(skipped!)).toEqual(['Skipped'])
+      expect(
+        within(skipped!).getByRole('link').firstElementChild?.tagName,
+      ).toBe('S')
+      expect(marksOf(other!)).toEqual([])
+      expect(within(other!).getByRole('link').firstElementChild).toBeNull()
+    })
+
+    it('says in the week that it breaks a rule, with the way to Planning, and counts nothing', async () => {
+      backend({ [NOVEMBER]: json(withEdits(calendarExample)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(week).toHaveTextContent('This week breaks a rule.')
+      expect(
+        within(week).getByRole('link', { name: 'See it on Planning' }),
+      ).toHaveAttribute('href', '/planning')
+      // The sessions' sentence is Planning's to list.
+      expect(week).not.toHaveTextContent('windows')
+    })
+
+    it('says no rule broken and no mark in a week as the engine made it', async () => {
+      backend({ [NOVEMBER]: json(calendarExample) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(week).not.toHaveTextContent(/breaks a rule/i)
+      expect(
+        within(week).queryByRole('link', { name: 'See it on Planning' }),
+      ).toBeNull()
+      expect(marksOf(await day('Tuesday 24 November 2026'))).toEqual([])
     })
 
     it("opens a planned session's page when its title is followed", async () => {
@@ -1217,6 +1333,41 @@ describe('what is planned', () => {
       expect(
         card(await listed('Tue 24 Nov'), 'Short intervals'),
       ).not.toHaveTextContent(/brick/i)
+    })
+
+    it('marks a card in words on a phone too, a skipped one struck through', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withEdits(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const tuesday = await listed('Tue 24 Nov')
+      expect(marksOf(card(tuesday, 'Short intervals'))).toEqual([
+        'Changed by hand',
+        'Locked',
+        'Breaks a rule',
+      ])
+      const thursday = await listed('Thu 26 Nov')
+      const [skipped] = within(thursday)
+        .getAllByRole('link')
+        .map((link) => link.closest('li')!)
+      expect(marksOf(skipped!)).toEqual(['Skipped'])
+      expect(
+        within(skipped!).getByRole('link').firstElementChild?.tagName,
+      ).toBe('S')
+    })
+
+    it('says above the days that the week breaks a rule, with the way to Planning', async () => {
+      onAPhone()
+      backend({ [ONE_DAY]: json(withEdits(ONE_WEEK)) })
+
+      renderApp('/calendar?day=2026-11-24')
+
+      const week = await firstWeek()
+      expect(week).toHaveTextContent('This week breaks a rule.')
+      expect(
+        within(week).getByRole('link', { name: 'See it on Planning' }),
+      ).toHaveAttribute('href', '/planning')
     })
 
     it('still says No activity on a day with something planned and nothing done', async () => {

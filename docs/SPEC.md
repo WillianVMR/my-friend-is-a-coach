@@ -668,9 +668,12 @@ bar on phones.
 **Built so far:** completed activities since stage 1, and the marks of the stream
 checks (7.4) since stage 2. Weeks are generated on Planning since step 11 of stage
 2 (4.2), and the Calendar shows them since step 12, with the page of a planned
-session (below). Still not built: the compliance mark, which comes with matching
-in stage 4 (13.1); the markers; a link from a card to Planning, left out by the
-athlete on 2026-12-04 (step 12 of stage 2); and readiness (8.7), which comes in
+session (below). Since step 12 of stage 3 a planned card carries its marks in
+words, a session changed by hand among them (below, "Edits"). Still not built: the
+compliance mark, which comes with matching in stage 4 (13.1); the other markers
+(goals, phase boundaries, sessions edited outside the application); a link from a
+card to Planning, left out by the athlete on 2026-12-04 (step 12 of stage 2): the
+page of a planned session leads there instead; and readiness (8.7), which comes in
 stage 4 (17).
 
 **Decided for stage 2** (on 2026-12-01, R21), before matching exists:
@@ -767,10 +770,21 @@ ruling of step 12" is the planner's.
   planned session's answer now says `origin`, `locked` and `skipped` (16); the
   week's planned figures and intensity add up only the sessions that stand, a
   skipped one being listed and adding nothing; and a deleted session is not
-  listed. The screen reads none of the three fields yet, so until step 12 a
-  skipped session, which only a command sent to the API can make, shows as any
-  planned card. The mark on a session edited by hand and the warnings of an
-  edited week are step 12's, the history step 13's (17).
+  listed. Step 11 left the three fields unread by the screen; step 12 reads them
+  (below). The history is step 13's (17).
+- **Marks and warnings** (step 12 of stage 3, 2026-12-08). A planned card says its
+  marks in words, not by colour alone (a ruling approved with the plan), each read
+  from the server's own field: "Changed by hand" (`origin` `manual`), "Locked"
+  (`locked`), "Skipped" (`skipped`) and "Breaks a rule" (`warned`, 16), in that
+  order, in the month and in the week. A skipped card has its title struck
+  through. The month's cell is too narrow for "Changed by hand", so there the mark
+  says "By hand", the others as they are (a ruling of step 12 of stage 3, from
+  looking at it at 60rem). The words are one list, `SESSION_MARKS` in
+  `src/pages/planning/words.ts`, which Planning and the page of a planned session
+  read too. A generated week whose newest change left rules broken (`warnings`,
+  16) says "This week breaks a rule." under its planned intensity, with a link,
+  "See it on Planning", where the rules are listed (4.2); it counts and lists
+  nothing itself. A week never changed shows no warning (R80).
 
 **The page of an activity** (`/calendar/activity/{id}`) is the session detail of
 a completed activity: the activity alone, with no structure, no targets and no
@@ -897,6 +911,13 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   brick's kind, from the server's `brick`, as in "Leg 1 of 2 of a brick: bike, then
   run. Each leg starts when the one before it ends." Everything else on the page is
   as for any session of its sport: a leg has its own steps, load and workout text.
+- **Marks** (step 12 of stage 3, 2026-12-08). Under that line the page says the
+  session's marks in words, as its card does: "Changed by hand", "Locked",
+  "Skipped" and "Breaks a rule", from `origin`, `locked`, `skipped` and `warned`
+  (16), and nothing when it has none. Under them a link, "Change it on Planning",
+  stands on every planned session's page, since editing lives on Planning (4.2);
+  it leads to `/planning`, which shows the session's week when it is this week or
+  next.
 - **To be sent.** The workout text of 14.3, kept line by line, with "Not
   published" between the heading and the text. A session the publisher has sent
   (14.2) says "Published on" and the time it was last sent instead (decided by the
@@ -954,7 +975,9 @@ What the screen shows was decided by the athlete on 2026-12-04 (step 11 of stage
 made from. A session's steps are on the page of a planned session (4.1), to which
 its title leads since step 12 (decided by the athlete on 2026-12-04, step 12 of
 stage 2), and there is no chart. The week editor, the impact panel and the
-history stay stage 3's (17); the screen edits nothing.
+history stay stage 3's (17); the screen edits nothing. Since step 12 of stage 3 it
+shows this week and next and edits them ("The week editor as built", below); the
+history is step 13's.
 
 - **Generate.** It says which week Generate makes, from its Monday to its Sunday,
   as the server gives it (10.2, "The plan as built"). When something is missing
@@ -999,7 +1022,9 @@ history stay stage 3's (17); the screen edits nothing.
   a key one, and its reason's sentence (10.1). With no plan it says that no week
   has been generated yet. The screen lists the seven days itself, from the first
   to the last day the server gives, a day at a time: it decides no week start
-  (4.1, a ruling of step 11, to review).
+  (4.1, a ruling of step 11, to review). Since step 12 of stage 3 Planning shows
+  this week and next week, each when it was generated, in place of the newest
+  plan's week alone ("The week editor as built", below).
 - **Publish** (built in step 13 of stage 2). A block under the week, before the
   outline, there only once a plan is stored; with none it asks nothing. That
   Planning has it, with its counts and its button, was decided by the athlete on
@@ -1013,8 +1038,10 @@ history stay stage 3's (17); the screen edits nothing.
     send again", "Already sent" and "Events to remove". The second and the fourth
     are left out at 0; the other two are always there. With events to remove it
     says "The events to remove are those of a week that was generated again."
-    The sessions that cannot be sent (R46) are not counted on the screen: the
-    server's sentence for them is shown instead, as a warning.
+    (since step 12 of stage 3, "The events to remove are those of a week that was
+    generated again, and of sessions skipped or deleted.", below). The sessions
+    that cannot be sent (R46) are not counted on the screen: the server's
+    sentence for them is shown instead, as a warning.
   - "Last published on" and the latest time a session that is published now was
     sent, when there is one.
   - Where writes are off (14.2) it says "Publishing is turned off on this
@@ -1071,16 +1098,12 @@ history stay stage 3's (17); the screen edits nothing.
   `brick` shows a ride then run brick on Saturday and a swim then run brick left
   out, and was looked at in the mock at desktop and phone width.
 - **Edits** (step 11 of stage 3, 2026-12-07). The commands are built on the server
-  alone (12.1, "Commands as built"): the screen still edits nothing, and the week
-  editor and the impact panel are step 12's, the history step 13's (17). The week
-  lists the sessions `GET /plan/weeks` gives, a skipped one among them with no
-  mark yet, and its figures are of the sessions that stand (16). A week that was
-  edited says no brick left out (10.2). Generate again of a week that holds a
-  locked session is refused, and the screen shows the server's sentence as any
-  refusal (10.2, 16); until step 12 only a command sent to the API can lock one.
-  The Publish block still says "The events to remove are those of a week that was
-  generated again.", which leaves out the events of skipped and deleted sessions
-  (14.2); its words are left to step 12.
+  alone (12.1, "Commands as built"). The week lists the sessions `GET /plan/weeks`
+  gives, a skipped one among them, and its figures are of the sessions that stand
+  (16). A week that was edited says no brick left out (10.2). Generate again of a
+  week that holds a locked session is refused, and the screen shows the server's
+  sentence as any refusal (10.2, 16). What step 11 left to step 12, the editor,
+  the marks and the Publish block's words, is built below.
 - **The week brief** (the week brief of stage 3, 2026-12-08). That the athlete
   changes a week's brief on Planning was decided by the athlete on 2026-12-08;
   the words, the layout and how the form starts are rulings of the week brief
@@ -1144,6 +1167,143 @@ history stay stage 3's (17); the screen edits nothing.
     Generate with any brief is refused with the sentence of `load_above_most`
     (10.2), show the part; `GET /plan/brief` answers in every scene where
     Generate can run.
+- **The week editor as built** (step 12 of stage 3, 2026-12-08). The athlete
+  approved the step's plan as written on 2026-12-08 ("Approve as written") with
+  five picks, marked "decided by the athlete on 2026-12-08, step 12 of stage 3"; a
+  point marked "a ruling approved with the plan" is the step's planner's and was
+  approved with it, and one marked "a ruling of step 12 of stage 3" was made while
+  building. The editor previews and applies through the commands of step 11
+  (12.1, "Commands as built"; 16), and offers only what `GET /commands/options`
+  lists: it decides nothing by a date, a status or a key flag itself (a ruling
+  approved with the plan). Every number, day and sentence is the server's.
+  - **Which weeks** (decided by the athlete on 2026-12-08, step 12 of stage 3).
+    Planning shows this week and next week, each when it was generated, each in a
+    section of its own headed "Week of" its Monday "to" its Sunday, oldest first,
+    under the Generate block. They come from one request, `GET /plan/weeks` from
+    `today` to `next.week_end` as `GET /plan` gave them, which the week brief's
+    form reads too (`usePlanningWeeks`); the server answers every generated week
+    that shares a day with that period, so the screen works out no day and no
+    week. A newest plan whose week is older than this week shows no week here,
+    the Calendar having it (a ruling approved with the plan). The sentences about
+    the newest plan, thresholds that no longer hold and to generate again, stand
+    only in the section of the week that plan generated. After a Generate the
+    focus goes to the heading of the week it made, by the Monday the answer gives.
+    While no week of the two was generated, or they are on their way or cannot be
+    read, a section headed "This week and next" holds the place (a ruling of step
+    12 of stage 3), and says "No week has been generated for this week or the next
+    yet." when there is none.
+  - **Marks and warnings** (rulings approved with the plan). A session says its
+    marks in words under its title, as on the Calendar (4.1): "Changed by hand",
+    "Locked", "Skipped" and "Breaks a rule", a skipped one with its title struck
+    through. A week that was changed by hand (`edited`, 16) says "This week was
+    changed by hand." A week with warnings, the rules its newest change left
+    broken as that change stored them (`warnings`, 16, not judged again when read;
+    R80), lists them under "Rules this week breaks", one line a rule: where it is,
+    the day and the start, the day alone, or nothing for a rule of the whole week,
+    then the server's sentence, which ends with its own full stop. Under the list:
+    "A broken rule is a warning: the week stays as you changed it." A broken rule
+    warns and never blocks (decided in step 11 of stage 3).
+  - **Change.** Each session that takes a command (`takes`, 16) has a button
+    "Change", named for a screen reader with the session's weekday, title and
+    start ("Change Tuesday's Endurance ride at 18:00"). Pressed, it opens under the
+    session's line the actions it takes now, as buttons in the server's order:
+    "Move", "Swap with…", "Replace", "Change length", "Change level", "Skip",
+    "Delete", "Lock" and "Unlock", and "Close", which puts the focus back on
+    "Change". "Skip", "Delete", "Lock" and "Unlock" need no form: pressing one is
+    its preview. The others open a small form, each field a list of what the
+    options give that starts at a choice of nothing, and "Preview", held while a
+    field shown is empty; the form checks nothing else. A move offers the days
+    open ("Day", "Choose a day") and a start typed as a window's is ("Start"),
+    which starts at the session's own start (a ruling of step 12 of stage 3: a
+    session is mostly moved to another day at the same time), with the windows
+    of the day chosen as stored now beside it ("Windows that day:", or "No window
+    that day."); they inform, and the form refuses nothing. A swap offers the
+    week's other sessions that take a swap ("Swap with", "Choose a session"). A
+    replace offers the templates ("Template", "Choose a template", each named with
+    its sport, "Short intervals, bike"), a level for one with levels ("Level",
+    "Choose a level", "Level 1" for the first), and says "An easy session keeps
+    this one’s length; a key session’s length is set by its template and level."
+    A change of length offers the session's lengths ("Length", "Choose a length";
+    R83), a change of level its template's levels. No drag and drop: buttons and
+    small forms in place (a ruling approved with the plan).
+  - **One action at a time** (decided by the athlete on 2026-12-08, step 12 of
+    stage 3). A preview shows one change. While a preview is shown or a request is
+    out, no other session's "Change", no "Add a session" and no "Remove this week"
+    can be pressed, and each says why to a screen reader: "One change at a time:
+    apply or cancel the change previewed first.", a sentence read only as such a
+    button's description; the button pressed says "Previewing…".
+  - **The impact panel** (spec 12.2), under the week, headed "What this changes",
+    which takes the focus when a preview answers. It shows the preview's two
+    sides as the server answers them and computes and compares nothing (a ruling
+    approved with the plan): "Sessions", the sessions the change touches "Now" and
+    "After" (the server's `changed`, 16), each with its title, marks, weekday and
+    day, start, length and load, or "None."; a table, "The week now and after the
+    change", of "Load", "Time", each sport's time and share in a week of two sports
+    or more, "Fitness on Sunday", "Fatigue on Sunday" and "Form on Sunday"; "Time in
+    the zones", each side's planned time in the three zones as the Calendar shows
+    a planned week's, or "No planned time."; "Rules broken after the change", a
+    rule the server says is new marked "New" in words, or "None.", and, when there
+    are any, "Rules broken now"; and "A broken rule is a warning. You can apply the
+    change anyway." Then "Apply" ("Applying…" while it runs) and "Cancel", which
+    closes the panel and puts the focus back on the button that asked.
+  - **Apply** sends the commands with the preview's token. Once applied, the week
+    shows the server's answer at once, the actions close, a status region says
+    "Changed." and the focus goes to the week's heading. Answered or failed in any
+    way, since a failed apply may have landed (a ruling approved with the plan):
+    the plan, every generated week, every planned session, what a brief may hold,
+    what an edit of each week may hold, the Calendar and the publish status are
+    asked again (`askAgainAfterEdit`).
+  - **Refusals.** A preview the server refuses, a command's 422 or a 409, is said
+    as an alert in the form or under the actions, in the words of `explain` (16),
+    and the form stays as typed. An apply refused is said in the panel; after any
+    409 the panel offers "Preview again", which previews the same commands anew
+    and shows the new answer (R84). A week the options refuse, one made with a
+    methodology file no longer installed as it was, says the server's sentence in
+    place, "This week was made with a methodology file that is no longer
+    installed. It cannot be edited.", and offers nothing.
+  - **Add a session**, under the week when the options say a session can be added
+    (`adds`): a form of a day open, a start, a template, and then a level for a
+    template with levels or a length for an easy one, from the template's own
+    lengths, with "Preview" and "Close".
+  - **Remove this week** (decided by the athlete on 2026-12-08, step 12 of stage
+    3: every session from today on is removed, as one change, previewed and
+    confirmed like any other; sessions of days that have passed stay, and the
+    question says so). Beside "Add a session", there when at least one session
+    takes a delete. Pressed, it asks in place, taking the keyboard: "Remove the
+    sessions of the week of" its Monday "to" its Sunday "?", "Every session from
+    today on is deleted, as one change. You see what it changes before it is
+    applied.", "Sessions of days that have passed stay." when a listed session
+    takes no delete, and always "If a session was published, its event is removed
+    from Intervals.icu at the next Publish.", with "Preview the removal" and "Keep
+    the week", which puts the focus back on the button. The preview sends a delete
+    for every session of the options that takes one, in their order, and shows
+    the impact panel; its apply is one change like any other (decided by the
+    athlete on 2026-12-08, step 12 of stage 3). Which sessions go is the server's.
+  - **A week with no session listed**, however it came to have none, says where
+    its days were "No session is planned in this week." and how to plan it again,
+    by whether `GET /plan` names it as the week Generate makes: "To plan it again,
+    generate this week again." when it does, "This week has begun, so it cannot be
+    generated again. Add sessions by hand." when it does not (on a Monday whose
+    week is generated, `next` names the following week and a Generate of this
+    Monday is refused as begun, so the second is true of every generated week
+    `next` does not name). It still offers "Add a session" (R81).
+  - **Replacing an edited week** (decided by the athlete on 2026-12-08, step 12 of
+    stage 3). A skip or a delete still does not lock. When the week Generate makes
+    was changed by hand (`next.edited`, 16), the question before it is replaced
+    says, after its first sentence, "This week holds changes made by hand.
+    Replacing it drops them." Generate again of an edited week makes it anew even
+    from the same inputs (10.2, "An edited week").
+  - **Publish.** With events to remove the block says "The events to remove are
+    those of a week that was generated again, and of sessions skipped or
+    deleted." (a ruling approved with the plan; 14.2).
+  - **Still to come:** the history of changes, undo and revert (step 13);
+    `RegenerateWeek`, which would make a week again around its locked sessions,
+    and `ApplyThreshold` (step 14). The mock's plan scenes `edited` (the
+    triathlon scene's week changed by hand, with a session moved and locked, one
+    skipped and two warnings), `two-weeks` (this week under way, an earlier plan's,
+    beside next week), `file-changed` (the edited scene with its file no longer
+    installed) and `removed` (the triathlon scene's next week after "Remove this
+    week") show the editor; every generated week of the scenes can be edited.
 - **The coach** (step C1 of the coach, 2026-12-08). The coach's engine is built on
   the server alone (15). Since step C2 of the coach (2026-12-08) its panel is built,
   and it is the frame's, not Planning's: Planning shows nothing of the coach of its
@@ -5481,7 +5641,8 @@ screen in 4.2, the tables in 6.
      same inputs (`same_inputs`), that plan is the answer and nothing is written
      (decided by the athlete on 2026-12-04, step 11 of stage 2), also when
      `replace` was sent and also on the week's own Monday (a ruling of step 11, to
-     review).
+     review). Since step 12 of stage 3 only when, besides, its week is not edited
+     ("An edited week", below).
   7. When the week is planned and its Monday is today or earlier, it is refused
      with "That week has begun. It is not generated again.", whatever `replace`
      says. By step 2 that is only this week, named on its own Monday.
@@ -5617,8 +5778,20 @@ screen in 4.2, the tables in 6.
   does not make it edited (a ruling of step 11 of stage 3). Generate again
   replaces an edited week like any other unless it holds a locked session (step 8
   above); a skipped or deleted session is not locked, so its edit goes with the
-  plan it was made in (R60). A Generate whose inputs are those of the stored plan
-  answers that plan, edited or not, and writes nothing (step 6 above).
+  plan it was made in (R60). Since step 12 of stage 3 (decided by the athlete on
+  2026-12-08, step 12 of stage 3) a Generate whose inputs are those of the stored
+  plan answers that plan and writes nothing only when its week is not edited
+  (step 6 above). A week that was edited is made anew even from the same inputs,
+  after the same refusals as a plan that differs, in their order: `ALREADY_BEGUN`,
+  `HOLDS_LOCKED`, `ALREADY_PLANNED` (steps 7 to 9 above). So a week removed by
+  hand ("Remove this week", 4.2) and generated again with nothing else changed
+  comes back, and an edited week that holds a locked session is refused where,
+  before step 12, it answered its stored plan (R82). A lock alone is no edit, so a
+  week only locked, or locked and then unlocked, still answers its stored plan.
+  The same request sent twice still stores one plan: the first stores a plan
+  whose week is not edited, and the second answers it. Before step 12 a Generate
+  of the same inputs answered the stored plan edited or not, so a week whose
+  every session was deleted came back empty: found while the step was built.
 - **What it costs.** One Generate for the reference cyclist of 11.3 took about
   0.085 s against the test database, measured once by the builder of the step on
   made-up data. **Verify** on the deployed service.
@@ -6023,7 +6196,8 @@ validator judges the result as any week (11.1, whose invariants did not change).
 - **Generate** takes the brief and its reason (`generate`, `week_reading`) and
   refuses, having stored nothing, in this order: `NOT_THE_WEEK`; what is missing;
   `BriefRefused`, the first case of the brief's check and its sentence; a refused
-  week; then, as before, the stored plan answering when its inputs are the same,
+  week; then, as before, the stored plan answering when its inputs are the same
+  (since step 12 of stage 3, and its week is not edited, "An edited week" above),
   `ALREADY_BEGUN`, `HOLDS_LOCKED` and `ALREADY_PLANNED`. The first two are
   `asked_reading`, shared with `GET /plan/brief`. There is no dry run: Generate
   again replaces the week until it begins (a ruling approved with the plan). A
@@ -7089,8 +7263,9 @@ step's plan as written on 2026-12-07 ("Approve as written") with seven decisions
 marked "decided by the athlete on 2026-12-07"; a point marked "a ruling approved
 with the plan" is the step's planner's and was approved with it, and one marked "a
 ruling" was made while building and stays a ruling of step 11 of stage 3. The step
-built the server side alone: no screen (step 12), no history list and no undo
-(step 13), no `RegenerateWeek` and no `ApplyThreshold` (step 14). The commands
+built the server side alone: no screen (step 12, built since: 4.1, 4.2, and "The
+editor's reading as built", below), no history list and no undo (step 13), no
+`RegenerateWeek` and no `ApplyThreshold` (step 14). The commands
 (`app/editing/commands.py`), the preview and its token (`app/editing/preview.py`)
 and the stored shapes of a change (`app/editing/stored.py`) are pure functions,
 with no table, no clock and no client. `app/editing/store.py` reads their inputs
@@ -7279,14 +7454,83 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   `NOT_AS_PREVIEWED` "The week is no longer as it was previewed. Preview the change
   again.", for an apply alone.
 - **What was left.** No screen: the week editor, the impact panel, the warnings and
-  the Calendar's mark are step 12's. No history list, no undo and no revert, and
-  no `reverted_by` (step 13). No actor but the athlete: the engine's and the chat's
-  changes come with their stages. `RegenerateWeek` and `ApplyThreshold` are step
-  14's, and until then Generate again refuses a week that holds a locked session
-  (R57). A level set by hand does not carry to the next week, since Generate gives
-  no levels (R33); since the week brief of stage 3 it does, through the levels
-  last planned (10.2, "The week brief as built"). A skipped session comes back
-  only by undo (step 13).
+  the Calendar's mark were step 12's, built on 2026-12-08 (4.1, 4.2, below). No
+  history list, no undo and no revert, and no `reverted_by` (step 13). No actor
+  but the athlete: the engine's and the chat's changes come with their stages.
+  `RegenerateWeek` and `ApplyThreshold` are step 14's, and until then Generate
+  again refuses a week that holds a locked session (R57). A level set by hand does
+  not carry to the next week, since Generate gives no levels (R33); since the week
+  brief of stage 3 it does, through the levels last planned (10.2, "The week brief
+  as built"). A skipped session comes back only by undo (step 13).
+
+**The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
+4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
+a week's warnings are worked out on the server, so the screen decides nothing by a
+date, a status or a key flag (a ruling approved with the plan).
+
+- **The options** (`options` in `app/editing/options.py`, a ruling approved with
+  the plan) are a pure function, with no table, no clock and no client, of every
+  stored session of the week (`Held`, deleted ones included, as `apply` takes
+  them), what the commands are applied in (`Editing`) and each day's windows as
+  stored now. They answer each of the week's seven days, open when it is not
+  before today, with its windows; each listed session with the kinds of command it
+  takes now, in the order of the table above; the templates a replace or an add
+  may name; and whether a session can be added (a day is open and there is a
+  template). Each condition is the commands' own first check, asked of the
+  commands themselves (`_Applying`): a delete when the session is not past; a
+  move, a replace and a skip when it is not skipped and not past; a swap when,
+  besides, another listed session is neither; a lock when, besides, it is not
+  locked, an unlock when it is; a resize when, besides, it is not key, its
+  template is still an easy template of the week's phase and the plan's snapshot
+  can make it; a change of level when, besides, it is key and its template is
+  still a key template of the phase with levels that the snapshot can make. A
+  template is offered when the commands' check of a template named by its id finds
+  it: a key or easy template of the week's phase of a sport the plan plans that
+  the snapshot can make, keys first and then easy ones, each in the file's order.
+  A property holds the two together (`tests/editing/test_options_properties.py`):
+  for every listed session of a drawn week, a kind listed, sent alone with
+  arguments taken from the options, is applied, and a kind not listed is refused;
+  a session added from the options is applied. So no second place decides what a
+  session takes. An easy session's lengths, for a resize and for an easy template
+  of an add, are `lengths_of`: from the template's least rounded up to the week
+  builder's step (`STEP` in `app/planner/fill.py`, five minutes) to its most
+  rounded down to it, one step apart, by the builder's own rounding; the screen
+  offers these and types no length, though a command takes any whole number of
+  minutes (a ruling approved with the plan; R83). How many levels a key template
+  has is given; its length follows its level.
+- **`GET /commands/options`** (16) reads the week as the commands read it
+  (`read_week` in `app/editing/store.py`), writes nothing and takes no lock. A
+  week whose methodology file is not installed as it was answers `refused` with
+  `FILE_CHANGED`'s sentence and nothing to offer, so the screen says in place why
+  the week takes no edit; no athlete and a week not generated are the commands'
+  409s.
+- **What a change touches** (`changed` in `app/editing/preview.py`, a ruling
+  approved with the plan): a preview marks each session of each side. Before the
+  change, a session it moves, alters or takes away; after it, one it adds or
+  alters. A session is touched when it has no id (added), when the other side
+  lists none of its id (deleted), or when the one of its id differs in any field
+  of its stored form (`held_to_json`). The mark is worked out when the preview is
+  answered and is not part of the token, which is as in step 11, so no preview
+  open in a browser is refused for it.
+- **Warnings.** A generated week's warnings are the violations stored with its
+  plan's newest change (6), in their stored order, none when the plan has no
+  change; they are not judged again when read (a ruling approved with the plan;
+  R80). `store.warnings_of` reads them for every plan of a period in one query
+  (the newest change by `made_at`, then the greater id, as the editing store
+  reads it); it lives in `app/planner/store.py` because the editing store imports
+  that store, and is read into `GeneratedWeek.warnings`. A session is `warned`
+  when a warning names its day and its start, matched on the server (`warned` in
+  `app/api/planned.py`): a violation of a session, or of a step of it, has the
+  session's day and start for its place, and one of the whole week or of a day
+  names no session; two sessions of a day that start at the same time are both
+  named. On a side of a preview a session is warned by that side's own violations,
+  so the week after the change is marked as it will be stored (a ruling of step 12
+  of stage 3). A violation goes out as `EditViolation`, which lives in
+  `app/api/planned.py` because the commands' routes read that module and the
+  plan's, and the plan's and the Calendar's routes now answer it too.
+- **Generate again of an edited week** makes it anew even from the same inputs
+  (decided by the athlete on 2026-12-08, step 12 of stage 3; 10.2, "An edited
+  week").
 
 ### 12.4 Undo
 
@@ -8580,7 +8824,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
-| Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /changes`, `POST /changes/{id}/revert`. The first two are built, in step 11 of stage 3; the history and the revert are step 13's |
+| Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes`, `POST /changes/{id}/revert`. The first two are built in step 11 of stage 3, the options in step 12; the history and the revert are step 13's |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
@@ -8626,7 +8870,9 @@ day's `planned` lists the listed sessions, a skipped one among them with
 `skipped` true, and no deleted one, each with `origin` and `locked` too (below,
 `GET /plan/weeks`); a week's `sessions`, `seconds`, `load` and `intensity` are of
 the sessions that stand, so a skipped one is listed and counted in none of them
-(rulings of step 11 of stage 3).
+(rulings of step 11 of stage 3). Since step 12 of stage 3 a generated week's
+`planned` also has `edited` and `warnings`, as `GET /plan/weeks` says them of the
+same week, and each planned session `warned` (below).
 
 A separate `GET /activities?from=&to=` was planned and is not built: nothing would
 read it that the calendar route does not already give.
@@ -8996,7 +9242,10 @@ writes nothing.
   `missing` is empty and `plan` is null.
 - `today`, and `next`: the week Generate makes (`week_start`, `week_end`) and
   `planned`, whether it already has a generated week, so that Generate would
-  replace it.
+  replace it. Since step 12 of stage 3 also `edited`: whether that generated week
+  was changed by hand, a session of it changed by a command, skipped or deleted
+  (`GeneratedWeek.edited`, a lock alone being no edit), false when it is not
+  planned; the question before a week is replaced reads it (4.2).
 - `missing`: what still stands in Generate's way, each with its `case`
   (`stale_sync`, `no_ftp`, `no_lthr`, `no_window`, `no_methodology`; since step
   10 of stage 3 `stale_sync`, `no_ftp`, `no_lthr`, `no_threshold_pace`, `no_css`,
@@ -9054,6 +9303,12 @@ theirs). They are checked in this order:
 
 The same request sent again means the same week, and with the same inputs it
 answers the stored plan and writes nothing, also with `replace` and on a Monday.
+Since step 12 of stage 3 the stored plan answers only when its week is not
+edited; a week that was edited is made anew even from the same inputs, after the
+refusals of a begun week, of a locked session and of a planned week, in that
+order (decided by the athlete on 2026-12-08, step 12 of stage 3; 10.2, "An edited
+week"). A first send stores a week that is not edited, so a second still answers
+it.
 So the frontend waits for a sleeping server and sends it once more as for a read
 (5.4). When an input changed between the two sends, the second is judged anew on
 the week it names, and no send makes a week it did not name (10.2, "Sent twice").
@@ -9198,6 +9453,20 @@ to hold (`bricks_asked`, 10.2), so a brick day the week was not asked for is not
 left out. The answer of `POST /commands/apply` carries both too (the same
 `planned_week`).
 
+Since step 12 of stage 3 a week also answers `edited`, whether a session of it was
+changed by a command, skipped or deleted, a lock alone being no edit
+(`GeneratedWeek.edited`), and `warnings`, the rules it broke after its newest
+change as that change stored them, in their stored order, empty when it has no
+change; they are not judged again when read (a ruling approved with the plan,
+R80). Each is an `EditViolation`: `invariant`, `case`, the case's fixed
+`sentence` (11.1), which keeps its full stop, `day` and `start` (`HH:MM`), each
+null for a violation of the whole week or of the day, and `new`, whether it was
+not broken before that change at the same place. A session also answers
+`warned`, true when a warning of its week names its day and its start, matched by
+the server (12.3, "The editor's reading as built"); so does every list of
+sessions, `GET /calendar` included, and `GET /plan/sessions/{id}`, which reads its
+week's warnings. The answer of `POST /commands/apply` carries all three too.
+
 **`GET /plan/sessions/{id}`** (step 12 of stage 2) takes the id of a planned
 session, as `GET /plan/weeks` and `GET /calendar` list it, and answers the session
 as its page shows it (4.1): the fields of a session in those lists; `week_start`,
@@ -9272,7 +9541,11 @@ week's Sunday, projected from the day before the week over what is planned (12.1
 and `violations`, each with its `invariant`, `case`, the case's fixed `sentence`
 (11.1), `day` and `start` (`HH:MM`), each null for a violation of the whole week or
 of the day, and `new`, whether it was not broken before the change at the same
-place, always false on `before`.
+place, always false on `before`. Since step 12 of stage 3 a side's session also
+answers `changed`, whether the change touches it: on `before` a session it moves,
+alters or takes away, on `after` one it adds or alters (12.3, "The editor's
+reading as built"; not part of the token); and its `warned` is by that side's own
+violations (a ruling of step 12 of stage 3).
 
 **`POST /commands/apply`** takes the same body and `token`, the preview's, 64
 lowercase hex characters (any other is the framework's own 422). It stores the
@@ -9291,6 +9564,43 @@ file that is no longer installed. It cannot be edited"; and, for an apply alone,
 "The week is no longer as it was previewed. Preview the change again". A command
 that cannot be applied is a 422 with its sentence of 12.1, which has none to drop
 (the statuses are a ruling of step 11 of stage 3).
+
+**`GET /commands/options`** (step 12 of stage 3) takes `week_start`, the Monday of
+a generated week, and answers what an edit of that week may hold now
+(`EditOptions`), worked out by `options` from the commands' own checks (12.3,
+"The editor's reading as built"). It writes nothing, takes no lock and asks
+Intervals.icu nothing, and is behind the login like the other two. It answers:
+
+- `week_start` and `week_end`;
+- `refused`: null when the week takes an edit; otherwise the sentence of
+  `FILE_CHANGED` without its full stop, "This week was made with a methodology
+  file that is no longer installed. It cannot be edited", and then `days`,
+  `sessions` and `templates` are empty and `adds` is false;
+- `days`: the week's seven days, Monday first, each with its `date`, `open`, true
+  when it is not before today on the athlete's calendar, and `windows`, as stored
+  now, by start, each as the availability routes answer a window (`start`, `end`,
+  `sports`, null for any sport);
+- `sessions`: the listed sessions, a skipped one among them, in the order
+  `GET /plan/weeks` lists them, each with its `id`, `takes`, the commands it takes
+  now by their `type`s in the order of 12.1's table (`move_session`,
+  `swap_sessions`, `replace_session`, `resize_session`, `change_level`,
+  `skip_session`, `delete_session`, `lock_session`, `unlock_session`), `lengths`,
+  the seconds it may be resized to, five minutes apart, null unless it takes
+  `resize_session`, and `levels`, how many levels its template has, null unless
+  it takes `change_level`;
+- `templates`: those a replace or an add may name, keys first and then easy ones,
+  each in the methodology file's order, each with its `id`, `name`, `sport`,
+  `key`, `levels` (how many, null for a key template without levels and for an
+  easy one) and `lengths` (an easy template's seconds, five minutes apart, null
+  for a key one, whose level sets its length);
+- `adds`: whether a session can be added, a day being open and a template there.
+
+It answers 409, with a fixed sentence without its last full stop, "There is no
+athlete yet. Sync with Intervals.icu first" before the first sync and "That week
+has not been generated" for a week no plan generated or a day that is no Monday;
+a missing `week_start` is the framework's own 422. A file not installed as it was
+is not a 409 here but `refused`, so the screen says in place why the week takes
+no edit (a ruling approved with the plan).
 
 **`GET /publish/status`** (step 13 of stage 2) says what a publish would do now
 (14.2), worked out from our database alone: it never asks Intervals.icu and writes
@@ -10109,7 +10419,9 @@ athlete's approval of it, before it is built.
 plan if reverting a change that later changes depend on turns out subtle. Fable
 plans the steps whose plan has to invent structure that later steps build on, or
 settle subtle numbers; Opus the steps that extend a pattern stage 2 already has.
-Whichever plans, the subagents that write are Opus at medium effort.
+Whichever plans, the subagents that write are Opus at medium effort. Step 12 was
+planned and orchestrated on Fable by the athlete's choice of 2026-12-08 ("Stay on
+Fable"), its subagents Opus at medium effort.
 
 **The lanes:** never more than two steps are written at once.
 
@@ -11249,6 +11561,158 @@ review (decided by the athlete on 2026-12-08; 9.6).
   - **What is left:** the coach's notes for Pyramidal. They are not owed in step C2
     of the coach: lane C writes them after it, in C2's format, with the athlete's
     review (decided by the athlete on 2026-12-08; 9.6). Open: R75 and R76.
+- Planning's week editor (step 12; 4.1, 4.2, 10.2, 12, 16, 18), on 2026-12-08.
+  Planning shows this week and next week and edits them: a "Change" for each
+  session with its actions and their forms, "Add a session", "Remove this week",
+  and the impact panel of every change before it is applied; the marks of a
+  planned session in words on Planning, the Calendar and its page; a week's
+  warnings; the server's reading for the editor, `GET /commands/options`; and
+  Generate again of an edited week made anew even from the same inputs (4.2, "The
+  week editor as built"; 12.3, "The editor's reading as built"; 16). Planned on
+  2026-12-08 and orchestrated on Fable by the athlete's choice ("Stay on Fable"),
+  written by subagents on Opus at medium effort, one writer at a time, each
+  piece's diff read and its checks run again by the orchestrating session before
+  the next. Branch `stage-3/week-editor`, cut from `main` at `9dbce57`, after the
+  week brief (PR 51) and the coach's step C1 (PR 52). No migration, no new
+  dependency, and nothing sent to Intervals.icu.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-08 ("Approve as written"), with five picks: Planning shows and edits
+    this week and next week, each when it was generated; "Remove this week"
+    removes every session from today on, as one change, previewed and confirmed
+    like any other, sessions of days that have passed staying and the question
+    saying so; Generate again of a week that was edited makes it anew even from the
+    same inputs, after the same question, a week not edited still answering the
+    stored plan and a week that has begun staying refused; a skip or a delete
+    still does not lock, and the question before a week is replaced says when the
+    week holds changes made by hand and that replacing drops them; and the editor
+    previews and applies one action at a time, "Remove this week" being one change
+    of many deletes.
+  - **Rulings approved with the plan:** a reading for the editor,
+    `GET /commands/options`, which writes nothing, with the days open or passed and
+    their windows as stored now, each listed session's commands, and the templates
+    with their levels and lengths, the screen offering only what it lists and
+    deciding nothing by a date, a status or a key flag; warnings are the stored
+    ones, a week answering `edited` and `warnings` and a session `warned`, matched
+    by the server and not judged again at each read; the impact panel showing the
+    preview's two sides as the server answers them, a broken rule warning and never
+    blocking; no drag and drop, but buttons and small forms in place; marks in
+    words, not by colour alone, "Changed by hand", "Locked", "Skipped" and "Breaks
+    a rule"; after an apply the week showing the server's answer and the plan,
+    every generated week, the Calendar, every planned session, what a brief may
+    hold and the publish status asked again; the Publish block's sentence naming
+    skipped and deleted sessions; `next.edited` on `GET /plan`; the mock answering
+    the options, a preview and an apply with invented figures; the lengths offered
+    on the builder's step and none typed; and the sessions a change touches marked
+    by the server (`changed`).
+  - **Rulings of step 12 of stage 3**, made while building; they remain rulings,
+    not the athlete's decisions: a session of a preview's side is warned by that
+    side's own violations, so the week after the change is marked as it will be
+    stored; the place of the weeks, while none is there or they cannot be read, is
+    headed "This week and next"; a move's form starts at the session's own start;
+    the month's card says "By hand" for "Changed by hand", which overflowed its
+    narrowest cell; `warnings_of` stands in `app/planner/store.py`, which the
+    editing store imports, and reads a period's warnings in one query; and
+    `EditViolation` moved to `app/api/planned.py`, which the plan's, the
+    Calendar's and the commands' routes all read.
+  - **The pieces**, one commit each: the editor's reading on the server and the
+    marks (`app/editing/options.py`, `app/api/commands.py`, `planned.py`,
+    `plan.py`, `calendar.py`, `store.py`; `ef1c594`); Generate again of an edited
+    week (`store.py`; `54f10cd`); both weeks, the marks and the warnings on the
+    screens (`2b222d8`); the editor and the impact panel, with `changed` on a
+    preview's sessions (`c8f99a3`); "Remove this week" (`4ac36aa`); the sentence
+    of why a button waits, hidden from a reader while nothing waits (`f90a31c`);
+    and this record, in the spec and `CLAUDE.md`.
+  - **Found on the way:** Generate answered a stored plan from the same inputs
+    edited or not, so a week whose every session was removed came back empty from
+    Generate again; the athlete's third pick settles it, and `54f10cd` built it.
+    Two of the coach's tests copied `next` of `GET /plan` whole and failed when it
+    gained `edited`: by lane A's agreement the test helper `as_the_tool`
+    (`tests/chat/tools/test_plan.py`) names the three fields the tool gives, and
+    the tool and what is sent to the provider are unchanged (15.3). The made-up
+    week of the route tests breaks `W-RAMP` before any edit, so a week's warnings
+    can hold a rule no edit broke, which is also true of a real week whose training
+    done moved since (R80). A piece's brief said a violation's sentence has no full
+    stop: it has one, as the server sends it, and the screens add none. The
+    month's card says "By hand" because "Changed by hand" overflowed its narrowest
+    cell. The mock did not count a deleted or skipped published session as an
+    event to remove, put right in `4ac36aa`. On a Monday whose week is already
+    generated, `next` names the following week and a Generate naming this Monday
+    is refused as begun, so "This week has begun, so it cannot be generated again.
+    Add sessions by hand." is true of every generated week that `next` does not
+    name (4.2). On the last look at the mock the sentence "One change at a time:
+    apply or cancel the change previewed first." stood, unseen, in the reading
+    order under every week, so a screen reader read it while nothing waited; it
+    is now hidden and read only as the description of a button that waits
+    (`f90a31c`).
+  - **How it was checked:** every piece's diff read and its checks run again by
+    the orchestrating session before the next piece, each check unpiped with its
+    exit status read. Piece by piece, the orchestrator's own runs: after
+    `ef1c594`, the backend's lint, format check and type check clean and the
+    tests of the areas it touched, 1,819 passed, with two of the coach's tests
+    failing on `next` gaining `edited`, put right in the same commit by lane A's
+    agreement (above), after which `tests/chat` passed, 518 tests; after
+    `54f10cd`, the three clean and 260 tests of the planner's store and the
+    plan's routes passed; after `2b222d8`, the frontend's lint, format check,
+    type check, tests and build clean, 805 tests; after `c8f99a3`, the backend's
+    three clean and 273 tests of the editing and the commands' routes passed,
+    and the frontend's five clean with 834 tests; after `4ac36aa`, the
+    frontend's five clean with 846 tests; after `f90a31c`, the frontend's five
+    clean with 847 tests. The whole backend suite run, on the final backend
+    code (head `4ac36aa`; no backend file changed after `c8f99a3`), against a
+    test database of lane B's own on the local PostgreSQL: 5,856 passed, none
+    failed, in 23 min 46 s. After those checks `main` was merged into the branch
+    (`1488422`: Pyramidal, PR 53, and the faster tests, PR 54, whose set-up
+    migrates the test database once a run and empties every table before each
+    test), the two conflicts of this file resolved by keeping both sides; on the
+    merged code the backend's lint, format check and type check were clean, the
+    subagent that merged ran 1,169 tests of the step's areas, the database's and
+    the methodology's, all passing, and the orchestrator ran the whole backend
+    suite again: 5,917 passed, none failed, in 13 min 52 s. `main` changed no
+    file of the frontend, so its checks stand as run after `f90a31c`. The
+    screens looked at in the mock only, at 1280 and
+    at 375 wide: the edited week on Planning and on the Calendar and a planned
+    session's page (`?plan=edited`); this week beside next week
+    (`?plan=two-weeks`); a move previewed and applied; "Add a session" and the
+    impact panel on a phone; the week whose file is no longer installed
+    (`?plan=file-changed`); "Remove this week" on a week under way, with the
+    sentence of the days that have passed and Monday's session staying; the
+    removed week (`?plan=removed`); and, on the final code, a skip previewed and
+    applied on a phone. Not looked at in the mock, held by tests only: the
+    sentence of a week under way with no session listed ("This week has begun,
+    so it cannot be generated again. Add sessions by hand."), which no scene
+    shows, and a preview of a removal that the server refuses. Admitted by the
+    subagents: one early `ruff format` and one `mypy` run piped into `tail`
+    while `54f10cd` was written, and one run of one test file piped into `tail`
+    while `f90a31c` was written, its exit status read from the shell's
+    `pipestatus`; each was run again unpiped by the subagent and then by the
+    orchestrator, and no test run was judged from piped output. Nothing was sent
+    to Intervals.icu, no real read of it was made, and no database but the local
+    test database was touched.
+  - **What it changed** for a week never edited: on the plan's routes and the
+    Calendar, `edited` false, `warnings` empty and every session's `warned` false,
+    and `next.edited` false on `GET /plan`; Generate's answers, the reference weeks
+    of 11.3, a ride's event and the stored copy of the inputs are as before. For an
+    edited week: Generate again of the same inputs makes the week anew where it
+    answered the stored plan, and refuses it as `HOLDS_LOCKED` when a session is
+    locked (R82). The coach's `get_plan` tool gives `next_week` as before, without
+    `edited`.
+  - **What is left:** the history, undo and revert (step 13); `RegenerateWeek` and
+    `ApplyThreshold` (step 14), which would let a week under way that was removed,
+    or one that holds a locked session, be made again (R81, R82). The coach's
+    prompt (`backend/app/chat/prompts/coach.md`, lane A's file) still says "The
+    screens do not yet edit a single session": lanes A and B agreed on 2026-12-08
+    that whichever of step 12 and the coach's step C2 merges second corrects it.
+    Open for the athlete, raised by lane A: whether the coach is told that a week
+    was changed by hand (its tool gives `next_week` without `edited`). Still the
+    athlete's, unchanged by this step: the review of the brick athlete's reference
+    weeks (11.3), and the walks of 14.5 for the run, swim and brick rows. Of the
+    screen lines under "Done when", the week editor previewing a change with its
+    impact and its warnings before it is applied, and the Calendar's mark on a
+    session edited by hand, are met; the history and the mark of a session edited
+    outside the application are not. The step takes the risk numbers R80 to R84,
+    agreed with the other lanes: the coach holds up to R74, lane C's step opened
+    R75 and R76, and R77 to R79 are not used. Open: R80, R81, R82, R83 and R84; R60
+    brought up to date.
 - The coach on the screen (step C2 of the coach; 4.2, 4.4, 4.6, 7.2, 9.1, 9.2, 9.3,
   9.6, 15, 16, 18), on 2026-12-08. The panel the header opens on every screen, the
   Coach section of Settings, ids for the sources of every methodology file, coach
@@ -11456,7 +11920,7 @@ of it: it is stage 2.
 | R57 | Generate again refuses a week that holds a locked session, and a session changed by hand is locked (`HOLDS_LOCKED`, 10.2, 12.1). Found in step 11 of stage 3 | Once one session of a week is changed by hand, the week cannot be generated again to take a new input or threshold until the athlete unlocks every locked session of it, and Generate then replaces the whole week, the edits included | Open, decided by the athlete on 2026-12-07 until step 14: the refusal says to unlock, and `RegenerateWeek` (step 14) rebuilds a week around its locked sessions (12.1) |
 | R58 | A week whose methodology file is gone or has another hash than the one it was made with cannot be edited (`FILE_CHANGED`, 12.1), and once it has begun it cannot be generated again either (`ALREADY_BEGUN`, 10.2). Found in step 11 of stage 3 | A changed file installed, such as a number corrected after a review (R9), leaves the running week as it was made: none of its sessions can be moved, skipped or deleted until the week is over | Open. A week not yet begun can be generated again with the file installed now. Whether an edit may judge a week against the file installed now, or an earlier file be kept beside it, is not decided |
 | R59 | The preview projects fitness, fatigue and form on the week's Sunday by stepping planned load over all seven days from the day before the week, whatever of the week was already done (12.1, a ruling of step 11 of stage 3). Found in step 11 of stage 3 | In a week under way the figures are those of the plan, not of the training done in its first days: a session missed, or done harder than planned, on a day gone by does not show in them | Open. The token leaves the training done out, so reading the series up to its last day for the days already done, as Generate's fitness does for the days before the week, would not by itself refuse an apply |
-| R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Open. Planning asks before a week is replaced (4.2). Whether a skip or a delete should lock the session, or the question name the week's edits, is the athlete's to decide, with step 12 or step 14 |
+| R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Decided by the athlete on 2026-12-08, with the plan of step 12 of stage 3: a skip or a delete still does not lock, and the question before a week is replaced says, when the week Generate makes was changed by hand (`next.edited`), "This week holds changes made by hand. Replacing it drops them." (4.2). Since that step Generate again of an edited week makes it anew even from the same inputs (10.2). Still open: the edits a replace drops stay only in the earlier plan and its `plan_change` rows, which no screen shows until the history of step 13; and whether `RegenerateWeek` (step 14) keeps a week's skips and deletes as it keeps its locked sessions |
 | R61 | The copy of a plan's inputs names the week before by its plan and its place in the cycle, not by its sessions, and since step 11 of stage 3 that plan's sessions change in place (10.2, "The place in the cycle"). Found while writing the documents of step 11 of stage 3 | Once the next week is generated, an edit of the week before that changes neither the fitness nor the reference load of the next week's copy (a session's start moved on its own day, or a session replaced by one of the same planned load on its day) leaves that week's Generate the same plan: it answers the stored week, made and checked against the week before as it was, and writes nothing, so the checks that look back across the two weeks (`W-SPACING`, `W-HARDROW`, `W-CROSS`, 11.1) are not made again | Open. A preview of a change to the next week checks it against the week before as it stands now (12.1). The copy could name the week before's newest change as well as its plan |
 | R62 | A brief's split steers only the easy training. The key sessions asked stay, and the walk of the easy training stops at the first state over the week's bounds (10.2, "The week brief as built"). Found in the week brief of stage 3 | A split far from the default can leave a sport with no easy session and the week lighter than it could be. The hand-worked case of `tests/planner/test_week_brief.py` with a split of 30% bike, 50% run and 20% swim plans no easy ride at all and 100 minutes of easy training where the top was 150, against 150 with no split | Open. What would settle it: the athlete looking at such weeks and deciding whether the split should bend once a sport cannot grow, as the sports' windows do when one is full (10.2), or the walk should go on past a state over the bounds |
 | R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide |
@@ -11473,6 +11937,11 @@ of it: it is stage 2.
 | R74 | The adapter's request is built from Anthropic's documentation and the installed library's types, and no real call had confirmed it when this was found (15.5). Found in step C1 of the coach | If the API refuses a part of the request (the model id, the effort, strict tools whose schemas carry `format`, the binding control or the fallback with their betas, the cache marks, or an answer sent back with its thinking blocks), every turn fails with "The model provider could not be reached" | Open in part. The one real call of 2026-12-08 (15.5) showed the request accepted: the model id, the effort, strict tools with `format`, the binding control and the fallback with their betas, the cache marks, and an answer sent back in its `native` form with its tool call answered. Still open, **Verify** in 15.5: an answer sent back with thinking blocks in it, which the check's second question settles (built in step C2, it counts the thinking blocks of its first answer and says whether that answer was accepted when sent back, and is run only on the athlete's yes for that run; not run when step C2 was written); whether the real instructions with coach notes are accepted and cached, which the same question shows; and which model a fallback's answer names, which no check can provoke and a real turn may show |
 | R75 | The order of a file's key templates decides which sessions a week takes: the week builder takes each sport's key templates in turn in the file's order (`key_cycle`, `_first_after`, 10.2), so a file's order is part of its behaviour, not of its layout (9.2). Found in step 18 of stage 3 (9.6) | Reordering a file's templates, or adding one, can leave weeks of threshold sessions only or of high sessions only: with three templates a sport, half the cyclist's weeks on Pyramidal held threshold sessions only and the triathlete's recovery weeks two high sessions; with the run's two the other way round, four of the triathlete's twelve weeks lose one or the other. In the triathlete's plan on Pyramidal, the four weeks that pair the bike's VO2max intervals with the CSS hundreds at their first level hold a little less moderate than high time (for example 2.2% against 2.5%), because the CSS hundreds at their first level are 14 minutes of work; across the plan moderate is above high | Open. For Pyramidal the order is held by a test on the reference triathlete: every week of two key sessions holds one threshold and one high session (`backend/tests/planner/test_pyramidal_weeks.py`), and the file says so at its top. A file written later must be checked the same way; the builder does not choose templates by zone |
 | R76 | Short weeks on Pyramidal. A week under 4 hours that holds a single threshold session is about 40% moderate, above the band's 20%, and passes only through the short week's tolerance of 15 minutes (11.1); a swim-only taper week of about 48 minutes with the CSS hundreds is refused by `W-DIST`. Found in step 18 of stage 3 (9.6) | A short week's shares can stand far from the file's targets and still pass; a very short swim-only taper week is refused (11 of 2,000 drawn weeks in the measurement of 2026-12-08), so Generate refuses that week | Open. On drawn weeks the file was refused by `W-DIST` about as often as the Polarized file (24 against 23 of 2,000 chained draws). Whether such weeks need a rule of their own is the athlete's to decide |
+| R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now. The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2) |
+| R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week") |
+| R82 | An edited week whose inputs are unchanged and that holds a locked session now answers `HOLDS_LOCKED` to Generate again, where before step 12 of stage 3 it answered its stored plan (10.2, "An edited week"). Found in step 12 of stage 3 | Generate again of such a week, with or without `replace`, is refused with "That week holds a locked session. Unlock it before the week is generated again" where it answered the week as it stood and wrote nothing | Open, with step 14: unlock every locked session first, or wait for `RegenerateWeek`, which keeps locked sessions (R57). The answer that writes nothing stays for a week not edited, a lock alone included |
+| R83 | The editor offers an easy session's lengths five minutes apart, from its template's least rounded up to its most rounded down on the week builder's step (`lengths_of`, 12.3), and types none, though a command takes any whole number of minutes (12.1). Found in step 12 of stage 3 | A length between two steps, or outside the template's bounds, cannot be set from the screen, though the server would take it | Open, a default no source backs (R9): the step of five minutes is the week builder's own (`STEP`), and offering the lengths with none typed is a ruling approved with the plan of step 12 of stage 3 |
+| R84 | Small things of the editor, left as they are. Found in step 12 of stage 3 | Every 409 of an apply offers "Preview again", because `ApiError` carries no code that tells "no longer as previewed" from the others; a "Change" button's accessible name says the session's weekday and not its date, so this week's and next week's buttons can share a name, told apart by their week's heading; the link from a session's page to Planning ("Change it on Planning") carries no scene in the mock | Open, harmless: after another 409 the next preview refuses with the right sentence; the headings and the sections of the weeks set the two names apart; a scene is added to the address by hand |
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of both installed files are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |

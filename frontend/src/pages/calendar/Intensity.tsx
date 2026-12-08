@@ -20,13 +20,22 @@ const ZONE_NAMES: Record<Zone, string> = {
  * rule, the short week's tolerance included, and says which bound a zone
  * misses. When the file has changed or is gone the shares come alone, with the
  * server's sentence why.
+ *
+ * `name` heads it: "Planned intensity" on the Calendar, a side of a change in
+ * Planning's impact panel (step 12 of stage 3).
  */
-export function Intensity({ intensity }: { intensity: PlannedIntensity }) {
+export function Intensity({
+  intensity,
+  name = 'Planned intensity',
+}: {
+  intensity: PlannedIntensity
+  name?: string
+}) {
   const id = useId()
   return (
     <div role="group" aria-labelledby={id} className={styles.intensity}>
       <p id={id} className={styles.sideName}>
-        Planned intensity
+        {name}
       </p>
       <ul className={styles.zones}>
         {intensity.zones.map((zone) => (
