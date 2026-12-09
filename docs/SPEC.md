@@ -1182,7 +1182,8 @@ history as built", below).
   athlete on 2026-12-09, follow-up of step 14 of stage 3; 12.1); when they are an
   apply's, the server says so (`thresholds_applied`, 16) and one sentence stands
   under the list: "The thresholds are the ones applied to this week since the plan
-  was made." The rest of the block is the plan's copy as it was made.
+  was made." (its words a ruling of the follow-up of step 14 of stage 3). The rest
+  of the block is the plan's copy as it was made.
 - **Runs and swims** (step 10 of stage 3, 2026-12-07). A generated week of more
   than one sport shows, as a group "The week by sport", each of the plan's sports
   with its time, its planned load and its share of the week's time, the server's
@@ -5442,8 +5443,9 @@ to the coach's provider (15.3). The rest of this item is how it is built.
   migration came with it. Two plans that differ by the run's LTHR are not the same
   plan.
 - **What was made from.** For a plan that read the run's LTHR, `thresholds_changed`
-  compares it too, with the snapshot's `run_lthr`, none when it is absent
-  (`_made_from` in `app/api/plan.py`). No plan reads a maximum heart rate.
+  compares it too: the run's LTHR in force on the week's last day, by what is
+  confirmed now, with the week's thresholds' `run_lthr`, none when it is absent
+  (R13, 12.1; `_made_from` in `app/api/plan.py`). No plan reads a maximum heart rate.
 - **What does not read it:** the planned load, the zones, the workout text (14.3),
   and the event and its hash (14.2), which a test holds. A week of a file with
   ceilings is the week of the same file without them but for its ceilings, which a
@@ -8604,7 +8606,8 @@ applied is the engine's (D1, D2).
   which `week_thresholds` reads), never a comparison of values: an apply reverted
   gives false, and so does a week only made again. The rest of `made_from` is the
   plan's copy as it was made. Planning says one sentence under the list when it is
-  true (4.2).
+  true (4.2); its words are a ruling of the follow-up of step 14 of stage 3, not
+  the athlete's.
 - **What was left.** The coach's prompt is not touched (R17, a ruling approved
   with the plan) and does not name the two commands.
 
@@ -13869,8 +13872,18 @@ athlete on 2026-12-08).
     status read, on `coach_lane_b_test` alone: the routes', the editing's and the
     coach's tests, 2,057 passed, exit 0; ruff, the format check (429 files) and
     mypy (424 source files) clean; the frontend's lint, format check, type check
-    and build clean and its tests, 1,043 passed in 34 files. The checker's run of
-    the whole backend suite is recorded later. R130 closed.
+    and build clean and its tests, 1,043 passed in 34 files. Once on the final
+    code at `7110917`, by the checker: the whole backend suite on the lane's own
+    test database, 6,805 passed in 13 min 52 s, exit 0; `ruff check`, `ruff format
+    --check` (429 files) and `mypy` (424 source files) clean; and the frontend's
+    five checks, lint, format check, type check and build clean and the tests,
+    1,043 passed in 34 files. Looked at by the checker in the mock at 1280 by 900
+    and at 375 by 812, scene `?plan=thresholds`: before an apply "Made from" lists
+    the plan's thresholds with no sentence; after "Apply thresholds" the applied
+    ones with the sentence, the notice gone; after its Undo from the History the
+    plan's again, no sentence, "Apply thresholds" offered again; the triathlon
+    scene has no sentence; at phone width the sentence wraps inside the card and
+    clears the bottom bar. R130 closed.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
   `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
