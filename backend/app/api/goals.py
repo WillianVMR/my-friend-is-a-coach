@@ -265,7 +265,9 @@ class MarkerSent(BaseModel):
     # 6, 7 or 8; left out or null is none said, 8.
     focus_weeks: int | None = None
     # An FTP's target in watts. A number, never text: strict, as a threshold's.
-    target: float | None = Field(default=None, strict=True, allow_inf_nan=False)
+    # Not a number and the infinities reach the rule, which refuses them with
+    # the FTP's sentence: the framework's own answer would repeat them, and cannot.
+    target: float | None = Field(default=None, strict=True)
     # A threshold pace's or a CSS's target, as the athlete writes it.
     target_pace: str | None = None
 

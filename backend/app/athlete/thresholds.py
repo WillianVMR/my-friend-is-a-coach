@@ -199,10 +199,9 @@ def check(
         raise Refused(NOT_A_THRESHOLD)
     words, bounds = _WORDS[kind], BOUNDS[(sport, kind)]
     if words.half and value * 2 != int(value * 2):
-        raise Refused(f"{words.name} is a whole or a half number of seconds {words.unit}")
+        raise Refused(form_sentence(kind))
     if not words.half and value != int(value):
-        unit = f"seconds {words.unit}" if words.pace else words.unit
-        raise Refused(f"{words.name} is a whole number of {unit}")
+        raise Refused(form_sentence(kind))
     if not bounds.lowest <= value <= bounds.highest:
         if words.pace:
             lowest, highest = write_pace(bounds.lowest), write_pace(bounds.highest)
@@ -214,6 +213,17 @@ def check(
         raise Refused("The LTHR has to be below the maximum heart rate that holds on that day")
     if kind == "max_hr" and lthr is not None and value <= lthr:
         raise Refused("The maximum heart rate has to be above the LTHR that holds on that day")
+
+
+def form_sentence(kind: Kind) -> str:
+    """The sentence `check` refuses a value of `kind` with when it is off its steps: a whole
+    number, or a whole or a half for a CSS. A marker goal's target that is not finite is
+    refused with it too (`app.athlete.goals.check_marker`), so the two cannot drift apart."""
+    words = _WORDS[kind]
+    if words.half:
+        return f"{words.name} is a whole or a half number of seconds {words.unit}"
+    unit = f"seconds {words.unit}" if words.pace else words.unit
+    return f"{words.name} is a whole number of {unit}"
 
 
 @dataclass(frozen=True)

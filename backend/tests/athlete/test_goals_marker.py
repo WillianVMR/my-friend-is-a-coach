@@ -128,6 +128,32 @@ def test_an_ftp_target_off_a_whole_watt_is_refused_with_the_ftps_sentence() -> N
     assert refusal(target_value=265.5) == "An FTP is a whole number of watts"
 
 
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")])
+def test_an_ftp_target_that_is_not_finite_is_refused_with_the_ftps_sentence(
+    number: float,
+) -> None:
+    # The sentence the threshold's own rule says for a number off its steps.
+    assert refusal(target_value=number) == "An FTP is a whole number of watts"
+
+
+@pytest.mark.parametrize(
+    ("marker", "sentence"),
+    [
+        ("threshold_pace", "A threshold pace is a whole number of seconds per kilometre"),
+        ("css", "A CSS is a whole or a half number of seconds per 100 m"),
+    ],
+)
+def test_a_pace_target_that_is_not_finite_as_a_number_is_refused_with_its_own_sentence(
+    marker: str, sentence: str
+) -> None:
+    assert refusal(marker=marker, target_value=float("nan")) == sentence
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf")])
+def test_a_target_that_is_not_finite_is_checked_after_the_block(number: float) -> None:
+    assert refusal(focus_weeks=5, target_value=number) == FOCUS_WEEKS_OUT_OF_BOUNDS
+
+
 @pytest.mark.parametrize(
     ("text", "seconds"),
     # 2 * 60 + 30 = 150 and 10 * 60 = 600, the bounds; 4 * 60 + 5 = 245.

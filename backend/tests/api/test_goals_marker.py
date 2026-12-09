@@ -293,6 +293,37 @@ def test_a_target_that_is_not_a_number_is_the_frameworks_to_refuse(
     assert count(engine) == 0
 
 
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_a_target_that_is_a_literal_not_a_number_is_the_rules_to_refuse(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    # The literal in the body, not text: it reaches the rule, which says the FTP's
+    # sentence. The framework's own answer would repeat it, and cannot be written.
+    body = '{"type": "marker", "marker": "ftp", "date": "2027-01-31", "target": ' + number + "}"
+    response = api.post(GOALS, content=body, headers={"Content-Type": "application/json"})
+
+    assert refusal(response) == (422, "An FTP is a whole number of watts")
+    assert count(engine) == 0
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_a_change_to_a_literal_not_a_number_is_refused_and_changes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    goal_id = post(api, marker())["in_force"]["id"]
+    before = stored(engine)
+    body = (
+        '{"type": "marker", "marker": "ftp", "date": "2027-01-31", "status": "active",'
+        ' "target": ' + number + "}"
+    )
+    response = api.put(
+        f"{GOALS}/{goal_id}", content=body, headers={"Content-Type": "application/json"}
+    )
+
+    assert refusal(response) == (422, "An FTP is a whole number of watts")
+    assert stored(engine) == before
+
+
 def test_without_an_athlete_no_marker_goal_can_be_set(api: TestClient, engine: Engine) -> None:
     response = api.post(GOALS, json=marker())
 

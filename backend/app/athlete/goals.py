@@ -28,6 +28,7 @@ The API speaks kilometres and a duration written as hours and minutes; the
 table keeps whole metres and seconds.
 """
 
+import math
 import re
 import uuid
 from collections.abc import Sequence
@@ -506,7 +507,9 @@ def check_marker(
     `POST /athlete/thresholds` reads it (`app.athlete.pace.read_pace`, a half
     second for a CSS alone), then whole or half, then the threshold's bounds
     (`app.athlete.thresholds.check`). A target is `target_pace`, a text, when
-    one is sent, else `target_value`, a finite number; neither is no target.
+    one is sent, else `target_value`, a number; neither is no target. A
+    number that is not finite is refused with the threshold's sentence for the
+    form of the number (`thresholds.form_sentence`).
     `today` is today on the athlete's calendar.
     """
     if day < today:
@@ -522,6 +525,10 @@ def check_marker(
     try:
         if target_pace is not None:
             target = pace.read_pace(target_pace, half=marker == "css")
+        if target is not None and not math.isfinite(target):
+            # Not a number and the infinities are off every step: the threshold's own
+            # sentence for the form of the number, before its rule, which cannot take them.
+            raise Refused(thresholds.form_sentence(marker))
         if target is not None:
             # The day a threshold holds from is no part of a target: today passes it.
             thresholds.check(sport, marker, target, valid_from=today, today=today)
