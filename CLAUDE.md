@@ -1171,7 +1171,9 @@ both sides on every push.
     another sport bring that load. With no weighting nothing is compared, and
     neither the command nor a route ever says which weighting is set.
 - The coach (`app/chat/`, spec 15) reads, explains and drafts a week's brief, and
-  changes nothing itself: the athlete generates a drafted week. Its
+  changes nothing itself: the athlete generates a drafted week. Its instructions
+  name Planning's Make again and Apply thresholds (step 14 of stage 3), and the
+  coach runs neither. Its
   loop, its tools and its number check are ours; a provider is behind the neutral
   contract of `app/chat/contract.py`, and only `app/chat/providers/` imports
   `anthropic` (a test says so).
@@ -1188,7 +1190,7 @@ both sides on every push.
     `get_athlete_state` names the event's `discipline`, `format` and `legs`, and
     `get_plan`'s `made_from` its `own_split` and `event_changed`, both listed by
     `GET /coach`. No tool gives the preferences. The prompt says what they mean
-    since step C3 of the coach, within its ceiling of 2,900 words (the athlete's
+    since step C3 of the coach, at its ceiling of 2,900 words (the athlete's
     ruling of 2026-12-09); a test holds the ceiling, and raising it is the
     athlete's ruling.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
