@@ -296,25 +296,10 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
         raise ToolRefusal(WHY_TOO_LONG)
     if holds_a_number(why):
         raise ToolRefusal(REASON_HOLDS_A_NUMBER)
-    if _names_one_twice(arguments):
-        raise ToolRefusal(NOT_A_BRIEF)
-    parts = (
-        arguments.load,
-        arguments.split,
-        arguments.bricks,
-        arguments.days,
-        arguments.keys,
-        arguments.long,
-    )
-    if all(one is None for one in parts):
-        raise ToolRefusal(SETS_NOTHING)
     try:
-        brief, _ = brief_of(_sent(arguments, why))
-    except BriefShapeRefused as refused:
+        brief, why = brief_of_draft(arguments)
+    except DraftRefused as refused:
         raise ToolRefusal(refused.sentence) from None
-    if brief is None:
-        # Only a brief that sets no part is none, and that was refused above.
-        raise ToolRefusal(SETS_NOTHING)
     athlete = the_athlete(context)
     try:
         draft = draft_week(
@@ -364,6 +349,49 @@ def propose_brief(context: ToolContext, arguments: ProposeArguments) -> ProposeR
         same_as_planned=None,
         week=None,
     )
+
+
+class DraftRefused(Exception):
+    """A draft whose brief cannot be (`brief_of_draft`): `sentence` is its fixed sentence,
+    `NOT_A_BRIEF`, `SETS_NOTHING` or one of `brief_of`'s."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+
+
+def brief_of_draft(arguments: ProposeArguments) -> tuple[WeekBrief, str]:
+    """The planner's brief of a draft and its reason, trimmed: the one shaping of a draft's
+    arguments. The tool asks it once the reason is judged, and the coach's route asks it
+    of the stored arguments, to generate the week and to say whether a week was generated
+    with this brief (step C3 of the coach).
+
+    It does not judge the reason, which was judged when the draft was made. Refused with
+    `DraftRefused` and a fixed sentence, in this order: a list that names a sport or a
+    weekday twice (`NOT_A_BRIEF`), a draft that sets no part (`SETS_NOTHING`), and the
+    brief's shape as Generate's route judges it (`brief_of`).
+    """
+    why = arguments.why.strip()
+    if _names_one_twice(arguments):
+        raise DraftRefused(NOT_A_BRIEF)
+    parts = (
+        arguments.load,
+        arguments.split,
+        arguments.bricks,
+        arguments.days,
+        arguments.keys,
+        arguments.long,
+    )
+    if all(one is None for one in parts):
+        raise DraftRefused(SETS_NOTHING)
+    try:
+        brief, _ = brief_of(_sent(arguments, why))
+    except BriefShapeRefused as refused:
+        raise DraftRefused(refused.sentence) from None
+    if brief is None:
+        # Only a brief that sets no part is none, and that was refused above.
+        raise DraftRefused(SETS_NOTHING)
+    return brief, why
 
 
 def _names_one_twice(arguments: ProposeArguments) -> bool:
