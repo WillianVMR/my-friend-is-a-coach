@@ -91,7 +91,8 @@ function kilometres(text: string): number | null {
  *
  * A single sport sends its distance and no format or legs; a triathlon sends
  * no distance, since the server adds its legs up, and legs only for a custom
- * format. An empty duration is null.
+ * format. An empty duration is null. The form has no lighter days yet, so it
+ * sends none said, which the server reads for a B event alone.
  */
 export function sent(draft: EventDraft): EventSent {
   const triathlon = draft.discipline === 'triathlon'
@@ -112,6 +113,7 @@ export function sent(draft: EventDraft): EventSent {
     distance_km: triathlon ? null : kilometres(draft.distance),
     duration: draft.duration.trim() === '' ? null : draft.duration,
     priority: draft.priority,
+    light_days: null,
   }
 }
 
@@ -131,5 +133,6 @@ export function givenBack(goal: Goal): EventSent {
     distance_km: triathlon ? null : goal.distance_km,
     duration: goal.duration,
     priority: goal.priority ?? 'A',
+    light_days: goal.light_days,
   }
 }

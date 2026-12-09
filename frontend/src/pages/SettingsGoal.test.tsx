@@ -78,6 +78,7 @@ const BASE: Goal = {
   distance_km: null,
   duration: null,
   priority: null,
+  light_days: null,
   can_take_back: false,
   not_practiced: [],
 }
@@ -100,6 +101,7 @@ const SPRING_CLASSIC: Goal = {
   distance_km: 95,
   duration: null,
   priority: 'B',
+  light_days: 3,
 }
 
 /** A logged-in backend that answers what the Settings screen asks. */
@@ -487,6 +489,7 @@ describe('setting an event', () => {
           distance_km: 95,
           duration: null,
           priority: 'B',
+          light_days: null,
         },
       },
     ])
@@ -688,6 +691,7 @@ describe('changing the event', () => {
           distance_km: 120.5,
           duration: '5:30',
           priority: 'C',
+          light_days: null,
           status: 'active',
         },
       },
@@ -780,6 +784,7 @@ describe('setting aside and taking back', () => {
           distance_km: 120.5,
           duration: '5:30',
           priority: 'A',
+          light_days: null,
           status: 'set_aside',
         },
       },
@@ -831,6 +836,7 @@ describe('setting aside and taking back', () => {
           distance_km: 42.195,
           duration: null,
           priority: 'B',
+          light_days: 4,
           status: 'active',
         },
       },
@@ -1284,6 +1290,7 @@ describe('setting an event of any discipline', () => {
       distance_km: 2.5,
       duration: '1:05',
       priority: 'A',
+      light_days: null,
     })
   })
 
@@ -1345,6 +1352,7 @@ describe('setting an event of any discipline', () => {
           distance_km: null,
           duration: null,
           priority: 'A',
+          light_days: null,
         },
       },
     ])
@@ -1381,6 +1389,7 @@ describe('setting an event of any discipline', () => {
       distance_km: null,
       duration: '3:10',
       priority: 'A',
+      light_days: null,
     })
     // What was typed stays.
     expect(form.getByLabelText('Ride, in km')).toHaveValue('30,5')
@@ -1492,6 +1501,7 @@ describe('changing a triathlon', () => {
       distance_km: null,
       duration: '2:45',
       priority: 'A',
+      light_days: null,
       status: 'active',
     })
   })
@@ -1516,6 +1526,7 @@ describe('changing a triathlon', () => {
       distance_km: null,
       duration: '2:45',
       priority: 'A',
+      light_days: null,
       status: 'set_aside',
     })
   })

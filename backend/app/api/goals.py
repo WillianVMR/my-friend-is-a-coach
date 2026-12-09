@@ -66,6 +66,9 @@ class Goal(BaseModel):
     # Hours without a leading zero and two digits of minutes: "5:30".
     duration: str | None
     priority: rules.Priority | None
+    # How many lighter days a B event has just before its day; null for an A or
+    # a C event and the base.
+    light_days: int | None
     # Set aside, its day not passed, and no event in force.
     can_take_back: bool
     # The event's sports that the athlete's profile does not name, in the order
@@ -89,6 +92,14 @@ class DurationRange(BaseModel):
     max: str
 
 
+class LightDaysRange(BaseModel):
+    """The lighter days a B event may have, and how many it has when none is said."""
+
+    min: int
+    max: int
+    default: int
+
+
 class GoalBounds(BaseModel):
     """What may be sent at all. Outside them an event is refused with a fixed sentence."""
 
@@ -98,6 +109,8 @@ class GoalBounds(BaseModel):
     swim_km: KmRange
     duration: DurationRange
     name_length: Range
+    # A B event's lighter days.
+    light_days: LightDaysRange
 
 
 class TriathlonFormat(BaseModel):
@@ -140,7 +153,9 @@ class EventSent(BaseModel):
 
     What a discipline does not have is not read: a triathlon's `distance_km`,
     which is its legs added up, and its `legs` unless its format is custom; a
-    cycling, running or swimming event's `format` and `legs`.
+    cycling, running or swimming event's `format` and `legs`. Nor what a
+    priority does not have: `light_days` is read for a B event alone, none
+    said (or left out) being the default.
     """
 
     type: Literal["event"]
@@ -155,6 +170,8 @@ class EventSent(BaseModel):
     # Hours and minutes: "5:30".
     duration: str | None = None
     priority: rules.Priority = "A"
+    # A B event's lighter days, 3 to 5; left out or null is none said.
+    light_days: int | None = None
 
 
 class EventChanged(EventSent):
@@ -168,6 +185,9 @@ BOUNDS = GoalBounds(
     swim_km=KmRange(min=rules.SWIM_KM_MIN, max=rules.SWIM_KM_MAX),
     duration=DurationRange(min=rules.DURATION_MIN, max=rules.DURATION_MAX),
     name_length=Range(min=1, max=rules.NAME_LENGTH_MAX),
+    light_days=LightDaysRange(
+        min=rules.LIGHT_DAYS_MIN, max=rules.LIGHT_DAYS_MAX, default=rules.LIGHT_DAYS_DEFAULT
+    ),
 )
 
 
@@ -197,6 +217,7 @@ BASE = Goal(
     distance_km=None,
     duration=None,
     priority=None,
+    light_days=None,
     can_take_back=False,
     not_practiced=[],
 )
@@ -229,7 +250,8 @@ def set_goal(said: EventSent, request: Request) -> Goals:
     The server sets the sports of the discipline, a named format's legs and a
     triathlon's distance. What a discipline does not have is not read: a
     triathlon's `distance_km`, and its `legs` unless its format is custom; a
-    single sport's `format` and `legs`. Refused in this order: 409 before the
+    single sport's `format` and `legs`; an A or a C event's `light_days`, which
+    is 3 for a B event when none is said. Refused in this order: 409 before the
     first sync, 422 with the first fault, 409 while another event is in
     force. The same event as the one in force, in every field, writes
     nothing, so this is safe to send twice.
@@ -307,7 +329,7 @@ def _sent(said: EventSent) -> rules.Sent:
         distance_km=said.distance_km,
         duration=said.duration,
         priority=said.priority,
-        light_days=None,
+        light_days=said.light_days,
     )
 
 
@@ -367,6 +389,8 @@ def _goal(
         duration=rules.duration_text(one.duration_s) if one.duration_s is not None else None,
         # The table takes only A, B and C.
         priority=cast(rules.Priority, one.priority),
+        # A B event's, the default when none is stored; none for another priority.
+        light_days=rules.light_days_of(one) if one.priority == rules.B_EVENT else None,
         can_take_back=rules.can_take_back(one, stored, today),
         not_practiced=[sport for sport in sports if sport not in practiced],
     )

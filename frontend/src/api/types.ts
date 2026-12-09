@@ -917,6 +917,8 @@ export interface Goal {
   /** Hours without a leading zero and two digits of minutes: "5:30". */
   duration: string | null
   priority: GoalPriority | null
+  /** How many lighter days a B event has just before its day; null for an A or a C event and the base. */
+  light_days: number | null
   /** Set aside, its day not passed, and no event in force: the server says so. */
   can_take_back: boolean
   /** The event's sports the profile does not name, in the order bike, run, swim; empty for the base. */
@@ -936,6 +938,8 @@ export interface GoalBounds {
   swim_km: GoalRange<number>
   duration: GoalRange<string>
   name_length: GoalRange<number>
+  /** The lighter days a B event may have, and how many it has when none is said. */
+  light_days: GoalRange<number> & { default: number }
 }
 
 export interface Goals {
@@ -975,6 +979,8 @@ export interface EventSent {
   duration: string | null
   /** "A" when left out. */
   priority?: GoalPriority
+  /** A B event's lighter days; read for a B event alone, left out or null being the server's default. */
+  light_days?: number | null
 }
 
 /** An event as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */

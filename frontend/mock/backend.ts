@@ -2469,6 +2469,7 @@ const BASE_GOAL: Goal = {
   distance_km: null,
   duration: null,
   priority: null,
+  light_days: null,
   can_take_back: false,
   not_practiced: [],
 }
@@ -2478,6 +2479,7 @@ const GOAL_BOUNDS: Goals['bounds'] = {
   swim_km: { min: 0.1, max: 100 },
   duration: { min: '0:10', max: '48:00' },
   name_length: { min: 1, max: 80 },
+  light_days: { min: 3, max: 5, default: 3 },
 }
 
 /** The named formats of a triathlon, as the server's table gives them. */
@@ -2516,6 +2518,8 @@ function goalOf(
     distance_km: one.distance_km,
     duration: one.duration === null ? null : durationText(one.duration),
     priority: one.priority,
+    // The mock keeps no lighter days yet: a B event has the server's default.
+    light_days: one.priority === 'B' ? GOAL_BOUNDS.light_days.default : null,
     can_take_back:
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
