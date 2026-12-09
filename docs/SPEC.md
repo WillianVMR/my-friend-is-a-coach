@@ -9392,11 +9392,10 @@ their forms (15.4).
 
 - **`get_brief_options`** reads `read_brief_options` (10.2), Planning's own read
   behind `GET /plan/brief`, for the week Generate makes now (`next` of `GET /plan`),
-  and selects and renames its fields. In the tool's result the route's
-  `split.methodology` is `split.with_no_brief`, beside `split.source`, since the
-  shares the week aims at with no brief are the athlete's own split or the
-  default, not the methodology's (since the second merge of `main`; the route keeps
-  its field's name). It refuses with Generate's own sentences: before the first
+  and selects and renames its fields. The shares the week aims at with no brief
+  are `split.with_no_brief` in the tool's result, beside `split.source`, since they
+  are the athlete's own split or the default, not the methodology's (since the
+  second merge of `main`; the route keeps the name it had, 16). It refuses with Generate's own sentences: before the first
   sync, and what is missing, each without its last full stop, as the routes write
   them.
 - **`propose_brief`**. Its arguments are a closed schema of lists, since a closed
