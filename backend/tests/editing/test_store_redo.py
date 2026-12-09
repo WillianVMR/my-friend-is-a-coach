@@ -41,7 +41,7 @@ from app.editing.store import (
     week_thresholds_of,
 )
 from app.planner.brief import WeekBrief
-from app.planner.model import Snapshot
+from app.planner.model import EventDay, Snapshot
 from tests.api.made_up_plans import store_planned
 from tests.editing.stored_week import (
     MADE_AT,
@@ -57,6 +57,7 @@ from tests.editing.stored_week import (
     sessions,
 )
 from tests.editing.test_store import (
+    an_event,
     applied,
     athlete_of,
     changes,
@@ -590,3 +591,82 @@ def test_the_weeks_thresholds_of_a_plan_with_no_change_are_its_copys(
     engine: Engine, week: StoredWeek
 ) -> None:
     assert week_thresholds(engine) == Snapshot(ftp=250.0, lthr=160.0)
+
+
+# --- a week made again with events near it (step 15 of stage 3, part 2) ---------------------
+
+# The least of an easy ride of the build phase of the shipped Polarized file, its
+# duration's min rounded up to 5 minutes: 45 minutes on the trainer, an hour outdoors.
+LEAST = {"bike_endurance_trainer": 2_700, "bike_endurance_outdoor": 3_600}
+LIGHTER = (WEDNESDAY, date(2027, 1, 21), date(2027, 1, 22))
+SATURDAY = date(2027, 1, 23)
+
+
+def test_an_event_added_after_the_plan_is_read_by_the_week_made_again(
+    engine: Engine, week: StoredWeek
+) -> None:
+    # A B event on Saturday 23 January with three lighter days, stored after the plan
+    # was made: the copy names no event, and the rebuild reads it as the week is judged
+    # (ruling 19), its day closed in the windows it is built with.
+    an_event(engine, week, SATURDAY, "B", light_days=3)
+
+    found = read(engine, week)
+
+    rebuild = found.editing.rebuild
+    assert rebuild is not None
+    assert rebuild.events == (EventDay(day=SATURDAY, priority="B", light_days=3),)
+    assert rebuild.events == found.checked.context.events
+    assert rebuild.windows[SATURDAY] == ()
+    # The outline's week keeps its stored target.
+    assert rebuild.week.target_load == 300.0
+
+
+def test_a_week_with_a_b_event_made_again_holds_only_least_easy_sessions_on_its_lighter_days(
+    engine: Engine, week: StoredWeek
+) -> None:
+    a_series_day(engine, week.athlete_id, SUNDAY_BEFORE, 60.0)
+    an_event(engine, week, SATURDAY, "B", light_days=3)
+
+    preview_and_apply(engine, week, [RegenerateWeek()])
+
+    added = added_rows(engine, week)
+    assert added
+    # Nothing on the event's day, the day closed.
+    assert all(one.local_date != SATURDAY for one in added)
+    for one in added:
+        if one.local_date in LIGHTER:
+            # No key session and no leg of a brick on a lighter day, and an easy ride
+            # there lasts exactly its template's least.
+            assert one.reason != "key"
+            assert one.brick_leg is None
+            assert one.seconds == LEAST[one.template_id]
+    # The B event stands for one of the week's two key sessions at the most.
+    assert sum(1 for one in added if one.reason == "key") <= 1
+    # Every session that stood is replaced.
+    assert all(row(engine, one).status == "deleted" for one in week.ids)
+
+
+def test_a_locked_key_session_on_a_lighter_day_is_kept_by_the_week_made_again(
+    engine: Engine, week: StoredWeek
+) -> None:
+    # Thursday's short intervals, locked, stand on a lighter day of the B event of
+    # Saturday: the athlete's, so the rebuild is not refused and does not move them.
+    # The week's most of two key sessions, less one for the event and one for the kept
+    # key session, leaves none to add.
+    a_series_day(engine, week.athlete_id, SUNDAY_BEFORE, 60.0)
+    an_event(engine, week, SATURDAY, "B", light_days=3)
+    preview_and_apply(engine, week, [LockSession(session=week.short_intervals)])
+    before = xmins(engine)
+
+    preview_and_apply(engine, week, [RegenerateWeek()])
+
+    assert xmins(engine)[week.short_intervals] == before[week.short_intervals]
+    kept = row(engine, week.short_intervals)
+    assert (kept.local_date, kept.locked, kept.status) == (date(2027, 1, 21), True, "planned")
+    added = added_rows(engine, week)
+    assert added
+    assert not [one for one in added if one.reason == "key"]
+    assert all(one.local_date != SATURDAY for one in added)
+    for one in added:
+        if one.local_date in LIGHTER:
+            assert one.seconds == LEAST[one.template_id]

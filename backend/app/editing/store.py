@@ -400,6 +400,12 @@ def _rebuild(
     the limits, the fitness before the week and the week before's sessions exactly as
     the week is judged against (`checked`, read once for both), and the preferences.
 
+    The events are those the week is judged against, read now (`checked.context.events`,
+    step 15 of stage 3, part 2; ruling 19 of the merge of main): the windows are read
+    now and closed by those same events, so an event added after the plan was made is
+    read by the rebuild. The outline's week keeps its stored target, already weighed by
+    the events the plan read, which binds the rebuild as the brief does.
+
     The copy `parameters` writes always holds `"levels"`; a copy without it, as a plan
     stored by hand in a test may be, reads as no level raised (`bricks_planned` reads a
     copy without `"preferences"` the same way). A value the constructor of `WeekInputs`
@@ -430,6 +436,7 @@ def _rebuild(
         sports=sports_planned(copy),
         brief=_rebuild_brief(copy, preferences),
         shares=None if split is None else shares(dict(split)),
+        events=context.events,
     )
 
 

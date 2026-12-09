@@ -2305,7 +2305,7 @@ def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
 
 
 @st.composite
-def kept_week_inputs(draw: st.DrawFn) -> WeekInputs:
+def kept_week_inputs(draw: st.DrawFn, *, events: bool = False) -> WeekInputs:
     """What a week built around kept sessions is built from: `brief_week_inputs`, then,
     drawn after it, kept sessions (`WeekInputs.kept`).
 
@@ -2319,6 +2319,13 @@ def kept_week_inputs(draw: st.DrawFn) -> WeekInputs:
     of the week and a quarter hour, which may break what it kept of a brick or the
     spacing. A week drawn so is never discarded: a refusal of the first build only
     means its kept sessions are drawn by `sessions`.
+
+    `events` (step 15 of stage 3, part 2), off by default and drawn last of all, after
+    the kept sessions, so that every other value is drawn as before: one to three
+    events near the week as `week_inputs` draws them (`with_events_near`), the day of
+    each B or C event among them closed. The kept sessions are drawn without them, so
+    a kept session may stand on a lighter day, on an event's day or beside one, as one
+    the athlete locked before the event was set does.
     """
     base = draw(brief_week_inputs())
     week = base.week.week
@@ -2345,7 +2352,8 @@ def kept_week_inputs(draw: st.DrawFn) -> WeekInputs:
             day=draw(st.sampled_from(week.days)),
             start=time(draw(st.integers(0, 23)), draw(st.sampled_from((0, 15, 30, 45)))),
         )
-    return replace(base, kept=tuple(kept))
+    drawn = replace(base, kept=tuple(kept))
+    return drawn if not events else draw(with_events_near(drawn))
 
 
 # --- a plan's inputs (the week brief, stage 3) ------------------------------------------------
