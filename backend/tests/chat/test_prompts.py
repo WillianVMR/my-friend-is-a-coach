@@ -29,7 +29,7 @@ NOTES = "Made-up notes: the method keeps most of the week easy.\n"
 # The length the prompt is held to, in words split on white space: long enough to
 # describe the application, short enough to pay for on every request.
 FEWEST_WORDS = 1200
-MOST_WORDS = 2700
+MOST_WORDS = 2900
 
 
 def test_the_instructions_without_notes_are_the_file_as_its_bytes_are() -> None:
@@ -96,6 +96,41 @@ def test_the_prompt_names_the_week_editors_actions_as_planning_shows_them() -> N
     assert "Each change is previewed before it is applied." in COACH
     assert "Generating an edited week again drops its changes." in COACH
     assert "do not yet edit" not in COACH
+
+
+def test_the_prompt_names_make_again_and_apply_thresholds_and_runs_neither() -> None:
+    # The week's two commands of step 14 of stage 3 (spec 12.1), in Planning's words
+    # (MakeAgain.tsx, WeekSection.tsx): the coach says where the athlete does them.
+    assert "A generated week may also offer Make again" in COACH
+    assert "Apply thresholds, offered while a threshold has changed" in COACH
+    assert "locked ones too, on the thresholds in force." in COACH
+    assert "not which change made it so." in COACH
+    assert "After Apply thresholds, get_plan stops saying a threshold changed" in COACH
+    assert not re.search(r"\byou (?:can|may) (?:\w+ )?(?:make again|apply)", COACH, re.I)
+
+
+def test_the_prompt_says_where_a_weeks_split_comes_from() -> None:
+    # The order of the split (app.planner.plan, shares_of and planned_shares; events,
+    # stage 3): a week's brief, then the athlete's own split naming exactly the plan's
+    # sports, then the default, never the methodology's.
+    assert "the athlete's own split by sport) and the methodology." in COACH
+    assert (
+        "A week's shares come from its brief's split, else the athlete's own split when it"
+        " names exactly the plan's sports, else the application's default; never the"
+        " methodology's."
+    ) in COACH
+    assert "one you set overrides the athlete's own for this week only." in COACH
+    assert "a wish that holds every week" in COACH
+
+
+def test_the_prompt_says_what_the_event_changes_in_the_plan() -> None:
+    # get_athlete_state's discipline, format and legs, and get_plan's event_changed
+    # (events, stage 3): a format changes no split, and the plan trains the profile's
+    # sports whatever the event.
+    assert "says whether a threshold or the event has changed since" in COACH
+    assert "an event whose day has passed is not a change." in COACH
+    assert "The plan trains the profile's sports whatever the event" in COACH
+    assert "a triathlon's format and legs, in get_athlete_state, change nothing" in COACH
 
 
 def test_the_prompt_ends_with_one_line_break() -> None:
