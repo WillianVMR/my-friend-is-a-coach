@@ -21,7 +21,7 @@ from app.athlete.availability import Weekday, Window, windows_on
 from app.athlete.fitness import FATIGUE_DAYS, averaged
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
-from app.methodology.schema import Sport
+from app.methodology.schema import PHASE_NAMES, Sport
 from app.planner.fill import SPORTS
 from app.planner.outline import fitness_after, step_cycle
 
@@ -195,6 +195,26 @@ def fatigue_of(sports: Sequence[Sport], by_sport: Mapping[Sport, float]) -> floa
 def _added_up(sports: Sequence[Sport], by_sport: Mapping[Sport, float], what: str) -> float:
     _planned(sports)
     return math.fsum(_from_zero(by_sport.get(sport, 0.0), what) for sport in sports)
+
+
+def reads_run_lthr(methodology: LoadedMethodology, sports: Collection[Sport]) -> bool:
+    """Whether a plan of `sports` on `methodology` reads the run's LTHR (spec 9.5).
+
+    Decided with the plan of the Norwegian step of stage 3 (2026-12-08): true
+    when the run is planned and, in some phase, a key template of the run has a
+    heart rate ceiling, the one thing of a plan the run's LTHR is read for. A
+    phase that names its own key templates replaces them all (`phases.merge`),
+    so every phase's merged view is looked at, as `ready.missing` does for the
+    bike's LTHR. Whether the LTHR is confirmed does not matter here: without it
+    the week is still made, and the ceiling's beats are None.
+    """
+    if "run" not in sports:
+        return False
+    return any(
+        template.sport == "run" and template.hr_ceiling is not None
+        for name in PHASE_NAMES
+        for template in methodology.phase(name).key_sessions.templates
+    )
 
 
 def cycle_weeks(methodology: LoadedMethodology) -> int:

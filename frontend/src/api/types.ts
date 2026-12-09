@@ -1136,6 +1136,11 @@ export interface MethodologyTemplate {
   sport: MethodologySport
   environment: MethodologyEnvironment
   category: 'low' | 'moderate' | 'high'
+  /**
+   * The sentence of a key template's heart rate ceiling; null for a template
+   * without one and for every fill template.
+   */
+  hr_ceiling: string | null
 }
 
 export interface LongSessionShare {
@@ -1275,6 +1280,11 @@ export interface MadeFrom {
   lthr: number | null
   threshold_pace: number | null
   css: number | null
+  /**
+   * The run's LTHR in beats per minute, which only a run's heart rate ceiling
+   * reads; null unless the plan read one.
+   */
+  run_lthr: number | null
   reference_load: number
   fitness: number
   series_last_day: string | null
@@ -1607,6 +1617,16 @@ export interface SessionStep {
   percent: [number, number] | null
   /** The distance of a swim step measured by distance, in metres; else null. */
   metres: number | null
+  /** The heart rate it stays at or below; null for a step without one. */
+  hr_ceiling: SessionHrCeiling | null
+}
+
+/** A heart rate a work step stays at or below, as the session stored it. */
+export interface SessionHrCeiling {
+  /** How many beats below the LTHR of the session's sport. */
+  below_lthr: number
+  /** The ceiling in beats per minute; null when that LTHR was not confirmed. */
+  beats: number | null
 }
 
 /** Steps done `count` times over. */
@@ -1624,6 +1644,8 @@ export interface SessionSnapshot {
   lthr: number | null
   threshold_pace: number | null
   css: number | null
+  /** The run's LTHR, which only a run's heart rate ceiling reads. */
+  run_lthr: number | null
 }
 
 /** One planned session, as its own page shows it (GET /plan/sessions/{id}). */

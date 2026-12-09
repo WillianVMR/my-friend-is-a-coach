@@ -3349,6 +3349,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'moderate',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_spin',
@@ -3358,6 +3359,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [{ sport: 'bike', max_share_of_week: 0.4 }],
@@ -3430,6 +3432,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_long_intervals',
@@ -3440,6 +3443,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'run_made_up_intervals',
@@ -3450,6 +3454,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'run',
         environment: 'outdoor',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'swim_made_up_sets',
@@ -3460,6 +3465,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'swim',
         environment: 'pool',
         category: 'high',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_easy_trainer',
@@ -3469,6 +3475,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_easy_outdoor',
@@ -3478,6 +3485,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'run_made_up_easy_outdoor',
@@ -3487,6 +3495,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'run',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
       {
         id: 'swim_made_up_easy_pool',
@@ -3496,6 +3505,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'swim',
         environment: 'pool',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [
@@ -3602,6 +3612,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'trainer',
         category: 'moderate',
+        hr_ceiling: null,
       },
       {
         id: 'bike_made_up_endurance',
@@ -3611,6 +3622,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         sport: 'bike',
         environment: 'outdoor',
         category: 'low',
+        hr_ceiling: null,
       },
     ],
     long_session: [{ sport: 'bike', max_share_of_week: 0.3 }],
@@ -3641,6 +3653,133 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         weeks: 1,
       },
     ],
+  },
+  {
+    id: 'made_up_norwegian',
+    name: 'Made-up Norwegian',
+    version: 1,
+    summary:
+      'An invented methodology: much easy training, two or three controlled threshold sessions a week under a heart rate ceiling, and a little that is hard.',
+    sports: ['bike', 'run', 'swim'],
+    sha256: 'd4'.repeat(32),
+    sources: [
+      {
+        title: 'An invented account of threshold training',
+        author: 'I. Nobody',
+        year: 2021,
+        url: 'https://example.org/invented-threshold',
+        supports: 'key_sessions, hr_ceiling',
+      },
+    ],
+    distribution: {
+      basis: 'time_in_zone',
+      low: zone(0.8, 0.75, 0.9),
+      moderate: zone(0.15, 0.1, 0.2),
+      high: zone(0.05, 0, 0.1),
+      short_week_under_seconds: 14_400,
+      short_week_tolerance_seconds: 1_200,
+    },
+    key_sessions: {
+      per_week_min: 1,
+      per_week_max: 3,
+      per_sport_max: [
+        { sport: 'bike', max: 3 },
+        { sport: 'run', max: 2 },
+        { sport: 'swim', max: 2 },
+      ],
+    },
+    templates: [
+      {
+        id: 'bike_threshold_8min',
+        name: 'Made-up threshold 8-minute repeats',
+        description:
+          'Invented repeats of eight minutes just under FTP on the trainer, one more at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'moderate',
+        hr_ceiling:
+          'A heart rate ceiling on every work step: 5 beats below LTHR.',
+      },
+      {
+        id: 'bike_vo2_intervals',
+        name: 'Made-up hard intervals',
+        description:
+          'Invented short repeats well above FTP on the trainer, one more at each level.',
+        kind: 'key',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'high',
+        hr_ceiling: null,
+      },
+      {
+        id: 'run_threshold_6min',
+        name: 'Made-up threshold 6-minute run repeats',
+        description:
+          'Invented repeats of six minutes a little slower than threshold pace outside, one more at each level.',
+        kind: 'key',
+        sport: 'run',
+        environment: 'outdoor',
+        category: 'moderate',
+        hr_ceiling:
+          'A heart rate ceiling on every work step: 5 beats below LTHR.',
+      },
+      {
+        id: 'swim_threshold_100s',
+        name: 'Made-up threshold 100 m swim repeats',
+        description:
+          'Invented repeats of 100 m a little slower than CSS in the pool, more of them at each level.',
+        kind: 'key',
+        sport: 'swim',
+        environment: 'pool',
+        category: 'moderate',
+        hr_ceiling: null,
+      },
+      {
+        id: 'bike_endurance_trainer',
+        name: 'Made-up easy ride indoors',
+        description: 'An invented easy ride on the trainer, by power.',
+        kind: 'fill',
+        sport: 'bike',
+        environment: 'trainer',
+        category: 'low',
+        hr_ceiling: null,
+      },
+      {
+        id: 'run_endurance_outdoor',
+        name: 'Made-up easy run outdoors',
+        description: 'An invented easy run outside, by pace.',
+        kind: 'fill',
+        sport: 'run',
+        environment: 'outdoor',
+        category: 'low',
+        hr_ceiling: null,
+      },
+      {
+        id: 'swim_endurance_pool',
+        name: 'Made-up easy swim in the pool',
+        description: 'An invented easy swim in the pool, by pace.',
+        kind: 'fill',
+        sport: 'swim',
+        environment: 'pool',
+        category: 'low',
+        hr_ceiling: null,
+      },
+    ],
+    long_session: [
+      { sport: 'bike', max_share_of_week: 0.35 },
+      { sport: 'run', max_share_of_week: 0.3 },
+    ],
+    progression:
+      'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+    rules: [
+      {
+        rule: 'min_hours_between_key_sessions',
+        invariant: 'W-SPACING',
+        sentence: 'At least 44 hours between two key sessions.',
+      },
+    ],
+    phases: [],
   },
 ]
 
@@ -3796,6 +3935,13 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    of the session added, reverted, and the add, whose
  *                    session that later move also changed (Revert, with the
  *                    sentence of a later change)
+ *   norwegian        the triathlon scene's plan made with the Made-up
+ *                    Norwegian file, its week's key ride Threshold 8-minute
+ *                    repeats, whose work steps have a heart rate ceiling of
+ *                    160 bpm (5 beats below the bike's LTHR of 165), and its
+ *                    key run Threshold 6-minute run repeats, whose ceiling
+ *                    has no beats: the run's LTHR was not confirmed, so the
+ *                    plan read none (`/calendar/planned/<id>?plan=norwegian`)
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -3858,6 +4004,7 @@ const PLAN_SCENES = [
   'file-changed',
   'removed',
   'history',
+  'norwegian',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -3870,7 +4017,8 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'edited' ||
   scene === 'file-changed' ||
   scene === 'removed' ||
-  scene === 'history'
+  scene === 'history' ||
+  scene === 'norwegian'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -4240,6 +4388,27 @@ function triathlonWeek(monday: string, madeOn: string): PlannedWeek {
 }
 
 /**
+ * The `norwegian` scene's week from `monday`, invented: the triathlon scene's
+ * week whose key ride is Threshold 8-minute repeats and whose key run is
+ * Threshold 6-minute run repeats, each as long as the session it stands in
+ * for (75 and 53 min) and with the same load, so the sums are the triathlon
+ * week's.
+ */
+function norwegianWeek(monday: string, madeOn: string): PlannedWeek {
+  const week = triathlonWeek(monday, madeOn)
+  const sessions = week.sessions.map((one): PlanSession => {
+    if (one.title === 'Long intervals') {
+      return { ...one, title: 'Threshold 8-minute repeats' }
+    }
+    if (one.title === 'Short run intervals') {
+      return { ...one, title: 'Threshold 6-minute run repeats' }
+    }
+    return one
+  })
+  return severalSportsWeek(monday, madeOn, sessions, [])
+}
+
+/**
  * A week of the bike, the run and the swim from its sessions, with the sums,
  * the by-sport shares and the bricks left out as the server works them out.
  */
@@ -4562,6 +4731,23 @@ function triathlonPlan(monday: string, madeOn: string): StoredPlan {
   }
 }
 
+/**
+ * The `norwegian` scene's plan: the triathlete's, made with the Made-up
+ * Norwegian file. It read the run's LTHR for the ceiling of its key runs, and
+ * found none confirmed, so `run_lthr` is null.
+ */
+function norwegianPlan(monday: string, madeOn: string): StoredPlan {
+  return {
+    ...triathlonPlan(monday, madeOn),
+    methodology: {
+      id: 'made_up_norwegian',
+      name: 'Made-up Norwegian',
+      installed: true,
+      changed: false,
+    },
+  }
+}
+
 /** The outline's weeks from the Monday, the first generated. */
 function outlineWeeks(
   monday: string,
@@ -4642,6 +4828,7 @@ function planTowardsEvent(
       lthr: 165,
       threshold_pace: null,
       css: null,
+      run_lthr: null,
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
@@ -4725,6 +4912,11 @@ function freshPlan(scene: PlanScene): PlanState {
         ),
       )
       return keep(planTowardsEvent(nextMonday, dayBefore(1), false), false)
+    }
+    case 'norwegian': {
+      const plan = norwegianPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, norwegianWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
     }
     case 'removed': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
@@ -4851,14 +5043,18 @@ function generate(
   const plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : ofSeveralSports(scene)
-        ? triathlonPlan(monday, dayBefore(0))
-        : planTowardsEvent(monday, dayBefore(0), false)
+      : scene === 'norwegian'
+        ? norwegianPlan(monday, dayBefore(0))
+        : ofSeveralSports(scene)
+          ? triathlonPlan(monday, dayBefore(0))
+          : planTowardsEvent(monday, dayBefore(0), false)
   const made = withBricks(scene)
     ? brickWeek(monday, dayBefore(0))
-    : ofSeveralSports(scene)
-      ? triathlonWeek(monday, dayBefore(0))
-      : plannedWeek(monday, dayBefore(0), false)
+    : scene === 'norwegian'
+      ? norwegianWeek(monday, dayBefore(0))
+      : ofSeveralSports(scene)
+        ? triathlonWeek(monday, dayBefore(0))
+        : plannedWeek(monday, dayBefore(0), false)
   // The brief sent is kept with the plan, and the week says what it set.
   const week = brief === null ? made : withBrief(made, brief, scene)
   state.plan = withTargetOf(plan, week)
@@ -6388,6 +6584,10 @@ const HARDER_MINUTES: Record<string, { moderate: number; high: number }> = {
   'Short run intervals': { moderate: 0, high: 16 },
   // Six times 98 s faster than CSS (see SHORT_SWIM_INTERVALS).
   'Short swim intervals': { moderate: 0, high: 9.8 },
+  // Four times 8 minutes just under FTP (see THRESHOLD_8MIN).
+  'Threshold 8-minute repeats': { moderate: 32, high: 0 },
+  // Four times 6 minutes a little slower than threshold pace (see THRESHOLD_6MIN_RUN).
+  'Threshold 6-minute run repeats': { moderate: 24, high: 0 },
 }
 
 /** The base phase of the made-up polarized file, which every week here is of. */
@@ -6597,7 +6797,13 @@ function weekPlanned({
  * heart rate. Reach it from `/calendar?plan=marked` or `/planning?plan=marked`.
  * The Over-unders of this week, under every scene, has one kind.
  */
-const SNAPSHOT = { ftp: 250, lthr: 165, threshold_pace: null, css: null }
+const SNAPSHOT = {
+  ftp: 250,
+  lthr: 165,
+  threshold_pace: null,
+  css: null,
+  run_lthr: null,
+}
 
 /**
  * The `triathlon` and `brick` scenes' plans hold every threshold: a threshold pace of
@@ -6608,6 +6814,7 @@ const TRIATHLON_SNAPSHOT = {
   lthr: 165,
   threshold_pace: 270,
   css: 100,
+  run_lthr: null,
 }
 
 const by = (
@@ -6623,6 +6830,7 @@ const by = (
   target,
   percent,
   metres: null,
+  hr_ceiling: null,
 })
 
 /** A ride's target and its percentages. */
@@ -6731,6 +6939,7 @@ const byPace = (
   target,
   percent,
   metres: null,
+  hr_ceiling: null,
 })
 const EASY_RUN: [[number, number], [number, number]] = [
   [307, 346],
@@ -6773,6 +6982,7 @@ const byCss = (
   target,
   percent: null,
   metres,
+  hr_ceiling: null,
 })
 
 /**
@@ -6794,6 +7004,54 @@ const SHORT_SWIM_INTERVALS: PlannedSessionDetail['steps'] = [
 ]
 const SHORT_SWIM_INTERVALS_TEXT =
   'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n6x\n- 100mtr 1:36/100m-1:39/100m Pace\n- 50mtr 1:48/100m-1:54/100m Pace\n\nCool-down\n- 200mtr 1:48/100m-1:54/100m Pace'
+
+/**
+ * Threshold 8-minute repeats, 75 min, of the `norwegian` scene: a 20 min
+ * warm-up, four times 8 min of work at 88–94% of FTP (250 × 0.88 = 220 W;
+ * 250 × 0.94 = 235 W) with 2 min of recovery, and a 15 min cool-down. 20 +
+ * 4 × (8 + 2) + 15 = 75 min. Each work step stays at or below 5 beats under
+ * the bike's LTHR of 165: 160 bpm.
+ */
+const THRESHOLD_8MIN: PlannedSessionDetail['steps'] = [
+  by('warmup', 20, 'ftp', EASY_BY_POWER.target, EASY_BY_POWER.percent),
+  {
+    count: 4,
+    steps: [
+      {
+        ...by('work', 8, 'ftp', [220, 235], [88, 94]),
+        hr_ceiling: { below_lthr: 5, beats: 160 },
+      },
+      by('recovery', 2, 'ftp', RECOVERY.target, RECOVERY.percent),
+    ],
+  },
+  by('cooldown', 15, 'ftp', COOL_DOWN.target, COOL_DOWN.percent),
+]
+const THRESHOLD_8MIN_TEXT =
+  'Warm-up\n- 20m 56-75%\n\n4x\n- 8m 88-94%\n- 2m 45-55%\n\nCool-down\n- 15m 45-65%'
+
+/**
+ * Threshold 6-minute run repeats, 53 min, of the `norwegian` scene: 15 min
+ * easy, four times 6 min at 92–97% (270 / 0.97 = 278.4, 278 s; 270 / 0.92 =
+ * 293.5, 293 s) with 1 min at 65–78% (346 s; 415 s), and 10 min easy. 15 +
+ * 4 × (6 + 1) + 10 = 53 min. Each work step stays at or below 5 beats under
+ * the run's LTHR, which was not confirmed: no beats.
+ */
+const THRESHOLD_6MIN_RUN: PlannedSessionDetail['steps'] = [
+  byPace('warmup', 900, ...EASY_RUN),
+  {
+    count: 4,
+    steps: [
+      {
+        ...byPace('work', 360, [278, 293], [92, 97]),
+        hr_ceiling: { below_lthr: 5, beats: null },
+      },
+      byPace('recovery', 60, [346, 415], [65, 78]),
+    ],
+  },
+  byPace('cooldown', 600, ...EASY_RUN),
+]
+const THRESHOLD_6MIN_RUN_TEXT =
+  'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 6m 4:38/km-4:53/km Pace\n- 1m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace'
 
 /** An easy run is one step at 78–88%, its text by length. */
 const EASY_RUN_TEXT: Record<number, string> = {
@@ -6823,6 +7081,10 @@ function stepsOf(
     return text
   }
   switch (one.title) {
+    case 'Threshold 8-minute repeats':
+      return { steps: THRESHOLD_8MIN, text: THRESHOLD_8MIN_TEXT }
+    case 'Threshold 6-minute run repeats':
+      return { steps: THRESHOLD_6MIN_RUN, text: THRESHOLD_6MIN_RUN_TEXT }
     case 'Short run intervals':
       return { steps: SHORT_RUN_INTERVALS, text: SHORT_RUN_INTERVALS_TEXT }
     case 'Short swim intervals':
@@ -7227,7 +7489,7 @@ const SENT_TO_PROVIDER = [
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
   "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, distance and duration.",
   "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, and the week's sums.",
-  'When it reads a planned session: its title, day, steps and targets, its template and level, why it was planned, and the thresholds it was made with.',
+  "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, what the plan was made from, and the brief its generated week was made with, with the reason you gave.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',

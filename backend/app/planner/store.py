@@ -64,6 +64,7 @@ from app.planner.reads import (
     fitness_of,
     loads_done,
     next_week,
+    reads_run_lthr,
     reference_load,
     week_windows,
 )
@@ -694,14 +695,27 @@ def _in_force(
 
 
 def _snapshot(
-    session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], monday: date
+    session: Session,
+    athlete_id: uuid.UUID,
+    sports: Sequence[Sport],
+    monday: date,
+    methodology: LoadedMethodology | None,
 ) -> Snapshot:
     """The thresholds of the planned `sports` in force on `monday`.
 
     The bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
     read only when its sport is planned, so a snapshot holds a threshold of a
-    sport only for a plan of it.
+    sport only for a plan of it. The run's LTHR only when the plan reads it by
+    `reads_run_lthr`: the run is planned and a run key template of the
+    methodology has a heart rate ceiling (the Norwegian step of stage 3); with
+    no methodology, none. It is never missing: without it the ceiling's beats
+    are None.
     """
+    run_lthr = (
+        _in_force(session, athlete_id, RUN, "lthr", monday)
+        if methodology is not None and reads_run_lthr(methodology, sports)
+        else None
+    )
     return Snapshot(
         ftp=_in_force(session, athlete_id, BIKE, "ftp", monday) if BIKE in sports else None,
         lthr=_in_force(session, athlete_id, BIKE, "lthr", monday) if BIKE in sports else None,
@@ -709,6 +723,7 @@ def _snapshot(
             _in_force(session, athlete_id, RUN, "threshold_pace", monday) if RUN in sports else None
         ),
         css=_in_force(session, athlete_id, SWIM, "css", monday) if SWIM in sports else None,
+        run_lthr=run_lthr,
     )
 
 
@@ -750,7 +765,9 @@ def week_reading(
     - the thresholds of the planned sports in force on the week's Monday (a
       ruling: plans read the value that holds on the plan date, spec 6): the
       bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
-      read only when its sport is planned; no heart rate of the run;
+      read only when its sport is planned; the run's LTHR only when a run key
+      template of the methodology has a heart rate ceiling (`reads_run_lthr`,
+      the Norwegian step of stage 3), never missing; no maximum heart rate;
     - the weekly template, the limits and the preferences as stored, defaults
       included;
     - the event from the event in force today (`event_and_closed`);
@@ -768,7 +785,7 @@ def week_reading(
     sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    snapshot = _snapshot(session, athlete_id, sports, week.first_day)
+    snapshot = _snapshot(session, athlete_id, sports, week.first_day, methodology)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(

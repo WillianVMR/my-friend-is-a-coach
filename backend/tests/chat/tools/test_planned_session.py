@@ -17,7 +17,7 @@ from app.api.athlete import NO_ATHLETE
 from app.api.plan import NO_SUCH_SESSION
 from app.chat.tools.planned_session import GET_PLANNED_SESSION
 from app.methodology.loader import Installed
-from app.planner.model import PlannedStep, Snapshot, reason_sentence
+from app.planner.model import PlannedHrCeiling, PlannedStep, Snapshot, reason_sentence
 from tests.api.made_up_plans import Made, edited, ftp_step, repeat, store_plan
 from tests.api.test_plan import an_athlete
 from tests.chat.tools.world import MONDAY, NOW, call, read, refusal
@@ -78,6 +78,8 @@ def test_a_session_is_its_page_with_each_target_in_the_field_of_its_unit(
             "target_s_per_100m": None,
             "percent_of_anchor": percent,
             "distance_m": None,
+            "hr_ceiling_bpm": None,
+            "hr_ceiling_beats_below_lthr": None,
         }
 
     assert call(
@@ -106,6 +108,7 @@ def test_a_session_is_its_page_with_each_target_in_the_field_of_its_unit(
             "lthr_bpm": 160.0,
             "threshold_pace_s_per_km": None,
             "css_s_per_100m": None,
+            "run_lthr_bpm": None,
         },
         "steps": [
             ftp("warmup", 600, [125, 150], [50, 60]),
@@ -136,6 +139,10 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
             },
             "percent_of_anchor": one["percent"],
             "distance_m": one["metres"],
+            "hr_ceiling_bpm": None if one["hr_ceiling"] is None else one["hr_ceiling"]["beats"],
+            "hr_ceiling_beats_below_lthr": None
+            if one["hr_ceiling"] is None
+            else one["hr_ceiling"]["below_lthr"],
         }
 
     brick = page["brick"]
@@ -163,6 +170,7 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
             "lthr_bpm": snapshot["lthr"],
             "threshold_pace_s_per_km": snapshot["threshold_pace"],
             "css_s_per_100m": snapshot["css"],
+            "run_lthr_bpm": snapshot["run_lthr"],
         },
         "steps": [
             {"times": one["count"], "steps": [step(inner) for inner in one["steps"]]}
@@ -216,6 +224,72 @@ def test_each_session_is_the_page_of_the_route(
         assert call(
             engine, installed, athlete_id, GET_PLANNED_SESSION, {"session_id": str(session_id)}
         ) == as_the_tool(page)
+
+
+def ceilinged_pace_step(beats: int | None) -> PlannedStep:
+    # Made up: 0.92-0.97 of the threshold speed at a threshold pace of 270 s/km:
+    # 270 / 0.97 = 278.35, 278 s/km; 270 / 0.92 = 293.48, 293 s/km; a ceiling 5 beats
+    # under the run's LTHR.
+    return PlannedStep(
+        kind="work",
+        seconds=360,
+        anchor="threshold_pace",
+        range=(0.92, 0.97),
+        power_equivalent=None,
+        resolved=(278, 293),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=beats),
+    )
+
+
+def test_a_step_s_heart_rate_ceiling_and_the_runs_lthr_are_given(
+    engine: Engine, installed: Installed, athlete_id: uuid.UUID, api: TestClient
+) -> None:
+    """A run planned with a made-up run's LTHR of 170, its ceiling 170 - 5 = 165 bpm, and
+    one planned without it, its ceiling with no beats; both as the page says them."""
+    with_lthr, without = store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [
+            Made(
+                TUESDAY,
+                time(7, 0),
+                "Made-up threshold run",
+                50.0,
+                ceilinged_pace_step(165),
+                sport="run",
+                environment="outdoor",
+                reason="key",
+                snapshot=Snapshot(ftp=None, lthr=None, threshold_pace=270.0, run_lthr=170.0),
+            ),
+            Made(
+                date(2027, 1, 21),
+                time(7, 0),
+                "Made-up threshold run without the LTHR",
+                50.0,
+                ceilinged_pace_step(None),
+                sport="run",
+                environment="outdoor",
+                reason="key",
+                snapshot=Snapshot(ftp=None, lthr=None, threshold_pace=270.0),
+            ),
+        ],
+        made_at=NOW,
+    )
+
+    first = call(engine, installed, athlete_id, GET_PLANNED_SESSION, {"session_id": str(with_lthr)})
+    second = call(engine, installed, athlete_id, GET_PLANNED_SESSION, {"session_id": str(without)})
+
+    assert first["made_with"]["run_lthr_bpm"] == 170.0
+    assert [
+        (one["hr_ceiling_bpm"], one["hr_ceiling_beats_below_lthr"]) for one in first["steps"]
+    ] == [(165, 5)]
+    assert second["made_with"]["run_lthr_bpm"] is None
+    assert [
+        (one["hr_ceiling_bpm"], one["hr_ceiling_beats_below_lthr"]) for one in second["steps"]
+    ] == [(None, 5)]
+    for session_id, result in ((with_lthr, first), (without, second)):
+        assert result == as_the_tool(read(api, f"/api/v1/plan/sessions/{session_id}"))
 
 
 def test_a_session_not_found_is_refused_with_the_routes_sentence(

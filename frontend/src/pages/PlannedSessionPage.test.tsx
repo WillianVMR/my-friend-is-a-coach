@@ -54,13 +54,20 @@ const OUTDOORS: Partial<PlannedSessionDetail> = {
       target: [112, 133],
       percent: [70, 83],
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: '- 1h30m 70-83% LTHR',
 }
 
 /** Made up: a plan that holds every threshold, 270 s per km and 100 s per 100 m. */
-const EVERY = { ftp: 250, lthr: 160, threshold_pace: 270, css: 100 }
+const EVERY = {
+  ftp: 250,
+  lthr: 160,
+  threshold_pace: 270,
+  css: 100,
+  run_lthr: null,
+}
 
 /**
  * A run on the treadmill, made up: targets of 270 s per km over the fraction,
@@ -86,6 +93,7 @@ const RUN: Partial<PlannedSessionDetail> = {
       target: [307, 346],
       percent: [78, 88],
       metres: null,
+      hr_ceiling: null,
     },
     {
       count: 4,
@@ -97,6 +105,7 @@ const RUN: Partial<PlannedSessionDetail> = {
           target: [245, 260],
           percent: [104, 110],
           metres: null,
+          hr_ceiling: null,
         },
         {
           kind: 'recovery',
@@ -105,6 +114,7 @@ const RUN: Partial<PlannedSessionDetail> = {
           target: [346, 415],
           percent: [65, 78],
           metres: null,
+          hr_ceiling: null,
         },
       ],
     },
@@ -115,6 +125,7 @@ const RUN: Partial<PlannedSessionDetail> = {
       target: [307, 346],
       percent: [78, 88],
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: 'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 4m 4:05/km-4:20/km Pace\n- 3m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace',
@@ -139,6 +150,7 @@ const SWIM: Partial<PlannedSessionDetail> = {
       target: [108, 114],
       percent: null,
       metres: 400,
+      hr_ceiling: null,
     },
     {
       kind: 'work',
@@ -147,6 +159,7 @@ const SWIM: Partial<PlannedSessionDetail> = {
       target: [96, 99],
       percent: null,
       metres: null,
+      hr_ceiling: null,
     },
   ],
   text: 'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n- 5m 1:36/100m-1:39/100m Pace',
@@ -232,7 +245,13 @@ describe('the page of a planned session', () => {
   it('says None for a threshold it was made without', async () => {
     backend({
       [SESSION]: session({
-        snapshot: { ftp: 250, lthr: null, threshold_pace: null, css: null },
+        snapshot: {
+          ftp: 250,
+          lthr: null,
+          threshold_pace: null,
+          css: null,
+          run_lthr: null,
+        },
       }),
     })
 
@@ -297,6 +316,7 @@ describe('the page of a planned session', () => {
             target: [250, 250],
             percent: [100, 100],
             metres: null,
+            hr_ceiling: null,
           },
         ],
       }),
@@ -321,6 +341,7 @@ describe('the page of a planned session', () => {
             target: [307, 338],
             percent: [80, 88],
             metres: null,
+            hr_ceiling: null,
           },
           {
             kind: 'work',
@@ -330,6 +351,7 @@ describe('the page of a planned session', () => {
             target: [113, 119],
             percent: null,
             metres: 400,
+            hr_ceiling: null,
           },
         ],
       }),
@@ -707,5 +729,259 @@ describe('the marks of a planned session and the way to change it (step 12 of st
     expect(
       screen.getByRole('link', { name: 'Change it on Planning' }),
     ).toHaveAttribute('href', '/planning')
+  })
+})
+
+/** A paragraph whose whole text is `text`, a link inside it or not. */
+const paragraph = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && element.textContent === text
+
+/** A step of a ride by power, made up, with a heart rate ceiling or none. */
+const rideStep = (
+  kind: 'warmup' | 'work' | 'recovery',
+  seconds: number,
+  target: [number, number],
+  percent: [number, number],
+  hr_ceiling: { below_lthr: number; beats: number | null } | null = null,
+) => ({
+  kind,
+  seconds,
+  anchor: 'ftp' as const,
+  target,
+  percent,
+  metres: null,
+  hr_ceiling,
+})
+
+/**
+ * Threshold 8-minute repeats, made up: a 20 min warm-up, then four times 8
+ * min at 220–235 W with 2 min easy, each work step at or below 155 bpm, 5
+ * beats below the bike's LTHR of 160. 20 + 4 × (8 + 2) = 60 min.
+ */
+const THRESHOLD_RIDE: Partial<PlannedSessionDetail> = {
+  title: 'Threshold 8-minute repeats',
+  seconds: 3600,
+  steps: [
+    rideStep('warmup', 1200, [140, 188], [56, 75]),
+    {
+      count: 4,
+      steps: [
+        rideStep('work', 480, [220, 235], [88, 94], {
+          below_lthr: 5,
+          beats: 155,
+        }),
+        rideStep('recovery', 120, [113, 138], [45, 55]),
+      ],
+    },
+  ],
+  text: 'Warm-up\n- 20m 56-75%\n\n4x\n- 8m 88-94%\n- 2m 45-55%',
+}
+
+/**
+ * Threshold 6-minute run repeats, made up: four times 6 min at 4:38–4:53/km
+ * with 1 min easy, each work step at least 5 beats below the run's LTHR,
+ * which the plan did not have: no beats.
+ */
+const THRESHOLD_RUN: Partial<PlannedSessionDetail> = {
+  title: 'Threshold 6-minute run repeats',
+  seconds: 1680,
+  sport: 'run',
+  environment: 'outdoor',
+  snapshot: EVERY,
+  steps: [
+    {
+      count: 4,
+      steps: [
+        {
+          kind: 'work',
+          seconds: 360,
+          anchor: 'threshold_pace',
+          target: [278, 293],
+          percent: [92, 97],
+          metres: null,
+          hr_ceiling: { below_lthr: 5, beats: null },
+        },
+        {
+          kind: 'recovery',
+          seconds: 60,
+          anchor: 'threshold_pace',
+          target: [346, 415],
+          percent: [65, 78],
+          metres: null,
+          hr_ceiling: null,
+        },
+      ],
+    },
+  ],
+  text: '4x\n- 6m 4:38/km-4:53/km Pace\n- 1m 5:46/km-6:55/km Pace',
+}
+
+describe('the heart rate ceiling of a planned session (the Norwegian step of stage 3)', () => {
+  it('says under a repeat’s one work step the ceiling in beats and how far below LTHR it is', async () => {
+    backend({ [SESSION]: session(THRESHOLD_RIDE) })
+
+    renderApp(PAGE)
+
+    await heading('Threshold 8-minute repeats')
+    expect(
+      screen.getAllByText(
+        paragraph('Heart rate at or below 155 bpm (5 beats below LTHR).'),
+      ),
+    ).toHaveLength(1)
+    const repeated = screen.getByRole('list', { name: '4 ×' })
+    expect(lines(repeated)).toEqual([
+      'Work · 8 min · 220–235 W · 88–94% of FTPHeart rate at or below 155 bpm (5 beats below LTHR).',
+      'Recovery · 2 min · 113–138 W · 45–55% of FTP',
+    ])
+  })
+
+  it('says once, under a repeat, the ceiling its work steps share', async () => {
+    const work = rideStep('work', 240, [220, 235], [88, 94], {
+      below_lthr: 5,
+      beats: 155,
+    })
+    backend({
+      [SESSION]: session({
+        ...THRESHOLD_RIDE,
+        steps: [{ count: 3, steps: [work, work] }],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('Threshold 8-minute repeats')
+    expect(
+      screen.getAllByText(
+        paragraph('Heart rate at or below 155 bpm (5 beats below LTHR).'),
+      ),
+    ).toHaveLength(1)
+    // Not under a step: the repeat's steps read as they would without it.
+    expect(lines(screen.getByRole('list', { name: '3 ×' }))).toEqual([
+      'Work · 4 min · 220–235 W · 88–94% of FTP',
+      'Work · 4 min · 220–235 W · 88–94% of FTP',
+    ])
+  })
+
+  it('says a ceiling without beats as beats below the LTHR, and leads to the thresholds in Settings to confirm the run’s LTHR', async () => {
+    backend({ [SESSION]: session(THRESHOLD_RUN) })
+
+    renderApp(PAGE)
+
+    await heading('Threshold 6-minute run repeats')
+    expect(
+      screen.getByText(
+        paragraph(
+          "Heart rate at least 5 beats below your LTHR. Confirm the run's LTHR in Settings to see it in beats.",
+        ),
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: "Confirm the run's LTHR in Settings" }),
+    ).toHaveAttribute('href', '/settings#thresholds')
+  })
+
+  it('says a ride’s ceiling under its own step when it is not in a repeat, and names the bike’s LTHR', async () => {
+    backend({
+      [SESSION]: session({
+        title: 'Made-up threshold block',
+        seconds: 1200,
+        steps: [
+          rideStep('work', 1200, [220, 235], [88, 94], {
+            below_lthr: 1,
+            beats: null,
+          }),
+        ],
+        text: '- 20m 88-94%',
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('Made-up threshold block')
+    const [step] = Array.from(
+      screen.getByRole('list', { name: 'Steps' }).children,
+    )
+    // One beat, said in the singular.
+    expect(step).toHaveTextContent(
+      "Work · 20 min · 220–235 W · 88–94% of FTPHeart rate at least 1 beat below your LTHR. Confirm the bike's LTHR in Settings to see it in beats.",
+    )
+    expect(
+      screen.getByRole('link', { name: "Confirm the bike's LTHR in Settings" }),
+    ).toHaveAttribute('href', '/settings#thresholds')
+  })
+
+  it('says each work step’s own ceiling when a repeat’s steps do not share one', async () => {
+    backend({
+      [SESSION]: session({
+        ...THRESHOLD_RIDE,
+        steps: [
+          {
+            count: 2,
+            steps: [
+              rideStep('work', 480, [220, 235], [88, 94], {
+                below_lthr: 5,
+                beats: 155,
+              }),
+              rideStep('work', 480, [220, 235], [88, 94], {
+                below_lthr: 3,
+                beats: 157,
+              }),
+            ],
+          },
+        ],
+      }),
+    })
+
+    renderApp(PAGE)
+
+    await heading('Threshold 8-minute repeats')
+    const repeated = screen.getByRole('list', { name: '2 ×' })
+    expect(lines(repeated)).toEqual([
+      'Work · 8 min · 220–235 W · 88–94% of FTPHeart rate at or below 155 bpm (5 beats below LTHR).',
+      'Work · 8 min · 220–235 W · 88–94% of FTPHeart rate at or below 157 bpm (3 beats below LTHR).',
+    ])
+  })
+
+  it('says no ceiling for a session without one', async () => {
+    backend({ [SESSION]: json(planSessionExample) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(screen.queryByText(/Heart rate at/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /LTHR in Settings/ })).toBeNull()
+  })
+
+  it('names the run’s LTHR among the thresholds of a run when the plan read one', async () => {
+    backend({
+      [SESSION]: session({
+        ...THRESHOLD_RUN,
+        snapshot: { ...EVERY, run_lthr: 170 },
+      }),
+    })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ 'Threshold pace': '4:30/km', LTHR: '170 bpm' })
+  })
+
+  it('names no LTHR for a run when the plan read none', async () => {
+    backend({ [SESSION]: session(THRESHOLD_RUN) })
+
+    renderApp(PAGE)
+
+    expect(
+      figures(
+        await screen.findByRole('group', {
+          name: 'The thresholds the targets came from',
+        }),
+      ),
+    ).toEqual({ 'Threshold pace': '4:30/km' })
   })
 })

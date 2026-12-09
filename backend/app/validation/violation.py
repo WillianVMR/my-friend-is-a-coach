@@ -478,6 +478,28 @@ CASES: tuple[Case, ...] = (
         "seconds",
         "The time of this step by distance is not what its distance takes at its pace.",
     ),
+    # A work step's heart rate ceiling (spec 9.5; the Norwegian step of stage 3):
+    # measured is the step's ceiling, bound what its snapshot gives or the sane
+    # bound it broke, in beats per minute; for `hr_ceiling_not_derived`, both
+    # only when both are numbers.
+    Case(
+        "S-TARGET",
+        "hr_ceiling_not_derived",
+        "beats per minute",
+        "This step's heart rate ceiling is not what its snapshot gives.",
+    ),
+    Case(
+        "S-TARGET",
+        "hr_ceiling_below_min",
+        "beats per minute",
+        "This step's heart rate ceiling is below the lowest a heart rate target can be.",
+    ),
+    Case(
+        "S-TARGET",
+        "hr_ceiling_above_max",
+        "beats per minute",
+        "This step's heart rate ceiling is above the highest a heart rate target can be.",
+    ),
     # B-RECOVERY: measured is the length of the run of build weeks, bound the
     # most build weeks in a row the rule leaves room for, N - 1, N the
     # recovery_week_every of the phase of the week at fault, in weeks.
