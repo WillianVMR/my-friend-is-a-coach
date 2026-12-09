@@ -101,3 +101,23 @@ def summarize(week: Week, done: Iterable[Done], series: Mapping[date, Standing])
         standing=series[as_of] if as_of is not None else None,
         as_of=as_of,
     )
+
+
+def block_first_day(test_day: date, weeks: int) -> date:
+    """The first day of a marker goal's focus block of `weeks` weeks (spec 3.2, 10.2).
+
+    The block ends with the test week, the week that holds `test_day`, and
+    begins on the first day of the week `weeks - 1` weeks before it. Worked out
+    when read and stored nowhere.
+    """
+    return week_of(test_day).first_day - timedelta(weeks=weeks - 1)
+
+
+def block_last_day_from(today: date, weeks: int) -> date:
+    """The last day of a block of `weeks` weeks counted from next week.
+
+    Next week is the week after the one that holds `today`. The day a marker
+    goal's form starts from for that length (ruling 4 of step 16 of stage 3).
+    """
+    next_week = week_of(today).last_day + timedelta(days=1)
+    return next_week + timedelta(weeks=weeks) - timedelta(days=1)
