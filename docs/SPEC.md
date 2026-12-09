@@ -9841,9 +9841,9 @@ their forms (15.4).
   `refused`, its sentence as Generate's route writes it, and the brief, its key
   sessions named as the phase names them. When the week is built, the result says
   what Generate would answer if the athlete pressed now, from
-  `what_generate_answers` (10.2): `in_the_way`, "That week holds a locked session.
-  Unlock it before the week is generated again" without its last full stop, else
-  null; `replaces`, the week is planned; `edited`, the planned week was changed by
+  `what_generate_answers` (10.2): `in_the_way`, `HOLDS_LOCKED`'s sentence as step
+  14 of stage 3 made it, "That week holds a locked session. Make it again around
+  what is locked, or unlock it first" without its last full stop, else null; `replaces`, the week is planned; `edited`, the planned week was changed by
   hand; `same_as_planned`, the plan stored is the one this brief makes, so
   generating writes nothing. A draft's week has never begun (10.2), so `in_the_way`
   is never `ALREADY_BEGUN`. The week built is `made_week`'s, selected and renamed,
@@ -9981,20 +9981,28 @@ step C1 every turn was sent `coach.md` alone.
   preference, which are Settings', as is a wish that holds every week, since the
   coach keeps nothing between conversations. Among a tool's fixed refusals the
   prompt names a draft's: a reason missing, too long or with a number, and a brief
-  that names a sport or day twice, sets nothing or fits no week. With no brief, the
-  methodology fills what a brief leaves out but the split, which is the athlete's
-  own split if the plan read one (`made_from.own_split`), else the application's
-  default. Since the athlete's ruling of 2026-12-09 on the ceiling (below) the
-  prompt also says what step 15 of stage 3 brought: the athlete's own split is a
-  standing preference set on Settings, and the split a week aims at is the week's
-  brief's, then the athlete's own split, then the application's default
-  (`split.source` and `split.with_no_brief` of `get_brief_options` say whose);
-  `get_athlete_state` gives the event's discipline, format and legs, and
-  `get_plan` the own split a plan was made with (`own_split`) and whether the event
-  changed since (`event_changed`); and the plan trains the profile's sports
-  whatever the event, a format changing no split (10.2). Step 3.14's actions on
-  Planning, "Make again" and "Apply thresholds", are not on `main` and the prompt
-  names neither until that step merges (R136). The test that the prompt names
+  that names a sport or day twice, sets nothing or fits no week. Since the
+  athlete's ruling of 2026-12-09 on the ceiling (below, `6446a6c`) it also says
+  what step 15 of stage 3 and step 14 of stage 3 brought. The athlete's own split
+  by sport is among the preferences on Settings, and a week's shares come from its
+  brief's split, else the athlete's own split when it names exactly the plan's
+  sports, else the application's default, never the methodology's; a split a draft
+  leaves unset keeps the shares `get_brief_options` gives for no brief, and one it
+  sets overrides the athlete's own for that week only. The plan keeps the own split
+  it was made from, and `get_plan` says whether a threshold or the event has
+  changed since, an event whose day has passed being no change; the week stays as
+  made, and generating it again plans for the event in force. The plan trains the
+  profile's sports whatever the event and counts back from its day, and a
+  triathlon's format and legs, in `get_athlete_state`, change nothing in the plan.
+  On Planning a generated week may offer Make again, which builds it again with
+  its own brief around the days gone by, locked sessions, and skipped and deleted
+  ones, and Apply thresholds, offered while a threshold has changed, which sets its
+  sessions from today on, locked ones too, on the thresholds in force; each is
+  previewed before it is applied, and the tools show such a week as it stands, not
+  which change made it so. After Apply thresholds `get_plan` stops saying a
+  threshold changed but still lists those the plan was made with, and
+  `get_planned_session`'s `made_with` names the thresholds in force. The coach runs
+  neither action: it stores and generates nothing. The test that the prompt names
   every tool reads every tool's name, not only those that start with `get_`, and
   holds that every name the prompt writes that starts as a tool's does is a tool.
 
@@ -10039,8 +10047,9 @@ against the code.
   the checker for that merge, 17; the ceiling raised to 2,700 for the drafting of
   step C3 of the coach, a ruling of the orchestrator approved with the plan,
   reached as built, the room made by cutting words that carried nothing; and to
-  2,900 by the athlete's ruling of 2026-12-09, for what step 15 of stage 3 added
-  and the prompt was silent on, above). The notes are held apart,
+  2,900 by the athlete's ruling of 2026-12-09, for what step 15 and step 14 of
+  stage 3 added and the prompt was silent on, above; at the ceiling of 2,900 as
+  built). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   about twice the words of one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
