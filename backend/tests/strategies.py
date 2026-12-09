@@ -99,7 +99,13 @@ from app.planner.model import (
     Snapshot,
     StepKind,
 )
-from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
+from app.planner.outline import (
+    WEEKS_WITHOUT_EVENT,
+    OutlineInputs,
+    OutlineWeek,
+    SetBy,
+    WeekKind,
+)
 from app.planner.plan import Before, Event, PlanInputs
 from app.planner.sessions import anchors, can_resolve, fill_session, key_session
 from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
@@ -425,15 +431,22 @@ def mondays() -> st.SearchStrategy[date]:
 
 
 @st.composite
-def outline_inputs(draw: st.DrawFn) -> OutlineInputs:
-    """Inputs an outline is built from, every one in its range."""
+def outline_inputs(draw: st.DrawFn, events: str | None = None) -> OutlineInputs:
+    """Inputs an outline is built from, every one in its range.
+
+    `events` (step 15 of stage 3, part 2), off by default, drawn last so every
+    other value is drawn as before: `"near"` draws up to three events of any
+    priority from the week before the first to the week after the last,
+    `"far"` one to three whose days and lighter days all fall before the first
+    Monday or after the last Sunday.
+    """
     made = draw(made_up())
     methodology = load_made_up(made)
     first = draw(mondays())
     # An event from the first Monday to 40 weeks on, on any weekday.
     event = draw(st.none() | st.integers(0, 40 * 7 + 6).map(lambda days: first + timedelta(days)))
     length = made.build_weeks + made.recovery_weeks
-    return OutlineInputs(
+    drawn = OutlineInputs(
         methodology=methodology,
         first_week=week_of(first),
         event_day=event,
@@ -443,6 +456,24 @@ def outline_inputs(draw: st.DrawFn) -> OutlineInputs:
         ceilings={name: draw(LOADS) for name in PHASE_NAMES if draw(st.booleans())},
         first_position=0 if event is not None else draw(st.integers(0, length - 1)),
     )
+    if events is None:
+        return drawn
+    last = (
+        week_of(event).last_day
+        if event is not None
+        else first + timedelta(weeks=WEEKS_WITHOUT_EVENT, days=-1)
+    )
+    if events == "near":
+        days = [first + timedelta(days=offset) for offset in range(-7, (last - first).days + 8)]
+        found = draw(st.lists(an_event(days), max_size=_EVENTS_MAX))
+    else:
+        # Before the first Monday, or far enough after the last Sunday that five
+        # lighter days still fall after it.
+        days = [first - timedelta(days=offset) for offset in range(1, 29)] + [
+            last + timedelta(days=offset) for offset in range(6, 34)
+        ]
+        found = draw(st.lists(an_event(days), min_size=1, max_size=_EVENTS_MAX))
+    return replace(drawn, events=tuple(found))
 
 
 # --- a planned week ---------------------------------------------------------------------
