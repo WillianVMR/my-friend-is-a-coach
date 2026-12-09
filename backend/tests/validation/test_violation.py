@@ -33,6 +33,7 @@ SPEC_TABLE = [
     ("W-HOURS", "week"),
     ("W-CROSS", "week"),
     ("W-LONG", "week"),
+    ("W-EVENT", "week"),
     ("S-WINDOW", "session"),
     ("S-BRICK", "day"),
     ("S-DAYMAX", "day"),
@@ -87,10 +88,33 @@ def test_the_cross_sport_rules_fail_four_ways() -> None:
     ]
 
 
-def test_the_table_holds_seventeen_invariants() -> None:
+def test_the_table_holds_eighteen_invariants() -> None:
     # Fourteen of step 9, W-LONG and S-LENGTH, which bring back two bounds of
-    # the methodology file, and S-BRICK of the brick step of stage 3.
-    assert len(INVARIANTS) == 17
+    # the methodology file, S-BRICK of the brick step of stage 3 and W-EVENT of
+    # step 15 of stage 3.
+    assert len(INVARIANTS) == 18
+
+
+def test_the_lighter_days_fail_three_ways() -> None:
+    assert [(one.name, one.unit, one.sentence) for one in CASES if one.invariant == "W-EVENT"] == [
+        (
+            "key_on_light_day",
+            None,
+            "A key session on a lighter day before a B event: the days before the event hold "
+            "no key session.",
+        ),
+        (
+            "brick_on_light_day",
+            None,
+            "A brick on a lighter day before a B event: the days before the event hold no brick.",
+        ),
+        (
+            "longer_than_least",
+            "seconds",
+            "A session on a lighter day before a B event lasts longer than its easy "
+            "template's shortest.",
+        ),
+    ]
 
 
 def test_a_run_of_hard_days_fails_two_ways_in_days() -> None:

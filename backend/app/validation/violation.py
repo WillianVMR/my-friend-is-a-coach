@@ -32,6 +32,7 @@ InvariantId = Literal[
     "W-HOURS",
     "W-CROSS",
     "W-LONG",
+    "W-EVENT",
     "S-WINDOW",
     "S-BRICK",
     "S-DAYMAX",
@@ -88,6 +89,12 @@ INVARIANTS: tuple[Invariant, ...] = (
         "week",
         "No session that is not a key session is more than the methodology's share of the "
         "week's planned time",
+    ),
+    Invariant(
+        "W-EVENT",
+        "week",
+        "The lighter days before a B event hold no key session, no brick and no session "
+        "longer than its easy template's least",
     ),
     Invariant(
         "S-WINDOW",
@@ -259,6 +266,29 @@ CASES: tuple[Case, ...] = (
         "share",
         "This session is a larger share of the week's planned time than the methodology "
         "allows a long session.",
+    ),
+    # W-EVENT (step 15 of stage 3): a key session and a brick on a lighter day
+    # have no number, as S-BRICK's key leg; a session longer than its least is
+    # measured by its seconds, bound the least the builder gives its slot.
+    Case(
+        "W-EVENT",
+        "key_on_light_day",
+        None,
+        "A key session on a lighter day before a B event: the days before the event hold "
+        "no key session.",
+    ),
+    Case(
+        "W-EVENT",
+        "brick_on_light_day",
+        None,
+        "A brick on a lighter day before a B event: the days before the event hold no brick.",
+    ),
+    Case(
+        "W-EVENT",
+        "longer_than_least",
+        "seconds",
+        "A session on a lighter day before a B event lasts longer than its easy template's "
+        "shortest.",
     ),
     # S-WINDOW: no number.
     Case(

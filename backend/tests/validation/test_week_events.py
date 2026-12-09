@@ -6,21 +6,26 @@ days in a row unless a test changes it. Every number and day is made up, and
 each expected answer is worked out from the rule by hand.
 """
 
-from datetime import date, timedelta
+from dataclasses import replace
+from datetime import date, time, timedelta
 from pathlib import Path
 
 import pytest
 
 from app.methodology.loader import LoadedMethodology
+from app.planner.fill import _fit
 from app.planner.model import EventDay, PlannedSession
+from app.validation.week import easy_least
 from tests.validation.weeks import (
     BEFORE,
+    FRIDAY,
     MONDAY,
     SATURDAY,
     SUNDAY,
     THURSDAY,
     TUESDAY,
     WEDNESDAY,
+    by_heart_rate,
     check,
     context,
     high,
@@ -29,11 +34,12 @@ from tests.validation.weeks import (
     methodology,
     planned,
     ride,
+    run,
     set_rule,
 )
 
 
-def an(day: object, priority: str = "C", light_days: int = 0) -> EventDay:
+def an(day: date, priority: str = "C", light_days: int = 0) -> EventDay:
     return EventDay(day=day, priority=priority, light_days=light_days)  # type: ignore[arg-type]
 
 
@@ -265,3 +271,152 @@ def test_without_events_a_run_is_reported_only_by_the_rule_before_events(
     assert check(week, context(most_in_row(tmp_path), before=before), "W-HARDROW") == [
         ("too_many_in_row", MONDAY, None, 3, 1)
     ]
+
+
+# --- W-EVENT ----------------------------------------------------------------------------
+
+# A B event on Thursday with three lighter days: Monday, Tuesday and Wednesday.
+B_ON_THURSDAY = (an(THURSDAY, "B", 3),)
+EASY_TRAINER = "bike_made_up_easy_trainer"  # 45m to 1h30m in the made-up file
+EASY_OUTDOOR = "bike_made_up_easy_outdoor"  # 1h to 3h
+
+
+def easy_ride(day: date, seconds: int, *, start: time = time(6, 0)) -> PlannedSession:
+    """An easy ride of the made-up file's trainer template, of `seconds`."""
+    return replace(ride(low(seconds), day=day, start=start), template_id=EASY_TRAINER)
+
+
+def test_a_key_session_on_a_lighter_day_is_reported_at_it(tmp_path: Path) -> None:
+    week = planned(key_ride(TUESDAY), key_ride(FRIDAY))
+    ctx = context(methodology(tmp_path), events=B_ON_THURSDAY)
+
+    assert check(week, ctx, "W-EVENT") == [("key_on_light_day", TUESDAY, time(6, 0), None, None)]
+
+
+def test_a_brick_on_a_lighter_day_is_reported_once_at_its_first_leg(tmp_path: Path) -> None:
+    # A ride from 07:00 to 08:00 then a run from 08:00 to 09:00 on Wednesday:
+    # once, at the ride, the first leg by start.
+    legs = (
+        replace(ride(day=WEDNESDAY, start=time(7, 0)), brick=1),
+        replace(run(day=WEDNESDAY, start=time(8, 0)), brick=2),
+    )
+    week = planned(*legs)
+    ctx = context(methodology(tmp_path), events=B_ON_THURSDAY)
+
+    assert check(week, ctx, "W-EVENT") == [
+        ("brick_on_light_day", WEDNESDAY, time(7, 0), None, None)
+    ]
+
+
+def test_a_key_leg_on_a_lighter_day_is_a_key_session_there_and_its_day_a_brick(
+    tmp_path: Path,
+) -> None:
+    # The run leg is key: it is reported as a key session, and its day once as a
+    # brick at the first leg; neither leg is held to a length.
+    legs = (
+        replace(easy_ride(MONDAY, 5_400, start=time(7, 0)), brick=1),
+        replace(run(day=MONDAY, start=time(8, 30), key=True), brick=2),
+    )
+    week = planned(*legs)
+    ctx = context(methodology(tmp_path), events=B_ON_THURSDAY)
+
+    assert check(week, ctx, "W-EVENT") == [
+        ("brick_on_light_day", MONDAY, time(7, 0), None, None),
+        ("key_on_light_day", MONDAY, time(8, 30), None, None),
+    ]
+
+
+def test_an_easy_session_at_its_templates_least_passes(tmp_path: Path) -> None:
+    # 45 minutes, 2,700 s, a multiple of five minutes: the least is 2,700 s.
+    week = planned(easy_ride(MONDAY, 2_700), easy_ride(TUESDAY, 2_700))
+
+    assert check(week, context(methodology(tmp_path), events=B_ON_THURSDAY), "W-EVENT") == []
+
+
+def test_an_easy_session_longer_than_its_least_is_reported_by_its_seconds(tmp_path: Path) -> None:
+    # 50 minutes on Tuesday against a least of 45: 3,000 s over 2,700 s. A
+    # long ride is held to it too, and an outdoor ride to its own least, 1h.
+    week = planned(
+        easy_ride(TUESDAY, 3_000),
+        replace(
+            ride(by_heart_rate(3_900), day=WEDNESDAY, environment="outdoor", reason="long"),
+            template_id=EASY_OUTDOOR,
+        ),
+    )
+    ctx = context(methodology(tmp_path), events=B_ON_THURSDAY)
+
+    assert check(week, ctx, "W-EVENT") == [
+        ("longer_than_least", TUESDAY, time(6, 0), 3_000, 2_700),
+        ("longer_than_least", WEDNESDAY, time(6, 0), 3_900, 3_600),
+    ]
+
+
+def test_the_least_is_the_templates_shortest_rounded_up_to_five_minutes(tmp_path: Path) -> None:
+    # A least of 47 minutes is planned as 50: 3,000 s passes, 3,300 s does not.
+    def at_47(data: dict[str, object]) -> None:
+        data["fill_sessions"]["templates"][0]["duration"]["min"] = "47m"  # type: ignore[index]
+
+    loaded = methodology(tmp_path, at_47)
+    template = loaded.phase("build").fill_sessions.templates[0]
+    week = planned(easy_ride(MONDAY, 3_000), easy_ride(TUESDAY, 3_300))
+
+    assert template.id == EASY_TRAINER
+    assert easy_least(template) == 3_000
+    # The builder gives a slot of it the same least, in a window of two hours.
+    assert _fit(7_200, [template]) == (template, 3_000, 5_400)
+    assert check(week, context(loaded, events=B_ON_THURSDAY), "W-EVENT") == [
+        ("longer_than_least", TUESDAY, time(6, 0), 3_300, 3_000)
+    ]
+
+
+def test_a_session_of_no_fill_template_of_the_phase_is_held_to_no_length(tmp_path: Path) -> None:
+    # `made_up_ride` is no template of the file; the trainer template's id on an
+    # outdoor ride is not that template either.
+    week = planned(
+        ride(low(7_200), day=MONDAY),
+        replace(
+            ride(by_heart_rate(7_200), day=TUESDAY, environment="outdoor"),
+            template_id=EASY_TRAINER,
+        ),
+    )
+
+    assert check(week, context(methodology(tmp_path), events=B_ON_THURSDAY), "W-EVENT") == []
+
+
+def test_days_that_are_not_lighter_days_are_not_judged(tmp_path: Path) -> None:
+    # Thursday is the event's own day (S-WINDOW's, when it has no window),
+    # Friday to Sunday are after it.
+    week = planned(
+        key_ride(THURSDAY),
+        easy_ride(FRIDAY, 5_400),
+        replace(ride(day=SATURDAY, start=time(7, 0)), brick=1),
+        replace(run(day=SATURDAY, start=time(8, 0)), brick=2),
+        key_ride(SUNDAY),
+    )
+
+    assert check(week, context(methodology(tmp_path), events=B_ON_THURSDAY), "W-EVENT") == []
+
+
+def test_lighter_days_in_the_week_before_judge_nothing_of_this_week(tmp_path: Path) -> None:
+    # A B event on Monday with three lighter days: Friday to Sunday of the week before.
+    week = planned(key_ride(TUESDAY), easy_ride(WEDNESDAY, 5_400))
+    ctx = context(methodology(tmp_path), events=(an(MONDAY, "B", 3),))
+
+    assert check(week, ctx, "W-EVENT") == []
+
+
+def test_lighter_days_of_a_b_event_next_week_reach_into_this_week(tmp_path: Path) -> None:
+    # A B event on the next Tuesday with three lighter days: Saturday, Sunday
+    # and the next Monday.
+    week = planned(key_ride(FRIDAY), key_ride(SUNDAY))
+    ctx = context(methodology(tmp_path), events=(an(SUNDAY + timedelta(days=2), "B", 3),))
+
+    assert check(week, ctx, "W-EVENT") == [("key_on_light_day", SUNDAY, time(6, 0), None, None)]
+
+
+@pytest.mark.parametrize("priority", ["A", "C"])
+def test_an_a_or_a_c_event_has_no_lighter_days(tmp_path: Path, priority: str) -> None:
+    week = planned(key_ride(TUESDAY), easy_ride(WEDNESDAY, 5_400))
+    ctx = context(methodology(tmp_path), events=(an(THURSDAY, priority),))
+
+    assert check(week, ctx, "W-EVENT") == []

@@ -32,8 +32,8 @@ from app.methodology.primitives import (
     MaxSessionsPerDay,
     MinHoursBetweenKeySessions,
 )
-from app.methodology.schema import Methodology, Sport
-from app.planner.events import event_days, keys_given_up
+from app.methodology.schema import FillTemplate, Methodology, Sport
+from app.planner.events import event_days, keys_given_up, light_days
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -104,6 +104,21 @@ _TARGET_BOUNDS: dict[Anchor, _TargetBounds] = {
 SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
+
+# Easy sessions are planned in steps of five minutes, in seconds. The week
+# builder plans by it (`app.planner.fill`, which names it too), and W-EVENT reads
+# the least the builder gives a slot (`easy_least`).
+STEP = 300
+
+
+def easy_least(template: FillTemplate) -> int:
+    """The least the week builder gives a slot of the fill template: its `duration.min`
+    rounded up to a `STEP`.
+
+    The builder's slots take it (`app.planner.fill._fit`), and W-EVENT holds a
+    session on a lighter day to it: one function, so the two cannot differ.
+    """
+    return math.ceil(template.duration.min / STEP) * STEP
 
 
 def after_a_long_ride(day: date, long_ride_days: Collection[date]) -> bool:
@@ -506,6 +521,61 @@ def _long_session(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
                 )
 
 
+def _lighter_days(
+    week: PlannedWeek, phase: Methodology, events: Collection[EventDay]
+) -> Iterator[Violation]:
+    """W-EVENT: the lighter days before a B event hold no key session, no brick and no
+    session longer than its easy template's least (step 15 of stage 3, decided by the
+    athlete on 2026-12-08).
+
+    For every session of the week on a lighter day (`light_days`):
+
+    - a key session is `key_on_light_day`, at the session;
+    - a leg of a brick (`brick` set) makes its day `brick_on_light_day`, once a
+      day, at the day's first leg by start; a key leg is still
+      `key_on_light_day`'s too, and no leg is held to a length;
+    - any other session is `longer_than_least` when it lasts longer than the
+      least the builder gives a slot of its template (`easy_least`), the fill
+      template of the week's phase with its id, sport and environment.
+      Measured is its seconds, the bound that least, whole seconds compared
+      exactly. A session of no such template, which neither the builder nor an
+      edit makes (both make every session that is not key from one), is held
+      to nothing here, as S-LENGTH holds it to nothing.
+
+    The first two have no number, as S-BRICK's `key_leg`. A session on a B or a
+    C event's own day is S-WINDOW's (its day has no window), never W-EVENT's.
+    """
+    lighter = light_days(events)
+    if not lighter:
+        return
+    templates = {(one.id, one.sport, one.environment): one for one in phase.fill_sessions.templates}
+    with_a_leg: set[date] = set()
+    for session in sorted(week.sessions, key=_session_key):
+        if session.day not in lighter:
+            continue
+        if session.key:
+            yield violation("W-EVENT", "key_on_light_day", _at(week, session))
+        if session.brick is not None:
+            if session.day not in with_a_leg:
+                with_a_leg.add(session.day)
+                yield violation("W-EVENT", "brick_on_light_day", _at(week, session))
+            continue
+        if session.key:
+            continue
+        template = templates.get((session.template_id, session.sport, session.environment))
+        if template is None:
+            continue
+        least = easy_least(template)
+        if session.seconds > least:
+            yield violation(
+                "W-EVENT",
+                "longer_than_least",
+                _at(week, session),
+                measured=session.seconds,
+                bound=least,
+            )
+
+
 # --- sessions, days and steps -----------------------------------------------------------
 
 
@@ -832,6 +902,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_hours(week, context.limits),
         *_cross_sport(week, before),
         *_long_session(week, phase),
+        *_lighter_days(week, phase, context.events),
         *_windows(week, context.windows),
         *_bricks(week, context.windows),
         *_day_max(week, phase, context.limits),

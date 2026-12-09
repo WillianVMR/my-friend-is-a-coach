@@ -37,12 +37,15 @@ from app.validation.week import (
     NEVER_ON_ONE_DAY,
     ON_THE_BOUND,
     after_a_long_ride,
+    easy_least,
     long_session_sessions_min,
     sessions_per_day_max,
 )
 
-# Easy sessions are planned in steps of five minutes, in seconds.
-STEP = 300
+# Easy sessions are planned in steps of five minutes, in seconds: defined beside
+# W-EVENT, which holds a session on a lighter day to the least a slot is given
+# (`easy_least`), and named here, where the builder and its callers read it.
+from app.validation.week import STEP as STEP
 
 BIKE: Sport = "bike"
 RUN: Sport = "run"
@@ -224,12 +227,13 @@ def _fit(room: int, templates: Sequence[FillTemplate]) -> tuple[FillTemplate, in
     """The first template that fits `room` seconds, with its least and most there; None when
     none does.
 
-    A template fits when its least, rounded up to a step, is at most the lower of
-    `room` and its most, rounded down to a step. A slot (`_slot`) and a brick's
-    main leg (`app.planner.bricks`) both ask it.
+    A template fits when its least, rounded up to a step (`easy_least`, which
+    W-EVENT reads too), is at most the lower of `room` and its most, rounded down
+    to a step. A slot (`_slot`) and a brick's main leg (`app.planner.bricks`)
+    both ask it.
     """
     for template in templates:
-        least = _up(template.duration.min)
+        least = easy_least(template)
         most = _down(min(room, template.duration.max))
         if least <= most:
             return template, least, most
