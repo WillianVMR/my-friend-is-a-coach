@@ -14435,9 +14435,16 @@ athlete on 2026-12-08).
     admitted: in piece 1, the first two runs of new failing tests went into `tail`;
     none in any other piece or merge. No test reaches a model or Intervals.icu. The
     real-call check was not run in this step: it runs only on the athlete's yes for
-    that run, so the coach's **Verify** marks stay open (15.5). The checker's runs on
-    the final head, after the third and fourth merges of `main`, are recorded at
-    review.
+    that run, so the coach's **Verify** marks stay open (15.5). The checker's own
+    runs on head `c885631`, with all four merges of `main` inside, up to `f718089`,
+    on 2026-12-09: the backend's `ruff check`, `ruff format --check` and `mypy`
+    clean, and the whole backend suite, 6,991 passed, none failed; the frontend's
+    lint, format check, type check and build clean, and 1,094 tests in 37 files
+    passed. The checker looked at the mock again after the last merge, at 375 and
+    1280 px: the card with "Not set:", a three-sport week with the athlete's own
+    split, Planning with the coach's button beside Generate, nothing wider than the
+    screen. The real-call check was not run. One commit came after those runs, the
+    commit of this record itself, and it changed a document only.
   - **What it changed** for the rest of the application: `WeekBriefSet.by` and
     `get_plan`'s brief can say `coach`; `GET /coach/conversations/{id}` answers
     `drafts` on every message; `GET /coach` has two more sentences and two changed;
