@@ -6002,6 +6002,91 @@ function violationsAfter(
   return [...kept.map((one) => ({ ...one, new: false })), ...outside]
 }
 
+/** The rules broken, each once: by invariant, case, day and start. */
+function eachOnce(violations: EditViolation[]): EditViolation[] {
+  const seen = new Set<string>()
+  return violations.filter((one) => {
+    const key = JSON.stringify([one.invariant, one.case, one.day, one.start])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * The change of the current plan a list of one revert names, when it is a
+ * week made again or thresholds applied; undefined otherwise.
+ */
+function revertOfTheTwo(
+  commands: CommandSent[],
+  scene: PlanScene,
+  week: PlannedWeek,
+): ChangeEntry | undefined {
+  const [first] = commands
+  if (commands.length !== 1 || first?.type !== 'revert_change') return undefined
+  const change = currentChanges(scene, week).find(
+    (one) => one.id === first.change,
+  )
+  return change?.kinds.some(
+    (kind) => kind === 'regenerate_week' || kind === 'apply_threshold',
+  )
+    ? change
+    : undefined
+}
+
+/**
+ * The rules a side breaks after the commands. Thresholds applied change no
+ * day and no start, so the week's rules stay exactly as they were; a week
+ * made again keeps those of the sessions it keeps (and of the whole week),
+ * drops those of the sessions it replaces and adds none, since it puts its
+ * sessions inside the windows. A revert of either sets the rules back: of
+ * thresholds applied, as they are, which the apply left alone; of a week
+ * made again, as the change before it left them. Any other change is judged
+ * by `violationsAfter`. Each rule is listed once, and none is new but those
+ * `violationsAfter` finds.
+ */
+function brokenAfter(
+  said: PreviewSent,
+  scene: PlanScene,
+  week: PlannedWeek,
+  after: Edited[],
+  touched: Set<Edited>,
+  inputs: Inputs,
+): EditViolation[] {
+  const [first] = said.commands
+  const unchanged = () =>
+    eachOnce(week.warnings.map((one) => ({ ...one, new: false })))
+  if (said.commands.length === 1 && first?.type === 'apply_threshold') {
+    return unchanged()
+  }
+  if (said.commands.length === 1 && first?.type === 'regenerate_week') {
+    return eachOnce(
+      week.warnings
+        .filter(
+          (one) =>
+            one.day === null ||
+            after.some(
+              (each) =>
+                each.id !== null &&
+                each.day === one.day &&
+                each.start === one.start,
+            ),
+        )
+        .map((one) => ({ ...one, new: false })),
+    )
+  }
+  const reverted = revertOfTheTwo(said.commands, scene, week)
+  if (reverted !== undefined) {
+    if (reverted.kinds.includes('apply_threshold')) return unchanged()
+    const changes = currentChanges(scene, week)
+    const older = changes[changes.indexOf(reverted) + 1]
+    return eachOnce(
+      (older?.violations ?? []).map((one) => ({ ...one, new: false })),
+    )
+  }
+  return eachOnce(violationsAfter(week, [...touched], inputs))
+}
+
 /** The planned time in the zones, invented: a key session a third high, the rest low. */
 function intensityOf(standing: Edited[]): PreviewSide['intensity'] {
   const seconds = standing.reduce((sum, one) => sum + one.seconds, 0)
@@ -6144,7 +6229,7 @@ function previewOf(
       )
     }),
   )
-  const violations = violationsAfter(week, [...touchedAfter], inputs)
+  const violations = brokenAfter(said, scene, week, after, touchedAfter, inputs)
   const token = tokenOf(JSON.stringify({ said, after }))
   return {
     preview: {
@@ -6221,6 +6306,17 @@ function applyCommands(
     ...one,
     new: false,
   }))
+  // As on the server, a week made again, thresholds applied and a revert of
+  // either are an edit only when a session is changed by hand or does not
+  // stand: a skipped one listed, or a deleted one, which this stand-in does
+  // not list and finds in the History (`stillDeleted`). Any other change
+  // marks the week changed by hand, as before.
+  const [first] = said.commands
+  const ofTheTwo =
+    (said.commands.length === 1 &&
+      (first?.type === 'regenerate_week' ||
+        first?.type === 'apply_threshold')) ||
+    revertOfTheTwo(said.commands, scene, week) !== undefined
   const now: PlannedWeek = {
     ...week,
     load: found.preview.after.load,
@@ -6243,6 +6339,11 @@ function applyCommands(
   // The History, before the week is replaced, so that it reads the week as it was.
   const change = `019b0c00-0000-7000-8000-c${String(Date.now() % 1e11).padStart(11, '0')}`
   recordChange(scene, week, now, said.commands, found.preview, change)
+  if (ofTheTwo) {
+    now.edited =
+      sessions.some((one) => one.origin === 'manual' || one.skipped) ||
+      stillDeleted(scene, week, now)
+  }
   planStateOf(scene).weeks.set(week.week_start, now)
   lastPreviews.delete(scene)
   const body: CommandsApplied = {
@@ -6597,6 +6698,25 @@ function recordChange(
         newest: true,
         violations: preview.after.violations,
       },
+    ),
+  )
+}
+
+/**
+ * Whether the week holds a deleted session: one a change of its current plan
+ * left deleted that is not listed now (a revert that brought it back lists
+ * it again).
+ */
+function stillDeleted(
+  scene: PlanScene,
+  week: PlannedWeek,
+  now: PlannedWeek,
+): boolean {
+  return currentChanges(scene, week).some((change) =>
+    change.sessions.some(
+      (one) =>
+        one.after.deleted &&
+        !now.sessions.some((each) => each.id === one.after.id),
     ),
   )
 }
