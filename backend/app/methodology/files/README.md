@@ -48,6 +48,19 @@ a ride and the run's for a run. A swim template cannot carry one, nor can a temp
 whose targets are against `lthr` or one with no work step, and a fill template has
 no such field. A template that leaves it out writes nothing, never `null`.
 
+A file may plan double threshold days, two threshold sessions (key templates of
+category `moderate`) on one day, with `double_days` under `key_sessions`, as
+`double_days: {per_week_max: 2, hours_between_min: 6}`: `per_week_max` is the most
+double days a week, a whole number from 1 and no more than `per_week.max`, and
+`hours_between_min` the whole hours, 1 to 12, from the end of the day's first session
+to the start of its second. The athlete names the weekdays. What is not a number is
+fixed in code: each session is at its template's first level, a double day is planned
+in build weeks only, and in a day of one sport the template with the longer work step
+comes first. A file with the block has at least two key templates of category
+`moderate` in each of its sports, and does not limit a day to one session. A phase
+keeps the file's block unless it writes its own, and cannot remove it. A file that
+plans none leaves the block out, never `null`.
+
 ## Coach notes
 
 A methodology file may have coach notes beside it, named after it with `.coach.md`

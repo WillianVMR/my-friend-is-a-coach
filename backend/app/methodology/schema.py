@@ -48,6 +48,7 @@ from app.methodology.primitives import (
     Constraint,
     KeyBikePowerSessionsOnTrainer,
     LoadProgression,
+    MaxSessionsPerDay,
     Primitive,
     RecoveryWeekEvery,
     StepCycle,
@@ -475,10 +476,54 @@ class PerWeek(_Model):
         return self
 
 
+def _hours(number: int) -> str:
+    return f"{number} {'hour' if number == 1 else 'hours'}"
+
+
+def _double_days(number: int) -> str:
+    return f"{number} {'double day' if number == 1 else 'double days'}"
+
+
+class DoubleDays(_Model):
+    """That the file plans double threshold days, and their two bounds (spec 9.5, R77).
+
+    A double day is two threshold sessions, key sessions of category
+    `moderate`, on one day. `per_week_max` is the most such days a week;
+    `hours_between_min` the whole hours from the end of the day's first
+    session to the start of its second. What is not a number is fixed in
+    code, not written in a file: the athlete names the weekdays, a double day
+    is planned in build weeks only, each session at its template's first
+    level, and in a day of one sport the template with the longer work step
+    comes first.
+    """
+
+    per_week_max: Count
+    hours_between_min: Annotated[int, Field(strict=True, ge=1, le=12)]
+
+    def describe(self) -> str:
+        """What a double day is, with the two numbers, in one English sentence."""
+        return (
+            "Double threshold days: two threshold sessions on one day, on the weekdays "
+            "the athlete names, in build weeks only, each at its template's first level, "
+            f"the second starting at least {_hours(self.hours_between_min)} after the first "
+            f"ends; at most {_double_days(self.per_week_max)} a week."
+        )
+
+
 class KeySessions(_Model):
     per_week: PerWeek
     per_sport_max: dict[Sport, Annotated[int, Field(strict=True, ge=0)]]
+    # Absent where the file plans no double day.
+    double_days: DoubleDays | None = None
     templates: Annotated[tuple[KeyTemplate, ...], Field(min_length=1)]
+
+    @field_validator("double_days", mode="before")
+    @classmethod
+    def _written_with_a_value(cls, value: object) -> object:
+        # Absent is how a file leaves double days out; `null` says nothing.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        return value
 
     @model_validator(mode="after")
     def _reachable(self) -> KeySessions:
@@ -872,6 +917,50 @@ def _check_phase_weeks(methodology: Methodology) -> Iterator[Problem]:
             yield Problem(where, BASE_HAS_NO_WEEKS if name == "base" else TAPER_HAS_NO_WEEKS)
 
 
+MORE_DOUBLE_DAYS_THAN_KEY_SESSIONS = (
+    "a double day is one of the week's key days, "
+    "so there cannot be more of them than key sessions a week"
+)
+FEWER_THAN_TWO_THRESHOLD_TEMPLATES: dict[Sport, str] = {
+    sport: (
+        f"a double day of one sport holds that sport's two threshold templates, "
+        f"and this file has fewer than two {sport} key templates of category moderate"
+    )
+    for sport in ("bike", "run", "swim")
+}
+ONE_SESSION_A_DAY_NO_DOUBLE_DAYS = (
+    "allows one session a day, and a double day needs two (key_sessions.double_days)"
+)
+
+
+def _check_double_days(methodology: Methodology) -> Iterator[Problem]:
+    # A double day is two threshold sessions on one day, counted once among
+    # the week's key sessions (W-KEYS): it needs room for itself in those, a
+    # sport's two threshold templates, and two sessions on a day (S-DAYMAX).
+    key_sessions = methodology.key_sessions
+    double_days = key_sessions.double_days
+    if double_days is None:
+        return
+    if double_days.per_week_max > key_sessions.per_week.max:
+        yield Problem(
+            dotted(("key_sessions", "double_days", "per_week_max")),
+            MORE_DOUBLE_DAYS_THAN_KEY_SESSIONS,
+        )
+    for sport in methodology.sports:
+        threshold = [
+            template
+            for template in key_sessions.templates
+            if template.sport == sport and template.category == "moderate"
+        ]
+        if len(threshold) < 2:
+            yield Problem(
+                dotted(("key_sessions", "double_days")), FEWER_THAN_TWO_THRESHOLD_TEMPLATES[sport]
+            )
+    for index, constraint in enumerate(methodology.constraints):
+        if isinstance(constraint, MaxSessionsPerDay) and constraint.value == 1:
+            yield Problem(dotted(("constraints", index, "value")), ONE_SESSION_A_DAY_NO_DOUBLE_DAYS)
+
+
 def _check_rules(methodology: Methodology) -> Iterator[Problem]:
     rules: set[str] = set()
     for index, constraint in enumerate(methodology.constraints):
@@ -909,6 +998,9 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
       phase does not.
     - The load progression is a `step_cycle`, but in the taper phase: a
       `taper` belongs to the taper phase only.
+    - With `double_days`, its `per_week_max` is no more than `per_week.max`,
+      every sport of the file has at least two key templates of category
+      `moderate`, and `max_sessions_per_day` is not 1.
 
     That base, build and peak keep the file's cycle compares a phase with the
     file, and is checked with the phases (`app.methodology.phases`).
@@ -964,6 +1056,7 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
 
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
+    problems.extend(_check_double_days(methodology))
     problems.extend(_check_phase_weeks(methodology))
     problems.extend(_check_step_cycle(methodology, phase))
     return problems
