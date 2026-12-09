@@ -15723,7 +15723,17 @@ athlete on 2026-12-08).
     that a strict number field answers a literal `NaN` with a 500 (R156); and
     looked at Settings in the mock at desktop and at phone width
     (`inputs=marker`, the form on `inputs=first`, `inputs=set`). `main` had not
-    moved when the runs were made (`5272b88`).
+    moved when the runs were made (`5272b88`). After the merge of `main`
+    (`9b38c05`) and the renumbering (`1047019`, `0b675a3`) the checker ran
+    everything again at `0b675a3`: backend `ruff check`, `ruff format --check`
+    and `mypy` clean, the whole suite 7,827 passed, and every reference fixture
+    written anew and unchanged; frontend lint, format check, type check and
+    build clean and 1,166 tests passed. It read the merge: one chain of
+    migrations, 0027, 0028, 0029; this step's eight risk rows moved with no
+    word changed but their number, and main's rows as on `main`; the threshold
+    tests' file and the methodology files untouched; and what
+    `get_athlete_state` sends said the same in its three places. `main` was at
+    `9dbc834` when these runs were made.
   - **What is left:**
     - Part 2: the planner reading a marker goal (the focus, the test week, the
       test's session from the file), Generate, the copy and the editing, Planning,
