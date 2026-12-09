@@ -22,7 +22,6 @@ import {
   useThresholdProposals,
   useThresholds,
   useThresholdsAtIntervals,
-  type PaceThresholdKind,
   type ThresholdConfirmation,
   type ThresholdKind,
   type ThresholdOf,
@@ -40,6 +39,8 @@ import {
   SOURCES,
   SPOKEN,
   SPORT_NAMES,
+  typingHint,
+  UNITS,
   written,
 } from './thresholdWords'
 import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
@@ -47,25 +48,6 @@ import { RIDES_SHOW_ID, WhatRidesShow } from './WhatRidesShow'
 /** The sports, in the order their groups stand (decided, point 7), and their names. */
 const SPORTS = SPORT_NAMES
 const SPORT_ORDER = Object.keys(SPORTS) as PracticedSport[]
-
-/** The unit a value is typed in, as its field's label says it. */
-const UNITS: Record<ThresholdKind, string> = {
-  ftp: 'in watts',
-  lthr: 'in beats per minute',
-  max_hr: 'in beats per minute',
-  threshold_pace: 'per kilometre',
-  css: 'per 100 m',
-}
-
-/**
- * How a pace is written, as the hint under its field says: the server's own
- * forms (`PACE_FORM` and `CSS_FORM` in the backend's pace.py), only a CSS
- * taking a half second.
- */
-const PACE_FORMS: Record<PaceThresholdKind, string> = {
-  threshold_pace: 'Minutes and two digits of seconds, like 4:05',
-  css: 'Minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5',
-}
 
 /**
  * A value as it stands in a form: a pace written as the athlete writes one
@@ -559,9 +541,7 @@ function Threshold({
               />
             )}
             <p id={hintId} className={styles.hint}>
-              {isPace(kind)
-                ? `${PACE_FORMS[kind]}, from ${formatPace(threshold.lowest)} to ${formatPace(threshold.highest)}.`
-                : `A whole number from ${threshold.lowest} to ${threshold.highest}.`}
+              {typingHint(kind, threshold.lowest, threshold.highest)}
             </p>
           </div>
           {kind === 'css' && (
