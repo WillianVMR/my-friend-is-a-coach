@@ -169,7 +169,7 @@ def test_removing_an_athlete_removes_their_goals(engine: Engine) -> None:
         assert session.scalar(select(func.count()).select_from(Goal)) == 0
 
 
-# --- a marker goal (migration 0029) -------------------------------------------------------------
+# --- a marker goal (migration 0030) -------------------------------------------------------------
 
 
 def a_marker_goal(athlete: Athlete, **values: Any) -> Goal:
