@@ -70,7 +70,8 @@ out a number of its own:
    the week built just before it, none for the first; and the week's brief is
    `week_brief(None, ...)` of the athlete's preferences and that week before,
    as a generated plan's is (the week brief, stage 3): the bricks every second
-   week, none in the first.
+   week, none in the first; and every week takes the A event as an event of
+   priority A (`EVENTS`), as a generated plan's weeks do (`events_of`).
 
 Three of each plan's weeks are its reference weeks: the last build week of the
 build phase that a recovery week follows, that recovery week, and the event's
@@ -119,6 +120,7 @@ from app.planner.bricks import left_out
 from app.planner.ceiling import ceilings
 from app.planner.fill import SHARES
 from app.planner.model import (
+    EventDay,
     Item,
     PlannedHrCeiling,
     PlannedRepeat,
@@ -179,6 +181,9 @@ LEVELS: dict[str, int] = {"bike_short_intervals": 2, "bike_long_intervals": 1}
 
 FIRST_MONDAY = date(2027, 1, 4)
 EVENT_DAY = date(2027, 3, 28)
+# The A event as every week of a plan takes it (`app.planner.plan.events_of`): its day
+# is a hard day for the days beside it (step 15 of stage 3, part 2).
+EVENTS = (EventDay(day=EVENT_DAY, priority="A"),)
 REFERENCE_LOAD = 350.0
 FITNESS = 50.0
 
@@ -396,6 +401,7 @@ def context_of(inputs: WeekInputs) -> WeekContext:
         fitness_before=inputs.fitness_before,
         before=inputs.before,
         planned_days=inputs.week.planned_days,
+        events=inputs.events,
     )
 
 
@@ -440,6 +446,7 @@ def plan(athlete: Athlete = CYCLIST) -> tuple[Planned, ...]:
             before=() if before is None else before,
             sports=athlete.sports,
             brief=week_brief(None, athlete.preferences, before),
+            events=EVENTS,
         )
         answer = build_week(inputs)
         if isinstance(answer, Refusal):
