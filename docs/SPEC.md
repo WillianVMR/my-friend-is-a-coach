@@ -13022,6 +13022,9 @@ athlete on 2026-12-08).
   cut from `main` at `fdd185b`, with `main` merged in at `3c63a21` (the coach on
   the screen, PR 56, and the week editor), again at `542c011` (the week's
   history, PR 57) and again at `b125243` (the Norwegian methodology, PR 59).
+  Merged as PR 58 (`8afefaa`) on 2026-12-09 at 11:57 UTC, and seen live on
+  2026-12-09 at 12:27 UTC, the public description of the API naming the new
+  fields; at 12:12 UTC it was not yet live.
   Migration 0026; no new dependency, and
   nothing sent to Intervals.icu. It takes the risk numbers R91 to R95 of those
   kept for lane D, R96 to R100 staying free for its part 2. Part 2, B and C
