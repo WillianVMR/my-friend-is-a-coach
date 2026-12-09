@@ -405,7 +405,7 @@ describe('the week', () => {
     ).toBeNull()
   })
 
-  it('says a week made with thresholds that no longer hold keeps its targets, and offers Generate again while it is the next', async () => {
+  it('says a week made with thresholds that no longer hold keeps its targets, with no third sentence and no "Apply thresholds" when the options offer none', async () => {
     await open({
       [PLAN]: json(
         storedPlan({
@@ -420,9 +420,13 @@ describe('the week', () => {
     const region = await weekRegion()
     expect(
       within(region).getByText(
-        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
       ),
     ).toBeInTheDocument()
+    expect(within(region).queryByText(/Generate again/)).toBeNull()
+    expect(
+      within(region).queryByRole('button', { name: 'Apply thresholds' }),
+    ).toBeNull()
   })
 
   it('says the same of a week that has begun, without offering Generate again', async () => {
@@ -1819,7 +1823,7 @@ describe('this week and next week (step 12 of stage 3)', () => {
     const second = await weekRegion(NEXT_WEEK)
     expect(
       within(second).getByText(
-        'This week was made with thresholds that no longer hold. Its targets stay as they were made. Generate again to plan it with the ones in force.',
+        'This week was made with thresholds that no longer hold. Its targets stay as they were made.',
       ),
     ).toBeInTheDocument()
     const first = await weekRegion(FIRST_WEEK)

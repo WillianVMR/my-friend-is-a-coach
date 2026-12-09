@@ -180,5 +180,7 @@
       ]
     }
   ],
-  "adds": true
+  "adds": true,
+  "regenerates": true,
+  "applies_thresholds": true
 }

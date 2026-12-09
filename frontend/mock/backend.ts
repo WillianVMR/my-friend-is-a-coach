@@ -89,6 +89,7 @@ import type {
   PublishStatus,
   RideCheck,
   SeriesName,
+  SessionSnapshot,
   SessionStep,
   ShownMessage,
   Sport,
@@ -4208,6 +4209,16 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    of the session added, reverted, and the add, whose
  *                    session that later move also changed (Revert, with the
  *                    sentence of a later change)
+ *   thresholds       the triathlon scene's next week, its long ride locked,
+ *                    made with thresholds that no longer hold: the notice
+ *                    says so, with "Apply thresholds" (step 14 of stage 3),
+ *                    and "Make again" is offered, since the lock is a change
+ *                    of the week. After the apply the notice is gone, the
+ *                    swims' loads and the targets on the sessions' pages are
+ *                    those of the thresholds in force, and the History says
+ *                    "Thresholds applied"; its revert brings the notice back.
+ *                    Generate again is refused with the sentence of a week
+ *                    holding a locked session
  *   norwegian        the triathlon scene's plan made with the Made-up
  *                    Norwegian file, its week's key ride Threshold 8-minute
  *                    repeats, whose work steps have a heart rate ceiling of
@@ -4235,6 +4246,20 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  * stays empty, its figures zero and no planned time in the zones, and what
  * was published of the sessions deleted or skipped is to be removed at the
  * next Publish.
+ *
+ * "Make again" (`regenerate_week`, step 14 of stage 3) is offered on a week
+ * that takes an edit, holds a day from today on, and was changed since it was
+ * generated or last made again: at first under `edited`, `removed`, `history`
+ * and `thresholds`, and under any other scene once one of its weeks is
+ * changed; never under `file-changed`, whose options refuse. It keeps every
+ * session of a day that has passed, every locked and every skipped session
+ * and the legs of a brick with a locked leg, and makes the rest as the
+ * scene's Generate would, an easy session one length shorter (see
+ * `madeAgain`); a session made as one that stands is that session. "Apply
+ * thresholds" (`apply_threshold`) is offered under `thresholds` alone, until
+ * it is applied; it marks every session from today on that stands as
+ * changed, and gives the swims a higher load (see `THRESHOLDS_IN_FORCE`).
+ * Both are listed in the History, and a revert sets them back.
  *
  * Every week these scenes generated answers its History (`GET /changes`, see
  * `weekHistory`): one current plan and no change for a week nobody changed;
@@ -4277,6 +4302,7 @@ const PLAN_SCENES = [
   'file-changed',
   'removed',
   'history',
+  'thresholds',
   'norwegian',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
@@ -4291,6 +4317,7 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'file-changed' ||
   scene === 'removed' ||
   scene === 'history' ||
+  scene === 'thresholds' ||
   scene === 'norwegian'
 
 /** The scenes whose week has the brick scene's bricks. */
@@ -4355,7 +4382,7 @@ const HOLDS_LOCKED = {
   status: 409,
   body: {
     detail:
-      'That week holds a locked session. Unlock it before the week is generated again',
+      'That week holds a locked session. Make it again around what is locked, or unlock it first',
   },
 }
 
@@ -4997,6 +5024,21 @@ function historyWeek(monday: string, madeOn: string): PlannedWeek {
   }
 }
 
+/**
+ * The `thresholds` scene's week from `monday`, invented: the triathlete's
+ * week with its long ride on Friday locked. A lock alone is no edit, so the
+ * week is not changed by hand.
+ */
+function thresholdsWeek(monday: string, madeOn: string): PlannedWeek {
+  const week = triathlonWeek(monday, madeOn)
+  return {
+    ...week,
+    sessions: week.sessions.map((one) =>
+      one.title === 'Endurance ride outdoors' ? { ...one, locked: true } : one,
+    ),
+  }
+}
+
 /** The triathlete's plan: the plan towards an event, made with every threshold. */
 function triathlonPlan(monday: string, madeOn: string): StoredPlan {
   const plan = planTowardsEvent(monday, madeOn, false)
@@ -5227,6 +5269,17 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, historyWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'thresholds': {
+      const plan = triathlonPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, thresholdsWeek(nextMonday, plan.made_on))
+      return {
+        plan: {
+          ...plan,
+          made_from: { ...plan.made_from, thresholds_changed: true },
+        },
+        weeks,
+      }
+    }
     case 'brief': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       const week = withBrief(
@@ -5302,7 +5355,14 @@ function planAnswer(
     plan:
       state.plan === null
         ? null
-        : { ...state.plan, is_next: state.plan.week_start === nextMonday },
+        : {
+            ...state.plan,
+            is_next: state.plan.week_start === nextMonday,
+            made_from: {
+              ...state.plan.made_from,
+              thresholds_changed: thresholdsOutdated(scene, state),
+            },
+          },
   }
 }
 
@@ -5776,6 +5836,10 @@ const COMMAND_SENTENCES = {
   already_as_before:
     'The sessions of that change are already as they were before it',
   past_change: 'A change that reaches a day that has passed is not reverted',
+  regenerate_not_alone: 'A week is made again in a change of its own',
+  no_day_left: 'That week has no day left to plan',
+  apply_not_alone: 'Thresholds are applied in a change of their own',
+  thresholds_already: 'This week is already on the thresholds in force',
 } as const
 
 const refusedCommand = (refusal: keyof typeof COMMAND_SENTENCES) => ({
@@ -5972,6 +6036,8 @@ function editOptions(
         sessions: [],
         templates: [],
         adds: false,
+        regenerates: false,
+        applies_thresholds: false,
       } satisfies EditOptions,
     }
   }
@@ -5996,7 +6062,199 @@ function editOptions(
       })),
       templates,
       adds: days.some((one) => one.open) && templates.length > 0,
+      regenerates: regeneratesWeek(week, scene),
+      applies_thresholds:
+        scene === 'thresholds' &&
+        planStateOf(scene).plan?.week_start === monday &&
+        thresholdsOutdated(scene, planStateOf(scene)),
     } satisfies EditOptions,
+  }
+}
+
+/**
+ * Whether the week is offered "Make again": it holds a day from today on, it
+ * was changed since it was generated or last made again (its newest change
+ * is not a week made again), and making it again changes something, which
+ * `madeAgain` itself says, as the server asks the command itself.
+ */
+function regeneratesWeek(week: PlannedWeek, scene: PlanScene): boolean {
+  const newest = currentChanges(scene, week)[0]
+  return (
+    week.week_end >= dayBefore(0) &&
+    newest !== undefined &&
+    !newest.kinds.every((kind) => kind === 'regenerate_week') &&
+    Array.isArray(madeAgain(week, scene))
+  )
+}
+
+/**
+ * Whether the scene's plan was made with thresholds that no longer hold: so
+ * its plan says, until thresholds are applied to its week by a change that
+ * stands (not reverted). Only `thresholds` takes an apply; `marked` says so
+ * and offers none.
+ */
+function thresholdsOutdated(scene: PlanScene, state: PlanState): boolean {
+  if (state.plan === null || !state.plan.made_from.thresholds_changed) {
+    return false
+  }
+  const week = state.weeks.get(state.plan.week_start)
+  return (
+    week === undefined ||
+    !currentChanges(scene, week).some(
+      (one) => one.kinds.includes('apply_threshold') && !one.reverted,
+    )
+  )
+}
+
+/** The week the scene's Generate makes from `monday`, as `generate` makes it. */
+function generatedWeek(
+  scene: PlanScene,
+  monday: string,
+  madeOn: string,
+): PlannedWeek {
+  if (withBricks(scene)) return brickWeek(monday, madeOn)
+  if (ofSeveralSports(scene)) return triathlonWeek(monday, madeOn)
+  return plannedWeek(monday, madeOn, scene === 'marked')
+}
+
+/**
+ * An easy session of a week made again, invented: one length shorter among
+ * those its page has a text for, or the longest when it is the shortest; a
+ * key session, a leg of a brick and a session of a single length stay as
+ * they are. Its load follows its length.
+ */
+function madeShorter(one: PlanSession): PlanSession {
+  if (one.key || one.brick !== null) return one
+  const texts: Record<string, Record<number, string>> = {
+    'Endurance run outdoors': EASY_RUN_TEXT,
+    'Endurance run on the treadmill': EASY_RUN_TEXT,
+    'Endurance swim in the pool': EASY_SWIM_TEXT,
+    'Endurance ride outdoors': OUTDOORS_TEXT,
+    'Endurance ride on the trainer': TRAINER_TEXT,
+  }
+  const table = texts[one.title]
+  if (table === undefined) return one
+  const lengths = Object.keys(table)
+    .map(Number)
+    .sort((a, b) => a - b)
+  const shorter =
+    lengths.filter((length) => length < one.seconds).pop() ?? lengths.at(-1)
+  if (shorter === undefined || shorter === one.seconds) return one
+  return {
+    ...one,
+    seconds: shorter,
+    load: round((one.load * shorter) / one.seconds),
+  }
+}
+
+/** A session's fields as the week shows them, its id left out. */
+const asShown = (one: Edited) =>
+  JSON.stringify([
+    one.day,
+    one.start,
+    one.seconds,
+    one.title,
+    one.sport,
+    one.environment,
+    one.key,
+    one.level,
+    one.load,
+    one.brick,
+    one.origin,
+    one.locked,
+    one.skipped,
+  ])
+
+/**
+ * The week made again, well enough to show (step 14 of stage 3): kept, every
+ * session of a day that has passed, every locked and every skipped one, and
+ * every leg of a brick on a day with a locked leg; the rest as the scene's
+ * Generate makes them on the days from today on, each easy one shorter
+ * (`madeShorter`) and on the thresholds in force once they were applied,
+ * less those on a day with a kept leg of a brick or that a kept session of
+ * the same day holds by its title or its start. A session
+ * made as one that stands is that session, with its id; any other is added,
+ * the engine's and not locked, and the sessions it replaces are gone. A week
+ * with no day left, or that would come out as it is, is refused.
+ */
+function madeAgain(
+  week: PlannedWeek,
+  scene: PlanScene,
+): Edited[] | { status: number; body: unknown } {
+  const today = dayBefore(0)
+  if (week.week_end < today) return refusedCommand('no_day_left')
+  const lockedLegs = new Set(
+    week.sessions
+      .filter(
+        (one) =>
+          one.day >= today && one.brick !== null && one.locked && !one.skipped,
+      )
+      .map((one) => one.day),
+  )
+  const kept = week.sessions.filter(
+    (one) =>
+      one.day < today ||
+      one.skipped ||
+      one.locked ||
+      (one.brick !== null && lockedLegs.has(one.day)),
+  )
+  const replaced = week.sessions.filter((one) => !kept.includes(one))
+  // Made on the week's thresholds: those in force once they were applied.
+  const state = planStateOf(scene)
+  const applied =
+    state.plan?.made_from.thresholds_changed === true &&
+    !thresholdsOutdated(scene, state)
+  const made = generatedWeek(scene, week.week_start, week.made_on)
+    .sessions.filter(
+      (one) =>
+        one.day >= today &&
+        !lockedLegs.has(one.day) &&
+        !kept.some(
+          (each) =>
+            each.day === one.day &&
+            (each.title === one.title || each.start === one.start),
+        ),
+    )
+    .map((one) =>
+      applied
+        ? onThresholdsInForce(madeShorter(one), weekThresholds(scene))
+        : madeShorter(one),
+    )
+  const after: Edited[] = [...kept]
+  for (const one of made) {
+    const same = replaced.find((each) => asShown(each) === asShown(one))
+    after.push(same ?? { ...one, id: null })
+  }
+  const unchanged =
+    after.length === week.sessions.length &&
+    after.every((one) => week.sessions.some((each) => each === one))
+  if (unchanged) return refusedCommand('changes_nothing')
+  return after.sort(
+    (a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start),
+  )
+}
+
+/**
+ * A session set on the thresholds in force, as Planning shows it: a swim's
+ * planned load follows the CSS, so it rises with the faster one; a ride's
+ * and a run's read no threshold. Its targets are its page's (see
+ * `plannedSession`).
+ */
+function onThresholdsInForce(one: PlanSession, from: SessionSnapshot) {
+  if (one.sport !== 'swim' || from.css === null) return { ...one }
+  const ratio = (from.css / THRESHOLDS_IN_FORCE.css) ** 2
+  return { ...one, load: round(one.load * ratio) }
+}
+
+/** The thresholds the scene's plan was made with, as its copy holds them. */
+function weekThresholds(scene: PlanScene): SessionSnapshot {
+  const made = planStateOf(scene).plan?.made_from
+  return {
+    ftp: made?.ftp ?? null,
+    lthr: made?.lthr ?? null,
+    threshold_pace: made?.threshold_pace ?? null,
+    css: made?.css ?? null,
+    run_lthr: made?.run_lthr ?? null,
   }
 }
 
@@ -6066,10 +6324,33 @@ function edited(
   scene: PlanScene,
 ): Edited[] | { status: number; body: unknown } {
   const today = dayBefore(0)
+  // A week made again and thresholds applied each go alone in their list.
+  if (commands.some((one) => one.type === 'regenerate_week')) {
+    if (commands.length > 1) return refusedCommand('regenerate_not_alone')
+    return madeAgain(week, scene)
+  }
+  if (commands.some((one) => one.type === 'apply_threshold')) {
+    if (commands.length > 1) return refusedCommand('apply_not_alone')
+    if (!thresholdsOutdated(scene, planStateOf(scene))) {
+      return refusedCommand('thresholds_already')
+    }
+    const from = weekThresholds(scene)
+    return week.sessions.map((one) =>
+      one.day >= today && !one.skipped
+        ? onThresholdsInForce(one, from)
+        : { ...one },
+    )
+  }
   let sessions: Edited[] = week.sessions.map((one) => ({ ...one }))
   const at = (id: string) => sessions.findIndex((one) => one.id === id)
   const templates = editTemplatesOf(scene)
   for (const command of commands) {
+    if (
+      command.type === 'regenerate_week' ||
+      command.type === 'apply_threshold'
+    ) {
+      continue
+    }
     if (command.type === 'add_session') {
       const template = templates.find((one) => one.id === command.template)
       if (template === undefined) return refusedCommand('no_such_template')
@@ -6235,6 +6516,91 @@ function violationsAfter(
   return [...kept.map((one) => ({ ...one, new: false })), ...outside]
 }
 
+/** The rules broken, each once: by invariant, case, day and start. */
+function eachOnce(violations: EditViolation[]): EditViolation[] {
+  const seen = new Set<string>()
+  return violations.filter((one) => {
+    const key = JSON.stringify([one.invariant, one.case, one.day, one.start])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * The change of the current plan a list of one revert names, when it is a
+ * week made again or thresholds applied; undefined otherwise.
+ */
+function revertOfTheTwo(
+  commands: CommandSent[],
+  scene: PlanScene,
+  week: PlannedWeek,
+): ChangeEntry | undefined {
+  const [first] = commands
+  if (commands.length !== 1 || first?.type !== 'revert_change') return undefined
+  const change = currentChanges(scene, week).find(
+    (one) => one.id === first.change,
+  )
+  return change?.kinds.some(
+    (kind) => kind === 'regenerate_week' || kind === 'apply_threshold',
+  )
+    ? change
+    : undefined
+}
+
+/**
+ * The rules a side breaks after the commands. Thresholds applied change no
+ * day and no start, so the week's rules stay exactly as they were; a week
+ * made again keeps those of the sessions it keeps (and of the whole week),
+ * drops those of the sessions it replaces and adds none, since it puts its
+ * sessions inside the windows. A revert of either sets the rules back: of
+ * thresholds applied, as they are, which the apply left alone; of a week
+ * made again, as the change before it left them. Any other change is judged
+ * by `violationsAfter`. Each rule is listed once, and none is new but those
+ * `violationsAfter` finds.
+ */
+function brokenAfter(
+  said: PreviewSent,
+  scene: PlanScene,
+  week: PlannedWeek,
+  after: Edited[],
+  touched: Set<Edited>,
+  inputs: Inputs,
+): EditViolation[] {
+  const [first] = said.commands
+  const unchanged = () =>
+    eachOnce(week.warnings.map((one) => ({ ...one, new: false })))
+  if (said.commands.length === 1 && first?.type === 'apply_threshold') {
+    return unchanged()
+  }
+  if (said.commands.length === 1 && first?.type === 'regenerate_week') {
+    return eachOnce(
+      week.warnings
+        .filter(
+          (one) =>
+            one.day === null ||
+            after.some(
+              (each) =>
+                each.id !== null &&
+                each.day === one.day &&
+                each.start === one.start,
+            ),
+        )
+        .map((one) => ({ ...one, new: false })),
+    )
+  }
+  const reverted = revertOfTheTwo(said.commands, scene, week)
+  if (reverted !== undefined) {
+    if (reverted.kinds.includes('apply_threshold')) return unchanged()
+    const changes = currentChanges(scene, week)
+    const older = changes[changes.indexOf(reverted) + 1]
+    return eachOnce(
+      (older?.violations ?? []).map((one) => ({ ...one, new: false })),
+    )
+  }
+  return eachOnce(violationsAfter(week, [...touched], inputs))
+}
+
 /** The planned time in the zones, invented: a key session a third high, the rest low. */
 function intensityOf(standing: Edited[]): PreviewSide['intensity'] {
   const seconds = standing.reduce((sum, one) => sum + one.seconds, 0)
@@ -6348,6 +6714,12 @@ function previewOf(
   const after = edited(week, said.commands, scene)
   if (!Array.isArray(after)) return after
   // Touched: a session listed on one side alone, or different on the other.
+  // Thresholds applied touch every session that stands from today on, whose
+  // targets they set anew, as the server's stored form says.
+  const applying =
+    said.commands.length === 1 && said.commands[0]?.type === 'apply_threshold'
+  const today = dayBefore(0)
+  const setAnew = (one: Edited) => applying && one.day >= today && !one.skipped
   const byId = (list: Edited[], id: string | null) =>
     list.find((one) => one.id !== null && one.id === id)
   const before: Edited[] = week.sessions
@@ -6355,7 +6727,9 @@ function previewOf(
     before.filter((one) => {
       const later = byId(after, one.id)
       return (
-        later === undefined || JSON.stringify(later) !== JSON.stringify(one)
+        setAnew(one) ||
+        later === undefined ||
+        JSON.stringify(later) !== JSON.stringify(one)
       )
     }),
   )
@@ -6363,11 +6737,13 @@ function previewOf(
     after.filter((one) => {
       const earlier = byId(before, one.id)
       return (
-        earlier === undefined || JSON.stringify(earlier) !== JSON.stringify(one)
+        setAnew(one) ||
+        earlier === undefined ||
+        JSON.stringify(earlier) !== JSON.stringify(one)
       )
     }),
   )
-  const violations = violationsAfter(week, [...touchedAfter], inputs)
+  const violations = brokenAfter(said, scene, week, after, touchedAfter, inputs)
   const token = tokenOf(JSON.stringify({ said, after }))
   return {
     preview: {
@@ -6379,6 +6755,9 @@ function previewOf(
         week,
       ),
       after: sideOf(after, touchedAfter, violations, week),
+      thresholds: applying
+        ? { before: weekThresholds(scene), after: THRESHOLDS_IN_FORCE }
+        : null,
     },
     after,
     week,
@@ -6441,6 +6820,17 @@ function applyCommands(
     ...one,
     new: false,
   }))
+  // As on the server, a week made again, thresholds applied and a revert of
+  // either are an edit only when a session is changed by hand or does not
+  // stand: a skipped one listed, or a deleted one, which this stand-in does
+  // not list and finds in the History (`stillDeleted`). Any other change
+  // marks the week changed by hand, as before.
+  const [first] = said.commands
+  const ofTheTwo =
+    (said.commands.length === 1 &&
+      (first?.type === 'regenerate_week' ||
+        first?.type === 'apply_threshold')) ||
+    revertOfTheTwo(said.commands, scene, week) !== undefined
   const now: PlannedWeek = {
     ...week,
     load: found.preview.after.load,
@@ -6463,6 +6853,11 @@ function applyCommands(
   // The History, before the week is replaced, so that it reads the week as it was.
   const change = `019b0c00-0000-7000-8000-c${String(Date.now() % 1e11).padStart(11, '0')}`
   recordChange(scene, week, now, said.commands, found.preview, change)
+  if (ofTheTwo) {
+    now.edited =
+      sessions.some((one) => one.origin === 'manual' || one.skipped) ||
+      stillDeleted(scene, week, now)
+  }
   planStateOf(scene).weeks.set(week.week_start, now)
   lastPreviews.delete(scene)
   const body: CommandsApplied = {
@@ -6697,6 +7092,25 @@ function freshHistory(scene: PlanScene, week: PlannedWeek): WeekHistory {
         },
       ])
     }
+    case 'thresholds': {
+      const ride = named('Endurance ride outdoors')
+      return history([
+        plan([
+          changeOf(
+            historyId(monday, 1),
+            instantOf(today, '08:15'),
+            ['lock_session'],
+            [
+              {
+                before: asHistory(ride),
+                after: asHistory({ ...ride, locked: true }),
+              },
+            ],
+            { newest: true },
+          ),
+        ]),
+      ])
+    }
     default:
       return history([plan([])])
   }
@@ -6798,6 +7212,25 @@ function recordChange(
         newest: true,
         violations: preview.after.violations,
       },
+    ),
+  )
+}
+
+/**
+ * Whether the week holds a deleted session: one a change of its current plan
+ * left deleted that is not listed now (a revert that brought it back lists
+ * it again).
+ */
+function stillDeleted(
+  scene: PlanScene,
+  week: PlannedWeek,
+  now: PlannedWeek,
+): boolean {
+  return currentChanges(scene, week).some((change) =>
+    change.sessions.some(
+      (one) =>
+        one.after.deleted &&
+        !now.sessions.some((each) => each.id === one.after.id),
     ),
   )
 }
@@ -7134,6 +7567,20 @@ const TRIATHLON_SNAPSHOT = {
   run_lthr: null,
 }
 
+/**
+ * The thresholds in force under the `thresholds` scene, invented: each
+ * confirmed since its plan was made, an FTP of 260 W, an LTHR of 168, a
+ * threshold pace of 4:25/km (265 s) and a CSS of 1:38/100 m (98 s); the
+ * scene's file reads no run's LTHR.
+ */
+const THRESHOLDS_IN_FORCE = {
+  ftp: 260,
+  lthr: 168,
+  threshold_pace: 265,
+  css: 98,
+  run_lthr: null,
+}
+
 const by = (
   kind: SessionStep['kind'],
   minutes: number,
@@ -7451,6 +7898,94 @@ const twoKindsOf = (scene: PlanScene, monday: string, one: PlanSession) =>
   planStateOf(scene).plan?.week_start === monday
 
 /**
+ * Whether a session of the `thresholds` scene was set on the thresholds in
+ * force: its week's thresholds were applied by a change that stands, and it
+ * stands on a day from today on.
+ */
+function setOnThresholdsInForce(
+  scene: PlanScene,
+  monday: string,
+  one: PlanSession,
+): boolean {
+  const state = planStateOf(scene)
+  return (
+    scene === 'thresholds' &&
+    state.plan?.week_start === monday &&
+    state.plan.made_from.thresholds_changed &&
+    !thresholdsOutdated(scene, state) &&
+    one.day >= dayBefore(0) &&
+    !one.skipped
+  )
+}
+
+/** Whole minutes and seconds, as a pace is written in a workout's text. */
+const clockOf = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+/**
+ * A session's steps and text worked out again on the thresholds in force
+ * (`THRESHOLDS_IN_FORCE`), invented as the rest: a target by power or heart
+ * rate from its percentages, a half going up; a pace from the threshold pace
+ * over its percentages, the faster end first; against CSS the same offsets
+ * from the faster CSS. The text's percentages stay, and each pace in it is
+ * written anew.
+ */
+function onTheThresholdsInForce(
+  found: Pick<PlannedSessionDetail, 'steps' | 'text'>,
+): Pick<PlannedSessionDetail, 'steps' | 'text'> {
+  const halfUp = (value: number) => Math.floor(value + 0.5)
+  const paces = new Map<string, string>()
+  const anew = (step: SessionStep): SessionStep => {
+    const [low, high] = step.percent ?? [0, 0]
+    let target: [number, number]
+    switch (step.anchor) {
+      case 'ftp':
+        target = [
+          halfUp((THRESHOLDS_IN_FORCE.ftp * low) / 100),
+          halfUp((THRESHOLDS_IN_FORCE.ftp * high) / 100),
+        ]
+        break
+      case 'lthr':
+        target = [
+          halfUp((THRESHOLDS_IN_FORCE.lthr * low) / 100),
+          halfUp((THRESHOLDS_IN_FORCE.lthr * high) / 100),
+        ]
+        break
+      case 'threshold_pace':
+        target = [
+          halfUp((THRESHOLDS_IN_FORCE.threshold_pace * 100) / high),
+          halfUp((THRESHOLDS_IN_FORCE.threshold_pace * 100) / low),
+        ]
+        break
+      default: {
+        const offset = THRESHOLDS_IN_FORCE.css - TRIATHLON_SNAPSHOT.css
+        target = [step.target[0] + offset, step.target[1] + offset]
+      }
+    }
+    if (step.anchor === 'threshold_pace' || step.anchor === 'css') {
+      const unit = step.anchor === 'css' ? '/100m' : '/km'
+      paces.set(
+        `${clockOf(step.target[0])}${unit}-${clockOf(step.target[1])}${unit}`,
+        `${clockOf(target[0])}${unit}-${clockOf(target[1])}${unit}`,
+      )
+    }
+    return { ...step, target }
+  }
+  const steps = found.steps.map((one) =>
+    'count' in one ? { ...one, steps: one.steps.map(anew) } : anew(one),
+  )
+  // One pass over the text, so that a pace written anew is not written again.
+  const text =
+    found.text === null
+      ? null
+      : found.text.replace(
+          /\d+:\d\d(\/km|\/100m)-\d+:\d\d\1/g,
+          (pace) => paces.get(pace) ?? pace,
+        )
+  return { steps, text }
+}
+
+/**
  * One planned session for its page, from the first scene that shows it.
  * Whether it is published is that scene's, under the publishing scene of the
  * page that asked (see `PUBLISH_SCENES`).
@@ -7466,13 +8001,19 @@ function plannedSession(
       const one = week.sessions.find((each) => each.id === id)
       if (one === undefined) continue
       const sent = publishStateOf(scene, publishScene).sent.get(id)
+      const inForce = setOnThresholdsInForce(scene, monday, one)
+      const steps = stepsOf(one, twoKindsOf(scene, monday, one))
       return {
         status: 200,
         body: {
           ...one,
           week_start: monday,
-          snapshot: ofSeveralSports(scene) ? TRIATHLON_SNAPSHOT : SNAPSHOT,
-          ...stepsOf(one, twoKindsOf(scene, monday, one)),
+          snapshot: inForce
+            ? THRESHOLDS_IN_FORCE
+            : ofSeveralSports(scene)
+              ? TRIATHLON_SNAPSHOT
+              : SNAPSHOT,
+          ...(inForce ? onTheThresholdsInForce(steps) : steps),
           published: sent !== undefined,
           published_at: sent?.at ?? null,
           remote_seconds: sent?.remoteSeconds ?? null,

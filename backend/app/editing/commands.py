@@ -20,9 +20,17 @@ Since step 13 of stage 3 a stored change can be reverted (`RevertChange`, spec
 12.4): every session the change touched becomes exactly what it was before it,
 and every session it added is deleted. A revert makes nothing anew; it reads only
 the change as stored (`Change`), which `Editing` holds by id.
+
+Since step 14 of stage 3 a week can be made again around what is kept
+(`RegenerateWeek`, "Make again"), by the week builder itself with the week as
+`Editing.rebuild` gives it, and set on the thresholds in force
+(`ApplyThreshold`, "Apply thresholds") by the planner's own `on_thresholds`.
+Both are changes of the week like any other, each alone in its list (decided by
+the athlete on 2026-12-09, step 14 of stage 3).
 """
 
 import dataclasses
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -34,8 +42,11 @@ from app.athlete.week import Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, Snapshot
-from app.planner.plan import title_of
-from app.planner.sessions import can_resolve, fill_session, key_session
+from app.planner.plan import refusal_text, title_of
+from app.planner.schedule import free_windows
+from app.planner.sessions import can_resolve, can_set, fill_session, key_session, on_thresholds
+from app.planner.week import BuiltWeek, WeekInputs, build_week
+from app.planner.week import Refusal as WeekRefusal
 
 # Who made a session as it stands: the week builder, or the athlete by hand.
 Origin = Literal["engine", "manual"]
@@ -68,6 +79,12 @@ RefusalCase = Literal[
     "no_such_change",
     "already_as_before",
     "past_change",
+    "regenerate_not_alone",
+    "no_day_left",
+    "week_not_made",
+    "apply_not_alone",
+    "thresholds_cannot_make",
+    "thresholds_already",
     "changes_nothing",
 ]
 
@@ -93,6 +110,16 @@ SENTENCES: dict[RefusalCase, str] = {
     "no_such_change": "There is no such change of this week",
     "already_as_before": "The sessions of that change are already as they were before it",
     "past_change": "A change that reaches a day that has passed is not reverted",
+    # The refusals of a week made again and of thresholds applied (rulings approved
+    # with the plan, step 14 of stage 3), in the order they are checked.
+    "regenerate_not_alone": "A week is made again in a change of its own",
+    "no_day_left": "That week has no day left to plan",
+    # Said only when no refusal of the week builder is carried; otherwise the
+    # builder's own sentence is said (`sentence_of`).
+    "week_not_made": "No week can be made around the sessions kept",
+    "apply_not_alone": "Thresholds are applied in a change of their own",
+    "thresholds_cannot_make": "The thresholds in force cannot make a session of this week",
+    "thresholds_already": "This week is already on the thresholds in force",
     "changes_nothing": "This change leaves the week as it was",
 }
 
@@ -130,8 +157,10 @@ class Held:
     """A stored session as editing reads it.
 
     `id` is the row's, or None for a session a command of the list added and no
-    table holds yet: such a session is `manual`, locked and planned. `title` is
-    its template's name when it was made.
+    table holds yet: such a session is `manual`, locked and planned when added by
+    hand, or the engine's, not locked and planned when a week made again added it
+    (a ruling approved with the plan, step 14 of stage 3). `title` is its
+    template's name when it was made.
     """
 
     id: UUID | None
@@ -155,9 +184,12 @@ class Held:
         if self.status not in get_args(Status):
             raise ValueError("a session's status is planned, skipped or deleted")
         if self.id is None and (
-            self.origin != "manual" or not self.locked or self.status != "planned"
+            self.status != "planned" or self.locked != (self.origin == "manual")
         ):
-            raise ValueError("a session with no id was added by hand: manual, locked, planned")
+            raise ValueError(
+                "a session with no id was added: by hand, manual, locked and planned, or by "
+                "a week made again, the engine's, not locked and planned"
+            )
 
 
 @dataclass(frozen=True)
@@ -280,6 +312,20 @@ class RevertChange:
             raise ValueError("a change is named by its id")
 
 
+@dataclass(frozen=True)
+class RegenerateWeek:
+    """The week made again around what is kept ("Make again", spec 12.1; decided by the
+    athlete on 2026-12-09, step 14 of stage 3). It names nothing: what is kept and
+    what the week is built from are the editing's (`Editing.rebuild`)."""
+
+
+@dataclass(frozen=True)
+class ApplyThreshold:
+    """The week's sessions set on the thresholds in force ("Apply thresholds", spec 12.1;
+    a ruling approved with the plan, step 14 of stage 3). It names nothing: the
+    thresholds are the editing's (`Editing.thresholds`)."""
+
+
 Command = (
     MoveSession
     | SwapSessions
@@ -292,6 +338,8 @@ Command = (
     | UnlockSession
     | AddSession
     | RevertChange
+    | RegenerateWeek
+    | ApplyThreshold
 )
 
 
@@ -356,10 +404,24 @@ class Editing:
     """What a list of commands is applied in.
 
     The week, `today` on the athlete's calendar, the methodology the week was
-    made with and the name of the week's phase, the snapshot of the thresholds
-    the week was made with, and the sports the plan plans, in the order bike,
-    run, swim. `changes` are the plan's stored changes by id, which a revert
-    reads (none by default); they are held in a copy that cannot be changed.
+    made with and the name of the week's phase, the week's thresholds, and the
+    sports the plan plans, in the order bike, run, swim. `changes` are the plan's
+    stored changes by id, which a revert reads (none by default); they are held in
+    a copy that cannot be changed.
+
+    `snapshot` is the week's thresholds, which every session a command makes is
+    made with: those of the newest change that applied thresholds and is not
+    reverted, else the plan's snapshot, the thresholds the week was made with (R12,
+    a ruling approved with the plan, step 14 of stage 3; worked out by
+    `app.editing.history.week_thresholds`).
+
+    `rebuild` is the week as the week builder takes it, as stored now: every
+    day's windows as they hold, nothing kept, and the outline's week with the
+    plan's phase, planned days and target; a week made again is built from it
+    (`RegenerateWeek`). `thresholds` are the thresholds in force today for the
+    plan's sports, which `ApplyThreshold` sets the week on. Both are None by
+    default, and a command that needs one is not applied in an editing without
+    it: that is the caller's fault, and raises.
     """
 
     week: Week
@@ -369,6 +431,8 @@ class Editing:
     snapshot: Snapshot
     sports: tuple[Sport, ...]
     changes: Mapping[UUID, Change] = field(default_factory=_no_changes)
+    rebuild: WeekInputs | None = None
+    thresholds: Snapshot | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.changes, Mapping) or not all(
@@ -389,21 +453,55 @@ class Editing:
             sport for sport in _SPORT_ORDER if sport in self.sports
         ):
             raise ValueError("a plan plans one sport or more, once each, bike, run, swim in order")
+        if self.rebuild is not None:
+            self._holds_to_the_rebuild(self.rebuild)
+        if self.thresholds is not None and not isinstance(self.thresholds, Snapshot):
+            raise ValueError("an editing's thresholds in force are a snapshot")
+
+    def _holds_to_the_rebuild(self, rebuild: WeekInputs) -> None:
+        """Refuse a week to build again that is not the editing's own week."""
+        if not isinstance(rebuild, WeekInputs):
+            raise ValueError("an editing's week to build again is the week builder's inputs")
+        if rebuild.methodology is not self.methodology and rebuild.methodology != self.methodology:
+            raise ValueError("a week is built again with the methodology it was made with")
+        if rebuild.week.phase != self.phase:
+            raise ValueError("a week is built again in its own phase")
+        if rebuild.week.week != self.week:
+            raise ValueError("a week is built again as itself")
+        if rebuild.sports != self.sports:
+            raise ValueError("a week is built again for the plan's sports")
+        if rebuild.snapshot != self.snapshot:
+            raise ValueError("a week is built again on the week's thresholds")
 
 
 @dataclass(frozen=True)
 class Refusal:
     """Why a list of commands was not applied: the index of the command refused, from 0,
-    and its case of `SENTENCES`."""
+    and its case of `SENTENCES`. `builder` is the week builder's own refusal when a week
+    made again could not be built (`week_not_made`), None otherwise; its sentence is the
+    one said (`sentence_of`)."""
 
     at: int
     case: RefusalCase
+    builder: WeekRefusal | None = None
+
+
+def sentence_of(refusal: Refusal) -> str:
+    """The one fixed sentence a refusal of the commands is said with, with no full stop at
+    the end: the case's of `SENTENCES`; for a week made again that the builder refused,
+    the builder's own sentence as a refused Generate says it, what stood in the way
+    included (`app.planner.plan.refusal_text`), its last full stop dropped (a ruling
+    approved with the plan, step 14 of stage 3)."""
+    if refusal.builder is not None:
+        return refusal_text(refusal.builder).removesuffix(".")
+    return SENTENCES[refusal.case]
 
 
 class _Refused(Exception):
-    def __init__(self, case: RefusalCase) -> None:
+    def __init__(self, case: RefusalCase, builder: WeekRefusal | None = None) -> None:
         super().__init__(case)
         self.case = case
+        self.builder = builder
 
 
 def _by_hand(held: Held, session: PlannedSession) -> Held:
@@ -517,6 +615,10 @@ class _Applying:
                 self.add(command)
             case RevertChange():
                 self.revert(command)
+            case RegenerateWeek():
+                self.regenerate()
+            case ApplyThreshold():
+                self.apply_thresholds()
 
     def move(self, command: MoveSession) -> None:
         index = self.named(command.session)
@@ -680,6 +782,142 @@ class _Applying:
         for at, one in setting:
             self.held[at] = one
 
+    def regenerate(self) -> None:
+        """The week made again around what is kept (rulings approved with the plan, R1 to
+        R7, step 14 of stage 3; picks 3 and 4 decided by the athlete on 2026-12-09).
+
+        Kept exactly as given: every session of a day before today, whatever its
+        status; from today on, every session that stands and is locked, every standing
+        leg of a brick on a day where a standing leg is locked (a brick is kept whole),
+        and every skipped and every deleted session. Every other session, standing from
+        today on, is replaced.
+
+        The week builder is asked with `Editing.rebuild` changed in three things only:
+        the kept sessions that stand are its kept; every day before today has no
+        window; and the week's target is the plan's less the planned load of the
+        skipped sessions of days before today, never below zero, since nothing of the
+        days gone by is made up (a standing session there is kept, and counted by the
+        builder). A skipped session from today on stays skipped and is not counted.
+
+        Nor is it brought back: on days from today on, a window that the time of a
+        skipped session of that day overlaps is not handed to the builder
+        (`free_windows`), so no session is planned in its place (a ruling of step 14 of
+        stage 3, to hold the athlete's pick 4). It is still not kept for the builder: it
+        counts for nothing else, neither the day's sessions, nor its sport on the day,
+        nor time, nor load.
+
+        Each session the builder added that equals, as a planned session, a replaced
+        session not yet matched, is that session, untouched, with its id, origin and
+        lock. Each other session it added is appended, the engine's, not locked and
+        planned, in the builder's order. Each replaced session not matched becomes
+        `deleted`, every other field as it was.
+
+        `no_day_left` when today is after the week's last day; `week_not_made`, with
+        the builder's refusal, when no week can be built. An editing without
+        `rebuild` cannot make a week again: that is the caller's fault, and raises,
+        before any refusal is looked at (a ruling of step 14 of stage 3).
+        """
+        editing = self.editing
+        rebuild = editing.rebuild
+        if rebuild is None:
+            raise ValueError("a week is made again only in an editing that holds its rebuild")
+        today = editing.today
+        if today > editing.week.last_day:
+            raise _Refused("no_day_left")
+        given = self.held[: self.given]
+        locked_brick_days = {
+            one.session.day
+            for one in given
+            if one.status == "planned" and one.locked and one.session.brick is not None
+        }
+
+        def kept(one: Held) -> bool:
+            if one.session.day < today or one.status != "planned" or one.locked:
+                return True
+            return one.session.brick is not None and one.session.day in locked_brick_days
+
+        replaced = [at for at, one in enumerate(given) if not kept(one)]
+        standing_kept = tuple(one.session for one in given if kept(one) and one.status == "planned")
+        skipped_gone = sum(
+            one.session.load for one in given if one.session.day < today and one.status == "skipped"
+        )
+        skipped_ahead = [
+            one.session for one in given if one.session.day >= today and one.status == "skipped"
+        ]
+        windows = {
+            **free_windows(rebuild.windows, skipped_ahead),
+            **{day: () for day in editing.week.days if day < today},
+        }
+        week = dataclasses.replace(
+            rebuild.week, target_load=max(0.0, rebuild.week.target_load - skipped_gone)
+        )
+        built = build_week(
+            dataclasses.replace(rebuild, week=week, windows=windows, kept=standing_kept)
+        )
+        if isinstance(built, WeekRefusal):
+            raise _Refused("week_not_made", built)
+        self.place(built, standing_kept, replaced)
+
+    def place(
+        self, built: BuiltWeek, standing_kept: Sequence[PlannedSession], replaced: Sequence[int]
+    ) -> None:
+        """The built week laid over the sessions given: each session the builder added is a
+        replaced session it equals, not yet matched, or a new session of the engine's;
+        each replaced session not matched is deleted."""
+        left = Counter(standing_kept)
+        unmatched = list(replaced)
+        for session in built.week.sessions:
+            if left[session] > 0:
+                left[session] -= 1
+                continue
+            match = next((at for at in unmatched if self.held[at].session == session), None)
+            if match is not None:
+                unmatched.remove(match)
+                continue
+            self.held.append(
+                Held(
+                    id=None,
+                    session=session,
+                    title=title_of(self.editing.methodology, session),
+                    origin="engine",
+                    locked=False,
+                    status="planned",
+                )
+            )
+        for at in unmatched:
+            self.held[at] = dataclasses.replace(self.held[at], status="deleted")
+
+    def apply_thresholds(self) -> None:
+        """Every session that stands on a day from today on, locked or not, set on the
+        thresholds in force (`on_thresholds`); its origin, lock, status and title stay
+        (R11, a ruling approved with the plan, step 14 of stage 3). Sessions of days
+        before today, skipped and deleted ones are not touched.
+
+        `thresholds_cannot_make` when the thresholds cannot set one of them (`can_set`;
+        a confirmed threshold is never removed, so it should not happen, and is a
+        refusal, not a fault), checked of every session to set before any is set;
+        `thresholds_already` when no session would change, a week with no standing
+        session from today on included (a ruling of step 14 of stage 3: no
+        session there is off the thresholds in force). An editing without
+        `thresholds` is the caller's fault, and raises.
+        """
+        thresholds = self.editing.thresholds
+        if thresholds is None:
+            raise ValueError("thresholds are applied only in an editing that holds them")
+        setting = [
+            at
+            for at in range(len(self.held))
+            if self.held[at].status == "planned" and self.held[at].session.day >= self.editing.today
+        ]
+        if any(not can_set(self.held[at].session, thresholds) for at in setting):
+            raise _Refused("thresholds_cannot_make")
+        made = [(at, on_thresholds(self.held[at].session, thresholds)) for at in setting]
+        changing = [(at, session) for at, session in made if session != self.held[at].session]
+        if not changing:
+            raise _Refused("thresholds_already")
+        for at, session in changing:
+            self.held[at] = dataclasses.replace(self.held[at], session=session)
+
     def stored(self, one: Held) -> int:
         """The index of the session given with the id of a session of a stored change.
 
@@ -690,6 +928,15 @@ class _Applying:
         if found is None:
             raise LookupError("a session of a stored change is not among the week's sessions")
         return found
+
+
+# The kinds of command that stand alone in their list, in the order they are checked,
+# each with its refusal.
+_ALONE: tuple[tuple[type[Command], RefusalCase], ...] = (
+    (RevertChange, "revert_not_alone"),
+    (RegenerateWeek, "regenerate_not_alone"),
+    (ApplyThreshold, "apply_not_alone"),
+)
 
 
 def apply(
@@ -710,16 +957,25 @@ def apply(
     of it is applied, `at` the index of its first revert (a ruling approved with
     the plan). A revert alone never reaches `changes_nothing`: it is refused as
     `already_as_before` first when it would set no session.
+
+    A week made again (`RegenerateWeek`) and thresholds applied (`ApplyThreshold`)
+    stand alone in their list too, refused as `regenerate_not_alone` and
+    `apply_not_alone`. The three checks run before any command is applied, in the
+    order revert, regenerate, apply, each `at` the index of the first command of its
+    kind (rulings approved with the plan, step 14 of stage 3). Thresholds applied
+    alone never reach `changes_nothing`: they are refused as `thresholds_already`
+    first. A week made again that changes nothing is `changes_nothing`.
     """
-    reverts = [at for at, command in enumerate(commands) if isinstance(command, RevertChange)]
-    if reverts and len(commands) > 1:
-        return Refusal(at=reverts[0], case="revert_not_alone")
+    for alone, case in _ALONE:
+        found = [at for at, command in enumerate(commands) if isinstance(command, alone)]
+        if found and len(commands) > 1:
+            return Refusal(at=found[0], case=case)
     applying = _Applying(sessions, editing)
     for at, command in enumerate(commands):
         try:
             applying.apply(command)
         except _Refused as refused:
-            return Refusal(at=at, case=refused.case)
+            return Refusal(at=at, case=refused.case, builder=refused.builder)
     answer = tuple(applying.held)
     if answer == tuple(sessions):
         return Refusal(at=max(len(commands) - 1, 0), case="changes_nothing")

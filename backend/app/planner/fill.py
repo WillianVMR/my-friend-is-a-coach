@@ -32,6 +32,7 @@ from app.athlete.bricks import BrickKind
 from app.athlete.preferences import Preferences
 from app.methodology.schema import Environment, FillTemplate, Methodology, Sport
 from app.planner.model import PlannedSession, Snapshot
+from app.planner.schedule import free_windows, kept_brick_days
 from app.planner.sessions import can_resolve, fill_session
 from app.validation.week import (
     NEVER_ON_ONE_DAY,
@@ -370,6 +371,7 @@ def slots_by_sport(
     before: Sequence[PlannedSession] = (),
     bricks: Sequence[BrickSlots] = (),
     shares: Mapping[Sport, Fraction] | None = None,
+    kept: Sequence[PlannedSession] = (),
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
     in the order they are filled; an empty tuple for a sport that has none.
@@ -422,6 +424,16 @@ def slots_by_sport(
     given: a week brief's split (the week brief, stage 3) or the athlete's own
     (events, stage 3).
 
+    `kept` are the week's kept sessions, none by default (step 14 of stage 3):
+    sessions already placed that the builder may not move. A window one of them
+    takes is no candidate (`app.planner.schedule.free_windows`), a day that
+    holds a kept leg of a brick is closed, and each counts as the key sessions
+    do: a session of its day, its sport on that day, its time of its sport, its
+    day a day with a session for the long sessions' ties. A sport whose kept
+    sessions hold one with the reason `long` gets no long slot (step 1 or 2 is
+    not run for it), and a kept long ride's day is a long ride's day for the
+    long run's rule (`after_a_long_ride`). With none, nothing changes.
+
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's
     slot, then every slot left, each part by `_largest`; a day keeps as many of
@@ -432,7 +444,8 @@ def slots_by_sport(
     smaller one on a free day.
     """
     planned = [sport for sport in SPORTS if sport in sports]
-    closed = {one.day for one in bricks}
+    closed = {one.day for one in bricks} | kept_brick_days(kept)
+    windows = free_windows(windows, kept)
     candidates = {
         sport: [
             one
@@ -455,23 +468,26 @@ def slots_by_sport(
                 (*candidates[brick.sport], brick.main), key=lambda one: one.day
             )
     taking = _Taking(
-        keys,
+        (*keys, *kept),
         sessions_per_day_max(phase, limits),
         [leg for brick in bricks for leg in brick.legs],
     )
-    key_days = {one.day for one in keys}
+    key_days = {one.day for one in (*keys, *kept)}
+    long_kept = {one.sport for one in kept if one.reason == "long"}
 
     def open_to(sport: Sport) -> list[Slot]:
         return [one for one in candidates[sport] if taking.available(one, sport)]
 
-    long_ride_days = {one.day for one in before if one.sport == BIKE and one.reason == "long"}
-    if BIKE in candidates:
+    long_ride_days = {
+        one.day for one in (*before, *kept) if one.sport == BIKE and one.reason == "long"
+    }
+    if BIKE in candidates and BIKE not in long_kept:
         options = open_to(BIKE)
         if options:
             long_ride = _long_one(options, days, preferences.long_ride_day, key_days)
             taking.take(long_ride, BIKE)
             long_ride_days.add(long_ride.day)
-    if RUN in candidates:
+    if RUN in candidates and RUN not in long_kept:
         options = open_to(RUN)
         if options:
             apart = [one for one in options if not after_a_long_ride(one.day, long_ride_days)]
@@ -663,6 +679,7 @@ def fill_sessions(
     snapshot: Snapshot,
     *,
     can_be_long: bool = True,
+    kept_easy: int = 0,
 ) -> tuple[PlannedSession, ...]:
     """One easy session a length, in the slots' order: on the slot's day, starting when its
     window starts (spec 10.3) and its `after` seconds later, of the slot's template
@@ -673,6 +690,12 @@ def fill_sessions(
     least two; a week's only easy session of the sport is not called its long
     one. Without it, as for the swim, none is long. More lengths than slots is
     a ValueError.
+
+    `kept_easy` is how many easy sessions of the sport the week already holds as
+    kept sessions (step 14 of stage 3), none by default: they count with the
+    lengths laid, so that the first slot is the long session when the week holds
+    at least two easy sessions of the sport (a ruling of step 14 of stage 3). With
+    none, the sessions are exactly as before.
     """
     if len(lengths) > len(slots):
         raise ValueError("there is one slot for each length, and there are more lengths")
@@ -683,7 +706,7 @@ def fill_sessions(
             day=slot.day,
             start=later(slot.window.start, slot.after),
             snapshot=snapshot,
-            long=can_be_long and at == 0 and len(lengths) >= 2,
+            long=can_be_long and at == 0 and len(lengths) + kept_easy >= 2,
             brick=slot.brick,
         )
         for at, (slot, length) in enumerate(zip(slots, lengths, strict=False))
