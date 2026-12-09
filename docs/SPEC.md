@@ -10189,7 +10189,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
-| Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
+| Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed), `POST /coach/conversations/{id}/drafts/{draft_id}/generate` (the week of a coach's draft, since step C3 of the coach). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` and `publish` are built, `publish` in step 14 of stage 2 |
 
@@ -10857,7 +10857,8 @@ deleted one not, and is null on whatever legs an edit leaves that make no brick
 Since the week brief of stage 3 a week also answers `set_by`, what set its target
 (`progression`, `ramp`, `ceiling` or `brief`), and `brief`, the brief it was made
 with, null when it was made with none (`WeekBriefSet`), read from its plan's copy
-of the inputs alone (`brief_planned`, `brief_filled`): `by` (`athlete`), `why`,
+of the inputs alone (`brief_planned`, `brief_filled`): `by` (`athlete`, or since
+step C3 of the coach `coach`, for a week generated from the coach's draft), `why`,
 and each field null when the brief did not set it: `load`; `split`, each `sport`
 with its `percent`, in the order bike, run, swim; `bricks`, each `day` and `kind`
 in weekday order, the empty list for no brick; `days`, each `day` with its
@@ -11135,7 +11136,9 @@ Coach section of Settings shows as they come (4.4). Since step C2 its second
 sentence says that the instructions carry the coach notes of the methodology chosen,
 public text of the application. Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one and the
-run's LTHR among the thresholds when the plan read it (15.5).
+run's LTHR among the thresholds when the plan read it (15.5). Since step C3 of the
+coach it has a sentence for each of the nine tools, `get_brief_options` and
+`propose_brief` among them (4.4).
 
 **`GET /coach/conversations`** answers `conversations`: the athlete's conversations
 that hold at least one message of theirs, newest first, each with `id`, `title`,
@@ -11159,8 +11162,49 @@ flagged or nothing checked; an athlete message `client_id` and `ended`, how its 
 ended, `end` with its fixed sentence, null for a turn the coach finished, and `ended`
 itself null while the turn is unfinished. Tool results are not shown, nor a coach
 message with neither text nor a tool it read, and `native` never leaves the server.
-It answers 404 "There is no such conversation" for a conversation deleted, another
-athlete's or none, and before the first sync.
+Since step C3 of the coach every message has `drafts`, the coach's drafts of a
+week's brief (15.5), on the last coach message of the turn that made them, in the
+order made, and empty on every other message. Each has `id`, the id of the stored
+row of the tool's result; `week_start` and `week_end`; `brief` and `week`, the
+tool's own result models (`DraftBrief`, `DraftWeek`, 15.3), the coach's reason
+being `brief.why`; `standing`, `generated`, `offered`, `replaced` or `past`,
+worked out as the tables stand now (15.5); and `planned` and `edited`, whether the
+week is planned and was changed by hand, as `GET /plan`'s `next` says them, both
+false unless the draft is offered. The read still writes nothing. It answers 404
+"There is no such conversation" for a conversation deleted, another athlete's or
+none, and before the first sync.
+
+**`POST /coach/conversations/{id}/drafts/{draft_id}/generate`** (step C3 of the
+coach) generates the week of a draft. It takes `{"replace": ...}`, false when left
+out, and a body with any other field is refused with the framework's own 422. It
+reads the brief and the reason from the stored draft, never from the request, and
+answers what `POST /plan/generate` answers, the plan as `GET /plan` gives it
+afterwards, the week's brief filled by `coach`. Its refusals, in order: 404 "There is
+no such conversation", as the read answers it; 404 "There is no such draft" for an id
+that is no draft of that conversation, a stored draft the current models cannot read
+included; 409 "A newer draft replaced this one" for a draft that is not the newest of
+its conversation; then Generate's own, through the same function as
+`POST /plan/generate` (`generate_week`, 10.2), with its statuses and sentences: 409
+for no athlete, a week Generate does not make now, what is missing, a week that
+cannot be planned, one planned that has begun, one that holds a locked session, and
+one already planned when `replace` was not asked; 422 when the brief's check refuses
+it now. Each refusal stores nothing. The same brief already planned answers the plan
+stored and writes nothing, so the request is safe to send twice. It asks no model, so
+it works while the coach is not connected, and takes no turn's lock. Its answer's
+example is `plan.json`, as for Generate.
+
+**The mock's drafts** (step C3 of the coach, `frontend/mock/backend.ts`, all
+invented). A word of a message to the coach chooses a drafting turn, besides the
+words of step C2: `draft`, a draft offered on a week shown as not planned, whose
+"Generate this week" generates that week in the page's plan scene, so Planning then
+says "Set by the coach in this week’s brief"; `replace`, a draft offered on a week
+shown as planned and changed by hand, so the card asks the question with all three
+sentences; `refused`, a draft whose Generate is refused with the sentence of a load
+above what the week may carry, a 422; and `older`, two drafts in one turn over two
+answers, the first replaced. Each drafting turn reads "Reading what the week's brief
+may set" and "Drafting the week's brief". A draft's standing is worked out at each
+read as the server works it out, and its route answers in the server's order of
+refusals.
 
 **`DELETE /coach/conversations/{id}`** deletes the conversation (6) and answers 204.
 It answers 404 as the read does, and 409 "The coach is still answering in this
