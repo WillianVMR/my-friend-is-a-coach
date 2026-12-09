@@ -159,7 +159,7 @@ describe('the goal', () => {
 
     expect(
       within(section).getByText(
-        'What you train for: one event at a time, or a base when there is no event.',
+        'What you train for: one event or one marker goal at a time, or a base when there is neither.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -246,7 +246,7 @@ describe('the goal', () => {
 
     expect(
       within(section).getByText(
-        'No event is set. The plan follows a base: structured training with no event in sight.',
+        'No event or marker goal is set. The plan follows a base: structured training with no event in sight.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -277,7 +277,7 @@ describe('the goal', () => {
     const { section } = await open()
 
     const earlier = within(
-      within(section).getByRole('list', { name: 'Earlier events' }),
+      within(section).getByRole('list', { name: 'Earlier goals' }),
     )
     const items = earlier.getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual([
@@ -300,7 +300,7 @@ describe('the goal', () => {
     })
 
     const earlier = within(
-      within(section).getByRole('list', { name: 'Earlier events' }),
+      within(section).getByRole('list', { name: 'Earlier goals' }),
     )
     expect(
       earlier.getByRole('button', { name: 'Take back Made-up Hill Climb' }),
@@ -314,7 +314,7 @@ describe('the goal', () => {
     })
 
     expect(within(section).queryByRole('list')).toBeNull()
-    expect(within(section).queryByText('Earlier events')).toBeNull()
+    expect(within(section).queryByText('Earlier goals')).toBeNull()
   })
 
   it('says so when it cannot be read, and the other sections stand', async () => {
@@ -757,7 +757,7 @@ describe('setting an event', () => {
     expect(within(section).queryByRole('form')).toBeNull()
     expect(
       within(section).getByText(
-        'No event is set. The plan follows a base: structured training with no event in sight.',
+        'No event or marker goal is set. The plan follows a base: structured training with no event in sight.',
       ),
     ).toBeInTheDocument()
     expect(writes(calls)).toEqual([])
@@ -930,14 +930,14 @@ describe('setting aside and taking back', () => {
 
     expect(
       await within(section).findByText(
-        'No event is set. The plan follows a base: structured training with no event in sight.',
+        'No event or marker goal is set. The plan follows a base: structured training with no event in sight.',
       ),
     ).toBeInTheDocument()
     expect(within(section).getByRole('status')).toHaveTextContent(
       /^Set aside\.$/,
     )
     const earlier = within(
-      within(section).getByRole('list', { name: 'Earlier events' }),
+      within(section).getByRole('list', { name: 'Earlier goals' }),
     )
     expect(earlier.getAllByRole('listitem')[0]).toHaveTextContent(
       'Made-up Gran FondoCycling, 16 May 2027, set aside',
@@ -1369,7 +1369,7 @@ describe('an event of any discipline', () => {
     })
 
     expect(
-      within(within(section).getByRole('list', { name: 'Earlier events' }))
+      within(within(section).getByRole('list', { name: 'Earlier goals' }))
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
