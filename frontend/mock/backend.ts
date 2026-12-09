@@ -2491,6 +2491,18 @@ const eventInForce = (events: StoredEvent[]) =>
 const durationText = (minutes: number) =>
   `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
 
+/** What an event and the base answer in a marker goal's fields: nothing. */
+const NO_MARKER = {
+  marker: null,
+  target: null,
+  focus_weeks: null,
+  block_first_day: null,
+  test_week_first_day: null,
+  test_week_last_day: null,
+  threshold_now: null,
+  reached: null,
+} satisfies Partial<Goal>
+
 const BASE_GOAL: Goal = {
   id: null,
   type: 'base',
@@ -2507,6 +2519,7 @@ const BASE_GOAL: Goal = {
   light_days: null,
   can_take_back: false,
   not_practiced: [],
+  ...NO_MARKER,
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
@@ -2515,7 +2528,25 @@ const GOAL_BOUNDS: Goals['bounds'] = {
   duration: { min: '0:10', max: '48:00' },
   name_length: { min: 1, max: 80 },
   light_days: { min: 3, max: 5, default: 3 },
+  focus_weeks: { min: 6, max: 8, default: 8 },
+  markers: [
+    { marker: 'ftp', sport: 'bike', lowest: 50, highest: 600 },
+    { marker: 'threshold_pace', sport: 'run', lowest: 150, highest: 600 },
+    { marker: 'css', sport: 'swim', lowest: 50, highest: 300 },
+  ],
 }
+
+/**
+ * The days a marker goal's form starts from, as the server works them out: for
+ * each length of block, the last day of a block of that many weeks counted from
+ * next week. The mock stores no marker goal and refuses one as it refuses
+ * anything that is not an event (`checkedEvent`).
+ */
+const goalTestDays = (): Goals['test_days'] =>
+  [6, 7, 8].map((weeks) => ({
+    focus_weeks: weeks,
+    date: daysAfter(mondayOf(dayBefore(0)), 7 + 7 * weeks - 1),
+  }))
 
 /** The named formats of a triathlon, as the server's table gives them. */
 const GOAL_FORMATS: Goals['formats'] = [
@@ -2561,6 +2592,7 @@ function goalOf(
       eventInForce(events) === undefined,
     // Worked out when read, from the profile of the scene.
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
+    ...NO_MARKER,
   }
 }
 
@@ -2580,6 +2612,7 @@ function goals(
       formats: GOAL_FORMATS,
       in_force: null,
       earlier: [],
+      test_days: [],
     }
   }
   const events = eventsOf(inputs)
@@ -2597,6 +2630,7 @@ function goals(
       .filter((one) => one !== current)
       .sort((a, b) => b.date.localeCompare(a.date) || b.made - a.made)
       .map((one) => goalOf(one, events, practiced)),
+    test_days: goalTestDays(),
   }
 }
 

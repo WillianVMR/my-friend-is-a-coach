@@ -1,27 +1,32 @@
-"""The athlete's goal: the event they train for, setting one, changing it (spec 3, 16).
+"""The athlete's goal: an event or a marker goal, setting one, changing it (spec 3, 16).
 
-One event is in force at a time; without one the athlete trains for a base,
-which is worked out when read. A goal is never deleted, so there is no route
-that deletes one: an event that no longer holds is set aside, and may be taken
-back. An event is of one discipline, cycling, running, swimming or triathlon,
-and a triathlon has a format. The rules, and the order the refusals come in,
-are `app.athlete.goals`'s; here they become answers.
+One goal is in force at a time, an event or, since step 16 of stage 3, a
+marker goal (one threshold to raise); without one the athlete trains for a
+base, which is worked out when read. A goal is never deleted, so there is no
+route that deletes one: a goal that no longer holds is set aside, and may be
+taken back. An event is of one discipline, cycling, running, swimming or
+triathlon, and a triathlon has a format. The two kinds are sent as two bodies
+told apart by `type`. The rules, and the order the refusals come in, are
+`app.athlete.goals`'s; here they become answers. No plan reads a marker goal
+yet (step 16 of stage 3, part 1).
 """
 
 import datetime as dt
 import uuid
 from collections.abc import Sequence
-from typing import Literal, cast
+from typing import Annotated, Literal, Self, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.athlete import goals as rules
 from app.athlete.inputs import the_athlete
 from app.athlete.profile import sports_of
-from app.athlete.thresholds import today_of
+from app.athlete.thresholds import BOUNDS as THRESHOLD_BOUNDS
+from app.athlete.thresholds import confirmed, in_force, today_of
+from app.athlete.week import block_first_day, week_of
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Goal as StoredGoal
@@ -41,25 +46,28 @@ class Legs(BaseModel):
 
 
 class Goal(BaseModel):
-    """What the athlete trains for: a stored event, or the base when no event is in force."""
+    """What the athlete trains for: a stored event or marker goal, or the base when none is in
+    force."""
 
     # Null for the base, which is no stored row.
     id: uuid.UUID | None
-    type: Literal["event", "base"]
+    type: Literal["event", "marker", "base"]
     # Worked out when read: set aside by the athlete; else past once its day
     # is over; else in force. The base is always in force.
     state: rules.State
-    # Null for the base.
+    # Null for a marker goal, which the screens name by its threshold, and the base.
     name: str | None
-    # Null for the base.
+    # Null for a marker goal and the base.
     discipline: rules.Discipline | None
     # The sports of the discipline, set by the server, in the order bike, run,
-    # swim; for the base, the sports of the athlete's profile.
+    # swim; a marker goal's one sport, that of its threshold; for the base,
+    # the sports of the athlete's profile.
     sports: list[SportName]
     # A triathlon's format and legs; null for any other discipline and the base.
     format: rules.Format | None
     legs: Legs | None
-    # The day of the event, on the athlete's calendar. Null for the base.
+    # The day of the event, on the athlete's calendar; a marker goal's day, which
+    # names its test week. Null for the base.
     date: dt.date | None
     # For a triathlon, its three legs added up.
     distance_km: float | None
@@ -69,12 +77,31 @@ class Goal(BaseModel):
     # How many lighter days a B event has just before its day; null for an A or
     # a C event and the base.
     light_days: int | None
-    # Set aside, its day not passed, and no event in force.
+    # Set aside, its day not passed, and no goal of either kind in force.
     can_take_back: bool
-    # The event's sports that the athlete's profile does not name, in the order
+    # The goal's sports that the athlete's profile does not name, in the order
     # bike, run, swim; empty for the base. Worked out when read: the plan
-    # trains the profile's sports whatever the event.
+    # trains the profile's sports whatever the goal.
     not_practiced: list[SportName]
+    # A marker goal's (step 16 of stage 3); null for an event and the base.
+    # The threshold it raises.
+    marker: rules.Marker | None
+    # Its target as stored, in the threshold's own unit: watts, whole seconds
+    # per kilometre, seconds per 100 m whole or half. Null when it has none.
+    target: float | None
+    # How many weeks its focus block lasts, ending with its test week.
+    focus_weeks: int | None
+    # Worked out when read: the first day of the block, and the first and last
+    # days of the test week, the week that holds its day.
+    block_first_day: dt.date | None
+    test_week_first_day: dt.date | None
+    test_week_last_day: dt.date | None
+    # The value of the athlete's own in force today for the marker, in the same
+    # unit; null when none is confirmed.
+    threshold_now: float | None
+    # Worked out when read: whether `threshold_now` is at or past the target (an
+    # FTP at or above, a pace at or below); null without a target or a value.
+    reached: bool | None
 
 
 class Range(BaseModel):
@@ -100,8 +127,26 @@ class LightDaysRange(BaseModel):
     default: int
 
 
+class FocusWeeksRange(BaseModel):
+    """The lengths a marker goal's focus block may have, and its length when none is said."""
+
+    min: int
+    max: int
+    default: int
+
+
+class MarkerBounds(BaseModel):
+    """A threshold a marker goal may raise: its sport, and the bounds of a target for it, in the
+    unit of `Goal.target`, as `GET /athlete/thresholds` gives the threshold's own."""
+
+    marker: rules.Marker
+    sport: SportName
+    lowest: int
+    highest: int
+
+
 class GoalBounds(BaseModel):
-    """What may be sent at all. Outside them an event is refused with a fixed sentence."""
+    """What may be sent at all. Outside them a goal is refused with a fixed sentence."""
 
     # Every distance and leg but a swim's.
     distance_km: Range
@@ -111,6 +156,18 @@ class GoalBounds(BaseModel):
     name_length: Range
     # A B event's lighter days.
     light_days: LightDaysRange
+    # A marker goal's block (step 16 of stage 3).
+    focus_weeks: FocusWeeksRange
+    # The thresholds a marker goal may raise, in the order FTP, threshold pace, CSS.
+    markers: list[MarkerBounds]
+
+
+class TestDay(BaseModel):
+    """The day a marker goal's form starts from for one length of block."""
+
+    focus_weeks: int
+    # The last day of a block of that length counted from next week.
+    date: dt.date
 
 
 class TriathlonFormat(BaseModel):
@@ -131,10 +188,15 @@ class Goals(BaseModel):
     bounds: GoalBounds
     # The named formats of a triathlon, in the order sprint, olympic, half, full.
     formats: list[TriathlonFormat]
-    # The event in force, else the base. Null before there is an athlete.
+    # The goal in force, an event or a marker goal, else the base. Null before
+    # there is an athlete.
     in_force: Goal | None
-    # Past and set-aside events, latest event day first, then latest created first.
+    # Past and set-aside goals of both kinds, latest day first, then latest
+    # created first.
     earlier: list[Goal]
+    # For each length of a marker goal's block, shortest first, the day its form
+    # starts from. Empty before there is an athlete.
+    test_days: list[TestDay]
 
 
 class LegsSent(BaseModel):
@@ -180,6 +242,54 @@ class EventChanged(EventSent):
     status: rules.Status
 
 
+# The kinds of threshold whose target is a pace, sent as text in `target_pace`.
+_PACE_MARKERS = rules.PACE_MARKERS
+
+
+class MarkerSent(BaseModel):
+    """A marker goal the athlete sets (step 16 of stage 3).
+
+    A marker that is none of the three is refused here, with the framework's
+    own 422. Its target is sent as `POST /athlete/thresholds` takes a value of
+    that threshold: an FTP as `target`, a number of watts; a threshold pace or
+    a CSS as `target_pace`, text (`4:05`, `1:40.5`); the other field is left
+    out, and both are left out for no target. A target in the wrong field is
+    refused here too. Whether the text is a pace, and whether the value can
+    be, is the rules' to say, in a fixed sentence.
+    """
+
+    type: Literal["marker"]
+    marker: rules.Marker
+    # The day that names the test week, on the athlete's calendar.
+    date: dt.date
+    # 6, 7 or 8; left out or null is none said, 8.
+    focus_weeks: int | None = None
+    # An FTP's target in watts. A number, never text: strict, as a threshold's.
+    target: float | None = Field(default=None, strict=True, allow_inf_nan=False)
+    # A threshold pace's or a CSS's target, as the athlete writes it.
+    target_pace: str | None = None
+
+    @model_validator(mode="after")
+    def _a_target_in_its_own_form(self) -> Self:
+        if self.marker in _PACE_MARKERS:
+            if self.target is not None:
+                raise ValueError("a pace's target is sent as text, in `target_pace`")
+        elif self.target_pace is not None:
+            raise ValueError("an FTP's target is sent as a number, in `target`")
+        return self
+
+
+class MarkerChanged(MarkerSent):
+    """A marker goal as the athlete changes it: its fields, and whether it is set aside."""
+
+    status: rules.Status
+
+
+# The two bodies a goal is sent as, told apart by `type`.
+GoalSent = Annotated[EventSent | MarkerSent, Field(discriminator="type")]
+GoalChanged = Annotated[EventChanged | MarkerChanged, Field(discriminator="type")]
+
+
 BOUNDS = GoalBounds(
     distance_km=Range(min=rules.DISTANCE_KM_MIN, max=rules.DISTANCE_KM_MAX),
     swim_km=KmRange(min=rules.SWIM_KM_MIN, max=rules.SWIM_KM_MAX),
@@ -188,6 +298,18 @@ BOUNDS = GoalBounds(
     light_days=LightDaysRange(
         min=rules.LIGHT_DAYS_MIN, max=rules.LIGHT_DAYS_MAX, default=rules.LIGHT_DAYS_DEFAULT
     ),
+    focus_weeks=FocusWeeksRange(
+        min=rules.FOCUS_WEEKS_MIN, max=rules.FOCUS_WEEKS_MAX, default=rules.FOCUS_WEEKS_DEFAULT
+    ),
+    markers=[
+        MarkerBounds(
+            marker=marker,
+            sport=sport,
+            lowest=THRESHOLD_BOUNDS[(sport, marker)].lowest,
+            highest=THRESHOLD_BOUNDS[(sport, marker)].highest,
+        )
+        for marker, sport in rules.MARKERS.items()
+    ],
 )
 
 
@@ -203,58 +325,77 @@ FORMATS = [
     for name, legs in rules.FORMATS.items()
 ]
 
+# What an event and the base answer in a marker goal's fields: nothing.
+NO_MARKER: dict[str, object] = {
+    "marker": None,
+    "target": None,
+    "focus_weeks": None,
+    "block_first_day": None,
+    "test_week_first_day": None,
+    "test_week_last_day": None,
+    "threshold_now": None,
+    "reached": None,
+}
+
 # The base as the bike alone sees it; `_base` names the athlete's sports in it.
-BASE = Goal(
-    id=None,
-    type="base",
-    state="in_force",
-    name=None,
-    discipline=None,
-    sports=["bike"],
-    format=None,
-    legs=None,
-    date=None,
-    distance_km=None,
-    duration=None,
-    priority=None,
-    light_days=None,
-    can_take_back=False,
-    not_practiced=[],
+BASE = Goal.model_validate(
+    {
+        "id": None,
+        "type": "base",
+        "state": "in_force",
+        "name": None,
+        "discipline": None,
+        "sports": ["bike"],
+        "format": None,
+        "legs": None,
+        "date": None,
+        "distance_km": None,
+        "duration": None,
+        "priority": None,
+        "light_days": None,
+        "can_take_back": False,
+        "not_practiced": [],
+        **NO_MARKER,
+    }
 )
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
     409: {
         "description": (
-            "There is no athlete yet, the event's day has passed, or another event is in"
+            "There is no athlete yet, the goal's day has passed, or another goal is in"
             " force; the sentence says which"
         )
     },
-    422: {"description": "What was sent cannot be an event; the sentence says why"},
+    422: {"description": "What was sent cannot be a goal of its kind; the sentence says why"},
 }
 
 
 @router.get("/goals")
 def get_goals(request: Request, session: Session = Depends(get_session)) -> Goals:  # noqa: B008
-    """The event in force, or the base, and the events before it. Writes nothing.
+    """The goal in force, an event or a marker goal, or the base, and the goals before it.
+    Writes nothing.
 
     Also the bounds of what may be sent and the named formats of a triathlon
-    with their legs, before the first sync too.
+    with their legs, before the first sync too, and the days a marker goal's
+    form starts from.
     """
     return read_goals(session, the_athlete(session), request.app.state.clock())
 
 
 @router.post("/goals", responses=_REFUSALS)
-def set_goal(said: EventSent, request: Request) -> Goals:
-    """Set the event in force. Answers with the goals as they then stand.
+def set_goal(said: Annotated[GoalSent, Body()], request: Request) -> Goals:
+    """Set the goal in force, an event or a marker goal. Answers with the goals as they then
+    stand.
 
     The server sets the sports of the discipline, a named format's legs and a
     triathlon's distance. What a discipline does not have is not read: a
     triathlon's `distance_km`, and its `legs` unless its format is custom; a
     single sport's `format` and `legs`; an A or a C event's `light_days`, which
     is 3 for a B event when none is said. Refused in this order: 409 before the
-    first sync, 422 with the first fault, 409 while another event is in
-    force. The same event as the one in force, in every field, writes
-    nothing, so this is safe to send twice.
+    first sync, 422 with the first fault, 409 while another goal of either
+    kind is in force. The same goal as the one in force, in every field,
+    writes nothing, so this is safe to send twice. A marker goal's sport
+    follows from its marker; its target is read as a value of its threshold.
     """
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
@@ -262,8 +403,12 @@ def set_goal(said: EventSent, request: Request) -> Goals:
             athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            today = today_of(athlete, now)
             try:
-                rules.set_event(session, athlete, _sent(said), today=today_of(athlete, now))
+                if isinstance(said, MarkerSent):
+                    rules.set_marker(session, athlete, _marker_sent(said), today=today)
+                else:
+                    rules.set_event(session, athlete, _sent(said), today=today)
             except rules.Refused as refused:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
@@ -277,15 +422,19 @@ def set_goal(said: EventSent, request: Request) -> Goals:
     "/goals/{goal_id}",
     responses={404: {"description": "The athlete has no such goal"}, **_REFUSALS},
 )
-def change_goal(goal_id: uuid.UUID, said: EventChanged, request: Request) -> Goals:
-    """Change an event, set it aside, or take it back. Answers with the goals as they then stand.
+def change_goal(
+    goal_id: uuid.UUID, said: Annotated[GoalChanged, Body()], request: Request
+) -> Goals:
+    """Change a goal, set it aside, or take it back. Answers with the goals as they then stand.
 
     The discipline and the format may change; what is read of what was sent
     is as for `POST /goals`, and the fields the server sets follow in the same
     write. Refused in this order: 409 before the first sync, 404 for no such
     goal, 409 when its day has passed, 422 with the first fault, 409 when it
-    is taken back while another event is in force. Only the fields that
-    differ are written, so the same content as stored writes nothing.
+    is taken back while another goal of either kind is in force. A goal never
+    changes its kind: a change sent as the other kind is no such goal. Only
+    the fields that differ are written, so the same content as stored writes
+    nothing.
     """
     now = request.app.state.clock()
     with Session(request.app.state.engine) as session:
@@ -293,15 +442,16 @@ def change_goal(goal_id: uuid.UUID, said: EventChanged, request: Request) -> Goa
             athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            today = today_of(athlete, now)
             try:
-                rules.change_event(
-                    session,
-                    athlete,
-                    goal_id,
-                    _sent(said),
-                    said.status,
-                    today=today_of(athlete, now),
-                )
+                if isinstance(said, MarkerChanged):
+                    rules.change_marker(
+                        session, athlete, goal_id, _marker_sent(said), said.status, today=today
+                    )
+                else:
+                    rules.change_event(
+                        session, athlete, goal_id, _sent(said), said.status, today=today
+                    )
             except rules.NoSuchGoal as missing:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, missing.sentence) from None
             except rules.Refused as refused:
@@ -333,25 +483,44 @@ def _sent(said: EventSent) -> rules.Sent:
     )
 
 
+def _marker_sent(said: MarkerSent) -> rules.MarkerSent:
+    return rules.MarkerSent(
+        marker=said.marker,
+        day=said.date,
+        focus_weeks=said.focus_weeks,
+        target_value=said.target,
+        target_pace=said.target_pace,
+    )
+
+
 def read_goals(session: Session, athlete: Athlete | None, now: dt.datetime) -> Goals:
     """What `GET /goals` answers; the coach's tools read it too."""
     if athlete is None:
         return Goals(
-            today=None, last_day=None, bounds=BOUNDS, formats=FORMATS, in_force=None, earlier=[]
+            today=None,
+            last_day=None,
+            bounds=BOUNDS,
+            formats=FORMATS,
+            in_force=None,
+            earlier=[],
+            test_days=[],
         )
     today = today_of(athlete, now)
     practiced = sports_of(athlete)
-    stored = rules.events(session, athlete.id)
+    stored = rules.goals(session, athlete.id)
     current = rules.in_force(stored, today)
+    answer = _Answering(session, athlete, stored, today, practiced)
     return Goals(
         today=today,
         last_day=rules.last_day(today),
         bounds=BOUNDS,
         formats=FORMATS,
-        in_force=(
-            _goal(current, stored, today, practiced) if current is not None else _base(athlete)
-        ),
-        earlier=[_goal(one, stored, today, practiced) for one in stored if one is not current],
+        in_force=answer.goal(current) if current is not None else _base(athlete),
+        earlier=[answer.goal(one) for one in stored if one is not current],
+        test_days=[
+            TestDay(focus_weeks=weeks, date=day)
+            for weeks, day in rules.form_test_days(today).items()
+        ],
     )
 
 
@@ -359,6 +528,66 @@ def _base(athlete: Athlete) -> Goal:
     """The base, naming the sports of the athlete's profile, which Generate plans
     (decided by the athlete on 2026-12-07, step 10 of stage 3)."""
     return BASE.model_copy(update={"sports": list(sports_of(athlete))})
+
+
+class _Answering:
+    """What every goal of one answer is worked out against: the goals stored, today, the
+    sports of the profile, and the thresholds of the athlete's own as they hold today."""
+
+    def __init__(
+        self,
+        session: Session,
+        athlete: Athlete,
+        stored: list[StoredGoal],
+        today: dt.date,
+        practiced: Sequence[str],
+    ) -> None:
+        self.session = session
+        self.athlete = athlete
+        self.stored = stored
+        self.today = today
+        self.practiced = practiced
+
+    def goal(self, one: StoredGoal) -> Goal:
+        if one.type == rules.MARKER:
+            return self._marker(one)
+        return _goal(one, self.stored, self.today, self.practiced)
+
+    def _marker(self, one: StoredGoal) -> Goal:
+        # The table takes only the three markers, and a marker goal has one, a
+        # day and a block.
+        marker = cast(rules.Marker, one.marker)
+        day = cast(dt.date, one.event_date)
+        weeks = cast(int, one.focus_weeks)
+        sport = rules.MARKERS[marker]
+        held = in_force(confirmed(self.session, self.athlete.id, sport).get(marker, []), self.today)
+        now = held.value if held is not None else None
+        test_week = week_of(day)
+        return Goal(
+            id=one.id,
+            type="marker",
+            state=rules.state_of(one.status, one.event_date, today=self.today),
+            name=None,
+            discipline=None,
+            sports=[sport],
+            format=None,
+            legs=None,
+            date=day,
+            distance_km=None,
+            duration=None,
+            priority=None,
+            light_days=None,
+            can_take_back=rules.can_take_back(one, self.stored, self.today),
+            not_practiced=[sport] if sport not in self.practiced else [],
+            marker=marker,
+            target=one.target_value,
+            focus_weeks=weeks,
+            block_first_day=block_first_day(day, weeks),
+            test_week_first_day=test_week.first_day,
+            test_week_last_day=test_week.last_day,
+            threshold_now=now,
+            reached=rules.reached(marker, one.target_value, now),
+        )
 
 
 def _goal(
@@ -393,4 +622,5 @@ def _goal(
         light_days=rules.light_days_of(one) if one.priority == rules.B_EVENT else None,
         can_take_back=rules.can_take_back(one, stored, today),
         not_practiced=[sport for sport in sports if sport not in practiced],
+        **NO_MARKER,
     )

@@ -1,6 +1,7 @@
 """The tool `get_athlete_state` (spec 15). Every row and number here is made up."""
 
 import uuid
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -243,6 +244,34 @@ def test_a_c_event_has_no_lighter_days(engine: Engine, installed: Installed, row
     event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
 
     assert (event["priority"], event["light_days"]) == ("C", None)
+
+
+def test_a_marker_goal_in_force_is_given_as_no_event(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # The coach's tools say nothing of a marker goal yet (step 16 of stage 3, part 1).
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(Goal).where(Goal.athlete_id == rows.athlete_id).values(status="set_aside")
+        )
+        session.add(
+            Goal(
+                athlete_id=rows.athlete_id,
+                type="marker",
+                name="",
+                sports=["bike"],
+                marker="ftp",
+                event_date=date(2027, 2, 28),
+                focus_weeks=8,
+                target_value=265.0,
+                status="active",
+            )
+        )
+
+    state = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+
+    assert state["event"] is None
+    assert read(api, "/api/v1/goals")["in_force"]["type"] == "marker"
 
 
 def test_with_no_event_and_no_series_there_is_none_of_either(

@@ -81,6 +81,14 @@ const BASE: Goal = {
   light_days: null,
   can_take_back: false,
   not_practiced: [],
+  marker: null,
+  target: null,
+  focus_weeks: null,
+  block_first_day: null,
+  test_week_first_day: null,
+  test_week_last_day: null,
+  threshold_now: null,
+  reached: null,
 }
 
 /** The example with some of its fields changed. */
