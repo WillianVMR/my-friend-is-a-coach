@@ -1,4 +1,4 @@
-"""The command that asks the coach's provider two real questions, on stand-ins only.
+"""The command that asks the coach's provider three real questions, on stand-ins only.
 
 No test here reaches a model provider. Each one gives `run_check` a provider
 built by the test: the stand-in of `tests/chat/standin.py`, or the real adapter
@@ -34,8 +34,10 @@ from app.chat.check import (
     MADE_UP_WEEK,
     MAX_OUTPUT_TOKENS,
     OPTIONS_RESULT,
+    PARTS,
     QUESTION,
     SECOND_QUESTION,
+    THIRD_QUESTION,
     WEEK_TOOL,
     holds_the_answer,
     holds_the_fact,
@@ -250,12 +252,74 @@ def answers(*pieces: str) -> list[Event]:
 # The second question's usual answers: it thinks, calls the made-up tool, and answers right.
 SECOND: tuple[Script, ...] = (thinks_and_asks(WEEK_CALL), answers(*RIGHT_ANSWER))
 
+# The third question's answers.
+DRAFT_USAGE = Usage(
+    input_tokens=9100, output_tokens=300, cache_read_tokens=8800, cache_write_tokens=200
+)
+REPLY_USAGE = Usage(
+    input_tokens=70, output_tokens=150, cache_read_tokens=9000, cache_write_tokens=120
+)
+# A marker in a reason: 54 characters, no number.
+MADE_UP_REASON = "Made-up reason marker: a harder key session this week."
+OPTIONS_CALL = ToolCall(id="toolu_made_up_5", name="get_brief_options", arguments={})
+
+
+def draft_arguments(**changes: JSON) -> dict[str, JSON]:
+    """A draft that sets the load and one key session, with `changes`."""
+    arguments: dict[str, JSON] = {
+        "load": 320,
+        "split": None,
+        "bricks": None,
+        "days": None,
+        "keys": [{"template": "made_up_threshold", "level": 2}],
+        "long": None,
+        "why": MADE_UP_REASON,
+    }
+    return {**arguments, **changes}
+
+
+DRAFT_CALL = ToolCall(id="toolu_made_up_6", name="propose_brief", arguments=draft_arguments())
+DRAFT_NATIVE: JSON = [{"type": "tool_use", "id": "toolu_made_up", "name": "made-up", "input": {}}]
+REPLY_NATIVE: JSON = [{"type": "text", "text": "Made up."}]
+
+
+def drafts(*calls: ToolCall) -> list[Event]:
+    """An answer of the third question that asks for `calls`."""
+    return [
+        Alive(),
+        *(ToolCallReady(call) for call in calls),
+        end("tool_use", usage=DRAFT_USAGE, native=DRAFT_NATIVE),
+    ]
+
+
+def replies(*pieces: str) -> list[Event]:
+    """The third question's last answer, in text."""
+    return [
+        *(TextPiece(piece) for piece in pieces),
+        end("end", usage=REPLY_USAGE, native=REPLY_NATIVE),
+    ]
+
+
+# The third question's usual answers: the options, a valid draft, then the reply.
+THIRD: tuple[Script, ...] = (
+    drafts(OPTIONS_CALL),
+    drafts(DRAFT_CALL),
+    replies("A made-up reply about the draft."),
+)
+
 
 def standin(*script: Script) -> tuple[Thinks, Callable[[Settings], ChatProvider]]:
-    """A stand-in that answers the first question by `script` and the second, asked only
-    when the first held, by `SECOND`."""
-    provider = Thinks((*script, *SECOND))
+    """A stand-in that answers the first question by `script`, the second, asked only when
+    the first held, by `SECOND`, and the third, asked only when the second held, by
+    `THIRD`."""
+    provider = Thinks((*script, *SECOND, *THIRD))
     return provider, lambda _settings: provider
+
+
+def after_the_first(*third: Script, second: Sequence[Script] = SECOND) -> Thinks:
+    """A stand-in whose first question holds, whose second is answered by `second`, and
+    whose third by `third`."""
+    return Thinks((asks_the_tool(CALL), says("42"), *second, *third))
 
 
 def first_of(lines: list[str]) -> list[str]:
@@ -324,8 +388,62 @@ def second_output(model: str = "standin-model", events: tuple[int, int] = (4, 3)
     ]
 
 
-HAPPY_OUTPUT = FIRST_OUTPUT + second_output()
+def third_output(
+    model: str = "standin-model", events: tuple[int, int, int] = (3, 3, 2)
+) -> list[str]:
+    """What the third question prints for its usual answers, on a clock that does not move:
+    `events` is the count of each call's events (the stand-in's usual answers yield three,
+    an Alive, the call and the end; three again; then two, a piece and the end)."""
+    return [
+        f"Third question: the coach's instructions with no notes, {WORDS} words",
+        f"Call 1: answered by {model}, stop reason tool_use",
+        "  tokens: input 9100, output 300, read from cache 8800, written to cache 200",
+        "  text pieces: 0; tool call arrived: yes; its name matched: yes",
+        f"  events: {events[0]}; first event after 0.0 s; longest silence 0.0 s; wall time 0.0 s",
+        f"Call 2: answered by {model}, stop reason tool_use",
+        "  tokens: input 9100, output 300, read from cache 8800, written to cache 200",
+        "  text pieces: 0; tool call arrived: yes; its name matched: yes",
+        "  read anything from the cache: yes",
+        f"  events: {events[1]}; first event after 0.0 s; longest silence 0.0 s; wall time 0.0 s",
+        f"Call 3: answered by {model}, stop reason end",
+        "  tokens: input 70, output 150, read from cache 9000, written to cache 120",
+        "  text pieces: 1; tool call arrived: no",
+        "  read anything from the cache: yes",
+        f"  events: {events[2]}; first event after 0.0 s; longest silence 0.0 s; wall time 0.0 s",
+        "Calls made: 3",
+        "Drafts: 1",
+        "get_brief_options read before the first draft: yes",
+        "The first draft's arguments valid: yes",
+        "The last draft's arguments valid: yes",
+        "Parts the last draft set: load yes, split no, bricks no, days no, keys yes, long no",
+        "The last draft's reason holds a number: no",
+        "The last draft's reason: 54 characters",
+        "A tool called twice in one answer: no",
+        "The third question held as the adapter expects.",
+    ]
+
+
+HAPPY_OUTPUT = FIRST_OUTPUT + second_output() + third_output()
 NOT_ASKED = "The second question was not asked, since the first did not hold."
+THIRD_NOT_ASKED = "The third question was not asked, since the second did not hold."
+SECOND_HELD = "The second question held as the adapter expects."
+THIRD_HELD = "The third question held as the adapter expects."
+
+
+def second_of(lines: list[str]) -> list[str]:
+    """The lines of the second question, from its heading to its verdict."""
+    start = lines.index(next(line for line in lines if line.startswith("Second question:")))
+    verdict = next(
+        i
+        for i, line in enumerate(lines)
+        if line == SECOND_HELD or line.startswith("Not as the adapter expects in the second")
+    )
+    return lines[start : verdict + 1]
+
+
+def third_of(lines: list[str]) -> list[str]:
+    """The lines of the third question, from its heading to the end."""
+    return lines[lines.index(next(line for line in lines if line.startswith("Third question:"))) :]
 
 
 # --- the turn, on the stand-in -----------------------------------------------------------------
@@ -359,8 +477,8 @@ def test_the_second_call_sends_the_answer_back_as_it_came_and_the_fixed_result()
 
     run(build)
 
-    # Two calls for each question.
-    assert len(provider.calls) == 4
+    # Two calls for each of the first two questions, three for the third.
+    assert len(provider.calls) == 7
     second = provider.calls[1]
     assert second.instructions == INSTRUCTIONS
     assert second.tools == provider.calls[0].tools
@@ -569,8 +687,8 @@ def test_the_second_question_is_asked_after_a_first_that_held() -> None:
 
     status, lines = run(build)
 
-    assert len(provider.calls) == 4
-    assert lines[len(FIRST_OUTPUT) :] == second_output()
+    assert len(provider.calls) == 7
+    assert second_of(lines) == second_output()
     assert status == 0
 
 
@@ -590,7 +708,7 @@ def test_the_second_question_sends_the_coach_s_instructions_its_tool_and_the_cei
 
     run(build, settings_of(coach_max_output_tokens=12000))
 
-    third, fourth = provider.calls[2:]
+    third, fourth = provider.calls[2:4]
     assert third.instructions == fourth.instructions == instructions(notes=None) == COACH
     assert third.tools == fourth.tools == (WEEK_TOOL, *TOOLS.specs)
     assert third.max_output_tokens == fourth.max_output_tokens == 12000
@@ -655,7 +773,7 @@ def test_installed_files_with_no_notes_give_the_instructions_alone(tmp_path: Pat
 def test_the_timings_come_from_the_clock_and_show_a_long_silence() -> None:
     clock = Clock(100.0, 107.6)
     provider = Timed(
-        (asks_the_tool(CALL), says("42"), *SECOND),
+        (asks_the_tool(CALL), says("42"), *SECOND, *THIRD),
         clock=clock,
         # The third answer: Alive, Alive, the call, the end; the fourth: two pieces, the end.
         delays={3: [3.2, 41.0, 0.5, 0.3], 4: [1.5, 0.4, 0.1]},
@@ -687,18 +805,14 @@ def test_an_answer_with_thinking_accepted_when_sent_back_is_said() -> None:
 
 
 def test_no_thinking_is_said_and_fails_nothing() -> None:
-    provider = Thinks(
-        (
-            asks_the_tool(CALL),
-            says("42"),
-            thinks_and_asks(WEEK_CALL, native=NO_THINKING_NATIVE),
-            answers(*RIGHT_ANSWER),
-        )
+    provider = after_the_first(
+        *THIRD,
+        second=(thinks_and_asks(WEEK_CALL, native=NO_THINKING_NATIVE), answers(*RIGHT_ANSWER)),
     )
 
     status, lines = run(lambda _settings: provider)
 
-    second = lines[len(FIRST_OUTPUT) :]
+    second = second_of(lines)
     assert second[5] == "  thinking blocks: 0"
     assert second[-4:] == [
         "This run did not show that an answer with thinking is accepted when sent back.",
@@ -710,7 +824,7 @@ def test_no_thinking_is_said_and_fails_nothing() -> None:
 
 
 def test_a_provider_that_cannot_count_thinking_is_not_known() -> None:
-    provider = Timed((asks_the_tool(CALL), says("42"), *SECOND))
+    provider = Timed((asks_the_tool(CALL), says("42"), *SECOND, *THIRD))
 
     status, lines = run(lambda _settings: provider)
 
@@ -736,6 +850,7 @@ def test_thinking_whose_answer_was_refused_when_sent_back_is_not_shown() -> None
         "Final text holds the puzzle's answer: no",
         "Final text holds the fact from the tool: no",
         "Not as the adapter expects in the second question: the provider failed.",
+        THIRD_NOT_ASKED,
     ]
     assert status == 1
 
@@ -748,9 +863,7 @@ def test_a_real_tool_called_is_answered_with_the_error_runs_nothing_and_fails_no
 
     monkeypatch.setattr(type(TOOLS), "__getitem__", refuse)
     real = ToolCall(id="toolu_made_up_4", name="get_week", arguments={"day": "2027-02-03"})
-    provider = Thinks(
-        (asks_the_tool(CALL), says("42"), thinks_and_asks(real), answers(*RIGHT_ANSWER))
-    )
+    provider = after_the_first(*THIRD, second=(thinks_and_asks(real), answers(*RIGHT_ANSWER)))
 
     status, lines = run(lambda _settings: provider)
 
@@ -764,7 +877,7 @@ def test_a_real_tool_called_is_answered_with_the_error_runs_nothing_and_fails_no
             is_error=True,
         ),
     )
-    assert lines[-1] == "The second question held as the adapter expects."
+    assert second_of(lines)[-1] == SECOND_HELD
     assert status == 0
 
 
@@ -779,6 +892,7 @@ def test_nothing_of_the_model_s_text_is_printed() -> None:
                 end("tool_use", usage=THIRD_USAGE, native=THIRD_NATIVE),
             ],
             answers(f"{MADE_UP_REPLY} ", *RIGHT_ANSWER),
+            *THIRD,
         )
     )
 
@@ -800,17 +914,15 @@ def test_nothing_of_the_model_s_text_is_printed() -> None:
 def test_a_wrong_answer_is_said_and_fails_nothing(
     pieces: tuple[str, str], answer: str, fact: str
 ) -> None:
-    provider = Thinks(
-        (asks_the_tool(CALL), says("42"), thinks_and_asks(WEEK_CALL), answers(*pieces))
-    )
+    provider = after_the_first(*THIRD, second=(thinks_and_asks(WEEK_CALL), answers(*pieces)))
 
     status, lines = run(lambda _settings: provider)
 
-    assert lines[-3:-1] == [
+    assert second_of(lines)[-3:-1] == [
         f"Final text holds the puzzle's answer: {answer}",
         f"Final text holds the fact from the tool: {fact}",
     ]
-    assert lines[-1] == "The second question held as the adapter expects."
+    assert second_of(lines)[-1] == SECOND_HELD
     assert status == 0
 
 
@@ -836,6 +948,7 @@ def test_a_second_question_answered_with_no_tool_fails_after_one_call() -> None:
         "Final text holds the puzzle's answer: yes",
         "Final text holds the fact from the tool: no",
         "Not as the adapter expects in the second question: the first answer asked for no tool.",
+        THIRD_NOT_ASKED,
     ]
     assert status == 1
 
@@ -853,10 +966,11 @@ def test_a_second_question_whose_last_answer_has_no_text_end_fails(stop: Provide
 
     status, lines = run(lambda _settings: provider)
 
-    assert lines[-1] == (
+    assert lines[-2:] == [
         "Not as the adapter expects in the second question: "
-        "the second answer did not end with text."
-    )
+        "the second answer did not end with text.",
+        THIRD_NOT_ASKED,
+    ]
     assert status == 1
 
 
@@ -877,6 +991,7 @@ def test_a_provider_error_on_the_second_question_s_first_call(
         "Final text holds the puzzle's answer: no",
         "Final text holds the fact from the tool: no",
         "Not as the adapter expects in the second question: the provider failed.",
+        THIRD_NOT_ASKED,
     ]
     assert status == 1
 
@@ -922,6 +1037,391 @@ def test_the_puzzle_s_answer_names_cedar_and_no_other_rider(text: str, holds: bo
 )
 def test_the_fact_is_35_as_a_number_of_its_own(text: str, holds: bool) -> None:
     assert holds_the_fact(text) is holds
+
+
+# --- the third question, on the stand-in ----------------------------------------------------------
+
+BAD_ARGUMENTS_RESULT = json.dumps({"error": "The arguments do not match the tool's schema"})
+ONE_BRIEF_RESULT = json.dumps({"error": "One brief at a time"})
+NOT_RUN_HERE = json.dumps({"error": "This check runs only get_brief_options and propose_brief"})
+
+
+def draft_call(number: int, **changes: JSON) -> ToolCall:
+    return ToolCall(
+        id=f"toolu_made_up_draft_{number}",
+        name="propose_brief",
+        arguments=draft_arguments(**changes),
+    )
+
+
+def results_sent(provider: Thinks, call: int) -> tuple[ToolResult, ...]:
+    """The tool results the call numbered `call` (from 1) was sent last."""
+    return provider.calls[call - 1].messages[-1].tool_results
+
+
+def test_the_third_question_is_asked_after_a_second_that_held_and_holds() -> None:
+    provider, build = standin(asks_the_tool(CALL), says("The number ", "is 42."))
+
+    status, lines = run(build)
+
+    assert len(provider.calls) == 7
+    assert third_of(lines) == third_output()
+    assert lines == HAPPY_OUTPUT
+    assert status == 0
+
+
+def test_the_third_question_is_not_asked_after_a_second_that_failed_and_says_so() -> None:
+    provider = after_the_first(
+        *THIRD, second=([TextPiece("Cedar."), end("end", usage=THIRD_USAGE)],)
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    # Two calls for the first question, one for the second, none for the third.
+    assert len(provider.calls) == 3
+    assert lines[-1] == "The third question was not asked, since the second did not hold."
+    assert not any(line.startswith("Third question") for line in lines)
+    assert status == 1
+
+
+def test_the_third_question_sends_the_instructions_the_real_tools_and_the_ceiling() -> None:
+    provider, build = standin(asks_the_tool(CALL), says("42"))
+
+    run(build, settings_of(coach_max_output_tokens=12000))
+
+    fifth, sixth, seventh = provider.calls[4:]
+    for call in (fifth, sixth, seventh):
+        assert call.instructions == instructions(notes=None) == COACH
+        # The real tools alone, no made-up one.
+        assert call.tools == TOOLS.specs
+        assert call.max_output_tokens == 12000
+    question = Message(role="user", parts=(Text(THIRD_QUESTION),))
+    assert fifth.messages == (question,)
+    # Each answer goes back as it came, then its results.
+    assert sixth.messages == (
+        question,
+        Message(
+            role="assistant",
+            parts=(OPTIONS_CALL,),
+            stop_reason="tool_use",
+            native=DRAFT_NATIVE,
+            model="standin-model",
+        ),
+        Message(
+            role="tool",
+            parts=(ToolResult(call_id=OPTIONS_CALL.id, content=OPTIONS_RESULT, is_error=False),),
+        ),
+    )
+    assert seventh.messages[:3] == sixth.messages
+    assert seventh.messages[3:] == (
+        Message(
+            role="assistant",
+            parts=(DRAFT_CALL,),
+            stop_reason="tool_use",
+            native=DRAFT_NATIVE,
+            model="standin-model",
+        ),
+        Message(
+            role="tool",
+            parts=(ToolResult(call_id=DRAFT_CALL.id, content=DRAFT_RESULT, is_error=False),),
+        ),
+    )
+    assert all(one.ended for one in provider.answers)
+
+
+def test_the_third_question_holds_the_notes_the_second_had(tmp_path: Path) -> None:
+    installed = installed_in(tmp_path, ("made_up_b", "Beta made-up method", True))
+    provider, build = standin(asks_the_tool(CALL), says("42"))
+
+    status, lines = run(build, installed=installed)
+
+    expected, _ = second_instructions(installed)
+    assert provider.calls[4].instructions == provider.calls[2].instructions == expected
+    assert third_of(lines)[0] == (
+        "Third question: the coach's instructions with the coach notes of made_up_b, "
+        f"{len(expected.split()):,} words"
+    )
+    assert status == 0
+
+
+def test_the_question_says_it_is_invented_and_asks_for_the_load_and_one_key_session() -> None:
+    for said in ("check of a connection", "invented data", "load", "one key session", "first"):
+        assert said in THIRD_QUESTION
+    # It asks nothing about the athlete, and holds no number.
+    assert "you" not in THIRD_QUESTION.lower().split()
+    assert not holds_a_number(THIRD_QUESTION)
+
+
+def test_a_draft_that_does_not_validate_then_one_that_does_holds() -> None:
+    bad = draft_call(1, load="320")
+    provider = after_the_first(
+        drafts(OPTIONS_CALL), drafts(bad), drafts(DRAFT_CALL), replies("A made-up reply.")
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert len(provider.calls) == 4 + 4
+    # The bad draft is answered with the loop's own sentence, and nothing is built.
+    assert results_sent(provider, 7) == (
+        ToolResult(call_id=bad.id, content=BAD_ARGUMENTS_RESULT, is_error=True),
+    )
+    assert results_sent(provider, 8) == (
+        ToolResult(call_id=DRAFT_CALL.id, content=DRAFT_RESULT, is_error=False),
+    )
+    assert third[-10:] == [
+        "Calls made: 4",
+        "Drafts: 2",
+        "get_brief_options read before the first draft: yes",
+        "The first draft's arguments valid: no",
+        "The last draft's arguments valid: yes",
+        "Parts the last draft set: load yes, split no, bricks no, days no, keys yes, long no",
+        "The last draft's reason holds a number: no",
+        "The last draft's reason: 54 characters",
+        "A tool called twice in one answer: no",
+        "The third question held as the adapter expects.",
+    ]
+    assert status == 0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        # A string where the schema takes a whole number: strict, as the loop validates.
+        {"load": "320"},
+        # A field the schema does not name.
+        {"weeks": 2},
+        # A level as a string.
+        {"keys": [{"template": "made_up_threshold", "level": "2"}]},
+    ],
+)
+def test_a_draft_never_valid_does_not_hold(changes: dict[str, JSON]) -> None:
+    provider = after_the_first(
+        drafts(OPTIONS_CALL),
+        drafts(draft_call(1, **changes)),
+        drafts(draft_call(2, **changes)),
+        replies("A made-up reply."),
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert "The first draft's arguments valid: no" in third
+    assert "The last draft's arguments valid: no" in third
+    assert third[-1] == (
+        "Not as the adapter expects in the third question: "
+        "the last draft's arguments do not match the tool's schema."
+    )
+    assert status == 1
+
+
+def test_a_draft_missing_its_reason_does_not_validate_and_has_no_reason() -> None:
+    arguments = draft_arguments()
+    del arguments["why"]
+    missing = ToolCall(id="toolu_made_up_missing", name="propose_brief", arguments=arguments)
+    provider = after_the_first(drafts(OPTIONS_CALL), drafts(missing), replies("A made-up reply."))
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert "The last draft's arguments valid: no" in third
+    assert "The last draft's reason holds a number: no" in third
+    assert "The last draft's reason: 0 characters" in third
+    assert status == 1
+
+
+def test_no_draft_does_not_hold() -> None:
+    provider = after_the_first(drafts(OPTIONS_CALL), replies("A made-up reply."))
+
+    status, lines = run(lambda _settings: provider)
+
+    assert third_of(lines)[-4:] == [
+        "Calls made: 2",
+        "Drafts: 0",
+        "A tool called twice in one answer: no",
+        "Not as the adapter expects in the third question: no answer called propose_brief.",
+    ]
+    assert status == 1
+
+
+def test_an_answer_with_no_tool_at_all_is_one_call_and_does_not_hold() -> None:
+    provider = after_the_first(replies("A made-up reply."))
+
+    status, lines = run(lambda _settings: provider)
+
+    assert len(provider.calls) == 4 + 1
+    assert third_of(lines)[-3:] == [
+        "Drafts: 0",
+        "A tool called twice in one answer: no",
+        "Not as the adapter expects in the third question: no answer called propose_brief.",
+    ]
+    assert status == 1
+
+
+def test_a_real_tool_called_in_the_third_question_is_answered_with_the_error_and_runs_nothing(
+    monkeypatch: pytest.MonkeyPatch, no_database: list[str]
+) -> None:
+    def refuse(*_args: object) -> None:
+        pytest.fail("the check looked up a real tool")
+
+    monkeypatch.setattr(type(TOOLS), "__getitem__", refuse)
+    real = ToolCall(id="toolu_made_up_7", name="get_plan", arguments={})
+    provider = after_the_first(
+        drafts(OPTIONS_CALL, real), drafts(DRAFT_CALL), replies("A made-up reply.")
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert third[3] == "  text pieces: 0; tool call arrived: yes; its name matched: no"
+    assert results_sent(provider, 6) == (
+        ToolResult(call_id=OPTIONS_CALL.id, content=OPTIONS_RESULT, is_error=False),
+        ToolResult(call_id=real.id, content=NOT_RUN_HERE, is_error=True),
+    )
+    assert third[-1] == "The third question held as the adapter expects."
+    assert status == 0
+
+
+def test_a_draft_before_the_options_and_a_reason_with_a_number_fail_nothing() -> None:
+    early = draft_call(1, why="  Made-up reason: 3 hard days. ")
+    provider = after_the_first(drafts(early), replies("A made-up reply."))
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert "get_brief_options read before the first draft: no" in third
+    assert "The last draft's reason holds a number: yes" in third
+    # Trimmed, "Made-up reason: 3 hard days." is 28 characters.
+    assert "The last draft's reason: 28 characters" in third
+    assert third[-1] == "The third question held as the adapter expects."
+    assert status == 0
+
+
+def test_the_options_and_a_draft_in_one_answer_is_no_read_before_the_draft() -> None:
+    provider = after_the_first(drafts(OPTIONS_CALL, DRAFT_CALL), replies("A made-up reply."))
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert results_sent(provider, 6) == (
+        ToolResult(call_id=OPTIONS_CALL.id, content=OPTIONS_RESULT, is_error=False),
+        ToolResult(call_id=DRAFT_CALL.id, content=DRAFT_RESULT, is_error=False),
+    )
+    assert "Calls made: 2" in third
+    assert "get_brief_options read before the first draft: no" in third
+    assert "A tool called twice in one answer: no" in third
+    assert status == 0
+
+
+def test_two_drafts_in_one_answer_are_said_and_the_second_is_answered_one_brief() -> None:
+    second = draft_call(2, load=None, keys=None, long=[{"sport": "bike", "seconds": 9000}])
+    provider = after_the_first(
+        drafts(OPTIONS_CALL), drafts(DRAFT_CALL, second), replies("A made-up reply.")
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    third = third_of(lines)
+    assert results_sent(provider, 7) == (
+        ToolResult(call_id=DRAFT_CALL.id, content=DRAFT_RESULT, is_error=False),
+        ToolResult(call_id=second.id, content=ONE_BRIEF_RESULT, is_error=True),
+    )
+    assert "Drafts: 2" in third
+    # The last draft is the second of that answer: its parts are said.
+    assert (
+        "Parts the last draft set: load no, split no, bricks no, days no, keys no, long yes"
+        in third
+    )
+    assert "A tool called twice in one answer: yes" in third
+    assert status == 0
+
+
+def test_a_fourth_answer_that_still_asks_for_a_tool_does_not_hold_and_no_fifth_call() -> None:
+    provider = after_the_first(
+        drafts(OPTIONS_CALL), drafts(DRAFT_CALL), drafts(OPTIONS_CALL), drafts(OPTIONS_CALL)
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    assert len(provider.calls) == 4 + 4
+    third = third_of(lines)
+    assert "Calls made: 4" in third
+    assert third[-1] == (
+        "Not as the adapter expects in the third question: the last answer did not end with text."
+    )
+    assert status == 1
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "refused"])
+def test_a_last_answer_with_no_text_end_does_not_hold(stop: ProviderStop) -> None:
+    provider = after_the_first(
+        drafts(OPTIONS_CALL),
+        drafts(DRAFT_CALL),
+        [TextPiece("A made-up"), end(stop, usage=REPLY_USAGE)],
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    assert third_of(lines)[-1] == (
+        "Not as the adapter expects in the third question: the last answer did not end with text."
+    )
+    assert status == 1
+
+
+def test_a_provider_error_in_the_third_question() -> None:
+    provider = after_the_first(drafts(OPTIONS_CALL), ProviderRateLimited(7))
+
+    status, lines = run(lambda _settings: provider)
+
+    assert third_of(lines)[5:] == [
+        "Call 2: failed, ProviderRateLimited: The model provider's rate limit was reached.",
+        "Calls made: 2",
+        "Drafts: 0",
+        "A tool called twice in one answer: no",
+        "Not as the adapter expects in the third question: the provider failed.",
+    ]
+    assert status == 1
+
+
+def test_nothing_of_the_reason_the_arguments_or_the_model_s_text_is_printed() -> None:
+    marked = draft_call(
+        1,
+        load=987,
+        keys=[{"template": "marker_template_value", "level": 3}],
+        why=f"{MADE_UP_REASON} Marker of the reason.",
+    )
+    provider = after_the_first(
+        [TextPiece(f"{MADE_UP_REPLY} before the options."), *drafts(OPTIONS_CALL)],
+        [TextPiece(f"{MADE_UP_REPLY} before the draft."), *drafts(marked)],
+        replies(f"{MADE_UP_REPLY} after the draft."),
+    )
+
+    status, lines = run(lambda _settings: provider)
+
+    printed = "\n".join(lines)
+    for secret in (
+        MADE_UP_REPLY,
+        MADE_UP_REASON,
+        "Marker of the reason",
+        "marker_template_value",
+        "987",
+        "made_up_threshold",
+        "Made-up threshold intervals",
+    ):
+        assert secret not in printed
+    assert status == 0
+
+
+def test_a_third_question_that_fails_is_exit_status_1_and_one_that_holds_is_0() -> None:
+    holds = after_the_first(*THIRD)
+    fails = after_the_first(drafts(OPTIONS_CALL), replies("A made-up reply."))
+
+    assert run(lambda _settings: holds)[0] == 0
+    assert run(lambda _settings: fails)[0] == 1
+
+
+def test_the_parts_are_the_tool_s_arguments_but_the_reason() -> None:
+    assert PARTS == ("load", "split", "bricks", "days", "keys", "long")
 
 
 # --- the third question's made-up answers ------------------------------------------------------
@@ -1145,13 +1645,45 @@ def fourth_answer(*pieces: str) -> httpx2.Response:
     )
 
 
-def four_answers(*last: str) -> StandInServer:
-    """Both questions answered as expected, the last answer in the pieces `last`."""
+def drafting_answer(id_: str, name: str, arguments: str) -> httpx2.Response:
+    """An answer of the third question that calls one tool, its arguments in one piece."""
+    return with_header(
+        streamed(
+            body(
+                message_start(input_tokens=9100, cache_read=8800, cache_write=200),
+                tool_use_block(0, id_, name, arguments),
+                message_delta("tool_use", output_tokens=300),
+                message_stop(),
+            )
+        )
+    )
+
+
+def last_answer(*pieces: str) -> httpx2.Response:
+    """The third question's reply."""
+    return with_header(
+        streamed(
+            body(
+                message_start(input_tokens=70, cache_read=9000, cache_write=120),
+                text_block(0, *pieces),
+                message_delta("end_turn", output_tokens=150),
+                message_stop(),
+            )
+        )
+    )
+
+
+def every_answer(*last: str) -> StandInServer:
+    """The three questions answered as expected, the second's last answer in the pieces
+    `last`."""
     return StandInServer(
         first_answer(),
         second_answer("The number ", "is 42."),
         third_answer(),
         fourth_answer(*(last or RIGHT_ANSWER)),
+        drafting_answer("toolu_made_up_5", "get_brief_options", "{}"),
+        drafting_answer("toolu_made_up_6", "propose_brief", json.dumps(draft_arguments())),
+        last_answer(f"{MADE_UP_REPLY} about the draft."),
     )
 
 
@@ -1173,11 +1705,16 @@ ADAPTER_OUTPUT = [
     # fourth yields an Alive for the start, the text block's start and stop and the
     # message's delta, a piece for each of the two deltas, and the end: seven.
     *second_output("claude-opus-5-5", events=(10, 7)),
+    # Each drafting answer yields an Alive for the message's start, for each of the tool
+    # block's start, one delta and stop, and for the message's delta: five; then the call
+    # and the end, so seven. The reply yields an Alive for the start, the text block's start
+    # and stop and the message's delta, one piece and the end: six.
+    *third_output("claude-opus-5-5", events=(7, 7, 6)),
 ]
 
 
 def test_the_real_adapter_on_a_stand_in_transport() -> None:
-    server = four_answers(RIGHT_ANSWER[0], MADE_UP_REPLY + " " + RIGHT_ANSWER[1])
+    server = every_answer(RIGHT_ANSWER[0], MADE_UP_REPLY + " " + RIGHT_ANSWER[1])
 
     status, lines = run(on_transport(server))
 
@@ -1186,11 +1723,11 @@ def test_the_real_adapter_on_a_stand_in_transport() -> None:
 
 
 def test_the_requests_the_real_adapter_sends() -> None:
-    server = four_answers()
+    server = every_answer()
 
     run(on_transport(server))
 
-    assert len(server.requests) == 4
+    assert len(server.requests) == 7
     for request in server.requests:
         # The configured key reaches the request, in whichever header the library sends it.
         assert any(MADE_UP_KEY in value for value in request.headers.values())
@@ -1198,7 +1735,9 @@ def test_the_requests_the_real_adapter_sends() -> None:
             "thinking-binding-controls-2026-08-01",
             "server-side-fallback-2026-07-01",
         }
-    first, second, third, fourth = (json.loads(request.content) for request in server.requests)
+    first, second, third, fourth, fifth, sixth, seventh = (
+        json.loads(request.content) for request in server.requests
+    )
     assert first["model"] == "claude-opus-5-5"
     assert first["max_tokens"] == 2000
     assert first["output_config"] == {"effort": "medium"}
@@ -1267,10 +1806,37 @@ def test_the_requests_the_real_adapter_sends() -> None:
     assert week["content"][0]["content"] == MADE_UP_WEEK
     assert week["content"][0]["is_error"] is False
     assert fourth["system"] == third["system"]
+    # The third question: the same instructions, the real tools alone, the same ceiling.
+    for request in (fifth, sixth, seventh):
+        assert request["system"] == third["system"]
+        assert [tool["name"] for tool in request["tools"]] == [*TOOLS]
+        assert request["max_tokens"] == 16000
+        assert request["thinking"] == first["thinking"]
+        assert request["output_config"] == {"effort": "medium"}
+    assert fifth["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": THIRD_QUESTION, "cache_control": {"type": "ephemeral"}}
+            ],
+        }
+    ]
+    # The options call goes back as it came, then the made-up options.
+    _, asked, options = sixth["messages"]
+    assert [block["name"] for block in asked["content"]] == ["get_brief_options"]
+    assert options["content"][0]["tool_use_id"] == "toolu_made_up_5"
+    assert options["content"][0]["content"] == OPTIONS_RESULT
+    assert options["content"][0]["is_error"] is False
+    # Then the draft, its arguments as the model gave them, and the made-up week built.
+    drafted, built = seventh["messages"][3:]
+    assert drafted["content"][0]["input"] == draft_arguments()
+    assert built["content"][0]["tool_use_id"] == "toolu_made_up_6"
+    assert built["content"][0]["content"] == DRAFT_RESULT
+    assert built["content"][0]["is_error"] is False
 
 
 def test_without_fallbacks_the_request_has_neither_the_fallback_nor_its_beta() -> None:
-    server = four_answers()
+    server = every_answer()
 
     run(on_transport(server), settings_of(coach_fallbacks=False))
 
@@ -1309,7 +1875,7 @@ def test_main_prints_nothing_of_the_key_the_reply_or_a_header(
     main_on: Callable[[Callable[[Settings], ChatProvider]], int],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    server = four_answers(RIGHT_ANSWER[0], MADE_UP_REPLY + " " + RIGHT_ANSWER[1])
+    server = every_answer(RIGHT_ANSWER[0], MADE_UP_REPLY + " " + RIGHT_ANSWER[1])
 
     status = main_on(on_transport(server))
 
@@ -1317,7 +1883,16 @@ def test_main_prints_nothing_of_the_key_the_reply_or_a_header(
     assert out.splitlines() == ADAPTER_OUTPUT
     assert err == ""
     assert status == 0
-    for secret in (MADE_UP_KEY, MADE_UP_REPLY, MADE_UP_HEADER, "made-up-signature", "Cedar"):
+    for secret in (
+        MADE_UP_KEY,
+        MADE_UP_REPLY,
+        MADE_UP_HEADER,
+        "made-up-signature",
+        "Cedar",
+        MADE_UP_REASON,
+        "made_up_threshold",
+        "320",
+    ):
         assert secret not in out + err
 
 
@@ -1392,10 +1967,8 @@ def test_main_opens_no_database(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The settings name a database nothing listens on (make_settings): it is never asked.
-    assert main_on(on_transport(four_answers())) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "The second question held as the adapter expects."
-    )
+    assert main_on(on_transport(every_answer())) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == THIRD_HELD
 
 
 CHECK = Path(check.__file__)
