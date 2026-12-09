@@ -251,6 +251,9 @@ function Standing({
       bricks: preferences.bricks,
       // Sent as stored while its part is not shown, likewise.
       split: splitSent(preferences.split),
+      // Not shown yet: sent back exactly as stored, so a save never clears
+      // them.
+      doubles: preferences.doubles,
       // On when the plan reads the split stored; off with none, and off for
       // a split the plan does not read, which is kept unless the part is
       // changed. The fields start from the split read, and otherwise from
@@ -299,6 +302,7 @@ function Standing({
                 ]),
               )
             : null,
+        doubles: draft.doubles,
       })
       // Show what the server answers: the preferences as they then stand.
       client.setQueryData<Preferences>(preferencesKey, now)

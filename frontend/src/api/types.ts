@@ -1101,6 +1101,18 @@ export interface Preferences {
    * profile's sports.
    */
   split_start: SplitShare[]
+  /**
+   * The double threshold days, Monday first, each once; empty when none.
+   * Nothing plans by them yet, and they are kept whatever methodology is
+   * chosen.
+   */
+  doubles: Weekday[]
+  /**
+   * Whether the methodology chosen in Settings, as installed, plans double
+   * threshold days. False with none chosen, with one no longer installed, and
+   * before the first sync.
+   */
+  doubles_offered: boolean
 }
 
 /** A sport's share of the athlete's own split, in whole percent. */
@@ -1136,6 +1148,12 @@ export interface PreferencesSent {
    * so a save never clears it.
    */
   split: Partial<Record<PracticedSport, number>> | null
+  /**
+   * The double threshold days. The server takes a body without them as none.
+   * The screen does not show them yet and always sends the stored ones back,
+   * so a save never clears them.
+   */
+  doubles: Weekday[]
 }
 
 /** The sports a methodology may name (spec 9.2). */

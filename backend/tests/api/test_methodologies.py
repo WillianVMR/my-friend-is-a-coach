@@ -259,6 +259,7 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
         "long_run_day": "wed",
         "bricks": {"sat": "bike_run"},
         "split": {"bike": 100},
+        "doubles": ["tue"],
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
@@ -273,6 +274,8 @@ def test_the_choice_and_the_preferences_leave_each_other_alone(
         "split": [{"sport": "bike", "percent": 100}],
         "split_read": True,
         "split_rules": {"step": 5, "least": 10},
+        # Neither made-up file plans double threshold days.
+        "doubles_offered": False,
         "split_start": [{"sport": "bike", "percent": 100}],
     }
     assert len(rows(engine)) == 1

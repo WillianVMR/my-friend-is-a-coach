@@ -2,9 +2,11 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -13,7 +15,10 @@ from app.api.athlete import NO_ATHLETE
 from app.db.base import Base
 from app.db.models import Athlete, PlanningSetting
 from app.main import create_app
+from app.methodology.loader import load_installed
 from tests.conftest import TEST_PASSWORD, make_settings
+from tests.methodology.documents import document, write
+from tests.methodology.test_double_days import with_double_days
 
 pytestmark = pytest.mark.db
 
@@ -26,6 +31,7 @@ SATURDAY_LONG: dict[str, Any] = {
     "easy_rides": "outdoor",
     "long_run_day": "wed",
     "bricks": {},
+    "doubles": [],
 }
 DEFAULTS: dict[str, Any] = {
     "long_ride_day": None,
@@ -33,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
     "easy_rides": "trainer",
     "long_run_day": None,
     "bricks": {},
+    "doubles": [],
 }
 # What an answer says of the split for an athlete of the bike alone, the profile's
 # default, with none stored: the rule's 5 and 10, and the bike's 100 to start from.
@@ -43,6 +50,8 @@ NO_SPLIT: dict[str, Any] = {
     "split_rules": SPLIT_RULES,
     "split_start": [{"sport": "bike", "percent": 100}],
 }
+# With no methodology chosen, none plans double threshold days.
+NOT_OFFERED: dict[str, Any] = {"doubles_offered": False}
 
 
 @pytest.fixture
@@ -120,19 +129,20 @@ def test_before_there_is_an_athlete_the_defaults_say_so(api: TestClient) -> None
         "athlete": False,
         **DEFAULTS,
         **NO_SPLIT,
+        **NOT_OFFERED,
         # Before the first sync there are no sports to start from.
         "split_start": [],
     }
 
 
 def test_before_anything_is_saved_the_defaults_hold(api: TestClient, athlete: Athlete) -> None:
-    assert api.get(PREFERENCES).json() == {"athlete": True, **DEFAULTS, **NO_SPLIT}
+    assert api.get(PREFERENCES).json() == {"athlete": True, **DEFAULTS, **NO_SPLIT, **NOT_OFFERED}
 
 
 def test_preferences_go_round(api: TestClient, athlete: Athlete, engine: Engine) -> None:
     after = put(api, SATURDAY_LONG)
 
-    assert after == {"athlete": True, **SATURDAY_LONG, **NO_SPLIT}
+    assert after == {"athlete": True, **SATURDAY_LONG, **NO_SPLIT, **NOT_OFFERED}
     assert api.get(PREFERENCES).json() == after
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
@@ -162,7 +172,9 @@ def test_a_preference_can_be_taken_away(api: TestClient, athlete: Athlete) -> No
         "easy_rides": "trainer",
         "long_run_day": None,
         "bricks": {},
+        "doubles": [],
         **NO_SPLIT,
+        **NOT_OFFERED,
     }
 
 
@@ -179,6 +191,7 @@ def test_a_body_without_the_long_run_day_says_none(
         **without,
         "long_run_day": None,
         **NO_SPLIT,
+        **NOT_OFFERED,
     }
     with Session(engine) as session:
         assert session.scalars(select(PlanningSetting)).one().long_run_day is None
@@ -192,6 +205,7 @@ def test_only_a_long_run_day_makes_the_row(
         **DEFAULTS,
         "long_run_day": "sun",
         **NO_SPLIT,
+        **NOT_OFFERED,
     }
     with Session(engine) as session:
         row = session.scalars(select(PlanningSetting)).one()
@@ -204,7 +218,7 @@ def test_only_a_long_run_day_makes_the_row(
 
 
 def test_the_defaults_sent_make_no_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
-    assert put(api, DEFAULTS) == {"athlete": True, **DEFAULTS, **NO_SPLIT}
+    assert put(api, DEFAULTS) == {"athlete": True, **DEFAULTS, **NO_SPLIT, **NOT_OFFERED}
     assert rows(engine) == []
 
 
@@ -330,6 +344,7 @@ def test_only_a_brick_makes_the_row(api: TestClient, athlete: Athlete, engine: E
         **DEFAULTS,
         "bricks": {"fri": "swim_bike_run"},
         **NO_SPLIT,
+        **NOT_OFFERED,
     }
     with Session(engine) as session:
         assert session.scalars(select(PlanningSetting)).one().bricks == {"fri": "swim_bike_run"}
@@ -485,6 +500,7 @@ def test_only_a_split_makes_the_row(api: TestClient, athlete: Athlete, engine: E
         "athlete": True,
         **DEFAULTS,
         **NO_SPLIT,
+        **NOT_OFFERED,
         "split": [{"sport": "bike", "percent": 100}],
         "split_read": True,
     }
@@ -495,7 +511,12 @@ def test_only_a_split_makes_the_row(api: TestClient, athlete: Athlete, engine: E
 def test_the_defaults_with_a_null_split_make_no_row(
     api: TestClient, athlete: Athlete, engine: Engine
 ) -> None:
-    assert put(api, DEFAULTS | {"split": None}) == {"athlete": True, **DEFAULTS, **NO_SPLIT}
+    assert put(api, DEFAULTS | {"split": None}) == {
+        "athlete": True,
+        **DEFAULTS,
+        **NO_SPLIT,
+        **NOT_OFFERED,
+    }
     assert rows(engine) == []
 
 
@@ -603,3 +624,176 @@ def test_the_split_starts_from_the_planners_shares_of_the_profiles_sports(
     assert answer["split_rules"] == SPLIT_RULES
     # What the form starts from is not a split stored.
     assert (answer["split"], answer["split_read"]) == (None, False)
+
+
+# --- the double threshold days ------------------------------------------------------------
+
+
+def test_double_days_go_round_in_weekday_order_a_day_twice_once(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Sent with Friday first and Tuesday twice; answered and stored with Tuesday
+    # first and once.
+    after = put(api, SATURDAY_LONG | {"doubles": ["fri", "tue", "tue"]})
+
+    assert after["doubles"] == ["tue", "fri"]
+    assert after["doubles_offered"] is False
+    assert api.get(PREFERENCES).json() == after
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().double_days == ["tue", "fri"]
+
+
+def test_the_same_double_days_in_another_order_write_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    first = put(api, SATURDAY_LONG | {"doubles": ["tue", "fri"]})
+    before = every_table(engine)
+
+    assert put(api, SATURDAY_LONG | {"doubles": ["fri", "tue", "fri"]}) == first
+    assert every_table(engine) == before
+
+
+def test_only_double_days_make_the_row(api: TestClient, athlete: Athlete, engine: Engine) -> None:
+    assert put(api, DEFAULTS | {"doubles": ["thu"]}) == {
+        "athlete": True,
+        **DEFAULTS,
+        "doubles": ["thu"],
+        **NO_SPLIT,
+        **NOT_OFFERED,
+    }
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().double_days == ["thu"]
+
+
+def test_a_body_without_double_days_takes_them_away(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    put(api, SATURDAY_LONG | {"doubles": ["tue"]})
+    without = {key: value for key, value in SATURDAY_LONG.items() if key != "doubles"}
+
+    assert put(api, without)["doubles"] == []
+    with Session(engine) as session:
+        assert session.scalars(select(PlanningSetting)).one().double_days == []
+
+
+@pytest.mark.parametrize(
+    ("sent", "sentence"),
+    [
+        # SATURDAY_LONG: the long ride on Saturday, the rest day on Monday, the
+        # long run on Wednesday.
+        ({"doubles": ["mon"]}, "A double threshold day cannot be on the rest day"),
+        ({"doubles": ["sat"]}, "A double threshold day cannot be on the long ride's day"),
+        ({"doubles": ["wed"]}, "A double threshold day cannot be on the long run's day"),
+        (
+            {"doubles": ["fri"], "bricks": {"fri": "bike_run"}},
+            "A double threshold day cannot be on a brick's day",
+        ),
+        # The bricks' rules come before every double day's.
+        (
+            {"doubles": ["mon"], "bricks": {"mon": "bike_run"}},
+            "A brick cannot be on the rest day",
+        ),
+        # The rest day's rule on every double day, before the long ride's on any.
+        (
+            {"doubles": ["sat", "mon"]},
+            "A double threshold day cannot be on the rest day",
+        ),
+    ],
+)
+def test_double_days_that_do_not_go_with_the_days_are_refused(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    sent: dict[str, Any],
+    sentence: str,
+) -> None:
+    put(api, SATURDAY_LONG | {"doubles": ["tue"]})
+    before = every_table(engine)
+
+    response = api.put(PREFERENCES, json=SATURDAY_LONG | sent)
+
+    assert (response.status_code, response.json()["detail"]) == (422, sentence)
+    assert every_table(engine) == before
+
+
+def test_the_split_is_refused_after_the_double_days(api: TestClient, athlete: Athlete) -> None:
+    response = api.put(
+        PREFERENCES, json=SATURDAY_LONG | {"doubles": ["mon"], "split": {"bike": 3, "run": 5}}
+    )
+
+    assert (response.status_code, response.json()["detail"]) == (
+        422,
+        "A double threshold day cannot be on the rest day",
+    )
+
+
+@pytest.fixture
+def doubled(api: TestClient, tmp_path: Path) -> TestClient:
+    """The application with two made-up files installed in place of the shipped ones:
+    `doubled`, whose base plans double threshold days, and `made_up`, which plans none."""
+    directory = tmp_path / "installed"
+    directory.mkdir()
+    write(directory, document())
+    write(
+        directory,
+        with_double_days() | {"id": "doubled", "name": "Doubled method"},
+        "doubled.yaml",
+    )
+    app: FastAPI = api.app  # type: ignore[assignment]
+    app.state.methodologies = load_installed(directory)
+    return api
+
+
+def choosing(engine: Engine, athlete: Athlete, methodology_id: str) -> None:
+    """Store a choice as `PUT /methodologies/chosen` would, installed or not."""
+    with Session(engine) as session, session.begin():
+        session.add(PlanningSetting(athlete_id=athlete.id, methodology_id=methodology_id))
+
+
+def test_double_days_are_offered_when_the_methodology_chosen_plans_them(
+    doubled: TestClient, athlete: Athlete
+) -> None:
+    assert doubled.put("/api/v1/methodologies/chosen", json={"id": "doubled"}).is_success
+
+    assert doubled.get(PREFERENCES).json()["doubles_offered"] is True
+    # And in the answer of a save.
+    assert put(doubled, SATURDAY_LONG)["doubles_offered"] is True
+
+
+def test_double_days_are_not_offered_with_none_chosen(
+    doubled: TestClient, athlete: Athlete
+) -> None:
+    assert doubled.get(PREFERENCES).json()["doubles_offered"] is False
+
+
+def test_double_days_are_not_offered_on_a_file_that_plans_none(
+    doubled: TestClient, athlete: Athlete
+) -> None:
+    assert doubled.put("/api/v1/methodologies/chosen", json={"id": "made_up"}).is_success
+
+    assert doubled.get(PREFERENCES).json()["doubles_offered"] is False
+
+
+def test_double_days_are_not_offered_on_a_choice_no_longer_installed(
+    doubled: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    choosing(engine, athlete, "no_longer_here")
+
+    assert doubled.get(PREFERENCES).json()["doubles_offered"] is False
+
+
+def test_double_days_are_not_offered_without_an_athlete(doubled: TestClient) -> None:
+    assert doubled.get(PREFERENCES).json()["doubles_offered"] is False
+
+
+def test_double_days_are_kept_whatever_the_methodology_chosen(
+    doubled: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    # Saved on a file that plans none, and kept when the athlete chooses another.
+    assert doubled.put("/api/v1/methodologies/chosen", json={"id": "made_up"}).is_success
+    assert put(doubled, SATURDAY_LONG | {"doubles": ["tue", "thu"]})["doubles"] == ["tue", "thu"]
+
+    assert doubled.put("/api/v1/methodologies/chosen", json={"id": "doubled"}).is_success
+
+    answer = doubled.get(PREFERENCES).json()
+    assert (answer["doubles"], answer["doubles_offered"]) == (["tue", "thu"], True)

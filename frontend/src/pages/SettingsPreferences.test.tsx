@@ -54,6 +54,9 @@ const allThreeSports = json({
 /** The example's split as the form sends it back: 45, 35 and 20, an object. */
 const STORED_SPLIT = { bike: 45, run: 35, swim: 20 }
 
+/** The example's double threshold days, which the form sends back as stored. */
+const STORED_DOUBLES = ['tue', 'fri']
+
 /** The example with some of its fields changed. */
 const preferences = (changes: Partial<Preferences>): Preferences => ({
   ...preferencesExample,
@@ -437,6 +440,7 @@ describe('changing the preferences', () => {
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -459,6 +463,7 @@ describe('changing the preferences', () => {
       long_run_day: null,
       bricks: { sat: 'bike_run' },
       split: STORED_SPLIT,
+      doubles: STORED_DOUBLES,
     })
   })
 
@@ -508,6 +513,27 @@ describe('changing the preferences', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: null,
+      doubles: STORED_DOUBLES,
+    })
+  })
+
+  it('sends the stored double threshold days back unchanged when another preference is saved', async () => {
+    const { calls, user, form } = await startChanging({
+      [PREFERENCES]: json(preferences({ doubles: ['wed', 'sun'] })),
+      [SAVE]: json(
+        preferences({ easy_rides: 'outdoor', doubles: ['wed', 'sun'] }),
+      ),
+    })
+
+    // Not shown yet.
+    expect(form.queryByText(/double/i)).toBeNull()
+    await user.click(form.getByRole('radio', { name: 'Outdoors' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0]?.body).toMatchObject({
+      easy_rides: 'outdoor',
+      doubles: ['wed', 'sun'],
     })
   })
 
@@ -560,6 +586,7 @@ describe('changing the preferences', () => {
           long_run_day: 'wed',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -598,6 +625,7 @@ describe('changing the preferences', () => {
           long_run_day: 'thu',
           bricks: { sat: 'bike_run' },
           split: STORED_SPLIT,
+          doubles: STORED_DOUBLES,
         },
       },
     ])
@@ -618,6 +646,7 @@ describe('changing the preferences', () => {
     long_run_day: 'thu',
     bricks: { sat: 'bike_run' },
     split: STORED_SPLIT,
+    doubles: STORED_DOUBLES,
   }
 
   it.each([
@@ -1212,6 +1241,7 @@ describe('your own split', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: { bike: 50, swim: 50 },
+      doubles: STORED_DOUBLES,
     })
   })
 
@@ -1303,6 +1333,7 @@ describe('your own split', () => {
       long_run_day: 'thu',
       bricks: { sat: 'bike_run' },
       split: { bike: 40, run: 35, swim: 25 },
+      doubles: STORED_DOUBLES,
     })
     expect(
       figures(within(section).getByRole('group', { name: 'Your own split' })),

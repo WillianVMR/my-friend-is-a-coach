@@ -3187,10 +3187,13 @@ function changeOverride(
  * rest day on one day, then the long run on the rest day, on the long ride's
  * day and on the day after the long ride (Sunday's being Monday), then a brick
  * on the rest day, one on the long ride's day with no ride, and one on the long
- * run's day that is not a swim and then a run, then a split off the steps of
+ * run's day that is not a swim and then a run, then a double threshold day on
+ * the rest day, on the long ride's day, on the long run's day and on a brick's
+ * day, then a split off the steps of
  * 5 (or not whole), with a share below 10, or not adding up to 100. As on the
- * server, a body without the long run's day, the bricks or the split means
- * none. The split is read when it names exactly the profile's sports (all
+ * server, a body without the long run's day, the bricks, the split or the
+ * double threshold days means none. No scene stores a double threshold day and
+ * none offers them yet: the screen does not show them, and sends them back. The split is read when it names exactly the profile's sports (all
  * three under `sports=all`), and the form starts from the server's shares of
  * the profile's sports on the steps. The split's part is shown, like the
  * bricks, only when the profile names two sports or more; otherwise the form
@@ -3205,6 +3208,7 @@ const DEFAULT_PREFERENCES: PreferencesSent = {
   long_run_day: null,
   bricks: {},
   split: null,
+  doubles: [],
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
@@ -3218,6 +3222,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         long_run_day: 'thu',
         bricks: { sat: 'bike_run' },
         split: { bike: 45, run: 35, swim: 20 },
+        doubles: [],
       }
     case 'earlier':
       return {
@@ -3227,6 +3232,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         long_run_day: null,
         bricks: {},
         split: { bike: 60, run: 40 },
+        doubles: [],
       }
     default:
       return { ...DEFAULT_PREFERENCES }
@@ -3285,6 +3291,7 @@ function preferences(
       split_read: false,
       ...rules,
       split_start: [],
+      doubles_offered: false,
     }
   }
   const stored = preferencesOf(inputs)
@@ -3306,6 +3313,8 @@ function preferences(
       split.map(({ sport }) => sport).join(' ') === sports.join(' '),
     ...rules,
     split_start: SPLIT_STARTS[sports.join(' ')] ?? [],
+    // No made-up methodology plans double threshold days yet.
+    doubles_offered: false,
   }
 }
 
@@ -3342,6 +3351,14 @@ const bricksInOrder = (bricks: Bricks): Bricks =>
       return kind === undefined ? [] : [[day, kind]]
     }),
   )
+
+/** Whether a body's double threshold days are a list of weekdays, as the server takes. */
+const areDays = (days: unknown) =>
+  Array.isArray(days) && days.every((day) => WEEKDAYS.includes(day as Weekday))
+
+/** The double threshold days Monday first and each once, as the server stores them. */
+const daysInOrder = (days: Weekday[]): Weekday[] =>
+  WEEKDAYS.filter((day) => days.includes(day))
 
 /** Whether a body's split is null or an object of sport to number, as the server takes. */
 const isSplitOrNone = (split: unknown) =>
@@ -3404,6 +3421,20 @@ function refusalOfDays(said: PreferencesSent): string | null {
   ) {
     return "A brick on the long run's day must be a swim and then a run"
   }
+  // Each rule on every double threshold day before the next, as on the server.
+  const doubles = said.doubles
+  if (rest_day !== null && doubles.includes(rest_day)) {
+    return 'A double threshold day cannot be on the rest day'
+  }
+  if (long_ride_day !== null && doubles.includes(long_ride_day)) {
+    return "A double threshold day cannot be on the long ride's day"
+  }
+  if (long_run_day !== null && doubles.includes(long_run_day)) {
+    return "A double threshold day cannot be on the long run's day"
+  }
+  if (bricks.some(([day]) => doubles.includes(day))) {
+    return "A double threshold day cannot be on a brick's day"
+  }
   return null
 }
 
@@ -3423,7 +3454,8 @@ function savePreferences(
     (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
     !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day)) ||
     !(sent.bricks === undefined || areBricks(sent.bricks)) ||
-    !(sent.split === undefined || isSplitOrNone(sent.split))
+    !(sent.split === undefined || isSplitOrNone(sent.split)) ||
+    !(sent.doubles === undefined || areDays(sent.doubles))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
@@ -3436,8 +3468,10 @@ function savePreferences(
     long_run_day: sent.long_run_day ?? null,
     bricks: bricksInOrder(sent.bricks ?? {}),
     split: sent.split ?? null,
+    doubles: daysInOrder(sent.doubles ?? []),
   }
-  // The split after the days and the bricks, as on the server.
+  // The split after the days, the bricks and the double threshold days, as
+  // on the server.
   const refusal = refusalOfDays(said) ?? refusalOfSplit(said.split)
   if (refusal !== null) {
     return { status: 422, body: { detail: refusal } }
