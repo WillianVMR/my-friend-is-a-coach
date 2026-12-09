@@ -1062,8 +1062,9 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   intensity distribution and every rule the change would break (section 12).
 - **Chat panel**: since step C2 of the coach it is not Planning's but the frame's: the
   header opens it on every screen, a column beside the screen on a wide one and a
-  sheet from the bottom below that, and the coach in it reads and explains and
-  changes nothing (4.6, 15.1, 17). Requests such as "move Thursday's intervals to
+  sheet from the bottom below that, and the coach in it reads and explains, and
+  since step C3 of the coach can draft a week's brief, which the athlete generates
+  from the draft's card; it changes nothing itself (4.6, 15.1, 17). Requests such as "move Thursday's intervals to
   Saturday" produce the same preview as a manual edit and need the same
   confirmation (stage 4).
 - **History:** every change with who made it (engine, athlete, chat), when, and why.
@@ -1269,7 +1270,33 @@ history as built", below).
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
     ride, Long run) and "Why" when a reason was given, all from the server's
-    `brief` (16).
+    `brief` (16). Since step C3 of the coach a week made with a coach's brief, one
+    the athlete generated from a draft's card (4.6), says "Set by the coach in this
+    week’s brief" in its place, and "Why" is the coach's reason; which heading is
+    the server's `brief.by` (`athlete` or `coach`, `BRIEF_BY` in `words.ts`).
+  - **The brief's form and a coach's week** (step C3 of the coach). The form,
+    started from a week planned with a coach's brief, starts its groups from that
+    brief as from any, but "Why (optional)" empty: the reason starts as the
+    planned brief's only when the athlete filled it, so the coach's reason is never
+    sent as the athlete's (`startingDraft`, a ruling of the orchestrator approved
+    with the plan, 2026-12-08). A week generated from that form is the athlete's,
+    unless its brief is equal to the coach's, which writes nothing and leaves the
+    week as it was (10.2, "The coach's draft").
+  - **"Ask the coach to draft it"** (step C3 of the coach, decided by the athlete
+    on 2026-12-08). The closed part shows it beside "Fill in this week’s brief"
+    while the coach is connected, as `GET /coach` says (16), and nothing while that
+    is not known or on a screen shown outside the frame that holds the panel. It
+    opens the coach's panel on the conversation it shows and puts "Draft the brief
+    for the week Generate makes now." in the message box, unsent, only while the
+    box is empty and no turn runs; the box takes the keyboard. While a turn runs it
+    only opens the panel (a ruling of the orchestrator, 2026-12-08). A screen asks
+    for the coach through `useAskCoach` (`src/layout/coach/askCoach.ts`), which the
+    frame provides. So Planning's closed brief reads `GET /coach`, and Planning's
+    tests answer that route.
+  - **A draft's card follows Planning** (step C3 of the coach). Planning's
+    Generate, a week generated from a draft and an applied edit ask for every
+    conversation of the coach again besides the plan (`askBesideThePlanAgain`,
+    `src/api/plan.ts`), so where a draft stands follows what Planning did (4.6).
   - Settings says what a brick day is now (4.4). The mock's plan scenes `brief`,
     the brick scene's plan with its week generated with a brief that sets every
     field and gives a reason, and `brief-refused`, the triathlon scene, whose
@@ -1539,8 +1566,10 @@ history as built", below).
     subagent alone.
 - **The coach** (step C1 of the coach, 2026-12-08). The coach's engine is built on
   the server alone (15). Since step C2 of the coach (2026-12-08) its panel is built,
-  and it is the frame's, not Planning's: Planning shows nothing of the coach of its
-  own, and the header's Coach opens the panel beside it or over it, as on every screen (4.6).
+  and it is the frame's, not Planning's: the header's Coach opens the panel beside
+  it or over it, as on every screen (4.6). Since step C3 of the coach Planning shows
+  one thing of the coach of its own, "Ask the coach to draft it" in the closed
+  brief, and a week made with a coach's brief says so (above).
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -2264,7 +2293,8 @@ overrule). It reads `GET /coach` (16) and writes nothing; the server says all of
 it, and the section works nothing out.
 
 - Its lede: "The coach reads your training and explains it, in the panel the header
-  opens. It changes nothing."
+  opens. It can draft a week's brief for you to generate, and changes nothing
+  itself." (since step C3 of the coach; "It changes nothing." before).
 - **Connected**, its figures: Connection, "Connected"; Provider and Model, as the
   server names them; and Turns today, written "N of M", the turns started today out
   of the day's ceiling, both the server's.
@@ -2275,7 +2305,22 @@ it, and the section works nothing out.
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
   The list is the server's so that a new tool, which fails a test until it has its
-  sentence, reaches the screen with no change to the frontend.
+  sentence, reaches the screen with no change to the frontend. Since step C3 of the
+  coach it has a sentence for each of the nine tools (`SENT_BY_TOOL` in
+  `app/api/coach.py`): `get_week`'s ends "the week's sums, and whether a generated
+  week was changed by hand and the rules it breaks."; `get_plan`'s says "the brief
+  its generated week was made with, who filled it and the reason given, and
+  whether the week Generate makes now is planned and changed by hand"; and the two
+  new tools say "When it reads what a week's brief may set: the week Generate makes
+  now with its phase, kind, planned days and sports, the load the methodology fills
+  and the most a brief may ask, the shares the week aims at with no brief and
+  whether they are your own split or the default, and the splits, bricks, sports by
+  day, key sessions and long sessions a brief may choose from, with what the week
+  holds in each with no brief." and "When it drafts a week's brief: the parts it
+  chose with its reason, and the week the engine builds from them, with each
+  session's day, time, title, length and load, and whether generating it would
+  replace a week planned or changed by hand. Nothing is stored until you generate
+  the week." The frontend did not change for them.
 - It loads and fails by itself, like every section. The section and the panel are
   two regions, "Coach" and "Coach panel" (4.6).
 
@@ -2307,8 +2352,9 @@ it, and the section works nothing out.
 (`frontend/src/layout/AppShell.tsx`), with the coach's client in
 `frontend/src/api/coach.ts`, the stream's parser in `src/api/eventStream.ts` and
 every sentence about how a turn ended in `src/api/explain.ts`. The coach reads and
-explains and changes nothing: proposing a week's brief is step C3 of the coach, and
-requests that change the plan are stage 4 (15.1).
+explains, and since step C3 of the coach it can draft a week's brief, which the
+athlete generates from the draft's card (below); it changes nothing itself.
+Requests that change the plan are stage 4 (15.1).
 
 - **Where it opens.** The header has a button, Coach, on every screen (decided by
   the athlete on 2026-12-08). It opens and closes the panel. The panel is put on the
@@ -2336,7 +2382,8 @@ requests that change the plan are stage 4 (15.1).
 - **Connected, the conversations.** The newest conversation is shown first, with
   New conversation beside the heading. A new one, or no conversation at all, shows
   "Ask the coach about your training, your plan or the method. It reads and
-  explains; it changes nothing." and, under "Earlier conversations", the
+  explains, and it can draft a week's brief for you to generate. It changes nothing
+  itself." (since step C3 of the coach) and, under "Earlier conversations", the
   conversations newest first, each by its title and the day it started. A title
   opens its conversation. Delete asks once, in place of the row, "Delete “...”? It
   cannot be undone." with Delete it and Keep it (a ruling of the checker); a
@@ -2403,6 +2450,63 @@ requests that change the plan are stage 4 (15.1).
   several, "The application did not give these numbers:" and the numbers,
   separated by commas, with a full stop, then "Check them before you rely on them."
   The numbers are as the server lists them.
+- **A draft of a week's brief** (step C3 of the coach,
+  `frontend/src/layout/coach/DraftCard.tsx`). Under the last reply of a turn, one
+  card for each draft the server lists on that message (`drafts`, 16), in the order
+  they were made, shown however the turn ended. Cards come from the stored turn
+  only, never from the stream: a running turn shows none, and its label "Drafting
+  the week's brief" stands under the reply under way (no new event in the stream,
+  a ruling of the orchestrator approved with the plan). The card judges nothing:
+  where a draft stands, and whether its week is planned or changed by hand, are the
+  server's at each read. Part by part:
+  - The heading "The coach's brief for the week of" its Monday "to" its Sunday.
+  - One line for each part the brief set, in Planning's words and by Planning's
+    function (`briefLines`, `src/pages/planning/briefLines.ts`): Load, Split,
+    Bricks, Sports by day, Key sessions (by name, and level when one was asked),
+    Long ride, Long run.
+  - "Not set:" and the parts it did not set, in small letters, such as "Not set:
+    load, split, bricks, sports by day, long ride, long run." Only the parts a week
+    of the plan's sports can have are named, read from the draft's sums by sport:
+    the split and the bricks need more than one sport, the long ride and the long
+    run their sport; a plan of several sports with no brick day still names the
+    bricks, since a draft holds no options (a ruling of the orchestrator,
+    2026-12-09). The label was "Left to the methodology:" until the merge of step
+    15 of stage 3 made a split left out the athlete's own split or the default,
+    never the methodology's (a ruling of the checker, 2026-12-09).
+  - "Why:" and the coach's reason.
+  - Unless the draft is generated, "The week this makes": Target load, Set by (in
+    the Outline's words), Planned load and Time; then each day that holds a session,
+    each session with its title, its sport unless the week is of the bike alone, a
+    brick's leg ("Brick:" the kind, "leg" its place "of" the legs), its start, its
+    length, "Load" and its load, and "Key session" under a key one; and a brick left
+    out with the server's sentence, as Planning says it. A session's reason and
+    level are left out (a ruling of the orchestrator, 2026-12-09). Every number is
+    the server's, formatted.
+  - **Offered:** a button "Generate this week" ("Generating…" while it is sent).
+    When the week is planned, it first asks Planning's own question, the same
+    component (`src/pages/planning/ReplaceQuestion.tsx`) in the same words:
+    "Replace the week of" its days "? The week planned now stays on record and is
+    no longer shown.", "This week holds changes made by hand. Replacing it drops
+    them." when the server says the week was edited, and always "If this week was
+    published, its events are removed from Intervals.icu at the next Publish.",
+    with "Replace it" and "Keep it"; Keep it gives the keyboard back to the button.
+  - **Generated:** "This week is planned with this brief." and a link "See it on
+    Planning", which closes the panel; the week drafted is no longer shown, since
+    Planning shows it as stored.
+  - **Replaced:** "A newer draft replaced this one." **Past:** "Generate no longer
+    makes this week." Neither has a button.
+
+  Generate sends only whether to replace (`generateFromDraft`, `src/api/coach.ts`),
+  through `whenAwake`, since the same request again stores nothing (5.4). Answered,
+  the plan is shown as Planning's Generate shows it (`showGenerated`), from the
+  route's answer and not a new read, and every conversation is asked for again, so
+  the card stands where the server now says. A refusal is the server's sentence,
+  through `explain`, as an alert under the card, and stays until the next press;
+  after any refusal the server answered, the plan and the conversation are asked
+  for again, and a refusal whose words are the very sentence the card's standing
+  then says (the 409 "A newer draft replaced this one") is said once (a ruling of
+  the orchestrator, 2026-12-09). Planning's own Generate and an applied edit ask
+  for every conversation again too (4.2).
 - **Plain text.** A reply is read for three things only: a paragraph where a blank
   line stands, its line breaks kept; a list where lines start with "- "; and a
   numbered list where they start with a number and a point, its numbers as written.
