@@ -12829,7 +12829,10 @@ athlete on 2026-12-08).
     start-up as written; `tests/methodology`, `tests/chat`,
     `tests/api/test_coach.py` and `tests/api/test_methodologies.py` passed, and the
     backend's `ruff check`, `ruff format --check` and `mypy` clean. The checker's
-    checks afterwards: [the checker fills this in]
+    checks afterwards, at `80ec5d0`: the notes compared with the accepted draft,
+    equal but for the day of their first line; no methodology file's SHA-256
+    changed; `ruff check`, `ruff format --check` and `mypy` clean; and the whole
+    backend suite on the lane's own test database, 6,404 passed, none failed.
   - **What is left:** Pyramidal's coach notes; the rest of step 19's list
     unchanged.
 
