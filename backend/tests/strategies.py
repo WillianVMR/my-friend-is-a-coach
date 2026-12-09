@@ -1480,6 +1480,64 @@ def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
     return replace(base, windows=windows, preferences=replace(wishes, bricks=ordered))
 
 
+@st.composite
+def double_windows(draw: st.DrawFn) -> tuple[Window, Window]:
+    """A morning and an evening window, as an athlete who trains twice a day sets them:
+    the first from 05:00 to 08:00 for 1 h 30 to 2 h 30, the second from 16:00 to 19:00
+    for 1 h 15 to 2 h, on quarter hours (long enough for a threshold session of the
+    Norwegian file, the longest 77 minutes), each naming no sport (the first choice of
+    two) or some (`_SPORTS_OF_A_WINDOW`)."""
+    sports = st.none() | _SPORTS_OF_A_WINDOW
+    start = draw(st.integers(20, 32))
+    first = _window(start, start + draw(st.integers(6, 10)), draw(sports))
+    later = draw(st.integers(64, 76))
+    second = _window(later, later + draw(st.integers(5, 8)), draw(sports))
+    return first, second
+
+
+@st.composite
+def doubles_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week with double threshold days wished is built from (double-threshold days,
+    stage 3): `bricks_week_inputs` or `sports_week_inputs`, by a drawn boolean, then,
+    drawn after it so that what it draws is drawn as it was,
+
+    - in three of four choices, the shipped Norwegian file in place of the one
+      drawn: the only one with two threshold templates in every sport, which R2
+      of the builder needs; the levels drawn name the other file, so its key
+      templates stand at their first;
+    - the file's `double_days` block laid on (`double_days_laid`), of 2 or 1 days a
+      week and 6, 1 or 12 hours;
+    - in two of three choices, two sessions a day as the athlete's most, which a
+      double day needs;
+    - one to three wished weekdays, and on each, in three of four choices, a
+      morning and an evening window (`double_windows`) in place of its windows, so
+      that a double day often has its two windows.
+    """
+    base = draw(bricks_week_inputs() if draw(st.booleans()) else sports_week_inputs())
+    methodology: LoadedMethodology = base.methodology
+    if draw(st.sampled_from((True, True, True, False))):
+        methodology = shown_norwegian()
+    laid = double_days_laid(
+        methodology, draw(st.sampled_from((2, 1))), draw(st.sampled_from((6, 1, 12)))
+    )
+    limits = base.limits
+    if draw(st.sampled_from((True, True, False))):
+        limits = replace(limits, max_sessions_per_day=2)
+    wished = draw(st.lists(st.sampled_from(WEEKDAYS), min_size=1, max_size=3, unique=True))
+    week = base.week.week
+    windows = dict(base.windows)
+    for weekday in wished:
+        if draw(st.sampled_from((True, True, True, False))):
+            windows[week.days[WEEKDAYS.index(weekday)]] = draw(double_windows())
+    return replace(
+        base,
+        methodology=laid,
+        windows=windows,
+        limits=limits,
+        doubles=tuple(one for one in WEEKDAYS if one in wished),
+    )
+
+
 # The sets of two or three sports whose loads `loads_by_sport` draws.
 _SEVERAL_SPORTS: tuple[tuple[Sport, ...], ...] = (
     ("bike", "run"),

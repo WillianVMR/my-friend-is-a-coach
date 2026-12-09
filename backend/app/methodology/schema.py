@@ -49,6 +49,7 @@ from app.methodology.primitives import (
     KeyBikePowerSessionsOnTrainer,
     LoadProgression,
     MaxSessionsPerDay,
+    MinHoursBetweenKeySessions,
     Primitive,
     RecoveryWeekEvery,
     StepCycle,
@@ -931,6 +932,13 @@ FEWER_THAN_TWO_THRESHOLD_TEMPLATES: dict[Sport, str] = {
 ONE_SESSION_A_DAY_NO_DOUBLE_DAYS = (
     "allows one session a day, and a double day needs two (key_sessions.double_days)"
 )
+# The least hours between key sessions a file with double days must name: within a
+# day, two starts are less than a day apart.
+DOUBLE_DAYS_SPACING_MIN = 24
+DOUBLE_DAYS_NEED_SPACING = (
+    "a double day is measured as one unit against the hours between key sessions, so a "
+    "file with double days names min_hours_between_key_sessions, at least 24 hours"
+)
 
 
 def _check_double_days(methodology: Methodology) -> Iterator[Problem]:
@@ -959,6 +967,20 @@ def _check_double_days(methodology: Methodology) -> Iterator[Problem]:
     for index, constraint in enumerate(methodology.constraints):
         if isinstance(constraint, MaxSessionsPerDay) and constraint.value == 1:
             yield Problem(dotted(("constraints", index, "value")), ONE_SESSION_A_DAY_NO_DOUBLE_DAYS)
+    # The week builder keeps every day to one key session but a double day the
+    # athlete named (R4); with the hours between key sessions at least a day,
+    # W-SPACING already did so before the block, so a week with no day named is
+    # built as on the same file without it (double-threshold days of stage 3).
+    spacing = [
+        (index, constraint)
+        for index, constraint in enumerate(methodology.constraints)
+        if isinstance(constraint, MinHoursBetweenKeySessions)
+    ]
+    if not spacing:
+        yield Problem(dotted(("key_sessions", "double_days")), DOUBLE_DAYS_NEED_SPACING)
+    for index, constraint in spacing:
+        if constraint.value < DOUBLE_DAYS_SPACING_MIN:
+            yield Problem(dotted(("constraints", index, "value")), DOUBLE_DAYS_NEED_SPACING)
 
 
 def _check_rules(methodology: Methodology) -> Iterator[Problem]:
@@ -1000,7 +1022,8 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
       `taper` belongs to the taper phase only.
     - With `double_days`, its `per_week_max` is no more than `per_week.max`,
       every sport of the file has at least two key templates of category
-      `moderate`, and `max_sessions_per_day` is not 1.
+      `moderate`, `max_sessions_per_day` is not 1, and
+      `min_hours_between_key_sessions` is named, at least 24.
 
     That base, build and peak keep the file's cycle compares a phase with the
     file, and is checked with the phases (`app.methodology.phases`).

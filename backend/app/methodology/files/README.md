@@ -57,7 +57,10 @@ to the start of its second. The athlete names the weekdays. What is not a number
 fixed in code: each session is at its template's first level, a double day is planned
 in build weeks only, and in a day of one sport the template with the longer work step
 comes first. A file with the block has at least two key templates of category
-`moderate` in each of its sports, and does not limit a day to one session. A phase
+`moderate` in each of its sports, does not limit a day to one session, and names
+`min_hours_between_key_sessions` with at least 24 hours, since a double day is
+measured as one unit against those hours and only that rule keeps two key sessions
+off one day where no double day was named. A phase
 keeps the file's block unless it writes its own, and cannot remove it. A file that
 plans none leaves the block out, never `null`.
 

@@ -298,6 +298,63 @@ def test_one_session_a_day_without_the_block_is_not_refused(tmp_path: Path) -> N
     assert load_file(write(tmp_path, data)).methodology.key_sessions.double_days is None
 
 
+NEED_SPACING = (
+    "a double day is measured as one unit against the hours between key sessions, so a "
+    "file with double days names min_hours_between_key_sessions, at least 24 hours"
+)
+
+
+def test_a_file_with_the_block_and_no_hours_between_key_sessions_is_refused(
+    tmp_path: Path,
+) -> None:
+    # `min_hours_between_key_sessions` is the made-up file's second constraint; the
+    # base phase writes no constraints, so it says the same at the file's place.
+    data = changed(lambda data: data["constraints"].pop(1))
+
+    assert refusal(tmp_path, data) == [f"{FILE_NAME}: {BLOCK}: {NEED_SPACING}"]
+
+
+def test_23_hours_between_key_sessions_with_the_block_is_refused(tmp_path: Path) -> None:
+    data = changed(lambda data: data["constraints"][1].update(value=23))
+
+    assert refusal(tmp_path, data) == [f"{FILE_NAME}: constraints[1].value: {NEED_SPACING}"]
+
+
+def test_24_hours_between_key_sessions_with_the_block_loads(tmp_path: Path) -> None:
+    data = changed(lambda data: data["constraints"][1].update(value=24))
+
+    loaded = load_file(write(tmp_path, data))
+
+    assert loaded.methodology.key_sessions.double_days == DoubleDays(
+        per_week_max=1, hours_between_min=6
+    )
+
+
+def test_few_hours_between_key_sessions_without_the_block_are_not_refused(
+    tmp_path: Path,
+) -> None:
+    data = document()
+    data["constraints"][1]["value"] = 12
+
+    assert load_file(write(tmp_path, data)).methodology.key_sessions.double_days is None
+
+
+def test_a_phase_that_drops_the_hours_between_key_sessions_is_refused(tmp_path: Path) -> None:
+    # A phase's `constraints` replace the base's list whole: the merged phase is
+    # held to the rule as the base is.
+    data = with_double_days()
+    data["phases"]["peak"] = {
+        "weeks": 1,
+        "constraints": [
+            one for one in data["constraints"] if one["rule"] != "min_hours_between_key_sessions"
+        ],
+    }
+
+    assert refusal(tmp_path, data) == [
+        f"{FILE_NAME}: phases.peak(merged).{BLOCK}: {NEED_SPACING}",
+    ]
+
+
 def test_the_blocks_problems_are_listed_with_every_other(tmp_path: Path) -> None:
     # All three checks at fault and a problem of another check, at once: the
     # templates' first, then the double days' in the order of their checks.
