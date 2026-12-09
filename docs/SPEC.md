@@ -11990,7 +11990,8 @@ number of the twenty-one, so steps 11 to 21 keep theirs:
   panel, opened from the header on every screen, not on Planning alone (decided by
   the athlete on 2026-12-08); the Coach section of Settings (4.4, 4.6). Built on
   2026-12-08 ("Built so far", below).
-- **C3:** the coach proposing a week's brief, once the brief is built (15.1).
+- **C3:** the coach proposing a week's brief, once the brief is built (15.1). Built
+  on 2026-12-08 and 2026-12-09 ("Built so far", below).
 
 C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
 
@@ -13686,6 +13687,150 @@ athlete on 2026-12-08).
     backend suite on the lane's own test database, 6,404 passed, none failed.
   - **What is left:** Pyramidal's coach notes; the rest of step 19's list
     unchanged.
+- The coach drafts a week's brief (step C3 of the coach; 2, 4.2, 4.4, 4.6, 5.3, 5.6,
+  10.2, 15, 16, 18, Appendix A), on 2026-12-08 and 2026-12-09. Two tools,
+  `get_brief_options` and `propose_brief`, by which the coach reads what a brief of
+  the week Generate makes now may set and drafts one with its reason, the engine
+  building the week from it and storing nothing; `get_week` and `get_plan` say
+  whether a week was changed by hand; the drafts shown in a conversation with their
+  standing, and a route that generates a draft's week through Generate's own
+  function, the brief filled by `coach`; the card in the panel, "Ask the coach to
+  draft it" on Planning, the prompt's section on drafting, 12 tool rounds by
+  default, and a third question in the real-call check. Planned and checked on
+  Fable in lane A's worktree, on the branch `stage-3/coach-brief`, cut from
+  `origin/main` at `542c011`, every commit by subagents on Opus at medium effort,
+  one writer at a time. No migration, no new dependency. The coach changes nothing
+  itself: the athlete generates a drafted week from its card.
+  - **Decided by the athlete** on 2026-12-08, with the design of the step, approved
+    that day ("Approved") in answer to "Do you approve the plan with the six
+    recommended picks?": the athlete accepts a draft on its card in the panel, with
+    Planning's own question before a week is replaced (4.6); a week made with a
+    coach's brief is recorded as the coach's, "Set by the coach in this week’s
+    brief", read by the server from the stored draft (4.2, 10.2); the coach's reason
+    holds no number, the tool refusing a reason with one (15.3, 15.4); "Ask the
+    coach to draft it" on Planning, which opens the panel with its sentence in the
+    box, unsent (4.2); a third question in the real-call check, run only on the
+    athlete's yes for that run (15.5); and a load the coach set carries the
+    progression on, as a load the athlete sets does (10.2). Earlier the same day,
+    with the week brief and the rethink of planning: that a week has a brief, that
+    an AI coach fills it, and what it may decide in it (D1, D2). On 2026-12-09, the
+    ceiling of the coach's instructions raised to 2,900 words, for what step 15 of
+    stage 3 added and the prompt was silent on (15.4).
+  - **Rulings of the orchestrator shown with the plan** (sections 6 and 10 of the
+    design, after a cold read against `542c011`), which the athlete may overrule:
+    the draft is a dry run of Generate's reading and plan, pure and with no lock, not
+    a Generate rolled back; a refused brief is a result the coach reads, not an
+    error; one brief an answer, held by the loop, the second call answered "One
+    brief at a time" without running; the card comes with the stored turn and the
+    stream gets no new event; nothing new is stored and a draft is the stored call
+    and its result; the load a coach asks is a whole number, with no floor under
+    it; tool rounds rise from 8 to 12 by default, the seconds stay 90, provisional
+    until a drafting turn is measured; the prompt's ceiling rises, to 2,700 words at
+    most; `get_week` and `get_plan` say whether a week was changed by hand and its
+    warnings; who filled a brief and why stay out of the comparison, so a draft is
+    `generated` when its week's newest plan holds an equal brief, whoever filled
+    it, and Planning's form started from a coach's week starts "Why" empty; the
+    numbers a coach sets in a brief are its choice inside limits the engine checks,
+    which its reply may state without a warning; a draft the engine built is shown
+    and offered however its turn ended, under the last reply of its turn; the
+    offered draft is the newest of its conversation that built a week; stored drafts
+    have no version; a draft that sets nothing is refused; the route lives beside
+    Generate through one function that holds the transaction and maps the refusals,
+    with 404 "There is no such draft" and 409 "A newer draft replaced this one", and
+    works while the coach is not connected; the reason is judged first by a public
+    `holds_a_number`; every length of the two tools' results is named in
+    `_seconds`; arguments carry no bound in their schema; after any refusal from the
+    card the conversation and the plan are asked again, and Planning's Generate and
+    an applied edit ask for the conversation again too; the button on Planning puts
+    its sentence in the box only when the box is empty, and while a turn runs only
+    opens the panel; the label is "Drafting the week's brief", and a generated card
+    shows the link and no longer the drafted week.
+  - **Rulings made while building,** the orchestrator's and its checker's
+    (2026-12-08 and 2026-12-09), which the athlete may overrule: what the panel
+    shows is a draft (`drafts`, `/drafts/{draft_id}/generate`), the tool keeping the
+    name `propose_brief`; a draft's standing is one value, `generated`, `offered`,
+    `replaced` or `past`; a shown draft holds the tool's own result models; the
+    sentences given to the model lose their last full stop, as the routes write
+    them; `replaces`, `edited` and `same_as_planned` of a result are null when the
+    engine refused; "the first call" of a once-an-answer tool is the first of its
+    name in the answer as stored, valid or not, and a refused second call shows no
+    label; a stored result with a key the model does not have is no draft, and a row
+    holds one draft at most; the coach names a zone in its reason by its word (low,
+    moderate, high), not as Z1, Z2 or Z3, which changed the plan's ruling, since a
+    "Z1" in the instructions supports the number 1 in any reply (15.4, R138); in
+    `get_brief_options` the split's shares with no brief are `with_no_brief`, beside
+    `source`, since the second merge of `main`; the card names as not set only the
+    parts a week of the plan's sports can have, lists only the days that hold a
+    session and leaves out a session's reason and level, shows after a generate the
+    route's answer, keeps a refusal until the next press and says once a refusal
+    that its standing already says, and its link closes the panel; and the card's
+    label "Not set:", which was "Left to the methodology:" until the merge of step
+    15 of stage 3 made a split left out the athlete's own split or the default (a
+    ruling of the checker, 2026-12-09; the code follows this record).
+  - **Found while building:** a draft's week has never begun when drafted, so the
+    only thing in a draft's way is a locked session, and a begun week is refused at
+    the route with Generate's own sentence; a draft stays `generated` while its
+    week's newest plan holds an equal brief, also after the athlete changed the week
+    by hand, its card then offering no button; an older draft is refused with 409
+    even when it is the one generated (R139). For the review report.
+  - **The pieces,** in order. The planner's side: who filled a brief (`22160cf`), the
+    shape of a brief judged without HTTP (`ae1c0f3`), what Generate answers
+    (`9e97ba0`), `made_week` (`f0ea299`), `read_brief_options` (`8ecec08`) and
+    `generate_week` (`c2d8d60`). The tools: 12 tool rounds (`7baaa03`),
+    `holds_a_number` (`8efd6d0`), a tool run once an answer (`27d5928`), `get_week`'s
+    and `get_plan`'s edited and warnings (`0a8d1a1`), the test of the tools' names in
+    the prompt (`ea88a64`), `get_brief_options` (`70859d3`) and `propose_brief`
+    (`f956343`). Main merged in, Norwegian and the heart rate ceiling (PR 59,
+    `4396bd8`). The conversation's read and the route: `brief_of_draft` (`f7a4e97`),
+    `drafts_of` (`377ba44`), the drafts shown and the route (`68ff816`). The prompt
+    (`704423b`, `a4248ce`). The panel: the replace question as a component
+    (`a10ea36`), the client (`4058d99`), `briefLines` (`1293854`), the card
+    (`650dff6`), the opening sentence (`c130ee0`), the button on Planning
+    (`9275825`), the mock (`e17d280`), the Coach section (`3eff8b2`), and the fixes
+    of its findings (`d046e19`, `518d181`). The check's third question (`01eeb01`,
+    `118857f`). Main merged in again, events of every discipline and the athlete's
+    own split (PR 58) and Norwegian's coach notes (PR 60, `fd444e8`), and what it
+    asked of the step: `with_no_brief` and `source` in `get_brief_options`
+    (`e503e99`), a draft built with the athlete's own split as Generate builds
+    (`08cf6be`), and the prompt's split made true to it (`15a3fc4`). Then this
+    record, in the spec, `CLAUDE.md`, the README and `.env.example`. After it, by
+    rulings of 2026-12-09: the card's label "Not set:", and the prompt's ceiling of
+    2,900 words with what it was silent on (15.4); this record is ahead of the code
+    in both until those commits land.
+  - **How it was checked:** each piece's diff read by the checker and its checks run
+    again at its hand-back: for piece 2, lint, format, types, 3,284 chat, API and
+    planner tests with the one expected failure of the prompt's test, and the
+    frontend's lint, format, types and Settings' coach test. On head `15a3fc4`, by
+    the checker: the backend's `ruff check`, `ruff format --check` and `mypy` clean
+    and the whole backend suite, 6,880 passed, none failed; the frontend's lint,
+    format check, type check and build clean and 1,076 tests passed. The mock was
+    looked at by the checker at 1280 and 375 px before the second merge of `main`
+    (the card, the replace question, a refusal, an older draft, a three-sport week
+    with a brick, Planning showing who set the brief), and is looked at once more
+    after this record: to be recorded at review. Piped test runs the workers
+    admitted: in piece 1, the first two runs of new failing tests went into `tail`;
+    none in any other piece or merge. No test reaches a model or Intervals.icu. The
+    real-call check was not run in this step: it runs only on the athlete's yes for
+    that run, so the coach's **Verify** marks stay open (15.5).
+  - **What it changed** for the rest of the application: `WeekBriefSet.by` and
+    `get_plan`'s brief can say `coach`; `GET /coach/conversations/{id}` answers
+    `drafts` on every message; `GET /coach` has two more sentences and two changed;
+    Settings' lede and the panel's opening sentence; Planning's closed brief reads
+    `GET /coach`; `askBesideThePlanAgain` asks every conversation again;
+    `COACH_TOOL_ROUNDS` is 12 by default. No answer of another route changed, and
+    no stored row: a plan's copy writes `brief_by` as before.
+  - **Risks:** R131 to R141, the numbers between R105 and R131 being held by other
+    steps not yet on `main`.
+  - **What is left:**
+    - The real-call check's second and third questions, run by the checker on the
+      athlete's yes for that run, and their output recorded in 15.5 (R74, R134).
+    - The athlete's first real drafts on the deployed service, which settle whether
+      12 tool rounds and 90 seconds hold a drafting turn (R134), with the stream's
+      own marks (R69, R70, R90).
+    - Step 3.14's actions, "Make again" and "Apply thresholds", in the prompt once
+      that step is on `main` (R136).
+    - The checker's look at the mock after this record, and the review report.
+    - Open: R131 to R141.
 
 ### Stage 4 — Adaptation and conversation
 
