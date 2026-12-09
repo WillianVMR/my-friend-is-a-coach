@@ -33,7 +33,7 @@ from app.planner import brief as briefs
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.fill import planned_shares
-from app.planner.model import PlannedSession, Snapshot
+from app.planner.model import EventDay, PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
 from app.planner.reads import cycle_weeks
 from app.planner.week import (
@@ -45,6 +45,7 @@ from app.planner.week import (
     RefusalCase,
     WeekInputs,
     build_week,
+    hold_events,
 )
 from app.validation.violation import INVARIANTS, InvariantId
 
@@ -111,6 +112,13 @@ class PlanInputs:
     is a ValueError here. It is the shares of every week the plan builds, the
     ceilings' and the first week's, but in a first week whose brief sets a split,
     which wins (`shares_of`).
+
+    `events` are the events near the plan's weeks, by their day (`EventDay`, step
+    15 of stage 3, part 2), none by default: the outline weighs its weeks by them
+    (`OutlineInputs.events`), and every week the plan builds takes them with the
+    plan's own A event (`events_of`). `event` stays the A event the outline counts
+    back from. The day of a B or a C event is closed by the caller: windows on it,
+    or events that are not a tuple of `EventDay`, are a ValueError.
     """
 
     today: date
@@ -132,10 +140,25 @@ class PlanInputs:
     brief_by: BriefBy = "athlete"
     brief_why: str | None = None
     split: tuple[tuple[Sport, int], ...] | None = None
+    events: tuple[EventDay, ...] = ()
 
     def __post_init__(self) -> None:
         if self.split is not None:
             _hold_split(self.split, self.sports)
+        hold_events(self.events, self.windows)
+
+
+def events_of(inputs: PlanInputs) -> tuple[EventDay, ...]:
+    """The events every week the plan builds takes (`WeekInputs.events`): the plan's
+    events, then its own A event (`event`) as an event of priority A, so its day is a
+    hard day for the days beside it, once, whether or not the events already hold it.
+    The outline takes the plan's events alone, and the ceilings none."""
+    if inputs.event is None:
+        return inputs.events
+    own = EventDay(day=inputs.event.day, priority="A")
+    if own in inputs.events:
+        return inputs.events
+    return (*inputs.events, own)
 
 
 def _hold_split(split: object, sports: Sequence[Sport]) -> None:
@@ -331,6 +354,7 @@ def _held(inputs: PlanInputs) -> _Held:
         fitness=inputs.fitness,
         ceilings=found,
         first_position=position,
+        events=inputs.events,
     )
     outline = build_outline(outline_inputs)
     first = first_week(outline_inputs)
@@ -370,6 +394,7 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             sports=inputs.sports,
             brief=brief,
             shares=shares_of(inputs),
+            events=events_of(inputs),
         )
     )
 

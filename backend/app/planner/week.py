@@ -48,6 +48,7 @@ from app.methodology.schema import (
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
+from app.planner.events import closed_days
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -64,7 +65,7 @@ from app.planner.fill import RUN_FILL_ENVIRONMENTS as RUN_FILL_ENVIRONMENTS
 from app.planner.fill import SPORTS as SPORTS
 from app.planner.fill import SWIM as SWIM
 from app.planner.fill import SWIM_FILL_ENVIRONMENTS as SWIM_FILL_ENVIRONMENTS
-from app.planner.model import PlannedSession, PlannedWeek, Snapshot
+from app.planner.model import EventDay, PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.schedule import place_keys
 from app.planner.sessions import anchors, fill_session, key_session
@@ -195,6 +196,15 @@ class WeekInputs:
     comes first, then `shares`, then `SHARES`. Shares that do not name exactly the
     week's sports, hold one that is not a `Fraction` above 0, or do not add up to
     1 exactly are a ValueError.
+
+    `events` are the events near the week, by their day (`EventDay`, step 15 of
+    stage 3, part 2), none by default: the week is checked against them
+    (`WeekContext.events`), its count of key sessions gives up one for each B and
+    C event on its days (`_counts`), no key session and no brick goes on a lighter
+    day, and an easy session there lasts its least (`slots_by_sport`). The day of
+    a B or a C event is closed by the caller, as the store closes it: windows on
+    it, or events that are not a tuple of `EventDay`, are a ValueError. With no
+    event, or only events far from the week, it is built exactly as before them.
     """
 
     methodology: LoadedMethodology
@@ -209,6 +219,7 @@ class WeekInputs:
     sports: tuple[Sport, ...] = (BIKE,)
     brief: WeekBrief | None = None
     shares: Mapping[Sport, Fraction] | None = None
+    events: tuple[EventDay, ...] = ()
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -232,6 +243,17 @@ class WeekInputs:
             _hold_to_the_week(self.brief, self)
         if self.shares is not None:
             _hold_shares(self.shares, self.sports)
+        hold_events(self.events, self.windows)
+
+
+def hold_events(events: object, windows: Mapping[date, Sequence[Window]]) -> None:
+    """Refuse, with a ValueError, events that are not a tuple of `EventDay`, and windows on
+    the day of a B or a C event (`closed_days`), which the caller closes
+    (`WeekInputs.events`, `app.planner.plan.PlanInputs.events`)."""
+    if not isinstance(events, tuple) or not all(isinstance(one, EventDay) for one in events):
+        raise ValueError("the events are a tuple of EventDay")
+    if any(windows.get(day) for day in closed_days(events)):
+        raise ValueError("the day of a B or a C event has no window")
 
 
 def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) -> None:
@@ -1205,6 +1227,7 @@ def weeks_by_count(
         fitness_before=inputs.fitness_before,
         before=inputs.before,
         planned_days=inputs.week.planned_days,
+        events=inputs.events,
     )
     by_count = _asked_keys(phase, inputs)
     if by_count is None:

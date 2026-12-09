@@ -44,7 +44,7 @@ from app.athlete.availability import Limits, Window
 from app.athlete.preferences import Preferences
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import KeyTemplate, PhaseName, Sport
-from app.planner.model import PlannedSession, PlannedWeek, Snapshot
+from app.planner.model import EventDay, PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.sessions import fill_session, key_session
 from app.planner.week import BuiltWeek, Refusal, WeekInputs
@@ -119,6 +119,7 @@ def inputs(
     planned_days: int = 7,
     phase: PhaseName = "build",
     sports: tuple[Sport, ...] = ("bike",),
+    events: tuple[EventDay, ...] = (),
 ) -> WeekInputs:
     """The Polarized file's build phase, the usual week and the bike alone unless told
     otherwise."""
@@ -133,6 +134,7 @@ def inputs(
         fitness_before=fitness,
         before=before,
         sports=sports,
+        events=events,
     )
 
 
@@ -146,6 +148,7 @@ def context_of(given: WeekInputs) -> WeekContext:
         fitness_before=given.fitness_before,
         before=given.before,
         planned_days=given.week.planned_days,
+        events=given.events,
     )
 
 
