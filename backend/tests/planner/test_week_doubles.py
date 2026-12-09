@@ -36,7 +36,7 @@ from app.planner.doubles import (
     left_out,
     planned_doubles,
 )
-from app.planner.model import PlannedSession, PlannedWeek
+from app.planner.model import EventDay, PlannedSession, PlannedWeek
 from app.planner.schedule import JUDGED, place_keys
 from app.planner.sessions import key_session
 from app.planner.week import (
@@ -159,6 +159,8 @@ def asked(**changes: object) -> tuple[date, ...]:
         "phase": laid().phase("build"),
         "keys_named": False,
         "most_a_day": 2,
+        "event_days": (),
+        "light_days": (),
     }
     given.update(changes)
     wished = given.pop("wished", ("tue", "thu", "sat"))
@@ -191,6 +193,17 @@ def test_a_day_of_a_kept_session_is_not_asked() -> None:
 
 def test_a_day_of_a_brick_asked_is_not_asked() -> None:
     assert asked(brick_days={TUESDAY}) == (THURSDAY, SATURDAY)
+
+
+def test_an_event_day_is_not_asked() -> None:
+    # The day of an event, of any priority, is never asked (the checker's ruling of
+    # the merge with step 15 of stage 3): Tuesday out, Thursday and Saturday asked.
+    assert asked(event_days={TUESDAY}) == (THURSDAY, SATURDAY)
+
+
+def test_a_lighter_day_before_a_b_event_is_not_asked() -> None:
+    # Thursday a lighter day: Tuesday and Saturday, the most a week cutting after.
+    assert asked(light_days={THURSDAY}) == (TUESDAY, SATURDAY)
 
 
 def test_nothing_is_asked_on_a_phase_without_the_block() -> None:
@@ -392,6 +405,39 @@ def test_a_week_with_two_double_days_is_built() -> None:
     # A double day holds nothing else.
     for day in (TUESDAY, THURSDAY):
         assert sum(one.day == day for one in week.week.sessions) == 2
+
+
+def test_a_lighter_day_wished_is_not_asked_and_the_other_double_day_is_held() -> None:
+    # A B event on Saturday with 3 lighter days, Wednesday to Friday (the merge with
+    # step 15 of stage 3): Thursday, wished, is a lighter day, so it is never asked and
+    # is said as left out; Tuesday's double day is held. Saturday, the event's day, is
+    # closed (no window) and stands for one of the week's key sessions, so Tuesday's
+    # double day, one key day, and the event make the week's two; the lighter days and
+    # Sunday hold easy rides alone.
+    windows = {day: of_day for day, of_day in CYCLIST.items() if day != SATURDAY}
+    given = replace(
+        week_of_doubles(windows), events=(EventDay(day=SATURDAY, priority="B", light_days=3),)
+    )
+
+    week = built(build_week(given), given)
+
+    assert set(double_days(week.week.sessions, phase_of(given))) == {TUESDAY}
+    assert left_out(given.doubles, week.week.sessions, phase_of(given)) == ("thu",)
+    assert not any(one.key for one in week.week.sessions if one.day in (WEDNESDAY, THURSDAY))
+    assert sum(one.day == TUESDAY for one in week.week.sessions) == 2
+
+
+def test_an_event_day_wished_is_not_asked_and_the_other_double_day_is_held() -> None:
+    # A C event on Thursday, wished: its day is closed and never asked, so it is said as
+    # left out, and Tuesday's double day is held beside it.
+    windows = {day: of_day for day, of_day in CYCLIST.items() if day != THURSDAY}
+    given = replace(week_of_doubles(windows), events=(EventDay(day=THURSDAY, priority="C"),))
+
+    week = built(build_week(given), given)
+
+    assert set(double_days(week.week.sessions, phase_of(given))) == {TUESDAY}
+    assert left_out(given.doubles, week.week.sessions, phase_of(given)) == ("thu",)
+    assert not any(one.day == THURSDAY for one in week.week.sessions)
 
 
 def test_a_week_too_small_for_two_holds_one_double_day_and_single_sessions() -> None:

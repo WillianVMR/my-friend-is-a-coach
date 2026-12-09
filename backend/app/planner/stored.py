@@ -29,13 +29,16 @@ plan was made, and the bricks its week was asked to
 hold (`bricks_asked`) to say which it left out. The brief a plan was made with
 is read back by `brief_planned`, who filled it and why by `brief_filled` (the
 week brief, stage 3). The athlete's own split the plan was made with is read
-back by `split_planned` (events, stage 3). The athlete's double threshold days the
-plan read are read back by `doubles_planned`, and those a generated week does not
-hold by `doubles_left_out` (double-threshold days, stage 3).
+back by `split_planned` (events, stage 3). The events the plan read besides its
+own A event are read back by `events_planned`, and with it by `events_built`
+(step 15 of stage 3, part 2). The athlete's double threshold days the plan read
+are read back by `doubles_planned`, and those a generated week does not hold by
+`doubles_left_out` (double-threshold days, stage 3).
 """
 
 import math
 from collections.abc import Iterable, Mapping
+from datetime import date
 from typing import Any, get_args
 
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
@@ -46,6 +49,8 @@ from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.doubles import left_out, wished
 from app.planner.model import (
     Anchor,
+    EventDay,
+    EventPriority,
     Item,
     PlannedHrCeiling,
     PlannedRepeat,
@@ -55,7 +60,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.outline import WeekKind
-from app.planner.plan import BriefBy, MadePlan
+from app.planner.plan import BriefBy, MadePlan, with_own_event
 from app.planner.reads import reads_run_lthr as plan_reads_run_lthr
 from app.planner.week import BIKE, RUN, SPORTS
 from app.planner.zones import ZONES, TimeInZones
@@ -75,6 +80,9 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after the Norwegian step of stage 3: `reads_run_lthr` is written only
 # for a plan that reads the run's LTHR, and the snapshot's `run_lthr` only when
 # it holds one.
+# Still 1 after the B and C events of step 15 of stage 3: `events` is written only
+# for a plan that read an event besides its own A event, so a copy with none is
+# exactly what it was.
 # Still 1 after double threshold days (stage 3): `"doubles"` in `"preferences"` is
 # written only for a plan that reads one.
 PARAMETERS_VERSION = 1
@@ -106,6 +114,9 @@ _SNAPSHOT_KEYS = frozenset({"ftp", "lthr"})
 # run's LTHR, the Norwegian step of stage 3).
 _SNAPSHOT_OPTIONAL_KEYS = ("threshold_pace", "css", "run_lthr")
 _ZONE_KEYS = frozenset(ZONES)
+
+# Text read back, to the priorities it stands for.
+_PRIORITIES: dict[str, EventPriority] = {one: one for one in get_args(EventPriority)}
 
 # Text read back, to the names it stands for.
 _KINDS: dict[str, StepKind] = {one: one for one in get_args(StepKind)}
@@ -405,6 +416,14 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     planned and a run key template of the methodology has a heart rate
     ceiling), whether or not one was confirmed, by the same rule. Read back by
     `reads_run_lthr`.
+
+    The events the plan read (step 15 of stage 3, part 2), by the same rule:
+    `"events"`, a list of `[day, priority, light_days]` in day order (then by
+    priority and lighter days), the day as ISO text, holding the plan's events
+    (`PlanInputs.events`) but its own A event, which `"event"` already says, and
+    only when that list is not empty. It is compared, so two plans that differ
+    by an event, or by its lighter days, never compare equal. Read back by
+    `events_planned`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -462,6 +481,13 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["split"] = dict(inputs.split)
     if plan_reads_run_lthr(inputs.methodology, inputs.sports):
         copy["reads_run_lthr"] = True
+    own = with_own_event((), None if event is None else event.day)
+    events = sorted(
+        (one for one in inputs.events if one not in own),
+        key=lambda one: (one.day, one.priority, one.light_days),
+    )
+    if events:
+        copy["events"] = [[one.day.isoformat(), one.priority, one.light_days] for one in events]
     return copy
 
 
@@ -731,6 +757,64 @@ def split_planned(copy: Mapping[str, Any]) -> tuple[tuple[Sport, int], ...] | No
     if fault(found.values()) is not None:
         raise ValueError("a plan's split keeps to the rule of a split")
     return tuple((sport, found[sport]) for sport in SPORTS if sport in found)
+
+
+def events_planned(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
+    """The events a stored plan read besides its own A event, from its copy of the inputs,
+    in the order `parameters` writes them (step 15 of stage 3, part 2).
+
+    `parameters` writes `"events"` only when there is one, so a copy without the
+    key read none. A ValueError for an `"events"` that is not a list of one or more
+    `[day, priority, light_days]`, with the day as ISO text, a priority A, B or C
+    and lighter days `EventDay` takes, in day order, then priority and lighter
+    days, or that holds the plan's own A event.
+    """
+    if "events" not in copy:
+        return ()
+    stored = copy["events"]
+    if not isinstance(stored, list) or not stored:
+        raise ValueError("a plan's events are a list of one or more")
+    found: list[EventDay] = []
+    for one in stored:
+        if not isinstance(one, list) or len(one) != 3:
+            raise ValueError("a plan's event is stored as a list of three")
+        day, priority, light_days = one
+        if not isinstance(day, str) or not isinstance(priority, str):
+            raise ValueError("a plan's event is a day as text and a priority")
+        try:
+            read = date.fromisoformat(day)
+            if read.isoformat() != day or priority not in _PRIORITIES:
+                raise ValueError("not a day or a priority")
+            found.append(
+                EventDay(
+                    day=read,
+                    priority=_PRIORITIES[priority],
+                    light_days=_whole(light_days, "an event's lighter days"),
+                )
+            )
+        except ValueError as error:
+            raise ValueError(
+                "a plan's event is a day as ISO text, a priority A, B or C and the lighter"
+                " days of its priority"
+            ) from error
+    keys = [(one.day, one.priority, one.light_days) for one in found]
+    if keys != sorted(keys):
+        raise ValueError("a plan's events are in day order")
+    event = copy.get("event")
+    own = with_own_event((), None if event is None else date.fromisoformat(event["day"]))
+    if any(one in own for one in found):
+        raise ValueError("a plan's events leave out its own A event")
+    return tuple(found)
+
+
+def events_built(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:
+    """The events a stored plan's week was built with (`app.planner.plan.events_of`), from
+    its copy of the inputs: the events it read (`events_planned`), then its own A event
+    (`"event"`) as an event of priority A (`with_own_event`)."""
+    event = copy.get("event")
+    return with_own_event(
+        events_planned(copy), None if event is None else date.fromisoformat(event["day"])
+    )
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

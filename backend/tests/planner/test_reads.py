@@ -21,6 +21,7 @@ from app.planner.reads import (
     asked_week,
     counted_load,
     cycle_weeks,
+    events_span,
     fatigue_carried,
     fatigue_of,
     fitness_carried,
@@ -28,6 +29,7 @@ from app.planner.reads import (
     loads_done,
     next_week,
     reference_load,
+    week_span,
     week_windows,
 )
 from tests.planner.week_inputs import polarized
@@ -40,6 +42,36 @@ MONDAY = date(2027, 1, 4)
 def day(offset: int) -> date:
     """The day `offset` days after Monday 4 January 2027."""
     return MONDAY + timedelta(days=offset)
+
+
+# --- the days events are read over --------------------------------------------------------
+
+
+def test_the_events_near_a_week_are_read_from_the_monday_before_to_the_sunday_after() -> None:
+    # Monday 4 January 2027: from Monday 28 December 2026 to Sunday 17 January 2027.
+    assert week_span(week_of(MONDAY)) == (date(2026, 12, 28), date(2027, 1, 17))
+
+
+def test_a_base_plan_reads_events_over_its_eight_weeks_and_one_either_side() -> None:
+    # Eight weeks from 4 January end on Sunday 28 February; one more is 7 March.
+    assert events_span(week_of(MONDAY), None) == (date(2026, 12, 28), date(2027, 3, 7))
+
+
+def test_a_plan_for_an_a_event_reads_events_up_to_the_sunday_after_the_events_week() -> None:
+    # Wednesday 20 January is in the third week (18 to 24 January): up to 31 January.
+    assert events_span(week_of(MONDAY), date(2027, 1, 20)) == (
+        date(2026, 12, 28),
+        date(2027, 1, 31),
+    )
+    # On the first week's Sunday: one week, so to the Sunday after it.
+    assert events_span(week_of(MONDAY), day(6)) == (date(2026, 12, 28), date(2027, 1, 17))
+
+
+def test_the_days_events_are_read_over_are_counted_from_a_whole_week() -> None:
+    with pytest.raises(ValueError, match="Monday"):
+        week_span(Week(first_day=day(1), last_day=day(7)))
+    with pytest.raises(ValueError, match="Monday"):
+        events_span(Week(first_day=day(1), last_day=day(7)), None)
 
 
 # --- next_week ---------------------------------------------------------------------------

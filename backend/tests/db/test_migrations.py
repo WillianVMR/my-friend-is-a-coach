@@ -1390,13 +1390,133 @@ def test_downgrade_from_0026_removes_them_and_upgrade_works_again(
     }
 
 
+# --- migration 0027: a B event's lighter days ----------------------------------------------
+
+
+def _store_a_b_event_at_0026(engine: Engine) -> uuid.UUID:
+    """An athlete with a B cycling event, as revision 0026 holds one: made up."""
+    athlete_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        connection.execute(
+            text(
+                "insert into goal (id, athlete_id, type, name, discipline, sports, event_date, "
+                "distance_m, priority, status) values (:id, :athlete, 'event', "
+                "'Made-up Criterium', 'cycling', '{bike}', '2027-04-11', 60000, 'B', 'active')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+    return athlete_id
+
+
+def _goal_rows_0026(engine: Engine) -> list[tuple[object, ...]]:
+    """Every column of `goal` as revision 0026 has them."""
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, athlete_id, type, name, discipline, sports, format, swim_m, "
+                    "bike_m, run_m, event_date, distance_m, duration_s, target_s, priority, "
+                    "status, created_at, updated_at from goal order by id"
+                )
+            )
+        ]
+
+
+def test_migration_0027_adds_the_lighter_days_empty_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0026")
+    _store_a_b_event_at_0026(engine)
+    before = _goal_rows_0026(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0027")
+
+    inspector = inspect(engine)
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("goal")
+    }
+    assert columns["light_days"] == ("SMALLINT", True)
+    assert "ck_goal_light_days" in {
+        check["name"] for check in inspector.get_check_constraints("goal")
+    }
+    # The B event is as it was, `updated_at` among its columns, with no lighter days stored.
+    assert _goal_rows_0026(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(text("select light_days from goal")).scalars().all() == [None]
+
+
+@pytest.mark.parametrize(
+    ("priority", "light_days"),
+    [("B", 2), ("B", 6), ("A", 3), ("C", 4)],
+)
+def test_migration_0027_holds_the_lighter_days_to_3_to_5_on_a_b_event(
+    engine: Engine, priority: str, light_days: int
+) -> None:
+    _store_a_b_event_at_0026(engine)
+
+    with pytest.raises(IntegrityError) as refused, engine.begin() as connection:
+        connection.execute(
+            text("update goal set priority = :priority, light_days = :light_days"),
+            {"priority": priority, "light_days": light_days},
+        )
+
+    assert "ck_goal_light_days" in str(refused.value)
+
+
+@pytest.mark.parametrize(("priority", "light_days"), [("B", 3), ("B", 5), ("A", None)])
+def test_migration_0027_takes_3_to_5_on_a_b_event_and_none_on_another(
+    engine: Engine, priority: str, light_days: int | None
+) -> None:
+    _store_a_b_event_at_0026(engine)
+
+    with engine.begin() as connection:
+        connection.execute(
+            text("update goal set priority = :priority, light_days = :light_days"),
+            {"priority": priority, "light_days": light_days},
+        )
+
+    with engine.connect() as connection:
+        assert connection.execute(text("select priority, light_days from goal")).one() == (
+            priority,
+            light_days,
+        )
+
+
+def test_downgrade_from_0027_removes_the_lighter_days_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0026")
+    _store_a_b_event_at_0026(engine)
+    before = _goal_rows_0026(engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("goal")}
+    command.upgrade(alembic_config(migrated_database), "0027")
+    with engine.begin() as connection:
+        connection.execute(text("update goal set light_days = 4"))
+
+    command.downgrade(alembic_config(migrated_database), "0026")
+
+    inspector = inspect(engine)
+    assert "light_days" not in {column["name"] for column in inspector.get_columns("goal")}
+    assert {check["name"] for check in inspector.get_check_constraints("goal")} == checks_before
+    assert _goal_rows_0026(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0027")
+
+    assert "light_days" in {column["name"] for column in inspect(engine).get_columns("goal")}
+
+
 # --- migration 0028: the athlete's double threshold days ----------------------------------
 
 
 def test_migration_0028_adds_empty_double_days_and_changes_no_row(
     migrated_database: str, engine: Engine
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "0026")
+    command.downgrade(alembic_config(migrated_database), "0027")
     _store_a_planning_row_at_0012(engine)
     before = _planning_rows(engine)
 
@@ -1423,7 +1543,7 @@ def test_migration_0028_holds_the_double_days_to_an_array(engine: Engine, days: 
 def test_downgrade_from_0028_removes_them_and_upgrade_works_again(
     migrated_database: str, engine: Engine
 ) -> None:
-    command.downgrade(alembic_config(migrated_database), "0026")
+    command.downgrade(alembic_config(migrated_database), "0027")
     _store_a_planning_row_at_0012(engine)
     planning_before = _planning_rows(engine)
     checks_before = {
@@ -1433,7 +1553,7 @@ def test_downgrade_from_0028_removes_them_and_upgrade_works_again(
     with engine.begin() as connection:
         connection.execute(text("""update planning_setting set double_days = '["tue", "thu"]'"""))
 
-    command.downgrade(alembic_config(migrated_database), "0026")
+    command.downgrade(alembic_config(migrated_database), "0027")
 
     inspector = inspect(engine)
     assert "double_days" not in {

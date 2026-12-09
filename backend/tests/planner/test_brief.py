@@ -39,6 +39,7 @@ from app.planner.brief import (
     bricks_by_default,
     check,
     keys_least,
+    keys_most,
     kinds_allowed,
     limits_of,
     long_bounds,
@@ -48,7 +49,7 @@ from app.planner.brief import (
     on_the_steps,
     shares,
 )
-from app.planner.model import PlannedSession, PlannedStep
+from app.planner.model import EventDay, PlannedSession, PlannedStep
 from tests.methodology.documents import three_sports, write
 from tests.planner.plans import session, step
 
@@ -920,6 +921,75 @@ def test_the_fewest_key_sessions_a_brief_may_ask(phase: Methodology) -> None:
     assert keys_least(limits(phase)) == 1
     assert keys_least(six_days(phase)) == 0
     assert keys_least(limits(phase, planned_days=0, days={})) == 0
+
+
+def test_the_events_lower_the_fewest_and_the_most_key_sessions_never_below_zero(
+    phase: Methodology,
+) -> None:
+    # The phase asks one to two a week. One B or C event on the week's days gives up
+    # one: none to one; two give up both: none to none; three still none to none.
+    assert (keys_least(limits(phase)), keys_most(limits(phase))) == (1, 2)
+    assert (
+        keys_least(limits(phase, keys_given_up=1)),
+        keys_most(limits(phase, keys_given_up=1)),
+    ) == (0, 1)
+    assert (
+        keys_least(limits(phase, keys_given_up=2)),
+        keys_most(limits(phase, keys_given_up=2)),
+    ) == (0, 0)
+    assert (
+        keys_least(limits(phase, keys_given_up=3)),
+        keys_most(limits(phase, keys_given_up=3)),
+    ) == (0, 0)
+
+
+def test_a_brief_is_held_to_the_key_sessions_the_events_leave(phase: Methodology) -> None:
+    one = WeekBrief(keys=(KeyChoice(INTERVALS),))
+    two = WeekBrief(keys=(KeyChoice(INTERVALS), KeyChoice(REPEATS)))
+    # With a C event: no key session is now enough, one is the most, two too many.
+    assert check(WeekBrief(keys=()), limits(phase, keys_given_up=1)) is None
+    assert check(one, limits(phase, keys_given_up=1)) is None
+    assert check(two, limits(phase, keys_given_up=1)) == "too_many_key_sessions"
+    # Without it, as before.
+    assert check(WeekBrief(keys=()), limits(phase)) == "too_few_key_sessions"
+    assert check(two, limits(phase)) is None
+
+
+def test_the_limits_count_the_b_and_c_events_on_the_weeks_seven_days(phase: Methodology) -> None:
+    events = (
+        EventDay(day=WEEK.days[2], priority="C"),
+        EventDay(day=WEEK.days[6], priority="B", light_days=3),
+        # An A event counts for nothing, and so does an event outside the week.
+        EventDay(day=WEEK.days[4], priority="A"),
+        EventDay(day=WEEK.days[6] + timedelta(days=1), priority="C"),
+    )
+    # Five planned days: a B event on the Sunday, not planned, still counts.
+    made = limits_of(
+        phase=phase,
+        sports=ALL,
+        week=WEEK,
+        planned_days=5,
+        windows={},
+        preferences=WISHES,
+        load_most=None,
+        events=events,
+    )
+    assert made.keys_given_up == 2
+    assert limits_of(
+        phase=phase,
+        sports=ALL,
+        week=WEEK,
+        planned_days=5,
+        windows={},
+        preferences=WISHES,
+        load_most=None,
+    ) == replace(made, keys_given_up=0)
+
+
+def test_the_key_sessions_given_up_are_a_whole_number_from_zero(phase: Methodology) -> None:
+    for given_up in (-1, True, 1.0):
+        with pytest.raises(ValueError, match="given up"):
+            limits(phase, keys_given_up=given_up)
 
 
 def test_a_sport_with_no_easy_template_has_no_bounds(phase: Methodology) -> None:

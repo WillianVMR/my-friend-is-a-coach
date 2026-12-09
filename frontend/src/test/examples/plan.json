@@ -22,6 +22,7 @@
       "name": "A made-up gran fondo",
       "day": "2027-01-03"
     },
+    "events": [{ "day": "2026-12-18", "priority": "C", "light_days": 0 }],
     "phases": [
       {
         "name": "base",
@@ -84,6 +85,7 @@
       "threshold_pace": null,
       "css": null,
       "run_lthr": null,
+      "thresholds_applied": false,
       "reference_load": 350.0,
       "fitness": 41.5,
       "series_last_day": "2026-12-02",

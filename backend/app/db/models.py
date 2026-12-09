@@ -170,6 +170,11 @@ class Goal(Base):
             "and (format is null) = (run_m is null)",
             name="legs",
         ),
+        # Lighter days only for a B event, from 3 to 5.
+        CheckConstraint(
+            "light_days is null or (priority = 'B' and light_days between 3 and 5)",
+            name="light_days",
+        ),
         Index("ix_goal_athlete_id_status", "athlete_id", "status"),
     )
 
@@ -204,6 +209,10 @@ class Goal(Base):
     duration_s: Mapped[int | None]
     target_s: Mapped[int | None]
     priority: Mapped[str | None] = mapped_column(Text)
+    # How many lighter days a B event has just before its day, 3 to 5; null
+    # for any other priority, and for a B event stored before the column came,
+    # which is read as the default (`app.athlete.goals.light_days_of`).
+    light_days: Mapped[int | None] = mapped_column(SmallInteger)
     # "set_aside" when the athlete put it aside; it can be taken back.
     status: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

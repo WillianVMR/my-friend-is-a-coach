@@ -21,7 +21,7 @@ import functools
 import math
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time
 from fractions import Fraction
 from types import MappingProxyType
@@ -38,12 +38,15 @@ from app.validation.week import (
     NEVER_ON_ONE_DAY,
     ON_THE_BOUND,
     after_a_long_ride,
+    easy_least,
     long_session_sessions_min,
     sessions_per_day_max,
 )
 
-# Easy sessions are planned in steps of five minutes, in seconds.
-STEP = 300
+# Easy sessions are planned in steps of five minutes, in seconds: defined beside
+# W-EVENT, which holds a session on a lighter day to the least a slot is given
+# (`easy_least`), and named here, where the builder and its callers read it.
+from app.validation.week import STEP as STEP
 
 BIKE: Sport = "bike"
 RUN: Sport = "run"
@@ -225,12 +228,13 @@ def _fit(room: int, templates: Sequence[FillTemplate]) -> tuple[FillTemplate, in
     """The first template that fits `room` seconds, with its least and most there; None when
     none does.
 
-    A template fits when its least, rounded up to a step, is at most the lower of
-    `room` and its most, rounded down to a step. A slot (`_slot`) and a brick's
-    main leg (`app.planner.bricks`) both ask it.
+    A template fits when its least, rounded up to a step (`easy_least`, which
+    W-EVENT reads too), is at most the lower of `room` and its most, rounded down
+    to a step. A slot (`_slot`) and a brick's main leg (`app.planner.bricks`)
+    both ask it.
     """
     for template in templates:
-        least = _up(template.duration.min)
+        least = easy_least(template)
         most = _down(min(room, template.duration.max))
         if least <= most:
             return template, least, most
@@ -302,16 +306,23 @@ def _long_one(
     days: Sequence[date],
     long_day: str | None,
     key_days: Collection[date],
+    lighter: Collection[date] = (),
 ) -> Slot:
     """The long session's slot among `options`, which are not empty: the largest
     (`_largest`) on the long session's day when that day is planned and has one;
     otherwise the largest of all, and among equals one on a day without a key session
-    before one on a day with one."""
-    long_days = [day for day in days if WEEKDAYS[day.weekday()] == long_day]
-    on_long_day = [one for one in options if one.day in long_days]
+    before one on a day with one.
+
+    A lighter day before a B event (`lighter`, none by default; step 15 of stage 3)
+    is never the long session's day: the long session's day that is a lighter day
+    counts as a day with no slot, and a slot on a lighter day is among the options
+    only when every option is on one."""
+    away = [one for one in options if one.day not in lighter] or list(options)
+    long_days = [day for day in days if WEEKDAYS[day.weekday()] == long_day and day not in lighter]
+    on_long_day = [one for one in away if one.day in long_days]
     if on_long_day:
         return min(on_long_day, key=_largest)
-    return min(options, key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]))
+    return min(away, key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]))
 
 
 class _Taking:
@@ -371,6 +382,7 @@ def slots_by_sport(
     before: Sequence[PlannedSession] = (),
     bricks: Sequence[BrickSlots] = (),
     shares: Mapping[Sport, Fraction] | None = None,
+    lighter: Collection[date] = (),
     kept: Sequence[PlannedSession] = (),
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
@@ -424,6 +436,16 @@ def slots_by_sport(
     given: a week brief's split (the week brief, stage 3) or the athlete's own
     (events, stage 3).
 
+    `lighter` are the lighter days before a B event (`app.planner.events.light_days`;
+    step 15 of stage 3), none by default. A candidate on a lighter day lasts
+    exactly its least: its most is its least (`easy_least`, which W-EVENT holds it
+    to). A lighter day is never the long ride's nor the long run's day: in steps 1
+    and 2 it counts as a day with no candidate, and a candidate on one is taken
+    only when the sport has no other (`_long_one`); it is then not called the long
+    session, and none of the sport's easy sessions that week is (the week builder's
+    `_Easy.sessions` passes `fill_sessions` no `can_be_long`). Whether a lighter day holds a
+    session at all is the caller's walk to decide, as for any day.
+
     `kept` are the week's kept sessions, none by default (step 14 of stage 3):
     sessions already placed that the builder may not move. A window one of them
     takes is no candidate (`app.planner.schedule.free_windows`), a day that
@@ -448,7 +470,7 @@ def slots_by_sport(
     windows = free_windows(windows, kept)
     candidates = {
         sport: [
-            one
+            replace(one, most=one.least) if one.day in lighter else one
             for one in _candidates(
                 sport=sport,
                 phase=phase,
@@ -484,14 +506,16 @@ def slots_by_sport(
     if BIKE in candidates and BIKE not in long_kept:
         options = open_to(BIKE)
         if options:
-            long_ride = _long_one(options, days, preferences.long_ride_day, key_days)
+            long_ride = _long_one(options, days, preferences.long_ride_day, key_days, lighter)
             taking.take(long_ride, BIKE)
             long_ride_days.add(long_ride.day)
     if RUN in candidates and RUN not in long_kept:
         options = open_to(RUN)
         if options:
             apart = [one for one in options if not after_a_long_ride(one.day, long_ride_days)]
-            long_run = _long_one(apart or options, days, preferences.long_run_day, key_days)
+            long_run = _long_one(
+                apart or options, days, preferences.long_run_day, key_days, lighter
+            )
             taking.take(long_run, RUN)
     for brick in sorted(bricks, key=lambda one: one.day):
         if brick.sport in candidates and taking.available(brick.main, brick.sport):
@@ -688,8 +712,9 @@ def fill_sessions(
     The slots are of one sport. With `can_be_long`, as for the bike and the run
     (`LONG_SPORTS`), the first is the week's long ride or run when there are at
     least two; a week's only easy session of the sport is not called its long
-    one. Without it, as for the swim, none is long. More lengths than slots is
-    a ValueError.
+    one. Without it, as for the swim, or for a bike or a run whose first slot is
+    on a lighter day before a B event (the caller's to say), none is long. More
+    lengths than slots is a ValueError.
 
     `kept_easy` is how many easy sessions of the sport the week already holds as
     kept sessions (step 14 of stage 3), none by default: they count with the

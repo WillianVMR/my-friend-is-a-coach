@@ -33,6 +33,7 @@ import {
   DISCIPLINE_NAMES,
   FORMAT_NAMES,
   LEG_NAMES,
+  lighterDaysInWords,
   notPracticedSentence,
 } from './goalWords'
 import { Legs } from './Legs'
@@ -204,6 +205,7 @@ function Standing({
       today={today}
       lastDay={goals.last_day}
       formats={goals.formats}
+      lightDays={goals.bounds.light_days}
       sending={sending}
       failure={failure}
       onType={(changes) =>
@@ -233,7 +235,11 @@ function Standing({
               ref={opener}
               type="button"
               className="button"
-              onClick={() => open(newEvent)}
+              onClick={() =>
+                open((opened) =>
+                  newEvent(opened, goals.bounds.light_days.default),
+                )
+              }
             >
               Set an event
             </button>
@@ -246,7 +252,11 @@ function Standing({
           sending={sending}
           refusal={refused(inForce.id)}
           opener={opener}
-          onChange={() => open((opened) => storedEvent(inForce, opened))}
+          onChange={() =>
+            open((opened) =>
+              storedEvent(inForce, opened, goals.bounds.light_days.default),
+            )
+          }
           onSetAside={() => void move(inForce, 'set_aside')}
         />
       )}
@@ -267,6 +277,9 @@ function Standing({
                 <span className={`${styles.holds} ${styles.since}`}>
                   {whatItWas(one)}
                   {one.date === null ? '' : `${formatDay(one.date)}, `}
+                  {one.light_days === null
+                    ? ''
+                    : `${lighterDaysInWords(one.light_days)}, `}
                   {STATES[one.state]}
                 </span>
                 {one.can_take_back && (
@@ -343,7 +356,14 @@ function InForce({
     figures.push({ name: 'Duration', value: event.duration })
   }
   if (event.priority !== null) {
-    figures.push({ name: 'Priority', value: event.priority })
+    // A B event says its lighter days beside its letter: "B, 3 lighter days before".
+    figures.push({
+      name: 'Priority',
+      value:
+        event.light_days === null
+          ? event.priority
+          : `${event.priority}, ${lighterDaysInWords(event.light_days)}`,
+    })
   }
   const notPracticed = notPracticedSentence(event.not_practiced)
 

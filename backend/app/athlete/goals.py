@@ -93,6 +93,13 @@ DURATION_MIN = "0:10"
 DURATION_MAX = "48:00"
 DURATION_S_MIN = 10 * 60
 DURATION_S_MAX = 48 * 60 * 60
+# How many lighter days a B event has just before its day: the athlete's choice
+# from the least to the most, the default when none is said. Defaults no source
+# backs (R96). An A or a C event has none.
+LIGHT_DAYS_MIN = 3
+LIGHT_DAYS_MAX = 5
+LIGHT_DAYS_DEFAULT = 3
+B_EVENT = "B"
 
 # Fixed sentences for a screen, in the order they are checked. No full stop:
 # the frontend adds it. None holds a value the athlete typed.
@@ -112,6 +119,8 @@ SWIM_DISTANCE_OUT_OF_BOUNDS = "The distance of a swim has to be between 0.1 and 
 DISTANCE_OUT_OF_BOUNDS = "The distance has to be between 1 and 1,000 km"
 DURATION_NOT_WRITTEN = "A duration is written as hours and minutes, like 5:30"
 DURATION_OUT_OF_BOUNDS = "The duration has to be between 0:10 and 48:00"
+# A B event's, last of all.
+LIGHT_DAYS_OUT_OF_BOUNDS = "A B event has 3, 4 or 5 lighter days before it"
 
 # Fixed sentences for what cannot be written now, rather than never.
 ALREADY_AN_EVENT = "There is already an event. Change it or set it aside first"
@@ -253,6 +262,9 @@ class Checked:
     distance_m: int | None
     duration_s: int | None
     priority: str
+    # A B event's lighter days, the default when none was sent; None for any
+    # other priority.
+    light_days: int | None
 
 
 def _within(km: float, least: float, most: float) -> bool:
@@ -293,17 +305,21 @@ def check(
     distance_km: float | None,
     duration: str | None,
     priority: str,
+    light_days: int | None,
     today: date,
 ) -> Checked:
     """What was sent for an event, in the units stored; or Refused for the first fault.
 
     The faults are looked for in a fixed order, and the first found is the one
     said: the name, the day, then a triathlon's format and legs or another
-    discipline's size, then the duration. What a discipline does not have is
-    not read: a triathlon's `distance_km`, which is its legs added up, and its
-    `legs` unless its format is custom; another discipline's `event_format` and
-    `legs`. A distance or a leg is held to its bounds as sent, before it is
-    rounded to metres, so 0.9996 km is refused rather than stored as 1,000 m.
+    discipline's size, then the duration, then a B event's lighter days. What
+    a discipline does not have is not read: a triathlon's `distance_km`, which
+    is its legs added up, and its `legs` unless its format is custom; another
+    discipline's `event_format` and `legs`. Nor what a priority does not have:
+    `light_days` is read for a B event alone, None there being the default, and
+    an A or a C event keeps None whatever was sent. A distance or a leg is held
+    to its bounds as sent, before it is rounded to metres, so 0.9996 km is
+    refused rather than stored as 1,000 m.
     The name and the duration are read without the spaces around them.
     `today` is today on the athlete's calendar.
     """
@@ -338,6 +354,7 @@ def check(
             raise Refused(DURATION_NOT_WRITTEN)
         if not DURATION_S_MIN <= duration_s <= DURATION_S_MAX:
             raise Refused(DURATION_OUT_OF_BOUNDS)
+    kept_light_days = _light_days(priority, light_days)
     return Checked(
         name=trimmed,
         day=day,
@@ -348,7 +365,48 @@ def check(
         distance_m=distance_m,
         duration_s=duration_s,
         priority=priority,
+        light_days=kept_light_days,
     )
+
+
+def _light_days(priority: str, light_days: int | None) -> int | None:
+    """A B event's lighter days as sent, the default for none; None for another priority.
+
+    Refused unless a whole number from the least to the most. A bool is no
+    number of days, though Python counts it an int.
+    """
+    if priority != B_EVENT:
+        return None
+    if light_days is None:
+        return LIGHT_DAYS_DEFAULT
+    if (
+        isinstance(light_days, bool)
+        or not isinstance(light_days, int)
+        or not LIGHT_DAYS_MIN <= light_days <= LIGHT_DAYS_MAX
+    ):
+        raise Refused(LIGHT_DAYS_OUT_OF_BOUNDS)
+    return light_days
+
+
+class _Prioritized(Protocol):
+    """What the lighter days of an event are read from: a stored goal, or a made-up one."""
+
+    @property
+    def priority(self) -> str | None: ...
+
+    @property
+    def light_days(self) -> int | None: ...
+
+
+def light_days_of(goal: _Prioritized) -> int:
+    """How many lighter days an event has just before its day: the one place that says it.
+
+    A B event's stored number, or the default when none is stored (a B event
+    stored before the lighter days were kept); 0 for any other priority.
+    """
+    if goal.priority != B_EVENT:
+        return 0
+    return LIGHT_DAYS_DEFAULT if goal.light_days is None else goal.light_days
 
 
 def _columns(said: Checked) -> dict[str, object]:
@@ -365,13 +423,14 @@ def _columns(said: Checked) -> dict[str, object]:
         "distance_m": said.distance_m,
         "duration_s": said.duration_s,
         "priority": said.priority,
+        "light_days": said.light_days,
     }
 
 
 def _same(goal: Goal, said: Checked) -> bool:
     """Whether a stored event holds what was sent in every field: the name, the day, the
-    discipline, the format, the legs, the distance, the duration and the priority (and the
-    sports, which follow the discipline)."""
+    discipline, the format, the legs, the distance, the duration, the priority and the lighter
+    days (and the sports, which follow the discipline)."""
     return all(getattr(goal, field) == value for field, value in _columns(said).items())
 
 
@@ -403,6 +462,7 @@ class Sent:
     distance_km: float | None
     duration: str | None
     priority: str
+    light_days: int | None
 
 
 def _checked(sent: Sent, today: date) -> Checked:
@@ -415,6 +475,7 @@ def _checked(sent: Sent, today: date) -> Checked:
         distance_km=sent.distance_km,
         duration=sent.duration,
         priority=sent.priority,
+        light_days=sent.light_days,
         today=today,
     )
 
@@ -425,7 +486,7 @@ def set_event(session: Session, athlete: Athlete, sent: Sent, *, today: date) ->
     Raises Refused for the first fault in what was sent. If an event is in
     force and is the same in every field (the trimmed name, the day, the
     discipline, the format, the legs and the distance in whole metres, the
-    duration in seconds, the priority), nothing
+    duration in seconds, the priority, the lighter days), nothing
     is written, so the same event sent twice leaves things as they are; if it
     differs, NotNow is raised. Either refusal writes nothing. `today` is today
     on the athlete's calendar.

@@ -129,15 +129,21 @@ def asked_days(
     phase: Methodology,
     keys_named: bool,
     most_a_day: int,
+    event_days: Collection[date],
+    light_days: Collection[date],
 ) -> tuple[date, ...]:
     """The days of the week a double day is tried on (R1), in day order.
 
     Of the `wished` weekdays, those that are among the week's first
     `planned_days` days, are not the rest day, hold no kept session (`kept_days`)
-    and no brick asked in the week (`brick_days`); none at all unless the phase's
-    file has a `double_days` block, the week's brief names no key sessions
-    (`keys_named` False) and a day may hold two sessions (`most_a_day`, the
-    validator's `sessions_per_day_max`). Then only the first `per_week_max`.
+    and no brick asked in the week (`brick_days`), and are neither an event's day
+    (`event_days`) nor a lighter day before a B event (`light_days`), both as
+    `app.planner.events` says them of the week's events and fed by the builder
+    (the checker's ruling of the merge with step 15 of stage 3); none at all
+    unless the phase's file has a `double_days` block, the week's brief names no
+    key sessions (`keys_named` False) and a day may hold two sessions
+    (`most_a_day`, the validator's `sessions_per_day_max`). Then only the first
+    `per_week_max`.
     """
     block = phase.key_sessions.double_days
     if block is None or keys_named or most_a_day < 2:
@@ -149,6 +155,8 @@ def asked_days(
         and weekday != rest_day
         and day not in kept_days
         and day not in brick_days
+        and day not in event_days
+        and day not in light_days
     ]
     return tuple(found[: block.per_week_max])
 

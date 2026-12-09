@@ -163,6 +163,16 @@ def thresholds_changed(api: TestClient) -> bool:
     return found
 
 
+def made_from(api: TestClient) -> dict[str, Any]:
+    """The "Made from" block of `GET /plan`, the five thresholds and whether an apply gave
+    them; the plan's own inputs left out."""
+    response = api.get(PLAN)
+    assert response.status_code == 200, response.text
+    found = response.json()["plan"]["made_from"]
+    keys = ("ftp", "lthr", "threshold_pace", "css", "run_lthr", "thresholds_applied")
+    return {key: found[key] for key in keys}
+
+
 def confirmed(
     engine: Engine,
     athlete_id: uuid.UUID,
@@ -391,6 +401,16 @@ def test_a_generated_week_made_again_follows_the_rules_of_an_edited_week_at_gene
     changed(api, [{"type": "lock_session", "session": first}])
     changed(api, [{"type": "delete_session", "session": last}])
     made = changed(api, [REGENERATE])
+    # A week made again is made on the week's thresholds and applies none: "Made from"
+    # still says the plan's (decided by the athlete on 2026-12-09, follow-up of step 14).
+    assert made_from(api) == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+        "thresholds_applied": False,
+    }
     # The deleted session stays deleted and the builder adds one in its place.
     assert last not in {one["id"] for one in made["week"]["sessions"]}
     assert len(made["week"]["sessions"]) == len(the_week(api)["sessions"])
@@ -431,6 +451,17 @@ def test_thresholds_applied_and_reverted_through_the_routes(
     assert options(api)["applies_thresholds"] is True
     old = {"ftp": 250.0, "lthr": 160.0}
     new = {"ftp": 260.0, "lthr": 160.0}
+    # Before any apply, "Made from" says the plan's thresholds (decided by the athlete on
+    # 2026-12-09, follow-up of step 14 of stage 3).
+    of_the_plan = {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+        "thresholds_applied": False,
+    }
+    assert made_from(api) == of_the_plan
     before = snapshots(engine)
 
     applied = changed(api, [APPLY_THRESHOLDS])
@@ -446,6 +477,8 @@ def test_thresholds_applied_and_reverted_through_the_routes(
     assert set(after) == set(before)
     assert thresholds_changed(api) is False
     assert options(api)["applies_thresholds"] is False
+    # "Made from" says the thresholds applied, and that they were.
+    assert made_from(api) == {**of_the_plan, "ftp": 260.0, "thresholds_applied": True}
 
     # A session added afterwards is made with the applied thresholds.
     add = an_add(options(api))
@@ -456,6 +489,7 @@ def test_thresholds_applied_and_reverted_through_the_routes(
     # The apply reverted: the week is on the plan's thresholds again.
     changed(api, [{"type": "revert_change", "change": applied["change"]}])
     assert thresholds_changed(api) is True
+    assert made_from(api) == of_the_plan
     with_first = snapshots(engine)
     changed(api, [an_add(options(api), later=True)])
     (second,) = [one for one in snapshots(engine) if one not in with_first]
@@ -525,6 +559,16 @@ def test_thresholds_applied_set_the_beats_of_a_runs_ceiling_on_the_runs_lthr_in_
     assert made
     assert all(beats == [165] * len(beats) and beats for beats in made.values())
     assert thresholds_changed(api) is False
+    # "Made from" says the plan's thresholds, the run's LTHR read among them.
+    of_the_plan = {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": 270.0,
+        "css": 105.0,
+        "run_lthr": 170.0,
+        "thresholds_applied": False,
+    }
+    assert made_from(api) == of_the_plan
 
     # On Monday the 18th the athlete confirms a run's LTHR of 176 from that day.
     clock.now = MONDAY_NOON
@@ -550,6 +594,8 @@ def test_thresholds_applied_set_the_beats_of_a_runs_ceiling_on_the_runs_lthr_in_
     assert set(applied) == set(made)
     assert all(beats == [171] * len(beats) for beats in applied.values())
     assert thresholds_changed(api) is False
+    # "Made from" says the run's LTHR applied, the other thresholds as they were.
+    assert made_from(api) == {**of_the_plan, "run_lthr": 176.0, "thresholds_applied": True}
 
 
 def an_add(found: dict[str, Any], *, later: bool = False) -> dict[str, Any]:

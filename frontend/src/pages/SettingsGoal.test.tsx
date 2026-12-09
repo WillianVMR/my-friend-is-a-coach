@@ -78,6 +78,7 @@ const BASE: Goal = {
   distance_km: null,
   duration: null,
   priority: null,
+  light_days: null,
   can_take_back: false,
   not_practiced: [],
 }
@@ -100,6 +101,7 @@ const SPRING_CLASSIC: Goal = {
   distance_km: 95,
   duration: null,
   priority: 'B',
+  light_days: 3,
 }
 
 /** A logged-in backend that answers what the Settings screen asks. */
@@ -271,7 +273,8 @@ describe('the goal', () => {
     )
     const items = earlier.getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual([
-      'Made-up Hill ClimbCycling, 7 Mar 2027, set aside',
+      // A B event says its lighter days, the server's number.
+      'Made-up Hill ClimbCycling, 7 Mar 2027, 4 lighter days before, set aside',
       'Made-up Autumn CenturyCycling, 11 Oct 2026, past',
     ])
     // The server says none may be taken back: one event is in force.
@@ -487,9 +490,145 @@ describe('setting an event', () => {
           distance_km: 95,
           duration: null,
           priority: 'B',
+          // A B event's lighter days, at the server's default when untouched.
+          light_days: 3,
         },
       },
     ])
+  })
+
+  it("offers a B event its lighter days, from the server's least to its most, at its default", async () => {
+    const { section } = await open({ [GOALS]: json(onBase) })
+
+    const { form } = await fillIn(section, { priority: 'A' })
+    // Only a B event has lighter days.
+    expect(
+      form.queryByRole('group', { name: 'Lighter days before' }),
+    ).toBeNull()
+
+    const user = userEvent.setup()
+    await user.click(form.getByRole('radio', { name: 'B' }))
+    const lighter = form.getByRole('group', { name: 'Lighter days before' })
+    expect(lighter).toHaveAccessibleDescription(
+      'The days just before a B event hold only short easy sessions.',
+    )
+    const choices = within(lighter).getAllByRole('radio')
+    expect(choices.map((radio) => radio.closest('label')?.textContent)).toEqual(
+      ['3', '4', '5'],
+    )
+    expect(within(lighter).getByRole('radio', { name: '3' })).toBeChecked()
+
+    await user.click(form.getByRole('radio', { name: 'C' }))
+    expect(
+      form.queryByRole('group', { name: 'Lighter days before' }),
+    ).toBeNull()
+  })
+
+  it("offers the lighter days the server's bounds give, starting at its default", async () => {
+    const { section } = await open({
+      [GOALS]: json(
+        goals({
+          in_force: BASE,
+          bounds: {
+            ...onBase.bounds,
+            light_days: { min: 2, max: 6, default: 4 },
+          },
+        }),
+      ),
+    })
+
+    const { form } = await fillIn(section)
+
+    const lighter = within(
+      form.getByRole('group', { name: 'Lighter days before' }),
+    )
+    expect(
+      lighter
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['2', '3', '4', '5', '6'])
+    expect(lighter.getByRole('radio', { name: '4' })).toBeChecked()
+  })
+
+  it('sends the lighter days chosen for a B event', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(goals({ in_force: { ...SPRING_CLASSIC, light_days: 5 } })),
+    })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('radio', { name: '5' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Spring Classic',
+    })
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/goals',
+        body: expect.objectContaining({ priority: 'B', light_days: 5 }),
+      },
+    ])
+    expect(
+      within(
+        within(section).getByRole('group', { name: 'The event' }),
+      ).getByText('Priority').nextSibling,
+    ).toHaveTextContent('B, 5 lighter days before')
+  })
+
+  it('sends no lighter days for an event that is not B, whatever was chosen while it was', async () => {
+    const { section, calls } = await open({
+      [GOALS]: json(onBase),
+      [SET]: json(
+        goals({
+          in_force: { ...SPRING_CLASSIC, priority: 'C', light_days: null },
+        }),
+      ),
+    })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('radio', { name: '4' }))
+    await user.click(form.getByRole('radio', { name: 'C' }))
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await within(section).findByRole('heading', {
+      name: 'Made-up Spring Classic',
+    })
+    expect(writes(calls)).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/goals',
+        body: expect.objectContaining({ priority: 'C', light_days: null }),
+      },
+    ])
+  })
+
+  it('says what each priority does in the plan', async () => {
+    const { section } = await open({ [GOALS]: json(onBase) })
+
+    const { form } = await fillIn(section)
+
+    expect(
+      form.getByRole('group', { name: 'Priority' }),
+    ).toHaveAccessibleDescription(
+      "In the plan, an A event gets a full taper. A B event gets a few lighter days before it, and its day is kept free. A C event's day is kept free and the week is otherwise trained as usual.",
+    )
+  })
+
+  it("shows a refusal of the lighter days in the server's sentence", async () => {
+    const { section } = await open({
+      [GOALS]: json(onBase),
+      [SET]: refused(422, 'A made-up refusal of the lighter days'),
+    })
+
+    const { user, form } = await fillIn(section)
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent(
+      'A made-up refusal of the lighter days',
+    )
+    expect(form.getByRole('radio', { name: '3' })).toBeChecked()
   })
 
   it('sends a duration as the text typed, and an empty distance as null', async () => {
@@ -648,6 +787,37 @@ describe('changing the event', () => {
     expect(form.getByRole('radio', { name: 'A' })).toBeChecked()
   })
 
+  it("starts a B event's lighter days at its own number, and sends them back", async () => {
+    const stored = { ...GRAN_FONDO, priority: 'B' as const, light_days: 5 }
+    const { section, calls, user, form } = await startChanging({
+      [GOALS]: json(goals({ in_force: stored })),
+      [CHANGE]: json(goals({ in_force: stored })),
+    })
+
+    const lighter = within(
+      form.getByRole('group', { name: 'Lighter days before' }),
+    )
+    expect(lighter.getByRole('radio', { name: '5' })).toBeChecked()
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(within(section).queryByRole('form')).toBeNull())
+    expect(writes(calls)).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/v1/goals/${GRAN_FONDO.id}`,
+        body: expect.objectContaining({ priority: 'B', light_days: 5 }),
+      },
+    ])
+  })
+
+  it("starts the lighter days at the server's default when the priority is changed to B", async () => {
+    const { user, form } = await startChanging()
+
+    await user.click(form.getByRole('radio', { name: 'B' }))
+
+    expect(form.getByRole('radio', { name: '3' })).toBeChecked()
+  })
+
   it('leaves empty what the event does not have', async () => {
     const { form } = await startChanging({
       [GOALS]: json(goals({ in_force: { ...GRAN_FONDO, distance_km: null } })),
@@ -688,6 +858,7 @@ describe('changing the event', () => {
           distance_km: 120.5,
           duration: '5:30',
           priority: 'C',
+          light_days: null,
           status: 'active',
         },
       },
@@ -780,6 +951,7 @@ describe('setting aside and taking back', () => {
           distance_km: 120.5,
           duration: '5:30',
           priority: 'A',
+          light_days: null,
           status: 'set_aside',
         },
       },
@@ -831,6 +1003,7 @@ describe('setting aside and taking back', () => {
           distance_km: 42.195,
           duration: null,
           priority: 'B',
+          light_days: 4,
           status: 'active',
         },
       },
@@ -1193,7 +1366,7 @@ describe('an event of any discipline', () => {
         .map((item) => item.textContent),
     ).toEqual([
       'Made-up Quarry TriathlonTriathlon, Custom (swim 1 km, ride 30 km, run 7.5 km), 20 Jun 2027, set aside',
-      'Made-up River SwimSwimming, 8 Nov 2026, past',
+      'Made-up River SwimSwimming, 8 Nov 2026, 4 lighter days before, past',
       'Made-up Harbour 10KRunning, 11 Oct 2026, past',
     ])
   })
@@ -1284,6 +1457,7 @@ describe('setting an event of any discipline', () => {
       distance_km: 2.5,
       duration: '1:05',
       priority: 'A',
+      light_days: null,
     })
   })
 
@@ -1345,6 +1519,7 @@ describe('setting an event of any discipline', () => {
           distance_km: null,
           duration: null,
           priority: 'A',
+          light_days: null,
         },
       },
     ])
@@ -1381,6 +1556,7 @@ describe('setting an event of any discipline', () => {
       distance_km: null,
       duration: '3:10',
       priority: 'A',
+      light_days: null,
     })
     // What was typed stays.
     expect(form.getByLabelText('Ride, in km')).toHaveValue('30,5')
@@ -1492,6 +1668,7 @@ describe('changing a triathlon', () => {
       distance_km: null,
       duration: '2:45',
       priority: 'A',
+      light_days: null,
       status: 'active',
     })
   })
@@ -1516,6 +1693,7 @@ describe('changing a triathlon', () => {
       distance_km: null,
       duration: '2:45',
       priority: 'A',
+      light_days: null,
       status: 'set_aside',
     })
   })

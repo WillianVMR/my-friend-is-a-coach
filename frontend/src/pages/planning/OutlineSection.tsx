@@ -2,7 +2,12 @@ import { useId } from 'react'
 import type { StoredPlan } from '../../api/types'
 import { formatDay, formatDays, formatNumber } from '../../format'
 import styles from './planning.module.css'
-import { KIND_NAMES, PHASE_NAMES, SET_BY_NAMES } from './words'
+import {
+  KIND_NAMES,
+  PHASE_NAMES,
+  SET_BY_NAMES,
+  planEventInWords,
+} from './words'
 
 /**
  * The outline of the newest plan (spec 4.2 and 10.2): its goal, its phases
@@ -19,10 +24,18 @@ export function OutlineSection({ plan }: { plan: StoredPlan }) {
         The outline
       </h2>
       <p className={styles.says}>
-        {plan.event === null
-          ? 'No event: the plan is eight weeks of base.'
-          : `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`}
+        {plan.event !== null
+          ? `Goal: ${plan.event.name} on ${formatDay(plan.event.day)}.`
+          : // Never "No event" beside a B or a C event the plan read.
+            plan.events.length === 0
+            ? 'No event: the plan is eight weeks of base.'
+            : 'No A event: the plan is eight weeks of base.'}
       </p>
+      {plan.events.length > 0 && (
+        <p className={styles.says}>
+          Also read: {plan.events.map(planEventInWords).join(', ')}.
+        </p>
+      )}
 
       <h3 id={phasesId} className={styles.subheading}>
         Phases

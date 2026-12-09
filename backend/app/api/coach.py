@@ -90,7 +90,8 @@ SENT_BY_TOOL: dict[str, str] = {
         "When the coach reads where you stand: today's date, the sports you practice, "
         "your thresholds in force with their first day and source, your fitness, fatigue, "
         "form and ramp, the methodology you chose, and your next event with its name, day, "
-        "discipline, a triathlon's format and legs, distance and duration."
+        "discipline, priority, a B event's lighter days, a triathlon's format and legs, "
+        "distance and duration."
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "
@@ -106,11 +107,12 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_plan": (
         "When it reads your plan: its phases, each week's kind and target load, your "
-        "event's name and day, what the plan was made from, your own split if it was made "
-        "with one, whether your event changed since, the brief its generated week was made "
-        "with, who filled it and the reason given, the double threshold days you wished of "
-        "that week that it does not hold, and whether the week Generate makes now is planned "
-        "and changed by hand."
+        "event's name and day, the other events it read and those of its generated week "
+        "with their days, priorities and lighter days, what the plan was made from, your "
+        "own split if it was made with one, whether your event changed since, the brief its "
+        "generated week was made with, who filled it and the reason given, the double "
+        "threshold days you wished of that week that it does not hold, and whether the week "
+        "Generate makes now is planned and changed by hand."
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "

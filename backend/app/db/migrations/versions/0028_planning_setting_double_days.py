@@ -7,11 +7,11 @@ table holds that it is an array; which days go with the others is the rules'
 (`app.athlete.preferences.check`). No row changes: a row saved before holds no
 double threshold day.
 
-It revises 0026 because another lane holds 0027 in a branch not merged yet;
-whichever of the two merges second is to point at the other.
+It follows 0027, the lighter days before a B event (step 15 of stage 3), and
+changes nothing of it.
 
 Revision ID: 0028
-Revises: 0026
+Revises: 0027
 Create Date: 2026-12-09
 """
 
@@ -22,7 +22,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0028"
-down_revision: str | Sequence[str] | None = "0026"
+down_revision: str | Sequence[str] | None = "0027"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -339,6 +339,36 @@ class PlannedSession:
         return self.start_seconds + self.seconds
 
 
+# An event's priority, as the athlete gives it (spec 3.2). Written here again
+# rather than read from `app.athlete.goals.Priority`, which would bring the
+# tables into the pure planner.
+EventPriority = Literal["A", "B", "C"]
+
+
+@dataclass(frozen=True)
+class EventDay:
+    """An event as the planner reads it: its day, its priority and its lighter days.
+
+    `light_days` is how many days just before a B event's day are lighter days
+    (step 15 of stage 3, decided by the athlete on 2026-12-08): a whole number,
+    0 or more, and 0 for an A or a C event, which have none. How many a B event
+    may have is the goal's rule, not this one's. What the days mean is
+    `app.planner.events`.
+    """
+
+    day: date
+    priority: EventPriority
+    light_days: int = 0
+
+    def __post_init__(self) -> None:
+        if self.priority not in get_args(EventPriority):
+            raise ValueError("an event's priority is A, B or C")
+        if not _whole(self.light_days) or self.light_days < 0:
+            raise ValueError("an event's lighter days are a whole number from 0")
+        if self.light_days > 0 and self.priority != "B":
+            raise ValueError("only a B event has lighter days")
+
+
 @dataclass(frozen=True)
 class PlannedWeek:
     """A training week, Monday to Sunday (`app.athlete.week`), in one phase (spec 10.2)."""

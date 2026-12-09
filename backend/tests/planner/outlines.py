@@ -152,6 +152,7 @@ def outline_week(
     *,
     planned_days: int = 7,
     set_by: SetBy = "progression",
+    weights: tuple[float, ...] | None = None,
 ) -> OutlineWeek:
     """Week n of a hand-made outline."""
     return OutlineWeek(
@@ -161,6 +162,7 @@ def outline_week(
         planned_days=planned_days,
         target_load=target,
         set_by=set_by,
+        weights=weights,
     )
 
 

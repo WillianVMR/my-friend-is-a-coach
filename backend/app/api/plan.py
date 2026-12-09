@@ -18,7 +18,7 @@ the brief it was made with; none of them works out a number of its own.
 
 import math
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
 from typing import Annotated, Any, cast
 
@@ -44,7 +44,7 @@ from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
 from app.athlete.inputs import Refused, the_athlete
 from app.athlete.thresholds import today_of
-from app.athlete.week import week_of, weeks_touching
+from app.athlete.week import Week, week_of, weeks_touching
 from app.auth.session import require_session
 from app.db.models import Athlete
 from app.db.models import Plan as PlanRow
@@ -52,7 +52,7 @@ from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
-from app.editing.store import week_thresholds_of
+from app.editing.store import week_thresholds_read
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import bricks, doubles, store
@@ -62,14 +62,25 @@ from app.planner.brief import (
     KeyChoice,
     WeekBrief,
     keys_least,
+    keys_most,
     kinds_allowed,
     long_bounds,
     long_lengths,
     long_planned,
     on_the_steps,
 )
+from app.planner.events import event_days, light_days
 from app.planner.fill import SPORTS
-from app.planner.model import Anchor, Item, PlannedRepeat, PlannedSession, PlannedStep, StepKind
+from app.planner.model import (
+    Anchor,
+    EventDay,
+    EventPriority,
+    Item,
+    PlannedRepeat,
+    PlannedSession,
+    PlannedStep,
+    StepKind,
+)
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
@@ -80,16 +91,19 @@ from app.planner.plan import (
     SharesBy,
     brief_reading,
     empty_phase_text,
+    events_of,
     refusal_text,
     title_of,
 )
-from app.planner.reads import next_week
+from app.planner.reads import next_week, week_span
 from app.planner.ready import MISSING, MissingCase
 from app.planner.stored import (
     bricks_asked,
     brief_filled,
     brief_planned,
     doubles_left_out,
+    events_built,
+    events_planned,
     parameters,
     reads_run_lthr,
     split_planned,
@@ -145,6 +159,16 @@ class PlanEvent(BaseModel):
     day: date
 
 
+class PlanEventDay(BaseModel):
+    """An event the plan read besides its own A event, as its copy holds it (step 15 of
+    stage 3, part 2)."""
+
+    day: date
+    priority: EventPriority
+    # How many days just before a B event's day are lighter days; 0 for a C event.
+    light_days: int
+
+
 class PlanPhase(BaseModel):
     name: PhaseName
     # Both included.
@@ -176,19 +200,27 @@ class BriefPercent(BaseModel):
 
 
 class MadeFrom(BaseModel):
-    """What the plan was made from, as its copy of the inputs holds it."""
+    """What the plan was made from, as its copy of the inputs holds it, with the
+    thresholds as the week holds them (the week's thresholds, decided by the athlete
+    on 2026-12-09, follow-up of step 14 of stage 3)."""
 
-    # The bike's FTP and LTHR, null in a plan without the bike; the run's
-    # threshold pace in seconds per kilometre and the swim's CSS in seconds per
-    # 100 m, each null unless the plan's snapshot holds it.
+    # The week's thresholds: those of the newest "Apply thresholds" of the plan's
+    # week that is not reverted, else the plan's own snapshot (R12). The bike's FTP
+    # and LTHR, null in a plan without the bike; the run's threshold pace in seconds
+    # per kilometre and the swim's CSS in seconds per 100 m, each null unless the
+    # week's thresholds hold it.
     ftp: float | None
     lthr: float | None
     threshold_pace: float | None
     css: float | None
     # The run's LTHR in beats per minute, which only a run's heart rate ceiling
-    # reads: null unless the plan's snapshot holds it, so null for a plan that
+    # reads: null unless the week's thresholds hold it, so null for a plan that
     # read none or for which none was confirmed (the Norwegian step of stage 3).
     run_lthr: float | None
+    # The five thresholds above are those of an "Apply thresholds" that stands,
+    # not the plan's own: said from the week's stored changes, never by comparing
+    # values (a ruling of the follow-up of step 14 of stage 3).
+    thresholds_applied: bool
     reference_load: float
     fitness: float
     series_last_day: date | None
@@ -220,6 +252,9 @@ class StoredPlan(BaseModel):
     is_next: bool
     methodology: PlanMethodology
     event: PlanEvent | None
+    # Every event the plan read besides its own A event, in day order; empty when it
+    # read none (step 15 of stage 3, part 2).
+    events: list[PlanEventDay]
     # In order of their first day.
     phases: list[PlanPhase]
     # Oldest first; the first is the week generated.
@@ -370,6 +405,20 @@ class WeekBriefSet(BaseModel):
     long: list[BriefSetLong] | None
 
 
+class WeekEvent(BaseModel):
+    """An event in a generated week, or one that gives the week a lighter day (step 15 of
+    stage 3, part 2)."""
+
+    day: date
+    priority: EventPriority
+    # Its day is one of the week's seven.
+    in_week: bool
+    # The days of this week that are lighter days because of it, in day order: empty
+    # for an A or a C event, and for a B event whose lighter days are all in another
+    # week.
+    light_days: list[date]
+
+
 class PlannedWeek(BaseModel):
     """A generated week, as the newest plan that generated it stored it."""
 
@@ -408,6 +457,10 @@ class PlannedWeek(BaseModel):
     # The athlete's own split its plan was made with, in the order bike, run, swim;
     # null when it was made with none (events, stage 3).
     own_split: list[BriefPercent] | None
+    # The events its plan read that are in the week or give it a lighter day, in day
+    # order; empty when there is none. Worked out when read from the plan's copy
+    # (step 15 of stage 3, part 2).
+    events: list[WeekEvent]
     # A session of it was changed by a command, skipped or deleted; a lock alone
     # is no edit (step 11 of stage 3).
     edited: bool
@@ -450,6 +503,9 @@ class MadeWeek(BaseModel):
     # The athlete's own split its plan is made with, in the order bike, run, swim;
     # null when it is made with none (events, stage 3).
     own_split: list[BriefPercent] | None
+    # The events it is made with that are in the week or give it a lighter day, in day
+    # order; empty when there is none (step 15 of stage 3, part 2).
+    events: list[WeekEvent]
 
 
 class PlanWeeks(BaseModel):
@@ -1113,6 +1169,11 @@ def _stored_plan(
         event=None
         if event is None
         else PlanEvent(name=event["name"], day=date.fromisoformat(event["day"])),
+        events=[
+            PlanEventDay(day=one.day, priority=one.priority, light_days=one.light_days)
+            # `events_planned` reads them in day order, refusing any other.
+            for one in events_planned(copy)
+        ],
         phases=[
             PlanPhase(
                 # The table takes only the phases the planner names.
@@ -1144,8 +1205,15 @@ def _stored_plan(
 
 
 def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: date) -> MadeFrom:
-    """What the plan was made from, whether the week's thresholds are no longer those in
-    force, and whether its event has changed since.
+    """What the plan was made from, with the week's thresholds, whether they are those of
+    an apply, whether they are no longer those in force, and whether its event has
+    changed since.
+
+    Decided by the athlete on 2026-12-09 (follow-up of step 14 of stage 3): the five
+    thresholds answered are the week's thresholds (`week_thresholds_read`: those of
+    the newest "Apply thresholds" not reverted, else the plan's snapshot), and
+    `thresholds_applied` says they are an apply's, from the same reading, never by
+    comparing values. The rest of the block is the plan's copy as it was made.
 
     Decided (spec 12.1): a value confirmed later leaves the week's targets as
     they were, and Planning says so. The thresholds changed when, for some
@@ -1169,10 +1237,13 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
     is not the event Generate would read for the plan's week today
     (`store.event_and_closed`); one where the copy has none, or the reverse, counts.
     An event whose day has passed is not a change (`event_changed`, a ruling inside
-    the athlete's pick).
+    the athlete's pick). It changed too when the events near the plan's week, from
+    the Monday before it to the Sunday after it (`week_span`), are not those the
+    copy holds (`events_planned`) read now (`store.events_near`; step 15 of stage 3,
+    part 2, a ruling of the checker).
     """
-    snapshot = copy["snapshot"]
-    week = week_thresholds_of(session, plan)
+    read = week_thresholds_read(session, plan)
+    week = read.snapshot
     last_day = week_of(plan.week_start).last_day
     changed = False
     for sport in sports_planned(copy):
@@ -1187,39 +1258,70 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: 
         one = stored_thresholds.in_force(held.get("lthr", []), last_day)
         if (None if one is None else one.value) != week.run_lthr:
             changed = True
-    event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
+    plan_week = week_of(plan.week_start)
+    event, _ = store.event_and_closed(session, plan.athlete_id, today, plan_week)
+    near = store.events_near(session, plan.athlete_id, *week_span(plan_week))
     series_last_day = copy["series_last_day"]
     return MadeFrom(
-        ftp=snapshot["ftp"],
-        lthr=snapshot["lthr"],
-        threshold_pace=snapshot.get("threshold_pace"),
-        css=snapshot.get("css"),
-        # Written in a snapshot only when it holds it (`snapshot_to_json`).
-        run_lthr=snapshot.get("run_lthr"),
+        ftp=week.ftp,
+        lthr=week.lthr,
+        threshold_pace=week.threshold_pace,
+        css=week.css,
+        run_lthr=week.run_lthr,
+        thresholds_applied=read.applied,
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
         own_split=_own_split(copy),
         thresholds_changed=changed,
-        event_changed=event_changed(copy["event"], event, today),
+        event_changed=event_changed(
+            copy["event"], event, today, week=plan_week, planned=events_planned(copy), read=near
+        ),
     )
 
 
-def event_changed(made_for: Mapping[str, Any] | None, now: Event | None, today: date) -> bool:
+def event_changed(
+    made_for: Mapping[str, Any] | None,
+    now: Event | None,
+    today: date,
+    *,
+    week: Week,
+    planned: Collection[EventDay] = (),
+    read: Collection[EventDay] = (),
+) -> bool:
     """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
     None for a base), is not `now`, the event Generate reads for the plan's week today
-    (events, stage 3).
+    (events, stage 3); or whether the events near the plan's `week` are not the same now
+    as in its copy (step 15 of stage 3, part 2).
 
-    A plan made for an event whose day is before `today` has not changed, whatever is
-    in force now: no event is in force once its day has passed, and the plan's event
-    only took place (a ruling inside the athlete's pick of 2026-12-08). Otherwise a
-    name or a day that differs counts, and so does an event where the plan had none,
-    or the reverse.
+    First the plan's own event. A plan made for an event whose day is before `today`
+    has not changed by it, whatever is in force now: no event is in force once its day
+    has passed, and the plan's event only took place (a ruling inside the athlete's
+    pick of 2026-12-08). Otherwise a name or a day that differs counts, and so does an
+    event where the plan had none, or the reverse.
+
+    Then the events near the week (a ruling of the checker of 2026-12-09): `planned`,
+    the events the copy holds (`events_planned`), and `read`, the events read now, each
+    kept to the days from the Monday before `week` to the Sunday after it
+    (`week_span`), with an A event on the day of the copy's own event left out of both,
+    since the first comparison is its. They changed when they differ by day, priority
+    or lighter days, whichever their order.
     """
-    if made_for is not None and date.fromisoformat(made_for["day"]) < today:
-        return False
-    read = None if now is None else {"name": now.name, "day": now.day.isoformat()}
-    return read != made_for
+    first, last = week_span(week)
+    own = None if made_for is None else date.fromisoformat(made_for["day"])
+
+    def compared(events: Collection[EventDay]) -> list[tuple[date, str, int]]:
+        return sorted(
+            (one.day, one.priority, one.light_days)
+            for one in events
+            if first <= one.day <= last and not (one.priority == "A" and one.day == own)
+        )
+
+    if own is None or own >= today:
+        found = None if now is None else {"name": now.name, "day": now.day.isoformat()}
+        if found != made_for:
+            return True
+    return compared(planned) != compared(read)
 
 
 def _own_split(copy: Mapping[str, Any]) -> list[BriefPercent] | None:
@@ -1370,7 +1472,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
         ],
         keys=BriefKeys(
             least=keys_least(limits),
-            most=bounds.per_week.max,
+            most=keys_most(limits),
             per_sport=[
                 BriefSportMost(sport=sport, most=bounds.per_sport_max.get(sport, 0))
                 for sport in sports
@@ -1449,7 +1551,11 @@ def planned_week(
         left_out=[]
         if generated.edited
         else _left_out(
-            copy, week.week_start, week.planned_days, store.session_values(generated.rows)
+            copy,
+            week.week_start,
+            week.planned_days,
+            store.session_values(generated.rows),
+            events_built(copy),
         ),
         doubles_left_out=_doubles_left_out(store.doubles_left_out_of(generated, installed)),
         brief=_brief_set(
@@ -1461,9 +1567,32 @@ def planned_week(
             installed,
         ),
         own_split=_own_split(generated.plan.parameters),
+        events=week_events(events_built(generated.plan.parameters), week_of(week.week_start)),
         edited=generated.edited,
         warnings=stored_violations(generated.warnings),
     )
+
+
+def week_events(events: Collection[EventDay], week: Week) -> list[WeekEvent]:
+    """The events of `events` whose day is in `week` or that give it a lighter day, in day
+    order, each with the days of the week that are lighter days because of it.
+
+    An event's lighter days are the planner's `light_days` asked of that event alone,
+    less every event's day, as `light_days` leaves them out over all the events, and
+    kept to the week's days (step 15 of stage 3, part 2).
+    """
+    days = set(week.days)
+    every_day = event_days(events)
+    found: list[WeekEvent] = []
+    for one in sorted(events, key=lambda one: (one.day, one.priority)):
+        lighter = sorted((light_days((one,)) - every_day) & days)
+        if one.day in days or lighter:
+            found.append(
+                WeekEvent(
+                    day=one.day, priority=one.priority, in_week=one.day in days, light_days=lighter
+                )
+            )
+    return found
 
 
 def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> MadeWeek:
@@ -1476,7 +1605,9 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
     week, what the builder answered, the copy of the inputs (`parameters`) and the
     sessions built, by day and start in the order Generate stores them. A session is
     described by `made_session`. `installed` names the key sessions of the week's
-    brief, as for a stored week.
+    brief, as for a stored week. Its events and the sentences of its bricks left out
+    are read from the events the week was built with, the inputs' (`events_of`), as a
+    stored week's are from its copy (step 15 of stage 3, part 2).
     """
     first = made.outline.weeks[0]
     methodology = made.inputs.methodology
@@ -1504,12 +1635,15 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         sessions=[
             made_session(one, title_of(methodology, one), sessions, phase) for one in sessions
         ],
-        left_out=_left_out(copy, first.week.first_day, first.planned_days, sessions),
+        left_out=_left_out(
+            copy, first.week.first_day, first.planned_days, sessions, events_of(made.inputs)
+        ),
         doubles_left_out=_doubles_left_out(doubles_left_out(copy, first.kind, sessions, phase)),
         brief=_brief_set(
             copy, methodology.methodology.id, methodology.sha256, first.phase, installed
         ),
         own_split=_own_split(copy),
+        events=week_events(events_of(made.inputs), first.week),
     )
 
 
@@ -1581,11 +1715,14 @@ def _left_out(
     monday: date,
     planned_days: int,
     sessions: Sequence[PlannedSession],
+    events: Collection[EventDay],
 ) -> list[LeftOut]:
     """The bricks a plan's copy asks of the week from `monday` that `sessions`, the week's
     listed sessions, do not hold, by the planner's own rule (`app.planner.bricks.left_out`),
-    each with its fixed sentence. A stored week and a week made and not stored both ask
-    it (step C3 of the coach)."""
+    each with its fixed sentence: `LEFT_OUT_FOR_AN_EVENT` on an event's day or a lighter
+    day of `events`, the events the week was built with, `LEFT_OUT` otherwise
+    (`left_out_sentence`, step 15 of stage 3). A stored week and a week made and not
+    stored both ask it (step C3 of the coach)."""
     asked = bricks_asked(copy)
     if not asked:
         return []
@@ -1597,7 +1734,14 @@ def _left_out(
         sports_planned(copy),
         sessions,
     )
-    return [LeftOut(day=day, kind=kind, sentence=bricks.LEFT_OUT) for day, kind in found]
+    return [
+        LeftOut(
+            day=day,
+            kind=kind,
+            sentence=bricks.left_out_sentence(day, events),
+        )
+        for day, kind in found
+    ]
 
 
 def _doubles_left_out(days: Sequence[Weekday]) -> list[DoubleLeftOut]:
