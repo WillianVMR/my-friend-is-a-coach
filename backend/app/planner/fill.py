@@ -676,6 +676,7 @@ def fill_sessions(
     snapshot: Snapshot,
     *,
     can_be_long: bool = True,
+    kept_easy: int = 0,
 ) -> tuple[PlannedSession, ...]:
     """One easy session a length, in the slots' order: on the slot's day, starting when its
     window starts (spec 10.3) and its `after` seconds later, of the slot's template
@@ -686,6 +687,12 @@ def fill_sessions(
     least two; a week's only easy session of the sport is not called its long
     one. Without it, as for the swim, none is long. More lengths than slots is
     a ValueError.
+
+    `kept_easy` is how many easy sessions of the sport the week already holds as
+    kept sessions (step 14 of stage 3), none by default: they count with the
+    lengths laid, so that the first slot is the long session when the week holds
+    at least two easy sessions of the sport (a ruling of step 14 of stage 3). With
+    none, the sessions are exactly as before.
     """
     if len(lengths) > len(slots):
         raise ValueError("there is one slot for each length, and there are more lengths")
@@ -696,7 +703,7 @@ def fill_sessions(
             day=slot.day,
             start=later(slot.window.start, slot.after),
             snapshot=snapshot,
-            long=can_be_long and at == 0 and len(lengths) >= 2,
+            long=can_be_long and at == 0 and len(lengths) + kept_easy >= 2,
             brick=slot.brick,
         )
         for at, (slot, length) in enumerate(zip(slots, lengths, strict=False))

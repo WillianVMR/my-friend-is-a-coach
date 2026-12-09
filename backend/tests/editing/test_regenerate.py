@@ -266,16 +266,28 @@ def test_a_skipped_session_of_a_day_gone_by_lowers_the_target_by_its_load() -> N
 
 def test_a_skipped_session_from_today_on_stays_skipped_and_is_not_counted() -> None:
     # Sunday's ride skipped, today the Monday. It stays skipped, on record, and its
-    # load is not counted: the week is filled to the plain week's load, with a ride
-    # on Sunday at 08:00 again, a new session of the engine's.
+    # load is not counted. Nor is it brought back: Sunday's one window, 08:00 to
+    # 11:00, which its time overlaps, is not handed to the builder. The key sessions
+    # and the long ride stay as stored, untouched. The easy riding the target asks is
+    # the plain week's, 445 min: the long ride's 230 and 215 more, now laid in
+    # Tuesday's and Thursday's windows of 2 h each, the larger first and the earlier
+    # day among equals: Tuesday 110 min and Thursday 105. Tuesday's 105 is deleted,
+    # and the load is the plain week's, 159.07 + 445 / 60 x 42.9025 = 477.264.
     week = as_set(plain(), 5, status="skipped")
 
     answer = apply(week, [RegenerateWeek()], regenerating(MONDAY))
 
     assert lines(answer) == [
-        *lines(week),
-        (None, "Sun", time(8, 0), OUTDOORS, 110, "fill", "engine", False, "planned"),
+        (1, "Mon", time(18, 0), SHORT, 70, "key", "engine", False, "planned"),
+        (2, "Tue", time(6, 0), OUTDOORS, 105, "fill", "engine", False, "deleted"),
+        (3, "Wed", time(18, 0), LONG, 65, "key", "engine", False, "planned"),
+        (4, "Sat", time(8, 0), OUTDOORS, 230, "long", "engine", False, "planned"),
+        (5, "Sun", time(8, 0), OUTDOORS, 110, "fill", "engine", False, "skipped"),
+        (None, "Tue", time(6, 0), OUTDOORS, 110, "fill", "engine", False, "planned"),
+        (None, "Thu", time(6, 0), OUTDOORS, 105, "fill", "engine", False, "planned"),
     ]
+    assert isinstance(answer, tuple)
+    assert not any(one.session.day == SUNDAY for one in answer[len(week) :])
     assert standing_load(answer) == pytest.approx(477.264, abs=1e-3)
 
 
@@ -295,9 +307,11 @@ def test_a_deleted_session_is_kept_as_it_is() -> None:
 def test_a_brick_with_one_locked_leg_is_kept_whole() -> None:
     # A rider and runner with a ride then run brick on Sunday (`test_week_kept`): the
     # week the builder makes of it, below. The run leg locked by hand, today the
-    # Monday: both legs are kept, the ride leg as given though not locked. Around
-    # them, the week is built again: every session as before, but Saturday's ride,
-    # which is no longer the long ride, is deleted and made again as fill.
+    # Monday: both legs are kept, the ride leg as given though not locked. The long
+    # run of Wednesday deleted. Around the legs the week is built again as it was:
+    # every session given is untouched, Saturday's ride still the long ride (the
+    # kept ride leg is a second easy ride of the week), and the long run is added
+    # again, a new session of the engine's.
     rebuild = sports_inputs(
         sports=BIKE_RUN,
         preferences=dataclasses.replace(SPORTS_WISHES, bricks=(("sun", "bike_run"),)),
@@ -307,7 +321,7 @@ def test_a_brick_with_one_locked_leg_is_kept_whole() -> None:
         (SUNDAY, 1),
         (SUNDAY, 2),
     ]
-    week = as_set(stored, 7, locked=True)
+    week = as_set(as_set(stored, 7, locked=True), 2, status="deleted")
 
     answer = apply(
         week,
@@ -318,16 +332,22 @@ def test_a_brick_with_one_locked_leg_is_kept_whole() -> None:
     run_easy = "run_endurance_outdoor"
     assert lines(answer) == [
         (1, "Tue", time(6, 0), SHORT, 63, "key", "engine", False, "planned"),
-        (2, "Wed", time(6, 0), run_easy, 60, "long", "engine", False, "planned"),
+        (2, "Wed", time(6, 0), run_easy, 60, "long", "engine", False, "deleted"),
         (3, "Thu", time(6, 0), "run_short_intervals", 53, "key", "engine", False, "planned"),
         (4, "Fri", time(6, 0), run_easy, 60, "fill", "engine", False, "planned"),
-        (5, "Sat", time(8, 0), OUTDOORS, 125, "long", "engine", False, "deleted"),
+        (5, "Sat", time(8, 0), OUTDOORS, 125, "long", "engine", False, "planned"),
         (6, "Sun", time(8, 0), OUTDOORS, 125, "fill", "engine", False, "planned"),
         (7, "Sun", time(10, 5), run_easy, 30, "fill", "manual", True, "planned"),
-        (None, "Sat", time(8, 0), OUTDOORS, 125, "fill", "engine", False, "planned"),
+        (None, "Wed", time(6, 0), run_easy, 60, "long", "engine", False, "planned"),
     ]
     assert isinstance(answer, tuple)
-    assert answer[5:7] == week[5:7]
+    assert answer[: len(week)] == week
+    # With nothing deleted, the week built is the week stored.
+    assert apply(
+        as_set(stored, 7, locked=True),
+        [RegenerateWeek()],
+        regenerating(MONDAY, rebuild, snapshot=PACES, sports=BIKE_RUN),
+    ) == Refusal(at=0, case="changes_nothing")
 
 
 def test_a_week_with_no_day_left_is_not_made_again() -> None:

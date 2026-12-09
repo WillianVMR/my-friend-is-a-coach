@@ -356,6 +356,30 @@ def test_a_kept_long_ride_leaves_no_second_long_ride() -> None:
     assert answer.limited_by == "target"
 
 
+def test_a_kept_easy_ride_makes_the_one_easy_ride_laid_the_long_ride() -> None:
+    # Windows on Monday (18:00 to 20:00) and Saturday (08:00 to 13:00) alone, a
+    # target of 200, an easy ride of an hour kept on Sunday 08:00, a day with no
+    # window. The count of one key session, the short intervals on Monday, is the
+    # week. One easy ride is laid, on Saturday; with the kept ride the week holds two
+    # easy rides, so the one laid is the long ride (a ruling of step 14 of stage 3),
+    # and W-LONG holds it within 40% of the bike's 70 + 60 + its own minutes: at
+    # most 86.7, 85 on the step. Load 82.276 + 145 / 60 x 42.9025 = 185.957.
+    # Without the kept ride the one ride laid is the week's only easy ride, fill.
+    windows = {day: USUAL[day] for day in (MONDAY, SATURDAY)}
+    plain = inputs(target=200.0, windows=windows)
+    given = replace(plain, kept=(easy(60, SUNDAY, time(8)),))
+
+    answer = week_of(build_week(given))
+
+    assert lines(given, answer) == [
+        ("Mon", time(18, 0), "bike", SHORT, 70, "key", None, False),
+        ("Sat", time(8, 0), "bike", OUTDOORS, 85, "long", None, False),
+        ("Sun", time(8, 0), "bike", OUTDOORS, 60, "fill", None, True),
+    ]
+    assert answer.load == pytest.approx(82.276 + 145 / 60 * 42.9025, abs=1e-3)
+    assert [one.reason for one in week_of(build_week(plain)).week.sessions] == ["key", "fill"]
+
+
 def test_a_long_session_the_brief_asks_of_a_sport_whose_long_session_is_kept_is_not_read() -> None:
     # Without the kept ride, the brief's three hours make the long ride; with it,
     # the week is the one with the long ride kept and no brief.

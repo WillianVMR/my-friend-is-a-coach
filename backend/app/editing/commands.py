@@ -43,6 +43,7 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, Snapshot
 from app.planner.plan import refusal_text, title_of
+from app.planner.schedule import free_windows
 from app.planner.sessions import can_resolve, can_set, fill_session, key_session, on_thresholds
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
@@ -798,6 +799,13 @@ class _Applying:
         days gone by is made up (a standing session there is kept, and counted by the
         builder). A skipped session from today on stays skipped and is not counted.
 
+        Nor is it brought back: on days from today on, a window that the time of a
+        skipped session of that day overlaps is not handed to the builder
+        (`free_windows`), so no session is planned in its place (a ruling of step 14 of
+        stage 3, to hold the athlete's pick 4). It is still not kept for the builder: it
+        counts for nothing else, neither the day's sessions, nor its sport on the day,
+        nor time, nor load.
+
         Each session the builder added that equals, as a planned session, a replaced
         session not yet matched, is that session, untouched, with its id, origin and
         lock. Each other session it added is appended, the engine's, not locked and
@@ -833,8 +841,11 @@ class _Applying:
         skipped_gone = sum(
             one.session.load for one in given if one.session.day < today and one.status == "skipped"
         )
+        skipped_ahead = [
+            one.session for one in given if one.session.day >= today and one.status == "skipped"
+        ]
         windows = {
-            **rebuild.windows,
+            **free_windows(rebuild.windows, skipped_ahead),
             **{day: () for day in editing.week.days if day < today},
         }
         week = dataclasses.replace(

@@ -112,8 +112,17 @@ def test_a_week_made_again_keeps_what_it_keeps_and_adds_the_engines(case: RedoCa
         else:
             # Replaced: untouched when made again exactly, else deleted and only that.
             assert after in (before, dataclasses.replace(before, status="deleted"))
+    skipped_ahead = [
+        one.session for one in sessions if one.status == "skipped" and one.session.day >= today
+    ]
     for one in answer[given:]:
         assert (one.id, one.origin, one.locked, one.status) == (None, "engine", False, "planned")
+        # A skipped session from today on is not brought back: nothing added overlaps it.
+        for skipped in skipped_ahead:
+            assert skipped.day != one.session.day or (
+                one.session.end_seconds <= skipped.start_seconds
+                or skipped.end_seconds <= one.session.start_seconds
+            )
         assert one.session.day >= today
         assert editing.week.first_day <= one.session.day <= editing.week.last_day
         # Written and read back like any held session.

@@ -869,6 +869,7 @@ class _Easy:
                     lengths,
                     self.inputs.snapshot,
                     can_be_long=sport in LONG_SPORTS and sport not in self.long_kept,
+                    kept_easy=sum(1 for one in self.keys if one.sport == sport and not one.key),
                 )
             )
         of_bricks: list[PlannedSession] = []
