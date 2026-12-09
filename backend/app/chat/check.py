@@ -7,7 +7,7 @@ the application does, and asks it two made-up questions, one after the other.
 
 The first question has short instructions of its own and one made-up tool,
 `get_fixed_number`, which reads nothing and always gives `{"number": 42}`.
-The definitions of the coach's seven real tools are sent beside it, so the
+The definitions of every real tool of the coach are sent beside it, so the
 provider is shown every schema the coach sends; the instructions say to call
 only the made-up one. When the model calls a tool, the command answers it and
 asks once more, sending the first answer back as the provider gave it, as the

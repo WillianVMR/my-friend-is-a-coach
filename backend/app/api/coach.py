@@ -105,6 +105,12 @@ SENT_BY_TOOL: dict[str, str] = {
         "When it reads the methodology: the chosen methodology's file, with its phases, "
         "distribution, templates, rules and sources."
     ),
+    "get_brief_options": (
+        "When it reads what a week's brief may set: the week Generate makes now with its "
+        "phase, kind, planned days and sports, the load the methodology fills and the most a "
+        "brief may ask, and the splits, bricks, sports by day, key sessions and long sessions "
+        "a brief may choose from, with what the methodology fills in each."
+    ),
 }
 
 NEVER_SENT = (

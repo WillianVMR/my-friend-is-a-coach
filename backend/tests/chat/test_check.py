@@ -341,9 +341,9 @@ def test_the_first_call_holds_the_instructions_the_tools_and_the_question() -> N
     assert first.instructions == INSTRUCTIONS
     assert first.messages == (Message(role="user", parts=(Text(QUESTION),)),)
     assert first.max_output_tokens == MAX_OUTPUT_TOKENS == 2000
-    # The made-up tool first, then the seven real tools' definitions as the coach sends them.
+    # The made-up tool first, then every real tool's definition as the coach sends them.
     assert first.tools == (FIXED_TOOL, *TOOLS.specs)
-    assert len(first.tools) == 8
+    assert len(first.tools) == 1 + len(TOOLS)
 
 
 def test_the_second_call_sends_the_answer_back_as_it_came_and_the_fixed_result() -> None:

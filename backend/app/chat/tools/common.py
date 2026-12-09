@@ -1,8 +1,10 @@
 """What the coach's tools share (spec 15; step C1 of the coach).
 
-Every tool only reads, and reads what a screen reads: it calls the public read
-of a route module (`app.api.*`) and selects and renames the fields of its
-answer. It works out no number (decisions D1 and D2). Units are in the field
+A tool reads; one may draft (the draft of a week's brief, step C3 of the
+coach); none stores. A tool reads what a screen reads: it calls the public read
+of a route module (`app.api.*`), or the planner's own draft of a week, and
+selects and renames the fields of its answer. It works out no number
+(decisions D1 and D2). Units are in the field
 names, as the number check reads them (`app.chat.numbers`): watts, beats per
 minute, seconds per kilometre, seconds per 100 m, seconds and metres.
 """

@@ -7232,6 +7232,7 @@ const SENT_TO_PROVIDER = [
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with its phases, distribution, templates, rules and sources.",
+  "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills and the most a brief may ask, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the methodology fills in each.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Not read at all yet: sleep, HRV and resting heart rate, nor your heart-rate weighting.',
 ]

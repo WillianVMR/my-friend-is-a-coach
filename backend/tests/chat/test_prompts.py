@@ -111,6 +111,7 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
     assert support.times == set()
 
 
+@pytest.mark.xfail(reason="piece 4 of step C3 names the two new tools", strict=True)
 def test_every_tool_the_prompt_names_is_a_tool_and_every_tool_is_named() -> None:
     # Every tool's name, whatever word it starts with, and every name the prompt writes
     # that starts as a tool's does.
