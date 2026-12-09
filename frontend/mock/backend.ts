@@ -7485,7 +7485,9 @@ function publishRun(
  *   equal brief, replaced by a newer draft of its conversation, offered while
  *   Generate makes its week, else past. Its brief and week are the scene's
  *   own week made with the draft's brief, of the bike alone or of three
- *   sports as the scene is. Its route answers in the server's order: a body
+ *   sports as the scene is; the key sessions and long sessions a brief names
+ *   are that week's own, so the brief's lines and the week agree, and a
+ *   load it sets is the week's target, set by the brief. Its route answers in the server's order: a body
  *   it does not take, no such conversation, no such draft, a newer draft,
  *   then Generate's own refusals.
  *
@@ -7782,33 +7784,52 @@ const draftsKept = new Map<string, DraftKept>()
 /** The Monday of the week Generate makes now, as `planAnswer` names it. */
 const nextMondayNow = () => daysAfter(mondayOf(dayBefore(0)), 7)
 
-/** The invented brief of each draft, for a plan of the bike alone or of three sports. */
-function briefOfDraft(kind: DraftKind, several: boolean): BriefSent {
-  const longIntervals = { template: 'bike_long_intervals', level: 1 }
+/**
+ * The invented brief of each draft. Its key sessions and long sessions are
+ * those of the week it is shown with, so the brief's lines and the week
+ * agree in every scene; Generate in the stand-in keeps the scene's sessions
+ * whatever the brief asks. A key session no template of the scene's brief
+ * names (the Norwegian week's) leaves the keys to the methodology.
+ */
+function briefOfDraft(
+  kind: DraftKind,
+  scene: PlanScene,
+  made: PlannedWeek,
+): BriefSent {
+  const several = ofSeveralSports(scene)
+  const templates = briefOptions(scene, made.week_start).keys.templates
+  const keySessions = made.sessions.filter((one) => one.key)
+  const named = keySessions.map((one) => ({
+    template: templates.find((each) => each.name === one.title)?.id,
+    level: one.level,
+  }))
+  const keys = named.every((one) => one.template !== undefined)
+    ? named.map((one) => ({ template: one.template!, level: one.level }))
+    : null
+  const long: Partial<Record<PlannedSport, number>> = {}
+  for (const one of made.sessions) {
+    if (one.reason.case === 'long' && one.sport !== 'swim') {
+      long[one.sport] = one.seconds
+    }
+  }
+  const longRide = long.bike === undefined ? {} : { long: { bike: long.bike } }
   switch (kind) {
     case 'draft':
-      return several
+      return keys !== null
         ? {
-            split: { bike: 55, run: 30, swim: 15 },
-            keys: [longIntervals, { template: 'run_long_intervals' }],
-            why: 'Made-up: more time on the bike before a hilly trip, the long intervals kept at the moderate level.',
+            keys,
+            why: "Made-up: the week's key sessions kept as they stand, before a trip.",
           }
         : {
-            keys: [longIntervals],
-            why: 'Made-up: a lighter week before a trip, with the long intervals kept.',
+            long,
+            why: 'Made-up: the long sessions kept as they stand, before a trip.',
           }
     case 'replace':
-      return several
-        ? {
-            long: { bike: 10_800 },
-            bricks: [],
-            why: 'Made-up: a longer ride on Saturday in place of the brick, for the group ride.',
-          }
-        : {
-            load: 400,
-            long: { bike: 10_800 },
-            why: 'Made-up: a longer ride on Saturday for the group ride, the load raised to carry it.',
-          }
+      return {
+        load: several ? 470 : 400,
+        ...longRide,
+        why: 'Made-up: a heavier week for the group ride, the long ride kept as it stands.',
+      }
     case 'refused':
       return {
         load: several ? 999 : 420,
@@ -7822,8 +7843,8 @@ function briefOfDraft(kind: DraftKind, several: boolean): BriefSent {
     case 'older-second':
       return {
         load: several ? 420 : 360,
-        keys: [longIntervals],
-        why: 'Made-up: a week as planned with the long intervals, since a missed week is not made up.',
+        ...(keys !== null ? { keys } : { long }),
+        why: 'Made-up: the week as the methodology plans it, since a missed week is not made up.',
       }
   }
 }
@@ -7835,8 +7856,9 @@ function briefOfDraft(kind: DraftKind, several: boolean): BriefSent {
  */
 function draftOf(kind: DraftKind, scene: PlanScene): ShownDraft {
   const monday = nextMondayNow()
-  const sent = briefOfDraft(kind, ofSeveralSports(scene))
-  const week = withBrief(madeWeekOf(scene, monday), sent, scene)
+  const made = madeWeekOf(scene, monday)
+  const sent = briefOfDraft(kind, scene, made)
+  const week = withBrief(made, sent, scene)
   const set = week.brief!
   const id = coachId()
   draftsKept.set(id, {
@@ -8124,7 +8146,7 @@ const DRAFT: Beat[] = [
   ...DRAFT_READS,
   {
     write:
-      'Here is a draft that keeps the long intervals and leaves the rest to the methodology. The engine built the week from it and checked it. Generate it from the card when you are ready.',
+      'Here is a draft that keeps what the week holds and leaves the rest to the methodology. The engine built the week from it and checked it. Generate it from the card when you are ready.',
     every: 110,
   },
   { end: { how: 'done', unsupported: [], drafts: ['draft'] } },
@@ -8134,7 +8156,7 @@ const REPLACE: Beat[] = [
   ...DRAFT_READS,
   {
     write:
-      'Here is a draft with a longer ride on Saturday. That week is already planned and you changed it by hand, so generating it from the card replaces it and drops your changes.',
+      'Here is a heavier draft for the group ride. That week is already planned and you changed it by hand, so generating it from the card replaces it and drops your changes.',
     every: 110,
   },
   { end: { how: 'done', unsupported: [], drafts: ['replace'] } },
@@ -8160,7 +8182,7 @@ const OLDER: Beat[] = [
   { pause: 1_200 },
   {
     write:
-      'On second thought, a missed week is not made up. This second draft keeps the week as planned with the long intervals, and replaces the first.',
+      'On second thought, a missed week is not made up. This second draft keeps the week as the methodology plans it, and replaces the first.',
     every: 110,
   },
   {
