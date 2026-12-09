@@ -1,5 +1,7 @@
+import { Fragment } from 'react'
 import type { ShownMessage } from '../../api/types'
 import styles from './coach.module.css'
+import { DraftCard } from './DraftCard'
 import { PlainText } from './PlainText'
 import { turnsOf, type LiveTurn, type Notice } from './useTurn'
 
@@ -8,17 +10,23 @@ import { turnsOf, type LiveTurn, type Notice } from './useTurn'
  * turn running now, as it arrives, in the place of its stored part.
  */
 export function Messages({
+  conversationId,
   messages,
   live,
   notice,
   onTryAgain,
+  onLeave,
 }: {
+  /** The conversation shown; null while the first turn starts it. */
+  conversationId: string | null
   messages: ShownMessage[]
   /** The turn running in this conversation, if one is. */
   live: LiveTurn | null
   /** A sentence about how this conversation's last stored turn ended, if the server holds none. */
   notice: Notice | null
   onTryAgain: (message: ShownMessage) => void
+  /** The athlete follows a link of a draft's card to another screen. */
+  onLeave: () => void
 }) {
   // A turn sent again ("Try again") is stored already: while it runs, what
   // arrives stands for it, since the server sends its stored text first.
@@ -39,12 +47,27 @@ export function Messages({
           <div key={athlete.id} className={styles.turn}>
             <AthleteMessage text={athlete.text} />
             {replies.map((reply) => (
-              <Reply
-                key={reply.id}
-                text={reply.text}
-                tools={reply.tools}
-                unsupported={reply.unsupported_numbers}
-              />
+              <Fragment key={reply.id}>
+                <Reply
+                  text={reply.text}
+                  tools={reply.tools}
+                  unsupported={reply.unsupported_numbers}
+                />
+                {/*
+                 * The drafts of the turn, on its last coach message, as the
+                 * server stored them: never from the stream, so a turn that
+                 * runs shows none (step C3 of the coach).
+                 */}
+                {conversationId !== null &&
+                  reply.drafts.map((draft) => (
+                    <DraftCard
+                      key={draft.id}
+                      conversationId={conversationId}
+                      draft={draft}
+                      onLeave={onLeave}
+                    />
+                  ))}
+              </Fragment>
             ))}
             {sentence !== null && <p className={styles.ended}>{sentence}</p>}
             {athlete.ended === null && live === null && (

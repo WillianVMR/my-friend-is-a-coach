@@ -10,6 +10,7 @@ import type {
   WeekHistory,
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { coachOffRoutes } from '../test/coach'
 import {
   changesExample,
   commandsAppliedExample,
@@ -119,6 +120,7 @@ const APPLY_PREVIEW: CommandsPreview = {
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),

@@ -23,6 +23,7 @@ from tests.chat.tools.world import (
     a_long_series,
     assert_nothing_never_returned,
     call,
+    every_row,
 )
 
 # Arguments each tool takes, for the tests of their shape.
@@ -34,10 +35,20 @@ SOME_ARGUMENTS: dict[str, dict[str, Any]] = {
     "get_activity": {"activity_id": "01940000-0000-7000-8000-000000000000"},
     "get_load_history": {"first_day": "2027-01-01", "last_day": "2027-01-13", "series": "all"},
     "get_methodology": {},
+    "get_brief_options": {},
+    "propose_brief": {
+        "load": None,
+        "split": None,
+        "bricks": None,
+        "days": None,
+        "keys": [{"template": "bike_long_intervals", "level": 1}],
+        "long": None,
+        "why": "A made-up reason in plain words.",
+    },
 }
 
 
-def test_the_registry_holds_the_seven_tools_in_their_order() -> None:
+def test_the_registry_holds_the_tools_in_their_order() -> None:
     assert [(name, tool.label) for name, tool in TOOLS.items()] == [
         ("get_athlete_state", "Reading where you stand"),
         ("get_week", "Reading your week"),
@@ -46,9 +57,13 @@ def test_the_registry_holds_the_seven_tools_in_their_order() -> None:
         ("get_activity", "Reading an activity"),
         ("get_load_history", "Reading your training load"),
         ("get_methodology", "Reading the methodology"),
+        ("get_brief_options", "Reading what the week's brief may set"),
+        ("propose_brief", "Drafting the week's brief"),
     ]
     assert [spec.name for spec in TOOLS.specs] == list(TOOLS)
-    assert len(set(TOOLS)) == 7
+    assert len(set(TOOLS)) == 9
+    # Only the draft runs at most once in one answer of the model.
+    assert [name for name, tool in TOOLS.items() if tool.once_an_answer] == ["propose_brief"]
 
 
 @pytest.mark.parametrize("name", list(SOME_ARGUMENTS))
@@ -138,6 +153,14 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
             "get_activity.flags.end_seconds",
             "get_methodology.distribution.short_week_under_seconds",
             "get_methodology.distribution.short_week_tolerance_seconds",
+            "get_brief_options.long.least_seconds",
+            "get_brief_options.long.most_seconds",
+            "get_brief_options.long.lengths_seconds",
+            "get_brief_options.long.methodology_seconds",
+            "propose_brief.brief.long.length_seconds",
+            "propose_brief.week.planned_seconds",
+            "propose_brief.week.by_sport.planned_seconds",
+            "propose_brief.week.sessions.length_seconds",
         ],
         "distance": [
             "get_week.days.done.distance_m",
@@ -193,6 +216,8 @@ def test_no_tool_returns_what_is_stored_and_never_returned(
             ),
             ("get_load_history", SOME_ARGUMENTS["get_load_history"]),
             ("get_methodology", {}),
+            ("get_brief_options", {}),
+            ("propose_brief", SOME_ARGUMENTS["propose_brief"]),
         )
     ]
 
@@ -243,9 +268,36 @@ def test_the_load_history_of_180_days_stays_under_30000_characters_and_the_rest_
                 },
             ),
             ("get_methodology", "get_methodology", {}),
+            ("get_brief_options", "get_brief_options", {}),
+            ("propose_brief", "propose_brief", SOME_ARGUMENTS["propose_brief"]),
         )
     }
 
     load_history = sizes.pop("get_load_history 180 days")
     assert load_history < 30_000, load_history
     assert all(size < 20_000 for size in sizes.values()), sizes
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("name", list(SOME_ARGUMENTS))
+def test_no_tool_stores_anything(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient, name: str
+) -> None:
+    """Every table's rows are the same before and after the tool ran, on rows that hold a
+    week generated with a brief."""
+    generated = api.post(
+        "/api/v1/plan/generate", json={"week_start": MONDAY.isoformat(), "brief": BRIEF}
+    )
+    assert generated.status_code == 200, generated.text
+    planned = call(engine, installed, rows.athlete_id, TOOLS["get_week"], {"day": "2027-01-20"})
+    (session_id, *_) = [one["id"] for day in planned["days"] for one in day["planned"]]
+    arguments = {
+        **SOME_ARGUMENTS[name],
+        **({"session_id": session_id} if name == "get_planned_session" else {}),
+        **({"activity_id": str(rows.ride_id)} if name == "get_activity" else {}),
+    }
+    before = every_row(engine)
+
+    call(engine, installed, rows.athlete_id, TOOLS[name], arguments)
+
+    assert every_row(engine) == before

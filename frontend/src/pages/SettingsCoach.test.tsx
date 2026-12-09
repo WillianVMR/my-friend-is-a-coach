@@ -133,7 +133,7 @@ describe('the coach, connected', () => {
 
     expect(
       within(section).getByText(
-        'The coach reads your training and explains it, in the panel the header opens. It changes nothing.',
+        "The coach reads your training and explains it, in the panel the header opens. It can draft a week's brief for you to generate, and changes nothing itself.",
       ),
     ).toBeInTheDocument()
     expect(within(section).queryAllByRole('link')).toEqual([])

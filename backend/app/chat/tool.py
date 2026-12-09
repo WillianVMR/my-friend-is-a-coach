@@ -7,8 +7,11 @@ screen shows while it runs ("Reading your week"), and a function that takes a
 the model as JSON. The model of the arguments forbids fields it does not name,
 as the schema a provider is told about does.
 
-A tool only reads. It may refuse with `ToolRefusal` and a fixed sentence of its
-own ("No such session"), which the model is shown as an error result.
+A tool reads; one may draft (the draft of a week's brief, step C3 of the coach);
+none stores. It may refuse with `ToolRefusal` and a fixed sentence of its own
+("No such session"), which the model is shown as an error result. A tool marked
+`once_an_answer` runs at most once in one answer of the model: the loop answers
+a second call of it in the same answer without running it.
 
 The tools of a turn are a `Registry`: ordered, unchangeable, looked up by name.
 """
@@ -52,13 +55,15 @@ class ToolRefusal(Exception):
 @dataclass(frozen=True)
 class Tool[A: BaseModel]:
     """A tool: its name, what it does, the model of its arguments, the label shown while
-    it runs, and the function that runs it."""
+    it runs, the function that runs it, and whether it runs at most once in one answer of
+    the model."""
 
     name: str
     description: str
     arguments: type[A]
     label: str
     run: Callable[[ToolContext, A], BaseModel]
+    once_an_answer: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.label, str) or not self.label:

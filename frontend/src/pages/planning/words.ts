@@ -2,6 +2,7 @@ import type {
   BrickKind,
   BriefBy,
   CommandKind,
+  LeftOut,
   PhaseName,
   PlannedSport,
   PlanSession,
@@ -9,6 +10,7 @@ import type {
   SetBy,
   WeekKind,
 } from '../../api/types'
+import { formatWeekdayInFull } from '../../format'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
@@ -66,9 +68,18 @@ export const BRICK_NAMES: Record<BrickKind, string> = {
   swim_bike_run: 'Swim, bike, then run',
 }
 
+/**
+ * A brick asked of the week that the week does not hold: its day and kind in
+ * words, then the server's sentence of why. Planning says it of a generated
+ * week, the coach's panel of a drafted one (step C3 of the coach).
+ */
+export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
+  `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
+
 /** Who filled a generated week's brief, as the heading of what it set. */
 export const BRIEF_BY: Record<BriefBy, string> = {
   athlete: "Set by you in this week's brief",
+  coach: "Set by the coach in this week's brief",
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -72,6 +73,7 @@ const FIRST_WEEK = 'Week of 7 Dec 2026 to 13 Dec 2026'
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(planExample),
     [WEEKS]: json(ONE_WEEK),
     // The Publish block under the week asks what a publish would do.

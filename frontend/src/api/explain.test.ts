@@ -103,3 +103,21 @@ it('says nothing of a turn the coach finished, nor of one the athlete stopped', 
   expect(explainTurnEnding(done)).toBeNull()
   expect(explainTurnEnding({ how: 'aborted' })).toBeNull()
 })
+
+it.each([
+  ['There is no such draft'],
+  ['A newer draft replaced this one'],
+  ['That week has begun. It is not generated again'],
+])(
+  'repeats the refusal of a week generated from a draft as the server wrote it: %s',
+  (detail) => {
+    const status = detail.startsWith('There is no') ? 404 : 409
+    expect(explain(new ApiError(status, null, detail))).toBe(`${detail}.`)
+  },
+)
+
+it("repeats Generate's refusal of a draft's brief as the server wrote it", () => {
+  const detail = 'The load asked is more than this week may carry'
+
+  expect(explain(new ApiError(422, null, detail))).toBe(`${detail}.`)
+})

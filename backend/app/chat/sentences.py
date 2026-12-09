@@ -52,3 +52,6 @@ UNKNOWN_TOOL = "No such tool"
 BAD_ARGUMENTS = "The arguments do not match the tool's schema"
 TOOL_FAILED = "The tool failed"
 NOT_RUN = "The turn ended before this tool ran"
+# A second call, in one answer of the model, of a tool that runs at most once an
+# answer: the draft of a week's brief (step C3 of the coach).
+ONE_BRIEF = "One brief at a time"

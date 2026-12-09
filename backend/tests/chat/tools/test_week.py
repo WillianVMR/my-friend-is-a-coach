@@ -10,7 +10,9 @@ from sqlalchemy import Engine
 from app.api.athlete import NO_ATHLETE
 from app.chat.tools.week import GET_WEEK
 from app.methodology.loader import Installed
+from tests.api.test_week_marks import OUTSIDE, RAMP, move, preview_and_apply
 from tests.chat.tools.world import MONDAY, Rows, call, read, refusal
+from tests.editing.stored_week import a_stored_week
 
 pytestmark = pytest.mark.db
 
@@ -138,6 +140,12 @@ def as_the_tool(calendar: dict[str, Any]) -> dict[str, Any]:
             "no_target": None
             if intensity is None or intensity["no_target"] is None
             else intensity["no_target"]["sentence"],
+            "edited": planned["edited"],
+            # Where each is and its sentence, as Planning lists them.
+            "warnings": [
+                {"day": one["day"], "start": one["start"], "sentence": one["sentence"]}
+                for one in planned["warnings"]
+            ],
         },
         "days": [
             {
@@ -215,6 +223,27 @@ def test_a_week_generated_is_the_calendars_with_its_sessions_and_their_ids(
     assert len(sessions) == week["planned"]["sessions"]
     for one in sessions:
         assert api.get(f"/api/v1/plan/sessions/{one['id']}").status_code == 200
+    # Not changed by hand.
+    assert (week["planned"]["edited"], week["planned"]["warnings"]) == (False, [])
+
+
+def test_a_week_changed_by_hand_says_so_with_the_rules_it_breaks_as_planning_lists_them(
+    engine: Engine, installed: Installed, api: TestClient
+) -> None:
+    stored = a_stored_week(engine)
+    preview_and_apply(api, [move(stored.easy_indoors, "2027-01-22", "20:30")])
+    calendar = read(api, "/api/v1/calendar", **{"from": "2027-01-20", "to": "2027-01-20"})
+
+    week = call(engine, installed, stored.athlete_id, GET_WEEK, {"day": "2027-01-20"})
+
+    assert week == as_the_tool(calendar)
+    assert week["planned"]["edited"] is True
+    # The ramp of the whole week first, then the ride moved past its window, in the
+    # order the change stored them; whether each is new is not shown on Planning.
+    assert week["planned"]["warnings"] == [
+        {"day": None, "start": None, "sentence": RAMP["sentence"]},
+        {"day": "2027-01-22", "start": "20:30", "sentence": OUTSIDE["sentence"]},
+    ]
 
 
 def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:

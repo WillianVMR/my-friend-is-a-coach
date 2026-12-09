@@ -53,6 +53,7 @@ from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.plan import (
     Before,
+    BriefBy,
     BriefRefusal,
     Event,
     MadePlan,
@@ -86,7 +87,7 @@ from app.planner.store import (
     sessions_to_publish,
     what_generate_reads,
 )
-from app.planner.stored import parameters, snapshot_to_json, steps_to_json
+from app.planner.stored import brief_filled, parameters, snapshot_to_json, steps_to_json
 from app.validation.week import WeekContext, validate_week
 from tests.planner import reference
 from tests.planner.hr_ceilings import CEILINGED_ID
@@ -409,10 +410,12 @@ def generated(
     installed: Installed = INSTALLED,
     brief: WeekBrief | None = None,
     why: str | None = None,
+    by: BriefBy = "athlete",
 ) -> uuid.UUID:
     """Generate the week from `week_start`; by default the 18th, the week Generate
     makes on Wednesday the 13th (`NOW`) and on Monday the 18th (`MONDAY_NOW`) while
-    that week is not planned. `brief` and `why` are the week's brief and why."""
+    that week is not planned. `brief` and `why` are the week's brief and why, `by`
+    who filled it."""
     with Session(engine) as session, session.begin():
         athlete = session.get_one(Athlete, athlete_id)
         return generate(
@@ -424,6 +427,7 @@ def generated(
             replace=replace,
             brief=brief,
             why=why,
+            by=by,
         ).id
 
 
@@ -2697,6 +2701,46 @@ def test_the_same_brief_twice_stores_one_plan_whatever_why(
     assert again == first
     assert other_why == first
     assert counts(engine) == stored
+
+
+def filled(engine: Engine, plan_id: uuid.UUID) -> tuple[BriefBy, str | None] | None:
+    """Who filled the brief of the stored plan and why, as its copy reads back."""
+    with Session(engine) as session:
+        return brief_filled(session.get_one(Plan, plan_id).parameters)
+
+
+def test_a_brief_the_coach_filled_is_stored_and_read_back_as_the_coachs(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    plan_id = generated(engine, athlete_id, brief=A_BRIEF, why=WHY, by="coach")
+
+    with Session(engine) as session:
+        plan = session.get_one(Plan, plan_id)
+        assert (plan.parameters["brief_by"], plan.parameters["brief_why"]) == ("coach", WHY)
+    assert filled(engine, plan_id) == ("coach", WHY)
+
+
+@pytest.mark.parametrize(("first", "then"), [("athlete", "coach"), ("coach", "athlete")])
+def test_the_same_brief_filled_by_the_other_stores_nothing_and_stays_whose_it_was(
+    engine: Engine, athlete_id: uuid.UUID, first: BriefBy, then: BriefBy
+) -> None:
+    # Who filled a brief and why are not compared (`NOT_COMPARED`), so the same brief
+    # filled by the other answers the plan stored, which keeps who filled it first.
+    plan_id = generated(engine, athlete_id, brief=A_BRIEF, why=WHY, by=first)
+    stored = counts(engine)
+
+    again = generated(
+        engine,
+        athlete_id,
+        NOW + timedelta(hours=1),
+        brief=A_BRIEF,
+        why="Another made-up reason",
+        by=then,
+    )
+
+    assert again == plan_id
+    assert counts(engine) == stored
+    assert filled(engine, plan_id) == (first, WHY)
 
 
 def test_another_brief_stores_a_second_plan_when_asked_to_replace(

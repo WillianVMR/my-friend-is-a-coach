@@ -65,11 +65,14 @@ docker compose exec backend python -m app.athlete.check    # ours against Interv
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
-15.5). It asks two made-up questions: the first a fixed tool, the second the coach's
-real instructions with the coach notes of the first installed methodology that has
-them, a puzzle to make the model think and a made-up week tool, asked only when the
-first held. It prints counts, timings, stop reasons, model names and yes or no,
-never text, and exits 0 when both held, 1 when either did not, 2 when no provider or
+15.5). It asks three made-up questions, each only when the one before held: the
+first a fixed tool; the second the coach's real instructions with the coach notes of
+the first installed methodology that has them, a puzzle to make the model think and
+a made-up week tool; the third the same instructions and the real tools, asking for
+a draft of a week's brief, `get_brief_options` and `propose_brief` answered with
+made-up results and nothing run. It prints counts, timings, stop reasons, model
+names, the names of a draft's parts and yes or no, never text or an argument's
+value, and exits 0 when all three held, 1 when any did not, 2 when no provider or
 key is set. It is a real, paid call: run it only on the athlete's yes for that run.
 
 ```bash
@@ -1167,7 +1170,10 @@ both sides on every push.
     is counted, compared exactly. In the day comparison an outdoor ride and
     another sport bring that load. With no weighting nothing is compared, and
     neither the command nor a route ever says which weighting is set.
-- The coach (`app/chat/`, spec 15) reads and explains, and changes nothing. Its
+- The coach (`app/chat/`, spec 15) reads, explains and drafts a week's brief, and
+  changes nothing itself: the athlete generates a drafted week. Its instructions
+  name Planning's Make again and Apply thresholds (step 14 of stage 3), and the
+  coach runs neither. Its
   loop, its tools and its number check are ours; a provider is behind the neutral
   contract of `app/chat/contract.py`, and only `app/chat/providers/` imports
   `anthropic` (a test says so).
@@ -1183,8 +1189,10 @@ both sides on every push.
     leaves the machine only when a tool names it: since step 15 of stage 3
     `get_athlete_state` names the event's `discipline`, `format` and `legs`, and
     `get_plan`'s `made_from` its `own_split` and `event_changed`, both listed by
-    `GET /coach`. No tool gives the preferences. The prompt was not changed in that
-    step (it is at its ceiling), so it still says nothing of them.
+    `GET /coach`. No tool gives the preferences. The prompt says what they mean
+    since step C3 of the coach, at its ceiling of 2,900 words (the athlete's
+    ruling of 2026-12-09); a test holds the ceiling, and raising it is the
+    athlete's ruling.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
@@ -1208,6 +1216,30 @@ both sides on every push.
     instructions go to the provider and to the number check.
   - The coach is not told which screen is open (decided by the athlete): the panel
     sends what the athlete wrote and nothing else.
+  - A tool of the coach reads; one, `propose_brief`, drafts; none stores. The
+    draft (`app/planner/store.draft_week`) reads and makes the week as Generate
+    does, takes no lock and writes nothing, and a test holds every row of every
+    table the same after each tool. `propose_brief` runs once an answer
+    (`once_an_answer`): the loop answers a second call "One brief at a time".
+  - A draft is the stored `propose_brief` call and its result, and nothing else is
+    stored: no table, no migration. `drafts_of` (`app/chat/drafts.py`) finds them,
+    strictly by the tool's current models, for the conversation's read and the
+    route alike; a stored draft has no version, so changing those models makes
+    older drafts no drafts. The route that generates a draft's week reads the
+    brief and the reason from the stored arguments, never from the request.
+  - The coach's reason holds no number (`holds_a_number` in `numbers.py`, the
+    number check's own reading): it is stored with the plan and shown on Planning,
+    where no warning stands beside it. The instructions never write a zone as Z and
+    a digit: the number check's support reads that digit as a number.
+- A brief's shape is judged in one place (`brief_of`, `app/api/plan.py`), and what
+  Generate answers for a plan made in one place (`what_generate_answers`,
+  `app/planner/store.py`). `POST /plan/generate` and the coach's route both go
+  through `generate_week`, which holds the transaction and maps the refusals, so
+  the two cannot store or refuse apart. Who filled a brief (`brief_by`, `athlete`
+  or `coach`) and why stay out of the comparison, so an equal brief writes nothing.
+- A week made and not stored (`made_week`) is described by the same functions as a
+  stored week (`planned_week`); `tests/api/test_made_week.py` holds the two equal
+  field by field. A field added to one is added to the other.
 - Coach notes (`app/methodology/notes.py`, `app/chat/notes.py`, spec 9.2) are
   `<id>.coach.md` beside a methodology file, and the rules keep what the coach says
   as reviewed as the file's numbers.
@@ -1237,8 +1269,8 @@ both sides on every push.
   a sleeping server by asking `/health` (spec 5.4). So does a write that is safe to
   send twice, like a sync, a choice about copies, a history import, with or
   without a count, a save of the sports practiced, Generate, which names its
-  week, a publish, which one lock and the stored hashes make send nothing the
-  second time, a preview of commands, which writes nothing, an apply, whose
+  week, and so the week of a coach's draft, a publish, which one lock and the
+  stored hashes make send nothing the second time, a preview of commands, which writes nothing, an apply, whose
   token and commands make the same apply twice store one change, or a turn of the
   coach until its stream begins, which its `client_id` makes safe; nothing else
   may be sent again by itself. A week's History (`GET /changes`) is a read and
@@ -1270,6 +1302,21 @@ both sides on every push.
     comes from `explain.ts`.
   - A reply is plain text read for paragraphs and simple lists (`blocks.ts`); no
     Markdown library, and nothing of a reply is ever put in as HTML.
+  - A draft's card (`DraftCard.tsx`) is drawn from the stored turn only, under the
+    last reply of its turn, never from the stream, so a running turn shows none.
+    It judges nothing: its standing, and whether its week is planned or changed by
+    hand, are the server's at each read. `generateFromDraft` (`src/api/coach.ts`)
+    sends only whether to replace and goes through `whenAwake`. The question
+    before a week is replaced is one component (`ReplaceQuestion.tsx`) and a brief
+    in lines one function (`briefLines.ts`), both shared with Planning.
+  - `askBesideThePlanAgain` (`src/api/plan.ts`) also asks every conversation
+    again (`['coach', 'conversation']`), so a draft's standing follows Planning's
+    Generate and an applied edit.
+  - A screen asks for the coach through `useAskCoach`
+    (`src/layout/coach/askCoach.ts`), which the frame provides: the panel opens
+    with a sentence in the box, unsent, only while the box is empty and no turn
+    runs. Planning's closed brief reads `GET /coach`, so a test of Planning answers
+    it (`src/test/coach.ts`).
 - A screen recognizes a refusal over deletions by `ApiError.deletions` (the code),
   never by the sentence; `explain.ts` still only repeats sentences. Every count and
   day in the question and in the refused sync's warning is the server's.
@@ -1432,7 +1479,8 @@ both sides on every push.
   `?plan=marked`. What a publish sent is kept per scene while the mock runs. The
   coach is connected on the mock, with invented names, and `?coach=off` in the
   address makes it not connected; a word of a message chooses how its turn goes
-  (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, the list above
+  (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, and the drafts
+  of a week's brief `draft`, `replace`, `refused` and `older`; the list above
   `COACH_SAYS` in `frontend/mock/backend.ts`), so the panel is looked at without a
   provider. Look at the panel at both widths: it is a column from 80rem and a
   sheet below.

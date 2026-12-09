@@ -5,10 +5,8 @@ import { explain } from '../../api/explain'
 import { usePlanningWeeks } from '../../api/plan'
 import type {
   EditViolation,
-  LeftOut,
   Plan,
   PlannedWeek,
-  PlannedSport,
   PlanSession,
   SessionBrick,
   StoredPlan,
@@ -23,11 +21,10 @@ import {
   formatHours,
   formatNumber,
   formatShare,
-  formatWeekdayInFull,
 } from '../../format'
 import { shiftDays } from '../calendar/days'
-import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { AddSession } from './AddSession'
+import { briefLines } from './briefLines'
 import { HistoryPart } from './HistoryPart'
 import { ImpactPanel } from './ImpactPanel'
 import { MakeAgain } from './MakeAgain'
@@ -40,12 +37,11 @@ import {
   BRICK_NAMES,
   BRIEF_BY,
   KIND_NAMES,
-  LONG_NAMES,
+  leftOutSentence,
   PHASE_NAMES,
   SESSION_SPORTS,
   SET_BY_NAMES,
   SPORT_NAMES,
-  levelName,
   sessionMarks,
 } from './words'
 
@@ -423,10 +419,6 @@ function Warnings({ warnings }: { warnings: EditViolation[] }) {
   )
 }
 
-/** The days of a brief's sports by day, each with its sports in small letters. */
-const daySports = (sports: PlannedSport[]) =>
-  sports.map((sport) => SPORT_NAMES[sport].toLowerCase()).join(' and ')
-
 /**
  * What the week's brief set, one line for each field it set, in the words of
  * the brief's form, and the reason when one was given (the week brief, stage
@@ -434,61 +426,7 @@ const daySports = (sports: PlannedSport[]) =>
  */
 function BriefSet({ brief }: { brief: WeekBriefSet }) {
   const headingId = useId()
-  const lines: { name: string; value: string }[] = []
-  if (brief.load !== null) {
-    lines.push({ name: 'Load', value: formatNumber(brief.load) })
-  }
-  if (brief.split !== null) {
-    lines.push({
-      name: 'Split',
-      value: brief.split
-        .map((one) => `${SPORT_NAMES[one.sport]} ${one.percent}%`)
-        .join(', '),
-    })
-  }
-  if (brief.bricks !== null) {
-    lines.push({
-      name: 'Bricks',
-      value:
-        brief.bricks.length === 0
-          ? 'no brick'
-          : brief.bricks
-              .map(
-                (one) =>
-                  `${WEEKDAY_NAMES[one.day]}, ${BRICK_NAMES[one.kind].toLowerCase()}`,
-              )
-              .join('; '),
-    })
-  }
-  if (brief.days !== null) {
-    lines.push({
-      name: 'Sports by day',
-      value: brief.days
-        .map((one) => `${WEEKDAY_NAMES[one.day]}, ${daySports(one.sports)}`)
-        .join('; '),
-    })
-  }
-  if (brief.keys !== null) {
-    lines.push({
-      name: 'Key sessions',
-      value:
-        brief.keys.length === 0
-          ? 'none'
-          : brief.keys
-              .map((one) =>
-                one.level === null
-                  ? one.name
-                  : `${one.name}, ${levelName(one.level).toLowerCase()}`,
-              )
-              .join('; '),
-    })
-  }
-  for (const one of brief.long ?? []) {
-    lines.push({
-      name: LONG_NAMES[one.sport],
-      value: formatDuration(one.seconds),
-    })
-  }
+  const lines = briefLines(brief)
   if (brief.why !== null) lines.push({ name: 'Why', value: brief.why })
 
   return (
@@ -506,13 +444,6 @@ function BriefSet({ brief }: { brief: WeekBriefSet }) {
     </div>
   )
 }
-
-/**
- * A brick asked of the week that the week does not hold: its day and kind in
- * words, then the server's sentence of why.
- */
-const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
-  `${formatWeekdayInFull(day)}’s brick (${BRICK_NAMES[kind].toLowerCase()}) is not in this week. ${sentence}`
 
 /** A brick's legs in words: "Brick: bike, then run". */
 const brickName = (brick: SessionBrick) =>
