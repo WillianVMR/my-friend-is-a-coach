@@ -148,8 +148,8 @@ def test_the_three_files_load_together_at_start_up() -> None:
     installed = load_installed(INSTALLED_DIR)
 
     assert sorted(installed) == ["norwegian", "polarized_80_20", "pyramidal"]
-    # No notes ship for it: they are accepted by the athlete line by line first.
-    assert installed["norwegian"].notes is None
+    # Its coach notes ship beside it, accepted by the athlete on 2026-12-09.
+    assert installed["norwegian"].notes is not None
 
 
 def test_its_nine_key_templates_in_order(norwegian: LoadedMethodology) -> None:
