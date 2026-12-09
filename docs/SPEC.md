@@ -15922,7 +15922,22 @@ athlete on 2026-12-08).
     `doubles_week_inputs` answered identically by the branch before and after the
     merge. The eight other reference fixtures came out of `--write` unchanged. The
     documents piece ran only the tests that read a document.
-  - Checker's record: (the checker writes this line)
+  - **The checker's own runs:** on 2026-12-09. Piece by piece, the checker ran
+    each piece's own areas at its hand-back, each run unpiped with its exit status
+    read, and looked at the mock's `?plan=double` scene at desktop and at phone
+    width (Planning, Settings, the Calendar's month and week, a planned session's
+    page), where one fault showed that no test could: the double day's line ran
+    out of its card in the month (`9056e02`). The checker compared the committed
+    coach notes with the text the athlete accepted, paragraph by paragraph, and
+    the merge commit with both its parents: it differs from `main` only in files
+    the branch had changed, and from the branch only in files `main` had changed
+    and the three the ruling on events names. On the code at `9a24312`, after the
+    merge and before the documents, which changed no code: the whole backend
+    suite on a test database of the lane's own, 7,606 passed; `ruff check`,
+    `ruff format --check` and `mypy` clean; the frontend's 1,136 tests, lint,
+    format check and build clean; and the mock looked at again at both widths,
+    with lane D's B event scene beside it. The byte-for-byte comparisons were run
+    by the pieces' builders, not by the checker.
   - **What it changed:** for an athlete on the Polarized or the Pyramidal file,
     nothing: their bytes and hashes are unchanged, so nothing published is sent
     again. For an athlete on Norwegian who names no day, every week is what it was,
