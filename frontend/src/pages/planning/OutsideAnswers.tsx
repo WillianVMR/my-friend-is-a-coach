@@ -7,11 +7,9 @@ import {
   type DriftAnswer,
   type SessionOutside,
 } from '../../api/publish'
+import type { ReturnFocus } from './answerFocus'
 import { outsideSentence } from './words'
 import styles from './planning.module.css'
-
-/** Where the focus goes once an answer is shown: see `useReturnFocus`. */
-type ReturnFocus = (...places: (() => HTMLElement | null)[]) => void
 
 /** What the athlete answered so far, in words. */
 const ANSWERED: Record<DriftAnswer, string> = {
@@ -31,24 +29,25 @@ type State =
  * own.
  *
  * Everything is the server's: what was found, what differs, the answer, and
- * whether an overwrite is taken (`takesOverwrite`). The button of the answer
- * already given is not shown. One request at a time; a refusal is
+ * whether an answer is taken (`takesAnswer`): a session a publish no longer
+ * sends keeps its sentence and what was answered, and shows neither button.
+ * The button of the answer already given is not shown. One request at a time; a refusal is
  * `explain`'s sentence in an alert. After an answer, answered or failed, what
  * shows the mark and the list is asked again (`askAgainAfterOutside`). The
  * pressed button may be gone then, so the focus goes where `returnFocus`,
- * the caller's `useReturnFocus`, puts it once the answer is shown: the other
+ * the caller's `useAnswerFocus`, puts it once the answer is shown: the other
  * button, else the sentence. The places are found by the session's id, since
  * a session acknowledged moves to another list of the Publish block.
  */
 export function OutsideAnswers({
   id,
   outside,
-  takesOverwrite,
+  takesAnswer,
   returnFocus,
 }: {
   id: string
   outside: Pick<SessionOutside, 'kind' | 'fields' | 'answer'>
-  takesOverwrite: boolean
+  takesAnswer: boolean
   returnFocus: ReturnFocus
 }) {
   const client = useQueryClient()
@@ -89,30 +88,32 @@ export function OutsideAnswers({
       {outside.answer !== null && (
         <p className={styles.says}>{ANSWERED[outside.answer]}</p>
       )}
-      <div className={styles.actionButtons}>
-        {takesOverwrite && outside.answer !== 'overwrite' && (
-          <button
-            type="button"
-            className={styles.action}
-            aria-describedby={sentenceId}
-            disabled={sending}
-            onClick={() => void answer('overwrite')}
-          >
-            Overwrite at the next publish
-          </button>
-        )}
-        {outside.answer !== 'acknowledged' && (
-          <button
-            type="button"
-            className={styles.action}
-            aria-describedby={sentenceId}
-            disabled={sending}
-            onClick={() => void answer('acknowledged')}
-          >
-            Acknowledge
-          </button>
-        )}
-      </div>
+      {takesAnswer && (
+        <div className={styles.actionButtons}>
+          {outside.answer !== 'overwrite' && (
+            <button
+              type="button"
+              className={styles.action}
+              aria-describedby={sentenceId}
+              disabled={sending}
+              onClick={() => void answer('overwrite')}
+            >
+              Overwrite at the next publish
+            </button>
+          )}
+          {outside.answer !== 'acknowledged' && (
+            <button
+              type="button"
+              className={styles.action}
+              aria-describedby={sentenceId}
+              disabled={sending}
+              onClick={() => void answer('acknowledged')}
+            >
+              Acknowledge
+            </button>
+          )}
+        </div>
+      )}
       {state.phase === 'failed' && (
         <p role="alert" className={styles.failure}>
           {explain(state.error)}

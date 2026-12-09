@@ -4,5 +4,6 @@
   "removed": 2,
   "unchanged": 4,
   "cannot": 1,
-  "looked": true
+  "looked": true,
+  "look_failed": false
 }

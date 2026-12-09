@@ -26,14 +26,14 @@ from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.planner import store
 from app.publishing.decide import sent_by_a_publish
-from app.publishing.drift import OVERWRITE, Answer
+from app.publishing.drift import Answer
 
 # The fixed sentences of the refusals, in the order they are checked. The first,
 # no such session, is the sentence `GET /plan/sessions/{id}` answers for 404
 # (`app.api.plan.NO_SUCH_SESSION`): the route answers it, so it is not written
 # here a second time (a ruling of step 21 of stage 3).
 NOT_EDITED_OUTSIDE = "That session is not marked as edited outside"
-NOT_SENT_FROM_HERE = "A publish no longer sends that session, so it cannot be overwritten"
+NOT_SENT_FROM_HERE = "A publish no longer sends that session, so it takes no answer"
 
 
 class NoSuchSession(Exception):
@@ -47,20 +47,20 @@ class NotEditedOutside(Exception):
 
 
 class NotSentFromHere(Exception):
-    """An overwrite of a session a publish would not send: `NOT_SENT_FROM_HERE`."""
+    """An answer to a session a publish would not send: `NOT_SENT_FROM_HERE`."""
 
     sentence = NOT_SENT_FROM_HERE
 
 
 @dataclass(frozen=True)
 class Given:
-    """The session's row as it stands after the answer, and whether an overwrite is
-    taken now (`takes_overwrite`)."""
+    """The session's row as it stands after the answer, and whether an answer is
+    taken now (`takes_answer`)."""
 
     kind: str
     fields: tuple[str, ...]
     answer: str | None
-    takes_overwrite: bool
+    takes_answer: bool
 
 
 def give(
@@ -70,10 +70,11 @@ def give(
 
     Refused, having written nothing, in this order: NoSuchSession for an id no
     session of the athlete's has or a deleted session; NotEditedOutside for a
-    session with no row; NotSentFromHere for an overwrite of a session a
+    session with no row; NotSentFromHere for either answer to a session a
     publish would not send (not standing, not of the newest plan of its week,
-    or on a day outside the window). An acknowledgement is taken for any
-    session with a row. Writes `answer` and `answered_at` only where the answer
+    or on a day outside the window): such a session is not looked at, its mark
+    stays as found and it takes no answer (the plan approved by the athlete).
+    Writes `answer` and `answered_at` only where the answer
     differs, so the same answer twice writes nothing. The caller commits.
     """
     lock_athlete(session, athlete)
@@ -90,10 +91,10 @@ def give(
     if drift is None:
         raise NotEditedOutside
     newest = store.newest_plan_of_week(session, athlete.id, week_start)
-    takes = takes_overwrite(
+    takes = takes_answer(
         row, newest=newest is not None and newest.id == plan_id, today=today_of(athlete, now)
     )
-    if answer == OVERWRITE and not takes:
+    if not takes:
         raise NotSentFromHere
     if drift.answer != answer:
         drift.answer = answer
@@ -102,11 +103,11 @@ def give(
         kind=drift.kind,
         fields=tuple(drift.fields),
         answer=drift.answer,
-        takes_overwrite=takes,
+        takes_answer=takes,
     )
 
 
-def takes_overwrite(row: PlannedSessionRow, *, newest: bool, today: date) -> bool:
-    """Whether an overwrite of the stored session `row` is taken on the athlete's `today`:
+def takes_answer(row: PlannedSessionRow, *, newest: bool, today: date) -> bool:
+    """Whether an answer to the stored session `row` is taken on the athlete's `today`:
     whether a publish would send it (`decide.sent_by_a_publish`)."""
     return sent_by_a_publish(today, newest=newest, stands=row.stands, day=row.local_date)

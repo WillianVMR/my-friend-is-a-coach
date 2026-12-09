@@ -2,5 +2,5 @@
   "kind": "missing",
   "fields": [],
   "answer": "overwrite",
-  "takes_overwrite": true
+  "takes_answer": true
 }

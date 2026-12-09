@@ -17,7 +17,7 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { countOf, formatDateTime, formatDay, formatWeekday } from '../../format'
-import { useReturnFocus } from '../settings/returnFocus'
+import { useAnswerFocus } from './answerFocus'
 import { OutsideAnswers } from './OutsideAnswers'
 import styles from './planning.module.css'
 
@@ -31,8 +31,9 @@ type State =
   | { phase: 'check-failed'; error: unknown }
 
 /**
- * What a publish says after what it did when it could not look at the
- * calendar for outside edits (step 21 of stage 3): `looked` false.
+ * What a publish says after what it did when its check for outside edits
+ * did not run to its end (step 21 of stage 3): the server's `look_failed`,
+ * never `looked`, which is false too when there was nothing to look at.
  */
 const NOT_LOOKED_AFTER =
   'Intervals.icu could not be looked at for outside edits after it.'
@@ -127,7 +128,7 @@ export function PublishBlock() {
         {state.phase === 'done' && ranInWords(state.run)}
         {state.phase === 'checked' && checkedInWords(state.checked)}
       </p>
-      {state.phase === 'done' && !state.run.looked && (
+      {state.phase === 'done' && state.run.look_failed && (
         <p className={styles.says}>{NOT_LOOKED_AFTER}</p>
       )}
       {(state.phase === 'failed' || state.phase === 'check-failed') && (
@@ -257,7 +258,7 @@ function Outside({
 }) {
   const headingId = useId()
   // The answers ask the status again; the focus moves once it is shown.
-  const returnFocus = useReturnFocus(publishStatusKey, status)
+  const returnFocus = useAnswerFocus(publishStatusKey, status)
   const sent = status.unchanged > 0 || status.to_update > 0
   // Split by the server's answer alone, each in the server's order.
   const warning = status.outside.filter((one) => one.answer !== 'acknowledged')
@@ -279,7 +280,7 @@ function Outside({
       <OutsideAnswers
         id={one.id}
         outside={one}
-        takesOverwrite
+        takesAnswer
         returnFocus={returnFocus}
       />
     </li>

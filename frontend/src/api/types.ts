@@ -1522,8 +1522,11 @@ export interface SessionOutside {
   fields: DriftField[]
   /** Null until the athlete answers. */
   answer: DriftAnswer | null
-  /** Whether an overwrite is taken now: a publish would send the session. The server's. */
-  takes_overwrite: boolean
+  /**
+   * Whether an answer is taken now: a publish would send the session. A session a
+   * publish no longer sends keeps its mark and takes no answer. The server's.
+   */
+  takes_answer: boolean
 }
 
 /** One planned session of a generated week. */
@@ -1868,6 +1871,11 @@ export interface PublishRun {
   cannot: number
   /** Whether the calendar was read after the publish for the check for outside edits. */
   looked: boolean
+  /**
+   * Whether that check did not run to its end (the read failed, or another run held the
+   * lock); false when it had nothing to look at.
+   */
+  look_failed: boolean
 }
 
 /** What a check for outside edits did (POST /publish/check), in sessions. */

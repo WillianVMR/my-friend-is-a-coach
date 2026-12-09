@@ -176,7 +176,7 @@ describe('the mark', () => {
                 kind: 'missing',
                 fields: [],
                 answer: 'acknowledged',
-                takes_overwrite: true,
+                takes_answer: true,
               },
             },
             ...rest,
@@ -204,7 +204,7 @@ describe('the mark', () => {
       kind: 'differs',
       fields: ['title'],
       answer: null,
-      takes_overwrite: true,
+      takes_answer: true,
     }
     const marked = (calendar: Calendar): Calendar => ({
       ...calendar,
@@ -256,7 +256,7 @@ describe('the mark', () => {
                   kind: 'missing',
                   fields: [],
                   answer: null,
-                  takes_overwrite: true,
+                  takes_answer: true,
                 },
               })),
             })),
@@ -628,7 +628,11 @@ describe('a publish and the check after it', () => {
   it('says the calendar could not be looked at after it when the answer says so', async () => {
     const user = userEvent.setup()
     await openPlanning({
-      [PUBLISH]: json({ ...publishRunExample, looked: false }),
+      [PUBLISH]: json({
+        ...publishRunExample,
+        looked: false,
+        look_failed: true,
+      }),
     })
 
     await user.click(
@@ -643,6 +647,31 @@ describe('a publish and the check after it', () => {
         'Intervals.icu could not be looked at for outside edits after it.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says nothing of it when there was nothing to look at', async () => {
+    const user = userEvent.setup()
+    await openPlanning({
+      [PUBLISH]: json({
+        ...publishRunExample,
+        created: 0,
+        updated: 0,
+        unchanged: 0,
+        looked: false,
+        look_failed: false,
+      }),
+    })
+
+    await user.click(
+      within(await publishRegion()).getByRole('button', { name: 'Publish' }),
+    )
+
+    expect(
+      await within(publishBlock()).findByText(/^Published: /),
+    ).toBeInTheDocument()
+    expect(
+      within(publishBlock()).queryByText(/could not be looked at/),
+    ).toBeNull()
   })
 
   it('says nothing of it when the calendar was looked at, and asks the weeks again for their marks', async () => {
@@ -688,7 +717,7 @@ describe('the answers in the Publish block', () => {
           kind: 'differs',
           fields: ['start', 'text'],
           answer: 'acknowledged',
-          takes_overwrite: true,
+          takes_answer: true,
         } satisfies SessionOutside)
       },
     })
@@ -757,7 +786,7 @@ describe('the answers in the Publish block', () => {
           kind: 'missing',
           fields: [],
           answer: 'overwrite',
-          takes_overwrite: true,
+          takes_answer: true,
         } satisfies SessionOutside)
       },
     })
@@ -786,6 +815,132 @@ describe('the answers in the Publish block', () => {
     await waitFor(() =>
       expect(
         within(item).getByRole('button', { name: 'Acknowledge' }),
+      ).toHaveFocus(),
+    )
+  })
+
+  /**
+   * The weeks asked again answer only once the new status is shown, as a
+   * slower read does in a browser: the list's last render then comes before
+   * the answer has settled, and the focus must move all the same.
+   */
+  function heldWeeks() {
+    let release: () => void = () => {}
+    let times = 0
+    const handler: Handler = () => {
+      times += 1
+      const body = { weeks: [planWeeksExample.weeks[0]!] }
+      if (times === 1) return Response.json(body)
+      return new Promise<Response>((resolve) => {
+        release = () => resolve(Response.json(body))
+      })
+    }
+    return { handler, release: () => release() }
+  }
+
+  it('moves the focus to the button left once the weeks asked again answer after the status is shown, the session moved', async () => {
+    const user = userEvent.setup()
+    let answered = false
+    const weeks = heldWeeks()
+    const calls = await openPlanning({
+      [WEEKS]: weeks.handler,
+      [STATUS]: () =>
+        Response.json(
+          answered
+            ? status({
+                outside: [
+                  MISSING,
+                  ACKNOWLEDGED,
+                  { ...CHANGED, answer: 'acknowledged' },
+                ],
+                edited_outside: 3,
+                warning: 1,
+              })
+            : THREE,
+        ),
+      [`POST ${answerPath(CHANGED.id)}`]: () => {
+        answered = true
+        return Response.json({
+          kind: 'differs',
+          fields: ['start', 'text'],
+          answer: 'acknowledged',
+          takes_answer: true,
+        } satisfies SessionOutside)
+      },
+    })
+    const line = 'Wed 9 Dec 2026, 18:00 · Long intervals'
+
+    await user.click(
+      within(itemOf(await publishRegion(), line)).getByRole('button', {
+        name: 'Acknowledge',
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        within(
+          within(publishBlock()).getByRole('list', { name: 'Acknowledged' }),
+        ).getAllByRole('listitem'),
+      ).toHaveLength(2),
+    )
+    await waitFor(() => expect(asked(calls, WEEKS_PATH)).toHaveLength(2))
+    weeks.release()
+
+    await waitFor(() =>
+      expect(
+        within(itemOf(publishBlock(), line)).getByRole('button', {
+          name: 'Overwrite at the next publish',
+        }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it('moves the focus to the button left once the weeks asked again answer after the status is shown, the session stayed', async () => {
+    const user = userEvent.setup()
+    let answered = false
+    const weeks = heldWeeks()
+    const calls = await openPlanning({
+      [WEEKS]: weeks.handler,
+      [STATUS]: () =>
+        Response.json(
+          status({
+            outside: [
+              CHANGED,
+              { ...MISSING, answer: answered ? 'overwrite' : null },
+            ],
+            edited_outside: 2,
+            warning: answered ? 1 : 2,
+          }),
+        ),
+      [`POST ${answerPath(MISSING.id)}`]: () => {
+        answered = true
+        return Response.json({
+          kind: 'missing',
+          fields: [],
+          answer: 'overwrite',
+          takes_answer: true,
+        } satisfies SessionOutside)
+      },
+    })
+    const line = 'Thu 10 Dec 2026, 06:00 · Endurance ride outdoors'
+
+    await user.click(
+      within(itemOf(await publishRegion(), line)).getByRole('button', {
+        name: 'Overwrite at the next publish',
+      }),
+    )
+    expect(
+      await within(publishBlock()).findByText(
+        'Our version is sent at the next publish.',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(asked(calls, WEEKS_PATH)).toHaveLength(2))
+    weeks.release()
+
+    await waitFor(() =>
+      expect(
+        within(itemOf(publishBlock(), line)).getByRole('button', {
+          name: 'Acknowledge',
+        }),
       ).toHaveFocus(),
     )
   })
@@ -844,7 +999,7 @@ describe('the answers in the Publish block', () => {
         kind: 'differs',
         fields: ['start', 'text'],
         answer: 'acknowledged',
-        takes_overwrite: true,
+        takes_answer: true,
       } satisfies SessionOutside),
     )
     await waitFor(() => expect(asked(calls, STATUS_PATH)).toHaveLength(2))
@@ -874,7 +1029,7 @@ describe('the page of a planned session', () => {
           kind: 'differs',
           fields: ['text'],
           answer: null,
-          takes_overwrite: true,
+          takes_answer: true,
         }),
       ),
     })
@@ -894,15 +1049,15 @@ describe('the page of a planned session', () => {
     ])
   })
 
-  it('offers no overwrite when the server says it is not taken', async () => {
+  it('shows the mark, the sentence and what was answered, and neither answer, when the server says it takes none', async () => {
     stubBackend({
       [ME]: loggedIn,
       [SESSION]: json(
         detail({
           kind: 'missing',
           fields: [],
-          answer: null,
-          takes_overwrite: false,
+          answer: 'acknowledged',
+          takes_answer: false,
         }),
       ),
     })
@@ -910,7 +1065,14 @@ describe('the page of a planned session', () => {
     renderApp(PAGE)
 
     const sent = await screen.findByRole('region', { name: 'To be sent' })
-    expect(buttonsOf(sent)).toEqual(['Acknowledge'])
+    expect(screen.getByText('Edited outside')).toBeInTheDocument()
+    expect(
+      within(sent).getByText(
+        /^Its event is not on your Intervals\.icu calendar/,
+      ),
+    ).toBeInTheDocument()
+    expect(within(sent).getByText('You acknowledged this.')).toBeInTheDocument()
+    expect(within(sent).queryByRole('button')).toBeNull()
   })
 
   it('says nothing of outside edits for a session not marked', async () => {
@@ -934,7 +1096,7 @@ describe('the page of a planned session', () => {
             kind: 'differs',
             fields: ['text'],
             answer: answered ? 'acknowledged' : null,
-            takes_overwrite: true,
+            takes_answer: true,
           }),
         ),
       [`POST ${answerPath(ID)}`]: () => {
@@ -943,7 +1105,7 @@ describe('the page of a planned session', () => {
           kind: 'differs',
           fields: ['text'],
           answer: 'acknowledged',
-          takes_overwrite: true,
+          takes_answer: true,
         } satisfies SessionOutside)
       },
     })

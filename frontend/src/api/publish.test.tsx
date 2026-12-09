@@ -218,7 +218,7 @@ it('waits for a sleeping server and sends the answer again, which is safe twice'
 it.each([
   ['There is no such planned session', 404],
   ['That session is not marked as edited outside', 409],
-  ['A publish no longer sends that session, so it cannot be overwritten', 409],
+  ['A publish no longer sends that session, so it takes no answer', 409],
 ])(
   'repeats the server’s sentence of an answer refused: %s',
   async (detail, status) => {

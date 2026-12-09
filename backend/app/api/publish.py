@@ -89,6 +89,10 @@ class PublishRun(BaseModel):
     # edits; false when nothing was to look at or the read could not be made,
     # which does not fail the publish.
     looked: bool
+    # Whether that check did not run to its end: the read could not be made, in
+    # any way `intervals_client` turns into an HTTP error, or another run held the
+    # lock. False when the check found nothing to look at.
+    look_failed: bool
 
 
 class OutsideSession(BaseModel):
@@ -248,7 +252,9 @@ def publish_once(request: Request) -> PublishRun:
     lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
     the writes, never before. A check that cannot read, whatever way
     `intervals_client` turns into an HTTP error or the lock taken by another
-    run, does not fail the publish that worked: the answer says `looked` false.
+    run, does not fail the publish that worked: the answer says `looked` false
+    and `look_failed` true. A check with nothing to look at says `looked` false
+    and `look_failed` false.
     """
     settings: Settings = request.app.state.settings
     if not settings.allow_intervals_writes:
@@ -261,8 +267,8 @@ def publish_once(request: Request) -> PublishRun:
     try:
         looked = check(request.app.state.engine, lambda: intervals_client(request), now=now).looked
     except PublishAlreadyRunning, HTTPException:
-        looked = False
-    return PublishRun(**asdict(done), looked=looked)
+        return PublishRun(**asdict(done), looked=False, look_failed=True)
+    return PublishRun(**asdict(done), looked=looked, look_failed=False)
 
 
 _CANNOT_CHECK: dict[int | str, dict[str, Any]] = {
@@ -298,8 +304,8 @@ def run_check(request: Request) -> PublishChecked:
 _ANSWER_REFUSALS: dict[int | str, dict[str, Any]] = {
     404: {"description": NO_SUCH_SESSION},
     409: {
-        "description": "The session is not marked as edited outside, or an overwrite was asked "
-        "of a session a publish no longer sends; the sentence says which"
+        "description": "The session is not marked as edited outside, or a publish no longer "
+        "sends it, so it takes no answer; the sentence says which"
     },
 }
 
@@ -312,8 +318,9 @@ def answer_outside(
     `overwrite` sends our version again at the next publish.
 
     Refused in this order: 404 for no such session (or a deleted one), 409 for
-    a session not marked as edited outside, 409 for an overwrite of a session a
-    publish no longer sends. The same answer twice writes nothing. Sends nothing
+    a session not marked as edited outside, 409 for either answer to a session a
+    publish no longer sends (not standing, of an earlier plan, or on a day
+    outside the window). The same answer twice writes nothing. Sends nothing
     to Intervals.icu.
     """
     now = request.app.state.clock()
@@ -332,5 +339,5 @@ def answer_outside(
         kind=cast(Kind, given.kind),
         fields=[cast(DriftField, code) for code in given.fields],
         answer=cast(Answer | None, given.answer),
-        takes_overwrite=given.takes_overwrite,
+        takes_answer=given.takes_answer,
     )

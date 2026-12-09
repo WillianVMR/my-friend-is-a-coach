@@ -92,8 +92,9 @@ class SessionOutside(BaseModel):
     fields: list[DriftField]
     # Null until the athlete answers.
     answer: Answer | None
-    # Whether an overwrite is taken now: a publish would send the session.
-    takes_overwrite: bool
+    # Whether an answer is taken now: a publish would send the session. A session a
+    # publish no longer sends keeps its mark as found and takes no answer.
+    takes_answer: bool
 
 
 def edited_outside(
@@ -111,9 +112,7 @@ def edited_outside(
         kind=cast(Kind, found.kind),
         fields=[cast(DriftField, one) for one in found.fields],
         answer=cast(Answer | None, found.answer),
-        takes_overwrite=sent_by_a_publish(
-            today, newest=newest, stands=row.stands, day=row.local_date
-        ),
+        takes_answer=sent_by_a_publish(today, newest=newest, stands=row.stands, day=row.local_date),
     )
 
 

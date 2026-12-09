@@ -280,6 +280,7 @@ def counts(
     cannot: int = 0,
     *,
     looked: bool = False,
+    look_failed: bool = False,
 ) -> dict[str, int | bool]:
     return {
         "created": created,
@@ -288,6 +289,7 @@ def counts(
         "unchanged": unchanged,
         "cannot": cannot,
         "looked": looked,
+        "look_failed": look_failed,
     }
 
 

@@ -8371,6 +8371,7 @@ function publishRun(
         unchanged: 0,
         cannot: 0,
         looked: false,
+        look_failed: false,
       } satisfies PublishRun,
     }
   }
@@ -8405,6 +8406,8 @@ function publishRun(
       // The server reads the calendar after a publish when a session is published.
       looked:
         work.create.length + work.update.length + work.unchanged.length > 0,
+      // The invented Intervals.icu never fails a read.
+      look_failed: false,
     } satisfies PublishRun,
   }
 }
@@ -8457,12 +8460,11 @@ const NOT_EDITED_OUTSIDE = {
 const NOT_SENT_FROM_HERE = {
   status: 409,
   body: {
-    detail:
-      'A publish no longer sends that session, so it cannot be overwritten',
+    detail: 'A publish no longer sends that session, so it takes no answer',
   },
 }
 
-/** Whether a publish sends the session now, which an overwrite needs: in the window and standing. */
+/** Whether a publish sends the session now, which an answer needs: in the window and standing. */
 const sentByAPublish = (scene: PlanScene, id: string) =>
   inTheWindow(scene).some(({ one }) => one.id === id)
 
@@ -8473,7 +8475,7 @@ const outsideOf = (
   drift: Drift,
 ): SessionOutside => ({
   ...drift,
-  takes_overwrite: sentByAPublish(scene, id),
+  takes_answer: sentByAPublish(scene, id),
 })
 
 /**
@@ -8496,9 +8498,7 @@ function answerOutside(
   if (!known) return NO_SUCH_PLANNED_SESSION
   const drift = publishStateOf(scene, publishScene).outside.get(id)
   if (drift === undefined) return NOT_EDITED_OUTSIDE
-  if (answer === 'overwrite' && !sentByAPublish(scene, id)) {
-    return NOT_SENT_FROM_HERE
-  }
+  if (!sentByAPublish(scene, id)) return NOT_SENT_FROM_HERE
   drift.answer = answer
   return { status: 200, body: outsideOf(scene, id, drift) }
 }

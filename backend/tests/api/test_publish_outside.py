@@ -13,7 +13,7 @@ the mixed ride of the 15th cannot be sent.
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import httpx2
@@ -25,15 +25,20 @@ from sqlalchemy.orm import Session
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.db.models import PlannedSessionDrift
 from tests.api import test_publish as publishing
+from tests.api.made_up_plans import store_plan
 from tests.api.test_jobs import JOB_SECRET, WITH_THE_SECRET
 from tests.api.test_publish import (
     ALREADY_RUNNING,
+    CHECK_READ,
     NO_KEY,
     NOW,
     STATUS,
+    THIS_MONDAY,
     Clock,
     Weeks,
     counts,
+    easy,
+    reads_since,
     run,
     status_of,
 )
@@ -67,7 +72,7 @@ FRIDAY = datetime(2027, 1, 15, 15, 0, tzinfo=UTC)
 # The sentences, written out here rather than taken from the modules.
 NO_SUCH_SESSION = "There is no such planned session"
 NOT_EDITED_OUTSIDE = "That session is not marked as edited outside"
-NOT_SENT_FROM_HERE = "A publish no longer sends that session, so it cannot be overwritten"
+NOT_SENT_FROM_HERE = "A publish no longer sends that session, so it takes no answer"
 UNREACHABLE = "Intervals.icu could not be reached"
 
 
@@ -109,7 +114,7 @@ def a_differs(given: str | None) -> dict[str, Any]:
         "kind": "differs",
         "fields": ["text"],
         "answer": given,
-        "takes_overwrite": True,
+        "takes_answer": True,
     }
 
 
@@ -290,7 +295,7 @@ def test_an_overwrite_is_counted_to_send_and_the_publish_that_sends_it_clears_th
         "kind": "missing",
         "fields": [],
         "answer": "overwrite",
-        "takes_overwrite": True,
+        "takes_answer": True,
     }
     found = status_of(api)
     assert (found["to_update"], found["unchanged"], found["pending"]) == (1, 3, True)
@@ -365,35 +370,62 @@ def test_a_session_not_marked_is_refused_before_its_window_is_looked_at(
             )
 
 
-def test_an_overwrite_of_a_session_gone_by_is_refused_and_an_acknowledgement_taken(
+def drift_rows(engine: Engine) -> list[tuple[str, ...]]:
+    """Every stored row of `planned_session_drift` with its row version, to see that nothing
+    was written."""
+    with engine.connect() as connection:
+        return sorted(
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select planned_session_id::text, xmin::text, coalesce(answer, ''),"
+                    " coalesce(answered_at::text, '') from planned_session_drift"
+                )
+            )
+        )
+
+
+def refused_either_answer(api: TestClient, engine: Engine, session_id: uuid.UUID) -> None:
+    """Both answers to `session_id` are refused with the sentence and write nothing."""
+    before = drift_rows(engine)
+    for given in ("acknowledged", "overwrite"):
+        response = answer(api, session_id, given)
+
+        assert (response.status_code, response.json()) == (409, {"detail": NOT_SENT_FROM_HERE})
+    assert drift_rows(engine) == before
+    assert drift_answer(engine, session_id) == (None, None)
+
+
+def test_neither_answer_is_taken_for_a_session_gone_by(
     api: TestClient, engine: Engine, clock: Clock, edited: Weeks
 ) -> None:
     clock.now = FRIDAY
 
-    refused = answer(api, edited.a, "overwrite")
-    taken = answer(api, edited.a, "acknowledged")
-
-    assert (refused.status_code, refused.json()) == (409, {"detail": NOT_SENT_FROM_HERE})
-    assert taken.status_code == 200
-    assert taken.json() == {
-        "kind": "differs",
-        "fields": ["text"],
-        "answer": "acknowledged",
-        "takes_overwrite": False,
-    }
-    assert drift_answer(engine, edited.a) == ("acknowledged", FRIDAY)
+    refused_either_answer(api, engine, edited.a)
 
 
-def test_an_overwrite_of_a_session_skipped_is_refused(
+def test_neither_answer_is_taken_for_a_session_skipped(
     api: TestClient, engine: Engine, edited: Weeks
 ) -> None:
     with Session(engine) as session, session.begin():
         session.get_one(PlannedSessionRow, edited.a).status = "skipped"
 
-    response = answer(api, edited.a, "overwrite")
+    refused_either_answer(api, engine, edited.a)
 
-    assert (response.status_code, response.json()) == (409, {"detail": NOT_SENT_FROM_HERE})
-    assert drift_answer(engine, edited.a) == (None, None)
+
+def test_neither_answer_is_taken_for_a_session_of_an_earlier_plan(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID, edited: Weeks
+) -> None:
+    # The week of the 11th generated again: the 14th's ride is of an earlier plan now.
+    store_plan(
+        engine,
+        athlete_id,
+        THIS_MONDAY,
+        [easy(date(2027, 1, 16), time(9, 0), 40, "Made-up ride of the 16th")],
+        made_at=LATER,
+    )
+
+    refused_either_answer(api, engine, edited.a)
 
 
 def test_an_answer_that_is_not_one_of_the_two_is_refused(api: TestClient, edited: Weeks) -> None:
@@ -412,7 +444,7 @@ def test_a_publish_that_worked_is_not_failed_by_a_check_that_cannot_read(
 
     done = run(api)
 
-    assert done == counts(created=4, cannot=1, looked=False)
+    assert done == counts(created=4, cannot=1, look_failed=True)
     assert [event["external_id"] for event in calendar.events] == [
         str(weeks.a),
         str(weeks.b),
@@ -427,7 +459,27 @@ def test_a_publish_that_worked_is_not_failed_by_a_rate_limit_on_the_check(
 ) -> None:
     calendar.fault_every("list_events", Fault.answer(429, headers={"Retry-After": "120"}))
 
-    assert run(api) == counts(created=4, cannot=1, looked=False)
+    assert run(api) == counts(created=4, cannot=1, look_failed=True)
+
+
+def test_a_publish_with_nothing_to_look_at_says_the_look_did_not_fail(
+    api: TestClient, engine: Engine, calendar: FakeCalendar, clock: Clock, weeks: Weeks
+) -> None:
+    run(api)
+    # Every session sent is skipped: the next publish only removes their events.
+    with Session(engine) as session, session.begin():
+        for one in (weeks.a, weeks.b, weeks.c, weeks.d):
+            session.get_one(PlannedSessionRow, one).status = "skipped"
+    clock.now = LATER
+    requests = len(calendar.requests)
+
+    done = run(api)
+
+    assert done == counts(removed=4, cannot=1)
+    assert (done["looked"], done["look_failed"]) == (False, False)
+    # The check had nothing to read.
+    assert CHECK_READ not in reads_since(calendar, requests)
+    assert reads_since(calendar, requests) != []
 
 
 def test_a_publish_marks_what_its_check_finds(
@@ -496,10 +548,10 @@ def test_the_session_page_the_weeks_and_the_calendar_say_edited_outside(
     }
     assert on_the_calendar == by_id
     missing = api.get(f"{SESSIONS}/{edited.b}").json()["edited_outside"]
-    assert missing == {"kind": "missing", "fields": [], "answer": None, "takes_overwrite": True}
+    assert missing == {"kind": "missing", "fields": [], "answer": None, "takes_answer": True}
 
 
-def test_a_session_gone_by_says_it_takes_no_overwrite(
+def test_a_session_gone_by_says_it_takes_no_answer(
     api: TestClient, clock: Clock, edited: Weeks
 ) -> None:
     clock.now = FRIDAY
@@ -510,7 +562,7 @@ def test_a_session_gone_by_says_it_takes_no_overwrite(
         "kind": "differs",
         "fields": ["text"],
         "answer": None,
-        "takes_overwrite": False,
+        "takes_answer": False,
     }
 
 

@@ -32,9 +32,9 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
+import { useAnswerFocus } from './planning/answerFocus'
 import { OutsideAnswers } from './planning/OutsideAnswers'
 import { BRICK_NAMES, SESSION_SPORTS, sessionMarks } from './planning/words'
-import { useReturnFocus } from './settings/returnFocus'
 import titles from './Screen.module.css'
 
 /**
@@ -182,7 +182,7 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
   // An answer to an edit outside asks the session again; the focus moves once it is shown.
-  const returnFocus = useReturnFocus(plannedSessionKey(session.id), session)
+  const returnFocus = useAnswerFocus(plannedSessionKey(session.id), session)
   // Changed by hand, locked, skipped, breaking a rule, edited outside: words
   // read from the server's fields (rulings approved with the plan, step 12
   // of stage 3).
@@ -290,14 +290,14 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         )}
         {/*
          * Edited outside (spec 14.4, step 21 of stage 3): what the check
-         * found and the two answers, all the server's; an overwrite only when
-         * the server says it is taken.
+         * found and the two answers, all the server's; neither answer when
+         * the server says a publish no longer sends the session.
          */}
         {session.edited_outside !== null && (
           <OutsideAnswers
             id={session.id}
             outside={session.edited_outside}
-            takesOverwrite={session.edited_outside.takes_overwrite}
+            takesAnswer={session.edited_outside.takes_answer}
             returnFocus={returnFocus}
           />
         )}
