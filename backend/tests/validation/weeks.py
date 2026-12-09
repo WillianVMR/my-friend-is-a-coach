@@ -17,7 +17,15 @@ from app.athlete.availability import Limits, Window
 from app.athlete.week import week_of
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import Category, Environment, PhaseName, Sport
-from app.planner.model import Item, PlannedSession, PlannedStep, PlannedWeek, Reason, Snapshot
+from app.planner.model import (
+    EventDay,
+    Item,
+    PlannedSession,
+    PlannedStep,
+    PlannedWeek,
+    Reason,
+    Snapshot,
+)
 from app.validation.violation import Violation
 from app.validation.week import WeekContext, validate_week
 from tests.methodology.documents import document, three_sports, write
@@ -264,6 +272,7 @@ def context(
     fitness_before: float = 40.0,
     before: Sequence[PlannedSession] = (),
     planned_days: int = 7,
+    events: tuple[EventDay, ...] = (),
 ) -> WeekContext:
     """The week with a window from 05:00 to 23:00 every day unless told otherwise."""
     return WeekContext(
@@ -275,6 +284,7 @@ def context(
         fitness_before=fitness_before,
         before=before,
         planned_days=planned_days,
+        events=events,
     )
 
 

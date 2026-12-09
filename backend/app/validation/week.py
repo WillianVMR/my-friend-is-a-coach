@@ -33,9 +33,11 @@ from app.methodology.primitives import (
     MinHoursBetweenKeySessions,
 )
 from app.methodology.schema import Methodology, Sport
+from app.planner.events import keys_given_up
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
+    EventDay,
     PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
@@ -136,6 +138,9 @@ class WeekContext:
     days, from its Monday, the plan plans: seven, except in the week of an
     event, which plans only the days before it (spec 10.2). A week of fewer is
     not held to the least of key sessions (W-KEYS), and no other check reads it.
+    `events` are the events near the week, by their day (`EventDay`, step 15 of
+    stage 3, part 2), which W-KEYS, W-HARDROW and W-EVENT read through
+    `app.planner.events`; with none every check is what it was before them.
     """
 
     methodology: LoadedMethodology
@@ -144,6 +149,7 @@ class WeekContext:
     fitness_before: float
     before: Sequence[PlannedSession] = ()
     planned_days: int = 7
+    events: tuple[EventDay, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.fitness_before, bool) or not math.isfinite(self.fitness_before):
@@ -154,6 +160,10 @@ class WeekContext:
             or not 0 <= self.planned_days <= DAYS_IN_A_WEEK
         ):
             raise ValueError("the planned days are a whole number from 0 to 7")
+        if not isinstance(self.events, tuple) or not all(
+            isinstance(one, EventDay) for one in self.events
+        ):
+            raise ValueError("the events are a tuple of EventDay")
 
 
 def _absolute_seconds(day: date, seconds: int) -> int:
@@ -224,7 +234,9 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
             )
 
 
-def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> Iterator[Violation]:
+def _key_sessions(
+    week: PlannedWeek, phase: Methodology, planned_days: int, events: Sequence[EventDay]
+) -> Iterator[Violation]:
     """W-KEYS: the week's key sessions within `per_week.min..max`, and per sport at most
     `per_sport_max`.
 
@@ -233,20 +245,29 @@ def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> I
     plans fewer than seven days, the week of an event, is not held to the
     least: an event on a Monday makes a week of no session, and that is no
     fault. The most holds in every week.
+
+    The overall count is the week's key sessions and the B and C events on its
+    days, each of which stands for a key session (`keys_given_up`; the athlete,
+    2026-12-08, step 15 of stage 3): `below_min` and `above_max` read it, and it
+    is their measured. An A event is not counted. The per sport counts read no
+    event: an event is of no one sport here.
     """
     keys = [session for session in week.sessions if session.key]
+    count = len(keys) + keys_given_up(events, week.week.days)
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
-        yield violation("W-KEYS", "below_min", where, measured=len(keys), bound=bounds.per_week.min)
-    if len(keys) > bounds.per_week.max:
-        yield violation("W-KEYS", "above_max", where, measured=len(keys), bound=bounds.per_week.max)
+    if planned_days == DAYS_IN_A_WEEK and count < bounds.per_week.min:
+        yield violation("W-KEYS", "below_min", where, measured=count, bound=bounds.per_week.min)
+    if count > bounds.per_week.max:
+        yield violation("W-KEYS", "above_max", where, measured=count, bound=bounds.per_week.max)
     sports: tuple[Sport, ...] = get_args(Sport)
     for sport in sports:
-        count = sum(session.sport == sport for session in keys)
+        count_of_sport = sum(session.sport == sport for session in keys)
         most = bounds.per_sport_max.get(sport, 0)
-        if count > most:
-            yield violation("W-KEYS", f"{sport}_above_max", where, measured=count, bound=most)
+        if count_of_sport > most:
+            yield violation(
+                "W-KEYS", f"{sport}_above_max", where, measured=count_of_sport, bound=most
+            )
 
 
 def _spacing(
@@ -772,7 +793,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
-        *_key_sessions(week, phase, context.planned_days),
+        *_key_sessions(week, phase, context.planned_days, context.events),
         *_spacing(week, phase, before),
         *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
