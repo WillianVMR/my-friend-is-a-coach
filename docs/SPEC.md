@@ -2667,10 +2667,11 @@ my-friend-is-a-coach/
 │   │   │   ├── stored.py      # a message's parts as stored JSON
 │   │   │   ├── tool.py        # a tool, its refusal, the registry
 │   │   │   ├── sentences.py   # every fixed sentence of a turn
+│   │   │   ├── drafts.py      # the coach's drafts found in a conversation (step C3)
 │   │   │   ├── check.py       # the one command that makes a real call
 │   │   │   ├── prompts/       # coach.md, the stable instructions
 │   │   │   ├── providers/     # one adapter per provider: anthropic.py
-│   │   │   └── tools/         # the seven tools that read
+│   │   │   └── tools/         # the nine tools: eight read, one drafts (step C3)
 │   │   └── db/            # models and migrations
 │   └── tests/
 ├── frontend/              # React + TypeScript
@@ -2999,7 +3000,12 @@ quarter of an hour more. It adds a few minutes a day of runners.
   - `COACH_TURN_SECONDS`: the time bound of one request of a turn, 90 by default,
     from 10 to 600. It also bounds how long the library's client waits for one read
     of an answer, so in the worst case a turn lasts longer than this (15.5).
-  - `COACH_TOOL_ROUNDS`: the tool rounds of one turn, 8 by default, from 1 to 20.
+  - `COACH_TOOL_ROUNDS`: the tool rounds of one turn, 12 by default, from 1 to 20.
+    The default was 8 until step C3 of the coach, which raised it so that a
+    drafting turn can read and draft (a ruling of the orchestrator approved with
+    the plan, 2026-12-08). Provisional, **Verify**: no drafting turn has been
+    measured; the real-call check's third question and the athlete's first real
+    drafts settle it (15.5, R134).
   - `COACH_MAX_OUTPUT_TOKENS`: the most tokens one call of the provider may write,
     thinking included, 16000 by default, from 1000 to 64000.
   - `COACH_TURNS_PER_DAY`: the turns the athlete may start in a day of their
