@@ -26,6 +26,7 @@ from uuid import UUID
 
 from app.editing.commands import (
     AddSession,
+    ApplyThreshold,
     Change,
     ChangeLevel,
     Command,
@@ -34,6 +35,7 @@ from app.editing.commands import (
     LockSession,
     MoveSession,
     Origin,
+    RegenerateWeek,
     ReplaceSession,
     ResizeSession,
     RevertChange,
@@ -65,6 +67,9 @@ COMMAND_TYPES: dict[str, type[Command]] = {
     "unlock_session": UnlockSession,
     "add_session": AddSession,
     "revert_change": RevertChange,
+    # Step 14 of stage 3: commands that name nothing, stored as their type alone.
+    "regenerate_week": RegenerateWeek,
+    "apply_threshold": ApplyThreshold,
 }
 _TYPE_OF: dict[type[Command], str] = {kind: name for name, kind in COMMAND_TYPES.items()}
 

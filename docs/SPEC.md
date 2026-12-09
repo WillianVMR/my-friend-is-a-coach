@@ -1211,8 +1211,10 @@ history as built", below).
   gives, a skipped one among them, and its figures are of the sessions that stand
   (16). A week that was edited says no brick left out (10.2). Generate again of a
   week that holds a locked session is refused, and the screen shows the server's
-  sentence as any refusal (10.2, 16). What step 11 left to step 12, the editor,
-  the marks and the Publish block's words, is built below.
+  sentence as any refusal (10.2, 16); since step 14 of stage 3 that sentence names
+  "Make again", which keeps what is locked ("A week made again and thresholds
+  applied", below). What step 11 left to step 12, the editor, the marks and the
+  Publish block's words, is built below.
 - **The week brief** (the week brief of stage 3, 2026-12-08). That the athlete
   changes a week's brief on Planning was decided by the athlete on 2026-12-08;
   the words, the layout and how the form starts are rulings of the week brief
@@ -1429,9 +1431,10 @@ history as built", below).
     those of a week that was generated again, and of sessions skipped or
     deleted." (a ruling approved with the plan; 14.2).
   - **Still to come:** `RegenerateWeek`, which would make a week again around its
-    locked sessions, and `ApplyThreshold` (step 14). The history of changes, undo
-    and revert, written here as still to come, were built in step 13 of stage 3
-    ("The history as built", below). The mock's plan scenes `edited` (the
+    locked sessions, and `ApplyThreshold` (step 14), both built in step 14 of stage
+    3 ("A week made again and thresholds applied", below). The history of changes,
+    undo and revert, written here as still to come, were built in step 13 of stage
+    3 ("The history as built", below). The mock's plan scenes `edited` (the
     triathlon scene's week changed by hand, with a session moved and locked, one
     skipped and two warnings), `two-weeks` (this week under way, an earlier plan's,
     beside next week), `file-changed` (the edited scene with its file no longer
@@ -1537,6 +1540,81 @@ history as built", below).
     `?plan=two-weeks` and `?plan=file-changed` at 375, nothing wider than the
     screen. `?plan=removed` and `?plan=triathlon` were looked at by the piece's
     subagent alone.
+- **A week made again and thresholds applied, as built** (step 14 of stage 3,
+  2026-12-09). The athlete approved the step's plan as written on 2026-12-09
+  ("Approve as written") with four picks, marked "decided by the athlete on
+  2026-12-09, step 14 of stage 3"; a point marked "a ruling approved with the plan"
+  is the step's planner's and was approved with it, and one marked "a ruling of step
+  14 of stage 3" was made while building. What the two commands do is in 12.1 ("A
+  week made again and thresholds applied, as built"), the routes in 16. The screen
+  decides nothing by a date, a lock or a status: each button stands where the
+  options say its command is taken (`regenerates`, `applies_thresholds`, 12.3), and
+  every value and sentence is the server's (R15, a ruling approved with the plan).
+  - **Make again** (`MakeAgain.tsx`). "Make again" is a change of the week like any
+    other: previewed, in the History, undoable, inside the week's own plan, and it
+    works on a week under way (decided by the athlete on 2026-12-09, step 14 of
+    stage 3). The button stands in the row of the week's buttons, between "Add a
+    session" and "Remove this week". Pressed, it previews its one command at once,
+    with no question first, the impact panel being the confirmation, as for a skip
+    or an Undo; it says "Previewing…" while the preview is out, and a refusal is the
+    server's sentence, said as an alert under the row. A week that would come out
+    as it is offers no "Make again", since the command refuses it
+    (`changes_nothing`, R129).
+  - **The thresholds notice.** The week made with thresholds that no longer hold
+    (`thresholds_changed`, R13) keeps its first two sentences, "This week was made
+    with thresholds that no longer hold. Its targets stay as they were made.", and
+    no longer says "Generate again to plan it with the ones in force."; in its place
+    stands a button "Apply thresholds" where the options say an apply is taken. It
+    previews its one command at once in the impact panel, as "Make again" does, and
+    a refusal is said in the notice. When the event changed too
+    (`event_changed`, "The athlete's own split and the event", above), the event's
+    sentence stands inside the thresholds notice, after its first sentence and
+    before "Apply thresholds", in the same look; alone, the event's notice is as
+    the events step made it (a ruling of step 14 of stage 3, after the merge of the
+    events step). "Made from" still lists the thresholds the plan was made with
+    (R130).
+  - **The impact panel** is headed "Make this week again" for a week made again,
+    "Apply the thresholds in force" for thresholds applied, and "What this changes"
+    for every other change (a ruling of step 14 of stage 3). The preview of an apply
+    answers the thresholds before and after (R14, a ruling approved with the plan),
+    and the panel shows them in a table, "The thresholds now and after the change",
+    with "Now" and "After": a row for each threshold either side holds, named in
+    the words of Settings ("Bike FTP", "Bike LTHR", "Run threshold pace", "Swim
+    CSS", and "Run LTHR" since the merge of the Norwegian step), each value written
+    as Settings writes it, a dash for a side that holds none, and a row whose two
+    values are the same shown as the server gave it; nothing is compared (a ruling
+    of step 14 of stage 3). The rest of the panel is as for any change.
+  - **One action at a time**, as for every change: while a change of the week is
+    previewed or a request is out, both buttons wait and say why; after an apply,
+    answered or failed, everything an apply asks again is asked again
+    (`askAgainAfterEdit`), and the focus goes back to the button pressed when the
+    panel closes.
+  - **The History** says "Made again" and "Thresholds applied" for the two kinds
+    (`CHANGE_KINDS`, R16, a ruling approved with the plan); both take Undo and
+    Revert as any change. A week made again counts as changed by hand, since it
+    holds deleted sessions (`edited`, R9, a ruling approved with the plan).
+  - **Generate again** of a week that holds a locked session is still refused, and
+    says "That week holds a locked session. Make it again around what is locked, or
+    unlock it first." (R8, a ruling approved with the plan; 10.2).
+  - **The mock.** "Make again" is offered on a week that takes an edit, holds a day
+    from today on and was changed since it was generated or last made again: at
+    first under `edited`, `removed`, `history` and `thresholds`, under any other
+    scene once one of its weeks is changed, and never under `file-changed`. The
+    mock keeps the days gone by, the locked and the skipped sessions and a brick
+    with a locked leg, and makes the rest as the scene's Generate does, each easy
+    session one length shorter, a session made as one that stands being that
+    session. The scene `?plan=thresholds` is the triathlon scene's plan made with
+    thresholds that no longer hold, and offers "Apply thresholds" until it is
+    applied; applied, every standing session from today on is marked changed, the
+    swims' loads rise and their pages show the targets and text on the invented
+    thresholds in force. A revert sets either back. Every number is invented.
+  - **Looked at** on the mock only, never against a database, by the checker at
+    desktop and at phone width: `/planning?plan=thresholds` and
+    `/planning?plan=edited`. The look found three faults of the mock's invented
+    answers, fixed and looked at again: a rule shown broken that nothing broke,
+    "changed by hand" after thresholds were applied and undone, and the check of
+    whether a week made again is changed by hand, which rests on a replaced
+    session being deleted and a new one added (17).
 - **The coach** (step C1 of the coach, 2026-12-08). The coach's engine is built on
   the server alone (15). Since step C2 of the coach (2026-12-08) its panel is built,
   and it is the frame's, not Planning's: Planning shows nothing of the coach of its
@@ -2974,7 +3052,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling, and since the week brief of stage 3 brief), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other. Migration 0024 (`0024_plan_week_set_by_brief`, the week brief of stage 3, 2026-12-08) widens `ck_plan_week_set_by`, keeping its name, to take `brief`, a week whose target its brief set (only the week a plan generates can be, 10.2); no row changed. Its downgrade puts the check of 0014 back, which the database refuses while a week set in a brief is stored: a stored plan is not removed to make room. That `set_by` takes `brief`, by migration 0024, is a ruling approved with the plan |
 | `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); who made it as it is (`origin`), whether it is locked (`locked`) and its status (`status`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. Since step 19 of stage 3 a work step with a heart rate ceiling has one more key, `hr_ceiling`, `{"below_lthr", "beats"}`, `beats` null when the plan held no LTHR of its sport, and a snapshot has `run_lthr` (beats per minute) only when it holds one; a row without either is as before, and no migration came with them (9.5). On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0022 (`0022_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. `origin`, `locked` and `status` came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), each not null with a default, so every row stored before reads as Generate stored it: `origin` is `engine` for every session Generate stores and `manual` once a command changed it by hand; `locked` is false until a command locks it; `status` is `planned`, `skipped` (kept and marked, adding nothing to its week) or `deleted` (shown nowhere, its row kept) (decided by the athlete on 2026-12-07, step 11 of stage 3; 12.1, "Commands as built"). The table holds the two origins (`ck_planned_session_origin`) and the three statuses (`ck_planned_session_status`). Two questions are asked of a row, each in one place on the model, in a query or on a row: whether it stands (`PlannedSession.stands`: its status is `planned`) and whether it is listed (`PlannedSession.listed`: its status is not `deleted`). Whatever sums, checks, projects or publishes planned sessions reads those that stand; whatever shows them reads the listed ones and marks a skipped one (a ruling of step 11 of stage 3). Generate sets none of the three, the defaults standing; only `app/editing/store.py` changes them (below). The unit that is edited (12.1) and that is published |
 | `session_match` | planned session, activity, duration ratio, load ratio, compliance class | Section 13.1 |
-| `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. Since step 13 of stage 3 a revert (12.4, "Undo as built") is a row like any other, whose `commands` hold the one `revert_change` naming, by its id, the change it reverts; its `before` and `after` are the sessions it set back, as they were and as they became, as for any change. `reverted_by` is not built and will not be (a ruling approved with the plan of step 13 of stage 3, 2026-12-08): rows are only ever added, and whether a change is reverted is worked out when read from the plan's changes (`reverted` in `app/editing/history.py`). No migration came with step 13 |
+| `plan_change` | the plan (`plan_id`), when it was applied (`made_at`), actor, commands, before, after, violations, token | The history of 12.2: one row for each change applied to the sessions of the newest plan of a week, a change being a list of commands applied in order (12.1, "Commands as built"). It came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), empty. `made_at` is the application's clock. `actor` is `athlete`, the only actor the table takes (`ck_plan_change_actor`); the engine and the chat come with their stages. `commands` holds the list as it was sent, each command with its `type` and its fields; `before` every stored session the change touched, as it was, and `after` the same sessions as they became, then each session added, with its new id; `violations` the validator's violations of the week after the change, each with its invariant, case, where (week, day, start, step) and whether it was new, with no measured number and no sentence; and `token` the preview's (12.1), 64 lowercase hex characters (`ck_plan_change_token`). The shapes of the four JSON columns are `app/editing/stored.py`'s, which reads back only what it writes. A plan's changes are indexed in the order they were made (`ix_plan_change_plan_id_made_at`). It has a `created_at` like the other tables (a ruling of step 11 of stage 3). Only `app/editing/store.py` writes it, a row at a time, and no row is changed or deleted. Since step 13 of stage 3 a revert (12.4, "Undo as built") is a row like any other, whose `commands` hold the one `revert_change` naming, by its id, the change it reverts; its `before` and `after` are the sessions it set back, as they were and as they became, as for any change. `reverted_by` is not built and will not be (a ruling approved with the plan of step 13 of stage 3, 2026-12-08): rows are only ever added, and whether a change is reverted is worked out when read from the plan's changes (`reverted` in `app/editing/history.py`). No migration came with step 13. Since step 14 of stage 3 a week made again and thresholds applied (12.1) are rows like any other, whose `commands` hold the one `regenerate_week` or `apply_threshold`; a session a week made again adds is in `after` with its new id, and the week's thresholds are read from the newest applied change not reverted, nothing new being stored. No migration came with step 14 |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
@@ -6210,7 +6288,14 @@ screen in 4.2, the tables in 6.
      holds a session that is locked and listed, it is refused with "That week
      holds a locked session. Unlock it before the week is generated again.",
      whatever `replace` says (decided by the athlete on 2026-12-07, step 11 of
-     stage 3, until `RegenerateWeek` keeps locked sessions in step 14; 12.1). A
+     stage 3, until `RegenerateWeek` keeps locked sessions in step 14; 12.1).
+     Since step 14 of stage 3 the sentence is "That week holds a locked session.
+     Make it again around what is locked, or unlock it first." (R8, a ruling
+     approved with the plan): Generate still refuses such a week, and "Make
+     again" (`RegenerateWeek`, 12.1) is the way that keeps what is locked, as a
+     change of the week inside its own plan. Generate's refusals and their order
+     did not change with that step (`ALREADY_BEGUN`, then `HOLDS_LOCKED`, then
+     `ALREADY_PLANNED`). A
      locked session that was deleted does not refuse; one that was skipped does
      (a ruling of step 11 of stage 3). It comes after the refusal of a begun week
      and before that of a planned one (a ruling of step 11 of stage 3).
@@ -6765,7 +6850,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
   `asked_reading`, shared with `GET /plan/brief`. There is no dry run: Generate
   again replaces the week until it begins (a ruling approved with the plan). A
   week that has begun or holds a locked session is not made again from a changed
-  brief (R57, R63).
+  brief (R57, R63). Since step 14 of stage 3 "Make again" makes such a week again
+  around what is kept, with the brief stored with its plan, not a changed one
+  (12.1, R124).
 - **The routes** (16): `POST /plan/generate` takes `brief`, `GET /plan/brief`
   says what a brief may hold and what the methodology fills, and a generated week
   answers `set_by` and the brief it was made with.
@@ -6845,6 +6932,72 @@ while building.
 - **What it changed** for a plan with no split of the athlete's: nothing. Its
   weeks, ceilings and copy are byte for byte what they were, and the five
   reference weeks of 11.3 did not change.
+
+**A week built around kept sessions, as built** (step 14 of stage 3, 2026-12-09;
+the commands that use it in 12.1, "A week made again and thresholds applied, as
+built"). The week builder (`build_week`, `app/planner/week.py`) builds a week
+around sessions that are already there and stay exactly as they are, so that "Make
+again" is built by the builder itself, its rules written nowhere else. With nothing
+kept it is byte for byte what it was.
+
+- **What kept means** (`WeekInputs.kept`). A tuple of `PlannedSession`, each on a
+  day of the week, or the constructor refuses with a `ValueError` (a ruling of step
+  14 of stage 3). They may lie on any day of the week, the days after the planned
+  ones included, inside a window or not, and may break rules. The week built holds
+  every one of them untouched and the sessions the builder adds around them. A kept
+  session counts wherever a placed key session does: a session of its day and its
+  sport on that day, its time of its sport, its load of the week, its day a day with
+  a session for the long sessions' ties, and a session of its sport for `allocate`,
+  so that `W-LONG`'s comparison is the validator's own with the kept sessions in
+  the week. A window the time of a kept session overlaps is taken
+  (`free_windows` in `app/planner/schedule.py`, an end on the window's start not
+  overlapping, as `S-WINDOW` reads it): no key session is placed in it and it is no
+  easy slot. A day that holds a kept leg of a brick is closed to every session the
+  builder adds (`kept_brick_days`). A kept long ride's day is a long ride's day for
+  the long run's rule (`after_a_long_ride`).
+- **The baseline** (R5, a ruling approved with the plan). Every week judged holds
+  the kept sessions, and a violation counts against a placement or a week only when
+  its invariant, case and where are not among those of the week of the kept
+  sessions alone (`finding`, `_baseline`), for the rules of the whole week too
+  (`W-DIST`, `W-HOURS`, `W-RAMP` and the others). So a locked session that breaks a
+  rule is planned around and keeps its warning (12.3), and the week made is stored
+  with every violation it has. What the baseline can hide is in R121 and R122.
+- **A day's room beside kept sessions** (`_Search.room_beside_kept`, a ruling of
+  step 14 of stage 3). On a day that holds kept sessions, `place_keys` checks
+  itself that the day has room for one more session (`sessions_per_day_max`, a
+  brick's legs as one) and that a ride and a run do not meet there
+  (`NEVER_ON_ONE_DAY`), because the baseline would hide the fault of a session added
+  on a day the kept sessions already overfill or already hold the other sport. The
+  validator says the same of any other day. `no_window_for_a_key_session` reads the
+  windows the kept sessions leave free (a ruling of step 14 of stage 3), and
+  `no_week_passes` names only what is beyond the baseline.
+- **The key sessions** (R6, a ruling approved with the plan). Each count of the
+  week's key sessions includes the kept ones, and so do a brief's keys. The count's
+  templates are chosen as before; then one is dropped for each kept key session of
+  the same template, the first of its id among those chosen (a ruling of step 14 of
+  stage 3); a sport's most of key sessions counts its kept ones, so later templates
+  of a sport already full are dropped before the cut (a ruling of step 14 of stage
+  3); then the cut from the end until only the count less the kept remain. Two
+  counts that come to the same templates are built once (a ruling of step 14 of
+  stage 3).
+- **The long session.** A sport whose kept sessions hold one with the reason
+  `long` gets no long slot and no long session of a brief (R6). Otherwise a sport's
+  first easy slot is its long session when the week holds at least two easy
+  sessions of that sport, the kept ones of the sport that are not key counted with
+  the lengths laid (`fill_sessions`' `kept_easy`, 0 by default, a ruling of step 14
+  of stage 3), so that a kept leg of a brick does not turn the long ride into a
+  fill ride.
+- **Bricks.** A brick asked on a day that holds a kept session, or that has no
+  window, is left out (R6), as the builder leaves out any brick it cannot hold, with
+  `LEFT_OUT` ("Bricks as built", above).
+- **A week with nothing kept** is built byte for byte as before: 4,000 drawn weeks,
+  1,000 each of `week_inputs`, `sports_week_inputs`, `bricks_week_inputs` and
+  `brief_week_inputs`, answered by `build_week` and by `ceiling.heaviest` on `main`
+  at `542c011` and on the step's builder, compared equal, first for the builder's
+  piece and again after the fix of the long session beside a kept easy session; the
+  reference weeks of 11.3 written anew came out unchanged each time, and the seven
+  fixtures again after `main` (the Norwegian step) was merged in. A property holds
+  that a week with the field left empty is the week without it (11.2).
 
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
@@ -7680,6 +7833,49 @@ close to five minutes; drawn from the options since `45c06e6`, the four set asid
 4, 38, 37 and 18 examples for each 100 that pass, and the file takes about thirty
 seconds, as measured by the orchestrating session.
 
+**Added in step 14 of stage 3** (2026-12-09). In `backend/tests/strategies.py`,
+two new strategies: `kept_week_inputs` draws
+`brief_week_inputs`, builds its week, keeps each of its sessions by a drawn boolean
+(kept the first choice), adds one or two sessions of `sessions` on days of the week
+when the week was refused or by a drawn boolean (so kept sessions that break rules,
+lie outside every window or are of no file are drawn too), and at times moves one
+kept session to another day and quarter hour; it never discards. `redo_cases`
+draws a generated week as stored, the editing's `rebuild` being `brief_week_inputs`
+(without its brief when the builder makes no week of it) and the sessions the week
+the builder makes, with sessions of `sessions` added at times, then today, most
+often from the Monday to the Thursday, each session's origin, lock and status, and
+the thresholds in force: the week's own first, every threshold, or any. The
+properties:
+
+- a week with `kept` left empty is the week built without the field
+  (`backend/tests/planner/test_week_kept_properties.py`);
+- a week built around kept sessions is a week or a refusal of `SENTENCES`, never an
+  exception; it holds every kept session as it was, as many times as it was kept;
+  nothing added overlaps a kept session; and the validator finds in it nothing
+  beyond what the kept sessions break alone, by invariant, case and where (R5);
+- a session made from a template on one snapshot and set on another
+  (`on_thresholds`) is the session made from it on the other, over both shipped
+  files and made-up ones, drawn since the merge of the Norwegian step with heart
+  rate ceilings and the run's LTHR (`backend/tests/planner/test_on_thresholds.py`);
+- a week made again (`backend/tests/editing/test_redo_properties.py`) is refused
+  only as `no_day_left`, `week_not_made` (carrying the builder's refusal, and only
+  then) or `changes_nothing`, exactly when the options say it is not taken; it
+  leaves every kept session as it was and every replaced one as it was or deleted,
+  and nothing else; every session added is the engine's, not locked, planned, on a
+  day from today on in the week, overlapping no skipped session of its day, and
+  reads back from its stored form; made again from its own result it changes
+  nothing; and reverted the same day it leaves every session given as it was and
+  every session added deleted;
+- thresholds applied are refused only as `thresholds_cannot_make` or
+  `thresholds_already`, exactly when the options say it is not taken; they set
+  every standing session from today on to `on_thresholds` of it, on the thresholds
+  in force, and leave every other session as it was; and reverted the same day they
+  leave every session as it was.
+
+The two properties of the commands run on 300 examples each, three times the
+profile's (a ruling of step 14 of stage 3): about a third of the weeks drawn take
+each command, the others being refused.
+
 Later: every property listed at the top is now built. Every invariant holding, no
 session outside a window, the same plan from the same inputs and the infeasibility
 report are held for the week by the properties above, and a command undone by the
@@ -7908,8 +8104,8 @@ way: by submitting **commands**. Nothing writes to planned sessions directly.
 | `AddSession` / `DeleteSession` | |
 | `LockSession` / `UnlockSession` | Protect from, or expose to, the engine |
 | `RevertChange` | Set every session of a stored change back to how it was before it (built in step 13 of stage 3, 12.4) |
-| `RegenerateWeek` | Rebuild a week around its locked sessions |
-| `ApplyThreshold` | Accept a proposed threshold and recompute future targets |
+| `RegenerateWeek` | Rebuild a week around its locked sessions ("Make again", built in step 14 of stage 3: what it keeps is wider, below) |
+| `ApplyThreshold` | Accept a proposed threshold and recompute future targets ("Apply thresholds", built in step 14 of stage 3: it names no threshold and sets the week on those in force, below) |
 
 What stands for thresholds until `ApplyThreshold` (step 14 of stage 3):
 
@@ -7932,6 +8128,14 @@ What stands for thresholds until `ApplyThreshold` (step 14 of stage 3):
   (`thresholds_changed`, a ruling of step 11, to review). So a value confirmed
   while the week runs counts, and one that holds only from the Monday after does
   not. Nothing changes the week by itself.
+- Since step 14 of stage 3 (12.1, "A week made again and thresholds applied, as
+  built"): `ApplyThreshold` names no threshold and covers any confirmation, typed,
+  taken from Intervals.icu or proposed. It sets every standing session of the week
+  from today on on the thresholds in force today, and those become the week's
+  thresholds, which later edits make sessions with. Confirming a threshold stays
+  `POST /athlete/thresholds`, unchanged (R10). `thresholds_changed` now reads the
+  week's last day alone and compares with the week's thresholds (R13), so the "any
+  day of the week" above holds no longer. Still nothing changes the week by itself.
 
 What stands for Generate (step 11 of stage 2, and still since the commands of
 step 11 of stage 3): Generate is not a command, and nothing records it in
@@ -7940,7 +8144,10 @@ earlier one, the edits of its sessions included (6, 10.2). A planned week that h
 begun is refused instead of generated again (10.2), and since step 11 of stage 3
 so is a week that holds a locked session, until `RegenerateWeek` rebuilds a week
 around its locked sessions (step 14; decided by the athlete on 2026-12-07, step 11
-of stage 3; 10.2, R57). That a week can be replaced at all before stage 3, after a
+of stage 3; 10.2, R57). Since step 14 of stage 3 Generate still refuses such a
+week, its sentence naming "Make again" (R8), and `RegenerateWeek` makes the week
+again around what is kept as a change of the week, inside its own plan, not as a
+Generate (decided by the athlete on 2026-12-09, step 14 of stage 3). That a week can be replaced at all before stage 3, after a
 confirmation on the screen, reads "edits nothing before stage 3" (17, Planning)
 loosely: a ruling of step 11, to review, for a choice the athlete made on
 2026-12-04.
@@ -7953,7 +8160,10 @@ What stands for the week brief (the week brief of stage 3, 2026-12-08; 10.2, "Th
 week brief as built"): a brief is an input to Generate, not a command, and an
 edit reads none. A week that holds a locked session is not generated again from a
 changed brief (`HOLDS_LOCKED`, R57), nor one that has begun (`ALREADY_BEGUN`),
-until `RegenerateWeek` (step 14). The sports by day narrow only the windows
+until `RegenerateWeek` (step 14). Since step 14 of stage 3 `RegenerateWeek` makes
+such a week again with the brief stored with its plan, which binds it (decided by
+the athlete on 2026-12-09, step 14 of stage 3), not with a changed brief (R124).
+The sports by day narrow only the windows
 Generate builds with: an edit by hand is judged against the real windows, the
 weekly template's and the single days', as before (a ruling approved with the
 plan; R63). A level set by hand, as one set in a brief, carries to the next week's
@@ -7987,7 +8197,8 @@ ruling" was made while building and stays a ruling of step 11 of stage 3. The st
 built the server side alone: no screen (step 12, built since: 4.1, 4.2, and "The
 editor's reading as built", below), no history list and no undo (step 13, built
 since: 4.2, "The history as built", and 12.4, "Undo as built"), no
-`RegenerateWeek` and no `ApplyThreshold` (step 14). The commands
+`RegenerateWeek` and no `ApplyThreshold` (step 14, built since: "A week made again
+and thresholds applied, as built", below). The commands
 (`app/editing/commands.py`), the preview and its token (`app/editing/preview.py`)
 and the stored shapes of a change (`app/editing/stored.py`) are pure functions,
 with no table, no clock and no client. `app/editing/store.py` reads their inputs
@@ -8014,7 +8225,9 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
      next week's Generate reads. A deleted session is shown nowhere and its row
      stays. The event of either is removed at the next publish (14.2).
   5. A change by hand makes the session's origin `manual` and locks it. Until step
-     14, Generate again refuses a week that holds a locked session (10.2).
+     14, Generate again refuses a week that holds a locked session (10.2); since
+     step 14 of stage 3 it still does, and `RegenerateWeek` makes such a week again
+     around what is locked (below).
   6. An edit sends nothing to Intervals.icu. The publish status counts it at once;
      the next publish updates or removes the event (14.2).
   7. A session added or replaced is made with the thresholds the week was made
@@ -8032,7 +8245,8 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   `DeleteSession` (a ruling): no other command brings it back. Undo does, built
   in step 13 of stage 3: the revert of the change that skipped it sets it back to
   how it was (12.4, "Undo as built"). `RegenerateWeek` and `ApplyThreshold` are
-  step 14's.
+  step 14's, built since ("A week made again and thresholds applied, as built",
+  below); neither brings a skipped session back.
 - **The ten commands** of step 11 (a ruling approved with the plan; an eleventh,
   `RevertChange`, came with step 13 of stage 3, below and 12.4): `MoveSession`,
   `SwapSessions`, `ReplaceSession`, `ResizeSession` (easy sessions only, a ruling
@@ -8197,11 +8411,171 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   will not be (6). No actor
   but the athlete: the engine's and the chat's changes come with their stages.
   `RegenerateWeek` and `ApplyThreshold` are step 14's, and until then Generate
-  again refuses a week that holds a locked session (R57). A level set by hand does
+  again refuses a week that holds a locked session (R57); both were built in step
+  14 of stage 3 (below), and Generate still refuses that week. A level set by hand does
   not carry to the next week, since Generate gives no levels (R33); since the week
   brief of stage 3 it does, through the levels last planned (10.2, "The week brief
   as built"). A skipped session comes back only by undo, built in step 13 of stage
   3 (12.4, "Undo as built").
+
+**A week made again and thresholds applied, as built** (step 14 of stage 3,
+2026-12-09; the screen in 4.2, "A week made again and thresholds applied, as
+built", the builder's part in 10.2, "A week built around kept sessions, as built",
+the routes in 16). The athlete approved the step's plan as written on 2026-12-09
+("Approve as written") with four picks, marked "decided by the athlete on
+2026-12-09, step 14 of stage 3"; a point marked "a ruling approved with the plan"
+is the step's planner's and was approved with it, and one marked "a ruling of step
+14 of stage 3" was made while building. The two commands of the table that no step
+had built are commands like the eleven others (`app/editing/commands.py`): sent
+alone in a list, previewed, applied with the preview's token, stored as one
+`plan_change` row, listed in the week's history and reverted by `RevertChange`.
+Neither stores a new plan, neither sends anything to Intervals.icu, and no
+migration came with them. Every number of a week made again or of thresholds
+applied is the engine's (D1, D2).
+
+- **The four picks** (decided by the athlete on 2026-12-09, step 14 of stage 3):
+  1. "Make again" is a change of the week like any other: previewed, in the
+     History, undoable, inside the week's own plan. Generate again keeps refusing
+     a week that holds a locked session, and its sentence names the new way. It
+     works on a week under way.
+  2. "Make again" reads the brief the week was made with, as stored with its plan:
+     its split, sports by day, bricks and long sessions bind the rebuild; its key
+     sessions are the ones planned, less those kept; its load is already the
+     week's target.
+  3. Nothing of the days gone by is made up: the rest of the week aims at the
+     week's target less what the days gone by were planned to carry, sessions
+     skipped there included.
+  4. A skipped session from today on stays skipped, on record: the rebuild neither
+     brings it back nor counts it.
+- **Stored** (`app/editing/stored.py`): `RegenerateWeek` as `{"type":
+  "regenerate_week"}` and `ApplyThreshold` as `{"type": "apply_threshold"}`, with
+  no other field; the routes take the same (16).
+- **What a week made again keeps** (R1, a ruling approved with the plan): every
+  session of a day before today, whatever its status; from today on, every
+  standing session that is locked; every standing leg of a brick on a day where a
+  standing leg is locked (a brick is kept whole); every skipped and every deleted
+  session. Everything else that stands from today on is replaced; today is rebuilt,
+  as every edit reaches today (R2, a ruling approved with the plan).
+- **How it is made** (`RegenerateWeek`): by the week builder itself, from
+  `Editing.rebuild` changed in three things only: the kept sessions that stand are
+  its kept (10.2); every day before today has no window, an empty tuple, the day
+  not removed (a ruling of step 14 of stage 3); and the week's target is the
+  plan's less the planned load of the skipped sessions of days before today, never
+  below zero (pick 3), a standing session of those days being kept and counted by
+  the builder. A skipped session from today on is neither counted nor brought back
+  (pick 4): a window its time overlaps on its day is not handed to the builder
+  (`free_windows`), so nothing is planned in its place, and it counts for nothing
+  else (a ruling of step 14 of stage 3, to hold pick 4). Then (R3, a ruling
+  approved with the plan) each session the builder added that equals, as a planned
+  session, a replaced session not yet matched is that session, untouched, with its
+  id, origin and lock; each other one is added as the engine's, not locked and
+  planned, in the builder's order; and each replaced session not matched becomes
+  `deleted`, every other field as it was. A rebuild that changes nothing is
+  refused as `changes_nothing`. A week made again counts as changed by hand, since
+  it holds deleted sessions (`edited`, R9, a ruling approved with the plan). A
+  session with no id given to the commands is planned, and locked exactly when it
+  is `manual` (a ruling of step 14 of stage 3).
+- **What the rebuild reads** (R4, a ruling approved with the plan; `_rebuild` in
+  `app/editing/store.py`). From the plan as stored: its methodology file
+  (`FILE_CHANGED` refuses as for any edit), the outline's week from the plan's
+  generated week's row (phase, kind, planned days, target load, set by), the plan's
+  sports, the levels of its copy (a copy without `levels` reads as no level
+  raised, a ruling of step 14 of stage 3), the week's thresholds (R12, below), and
+  the brief of its copy with its bricks set to the bricks the week was asked
+  (`brief_planned`, `bricks_asked`, `_rebuild_brief`), so the bricks' cadence is
+  not decided again (pick 2). A copy with no brief and no brick asked gives no
+  brief, or, when the preferences now hold a brick, a brief that asks none, so a
+  brick added to the preferences after the plan was made is not asked of this week
+  (a ruling of step 14 of stage 3). The athlete's own split the plan was made with
+  is read from its copy (`split_planned`, as the builder's `shares`), not the
+  preferences as stored now, as the brief's split binds the rebuild (a ruling of
+  step 14 of stage 3, after pick 2, put to the athlete on 2026-12-09 and not yet
+  answered, R130). As stored now: each day's windows (the weekly template, the
+  single days and a day an event closes), the limits, the preferences, the fitness
+  before the week and the week before's standing sessions, read once through the
+  readers an edit is judged with (`_checked`, above). The key sessions are the
+  count's less those kept, by the builder's rule (R6, 10.2).
+- **Thresholds applied** (`ApplyThreshold`). It names nothing (R10, a ruling
+  approved with the plan): the server reads the thresholds in force today for the
+  plan's sports with Generate's own reader (`store.snapshot_in_force`, renamed from
+  `_snapshot`, nothing else of it changed), with the plan's own methodology file,
+  so a plan whose file reads the run's LTHR reads it as Generate does (the
+  Norwegian step of stage 3, brought in line by this step). Confirming a threshold
+  stays `POST /athlete/thresholds`, unchanged. It sets every standing session of a
+  day from today on, locked ones included, on those thresholds (R11, a ruling
+  approved with the plan) with the planner's `on_thresholds`
+  (`app/planner/sessions.py`): every step's target, inside a repeat too, resolved
+  anew by `resolve` (`targets.py`, the one place a target is resolved), a swim
+  step by distance given its seconds anew by `seconds_by_distance`, the planned
+  load worked out anew (`planned_load`, which only a swim's reads the thresholds
+  for), the snapshot the new one; and, since the merge of the Norwegian step, a
+  work step's heart rate ceiling keeps its beats below LTHR and has its beats
+  worked out anew against the new snapshot's LTHR of the session's sport
+  (`hr_ceiling_beats`, null without one; a step without a ceiling stays without).
+  Day, start, sport, environment, template, level, key flag, reason, category,
+  steps, origin, lock, status, title and place in a brick stay. Skipped and deleted
+  sessions and days gone by are not touched (R125). `can_set` says whether the
+  thresholds can set a session (every step's anchor has its threshold, a pace above
+  zero for a step against CSS, a step by distance at least a second); it is asked
+  of every session to set before any is set (a ruling of step 14 of stage 3).
+  Every standing session from today on holds the whole snapshot, so each is set
+  and listed in the change whichever threshold moved (R127).
+- **The week's thresholds** (R12, a ruling approved with the plan;
+  `week_thresholds` in `app/editing/history.py`): those of the newest change whose
+  commands are one `ApplyThreshold` and that is not reverted, read from the
+  snapshot of the first session of its `after`, else the plan's snapshot, the
+  thresholds the week was made with. Worked out from the stored changes; no column
+  says it. They are `Editing.snapshot`, so every later edit and "Make again" make
+  sessions with them (the snapshot of decision 7 above, which they are until an
+  apply stands), and the
+  store reads them for a plan in one query (`week_thresholds_of`). With no apply,
+  every editing is as before.
+- **What the commands are applied in.** `Editing` gains `rebuild`, the week as the
+  builder takes it with nothing kept, and `thresholds`, the thresholds in force
+  today, both None by default and filled by `read_week` alone. A command that needs
+  one in an editing without it is the caller's fault and raises, before any refusal
+  is looked at, and the options then say False (a ruling of step 14 of stage 3).
+  Its constructor refuses a `rebuild` of another methodology, phase, week, sports
+  or snapshot than its own.
+- **The refusals** (R7, a ruling approved with the plan), each a fixed sentence of
+  `SENTENCES` with no number, nothing of the athlete's and no full stop. The three
+  kinds that stand alone are checked before any command is applied, in the order
+  revert, regenerate, apply, each at the index of the first command of its kind
+  (rulings approved with the plan); the six new cases stand after `past_change` and
+  before `changes_nothing` in the order of checks: `regenerate_not_alone` "A week
+  is made again in a change of its own"; `no_day_left` "That week has no day left
+  to plan", when today is after the week's last day; `week_not_made` "No week can
+  be made around the sessions kept", when the builder refuses, said only when no
+  refusal of the builder is carried; `apply_not_alone` "Thresholds are applied in
+  a change of their own"; `thresholds_cannot_make` "The thresholds in force cannot
+  make a session of this week" (a confirmed threshold is never removed, so it
+  should not happen, and is a refusal, not a fault); and `thresholds_already`
+  "This week is already on the thresholds in force", when no session would change,
+  a week with nothing standing from today on included (a ruling of step 14 of
+  stage 3). A week the builder refuses carries the builder's refusal on the
+  commands' `Refusal` (`builder`), and `sentence_of` says it in the builder's own
+  sentence, what stood in the way included, as a refused Generate says it
+  (`refusal_text`), its last full stop dropped. Thresholds applied never reach
+  `changes_nothing`; a week made again that changes nothing does. The store's
+  refusals hold as for any change: `NOT_GENERATED`, `FILE_CHANGED` and, at an
+  apply, `NOT_AS_PREVIEWED`.
+- **Stored and published.** Both are stored by `apply_change` as every change, a
+  session added by a week made again written as the engine's and not locked. An
+  edit sends nothing; at the next publish (14.2) a replaced session that was
+  published is removed and the session added in its place is created, a new event
+  (R129), and a session set on other thresholds is updated under its
+  `external_id` when its event differs (R127).
+- **What `thresholds_changed` means now** (R13, a ruling approved with the plan;
+  `_made_from` in `app/api/plan.py`): the thresholds in force on the last day of
+  the plan's generated week, by what is confirmed now, are not the week's
+  thresholds, for every threshold the plan is made with by its sports and, for a
+  plan that read it, the run's LTHR; one that appears where the week's had none,
+  or the reverse, counts. This replaces "on any day of the week, Monday to Sunday"
+  (above), since after an apply an earlier day of the week would keep saying the
+  thresholds changed (R128).
+- **What was left.** "Made from" on Planning still lists the thresholds the plan
+  was made with, after an apply too (R130). The coach's prompt is not touched (R17,
+  a ruling approved with the plan) and does not name the two commands.
 
 **The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
 4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
@@ -8238,6 +8612,14 @@ date, a status or a key flag (a ruling approved with the plan).
   offers these and types no length, though a command takes any whole number of
   minutes (a ruling approved with the plan; R83). How many levels a key template
   has is given; its length follows its level.
+- **The week's two takes** (step 14 of stage 3; R15, a ruling approved with the
+  plan). The options also answer whether the week can be made again
+  (`regenerates`) and set on the thresholds in force (`applies_thresholds`):
+  whether `[RegenerateWeek()]` and `[ApplyThreshold()]` are applied now, asked of
+  `apply` itself, and false when the editing lacks the rebuild or the thresholds.
+  So a week whose rebuild would change nothing, or that is already on the
+  thresholds in force, offers neither, and the properties of 11.2 hold each take
+  against its command. A file not installed as it was answers both false.
 - **`GET /commands/options`** (16) reads the week as the commands read it
   (`read_week` in `app/editing/store.py`), writes nothing and takes no lock. A
   week whose methodology file is not installed as it was answers `refused` with
@@ -8401,10 +8783,22 @@ migration.
 - **What was left.** No "why" is stored for a change made by hand, so the history
   gives none (R105). Only this week's and next week's history is on a screen,
   since it is on Planning alone; the route answers any generated week (R104).
-  `RegenerateWeek` and `ApplyThreshold` are step 14's. The engine's and the chat's
+  `RegenerateWeek` and `ApplyThreshold` are step 14's, built since (below). The engine's and the chat's
   changes come with their stages. The coach's prompt
   (`backend/app/chat/prompts/coach.md`, lane A's file, at its ceiling of words)
   does not name Undo and Revert: said here, not changed by this step.
+- **A week made again and thresholds applied** (step 14 of stage 3, 2026-12-09;
+  12.1, "A week made again and thresholds applied, as built"). Both are reverted
+  like any change, through the same preview and apply, and the History offers Undo
+  and Revert on them as on any change (R16, a ruling approved with the plan). The
+  revert of a week made again sets every session it replaced back to exactly what
+  it was, from deleted to as before, and deletes every session it added. The
+  revert of thresholds applied sets every session it set back to its old targets,
+  seconds and load; and since the week's thresholds are those of the newest apply
+  that is not reverted (R12), once it is reverted the week's thresholds are those
+  of the apply before it that stands, else the plan's, and later edits make
+  sessions with those again. A revert of that revert makes the apply stand again.
+  Nothing is stored for it: it is worked out from the stored changes each time.
 
 ---
 
@@ -8738,7 +9132,13 @@ below; only what the job answers differs (5.5).
   its status, so that such an event can be removed. Nothing else of the publisher
   changed: the order of a run, the hash, what an event says and the routes are as
   below. Since step 13 of stage 3 a revert is an edit like any other, and the
-  publisher did not change for it (12.4, "Undo as built").
+  publisher did not change for it (12.4, "Undo as built"). Since step 14 of stage
+  3 so are a week made again and thresholds applied, which send nothing either
+  (12.1, "A week made again and thresholds applied, as built"): at the next
+  publish a replaced session that was published, now deleted, has its event
+  removed and the session added in its place is created, a new event (R129); a
+  session set on other thresholds keeps its id and is updated under its
+  `external_id` when its hash differs (R127). The publisher did not change.
 - **What an event says.** `category` `WORKOUT`; `type` `Ride`; `indoor` true on the
   trainer and false outdoors; `name` the session's title, as stored; `description`
   its workout text (14.3); `start_date_local` its day and start on the athlete's
@@ -9742,7 +10142,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Methodologies | `GET /methodologies` (those installed and the athlete's choice), `GET /methodologies/{id}` (what one holds), `PUT /methodologies/chosen` (choose one) |
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
-| Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3) |
+| Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; matches come in stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
@@ -9943,7 +10343,9 @@ keeps its source, so it is safe to send again.
   they read committed rows. Instead, both rebuilds wait for one that is running.
 - The spec had no route that writes a threshold. It counted on the
   `ApplyThreshold` command (12.1), and commands come in stage 3. Until then,
-  confirming is this route.
+  confirming is this route. Since step 14 of stage 3 `ApplyThreshold` is built,
+  names no threshold and sets a generated week on those in force; confirming
+  stays this route, unchanged (R10).
 
 **`POST /athlete/thresholds/css-from-test`** (step 2 of stage 3) takes
 `{"time_400m": ..., "time_200m": ...}`, the two test times as the athlete writes
@@ -10244,7 +10646,12 @@ writes nothing.
   `made_from` holds `run_lthr` too, the run's LTHR, null unless the plan's snapshot
   holds it, so null for a plan that read none or for which none was confirmed, and
   `thresholds_changed` compares it for a plan that read it (9.5). `GET /plan/weeks`
-  gives no run's LTHR.
+  gives no run's LTHR. Since step 14 of stage 3 `thresholds_changed` is true when,
+  on the last day of the plan's generated week, a threshold the plan is made with,
+  by what is confirmed now, is not the one of the week's thresholds (those of the
+  newest "Apply thresholds" not reverted, else the plan's snapshot; R13, 12.1), the
+  run's LTHR included for a plan that read it; `made_from`'s thresholds stay those
+  the plan was made with (R130).
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -10271,7 +10678,9 @@ theirs). They are checked in this order:
 - since step 11 of stage 3, "That week holds a locked session. Unlock it before
   the week is generated again", when the plan made is not the one that holds the
   week and that plan's week has a session that is locked and not deleted, whatever
-  `replace` says (10.2, `HOLDS_LOCKED`);
+  `replace` says (10.2, `HOLDS_LOCKED`); since step 14 of stage 3 the sentence is
+  "That week holds a locked session. Make it again around what is locked, or
+  unlock it first" (R8), in the same place;
 - "That week is already planned. Generating it again replaces it", when the week
   is planned, the plan made is not the one that holds it, and `replace` is false.
 
@@ -10511,7 +10920,10 @@ field is refused, a ruling of step 11 of stage 3): `move_session` (`session`, `d
 `unlock_session` (`session`), `add_session` (`day`, `start`, `template`, `level`,
 `seconds`), and, since step 13 of stage 3, `revert_change` (`change`, the id of a
 stored change of the week's current plan, as `GET /changes` lists it), which stands
-alone in its list (12.4, "Undo as built"). A session is named by its id, as the
+alone in its list (12.4, "Undo as built"), and, since step 14 of stage 3,
+`regenerate_week` ("Make again") and `apply_threshold` ("Apply thresholds"), each
+with no other field and each alone in its list (12.1, "A week made again and
+thresholds applied, as built"). A session is named by its id, as the
 plan's routes list it; a day is `YYYY-MM-DD`; a start is `HH:MM` on the athlete's
 clock, read as a window's start is; a template is its id in the methodology file; a
 level is the index of one of the template's levels. The `level` of `replace_session`
@@ -10533,7 +10945,13 @@ at the same place, always false on `before`. Since step 12 of stage 3 a side's
 session also answers `changed`, whether the change touches it: on `before` a session
 it moves, alters or takes away, on `after` one it adds or alters (12.3, "The
 editor's reading as built"; not part of the token); and its `warned` is by that
-side's own violations (a ruling of step 12 of stage 3).
+side's own violations (a ruling of step 12 of stage 3). Since step 14 of stage 3
+the preview also answers `thresholds`: for a list that is exactly one
+`apply_threshold`, `before`, the week's thresholds, and `after`, the thresholds in
+force today for the plan's sports, each as a session's snapshot (`ftp`, `lthr`,
+`threshold_pace`, `css` and `run_lthr`, each null when not held), the store's read
+(R14, a ruling approved with the plan; the exact list a ruling of step 14 of stage
+3); null for every other preview.
 
 **`POST /commands/apply`** takes the same body and `token`, the preview's, 64
 lowercase hex characters (any other is the framework's own 422). It stores the
@@ -10554,7 +10972,14 @@ that cannot be applied is a 422 with its sentence of 12.1, which has none to dro
 (the statuses are a ruling of step 11 of stage 3); so is a revert refused, with one
 of its four sentences of 12.4: "A change is reverted on its own", "There is no such
 change of this week", "The sessions of that change are already as they were before
-it" and "A change that reaches a day that has passed is not reverted".
+it" and "A change that reaches a day that has passed is not reverted". Since step
+14 of stage 3 so are a week made again and thresholds applied, with one of the six
+sentences of 12.1 ("A week is made again in a change of its own", "That week has
+no day left to plan", "No week can be made around the sessions kept", "Thresholds
+are applied in a change of their own", "The thresholds in force cannot make a
+session of this week", "This week is already on the thresholds in force") or, for
+a week the week builder refuses, the builder's own sentence as a refused Generate
+says it, without its last full stop (`sentence_of`).
 
 **`GET /commands/options`** (step 12 of stage 3) takes `week_start`, the Monday of
 a generated week, and answers what an edit of that week may hold now
@@ -10584,7 +11009,10 @@ Intervals.icu nothing, and is behind the login like the other two. It answers:
   `key`, `levels` (how many, null for a key template without levels and for an
   easy one) and `lengths` (an easy template's seconds, five minutes apart, null
   for a key one, whose level sets its length);
-- `adds`: whether a session can be added, a day being open and a template there.
+- `adds`: whether a session can be added, a day being open and a template there;
+- since step 14 of stage 3, `regenerates` and `applies_thresholds`: whether the
+  week can be made again and set on the thresholds in force now, as the commands
+  themselves answer (12.3), both false when `refused` is set.
 
 It answers 409, with a fixed sentence without its last full stop, "There is no
 athlete yet. Sync with Intervals.icu first" before the first sync and "That week
@@ -10612,7 +11040,8 @@ commands' routes. It answers:
   for a plan nobody changed, each with:
   - `id`, `made_at` (an instant, as stored, as every other instant of the API goes
     out; a ruling of step 13 of stage 3, 12.4) and `actor` (only `athlete` yet);
-  - `kinds`: the commands' `type`s, in the order they were sent;
+  - `kinds`: the commands' `type`s, in the order they were sent, since step 14 of
+    stage 3 `regenerate_week` and `apply_threshold` among them;
   - `reverts`: for a revert, the change it reverts, its `id` and `made_at`; null
     for any other change;
   - `reverted`: whether a revert of it stands that was not itself reverted;
@@ -13201,6 +13630,171 @@ athlete on 2026-12-08).
     backend suite on the lane's own test database, 6,404 passed, none failed.
   - **What is left:** Pyramidal's coach notes; the rest of step 19's list
     unchanged.
+- A week made again and thresholds applied (step 14; 4.2, 10.2, 11.2, 12, 14.2,
+  16, 18), on 2026-12-09. The two commands of 12.1's table that no step had built:
+  `RegenerateWeek`, "Make again", makes a generated week again around what is kept,
+  by the week builder itself; `ApplyThreshold`, "Apply thresholds", sets a week's
+  sessions from today on on the thresholds in force. Both are commands like the
+  eleven others, previewed, applied with the preview's token, stored as one
+  `plan_change` row, listed in the History and reverted by `RevertChange`; neither
+  stores a new plan (12.1, "A week made again and thresholds applied, as built";
+  10.2, "A week built around kept sessions, as built"; 4.2; 16). Planned on
+  2026-12-08 and orchestrated on Fable, written by subagents one writer at a time,
+  each piece's diff read and its checks run again by the orchestrating session
+  before the next. Branch `stage-3/regenerate`, cut from `main` at `542c011`, after
+  the history (PR 57). No migration, no new dependency, and nothing sent to
+  Intervals.icu.
+  - **Decided by the athlete** with the step's plan, approved as written on
+    2026-12-09 ("Approve as written"), with four picks: "Make again" is a change of
+    the week like any other, previewed, in the History, undoable, inside the week's
+    own plan, Generate again still refusing a week that holds a locked session with
+    a sentence that names the new way, and it works on a week under way; it reads
+    the brief the week was made with, as stored with its plan, its split, sports by
+    day, bricks and long sessions binding the rebuild, its key sessions the ones
+    planned less those kept, its load already the week's target; nothing of the
+    days gone by is made up, the rest of the week aiming at the week's target less
+    what the days gone by were planned to carry, skipped sessions there included;
+    and a skipped session from today on stays skipped, on record, neither brought
+    back nor counted.
+  - **Rulings approved with the plan** (R1 to R17 of the plan): what is kept, every
+    session of a day before today, every standing locked session from today on,
+    every standing leg of a brick one of whose legs is kept, skipped and deleted
+    sessions, everything else standing from today on replaced (R1); today rebuilt
+    (R2); replaced sessions deleted, built ones added as the engine's and not
+    locked, a session built exactly as one that stands being that session, and a
+    rebuild that changes nothing refused as `changes_nothing` (R3); what the rebuild
+    reads from the plan as stored and what as stored now (R4); the builder's
+    baseline of what the kept sessions break alone, by invariant, case and where,
+    for the rules of the whole week too (R5); the week's count of key sessions with
+    the kept ones in it, the long session of a sport whose kept sessions hold one,
+    and a brick on a day with a kept session or no window left out (R6); the
+    refusals of "Make again" in their place, its builder's refusal in the builder's
+    own sentence (R7); `HOLDS_LOCKED` and `ALREADY_BEGUN` staying Generate's, the
+    first's sentence naming "Make again" (R8); a week made again counting as
+    changed by hand (R9); "Apply thresholds" naming nothing and reading the
+    thresholds in force today with Generate's own reader, confirming staying
+    `POST /athlete/thresholds` (R10); what an apply sets and what it leaves, alone
+    in its list, refused when no session would change (R11); the week's
+    thresholds, from the newest apply not reverted, else the plan's, nothing new
+    stored (R12); `thresholds_changed` on the week's last day against the week's
+    thresholds (R13); the preview of an apply saying the thresholds before and
+    after (R14); "Make again" and "Apply thresholds" on Planning where the options
+    say, one action at a time (R15); "Made again" and "Thresholds applied" in the
+    History, each taking Undo and Revert (R16); and the coach's prompt not touched
+    (R17).
+  - **Rulings of step 14 of stage 3**, made while building; they remain rulings,
+    not the athlete's decisions: `WeekInputs.kept` a tuple, each on a day of the
+    week, or a `ValueError`; the template dropped for a kept key session the first
+    of its id among those chosen; a sport's most of key sessions counting its kept
+    ones, later templates of a sport already full dropped before the cut; two
+    counts that come to the same templates built once; `place_keys` checking a
+    day's count and its sports itself on days that hold kept sessions
+    (`room_beside_kept`), since the baseline would hide a session added on a day
+    the kept sessions already overfill; `no_window_for_a_key_session` reading the
+    windows kept sessions leave free; a sport's first easy slot its long session
+    when the week holds at least two easy sessions of it, the kept ones that are
+    not key counted (`kept_easy`); a skipped session from today on not brought
+    back, a window its time overlaps not handed to the builder, counting for
+    nothing else (to hold pick 4); an editing without its rebuild or its thresholds
+    raising for the command that needs it, the options saying false;
+    `thresholds_cannot_make` checked of every session before any is set, and a
+    week with nothing standing from today on answering `thresholds_already`; a
+    session with no id planned, and locked exactly when manual; the rebuild's days
+    before today with no window, an empty tuple, the day not removed; the two
+    properties of the commands on 300 examples; a copy with no brief and no brick
+    asked rebuilt with a brief that asks no brick when the preferences now hold
+    one (`_rebuild_brief`); a copy without `levels` read as no level raised; the
+    preview answering `thresholds` when the list is exactly one `apply_threshold`;
+    the History's words for the two kinds added with the types (piece 3), the type
+    check needing them; the impact panel's heading its own for the two commands,
+    "What this changes" for any other; the panel's thresholds table named in
+    Settings' words, a row when either side holds the value, a dash for a side
+    that holds none, a row whose values are the same shown as given; and, after
+    the merge of `main`, the athlete's own split of the plan's copy binding a week
+    made again (`split_planned`), as the brief's split does, put to the athlete on
+    2026-12-09 and not yet answered (R130), and the event's sentence standing
+    inside the thresholds notice when both changed, after its first sentence and
+    before "Apply thresholds", the event's notice alone as the events step made
+    it.
+  - **The pieces**, one commit each or with its fix: the week builder around kept
+    sessions (`5319c1b`); the two commands, pure, with `on_thresholds`,
+    `week_thresholds` and the options' two takes (`c11d071`), and two fixes, the long session beside a kept easy session and a skipped
+    session from today on not brought back (`cbd2333`); the editing store and the
+    routes, `read_week`'s rebuild and thresholds, `thresholds_changed` on the last
+    day and `HOLDS_LOCKED`'s sentence (`e3722b4`); Planning's "Make again", the
+    thresholds notice with "Apply thresholds", the impact panel and the mock's
+    scene `?plan=thresholds` (`086ae8e`), and three faults of the mock found by
+    looking at it (`2a37c8e`); `main` merged in at `8afefaa` (`86ed605`: the
+    Norwegian step, PR 59, and the events step, PR 58; seven conflicts, both sides
+    kept); the step brought in line with what they brought (`a912415`); `main`
+    merged in again at `60c7964` (Norwegian's coach notes, PR 60), with no
+    conflict; and these documents.
+  - **Brought in line with `main`** (`a912415`). `on_thresholds` sets a work
+    step's heart rate ceiling anew, its beats below LTHR kept and its beats from
+    `hr_ceiling_beats` against the new snapshot's LTHR of the session's sport;
+    the thresholds in force are read with the plan's own methodology file
+    (`snapshot_in_force(..., methodology)`), so a plan whose file reads the run's
+    LTHR gets it as Generate does; the preview's thresholds and
+    `thresholds_changed` hold the run's LTHR for a plan that read it, and the
+    impact panel's table names it "Run LTHR"; a week made again takes the athlete's
+    own split from the plan's copy; and the event's sentence stands inside the
+    thresholds notice when both changed (R126, R130).
+  - **How it was checked:** every run unpiped with its exit status read, on the
+    local test database `coach_lane_b_test` alone. Piece 1: the planner's and the
+    validation's tests, 1,771 passed; ruff, the format check and mypy clean; 4,000
+    drawn weeks (1,000 each of `week_inputs`, `sports_week_inputs`,
+    `bricks_week_inputs` and `brief_week_inputs`) built on `main` at `542c011` and
+    on the piece gave equal answers of `build_week` and `ceiling.heaviest`, run by
+    the checker; the five reference fixtures written anew came out unchanged.
+    Piece 2 with its fix: the editing's, the planner's and the validation's tests,
+    2,041 passed, run again by the checker; the comparison of 4,000 drawn weeks
+    repeated on the fixed code, equal; the fixtures unchanged. Piece 3: the
+    editing's, the routes', the stored plan's, the publisher's and the coach's
+    tests, 2,533 passed, run again by the checker; the frontend's five checks, 965
+    tests. Piece 4: the frontend's five checks, 982 tests, run again by the
+    checker; the mock looked at by the checker at desktop and phone width
+    (`/planning?plan=thresholds`, `/planning?plan=edited`), which found three
+    faults of the mock's invented answers (a rule shown broken that nothing broke,
+    "changed by hand" after thresholds applied and undone, and the check of
+    whether a week made again is changed by hand, which rests on a replaced
+    session being deleted and a new one added), fixed in `2a37c8e` and looked at
+    again. The merge and its follow-up: the planner's, validation's, editing's,
+    routes', publisher's, coach's and methodology's tests, 4,928 passed, and the
+    frontend's five checks, 1,041 tests, by the subagent that merged; the seven
+    reference fixtures written anew unchanged; ruff and mypy run again by the
+    checker. After the second merge: the methodology's tests, 570 passed. After
+    the documents' one docstring: ruff and the format check clean. Once on the
+    final code at `27006fc`, by the checker: the whole backend suite on the lane's
+    own test database, 6,800 passed in 19 min 36 s, exit 0; `ruff check`, `ruff
+    format --check` (428 files) and `mypy` (424 source files) clean; and the
+    frontend's five checks, lint, format check, type check and build clean and the
+    tests, 1,041 passed in 34 files. The comparison repeated after the merges, run
+    by the checker: the same 4,000 drawn weeks (1,000 each of `week_inputs`,
+    `sports_week_inputs`, `bricks_week_inputs` and `brief_week_inputs`) built on
+    `main` at `60c7964` and on the merged branch gave equal inputs and equal
+    answers of `build_week` and `ceiling.heaviest`, so a week with nothing kept is
+    still byte for byte what `main` builds after the Norwegian and the events steps
+    were merged in. Nothing reached
+    Intervals.icu, and no database but the local test one was touched. Admitted,
+    none of them a check: piece 1's subagent piped one early probe with `-n auto`,
+    which failed before testing anything (no xdist installed); piece 2's piped
+    three exploratory runs, a timing and two counts.
+  - **What it changed** for a week never made again and with no thresholds
+    applied: nothing on the plan's routes, the Calendar, Generate, the reference
+    weeks of 11.3, a ride's event or the stored copy of the inputs; every editing
+    is as before while no apply stands. `thresholds_changed` reads the week's last
+    day alone (R13, R128), and Generate's refusal of a week with a locked session
+    has its new sentence (R8). Planning has "Make again" under a week that takes it
+    and "Apply thresholds" in the thresholds notice.
+  - **What is left:** for the athlete after the deploy, to look at "Make again" and
+    "Apply thresholds" on Planning on a real week, and to answer the two questions
+    put on 2026-12-09: whether "Made from" should say the week's thresholds after an
+    apply, and whether a week made again takes the own split of the plan's copy
+    (R130). Still the athlete's, unchanged by this step: the review of the brick
+    athlete's reference weeks (11.3) and the walks of 14.5 for the run, swim and
+    brick rows. The step takes the risk numbers R121 to R130, R106 to R120 being
+    another lane's. Open: R121 to R130; R57, R60, R63, R81 and R82 brought up to
+    date. A short commit after this one records the whole backend suite's result.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -13296,13 +13890,13 @@ of it: it is stage 2.
 | R54 | A brick has no transition time, and its legs that are not the main one last their easy template's least (30 minutes for a run and for a swim in the Polarized file), defaults not reviewed against a source (R9). Nothing forbids a brick on the day before an A event, as the third reference athlete's event week shows (11.3). Found in the brick step of stage 3 | A brick's legs are planned shorter or closer together than a methodology built on bricks would plan them, and a brick may stand the day before a race | Open. A brick template of a methodology's own, with its transition and its legs' lengths, could come with Long distance (step 20, 9.6); whether a brick may stand before an A event is the athlete's to decide |
 | R55 | Few runs stand behind the run's heart-rate agreement: 6 runs were compared on 2026-12-07, against 66 swims, 53 other activities and 9 outdoor rides (8.5). Found in step 4 of stage 3 | A choice of the formula that suits runs less than the other sports would not show on 6 runs, and on the athlete's own LTHR and maximum heart rate of the run it reaches fitness and fatigue | Open. The data check compares every run with a heart-rate load of Intervals.icu's on each read, counted apart (8.8); as runs come in, the count says whether the formula holds for them. A variant chosen then is recorded next to the formula (`app/athlete/heart.py`) |
 | R56 | Our heart-rate load needs a weighting the athlete sets in the profile, one of the two published constants, and none is the default (3.1, 8.5). Found in step 4 of stage 3 | Until it is set no heart-rate load of ours is worked out or compared, and every activity that would have one brings Intervals.icu's load; the two constants give different loads, so a weighting that suits the athlete less moves every heart-rate load | Open, by design. Settings offers the two constants on equal terms with none, and the data check, once one is set, says how many heart-rate loads agree with Intervals.icu's in each group (4.3, 8.8). Changing it rebuilds every load and the daily series before the save answers |
-| R57 | Generate again refuses a week that holds a locked session, and a session changed by hand is locked (`HOLDS_LOCKED`, 10.2, 12.1). Found in step 11 of stage 3 | Once one session of a week is changed by hand, the week cannot be generated again to take a new input or threshold until the athlete unlocks every locked session of it, and Generate then replaces the whole week, the edits included | Open, decided by the athlete on 2026-12-07 until step 14: the refusal says to unlock, and `RegenerateWeek` (step 14) rebuilds a week around its locked sessions (12.1) |
+| R57 | Generate again refuses a week that holds a locked session, and a session changed by hand is locked (`HOLDS_LOCKED`, 10.2, 12.1). Found in step 11 of stage 3 | Once one session of a week is changed by hand, the week cannot be generated again to take a new input or threshold until the athlete unlocks every locked session of it, and Generate then replaces the whole week, the edits included | Open, decided by the athlete on 2026-12-07 until step 14: the refusal says to unlock, and `RegenerateWeek` (step 14) rebuilds a week around its locked sessions (12.1). Since step 14 of stage 3 "Make again" makes such a week again around what is kept, as a change inside its own plan, and the refusal says "That week holds a locked session. Make it again around what is locked, or unlock it first." (decided by the athlete on 2026-12-09, step 14 of stage 3; R8). Still open: a week made again keeps the brief of its plan (R124) |
 | R58 | A week whose methodology file is gone or has another hash than the one it was made with cannot be edited (`FILE_CHANGED`, 12.1), and once it has begun it cannot be generated again either (`ALREADY_BEGUN`, 10.2). Found in step 11 of stage 3 | A changed file installed, such as a number corrected after a review (R9), leaves the running week as it was made: none of its sessions can be moved, skipped or deleted until the week is over | Open. A week not yet begun can be generated again with the file installed now. Whether an edit may judge a week against the file installed now, or an earlier file be kept beside it, is not decided |
 | R59 | The preview projects fitness, fatigue and form on the week's Sunday by stepping planned load over all seven days from the day before the week, whatever of the week was already done (12.1, a ruling of step 11 of stage 3). Found in step 11 of stage 3 | In a week under way the figures are those of the plan, not of the training done in its first days: a session missed, or done harder than planned, on a day gone by does not show in them | Open. The token leaves the training done out, so reading the series up to its last day for the days already done, as Generate's fitness does for the days before the week, would not by itself refuse an apply |
-| R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Decided by the athlete on 2026-12-08, with the plan of step 12 of stage 3: a skip or a delete still does not lock, and the question before a week is replaced says, when the week Generate makes was changed by hand (`next.edited`), "This week holds changes made by hand. Replacing it drops them." (4.2). Since that step Generate again of an edited week makes it anew even from the same inputs (10.2). Still open: the edits a replace drops stay only in the earlier plan and its `plan_change` rows; since step 13 of stage 3 they can be read in the week's history, under the earlier plan, but not reverted (4.2, "The history as built"; decided by the athlete on 2026-12-08, step 13 of stage 3); and whether `RegenerateWeek` (step 14) keeps a week's skips and deletes as it keeps its locked sessions |
+| R60 | Generate again replaces a week whose edits are not locked: a skipped or a deleted session is not locked, and neither is a session unlocked after it was changed (10.2, "An edited week"; 12.1). Found while writing the documents of step 11 of stage 3 | A week replaced after a skip or a delete has the session back in the new plan; the edit stays only in the earlier plan and its `plan_change` rows, which no screen shows yet | Decided by the athlete on 2026-12-08, with the plan of step 12 of stage 3: a skip or a delete still does not lock, and the question before a week is replaced says, when the week Generate makes was changed by hand (`next.edited`), "This week holds changes made by hand. Replacing it drops them." (4.2). Since that step Generate again of an edited week makes it anew even from the same inputs (10.2). Still open: the edits a replace drops stay only in the earlier plan and its `plan_change` rows; since step 13 of stage 3 they can be read in the week's history, under the earlier plan, but not reverted (4.2, "The history as built"; decided by the athlete on 2026-12-08, step 13 of stage 3); and whether `RegenerateWeek` (step 14) keeps a week's skips and deletes as it keeps its locked sessions. Since step 14 of stage 3 it does: a week made again keeps its skipped and deleted sessions as they are, and does not bring a skipped one back (decided by the athlete on 2026-12-09, step 14 of stage 3, 12.1) |
 | R61 | The copy of a plan's inputs names the week before by its plan and its place in the cycle, not by its sessions, and since step 11 of stage 3 that plan's sessions change in place (10.2, "The place in the cycle"). Found while writing the documents of step 11 of stage 3 | Once the next week is generated, an edit of the week before that changes neither the fitness nor the reference load of the next week's copy (a session's start moved on its own day, or a session replaced by one of the same planned load on its day) leaves that week's Generate the same plan: it answers the stored week, made and checked against the week before as it was, and writes nothing, so the checks that look back across the two weeks (`W-SPACING`, `W-HARDROW`, `W-CROSS`, 11.1) are not made again | Open. A preview of a change to the next week checks it against the week before as it stands now (12.1). The copy could name the week before's newest change as well as its plan |
 | R62 | A brief's split steers only the easy training. The key sessions asked stay, and the walk of the easy training stops at the first state over the week's bounds (10.2, "The week brief as built"). Found in the week brief of stage 3 | A split far from the default can leave a sport with no easy session and the week lighter than it could be. The hand-worked case of `tests/planner/test_week_brief.py` with a split of 30% bike, 50% run and 20% swim plans no easy ride at all and 100 minutes of easy training where the top was 150, against 150 with no split | Open. What would settle it: the athlete looking at such weeks and deciding whether the split should bend once a sport cannot grow, as the sports' windows do when one is full (10.2), or the walk should go on past a state over the bounds |
-| R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide |
+| R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide. Decided by the athlete on 2026-12-09, step 14 of stage 3: "Make again" reads the brief stored with the plan, which binds the rebuild; a changed brief still needs Generate again (R124) |
 | R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
 | R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%, since step 15 of stage 3 `STEP_PERCENT` and `LEAST_PERCENT` in `app/athlete/split.py`, which the athlete's own split is held to too (3.4); the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2) |
 | R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (8), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
@@ -13320,8 +13914,8 @@ of it: it is stage 2.
 | R78 | The heart rate ceiling is shown and not checked (9.5). Found in step 19 of stage 3 | The check needs a planned session matched with its activity (13.1, stage 4); the ceiling is not on the watch or in Zwift; its 5 beats rest on no source that states them; and without lactate the targets set from FTP, threshold pace and CSS may sit above or below one athlete's true threshold (Jeffries 2021, Inglis 2020) | Open. The page of a planned session says the ceiling in beats, and where to confirm the LTHR when it cannot (4.1). Stage 4 holds a template's level when a key session went over it (13.2) |
 | R79 | What the Norwegian weeks hold that a coach might question (9.5). Found in step 19 of stage 3 | A recovery week keeps as many key sessions as its load allows, up to the file's three, a high one included (the builder's rule for every file, but the other two stop at two); the event week may hold a high session three days before the event; the 44 hours between key sessions rest on no source that states them and let Tuesday's session start 47 hours after Sunday's | Open, for the athlete. The 44 hours were the athlete's decision of 2026-12-08, against Stanley 2013's at least 48 hours after high-intensity work |
 | R80 | A week's warnings are the violations stored with its newest change, and are not judged again when read (`warnings`, 12.3, a ruling approved with the plan of step 12 of stage 3). Found in step 12 of stage 3 | A warning can be older than what it judges: a window, an input that is not a threshold, or the training done can have changed since the change was stored, so a rule shown broken may hold by now and one broken by now is not shown. A week never changed shows no warning at all, though it may break a rule by now. The made-up week of the route tests breaks `W-RAMP` before any edit | Open. The preview of a change judges the week afresh, and its "Rules broken now" says what the week breaks as it stands (4.2, 12.2). Since step 13 of stage 3 a revert is a change and stores the violations after it, so a week whose every change was undone shows those of its last revert (R103) |
-| R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week") |
-| R82 | An edited week whose inputs are unchanged and that holds a locked session now answers `HOLDS_LOCKED` to Generate again, where before step 12 of stage 3 it answered its stored plan (10.2, "An edited week"). Found in step 12 of stage 3 | Generate again of such a week, with or without `replace`, is refused with "That week holds a locked session. Unlock it before the week is generated again" where it answered the week as it stood and wrote nothing | Open, with step 14: unlock every locked session first, or wait for `RegenerateWeek`, which keeps locked sessions (R57). The answer that writes nothing stays for a week not edited, a lock alone included |
+| R81 | "Remove this week" deletes only the sessions of days from today on: those of days that have passed stay, and the question says so (decided by the athlete on 2026-12-08, step 12 of stage 3). A week under way that was removed cannot be generated again (`ALREADY_BEGUN`, 10.2). Found in step 12 of stage 3 | The rest of a week under way that was removed stays empty unless the athlete fills it by hand: the screen says "This week has begun, so it cannot be generated again. Add sessions by hand." (4.2) | Open, with step 14: `RegenerateWeek` would make the rest of such a week again. A week not yet begun that was removed is generated again from the same inputs (10.2, "An edited week"). Since step 14 of stage 3 "Make again" makes the rest of such a week again, from today on, aiming at the week's target less what the days gone by were planned to carry (decided by the athlete on 2026-12-09, step 14 of stage 3; 12.1) |
+| R82 | An edited week whose inputs are unchanged and that holds a locked session now answers `HOLDS_LOCKED` to Generate again, where before step 12 of stage 3 it answered its stored plan (10.2, "An edited week"). Found in step 12 of stage 3 | Generate again of such a week, with or without `replace`, is refused with "That week holds a locked session. Unlock it before the week is generated again" where it answered the week as it stood and wrote nothing | Open, with step 14: unlock every locked session first, or wait for `RegenerateWeek`, which keeps locked sessions (R57). The answer that writes nothing stays for a week not edited, a lock alone included. Since step 14 of stage 3 the refusal names "Make again", which keeps locked sessions (R8, R57) |
 | R83 | The editor offers an easy session's lengths five minutes apart, from its template's least rounded up to its most rounded down on the week builder's step (`lengths_of`, 12.3), and types none, though a command takes any whole number of minutes (12.1). Found in step 12 of stage 3 | A length between two steps, or outside the template's bounds, cannot be set from the screen, though the server would take it | Open, a default no source backs (R9): the step of five minutes is the week builder's own (`STEP`), and offering the lengths with none typed is a ruling approved with the plan of step 12 of stage 3 |
 | R84 | Small things of the editor, left as they are. Found in step 12 of stage 3 | Every 409 of an apply offers "Preview again", because `ApiError` carries no code that tells "no longer as previewed" from the others; a "Change" button's accessible name says the session's weekday and not its date, so this week's and next week's buttons can share a name, told apart by their week's heading; the link from a session's page to Planning ("Change it on Planning") carries no scene in the mock | Open, harmless: after another 409 the next preview refuses with the right sentence; the headings and the sections of the weeks set the two names apart; a scene is added to the address by hand |
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
@@ -13340,6 +13934,16 @@ of it: it is stage 2.
 | R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none (R80); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |
 | R104 | The history is on Planning alone, so only this week's and next week's is shown; an older week's stays stored and unshown, though `GET /changes` answers any generated week (4.2, 16). Found in step 13 of stage 3 | The changes of an older week cannot be read on a screen, nor reverted, which their days having passed would refuse anyway (R102) | Open: a place for an older week's history, the Calendar's week or a planned session's page, is for a later step |
 | R105 | A change made by hand stores no reason, so the history says no "why" and names no one, the athlete being the only actor yet (4.2, 12.4); and small things of the History, left as they are. Found in step 13 of stage 3 | The impact panel stands under the whole open History, so after Undo on a long list it is far below the button pressed; an entry that is reverted and already as it was says both "Reverted" and "The sessions of that change are already as they were before it."; a session of the history carries no "Breaks a rule" mark and no brick's place, the entry listing its rules, where the plan said "as the impact panel shows a session" (12.4); the mock's scene `history` is invented to show every state at once, and two of its entries are states the server would not give that week together (a refusal over a day that has passed on a day still ahead, and a later change on an add whose session is again as the add left it), while an apply in the mock refuses only an unknown change; the history's instants are written in the viewer's own time zone, not the athlete's calendar's as the plan said (12.4) | Open, harmless: the focus goes to the impact panel, which brings it into view; both statements are true; the rules broken are listed on the entry; the server's own states are held by tests; the two zones are the same unless the athlete looks from a device set to another. A reason comes with the engine's and the chat's changes, or when the athlete asks for one |
+| R121 | The baseline of a week built around kept sessions (R5 of step 14 of stage 3; 10.2, "A week built around kept sessions, as built") counts a violation only when its invariant, case and where are not among those the kept sessions break alone. Found in step 14 of stage 3 | A fault the builder adds where the kept sessions alone already break the same rule at the same place is hidden: a run of hard days already too long may be lengthened (`W-HARDROW` is reported once, at the first day beyond the most); a key ride added between a kept key run and a kept key ride already too close (`W-CROSS` is reported once a run; `W-SPACING` still catches it where spacing is checked); a rule of the whole week the kept sessions break alone may be made worse. A day's count and its sports are checked explicitly beside kept sessions (`room_beside_kept`), so those two cannot be hidden | Open: whether to tighten. The week is stored with every violation it has and shows them as warnings (12.3, R80) |
+| R122 | The search for key sessions judges a placement against the baseline (R121). Found in step 14 of stage 3 | It may miss a placement that would stand when a run of hard days merges into one the kept sessions already made too long, and so refuse a week, or plan fewer key sessions, where one exists; it never answers a week that does not stand | Open, rare: the builder's refusal is said in its own sentence, and the athlete can unlock a session and make the week again |
+| R123 | Kept sessions count for `W-LONG` like any session (10.2). Found in step 14 of stage 3 | A week with a kept ride may get a shorter long ride than a free week, or no easy ride of that sport, and end under its target | Open: what the validator measures is the week as it will be; the athlete sees the load in the preview before applying |
+| R124 | "Make again" reads the brief of the plan's copy and the levels of the copy, not a new brief (decided by the athlete on 2026-12-09, step 14 of stage 3, for the brief). Found in step 14 of stage 3 | A week whose athlete wants another brief is not made with it by "Make again": it must be generated again, which a locked session refuses until unlocked (`HOLDS_LOCKED`) and a week begun refuses (`ALREADY_BEGUN`) | Open: within the athlete's pick; a brief for "Make again" would be a step of its own |
+| R125 | Thresholds applied change no session of a day gone by and no skipped one (R11 of step 14 of stage 3). Found in step 14 of stage 3 | A week under way holds sessions on two sets of thresholds after an apply; `thresholds_changed` reads the week's last day, so the notice is gone once the week's thresholds are those in force then | Open, by design: nothing of the days gone by is changed by an edit (12.1) |
+| R126 | The Norwegian step of stage 3 was merged into this step's branch while it was built (`86ed605`, then `a912415`): a snapshot holds the run's LTHR and a work step may hold a heart rate ceiling, which `on_thresholds` sets anew; the thresholds in force are read with the plan's own file; `thresholds_changed` compares the run's LTHR for a plan that read it (12.1). Found in step 14 of stage 3 | A later threshold or step field must be added to `on_thresholds` by hand, or an apply leaves it on the old thresholds; the property over drawn templates (11.2) holds it only for what the strategies draw | Open: whoever adds a field to the snapshot or to a step reads `on_thresholds` and its property |
+| R127 | Thresholds applied touch every standing session from today on, since each holds the whole snapshot (12.1). Found in step 14 of stage 3 | A ride is listed in the change and marked changed in the preview when only the run's threshold pace moved | Open, harmless: the publisher sends again only a session whose event differs (its hash, 14.2) |
+| R128 | `thresholds_changed` reads the week's last day and an apply reads today (R13, R10 of step 14 of stage 3). Found in step 14 of stage 3 | The two differ only for a value whose first day is still to come, which a confirmation refuses, so only a row written by hand shows it: the notice stands with no "Apply thresholds" taken | Open, harmless while the route is the only writer of thresholds (3.1) |
+| R129 | A week made again from what Generate read, nothing changed since, changes nothing, and a replaced session is deleted and its successor added (12.1). Found in step 14 of stage 3 | "Make again" is not offered on such a week (`changes_nothing`); and a replaced session that was published is removed and its successor created at the next publish, a new event, not an update of the old one (14.2) | Open, by design: a session the rebuild makes exactly as one that stands keeps its id and its event |
+| R130 | Two things put to the athlete on 2026-12-09 and not yet answered (step 14 of stage 3). First: after "Apply thresholds", "Made from" on Planning still lists the thresholds the plan was made with, since it says what the plan was made from; only the History says they were applied, and the notice is gone. Second: a week made again takes the athlete's own split from the plan's copy (`split_planned`), not the preferences as stored now, as the brief's split binds it (a ruling of step 14 of stage 3, after pick 2). Found in step 14 of stage 3 | First: the thresholds a week's sessions are on are not said on Planning after an apply, only by the History and by the sessions' targets. Second: a split changed on Settings after the plan was made does not reach a week made again; Generate again reads it | Open: whether "Made from" should say the week's thresholds too, and whether a week made again should take the split as stored now, are the athlete's to answer |
 
 ---
 
@@ -13366,9 +13970,12 @@ of it: it is stage 2.
 | **Week brief** | What the athlete may set for the one week Generate makes, each field optional and checked against limits the code works out: the load, the split by sport, the bricks, the sports of each day, the key sessions and their levels, and each long session's length. Targets and steps stay the code's (D1; 10.2, "The week brief as built"; 4.2) |
 | **Primitive** | A named, tested Python function that a methodology file can refer to |
 | **Invariant** | A check a plan must satisfy |
-| **Command** | The only way to change a plan's sessions by hand; previewable and recorded. Ten are built since step 11 of stage 3, on the server, and an eleventh, the revert of a stored change, since step 13, which is how a change is undone (12.1, 12.4) |
+| **Command** | The only way to change a plan's sessions by hand; previewable and recorded. Ten are built since step 11 of stage 3, on the server, and an eleventh, the revert of a stored change, since step 13, which is how a change is undone (12.1, 12.4); since step 14 of stage 3 two more, "Make again" and "Apply thresholds" (12.1) |
 | **Change** | A list of commands applied in order to the sessions of a generated week, recorded as one `plan_change` row (12.1, 6) |
-| **Locked session** | A session the engine will not change. A session changed by hand is locked; until step 14 Generate again refuses a week that holds one (12.1, 10.2) |
+| **Locked session** | A session the engine will not change. A session changed by hand is locked; Generate again refuses a week that holds one, and since step 14 of stage 3 "Make again" makes such a week again around it (12.1, 10.2) |
+| **Kept session** | A session a week made again leaves exactly as it is: one of a day gone by, one locked, a leg of a brick with a locked leg, a skipped or a deleted one. The week builder builds the rest of the week around the kept sessions that stand (12.1; 10.2, "A week built around kept sessions, as built") |
+| **Make again** | The command that makes a generated week again around its kept sessions, as one change of the week, previewed and undoable (`RegenerateWeek`, 12.1, 4.2) |
+| **The week's thresholds** | The thresholds every edit of a week makes sessions with: those of the newest "Apply thresholds" of the week that is not reverted, else those the week was made with; worked out from the stored changes (12.1) |
 | **Skipped session** | A planned session kept and marked as not to be done: it is listed, adds nothing to its week and is not published (12.1, 14.2) |
 | **Readiness** | Green, amber or red, from HRV, resting HR and sleep |
 | **Coach** | The conversation layer of chapter 15: a model that reads the athlete's data through tools and explains it. Since step C1 of the coach it reads and explains, and changes nothing (15.1) |

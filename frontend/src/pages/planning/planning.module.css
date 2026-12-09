@@ -704,9 +704,23 @@
 
 .weekEdits > .actions,
 .weekEdits > .question,
-.weekEdits > .history {
+.weekEdits > .history,
+.weekEdits > .failure {
   flex-basis: 100%;
   order: 1;
+}
+
+/* The notice of thresholds that no longer hold, with "Apply thresholds" under its sentences. */
+.thresholdsNotice p {
+  margin: 0;
+}
+
+.thresholdsNotice :global(.button) {
+  margin: 0.5rem 0 0;
+}
+
+.thresholdsNotice .failure {
+  margin: 0.5rem 0 0;
 }
 
 /* --- a week's History (step 13 of stage 3) ---------------------------------- */

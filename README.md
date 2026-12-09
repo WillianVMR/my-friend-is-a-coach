@@ -546,6 +546,16 @@ event the plan is eight weeks of base.
   first: **Undo** takes back the newest and **Revert** an older one, each
   previewed and applied like any change; a change that reaches a day that has
   passed cannot be taken back.
+- **Make again** makes a generated week again around what you keep: the days gone
+  by, the locked sessions, the skipped ones and a brick with a locked leg stay as
+  they are, and the rest is planned anew with the brief the week was made with. It
+  is a change like any other, previewed, in the History and undoable, and it works
+  on a week under way. Generate again still refuses a week that holds a locked
+  session, and says to make it again or unlock it.
+- **Apply thresholds** stands in the notice of a week made with thresholds that no
+  longer hold: it sets every session of the week from today on, locked ones
+  included, on the thresholds in force, as one change, previewed with the
+  thresholds before and after, and undoable.
 - When no week can be built, Generate stores nothing and says why in one sentence.
 
 The **Calendar** shows each week generated, as its newest plan has it: every

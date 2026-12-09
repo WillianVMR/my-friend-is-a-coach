@@ -26,13 +26,14 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import overrides_between, stored_limits, stored_week
 from app.athlete.inputs import Refused, lock_athlete
+from app.athlete.preferences import Preferences, stored_preferences
 from app.athlete.thresholds import today_of
 from app.athlete.week import Week, week_of
 from app.db.models import Athlete, Plan, PlanChange, PlanWeek
@@ -61,9 +62,18 @@ from app.editing.stored import (
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import store
-from app.planner.model import PlannedSession
+from app.planner.brief import WeekBrief, shares
+from app.planner.model import PlannedSession, Snapshot
+from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_windows
-from app.planner.stored import snapshot_from_json, sports_planned
+from app.planner.stored import (
+    bricks_asked,
+    brief_planned,
+    snapshot_from_json,
+    split_planned,
+    sports_planned,
+)
+from app.planner.week import WeekInputs
 from app.validation.week import WeekContext
 
 # The fixed sentence of a change to a week no plan generated, or to a day that is no Monday.
@@ -194,24 +204,54 @@ def _held_of(rows: Sequence[PlannedSessionRow]) -> tuple[Held, ...]:
     )
 
 
+def _week_thresholds(plan: Plan, changes: Sequence[PlanChange]) -> Snapshot:
+    """The week's thresholds of the plan, its changes given oldest first: the thresholds of
+    the newest applied change that is not reverted, else those of the plan's copy (R12, a
+    ruling approved with the plan, step 14 of stage 3; `history.week_thresholds`).
+    Worked out from the stored changes: nothing is stored for it."""
+    return history.week_thresholds(
+        snapshot_from_json(plan.parameters["snapshot"]),
+        [
+            (
+                one.id,
+                tuple(command_from_json(command) for command in one.commands),
+                change_from_json(one.before, one.after),
+            )
+            for one in changes
+        ],
+    )
+
+
+def week_thresholds_of(session: Session, plan: Plan) -> Snapshot:
+    """The week's thresholds of a stored plan's generated week (`_week_thresholds`), read
+    from its copy of the inputs and its changes: one query. The plan's routes compare
+    them with the thresholds in force (`thresholds_changed`, R13)."""
+    return _week_thresholds(plan, _changes_of(session, [plan.id]).get(plan.id, []))
+
+
 def _editing(
     plan: Plan,
     week_row: PlanWeek,
     methodology: LoadedMethodology,
     today: date,
-    changes: Mapping[uuid.UUID, Change],
+    changes: Sequence[PlanChange],
+    *,
+    rebuild: WeekInputs | None = None,
+    thresholds: Snapshot | None = None,
 ) -> Editing:
-    """What the commands are applied in, for the plan's generated week."""
-    copy = plan.parameters
+    """What the commands are applied in, for the plan's generated week, its changes given
+    oldest first: their snapshot is the week's thresholds (`_week_thresholds`)."""
     return Editing(
         week=week_of(week_row.week_start),
         today=today,
         methodology=methodology,
         # The table takes only the phases the planner names.
         phase=cast(PhaseName, week_row.phase),
-        snapshot=snapshot_from_json(copy["snapshot"]),
-        sports=sports_planned(copy),
-        changes=changes,
+        snapshot=_week_thresholds(plan, changes),
+        sports=sports_planned(plan.parameters),
+        changes=_stored_changes(changes),
+        rebuild=rebuild,
+        thresholds=thresholds,
     )
 
 
@@ -283,6 +323,83 @@ def _checked(
     )
 
 
+def _rebuild_brief(copy: Mapping[str, Any], preferences: Preferences) -> WeekBrief | None:
+    """The brief a week made again is built with: the brief of the plan's copy
+    (`brief_planned`), its bricks set to the bricks the week was asked (`bricks_asked`), so
+    that the cadence of the bricks is not decided again (decided by the athlete on
+    2026-12-09, step 14 of stage 3: the week's own brief binds the rebuild).
+
+    A copy with no brief and no brick asked gives no brief when the preferences now
+    hold no brick, which the builder reads as a brief that asks no brick. When they
+    hold one, the brief asks no brick, so that a brick added to the preferences after
+    the plan was made is not asked of this week by the builder, which reads the
+    preferences' bricks when the brief sets none (a ruling of step 14 of stage 3).
+    """
+    brief = brief_planned(copy)
+    asked = bricks_asked(copy)
+    if brief is None:
+        if not asked and not preferences.bricks:
+            return None
+        return WeekBrief(bricks=asked)
+    return dataclasses.replace(brief, bricks=asked)
+
+
+def _rebuild(
+    session: Session,
+    athlete: Athlete,
+    plan: Plan,
+    week_row: PlanWeek,
+    methodology: LoadedMethodology,
+    checked: Checked,
+    snapshot: Snapshot,
+) -> WeekInputs:
+    """The week as the week builder takes it to make it again (`Editing.rebuild`, R4, a
+    ruling approved with the plan, step 14 of stage 3), with nothing kept: the commands
+    fill that in.
+
+    From the plan as stored: its methodology file, the outline's week from the plan's
+    generated week's row (week, phase, kind, planned days, target load, set by), the
+    plan's sports, the levels of its copy, the week's thresholds (`snapshot`), the
+    brief the week was made with (`_rebuild_brief`) and the athlete's own split the plan
+    was made with (`split_planned`, as the week builder's `shares`, None for a plan made
+    with none: events, stage 3), which binds the rebuild as the brief's split does (a
+    ruling of step 14 of stage 3, after pick 2). As stored now: each day's windows,
+    the limits, the fitness before the week and the week before's sessions exactly as
+    the week is judged against (`checked`, read once for both), and the preferences.
+
+    The copy `parameters` writes always holds `"levels"`; a copy without it, as a plan
+    stored by hand in a test may be, reads as no level raised (`bricks_planned` reads a
+    copy without `"preferences"` the same way). A value the constructor of `WeekInputs`
+    refuses is a fault of the stored plan, not of the athlete, and raises.
+    """
+    copy = plan.parameters
+    context = checked.context
+    preferences = stored_preferences(session, athlete.id)
+    split = split_planned(copy)
+    return WeekInputs(
+        methodology=methodology,
+        week=OutlineWeek(
+            week=week_of(week_row.week_start),
+            # The table takes only the names the planner gives.
+            phase=cast(PhaseName, week_row.phase),
+            kind=cast(WeekKind, week_row.kind),
+            planned_days=week_row.planned_days,
+            target_load=week_row.target_load,
+            set_by=cast(SetBy, week_row.set_by),
+        ),
+        windows=context.windows,
+        limits=context.limits,
+        preferences=preferences,
+        snapshot=snapshot,
+        levels=dict(copy.get("levels", {})),
+        fitness_before=context.fitness_before,
+        before=tuple(context.before),
+        sports=sports_planned(copy),
+        brief=_rebuild_brief(copy, preferences),
+        shares=None if split is None else shares(dict(split)),
+    )
+
+
 def read_week(
     session: Session,
     athlete: Athlete,
@@ -295,10 +412,16 @@ def read_week(
     Raises `Refused` with `NOT_GENERATED` when no plan generated that week, and
     with `FILE_CHANGED` when the plan's methodology file is not installed as it
     was. `editing` holds the week, today on the athlete's calendar, the plan's
-    methodology, the week's phase, the snapshot of the plan's copy of the inputs
-    (the thresholds the week was made with, decided by the athlete) and the
-    plan's sports, and `changes` every stored change of the plan by id, which a revert
-    reads (step 13 of stage 3).
+    methodology, the week's phase, the week's thresholds (those of the newest
+    applied change not reverted, else the snapshot of the plan's copy of the
+    inputs, the thresholds the week was made with; R12, step 14 of stage 3) and
+    the plan's sports, and `changes` every stored change of the plan by id, which
+    a revert reads (step 13 of stage 3). Since step 14 of stage 3 it holds too
+    the week to make again (`_rebuild`) and the thresholds in force today for the
+    plan's sports, read by Generate's own reader (`store.snapshot_in_force`, R10)
+    with the plan's own methodology file, so that a plan whose file reads the run's
+    LTHR reads it as Generate does (the Norwegian step of stage 3), and so that the
+    options, a preview and an apply all read them.
     """
     plan = _plan_of(session, athlete, week_start)
     methodology = _methodology(plan, installed)
@@ -306,14 +429,25 @@ def read_week(
     rows = _rows_of(session, week_row)
     today = today_of(athlete, now)
     changes = _changes_of(session, [plan.id]).get(plan.id, [])
-    editing = _editing(plan, week_row, methodology, today, _stored_changes(changes))
+    sports = sports_planned(plan.parameters)
+    checked = _checked(session, athlete, today, week_row, methodology, sports)
+    snapshot = _week_thresholds(plan, changes)
+    editing = _editing(
+        plan,
+        week_row,
+        methodology,
+        today,
+        changes,
+        rebuild=_rebuild(session, athlete, plan, week_row, methodology, checked, snapshot),
+        thresholds=store.snapshot_in_force(session, athlete.id, sports, today, methodology),
+    )
     return WeekToEdit(
         plan=plan,
         week=week_row,
         rows=rows,
         held=_held_of(rows),
         editing=editing,
-        checked=_checked(session, athlete, today, week_row, methodology, editing.sports),
+        checked=checked,
         # The newest is the last, as `_newest_change` reads it.
         last_change=changes[-1].id if changes else None,
     )
@@ -528,7 +662,9 @@ def read_history(
     editing = (
         None
         if methodology is None
-        else _editing(current, weeks[current.id], methodology, today_of(athlete, now), stored)
+        else _editing(
+            current, weeks[current.id], methodology, today_of(athlete, now), current_changes
+        )
     )
     return HistoryRead(
         week=week_of(week_start),
