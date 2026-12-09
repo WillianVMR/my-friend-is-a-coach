@@ -11,6 +11,7 @@ creates 5001 (the 14th), 5002 (the 19th), 5003 (the 21st) and 5004 (the 26th);
 the mixed ride of the 15th cannot be sent.
 """
 
+import logging
 import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
@@ -460,6 +461,57 @@ def test_a_publish_that_worked_is_not_failed_by_a_rate_limit_on_the_check(
     calendar.fault_every("list_events", Fault.answer(429, headers={"Retry-After": "120"}))
 
     assert run(api) == counts(created=4, cannot=1, look_failed=True)
+
+
+# What the check is made to raise: a made-up text that must not reach the log.
+BROKEN_CHECK_TEXT = "made-up text of a broken check"
+
+
+def a_broken_check(*_args: object, **_kwargs: object) -> None:
+    raise ValueError(BROKEN_CHECK_TEXT)
+
+
+def test_a_publish_that_worked_is_not_failed_by_a_check_that_breaks(
+    api: TestClient,
+    engine: Engine,
+    calendar: FakeCalendar,
+    weeks: Weeks,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Anything else the check raises, like drift.compare's ValueError (R152).
+    monkeypatch.setattr("app.api.publish.check", a_broken_check)
+    caplog.set_level(logging.WARNING, logger="app.publishing")
+
+    done = run(api)
+
+    assert done == counts(created=4, cannot=1, look_failed=True)
+    assert len(calendar.events) == 4
+    for one in (weeks.a, weeks.b, weeks.c, weeks.d):
+        assert publishing.published(engine, one) != publishing.NOT_PUBLISHED
+    logged = [record.getMessage() for record in caplog.records if record.name == "app.publishing"]
+    assert logged == ["The check after a publish failed: ValueError"]
+    assert BROKEN_CHECK_TEXT not in caplog.text
+
+
+def test_the_job_is_not_failed_by_a_check_that_breaks(
+    make_api: Callable[..., TestClient],
+    engine: Engine,
+    calendar: FakeCalendar,
+    weeks: Weeks,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    job = make_api(job_secret=JOB_SECRET, logged_in=False)
+    monkeypatch.setattr("app.api.publish.check", a_broken_check)
+    caplog.set_level(logging.WARNING, logger="app.publishing")
+
+    response = job.post(JOB, headers=WITH_THE_SECRET)
+
+    assert (response.status_code, response.content) == (204, b"")
+    assert len(calendar.events) == 4
+    assert publishing.published(engine, weeks.a) != publishing.NOT_PUBLISHED
+    assert BROKEN_CHECK_TEXT not in caplog.text
 
 
 def test_a_publish_with_nothing_to_look_at_says_the_look_did_not_fail(

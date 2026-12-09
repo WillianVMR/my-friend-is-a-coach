@@ -9581,9 +9581,10 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
      `publish_once` runs the check for outside edits of 14.4, which takes the
      lock again for itself: the calendar is read after the writes, never before.
      A check that cannot read, in any way `intervals_client` turns into an HTTP
-     error, or that finds the lock taken by another run, does not fail the
-     publish that worked: its answer says `looked` false and `look_failed` true
-     (16).
+     error, that finds the lock taken by another run, or that raises anything
+     else (logged by the exception's class alone, never its message, R152),
+     does not fail the publish that worked: its answer says `looked` false and
+     `look_failed` true (16).
 - **What a failure leaves.** A failure of a call ends the run where it is, and what
   an earlier call of the same run stored stays stored. A delete that fails stores
   nothing and sends nothing more. When the delete works and the upsert fails, the
@@ -9783,7 +9784,9 @@ a publish.
   (a category other than `WORKOUT`, a start with a zone), differs: its seven
   fields as the API gave them are hashed the same way, for the row (`as_sent`
   answering None, a ruling of step 21 of stage 3). A hash that differs with no
-  field named cannot be, and raises (a ruling of step 21 of stage 3; R152).
+  field named cannot be, and raises (a ruling of step 21 of stage 3; R152):
+  after a publish `publish_once` takes it as a check that failed, and only
+  `POST /publish/check` would answer it with 500.
 - **Which sessions are looked at:** exactly those `what_to_publish` answers as
   unchanged (`drift.looked_at`): published, standing, of the newest plan of its
   week, on a day of the window, as last sent and with no overwrite asked. A
@@ -11924,8 +11927,9 @@ outside edits after the publish (14.2, 14.4), and its answer gains two fields:
 `looked`, whether the calendar was read after the publish, false when nothing was
 to look at or the read could not be made; and `look_failed`, true exactly when
 that check did not run to its end, a failure `intervals_client` turns into an HTTP
-error or the lock taken by another run, and false when there was nothing to look
-at (added after the checker's look, since `looked` false said two things). A
+error, the lock taken by another run or any other exception the check raised
+(logged by its class alone, R152), and false when there was nothing to look at
+(added after the checker's look, since `looked` false said two things). A
 check that fails does not fail the publish, so the route's statuses, and the
 job's, are as before.
 
@@ -15030,7 +15034,8 @@ athlete on 2026-12-08).
     the examples and the types (`c31ac24`); the screens and the mock, the fifth
     mark, the Publish block's line, button and list, `OutsideAnswers.tsx`, the
     page of a planned session and the scene `?publish=outside` (`268a320`); three
-    fixes after the checker's look (`1c84b76`, below); and these documents.
+    fixes after the checker's look (`1c84b76`, below); these documents
+    (`0f731dc`); and one more fix, the commit after them (below).
   - **Put right after the checker's look** (`1c84b76`). The checker found against
     the approved plan that an acknowledgement was taken for a session a publish no
     longer sends, which the checker's own brief of piece 3 had said: such a
@@ -15044,6 +15049,17 @@ athlete on 2026-12-08).
     browser though the tests passed: `useAnswerFocus` (4.2) moves it to the
     button left for that session, else its sentence, in the Publish block and on
     the page of a planned session; two new tests failed on the code before.
+  - **One more fix, found by the documents' writer** (R152) and put right on
+    the checker's word, in the commit after the documents: `publish_once`
+    caught only a lock taken and the errors of `intervals_client` from the
+    check after a publish, so anything else the check raised, such as
+    `compare`'s `ValueError`, would have failed a publish that worked with 500,
+    on Planning and in the job. Any other exception now ends as `looked` false
+    and `look_failed` true, logged on `app.publishing` by its class's name
+    alone, never its message or arguments, which may hold an event's fields; the
+    publish's own failures and `POST /publish/check` are unchanged. Two new tests,
+    a publish and the job with the check made to raise, failed on the code
+    before.
   - **The look's one real run**, by the athlete on 2026-12-09 (14.2, point 6):
     9 events read, 9 of ours, every one with each of the seven fields in our form,
     none sharing an `external_id`. So the comparison stands as designed; whether
@@ -15266,7 +15282,7 @@ of it: it is stage 2.
 | R149 | `answer_kept`'s overwrite branch (an overwrite stays until the session is sent) is no longer reached from the check: a session with an overwrite asked is listed to update and so not looked at (14.4). Found in step 21 of stage 3, in piece 3 | Code that no run reaches; a later change to which sessions are looked at would bring it back without a test from the check | Open. Kept, tested by hand in `test_drift.py`, since it says what the rule is |
 | R150 | The check and the answers are not locked against each other: the check holds the publisher's lock, an answer the athlete's row (14.4). Found in step 21 of stage 3 | An answer stored while a check runs, after it read the rows and before it wrote, may be lost: the check writes the answer it worked out from the row it read where that differs, or removes the row of a session found as sent | Open. The window is the length of one read. The answer the screen shows after asking again is the stored one, and the athlete can answer again |
 | R151 | A session a publish no longer sends, on a day gone by, skipped, deleted or of an earlier plan, keeps the row it had, and takes no answer (a ruling approved with the plan of step 21 of stage 3; 14.4) | A mark stays frozen on a past session on the Calendar and on its page, with neither button, for good, since a published session on a day gone by is never removed. A skipped, deleted or replaced session keeps its mark until the next publish removes its event and drops its row | Open. Nothing reads them but the mark; the status does not list them |
-| R152 | `compare` raises when the hash of an event differs from the one stored and no field of the six can be named (a ruling of step 21 of stage 3; 14.4) | Should the service hand back an event whose fields are all equal to ours but whose payload hashes otherwise, the check would fail with an error the routes do not map: `POST /publish/check` would answer 500, and so would `POST /publish/run` and the job after a publish that worked, since `publish_once` catches only a lock taken and the errors of `intervals_client` | Open. No such event is known, since the payload is written back from the same seven fields; it would be seen in R142's first look |
+| R152 | `compare` raises when the hash of an event differs from the one stored and no field of the six can be named (a ruling of step 21 of stage 3; 14.4) | Should the service hand back an event whose fields are all equal to ours but whose payload hashes otherwise, the check would fail with an error the routes do not map: `POST /publish/check` would answer 500, and so would `POST /publish/run` and the job after a publish that worked, since `publish_once` caught only a lock taken and the errors of `intervals_client` | Open, narrowed. Since the fix after the documents of step 21 of stage 3, a publish and the job no longer fail: `publish_once` takes any exception of the check after a publish as a check that failed (`looked` false, `look_failed` true), logged by its class alone. `POST /publish/check` would still answer 500, since there the check's failure is the request's own. The cause cannot be by the comparison's own reasoning: no such event is known, since the payload is written back from the same seven fields; it would be seen in R142's first look |
 | R153 | "Edited outside" is kept whole in the month's cell (a ruling of step 21 of stage 3; 4.1). Looked at at 60rem it measured 78 px in a line of 81 px | Another font, a larger text size or a longer word would make it wrap or overflow the cell | Open. "Edited out" is the short word to use if it does not fit, as `words.ts` says |
 
 ---

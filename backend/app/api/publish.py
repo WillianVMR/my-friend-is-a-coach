@@ -18,6 +18,7 @@ The routes were decided by the athlete on 2026-12-04 (step 13 of stage 2); a
 point marked "a ruling" is step 13's, not the athlete's.
 """
 
+import logging
 import uuid
 from dataclasses import asdict
 from datetime import date, datetime
@@ -41,6 +42,10 @@ from app.publishing.check import check, checked_at, marked
 from app.publishing.drift import Answer, Kind
 from app.publishing.publish import PublishAlreadyRunning, last_published_at, publish, what_now
 from app.settings import Settings
+
+# A check that breaks after a publish is logged by its class's name alone, never
+# its message: what it holds may be the athlete's event.
+logger = logging.getLogger("app.publishing")
 
 router = APIRouter(
     prefix="/api/v1/publish", tags=["publish"], dependencies=[Depends(require_session)]
@@ -90,8 +95,9 @@ class PublishRun(BaseModel):
     # which does not fail the publish.
     looked: bool
     # Whether that check did not run to its end: the read could not be made, in
-    # any way `intervals_client` turns into an HTTP error, or another run held the
-    # lock. False when the check found nothing to look at.
+    # any way `intervals_client` turns into an HTTP error, another run held the
+    # lock, or the check raised anything else. False when the check found nothing
+    # to look at.
     look_failed: bool
 
 
@@ -252,9 +258,10 @@ def publish_once(request: Request) -> PublishRun:
     lock in its turn (spec 14.4, step 21 of stage 3): the calendar is read after
     the writes, never before. A check that cannot read, whatever way
     `intervals_client` turns into an HTTP error or the lock taken by another
-    run, does not fail the publish that worked: the answer says `looked` false
-    and `look_failed` true. A check with nothing to look at says `looked` false
-    and `look_failed` false.
+    run, or any other exception it raises (logged by its class's name alone),
+    does not fail the publish that worked: the answer says `looked` false and
+    `look_failed` true. A check with nothing to look at says `looked` false and
+    `look_failed` false. What the publish itself raises still fails the request.
     """
     settings: Settings = request.app.state.settings
     if not settings.allow_intervals_writes:
@@ -267,6 +274,12 @@ def publish_once(request: Request) -> PublishRun:
     try:
         looked = check(request.app.state.engine, lambda: intervals_client(request), now=now).looked
     except PublishAlreadyRunning, HTTPException:
+        return PublishRun(**asdict(done), looked=False, look_failed=True)
+    except Exception as error:
+        # Anything else, such as drift.compare's ValueError for a hash that differs
+        # with no field named, which cannot be but is written (R152): logged by
+        # class only, since its message or arguments may hold an event's fields.
+        logger.warning("The check after a publish failed: %s", type(error).__name__)
         return PublishRun(**asdict(done), looked=False, look_failed=True)
     return PublishRun(**asdict(done), looked=looked, look_failed=False)
 
