@@ -916,7 +916,10 @@ def generate(
     - `HOLDS_LOCKED` when the week is planned, the plan made differs from the
       one that holds it, and the holding plan's week has a session that is
       locked and listed, whatever `replace` says (decided by the athlete on
-      2026-12-07, step 11 of stage 3, until step 14 keeps locked sessions);
+      2026-12-07, step 11 of stage 3); Generate still refuses such a week, and
+      "Make again" (`RegenerateWeek`, step 14 of stage 3) is the way that
+      keeps what is locked, as the sentence says (R8, a ruling approved with
+      the plan);
     - `ALREADY_PLANNED` when the week is planned, the plan made differs from
       the one that holds it, and `replace` is false.
 
