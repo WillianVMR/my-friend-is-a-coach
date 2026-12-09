@@ -45,12 +45,12 @@ sources:
     author: Friel J
     year: 2012
     url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
-    supports: run_threshold_test_30, the 30-minute time trial with a lap at 10 minutes, the threshold pace as its average pace; the warm-up's and the cool-down's range (Zone 2 by speed) and the high end of the trial's (Zone 5a)
+    supports: run_threshold_test_30, the 30-minute time trial with a lap at 10 minutes, the threshold pace as its average pace; Zone 2 by speed, the range the warm-up and the cool-down are given (that either is run there has no published source), and the high end of the trial's (Zone 5a)
   - title: A comparison of methods for estimating the lactate threshold
     author: McGehee JC, Tanner CJ, Houmard JA
     year: 2005
     supports: run_threshold_test_30, the 30-minute time trial, whose average speed did not differ from the speed at the lactate threshold
-  - title: An account of McGehee, Tanner and Houmard's study of the lactate threshold, for practitioners  # the page's own title was not recorded when it was read
+  - title: Assessing the lactate threshold
     author: Gillum TL, Kravitz L
     url: https://www.unm.edu/~lkravitz/Article%20folder/LTassessUNM.html
     supports: run_threshold_test_30, a warm-up of 5 to 10 minutes before the trial
@@ -115,7 +115,7 @@ tests:
     steps:
       - type: warmup
         duration: 10m  # the top of B2's review (Gillum and Kravitz), 5 to 10 minutes; a pick
-        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # B1 Friel, Zone 2 by speed
+        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # Zone 2 by speed as B1 Friel gives it; that a warm-up is run there, no published source (R9)
       # The 30 minutes in two steps, so a device laps at 10 minutes (B1 Friel).
       - type: work
         duration: 10m  # B1 Friel, B2 McGehee
@@ -125,7 +125,7 @@ tests:
         target: {anchor: threshold_pace, range: [1.00, 1.03]}  # as the step before (B1 Friel)
       - type: cooldown
         duration: 10m  # no published source (R9)
-        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # no published source (R9)
+        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # Zone 2 by speed as B1 Friel gives it; that a cool-down is run there, no published source (R9)
 
   # 1,600 m and 8 minutes in all.
   - id: swim_css_test

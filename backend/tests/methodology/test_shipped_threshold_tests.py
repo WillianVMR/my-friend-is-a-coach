@@ -24,7 +24,7 @@ from tests.methodology.test_shipped import POLARIZED_SHA256
 # 2026-12-09. A change to the file changes this constant: review the change
 # against the file's sources, and have the athlete accept the numbers again,
 # with the day written in the file's header.
-THRESHOLD_TESTS_SHA256 = "9164a9bcff7e2a7a48c71e91c686836392c490cdb54fe450845f6afae92b64dd"
+THRESHOLD_TESTS_SHA256 = "c7f0661bd5d7ebe8f97aa383d8f19930cc08e608d7e0fd9e803f73949ddfe583"
 
 # A step as (type, duration in seconds or None, metres or None, anchor, range),
 # a repeat as (count, its steps).
