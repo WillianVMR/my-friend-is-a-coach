@@ -65,8 +65,17 @@ from app.planner.brief import (
     long_planned,
     on_the_steps,
 )
+from app.planner.events import event_days, light_days
 from app.planner.fill import SPORTS
-from app.planner.model import Anchor, EventDay, Item, PlannedRepeat, PlannedStep, StepKind
+from app.planner.model import (
+    Anchor,
+    EventDay,
+    EventPriority,
+    Item,
+    PlannedRepeat,
+    PlannedStep,
+    StepKind,
+)
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
@@ -138,6 +147,16 @@ class PlanEvent(BaseModel):
 
     name: str
     day: date
+
+
+class PlanEventDay(BaseModel):
+    """An event the plan read besides its own A event, as its copy holds it (step 15 of
+    stage 3, part 2)."""
+
+    day: date
+    priority: EventPriority
+    # How many days just before a B event's day are lighter days; 0 for a C event.
+    light_days: int
 
 
 class PlanPhase(BaseModel):
@@ -213,6 +232,9 @@ class StoredPlan(BaseModel):
     is_next: bool
     methodology: PlanMethodology
     event: PlanEvent | None
+    # Every event the plan read besides its own A event, in day order; empty when it
+    # read none (step 15 of stage 3, part 2).
+    events: list[PlanEventDay]
     # In order of their first day.
     phases: list[PlanPhase]
     # Oldest first; the first is the week generated.
@@ -355,6 +377,20 @@ class WeekBriefSet(BaseModel):
     long: list[BriefSetLong] | None
 
 
+class WeekEvent(BaseModel):
+    """An event in a generated week, or one that gives the week a lighter day (step 15 of
+    stage 3, part 2)."""
+
+    day: date
+    priority: EventPriority
+    # Its day is one of the week's seven.
+    in_week: bool
+    # The days of this week that are lighter days because of it, in day order: empty
+    # for an A or a C event, and for a B event whose lighter days are all in another
+    # week.
+    light_days: list[date]
+
+
 class PlannedWeek(BaseModel):
     """A generated week, as the newest plan that generated it stored it."""
 
@@ -388,6 +424,10 @@ class PlannedWeek(BaseModel):
     # The athlete's own split its plan was made with, in the order bike, run, swim;
     # null when it was made with none (events, stage 3).
     own_split: list[BriefPercent] | None
+    # The events its plan read that are in the week or give it a lighter day, in day
+    # order; empty when there is none. Worked out when read from the plan's copy
+    # (step 15 of stage 3, part 2).
+    events: list[WeekEvent]
     # A session of it was changed by a command, skipped or deleted; a lock alone
     # is no edit (step 11 of stage 3).
     edited: bool
@@ -950,6 +990,11 @@ def _stored_plan(
         event=None
         if event is None
         else PlanEvent(name=event["name"], day=date.fromisoformat(event["day"])),
+        events=[
+            PlanEventDay(day=one.day, priority=one.priority, light_days=one.light_days)
+            # `events_planned` reads them in day order, refusing any other.
+            for one in events_planned(copy)
+        ],
         phases=[
             PlanPhase(
                 # The table takes only the phases the planner names.
@@ -1302,9 +1347,32 @@ def planned_week(
         left_out=_left_out(generated),
         brief=_brief_set(generated, installed),
         own_split=_own_split(generated.plan.parameters),
+        events=week_events(events_built(generated.plan.parameters), week_of(week.week_start)),
         edited=generated.edited,
         warnings=stored_violations(generated.warnings),
     )
+
+
+def week_events(events: Collection[EventDay], week: Week) -> list[WeekEvent]:
+    """The events of `events` whose day is in `week` or that give it a lighter day, in day
+    order, each with the days of the week that are lighter days because of it.
+
+    An event's lighter days are the planner's `light_days` asked of that event alone,
+    less every event's day, as `light_days` leaves them out over all the events, and
+    kept to the week's days (step 15 of stage 3, part 2).
+    """
+    days = set(week.days)
+    every_day = event_days(events)
+    found: list[WeekEvent] = []
+    for one in sorted(events, key=lambda one: (one.day, one.priority)):
+        lighter = sorted((light_days((one,)) - every_day) & days)
+        if one.day in days or lighter:
+            found.append(
+                WeekEvent(
+                    day=one.day, priority=one.priority, in_week=one.day in days, light_days=lighter
+                )
+            )
+    return found
 
 
 def _brief_set(

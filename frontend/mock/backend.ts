@@ -4502,6 +4502,7 @@ function plannedWeek(
     left_out: [],
     brief: null,
     own_split: null,
+    events: [],
     edited: false,
     warnings: [],
   }
@@ -4730,6 +4731,7 @@ function severalSportsWeek(
     left_out: leftOut,
     brief: null,
     own_split: null,
+    events: [],
     edited: false,
     warnings: [],
   }
@@ -5088,6 +5090,7 @@ function planTowardsEvent(
     },
     // On the Saturday of the fifth week: its last day is not planned.
     event: { name: 'Made-up Gran Fondo', day: daysAfter(monday, 33) },
+    events: [],
     phases: [
       {
         name: 'base',

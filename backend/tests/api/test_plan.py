@@ -22,7 +22,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step, event_changed
+from app.api.plan import _session_step, event_changed, week_events
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
@@ -489,6 +489,8 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "changed": False,
         },
         "event": None if event is None else {"name": event.name, "day": event.day.isoformat()},
+        # These plans read no B or C event (step 15 of stage 3, part 2).
+        "events": [],
         "phases": [
             {
                 "name": one.name,
@@ -1104,6 +1106,8 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
         # Made with no brief and no split of the athlete's.
         "brief": None,
         "own_split": None,
+        # No event in the week or beside it (step 15 of stage 3, part 2).
+        "events": [],
         # Never changed by a command (step 12 of stage 3).
         "edited": False,
         "warnings": [],
@@ -3495,6 +3499,132 @@ def test_a_b_event_the_week_was_generated_with_has_not_changed(
 
     assert answer["plan"]["made_from"]["event_changed"] is False
     assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_a_generated_week_near_a_b_event_says_its_events_and_the_plan_those_it_read(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # A B event on Tuesday 26 January with four lighter days, 22 to 25 January: the
+    # week of 18 January holds Friday, Saturday and Sunday of them.
+    a_b_or_c_event(engine, ready, date(2027, 1, 26), "B", light_days=4)
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+    plan = the_plan(api)["plan"]
+
+    assert week["events"] == [
+        {
+            "day": "2027-01-26",
+            "priority": "B",
+            "in_week": False,
+            "light_days": ["2027-01-22", "2027-01-23", "2027-01-24"],
+        }
+    ]
+    assert plan["event"] is None
+    assert plan["events"] == [{"day": "2027-01-26", "priority": "B", "light_days": 4}]
+
+
+def test_a_generated_week_with_no_event_near_says_none(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    generate(api)
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["events"] == []
+    assert the_plan(api)["plan"]["events"] == []
+
+
+def test_a_weeks_events_come_from_its_plans_copy_with_its_own_a_event(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [INTERVALS],
+        made_at=NOW,
+        parameters={
+            "event": {"name": EVENT_NAME, "day": "2027-01-24"},
+            "events": [["2027-01-20", "C", 0]],
+        },
+    )
+
+    (week,) = weeks_of(api, "2027-01-18", "2027-01-24")
+
+    assert week["events"] == [
+        {"day": "2027-01-20", "priority": "C", "in_week": True, "light_days": []},
+        {"day": "2027-01-24", "priority": "A", "in_week": True, "light_days": []},
+    ]
+
+
+# The week of Monday 15 March 2027, to Sunday 21 March.
+MARCH_WEEK = week_of(date(2027, 3, 15))
+
+
+@pytest.mark.parametrize(
+    ("events", "found"),
+    [
+        # A B event on Saturday 20 March with three lighter days: Wednesday to Friday.
+        (
+            (EventDay(day=date(2027, 3, 20), priority="B", light_days=3),),
+            [
+                (
+                    date(2027, 3, 20),
+                    "B",
+                    True,
+                    [date(2027, 3, 17), date(2027, 3, 18), date(2027, 3, 19)],
+                )
+            ],
+        ),
+        # A B event on the next week's Tuesday, 23 March, with three: this Saturday and Sunday.
+        (
+            (EventDay(day=date(2027, 3, 23), priority="B", light_days=3),),
+            [(date(2027, 3, 23), "B", False, [date(2027, 3, 20), date(2027, 3, 21)])],
+        ),
+        # A B event on Monday 15 March: its lighter days are all in the week before.
+        (
+            (EventDay(day=date(2027, 3, 15), priority="B", light_days=3),),
+            [(date(2027, 3, 15), "B", True, [])],
+        ),
+        # A C event on Wednesday 17 March.
+        (
+            (EventDay(day=date(2027, 3, 17), priority="C"),),
+            [(date(2027, 3, 17), "C", True, [])],
+        ),
+        # An A event on Sunday 21 March: its own week.
+        (
+            (EventDay(day=date(2027, 3, 21), priority="A"),),
+            [(date(2027, 3, 21), "A", True, [])],
+        ),
+        # An A event on Sunday 28 March, the week after: not listed.
+        ((EventDay(day=date(2027, 3, 28), priority="A"),), []),
+        # A B event three weeks away, on Saturday 10 April: not listed.
+        ((EventDay(day=date(2027, 4, 10), priority="B", light_days=5),), []),
+        # A C event on Friday 19 March among a B event's lighter days: that day is an
+        # event's day, not a lighter day; in day order.
+        (
+            (
+                EventDay(day=date(2027, 3, 20), priority="B", light_days=3),
+                EventDay(day=date(2027, 3, 19), priority="C"),
+            ),
+            [
+                (date(2027, 3, 19), "C", True, []),
+                (date(2027, 3, 20), "B", True, [date(2027, 3, 17), date(2027, 3, 18)]),
+            ],
+        ),
+        # None.
+        ((), []),
+    ],
+)
+def test_the_events_a_week_says(
+    events: tuple[EventDay, ...], found: list[tuple[date, str, bool, list[date]]]
+) -> None:
+    said = [
+        (one.day, one.priority, one.in_week, one.light_days)
+        for one in week_events(events, MARCH_WEEK)
+    ]
+    assert said == found
 
 
 MADE_FOR = {"name": EVENT_NAME, "day": "2027-03-28"}

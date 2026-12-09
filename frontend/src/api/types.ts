@@ -1329,6 +1329,14 @@ export interface PlanEvent {
   day: string
 }
 
+/** An event a plan read besides its own A event, as its copy holds it. */
+export interface PlanEventDay {
+  day: string
+  priority: GoalPriority
+  /** How many days just before a B event's day are lighter days; 0 for a C event. */
+  light_days: number
+}
+
 export interface PlanPhase {
   name: PhaseName
   /** Both included. */
@@ -1408,6 +1416,8 @@ export interface StoredPlan {
   is_next: boolean
   methodology: PlanMethodology
   event: PlanEvent | null
+  /** Every event the plan read besides its own A event, in day order; empty with none. */
+  events: PlanEventDay[]
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */
@@ -1537,6 +1547,20 @@ export interface SportShare {
   share: number
 }
 
+/** An event in a generated week, or one that gives the week a lighter day. */
+export interface WeekEvent {
+  day: string
+  priority: GoalPriority
+  /** Its day is one of the week's seven. */
+  in_week: boolean
+  /**
+   * The days of this week that are lighter days because of it, in day order:
+   * empty for an A or a C event, and for a B event whose lighter days are all in
+   * another week.
+   */
+  light_days: string[]
+}
+
 /** A generated week, as the newest plan that generated it stored it. */
 export interface PlannedWeek {
   week_start: string
@@ -1567,6 +1591,11 @@ export interface PlannedWeek {
    * null when it was made with none.
    */
   own_split: BriefPercent[] | null
+  /**
+   * The events its plan read that are in the week or give it a lighter day, in
+   * day order; empty when there is none.
+   */
+  events: WeekEvent[]
   /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
   edited: boolean
   /** The rules it broke after its newest change, as that change stored them; empty with none. */
