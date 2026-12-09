@@ -1,12 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { getJson, postJson, putJson } from './http'
-import type { EventChanged, EventSent, Goals } from './types'
+import type {
+  EventChanged,
+  EventSent,
+  Goals,
+  MarkerChanged,
+  MarkerSent,
+} from './types'
 import { whenAwake } from './wake'
 
 /**
- * The athlete's goal: the event in force, or the base when there is none, and
- * the events before it (spec 3.2). Whether an event is in force, past or may
- * be taken back is the server's to say.
+ * The athlete's goal: the event or the marker goal in force, or the base when
+ * there is neither, and the goals before it (spec 3.2). Whether a goal is in
+ * force, past or may be taken back, and whether a marker goal's target is
+ * reached, is the server's to say.
  */
 
 export type {
@@ -15,9 +22,13 @@ export type {
   Goal,
   GoalBounds,
   GoalDiscipline,
+  GoalMarker,
   GoalPriority,
   GoalState,
   Goals,
+  GoalTestDay,
+  MarkerChanged,
+  MarkerSent,
   NamedTriathlonFormat,
   TriathlonFormat,
   TriathlonFormatLegs,
@@ -51,6 +62,27 @@ export function setEvent(said: EventSent): Promise<Goals> {
  * safe to send again.
  */
 export function changeEvent(id: string, said: EventChanged): Promise<Goals> {
+  return whenAwake(() =>
+    putJson<Goals>(`/api/v1/goals/${encodeURIComponent(id)}`, said),
+  )
+}
+
+/**
+ * Set the marker goal in force. Answers with the goals as they then stand.
+ *
+ * The same marker goal as the one in force writes nothing, so this is safe to
+ * send again, and a sleeping server is waited for like for a read (spec 5.4).
+ */
+export function setMarker(said: MarkerSent): Promise<Goals> {
+  return whenAwake(() => postJson<Goals>('/api/v1/goals', said))
+}
+
+/**
+ * Change a marker goal, set it aside, or take it back. Answers with the goals
+ * as they then stand. The same content as stored writes nothing, so this too
+ * is safe to send again.
+ */
+export function changeMarker(id: string, said: MarkerChanged): Promise<Goals> {
   return whenAwake(() =>
     putJson<Goals>(`/api/v1/goals/${encodeURIComponent(id)}`, said),
   )

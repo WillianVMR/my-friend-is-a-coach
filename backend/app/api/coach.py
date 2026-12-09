@@ -91,7 +91,9 @@ SENT_BY_TOOL: dict[str, str] = {
         "your thresholds in force with their first day and source, your fitness, fatigue, "
         "form and ramp, the methodology you chose, and your next event with its name, day, "
         "discipline, priority, a B event's lighter days, a triathlon's format and legs, "
-        "distance and duration."
+        "distance and duration, or your marker goal with its threshold and sport, its test "
+        "week, focus block and target, whether you reached it, whether you practice its "
+        "sport and that no plan reads it yet."
     ),
     "get_week": (
         "When it reads a week: the planned sessions with their titles, times, lengths and "

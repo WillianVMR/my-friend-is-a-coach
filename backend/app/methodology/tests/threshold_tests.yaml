@@ -1,0 +1,166 @@
+# The three threshold tests a marker goal ends with (step 16 of stage 3): the
+# bike's FTP, the run's threshold pace and the swim's CSS. Every number in this
+# file is proposed from the sources below, or says beside it that no published
+# source gives it. The athlete reviewed them and accepted them on 2026-12-09, as
+# proposed (R9). A number marked "no published source (R9)" stays a default no
+# source backs, accepted as such.
+# Beside each number, its source by the letter of the step's report of sources
+# (A for the FTP test, B for the run's, C for the swim's) and its first author.
+# A target range is guidance to aim at: a test is ridden, run or swum as hard as
+# can be held over its effort, which no field here can say ("all out", a
+# cadence, a rest standing still, fins or drills, a push start).
+# What the result gives, and how it is worked out, is not this file's: the FTP is
+# 95% of the 20 minutes' average power (A1 Allen to A5 Moore), the threshold pace
+# the average pace of all 30 minutes (B1 Friel, B2 McGehee), the CSS from the
+# 400 m and 200 m times (C3 Wakayoshi), each as the application already works it
+# out and only ever confirmed by the athlete.
+version: 1
+
+sources:
+  - title: How to do your own FTP (Functional Threshold Power) test
+    author: Allen H
+    url: https://bikeraceinfo.com/training-fitness/Training/Functional-threshold-power-test.html
+    supports: bike_ftp_test_20, its warm-up, three fast efforts with their recoveries, easy riding, 5-minute effort, easy riding, 20-minute time trial and cool-down, by length; the FTP as 95% of the 20 minutes' power
+  - title: "Functional threshold power in cyclists: validity of the concept and physiological responses"
+    author: Borszcz F, Tramontin A, Bossi A, Carminatti L, Costa V
+    year: 2018
+    url: https://doi.org/10.1055/s-0044-101546
+    supports: bike_ftp_test_20, the lengths before the 20-minute time trial (46 minutes in all) and the time trial; the FTP as 95% of its power
+  - title: "Functional threshold power: relationship with respiratory compensation point and effects of various warm-up protocols"
+    author: Barranco-Gil D, Gil-Cabrera J, Valenzuela PL, Brea Alejo L, Montalvo-Pérez A, Talavera E, Moral-González S, Lucía A
+    year: 2020
+    url: https://doi.org/10.1123/ijspp.2019-0402
+    supports: bike_ftp_test_20, the 20-minute time trial and the FTP as 95% of its power
+  - title: The reliability and construct validity of the functional threshold power test in trained cyclists
+    author: Gough LA, Dobson B, Williams JJ, Downes G, Sturridge S, Warner AR, Sparks SA, Brown D
+    year: 2025
+    url: https://doi.org/10.28985/1425.jsc.06
+    supports: bike_ftp_test_20, the 20-minute time trial, repeatable on an ergometer
+  - title: The physiology of FTP and new testing protocols
+    author: Moore K
+    year: 2018
+    url: https://www.trainingpeaks.com/blog/the-physiology-of-ftp-and-new-testing-protocols/
+    supports: bike_ftp_test_20, the FTP as 95% of the 20 minutes' power, right on average and not for every rider
+  - title: Joe Friel's quick guide to setting zones
+    author: Friel J
+    year: 2012
+    url: https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+    supports: run_threshold_test_30, the 30-minute time trial with a lap at 10 minutes, the threshold pace as its average pace; Zone 2 by speed, the range the warm-up and the cool-down are given (that either is run there has no published source), and the high end of the trial's (Zone 5a)
+  - title: A comparison of methods for estimating the lactate threshold
+    author: McGehee JC, Tanner CJ, Houmard JA
+    year: 2005
+    supports: run_threshold_test_30, the 30-minute time trial, whose average speed did not differ from the speed at the lactate threshold
+  - title: Assessing the lactate threshold
+    author: Gillum TL, Kravitz L
+    url: https://www.unm.edu/~lkravitz/Article%20folder/LTassessUNM.html
+    supports: run_threshold_test_30, a warm-up of 5 to 10 minutes before the trial
+  - title: The CSS test explained
+    author: Young A
+    year: 2019
+    url: https://swimsmoothtips.blogspot.com/2019/02/the-css-test-explained.html
+    supports: swim_css_test, the 400 m and 200 m time trials with easy swimming between them
+  - title: How to use critical swim speed training
+    author: Mosley P
+    year: 2015
+    url: https://www.trainingpeaks.com/blog/how-to-use-critical-swim-speed-training/
+    supports: swim_css_test, its warm-up, 4 x 50 and 4 x 100, the 400 m and 200 m time trials, 5 to 8 minutes easy between them, and the warm-down
+  - title: Validity of critical velocity as swimming fatigue threshold in the competitive swimmer
+    author: Wakayoshi K, Yoshida T, Kasai T, Moritani T, Mutoh Y, Miyashita M
+    year: 1992
+    url: https://doi.org/10.2114/ahs1983.11.301
+    supports: swim_css_test, the CSS as the slope of distance against time, from the 400 m and 200 m trials
+
+tests:
+  # 81 minutes in all; 46 minutes before the time trial (A2 Borszcz).
+  - id: bike_ftp_test_20
+    name: FTP test, 20 minutes
+    marker: ftp
+    sport: bike
+    environment: trainer  # A1 Allen rides it on the road; on the trainer a pick, by power (spec 10.5)
+    steps:
+      - type: warmup
+        duration: 20m  # A1 Allen, A2 Borszcz
+        target: {anchor: ftp, range: [0.56, 0.75]}  # no published source (R9)
+      - type: repeat
+        count: 3  # A1 Allen, A2 Borszcz
+        steps:
+          - type: work  # fast pedaling, which no field can say
+            duration: 1m  # A1 Allen, A2 Borszcz
+            target: {anchor: ftp, range: [0.56, 0.75]}  # no published source (R9)
+          - type: recovery
+            duration: 1m  # A1 Allen, A2 Borszcz
+            target: {anchor: ftp, range: [0.45, 0.55]}  # no published source (R9)
+      - type: recovery
+        duration: 5m  # A1 Allen, A2 Borszcz
+        target: {anchor: ftp, range: [0.56, 0.75]}  # no published source (R9)
+      - type: work  # all out
+        duration: 5m  # A1 Allen, A2 Borszcz
+        target: {anchor: ftp, range: [1.06, 1.20]}  # no published source (R9)
+      - type: recovery
+        duration: 10m  # A1 Allen, A2 Borszcz
+        target: {anchor: ftp, range: [0.56, 0.75]}  # no published source (R9)
+      - type: work  # the time trial
+        duration: 20m  # A1 Allen, A2 Borszcz, A3 Barranco-Gil, A4 Gough
+        target: {anchor: ftp, range: [1.05, 1.10]}  # low end 1 / 0.95 from the 95% (A1 Allen to A4 Gough); high end no published source (R9)
+      - type: cooldown
+        duration: 15m  # A1 Allen gives 10 to 15 minutes at endurance pace, then 10 to 15 easy; one part of 15 a pick, no published source (R9)
+        target: {anchor: ftp, range: [0.45, 0.65]}  # no published source (R9)
+
+  # 50 minutes in all.
+  - id: run_threshold_test_30
+    name: Run threshold test, 30 minutes
+    marker: threshold_pace
+    sport: run
+    environment: outdoor  # a pick, no published source (R9)
+    steps:
+      - type: warmup
+        duration: 10m  # the top of B2's review (Gillum and Kravitz), 5 to 10 minutes; a pick
+        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # Zone 2 by speed as B1 Friel gives it; that a warm-up is run there, no published source (R9)
+      # The 30 minutes in two steps, so a device laps at 10 minutes (B1 Friel).
+      - type: work
+        duration: 10m  # B1 Friel, B2 McGehee
+        target: {anchor: threshold_pace, range: [1.00, 1.03]}  # low end the average pace of all 30 minutes (B1 Friel); high end Friel's Zone 5a top as a cap, a pick (B1 Friel)
+      - type: work
+        duration: 20m  # B1 Friel, B2 McGehee
+        target: {anchor: threshold_pace, range: [1.00, 1.03]}  # as the step before (B1 Friel)
+      - type: cooldown
+        duration: 10m  # no published source (R9)
+        target: {anchor: threshold_pace, range: [0.78, 0.88]}  # Zone 2 by speed as B1 Friel gives it; that a cool-down is run there, no published source (R9)
+
+  # 1,600 m and 8 minutes in all.
+  - id: swim_css_test
+    name: CSS test, 400 m and 200 m
+    marker: css
+    sport: swim
+    environment: pool
+    steps:
+      - type: warmup
+        distance_m: 300  # C2 Mosley
+        target: {anchor: css, range: [8, 14]}  # no published source (R9)
+      - type: repeat
+        count: 4  # C2 Mosley
+        steps:
+          - type: work
+            distance_m: 25  # C2 Mosley
+            target: {anchor: css, range: [-4, -1]}  # no published source (R9)
+          - type: recovery
+            distance_m: 25  # C2 Mosley
+            target: {anchor: css, range: [8, 14]}  # no published source (R9)
+      - type: repeat
+        count: 4  # C2 Mosley
+        steps:
+          - type: work  # at the pace felt to be a 400's average (C2 Mosley)
+            distance_m: 100  # C2 Mosley
+            target: {anchor: css, range: [-4, -1]}  # no published source (R9)
+      - type: work  # the first time trial
+        distance_m: 400  # C1 Young, C2 Mosley
+        target: {anchor: css, range: [-6, -2]}  # no published source (R9)
+      - type: recovery
+        duration: 8m  # C2 Mosley gives 5 to 8 minutes; 8 a pick
+        target: {anchor: css, range: [8, 14]}  # no published source (R9)
+      - type: work  # the second time trial
+        distance_m: 200  # C1 Young, C2 Mosley
+        target: {anchor: css, range: [-8, -3]}  # no published source (R9)
+      - type: cooldown
+        distance_m: 100  # C2 Mosley
+        target: {anchor: css, range: [8, 14]}  # no published source (R9)

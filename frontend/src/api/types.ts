@@ -895,22 +895,31 @@ export interface TriathlonFormatLegs extends TriathlonLegs {
   id: NamedTriathlonFormat
 }
 
-/** What the athlete trains for: a stored event, or the base when no event is in force. */
+/** The thresholds a marker goal may raise: the bike's FTP, the run's threshold pace, the swim's CSS. */
+export type GoalMarker = 'ftp' | 'threshold_pace' | 'css'
+
+/** What the athlete trains for: a stored event or marker goal, or the base when none is in force. */
 export interface Goal {
   /** Null for the base, which is no stored row. */
   id: string | null
-  type: 'event' | 'base'
+  type: 'event' | 'marker' | 'base'
   state: GoalState
-  /** Null for the base. */
+  /** Null for a marker goal, named by its threshold, and the base. */
   name: string | null
-  /** Null for the base. */
+  /** Null for a marker goal and the base. */
   discipline: GoalDiscipline | null
-  /** Set by the server, in the order bike, run, swim; for the base, the profile's sports. */
+  /**
+   * Set by the server, in the order bike, run, swim; a marker goal's one sport,
+   * that of its threshold; for the base, the profile's sports.
+   */
   sports: ('bike' | 'run' | 'swim')[]
   /** A triathlon's format and legs; null for any other discipline and the base. */
   format: TriathlonFormat | null
   legs: TriathlonLegs | null
-  /** The day of the event, on the athlete's calendar, as YYYY-MM-DD. Null for the base. */
+  /**
+   * The day of the event, on the athlete's calendar, as YYYY-MM-DD; a marker
+   * goal's day, which names its test week. Null for the base.
+   */
   date: string | null
   /** For a triathlon, its three legs added up. */
   distance_km: number | null
@@ -919,10 +928,24 @@ export interface Goal {
   priority: GoalPriority | null
   /** How many lighter days a B event has just before its day; null for an A or a C event and the base. */
   light_days: number | null
-  /** Set aside, its day not passed, and no event in force: the server says so. */
+  /** Set aside, its day not passed, and no goal of either kind in force: the server says so. */
   can_take_back: boolean
-  /** The event's sports the profile does not name, in the order bike, run, swim; empty for the base. */
+  /** The goal's sports the profile does not name, in the order bike, run, swim; empty for the base. */
   not_practiced: ('bike' | 'run' | 'swim')[]
+  /** A marker goal's threshold; null for an event and the base, as are the fields below. */
+  marker: GoalMarker | null
+  /** Its target as stored: watts, whole seconds per kilometre, or seconds per 100 m whole or half. */
+  target: number | null
+  /** How many weeks its focus block lasts, ending with its test week. */
+  focus_weeks: number | null
+  /** Worked out by the server: the block's first day and the test week's days, as YYYY-MM-DD. */
+  block_first_day: string | null
+  test_week_first_day: string | null
+  test_week_last_day: string | null
+  /** The athlete's own value in force today for the marker, in the target's unit; null when none. */
+  threshold_now: number | null
+  /** The server's verdict: the threshold now at or past the target; null without either. */
+  reached: boolean | null
 }
 
 export interface GoalRange<T> {
@@ -940,6 +963,22 @@ export interface GoalBounds {
   name_length: GoalRange<number>
   /** The lighter days a B event may have, and how many it has when none is said. */
   light_days: GoalRange<number> & { default: number }
+  /** The lengths of a marker goal's focus block, and its length when none is said. */
+  focus_weeks: GoalRange<number> & { default: number }
+  /** Each threshold a marker goal may raise, its sport and its target's bounds, in the target's unit. */
+  markers: {
+    marker: GoalMarker
+    sport: 'bike' | 'run' | 'swim'
+    lowest: number
+    highest: number
+  }[]
+}
+
+/** The day a marker goal's form starts from for one length of block. */
+export interface GoalTestDay {
+  focus_weeks: number
+  /** As YYYY-MM-DD: the last day of a block of that length counted from next week. */
+  date: string
 }
 
 export interface Goals {
@@ -950,10 +989,12 @@ export interface Goals {
   bounds: GoalBounds
   /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
   formats: TriathlonFormatLegs[]
-  /** The event in force, else the base. Null before there is an athlete. */
+  /** The goal in force, an event or a marker goal, else the base. Null before there is an athlete. */
   in_force: Goal | null
-  /** Past and set-aside events, latest event day first, then latest created first. */
+  /** Past and set-aside goals of both kinds, latest day first, then latest created first. */
   earlier: Goal[]
+  /** For each length of a marker goal's block, shortest first, the day its form starts from. */
+  test_days: GoalTestDay[]
 }
 
 /**
@@ -985,6 +1026,27 @@ export interface EventSent {
 
 /** An event as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */
 export interface EventChanged extends EventSent {
+  status: 'active' | 'set_aside'
+}
+
+/**
+ * A marker goal the athlete sets (POST /goals). The server checks every field.
+ * An FTP's target is sent as `target`, a number; a threshold pace's or a CSS's
+ * as `target_pace`, text; the other is left out, and both for no target.
+ */
+export interface MarkerSent {
+  type: 'marker'
+  marker: GoalMarker
+  /** As YYYY-MM-DD: the day that names the test week. */
+  date: string
+  /** 6, 7 or 8; left out or null is the server's default. */
+  focus_weeks?: number | null
+  target?: number | null
+  target_pace?: string | null
+}
+
+/** A marker goal as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */
+export interface MarkerChanged extends MarkerSent {
   status: 'active' | 'set_aside'
 }
 

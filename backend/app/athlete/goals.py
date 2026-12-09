@@ -1,15 +1,21 @@
-"""The athlete's goal: the event they train for, and what may be sent for one (spec 3, 6).
+"""The athlete's goal: the event they train for, or the threshold they raise (spec 3, 6).
 
-One event is in force at a time. Without one the athlete trains for a base,
-which is worked out when read and is no stored row. A goal is never deleted:
-one that no longer holds is set aside, and may be taken back while its day is
-still to come; an event whose day has passed stays `active` in storage and is
-past only when read. So whether an event is in force, past or set aside is
-worked out here, from its status, its day and today, and never written.
+A goal is an event or, since step 16 of stage 3, a marker goal: one threshold
+to raise, the bike's FTP, the run's threshold pace or the swim's CSS, with a
+day that names its test week and a focus block of 6 to 8 weeks ending with
+that week. One goal is in force at a time, an event or a marker goal, never
+both (decided by the athlete on 2026-12-09, until step 17). Without one the
+athlete trains for a base, which is worked out when read and is no stored row.
+A goal is never deleted: one that no longer holds is set aside, and may be
+taken back while its day is still to come; a goal whose day has passed stays
+`active` in storage and is past only when read. So whether a goal is in force,
+past or set aside is worked out here, from its status, its day and today, and
+never written. A goal never changes its kind.
 
 The rules are pure functions. The functions at the end read and write rows;
-both writes lock the athlete's row first, so two of them cannot each find no
-event in force and each store one.
+every write locks the athlete's row first, so two of them cannot each find no
+goal in force and each store one. The planner reads events alone (`events`):
+a marker goal is not read by any plan yet (step 16 of stage 3, part 1).
 
 An event is of one discipline: cycling, running, swimming or triathlon. The
 server sets the sports of each (`SPORTS`); they are information, and the plan
@@ -22,6 +28,7 @@ The API speaks kilometres and a duration written as hours and minutes; the
 table keeps whole metres and seconds.
 """
 
+import math
 import re
 import uuid
 from collections.abc import Sequence
@@ -32,7 +39,9 @@ from typing import Literal, Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.athlete import pace, thresholds
 from app.athlete.inputs import lock_athlete
+from app.athlete.week import block_last_day_from
 from app.db.models import Athlete, Goal
 
 State = Literal["in_force", "past", "set_aside"]
@@ -44,6 +53,7 @@ Format = NamedFormat | Literal["custom"]
 Sport = Literal["bike", "run", "swim"]
 
 EVENT = "event"
+MARKER = "marker"
 TRIATHLON = "triathlon"
 SWIMMING = "swimming"
 
@@ -54,6 +64,25 @@ SPORTS: dict[Discipline, tuple[Sport, ...]] = {
     "swimming": ("swim",),
     "triathlon": ("bike", "run", "swim"),
 }
+
+
+Marker = Literal["ftp", "threshold_pace", "css"]
+
+# The thresholds a marker goal may raise and the sport each belongs to, in the
+# order bike, run, swim: the same pairs as `app.athlete.thresholds.THRESHOLDS`
+# (a test holds them so). A marker goal's sport follows from its marker.
+MARKERS: dict[Marker, Sport] = {"ftp": "bike", "threshold_pace": "run", "css": "swim"}
+# The paces among them, whose target is sent as text and is better when lower.
+PACE_MARKERS: frozenset[Marker] = frozenset({"threshold_pace", "css"})
+
+# How many weeks a marker goal's focus block lasts, ending with its test week:
+# the least, the most, and the length when none is said. Defaults no source
+# backs until the athlete has reviewed them (R9): the range is spec 10.2's,
+# the default the athlete's pick 3 of step 16 of stage 3.
+FOCUS_WEEKS_MIN = 6
+FOCUS_WEEKS_MAX = 8
+FOCUS_WEEKS_DEFAULT = 8
+FOCUS_WEEKS: tuple[int, ...] = tuple(range(FOCUS_WEEKS_MIN, FOCUS_WEEKS_MAX + 1))
 
 
 @dataclass(frozen=True)
@@ -121,11 +150,18 @@ DURATION_NOT_WRITTEN = "A duration is written as hours and minutes, like 5:30"
 DURATION_OUT_OF_BOUNDS = "The duration has to be between 0:10 and 48:00"
 # A B event's, last of all.
 LIGHT_DAYS_OUT_OF_BOUNDS = "A B event has 3, 4 or 5 lighter days before it"
+# A marker goal's, in this order; then its target, in the threshold's own
+# sentences (`app.athlete.thresholds.check`, `app.athlete.pace`).
+MARKER_DAY_HAS_PASSED = "A marker goal's test cannot be on a day that has passed"
+MARKER_TOO_FAR_AHEAD = "A marker goal's test can be at most two years ahead"
+FOCUS_WEEKS_OUT_OF_BOUNDS = "A focus block lasts 6, 7 or 8 weeks"
 
 # Fixed sentences for what cannot be written now, rather than never.
 ALREADY_AN_EVENT = "There is already an event. Change it or set it aside first"
+ALREADY_A_MARKER = "There is already a marker goal. Change it or set it aside first"
 NO_SUCH_GOAL = "There is no such goal"
 THE_DAY_HAS_PASSED = "This event's day has passed"
+THE_TEST_DAY_HAS_PASSED = "This goal's test day has passed"
 
 # One or two digits of hours, two of minutes from 00 to 59. Only the digits 0
 # to 9: Python's \d takes the digits of every script.
@@ -187,10 +223,12 @@ def state_of(status: str, event_date: date | None, *, today: date) -> State:
 
 
 def in_force[G: Dated](events: Sequence[G], today: date) -> G | None:
-    """The event in force on `today`, or None.
+    """The goal in force on `today` among `events`, or None.
 
-    The application never stores two in force, but should it find several,
-    the last of `events` is the one.
+    Asked over every goal, events and marker goals together, for the rule of
+    one goal in force; over events alone by the planner. The application never
+    stores two in force, but should it find several, the last of `events` is
+    the one.
     """
     found = None
     for event in events:
@@ -200,10 +238,10 @@ def in_force[G: Dated](events: Sequence[G], today: date) -> G | None:
 
 
 def can_take_back(event: Dated, events: Sequence[Dated], today: date) -> bool:
-    """Whether a set-aside event may be put back in force.
+    """Whether a set-aside goal may be put back in force.
 
-    It may while its day is still to come, today included, and no other event
-    is in force.
+    It may while its day is still to come, today included, and no other goal,
+    of either kind, is in force among `events`.
     """
     return (
         event.status == "set_aside"
@@ -434,15 +472,152 @@ def _same(goal: Goal, said: Checked) -> bool:
     return all(getattr(goal, field) == value for field, value in _columns(said).items())
 
 
+# --- a marker goal --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CheckedMarker:
+    """A marker goal as sent, checked, in the units stored."""
+
+    marker: Marker
+    # Set by the server from the marker.
+    sport: Sport
+    # The day that names the test week.
+    day: date
+    focus_weeks: int
+    # In the threshold's own unit: watts, seconds per kilometre, seconds per
+    # 100 m (whole or half). None when no target was sent.
+    target_value: float | None
+
+
+def check_marker(
+    *,
+    marker: Marker,
+    day: date,
+    focus_weeks: int | None,
+    target_value: float | None,
+    target_pace: str | None,
+    today: date,
+) -> CheckedMarker:
+    """What was sent for a marker goal, in the units stored; or Refused for the first fault.
+
+    In this order: the day has passed, the day is more than `DAYS_AHEAD` days
+    ahead, the block's length (none said is `FOCUS_WEEKS_DEFAULT`), then the
+    target by its threshold's own rule and sentences: a pace's text read as
+    `POST /athlete/thresholds` reads it (`app.athlete.pace.read_pace`, a half
+    second for a CSS alone), then whole or half, then the threshold's bounds
+    (`app.athlete.thresholds.check`). A target is `target_pace`, a text, when
+    one is sent, else `target_value`, a number; neither is no target. A
+    number that is not finite is refused with the threshold's sentence for the
+    form of the number (`thresholds.form_sentence`).
+    `today` is today on the athlete's calendar.
+    """
+    if day < today:
+        raise Refused(MARKER_DAY_HAS_PASSED)
+    if day > last_day(today):
+        raise Refused(MARKER_TOO_FAR_AHEAD)
+    weeks = FOCUS_WEEKS_DEFAULT if focus_weeks is None else focus_weeks
+    # A bool is no number of weeks, though Python counts it an int.
+    if isinstance(weeks, bool) or not isinstance(weeks, int) or weeks not in FOCUS_WEEKS:
+        raise Refused(FOCUS_WEEKS_OUT_OF_BOUNDS)
+    sport = MARKERS[marker]
+    target = target_value
+    try:
+        if target_pace is not None:
+            target = pace.read_pace(target_pace, half=marker == "css")
+        if target is not None and not math.isfinite(target):
+            # Not a number and the infinities are off every step: the threshold's own
+            # sentence for the form of the number, before its rule, which cannot take them.
+            raise Refused(thresholds.form_sentence(marker))
+        if target is not None:
+            # The day a threshold holds from is no part of a target: today passes it.
+            thresholds.check(sport, marker, target, valid_from=today, today=today)
+    except pace.Refused as refused:
+        raise Refused(refused.sentence) from None
+    return CheckedMarker(
+        marker=marker, sport=sport, day=day, focus_weeks=weeks, target_value=target
+    )
+
+
+def reached(marker: Marker, target: float | None, threshold_now: float | None) -> bool | None:
+    """Whether the threshold in force is at or past a marker goal's target. Worked out when read.
+
+    An FTP reaches its target at or above it, a pace (the run's threshold pace,
+    the swim's CSS) at or below it. None without a target, or without a value
+    of the athlete's own in force for the marker. Nothing predicts whether or
+    when a target is reached (D1, D2).
+    """
+    if target is None or threshold_now is None:
+        return None
+    if marker in PACE_MARKERS:
+        return threshold_now <= target
+    return threshold_now >= target
+
+
+def form_test_days(today: date) -> dict[int, date]:
+    """The day a marker goal's form starts from, for each length of block, shortest first.
+
+    The last day of a block of that many weeks counted from next week
+    (`app.athlete.week.block_last_day_from`). Worked out when read.
+    """
+    return {weeks: block_last_day_from(today, weeks) for weeks in FOCUS_WEEKS}
+
+
+def _marker_columns(said: CheckedMarker) -> dict[str, object]:
+    """What a checked marker goal writes in the goal's columns: what it is, and null in what an
+    event alone has. The name is the empty text, the column taking no null: a marker goal is
+    named by its threshold."""
+    return {
+        "name": "",
+        "event_date": said.day,
+        "discipline": None,
+        "sports": [said.sport],
+        "format": None,
+        "swim_m": None,
+        "bike_m": None,
+        "run_m": None,
+        "distance_m": None,
+        "duration_s": None,
+        "priority": None,
+        "light_days": None,
+        "marker": said.marker,
+        "target_value": said.target_value,
+        "focus_weeks": said.focus_weeks,
+    }
+
+
+def _same_marker(goal: Goal, said: CheckedMarker) -> bool:
+    """Whether a stored marker goal holds what was sent: the marker, the day, the block and the
+    target (and the sport, which follows the marker)."""
+    return goal.type == MARKER and all(
+        getattr(goal, field) == value for field, value in _marker_columns(said).items()
+    )
+
+
+def _in_the_way(goal: Goal) -> NotNow:
+    """What a goal in force says when it stands in the way of another: by its kind."""
+    return NotNow(ALREADY_A_MARKER if goal.type == MARKER else ALREADY_AN_EVENT)
+
+
 # --- stored ---------------------------------------------------------------------------------
 
 
 def events(session: Session, athlete_id: uuid.UUID) -> list[Goal]:
-    """The athlete's events, latest day first, then latest created first."""
+    """The athlete's events, latest day first, then latest created first. The planner's read."""
+    return _of_types(session, athlete_id, (EVENT,))
+
+
+def goals(session: Session, athlete_id: uuid.UUID) -> list[Goal]:
+    """The athlete's events and marker goals together, latest day first, then latest created
+    first: what the rule of one goal in force is asked over."""
+    return _of_types(session, athlete_id, (EVENT, MARKER))
+
+
+def _of_types(session: Session, athlete_id: uuid.UUID, types: tuple[str, ...]) -> list[Goal]:
     return list(
         session.scalars(
             select(Goal)
-            .where(Goal.athlete_id == athlete_id, Goal.type == EVENT)
+            .where(Goal.athlete_id == athlete_id, Goal.type.in_(types))
             # Ids are UUIDv7, which follow the clock: they tell apart two rows
             # created in the same transaction.
             .order_by(Goal.event_date.desc(), Goal.created_at.desc(), Goal.id.desc())
@@ -488,18 +663,19 @@ def set_event(session: Session, athlete: Athlete, sent: Sent, *, today: date) ->
     discipline, the format, the legs and the distance in whole metres, the
     duration in seconds, the priority, the lighter days), nothing
     is written, so the same event sent twice leaves things as they are; if it
-    differs, NotNow is raised. Either refusal writes nothing. `today` is today
+    differs, NotNow is raised, and so it is while a marker goal is in force,
+    each with its own sentence. Either refusal writes nothing. `today` is today
     on the athlete's calendar.
 
     The caller owns the transaction.
     """
     lock_athlete(session, athlete)
     said = _checked(sent, today)
-    current = in_force(events(session, athlete.id), today)
+    current = in_force(goals(session, athlete.id), today)
     if current is not None:
-        if _same(current, said):
+        if current.type == EVENT and _same(current, said):
             return False
-        raise NotNow(ALREADY_AN_EVENT)
+        raise _in_the_way(current)
     session.add(Goal(athlete_id=athlete.id, type=EVENT, status="active", **_columns(said)))
     return True
 
@@ -519,8 +695,9 @@ def change_event(
     athlete has no event with that id (another athlete's is no such goal);
     NotNow when the stored event's day has passed, for it is on record and
     stays as it was; Refused for the first fault in what was sent, whatever
-    the status; NotNow when a set-aside event is taken back while another is
-    in force. Only the fields that differ are written, so the same content
+    the status; NotNow when a set-aside event is taken back while another goal,
+    of either kind, is in force. A marker goal's id is no such goal: a goal
+    never changes its kind. Only the fields that differ are written, so the same content
     twice writes nothing and leaves `updated_at` where it was. The discipline
     and the format may change; the fields the server sets (the sports, a named
     format's legs, a triathlon's distance) follow in the same write.
@@ -536,14 +713,108 @@ def change_event(
     if goal.event_date is not None and goal.event_date < today:
         raise NotNow(THE_DAY_HAS_PASSED)
     said = _checked(sent, today)
+    _hold_to_one_in_force(session, athlete, goal, status, today)
+    return _write(goal, {**_columns(said), "status": status})
+
+
+def _hold_to_one_in_force(
+    session: Session, athlete: Athlete, goal: Goal, status: Status, today: date
+) -> None:
+    """Raise NotNow when a set-aside goal is taken back while another goal is in force."""
     if status == "active" and goal.status == "set_aside":
-        others = [one for one in events(session, athlete.id) if one.id != goal.id]
-        if in_force(others, today) is not None:
-            raise NotNow(ALREADY_AN_EVENT)
-    wanted = {**_columns(said), "status": status}
+        others = [one for one in goals(session, athlete.id) if one.id != goal.id]
+        current = in_force(others, today)
+        if current is not None:
+            raise _in_the_way(current)
+
+
+def _write(goal: Goal, wanted: dict[str, object]) -> bool:
+    """Write only the fields that differ; whether any did."""
     changed = False
     for field, value in wanted.items():
         if getattr(goal, field) != value:
             setattr(goal, field, value)
             changed = True
     return changed
+
+
+@dataclass(frozen=True)
+class MarkerSent:
+    """What was sent for a marker goal, unchecked. A target is a number (`target_value`, an
+    FTP in watts) or a pace as text (`target_pace`), as `POST /athlete/thresholds` takes a
+    value of that threshold."""
+
+    marker: Marker
+    day: date
+    focus_weeks: int | None
+    target_value: float | None
+    target_pace: str | None
+
+
+def _checked_marker(sent: MarkerSent, today: date) -> CheckedMarker:
+    return check_marker(
+        marker=sent.marker,
+        day=sent.day,
+        focus_weeks=sent.focus_weeks,
+        target_value=sent.target_value,
+        target_pace=sent.target_pace,
+        today=today,
+    )
+
+
+def set_marker(session: Session, athlete: Athlete, sent: MarkerSent, *, today: date) -> bool:
+    """Store a marker goal to be in force. False when it already is, and nothing was written.
+
+    Raises Refused for the first fault in what was sent. If a marker goal is
+    in force and is the same in every field (the marker, the day, the block's
+    length, the target), nothing is written, so the same goal sent twice
+    leaves things as they are; if it differs, NotNow is raised with
+    `ALREADY_A_MARKER`, and while an event is in force with `ALREADY_AN_EVENT`.
+    Either refusal writes nothing. `today` is today on the athlete's calendar.
+
+    The caller owns the transaction.
+    """
+    lock_athlete(session, athlete)
+    said = _checked_marker(sent, today)
+    current = in_force(goals(session, athlete.id), today)
+    if current is not None:
+        if _same_marker(current, said):
+            return False
+        raise _in_the_way(current)
+    session.add(Goal(athlete_id=athlete.id, type=MARKER, status="active", **_marker_columns(said)))
+    return True
+
+
+def change_marker(
+    session: Session,
+    athlete: Athlete,
+    goal_id: uuid.UUID,
+    sent: MarkerSent,
+    status: Status,
+    *,
+    today: date,
+) -> bool:
+    """Change a stored marker goal, set it aside or take it back. False when nothing changed.
+
+    Refused in `change_event`'s order, each having written nothing: NoSuchGoal
+    when the athlete has no marker goal with that id (an event's id, or
+    another athlete's goal, is no such goal); NotNow with
+    `THE_TEST_DAY_HAS_PASSED` when the stored goal's day has passed; Refused
+    for the first fault in what was sent, whatever the status; NotNow when a
+    set-aside goal is taken back while another goal is in force. Only the
+    fields that differ are written, so the same content twice writes nothing.
+    The marker may change; the sport follows in the same write.
+
+    The caller owns the transaction.
+    """
+    lock_athlete(session, athlete)
+    goal = session.scalars(
+        select(Goal).where(Goal.id == goal_id, Goal.athlete_id == athlete.id, Goal.type == MARKER)
+    ).first()
+    if goal is None:
+        raise NoSuchGoal
+    if goal.event_date is not None and goal.event_date < today:
+        raise NotNow(THE_TEST_DAY_HAS_PASSED)
+    said = _checked_marker(sent, today)
+    _hold_to_one_in_force(session, athlete, goal, status, today)
+    return _write(goal, {**_marker_columns(said), "status": status})

@@ -131,11 +131,12 @@ class Threshold(Base):
 class Goal(Base):
     """What the athlete trains for (spec 3 and 6).
 
-    Written only when the athlete saves one. A goal is never deleted: one that
-    no longer holds is set aside, and an event whose day has passed stays
-    `active` in storage. Whether an event is in force, past or set aside is
-    worked out when read (`app.athlete.goals`), and so is the one-event rule;
-    the base the athlete trains for without an event is no stored row.
+    Written only when the athlete saves one: an event, or since step 16 of
+    stage 3 a marker goal. A goal is never deleted: one that no longer holds is
+    set aside, and a goal whose day has passed stays `active` in storage.
+    Whether a goal is in force, past or set aside is worked out when read
+    (`app.athlete.goals`), and so is the rule of one goal in force; the base
+    the athlete trains for without one is no stored row.
     """
 
     __tablename__ = "goal"
@@ -175,14 +176,30 @@ class Goal(Base):
             "light_days is null or (priority = 'B' and light_days between 3 and 5)",
             name="light_days",
         ),
+        CheckConstraint("marker in ('ftp', 'threshold_pace', 'css')", name="marker"),
+        # A marker exactly for a marker goal.
+        CheckConstraint("(marker is not null) = (type = 'marker')", name="marker_type"),
+        # A marker goal has a day, the one that names its test week, and a block of 6 to 8 weeks.
+        CheckConstraint(
+            "type <> 'marker' or (event_date is not null and focus_weeks is not null "
+            "and focus_weeks between 6 and 8)",
+            name="marker_goal",
+        ),
+        # A block's length and a target value only for a marker goal, a target above 0.
+        CheckConstraint("focus_weeks is null or type = 'marker'", name="focus_weeks"),
+        CheckConstraint(
+            "target_value is null or (type = 'marker' and target_value > 0)", name="target_value"
+        ),
         Index("ix_goal_athlete_id_status", "athlete_id", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
     athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
-    # "event": a day to be ready for. "marker" and "base" are room for later;
-    # the application writes only events so far.
+    # "event": a day to be ready for. "marker": a threshold to raise (step 16 of
+    # stage 3). "base" is room for later: the base is worked out, never stored.
     type: Mapped[str] = mapped_column(Text)
+    # An event's name; the empty text for a marker goal, which the screens name
+    # by its threshold.
     name: Mapped[str] = mapped_column(Text)
     # "cycling", "running", "swimming" or "triathlon" for an event.
     discipline: Mapped[str | None] = mapped_column(Text)
@@ -201,7 +218,8 @@ class Goal(Base):
     swim_m: Mapped[int | None]
     bike_m: Mapped[int | None]
     run_m: Mapped[int | None]
-    # The day of the event, on the athlete's own calendar.
+    # The day of the event, on the athlete's own calendar; for a marker goal,
+    # the day that names its test week.
     event_date: Mapped[date | None]
     # How long the event is, in whole metres or in seconds; an event has one
     # or both. `target_s`, a time the athlete aims at, is not written yet.
@@ -213,6 +231,15 @@ class Goal(Base):
     # for any other priority, and for a B event stored before the column came,
     # which is read as the default (`app.athlete.goals.light_days_of`).
     light_days: Mapped[int | None] = mapped_column(SmallInteger)
+    # A marker goal's threshold, "ftp", "threshold_pace" or "css"; its sport is
+    # in `sports` (`app.athlete.goals.MARKERS`). Null for any other type.
+    marker: Mapped[str | None] = mapped_column(Text)
+    # A marker goal's target, in its threshold's own unit (watts, seconds per
+    # kilometre, seconds per 100 m), or null when it has none.
+    target_value: Mapped[float | None]
+    # How many weeks a marker goal's focus block lasts, 6 to 8, ending with the
+    # week of its day. Null for any other type.
+    focus_weeks: Mapped[int | None] = mapped_column(SmallInteger)
     # "set_aside" when the athlete put it aside; it can be taken back.
     status: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

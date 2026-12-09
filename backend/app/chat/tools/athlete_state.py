@@ -2,8 +2,8 @@
 
 Read from what the screens read: the profile and the thresholds
 (`app.api.athlete`), the last day of each daily series (`app.api.stats`), the
-methodology chosen (`app.api.methodologies`) and the event in force
-(`app.api.goals`).
+methodology chosen (`app.api.methodologies`) and the event or marker goal in
+force (`app.api.goals`).
 """
 
 from datetime import date
@@ -15,7 +15,7 @@ from app.api.athlete import NO_ATHLETE, read_profile, read_thresholds
 from app.api.goals import read_goals
 from app.api.methodologies import read_methodologies
 from app.api.stats import LoadSeries, Series, read_load
-from app.athlete.goals import Discipline, Format
+from app.athlete.goals import Discipline, Format, Marker
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import Anchor, NoArguments, by_unit, the_athlete
 
@@ -85,6 +85,42 @@ class EventAimed(BaseModel):
     light_days: int | None
 
 
+# Whether a plan reads a marker goal. False in part 1 of step 16 of stage 3: no
+# plan reads one yet, and the coach must not be led to say the plan follows it.
+# Part 2, when the planner reads a marker goal, makes it true.
+MARKER_GOAL_READ_BY_THE_PLAN = False
+
+
+class MarkerGoalAimed(BaseModel):
+    """The marker goal in force: a threshold the athlete wants to raise, with a test week."""
+
+    # The threshold it raises: the bike's FTP, the run's threshold pace or the
+    # swim's CSS.
+    marker: Marker
+    # The sport of that threshold.
+    sport: Sport
+    # The first and last days of its test week, the week that holds its day.
+    test_week_first_day: date
+    test_week_last_day: date
+    # How many weeks its focus block lasts, ending with its test week (6, 7 or 8).
+    focus_weeks: int
+    # The first day of the block.
+    block_first_day: date
+    # Its target, in the field of its unit; the other two null, all three with
+    # no target.
+    target_watts: float | None
+    target_s_per_km: float | None
+    target_s_per_100m: float | None
+    # Whether the athlete's own threshold in force today is at or past the
+    # target (an FTP at or above, a pace at or below); null without a target or
+    # without such a threshold.
+    reached: bool | None
+    # True when the athlete's profile does not name its sport.
+    not_practiced: bool
+    # Whether a plan reads it. No plan reads a marker goal yet.
+    read_by_the_plan: bool
+
+
 class AthleteState(BaseModel):
     # Today on the athlete's calendar.
     today: date
@@ -97,8 +133,11 @@ class AthleteState(BaseModel):
     standing: list[StandingOn]
     # The name of the methodology chosen; null while no installed one is.
     methodology: str | None
-    # Null when the athlete trains for a base, with no event in force.
+    # Null when the athlete trains for a base, with no event in force, and while
+    # a marker goal is in force.
     event: EventAimed | None
+    # Null unless a marker goal is in force (step 16 of stage 3).
+    marker_goal: MarkerGoalAimed | None
 
 
 def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteState:
@@ -113,6 +152,9 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
     goals = read_goals(session, athlete, context.now)
     event = (
         goals.in_force if goals.in_force is not None and goals.in_force.type == "event" else None
+    )
+    marker = (
+        goals.in_force if goals.in_force is not None and goals.in_force.type == "marker" else None
     )
     if thresholds.today is None:
         # Today is known whenever there is an athlete.
@@ -153,6 +195,32 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
             priority=event.priority,
             light_days=event.light_days,
         ),
+        marker_goal=None
+        if marker is None
+        or marker.marker is None
+        or len(marker.sports) != 1
+        or marker.focus_weeks is None
+        or marker.block_first_day is None
+        or marker.test_week_first_day is None
+        or marker.test_week_last_day is None
+        else MarkerGoalAimed.model_validate(
+            {
+                "marker": marker.marker,
+                "sport": marker.sports[0],
+                "test_week_first_day": marker.test_week_first_day,
+                "test_week_last_day": marker.test_week_last_day,
+                "focus_weeks": marker.focus_weeks,
+                "block_first_day": marker.block_first_day,
+                **{
+                    key: value
+                    for key, value in by_unit(marker.marker, marker.target, "target").items()
+                    if key != "target_bpm"
+                },
+                "reached": marker.reached,
+                "not_practiced": marker.sports[0] in marker.not_practiced,
+                "read_by_the_plan": MARKER_GOAL_READ_BY_THE_PLAN,
+            }
+        ),
     )
 
 
@@ -180,7 +248,9 @@ GET_ATHLETE_STATE = Tool(
         " ramp on the last day of the daily series for all sports together and for each"
         " sport, the methodology chosen, and the event in force if there is one, with its"
         " discipline, priority (A, B or C), a B event's lighter days before it and, for a"
-        " triathlon, its format and legs. Call it"
+        " triathlon, its format and legs, or else the marker goal in force if there is one,"
+        " a threshold the athlete wants to raise with a test week, which no plan reads yet."
+        " Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

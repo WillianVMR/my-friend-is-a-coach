@@ -6,7 +6,18 @@
     "swim_km": { "min": 0.1, "max": 100 },
     "duration": { "min": "0:10", "max": "48:00" },
     "name_length": { "min": 1, "max": 80 },
-    "light_days": { "min": 3, "max": 5, "default": 3 }
+    "light_days": { "min": 3, "max": 5, "default": 3 },
+    "focus_weeks": { "min": 6, "max": 8, "default": 8 },
+    "markers": [
+      { "marker": "ftp", "sport": "bike", "lowest": 50, "highest": 600 },
+      {
+        "marker": "threshold_pace",
+        "sport": "run",
+        "lowest": 150,
+        "highest": 600
+      },
+      { "marker": "css", "sport": "swim", "lowest": 50, "highest": 300 }
+    ]
   },
   "formats": [
     { "id": "sprint", "swim_km": 0.75, "bike_km": 20, "run_km": 5 },
@@ -29,7 +40,15 @@
     "priority": "A",
     "light_days": null,
     "can_take_back": false,
-    "not_practiced": ["swim"]
+    "not_practiced": ["swim"],
+    "marker": null,
+    "target": null,
+    "focus_weeks": null,
+    "block_first_day": null,
+    "test_week_first_day": null,
+    "test_week_last_day": null,
+    "threshold_now": null,
+    "reached": null
   },
   "earlier": [
     {
@@ -47,7 +66,15 @@
       "priority": "B",
       "light_days": 4,
       "can_take_back": false,
-      "not_practiced": []
+      "not_practiced": [],
+      "marker": null,
+      "target": null,
+      "focus_weeks": null,
+      "block_first_day": null,
+      "test_week_first_day": null,
+      "test_week_last_day": null,
+      "threshold_now": null,
+      "reached": null
     },
     {
       "id": "019a8f2e-7b10-7c3e-9d41-2f6a0b8c1d03",
@@ -64,7 +91,20 @@
       "priority": "C",
       "light_days": null,
       "can_take_back": false,
-      "not_practiced": []
+      "not_practiced": [],
+      "marker": null,
+      "target": null,
+      "focus_weeks": null,
+      "block_first_day": null,
+      "test_week_first_day": null,
+      "test_week_last_day": null,
+      "threshold_now": null,
+      "reached": null
     }
+  ],
+  "test_days": [
+    { "focus_weeks": 6, "date": "2027-01-17" },
+    { "focus_weeks": 7, "date": "2027-01-24" },
+    { "focus_weeks": 8, "date": "2027-01-31" }
   ]
 }

@@ -398,14 +398,17 @@ both sides on every push.
   (goals has its own, with `NotNow` and `NoSuchGoal`). The routes
   (`app/api/goals.py`, `availability.py`, `preferences.py`) only turn those into
   answers: 422 for what cannot be, 409 for what cannot be now, 404 for what is not
-  there. "Today" is `today_of`, the athlete's day. None takes the sync lock.
+  there. "Today" is `today_of`, the athlete's day. None takes the sync lock. A
+  goal is an event or, since step 16 of stage 3, a marker goal; the two are sent
+  as two bodies told apart by `type`.
 - A refusal is a fixed sentence next to the rule that raises it, with no full stop
   and no value the athlete typed. The order they are checked in is tested and
   written in spec 3; add a rule in its place in that order, not at the end.
 - The base is never stored, and "past" is never written: both are worked out when
-  read (`state_of`, `in_force`, `can_take_back`). One event in force is the
-  application's rule, not the table's. Nothing deletes a goal: there is no
-  `DELETE /goals/{id}`, and do not add one; an event is set aside instead.
+  read (`state_of`, `in_force`, `can_take_back`). One goal in force, an event or a
+  marker goal (one event until step 16 of stage 3), is the application's rule, not
+  the table's. Nothing deletes a goal: there is no `DELETE /goals/{id}`, and do
+  not add one; a goal of either kind is set aside instead.
 - An event (`app/athlete/goals.py`, spec 3.2) is of one of four disciplines,
   `cycling`, `running`, `swimming` and `triathlon`, whose sports the server sets
   (`SPORTS`, in the order bike, run, swim). A triathlon has a format: a named one,
@@ -424,9 +427,40 @@ both sides on every push.
   days before it", is checked last. `light_days_of` answers a stored B event's,
   3 for one stored before with none. What a discipline does not have is not read (a
   triathlon's distance, its legs unless custom, a single sport's format and legs);
-  do not read it. `not_practiced` (`app/api/goals.py`), the event's sports the
-  profile does not name, is worked out when read and stored nowhere; an event of a
-  sport not practiced is allowed, and Generate is not refused for it.
+  do not read it. `not_practiced` (`app/api/goals.py`), the goal's sports the
+  profile does not name, is worked out when read and stored nowhere; an event or
+  a marker goal of a sport not practiced is allowed, and Generate is not refused
+  for it.
+- A marker goal (`app/athlete/goals.py`, spec 3.2, "Marker goals as built"; step
+  16 of stage 3, part 1) is a row of `goal` with `type` `marker` (migration 0030:
+  `marker`, `target_value`, `focus_weeks`, and five checks the table holds; its
+  downgrade is refused while one is stored). It names one threshold to raise,
+  `MARKERS` (`ftp` the bike, `threshold_pace` the run, `css` the swim, the same
+  pairs as `thresholds.THRESHOLDS`, which a test holds), its sport set by the
+  server; its day, in `event_date`, names its test week; its block is 6, 7 or 8
+  weeks ending with that week (`FOCUS_WEEKS_MIN`, `_MAX`, `_DEFAULT` of 8,
+  defaults no source backs, R162); it has no name (the empty text stored, null
+  answered). Its refusals stand in `check_marker` in this order: the day passed,
+  the day too far ahead, the block's length, a pace's text (`pace.read_pace`), a
+  number that is not finite (`thresholds.form_sentence`), then `thresholds.check`.
+  A marker goal's target is checked by the threshold's own rule, bounds and
+  sentences alone: do not write a bound or a sentence of a target here. `goals()`
+  is the one read of both kinds, for the rule of one goal in force (`set_event`,
+  `set_marker`, `_hold_to_one_in_force`, and the list `read_goals` hands
+  `can_take_back`); `events()` stays the
+  planner's read of events alone, and no plan reads a marker goal until part 2:
+  do not make Generate, the outline or the builder read one before then. What is
+  in the way says its kind's sentence (`_in_the_way`: `ALREADY_AN_EVENT`,
+  `ALREADY_A_MARKER`). A goal never changes its kind: `change_marker` answers
+  `NoSuchGoal` for an event's id, and `change_event` for a marker goal's. The
+  block's first day and the test week (`block_first_day`, `week_of`), the days the
+  form starts from (`form_test_days`, `block_last_day_from`, from the week after
+  the one that holds today), `threshold_now` and `reached` (an FTP at or above
+  its target, a pace at or below; null without a target or a value of the
+  athlete's own in force today) are worked out when read and stored nowhere, the
+  week's rules in `app/athlete/week.py` alone. On `POST` and `PUT /goals` an FTP's
+  target is `target`, a strict number, and a pace's `target_pace`, text; the
+  wrong field is the framework's 422.
 - The week is written whole (`save_week`) and only where it differs: a window is
   known by its weekday and start. What its answer adds up (`windows_seconds`)
   comes from the server. A single day (`set_override`, `clear_override`) is
@@ -537,6 +571,26 @@ both sides on every push.
   one place that says which environments and anchors a sport has; the plan's
   model and the strategies read them. A target against `css` is an offset in
   seconds per 100 m, not a fraction, and only a swim step may be by `distance_m`.
+  The methodologies are not the only file `create_app` reads: see the threshold
+  tests, below.
+- The threshold tests (`app/methodology/threshold_tests.py`, spec 9.7; step 16 of
+  stage 3, part 1) are one YAML file, `app/methodology/tests/threshold_tests.yaml`,
+  beside a README, and nothing else goes in that directory. They live apart so
+  that no methodology file changes for them (R58), which
+  `test_shipped_threshold_tests.py` holds, beside the file's own SHA-256 and every
+  step against the proposal worked out by hand. `create_app` reads the file once,
+  after the methodologies, and keeps it on `app.state.threshold_tests`; a test may
+  name another through `threshold_tests_file`, and a file that fails stops the
+  start, naming the file and the field. It is read with the methodologies'
+  strictness (`read_yaml`) and their `Source`, `Step`, `Repeat` and targets, and
+  `cross_checks` lists every problem at once: one test for each of `MARKERS`, no
+  id twice, the marker's sport, an environment of that sport, no levels, only a
+  swim step by distance, every target against the test's own marker, at least one
+  work step. Every number in it says its source or that none gives it, and was
+  accepted by the athlete on 2026-12-09 (R9, R164): a number changed is reviewed
+  against its sources and accepted again, with the day in the file's header.
+  Nothing reads the tests yet but the loader and `create_app`; part 2's planner
+  will.
 - The methodologies' routes (`app/api/methodologies.py`) read
   `request.app.state.methodologies`, never the directory. The choice is
   `planning_setting.methodology_id`, written by `app/athlete/methodology.py` alone,
@@ -1470,8 +1524,14 @@ both sides on every push.
     on the key sessions and each phase, `get_week`, `get_planned_session` and
     `propose_brief`'s sessions a session's `double` (`session`, `sessions`, or
     null), and `get_plan`'s generated week and `propose_brief`'s week their
-    `doubles_left_out` (`day`, `sentence`). What a tool sends is said in three
-    places that move together: `SENT_BY_TOOL`, `frontend/src/test/examples/coach.json` and the
+    `doubles_left_out` (`day`, `sentence`). Since step 16 of stage 3, part 1,
+    `get_athlete_state` names the marker goal in force as `marker_goal` (its
+    marker and sport, test week, block, target in the field of its unit,
+    `reached`, `not_practiced` and `read_by_the_plan`, false until part 2:
+    `MARKER_GOAL_READ_BY_THE_PLAN`), never its `threshold_now`, id, state or day,
+    and `event` stays null while one is in force. What a tool sends is said in
+    three places that move together: `SENT_BY_TOOL`,
+    `frontend/src/test/examples/coach.json` and the
     mock's `SENT_TO_PROVIDER`. The draft's models gain no field: `drafts_of`
     reads them strictly, so a field added makes every stored draft no draft. The
     one way past that is the double days': `double` and `doubles_left_out` are
@@ -1669,8 +1729,9 @@ both sides on every push.
   no focus (spec R45, open). The last section is Destinations, the
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - The forms of the goal, the week, a single day and the preferences check nothing:
-  they send what was typed (`eventDraft.ts`, `weekDraft.ts`) and show the server's
-  sentence. Save is held only while a day or a time is empty, or, in the
+  they send what was typed (`eventDraft.ts`, `markerDraft.ts`, `weekDraft.ts`) and
+  show the server's sentence. Save is held only while a day or a time is empty
+  (for a marker goal, while its day is empty), or, in the
   preferences, while the athlete's own split is on and a share is empty. After a write the
   section shows the answer (`setQueryData`); it does not ask again. `WindowRows`
   is shared by the week and a single day and knows nothing of either. When a form
@@ -1687,6 +1748,22 @@ both sides on every push.
   `not_practiced`, never compared on the screen. A B event offers "Lighter days
   before", from the server's `bounds.light_days`, starting at the event's own or
   the default (`lighterDaysInWords`).
+- A marker goal's form (`MarkerForm.tsx`, `markerDraft.ts`, step 16 of stage 3,
+  part 1) offers the thresholds of the server's `bounds.markers`, the lengths of
+  `bounds.focus_weeks`, and the day the server's `test_days` give for the length
+  chosen, which follows the length until the athlete types a day (`dateTyped`);
+  `markerSent` sends an FTP's target as `target`, the number typed (0 when it
+  cannot be read as one, for the server to refuse), a pace's as `target_pace`, the
+  text typed, and an empty one as none; `markerGivenBack` sends a marker goal as
+  the server gave it. The Goal section (`GoalSection.tsx`) offers Set an event and
+  Set a marker goal at the base, never both forms at once, and says a marker goal
+  in force from the server's fields alone: its test week, block, target, value now
+  and "Reached." only on the server's `reached`, never compared on the screen. Its
+  words live in `goalWords.ts` (`markerName`, `markerChoice`, `TEST_WEEK_HINT`,
+  `testWeekSentence`, `focusBlockSentence`, `targetSentence`, `nowSentence`,
+  `REACHED`, and `MARKER_NOT_PLANNED`, part 1's one sentence that no plan reads a
+  marker goal, which part 2 removes in that one place). "Earlier goals" holds
+  both kinds.
 - The athlete's own split on Settings (`PreferencesSection.tsx`) is shown, like
   the bricks, only for two sports or more: a box and a share a sport of the
   profile, the hint from the server's `split_rules`, the fields starting from the
@@ -1761,7 +1838,10 @@ both sides on every push.
 - Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are
-  in `src/pages/settings/thresholdWords.ts`, which Settings reads too.
+  in `src/pages/settings/thresholdWords.ts`, which Settings reads too; so, since
+  step 16 of stage 3, are a value's unit as its field says it (`UNITS`) and the
+  hint under its field (`typingHint`), read by the Thresholds section and a marker
+  goal's target alike.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in
   `frontend/mock` is invented. Look at phone width too: the tests have no layout,
@@ -1769,11 +1849,14 @@ both sides on every push.
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The goal, the availability and the preferences go
-  by `/settings?inputs=set|first|earlier|none|triathlon|b-event`, which combines with
+  by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
   force, a custom one set aside and a past run, and `earlier` with `sports=all`
   a split of the bike and the run that is not read, and `b-event` a B event in
-  force with 4 lighter days. The methodology goes by
+  force with 4 lighter days, and `marker` a marker goal for the FTP in force and
+  not reached, with a past marker goal for the CSS that reached its target and
+  an event set aside under it; the mock takes a marker goal's `POST` and `PUT` as
+  the server would. The methodology goes by
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
   list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
   on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned

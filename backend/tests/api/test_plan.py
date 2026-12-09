@@ -610,6 +610,43 @@ def test_without_replace_the_default_is_not_to_replace(
     }
 
 
+def test_with_a_marker_goal_in_force_the_plan_is_the_bases(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # No plan reads a marker goal yet (step 16 of stage 3, part 1): GET /plan and Generate
+    # answer as with the base, and the plan's copy says no event.
+    before = the_plan(api)
+    base = made_now(engine, ready, installed_of(api), NOW)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Goal(
+                athlete_id=ready,
+                type="marker",
+                name="",
+                sports=["bike"],
+                marker="ftp",
+                event_date=date(2027, 2, 28),
+                focus_weeks=8,
+                target_value=265.0,
+                status="active",
+            )
+        )
+    assert api.get("/api/v1/goals").json()["in_force"]["type"] == "marker"
+
+    assert the_plan(api) == before
+    made = made_now(engine, ready, installed_of(api), NOW)
+    assert made == base
+    assert made.inputs.event is None
+
+    answer = generate(api)
+
+    assert answer["plan"] == expected_plan(made, made_on="2027-01-13")
+    assert answer["plan"]["event"] is None
+    with Session(engine) as session:
+        copy = session.scalars(select(Plan.parameters)).one()
+    assert copy["event"] is None
+
+
 def test_what_is_missing_refuses_with_its_sentences_and_stores_nothing(
     api: TestClient, engine: Engine
 ) -> None:

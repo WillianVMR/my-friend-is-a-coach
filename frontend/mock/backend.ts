@@ -41,6 +41,7 @@ import type {
   EventChanged,
   FlaggedStretch,
   GoalDiscipline,
+  GoalMarker,
   TriathlonFormat,
   TriathlonLegs,
   FlagKind,
@@ -2307,10 +2308,19 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  *                 lists show its lighter days, and an A event that has passed
  *                 under it. Its week, its single days and its preferences
  *                 are the set scene's
+ *   marker        a marker goal for the FTP in force, its target not reached
+ *                 against a made-up FTP now; under it a marker goal for the
+ *                 CSS that has passed and reached its target, and an event
+ *                 set aside (`/settings?inputs=marker#goal`). Its week, its
+ *                 single days and its preferences are the first scene's
  *
- * Each scene keeps its events while this server runs, so setting, changing,
- * setting aside and taking back can be played through, for every discipline
- * and format. The rules are roughly the server's, with its sentences in its
+ * Each scene keeps its events and marker goals while this server runs, so
+ * setting, changing, setting aside and taking back can be played through, for
+ * every discipline and format and for each threshold. One goal of either kind
+ * is in force at a time, as on the server, each kind in the way saying its
+ * own sentence; a marker goal's day, block and target are checked in the
+ * server's order and sentences (the backend's goals.py, thresholds.py and
+ * pace.py). The rules are roughly the server's, with its sentences in its
  * order, so that each refusal can be looked at: the name, the day, then a
  * triathlon's format and legs (no format, a custom one missing a leg, a swim,
  * a ride or a run out of bounds) or another discipline's distance (none and
@@ -2327,6 +2337,7 @@ const INPUTS = [
   'none',
   'triathlon',
   'b-event',
+  'marker',
 ] as const
 type Inputs = (typeof INPUTS)[number]
 
@@ -2444,6 +2455,8 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         ),
       ]
     }
+    case 'marker':
+      return [invented('Made-up Coast Ride', 120, null, 285, 'A', 'set_aside')]
     case 'b-event':
       return [
         invented('Made-up Spring Gran Fondo', -40, 130, null, 'A', 'active'),
@@ -2484,7 +2497,7 @@ function eventsOf(inputs: Inputs): StoredEvent[] {
 
 const GOAL_LAST_DAY_AHEAD = 730
 
-const stateOf = (one: StoredEvent): GoalState =>
+const stateOf = (one: Pick<StoredEvent, 'status' | 'date'>): GoalState =>
   one.status === 'set_aside'
     ? 'set_aside'
     : one.date < dayBefore(0)
@@ -2494,8 +2507,96 @@ const stateOf = (one: StoredEvent): GoalState =>
 const eventInForce = (events: StoredEvent[]) =>
   events.find((one) => stateOf(one) === 'in_force')
 
+/** A marker goal as this stand-in keeps it (step 16 of stage 3). */
+interface StoredMarker {
+  id: string
+  marker: GoalMarker
+  /** The day that names its test week. */
+  date: string
+  focus_weeks: number
+  /** In the threshold's own unit; null for none. */
+  target: number | null
+  status: 'active' | 'set_aside'
+  /** In the order the goals were made, events included. */
+  made: number
+}
+
+function inventedMarker(
+  marker: GoalMarker,
+  date: string,
+  focusWeeks: number,
+  target: number | null,
+  status: StoredMarker['status'],
+): StoredMarker {
+  eventsMade += 1
+  return {
+    id: `019a8f2e-0000-7000-8000-${String(eventsMade).padStart(12, '0')}`,
+    marker,
+    date,
+    focus_weeks: focusWeeks,
+    target,
+    status,
+    made: eventsMade,
+  }
+}
+
+function freshMarkers(inputs: Inputs): StoredMarker[] {
+  if (inputs !== 'marker') return []
+  return [
+    // Reached: a made-up CSS of 1:38 now, at or below its 1:40.
+    inventedMarker('css', dayBefore(20), 6, 100, 'active'),
+    // Not reached: a made-up FTP of 248 W now, below its 265 W.
+    inventedMarker('ftp', goalTestDays()[2]!.date, 8, 265, 'active'),
+  ]
+}
+
+const storedMarkers = new Map<Inputs, StoredMarker[]>()
+
+function markersOf(inputs: Inputs): StoredMarker[] {
+  let found = storedMarkers.get(inputs)
+  if (!found) {
+    found = freshMarkers(inputs)
+    storedMarkers.set(inputs, found)
+  }
+  return found
+}
+
+/** The goal in force, of either kind: one at the most. */
+const goalInForce = (inputs: Inputs): StoredEvent | StoredMarker | undefined =>
+  eventInForce(eventsOf(inputs)) ??
+  markersOf(inputs).find((one) => stateOf(one) === 'in_force')
+
+/**
+ * The athlete's own value in force today for each threshold a marker goal may
+ * raise, made up: the server reads it from the thresholds confirmed.
+ */
+const MARKER_NOW: Record<GoalMarker, number | null> = {
+  ftp: 248,
+  threshold_pace: null,
+  css: 98,
+}
+
+/** Each threshold a marker goal may raise and its sport, as the server's table pairs them. */
+const MARKER_SPORTS: Record<GoalMarker, PracticedSport> = {
+  ftp: 'bike',
+  threshold_pace: 'run',
+  css: 'swim',
+}
+
 const durationText = (minutes: number) =>
   `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+
+/** What an event and the base answer in a marker goal's fields: nothing. */
+const NO_MARKER = {
+  marker: null,
+  target: null,
+  focus_weeks: null,
+  block_first_day: null,
+  test_week_first_day: null,
+  test_week_last_day: null,
+  threshold_now: null,
+  reached: null,
+} satisfies Partial<Goal>
 
 const BASE_GOAL: Goal = {
   id: null,
@@ -2513,6 +2614,7 @@ const BASE_GOAL: Goal = {
   light_days: null,
   can_take_back: false,
   not_practiced: [],
+  ...NO_MARKER,
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
@@ -2521,7 +2623,24 @@ const GOAL_BOUNDS: Goals['bounds'] = {
   duration: { min: '0:10', max: '48:00' },
   name_length: { min: 1, max: 80 },
   light_days: { min: 3, max: 5, default: 3 },
+  focus_weeks: { min: 6, max: 8, default: 8 },
+  markers: [
+    { marker: 'ftp', sport: 'bike', lowest: 50, highest: 600 },
+    { marker: 'threshold_pace', sport: 'run', lowest: 150, highest: 600 },
+    { marker: 'css', sport: 'swim', lowest: 50, highest: 300 },
+  ],
 }
+
+/**
+ * The days a marker goal's form starts from, as the server works them out: for
+ * each length of block, the last day of a block of that many weeks counted from
+ * next week.
+ */
+const goalTestDays = (): Goals['test_days'] =>
+  [6, 7, 8].map((weeks) => ({
+    focus_weeks: weeks,
+    date: daysAfter(mondayOf(dayBefore(0)), 7 + 7 * weeks - 1),
+  }))
 
 /** The named formats of a triathlon, as the server's table gives them. */
 const GOAL_FORMATS: Goals['formats'] = [
@@ -2539,9 +2658,48 @@ const DISCIPLINE_SPORTS: Record<GoalDiscipline, PracticedSport[]> = {
   triathlon: ['bike', 'run', 'swim'],
 }
 
+function markerOf(
+  one: StoredMarker,
+  inputs: Inputs,
+  practiced: PracticedSport[],
+): Goal {
+  const state = stateOf(one)
+  const sport = MARKER_SPORTS[one.marker]
+  const now = MARKER_NOW[one.marker]
+  const monday = mondayOf(one.date)
+  const pace = one.marker !== 'ftp'
+  return {
+    ...BASE_GOAL,
+    id: one.id,
+    type: 'marker',
+    state,
+    sports: [sport],
+    date: one.date,
+    can_take_back:
+      state === 'set_aside' &&
+      one.date >= dayBefore(0) &&
+      goalInForce(inputs) === undefined,
+    not_practiced: practiced.includes(sport) ? [] : [sport],
+    marker: one.marker,
+    target: one.target,
+    focus_weeks: one.focus_weeks,
+    // Worked out when read, as the server works them out.
+    block_first_day: daysAfter(monday, -7 * (one.focus_weeks - 1)),
+    test_week_first_day: monday,
+    test_week_last_day: daysAfter(monday, 6),
+    threshold_now: now,
+    reached:
+      one.target === null || now === null
+        ? null
+        : pace
+          ? now <= one.target
+          : now >= one.target,
+  }
+}
+
 function goalOf(
   one: StoredEvent,
-  events: StoredEvent[],
+  inputs: Inputs,
   practiced: PracticedSport[],
 ): Goal {
   const state = stateOf(one)
@@ -2564,9 +2722,10 @@ function goalOf(
     can_take_back:
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
-      eventInForce(events) === undefined,
+      goalInForce(inputs) === undefined,
     // Worked out when read, from the profile of the scene.
     not_practiced: sports.filter((sport) => !practiced.includes(sport)),
+    ...NO_MARKER,
   }
 }
 
@@ -2586,23 +2745,28 @@ function goals(
       formats: GOAL_FORMATS,
       in_force: null,
       earlier: [],
+      test_days: [],
     }
   }
   const events = eventsOf(inputs)
-  const current = eventInForce(events)
+  const markers = markersOf(inputs)
+  const current = goalInForce(inputs)
   const practiced = profile(inputs, sportScene, history).sports
+  const answered = (one: StoredEvent | StoredMarker) =>
+    'marker' in one
+      ? markerOf(one, inputs, practiced)
+      : goalOf(one, inputs, practiced)
   return {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
     bounds: GOAL_BOUNDS,
     formats: GOAL_FORMATS,
-    in_force: current
-      ? goalOf(current, events, practiced)
-      : { ...BASE_GOAL, sports: practiced },
-    earlier: events
+    in_force: current ? answered(current) : { ...BASE_GOAL, sports: practiced },
+    earlier: [...events, ...markers]
       .filter((one) => one !== current)
       .sort((a, b) => b.date.localeCompare(a.date) || b.made - a.made)
-      .map((one) => goalOf(one, events, practiced)),
+      .map(answered),
+    test_days: goalTestDays(),
   }
 }
 
@@ -2616,6 +2780,16 @@ const ALREADY_AN_EVENT = {
     detail: 'There is already an event. Change it or set it aside first',
   },
 }
+const ALREADY_A_MARKER = {
+  status: 409,
+  body: {
+    detail: 'There is already a marker goal. Change it or set it aside first',
+  },
+}
+
+/** What a goal in force says when it stands in the way: its kind's sentence. */
+const inTheWay = (current: StoredEvent | StoredMarker) =>
+  'marker' in current ? ALREADY_A_MARKER : ALREADY_AN_EVENT
 
 /** What was sent, checked as the server checks it: the first fault's sentence, or the event. */
 function checkedEvent(
@@ -2770,16 +2944,19 @@ function setGoal(
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  if ((body as { type?: unknown } | null)?.type === 'marker') {
+    return setMarkerGoal(body, inputs, sportScene, history)
+  }
   const checked = checkedEvent(body)
   if ('refused' in checked) return checked.refused
   const events = eventsOf(inputs)
-  const current = eventInForce(events)
+  const current = goalInForce(inputs)
   if (current) {
     // The same event again writes nothing: safe to send twice.
-    if (sameEvent(current, checked.event)) {
+    if (!('marker' in current) && sameEvent(current, checked.event)) {
       return { status: 200, body: goals(inputs, sportScene, history) }
     }
-    return ALREADY_AN_EVENT
+    return inTheWay(current)
   }
   eventsMade += 1
   events.push({
@@ -2799,6 +2976,10 @@ function changeGoal(
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
+  // A goal never changes its kind: a change sent as the other kind is no such goal.
+  if ((body as { type?: unknown } | null)?.type === 'marker') {
+    return changeMarkerGoal(id, body, inputs, sportScene, history)
+  }
   const events = eventsOf(inputs)
   const one = events.find((each) => each.id === id)
   if (!one) return { status: 404, body: { detail: 'There is no such goal' } }
@@ -2815,11 +2996,170 @@ function changeGoal(
   }
   const checked = checkedEvent(body)
   if ('refused' in checked) return checked.refused
-  const current = eventInForce(events)
+  const current = goalInForce(inputs)
   if (status === 'active' && current !== undefined && current !== one) {
-    return ALREADY_AN_EVENT
+    return inTheWay(current)
   }
   Object.assign(one, checked.event, { status })
+  return { status: 200, body: goals(inputs, sportScene, history) }
+}
+
+/**
+ * A marker goal's target, checked by its threshold's own rule as the server
+ * checks it: the form of the number, then the bounds, in the server's
+ * sentences. Null when it can be.
+ */
+function targetRefusal(marker: GoalMarker, value: number): string | null {
+  const words = THRESHOLD_WORDS[marker]
+  const bounds = GOAL_BOUNDS.markers.find((one) => one.marker === marker)!
+  const form = words.half
+    ? `${words.name} is a whole or a half number of seconds ${words.unit}`
+    : `${words.name} is a whole number of ${words.pace ? `seconds ${words.unit}` : words.unit}`
+  if (!Number.isFinite(value)) return form
+  if (
+    words.half ? value * 2 !== Math.trunc(value * 2) : !Number.isInteger(value)
+  ) {
+    return form
+  }
+  if (value < bounds.lowest || value > bounds.highest) {
+    return words.pace
+      ? `${words.name} is between ${writePace(bounds.lowest)} and ${writePace(bounds.highest)} ${words.unit}`
+      : `${words.name} is between ${bounds.lowest} and ${bounds.highest} ${words.unit}`
+  }
+  return null
+}
+
+/** What was sent for a marker goal, checked as the server checks it: the first fault's sentence, or the goal. */
+function checkedMarker(
+  body: unknown,
+):
+  | { refused: { status: number; body: unknown } }
+  | { marker: Omit<StoredMarker, 'id' | 'status' | 'made'> } {
+  const said = body as {
+    type?: unknown
+    marker?: unknown
+    date?: unknown
+    focus_weeks?: unknown
+    target?: unknown
+    target_pace?: unknown
+  } | null
+  // The framework's own answer to a body it cannot read: a list, no sentence.
+  const unreadable = {
+    refused: { status: 422, body: { detail: [{ msg: 'Not a marker goal' }] } },
+  }
+  const absent = (field: unknown) => field === undefined || field === null
+  if (
+    said === null ||
+    said.type !== 'marker' ||
+    typeof said.marker !== 'string' ||
+    !(said.marker in MARKER_SPORTS) ||
+    typeof said.date !== 'string' ||
+    !A_DAY.test(said.date) ||
+    !(absent(said.focus_weeks) || Number.isInteger(said.focus_weeks)) ||
+    !(absent(said.target) || typeof said.target === 'number') ||
+    !(absent(said.target_pace) || typeof said.target_pace === 'string')
+  ) {
+    return unreadable
+  }
+  const marker = said.marker as GoalMarker
+  const pace = marker !== 'ftp'
+  // A target in the other field than its own.
+  if (pace ? !absent(said.target) : !absent(said.target_pace)) {
+    return unreadable
+  }
+  const refuse = (detail: string) => ({
+    refused: { status: 422, body: { detail } },
+  })
+  if (said.date < dayBefore(0)) {
+    return refuse("A marker goal's test cannot be on a day that has passed")
+  }
+  if (said.date > dayBefore(-GOAL_LAST_DAY_AHEAD)) {
+    return refuse("A marker goal's test can be at most two years ahead")
+  }
+  const { min, max, default: none } = GOAL_BOUNDS.focus_weeks
+  const weeks = absent(said.focus_weeks) ? none : (said.focus_weeks as number)
+  if (weeks < min || weeks > max) {
+    return refuse('A focus block lasts 6, 7 or 8 weeks')
+  }
+  let target: number | null = null
+  if (typeof said.target_pace === 'string') {
+    const half = marker === 'css'
+    target = readPace(said.target_pace, half)
+    if (target === null) return refuse(half ? CSS_FORM : PACE_FORM)
+  } else if (typeof said.target === 'number') {
+    target = said.target
+  }
+  if (target !== null) {
+    const refusal = targetRefusal(marker, target)
+    if (refusal !== null) return refuse(refusal)
+  }
+  return {
+    marker: { marker, date: said.date, focus_weeks: weeks, target },
+  }
+}
+
+const sameMarker = (
+  one: StoredMarker,
+  said: Omit<StoredMarker, 'id' | 'status' | 'made'>,
+) =>
+  one.marker === said.marker &&
+  one.date === said.date &&
+  one.focus_weeks === said.focus_weeks &&
+  one.target === said.target
+
+function setMarkerGoal(
+  body: unknown,
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): { status: number; body: unknown } {
+  const checked = checkedMarker(body)
+  if ('refused' in checked) return checked.refused
+  const current = goalInForce(inputs)
+  if (current) {
+    // The same marker goal again writes nothing: safe to send twice.
+    if ('marker' in current && sameMarker(current, checked.marker)) {
+      return { status: 200, body: goals(inputs, sportScene, history) }
+    }
+    return inTheWay(current)
+  }
+  eventsMade += 1
+  markersOf(inputs).push({
+    ...checked.marker,
+    id: `019a8f2e-0000-7000-8000-${String(eventsMade).padStart(12, '0')}`,
+    status: 'active',
+    made: eventsMade,
+  })
+  return { status: 200, body: goals(inputs, sportScene, history) }
+}
+
+function changeMarkerGoal(
+  id: string,
+  body: unknown,
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): { status: number; body: unknown } {
+  const one = markersOf(inputs).find((each) => each.id === id)
+  if (!one) return { status: 404, body: { detail: 'There is no such goal' } }
+  const status = (body as { status?: unknown } | null)?.status
+  if (status !== 'active' && status !== 'set_aside') {
+    return {
+      status: 422,
+      body: { detail: [{ msg: 'Not a marker goal as changed' }] },
+    }
+  }
+  // On record once its day has passed: it stays as it was.
+  if (one.date < dayBefore(0)) {
+    return { status: 409, body: { detail: "This goal's test day has passed" } }
+  }
+  const checked = checkedMarker(body)
+  if ('refused' in checked) return checked.refused
+  const current = goalInForce(inputs)
+  if (status === 'active' && current !== undefined && current !== one) {
+    return inTheWay(current)
+  }
+  Object.assign(one, checked.marker, { status })
   return { status: 200, body: goals(inputs, sportScene, history) }
 }
 
@@ -9120,7 +9460,7 @@ const COACH_SAYS = {
 const SENT_TO_PROVIDER = [
   'Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.',
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
-  "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, discipline, priority, a B event's lighter days, a triathlon's format and legs, distance and duration.",
+  "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, discipline, priority, a B event's lighter days, a triathlon's format and legs, distance and duration, or your marker goal with its threshold and sport, its test week, focus block and target, whether you reached it, whether you practice its sport and that no plan reads it yet.",
   "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, and each planned session's place in a double threshold day.",
   "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, and whether the week Generate makes now is planned and changed by hand.",

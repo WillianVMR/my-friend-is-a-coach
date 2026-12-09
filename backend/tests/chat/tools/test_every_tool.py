@@ -171,6 +171,8 @@ def test_the_fields_the_number_check_reads_a_unit_from_are_these() -> None:
         "pace": [
             "get_athlete_state.thresholds.value_s_per_km",
             "get_athlete_state.thresholds.value_s_per_100m",
+            "get_athlete_state.marker_goal.target_s_per_km",
+            "get_athlete_state.marker_goal.target_s_per_100m",
             "get_planned_session.made_with.threshold_pace_s_per_km",
             "get_planned_session.made_with.css_s_per_100m",
             "get_planned_session.steps.target_s_per_km",

@@ -36,6 +36,39 @@ export const SPOKEN: Record<ThresholdKind, string> = {
   css: 'CSS',
 }
 
+/** The unit a value is typed in, as its field's label says it. */
+export const UNITS: Record<ThresholdKind, string> = {
+  ftp: 'in watts',
+  lthr: 'in beats per minute',
+  max_hr: 'in beats per minute',
+  threshold_pace: 'per kilometre',
+  css: 'per 100 m',
+}
+
+/**
+ * How a pace is written, as the hint under its field says: the server's own
+ * forms (`PACE_FORM` and `CSS_FORM` in the backend's pace.py), only a CSS
+ * taking a half second.
+ */
+const PACE_FORMS: Record<PaceThresholdKind, string> = {
+  threshold_pace: 'Minutes and two digits of seconds, like 4:05',
+  css: 'Minutes and two digits of seconds, like 1:40, or with a half second, like 1:40.5',
+}
+
+/**
+ * The hint under a field a value is typed in, from the server's bounds: the
+ * Thresholds section's and a marker goal's target say it the same way.
+ */
+export function typingHint(
+  kind: ThresholdKind,
+  lowest: number,
+  highest: number,
+): string {
+  return isPace(kind)
+    ? `${PACE_FORMS[kind]}, from ${formatPace(lowest)} to ${formatPace(highest)}.`
+    : `A whole number from ${lowest} to ${highest}.`
+}
+
 /** Where a value came from, inside a sentence. */
 export const SOURCES: Record<ThresholdSource, string> = {
   manual: 'typed by hand',

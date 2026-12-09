@@ -34,6 +34,35 @@ BOUNDS = {
     "duration": {"min": "0:10", "max": "48:00"},
     "name_length": {"min": 1, "max": 80},
     "light_days": {"min": 3, "max": 5, "default": 3},
+    "focus_weeks": {"min": 6, "max": 8, "default": 8},
+    # The thresholds' own bounds: an FTP from 50 to 600 watts, a threshold pace from
+    # 2:30 to 10:00 per kilometre (150 to 600 seconds), a CSS from 0:50 to 5:00 per
+    # 100 m (50 to 300 seconds).
+    "markers": [
+        {"marker": "ftp", "sport": "bike", "lowest": 50, "highest": 600},
+        {"marker": "threshold_pace", "sport": "run", "lowest": 150, "highest": 600},
+        {"marker": "css", "sport": "swim", "lowest": 50, "highest": 300},
+    ],
+}
+
+# Today Tuesday 1 December: next week begins on Monday 7 December, and a block of 6, 7
+# or 8 weeks counted from it ends on Sunday 17, 24 or 31 January.
+TEST_DAYS = [
+    {"focus_weeks": 6, "date": "2027-01-17"},
+    {"focus_weeks": 7, "date": "2027-01-24"},
+    {"focus_weeks": 8, "date": "2027-01-31"},
+]
+
+# What an event and the base answer in a marker goal's fields.
+NO_MARKER = {
+    "marker": None,
+    "target": None,
+    "focus_weeks": None,
+    "block_first_day": None,
+    "test_week_first_day": None,
+    "test_week_last_day": None,
+    "threshold_now": None,
+    "reached": None,
 }
 
 # The standard distances of the named formats, in kilometres: the legs of spec 3.2's
@@ -62,6 +91,7 @@ BASE = {
     "light_days": None,
     "can_take_back": False,
     "not_practiced": [],
+    **NO_MARKER,
 }
 
 FONDO = {
@@ -199,6 +229,7 @@ def test_before_there_is_an_athlete_there_is_no_goal_and_no_day(api: TestClient)
         "formats": FORMATS,
         "in_force": None,
         "earlier": [],
+        "test_days": [],
     }
 
 
@@ -210,6 +241,7 @@ def test_without_an_event_the_athlete_trains_for_a_base(api: TestClient, athlete
         "formats": FORMATS,
         "in_force": BASE,
         "earlier": [],
+        "test_days": TEST_DAYS,
     }
 
 
@@ -276,8 +308,10 @@ def test_an_event_set_is_the_one_in_force(
             "light_days": 3,
             "can_take_back": False,
             "not_practiced": [],
+            **NO_MARKER,
         },
         "earlier": [],
+        "test_days": TEST_DAYS,
     }
     assert api.get(GOALS).json() == after
     with Session(engine) as session:
@@ -891,6 +925,7 @@ def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
         "can_take_back": False,
         # The profile names the bike alone.
         "not_practiced": ["run", "swim"],
+        **NO_MARKER,
     }
     assert columns(engine) == [
         ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
