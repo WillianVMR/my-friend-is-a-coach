@@ -301,6 +301,16 @@
   white-space: nowrap;
 }
 
+/*
+ * A session's place in a double threshold day is longer than the narrowest
+ * cell of the month: it wraps inside the card, which grows by a line, so
+ * "1 of 2" never leaves it.
+ */
+.planned .kind > .doublePlace {
+  min-width: 0;
+  white-space: normal;
+}
+
 /* A planned session's marks, in words: each whole, wrapping in a narrow cell. */
 .marks {
   display: flex;

@@ -3597,12 +3597,16 @@ function saveProfile(
  *   chosen        the made-up polarized methodology chosen
  *   gone          a methodology chosen before that is no longer installed
  *
+ * With no `methodology=` in the address, the `double` plan scene has the
+ * Made-up Norwegian chosen, since it offers the double threshold days on
+ * Settings (a scene of its own, `norwegian`, not named in an address).
+ *
  * Three methodologies are installed, each invented with its numbers, its
  * sentences and its sources. Each scene keeps its choice while this server
  * runs; an id that is not installed is refused as on the server.
  */
 const METHODOLOGY_SCENES = ['none', 'chosen', 'gone'] as const
-type MethodologyScene = (typeof METHODOLOGY_SCENES)[number]
+type MethodologyScene = (typeof METHODOLOGY_SCENES)[number] | 'norwegian'
 
 function methodologySceneOf(referer: string | undefined): MethodologyScene {
   if (referer === undefined) return 'none'
@@ -3612,6 +3616,7 @@ function methodologySceneOf(referer: string | undefined): MethodologyScene {
   } catch {
     // Not an address: the default scene.
   }
+  if (asked === null && planSceneOf(referer) === 'double') return 'norwegian'
   return METHODOLOGY_SCENES.find((scene) => scene === asked) ?? 'none'
 }
 
@@ -4132,6 +4137,8 @@ function freshChoice(scene: MethodologyScene): string | null {
   switch (scene) {
     case 'chosen':
       return 'made_up_polarized'
+    case 'norwegian':
+      return 'made_up_norwegian'
     case 'gone':
       // Our own file's id, from a file no longer installed.
       return 'made_up_retired'

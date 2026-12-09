@@ -47,7 +47,11 @@ export function PlannedCard({
             Brick {session.brick.leg} of {session.brick.legs}
           </span>
         )}
-        {session.double !== null && <span>{doublePlace(session.double)}</span>}
+        {session.double !== null && (
+          <span className={styles.doublePlace}>
+            {doublePlace(session.double)}
+          </span>
+        )}
       </span>
       <Link
         className={styles.name}
