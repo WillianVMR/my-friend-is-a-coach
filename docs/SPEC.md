@@ -16094,7 +16094,17 @@ athlete on 2026-12-08).
     word changed but their number, and main's rows as on `main`; the threshold
     tests' file and the methodology files untouched; and what
     `get_athlete_state` sends said the same in its three places. `main` was at
-    `9dbc834` when these runs were made.
+    `9dbc834` when these runs were made. After the second merge of `main`
+    (`66b17b8`) and the second renumbering (`43f0db9`, `bc3c518`) the checker
+    ran everything once more at `bc3c518`: backend `ruff check`, `ruff format
+    --check` and `mypy` clean, the whole suite 7,979 passed, and every reference
+    fixture written anew and unchanged; frontend lint, format check, type check
+    and build clean and 1,206 tests passed. It read the merge: one chain of
+    migrations, 0028, 0029, 0030; this step's eight risk rows moved with no word
+    changed but their number, and main's rows as on `main`; the threshold tests'
+    file and the methodology files untouched. The writer of that merge piped one
+    run of the frontend's tests and ran them again unpiped, which it said in its
+    report. `main` was at `11e4379` when these runs were made.
   - **What is left:**
     - Part 2: the planner reading a marker goal (the focus, the test week, the
       test's session from the file), Generate, the copy and the editing, Planning,
