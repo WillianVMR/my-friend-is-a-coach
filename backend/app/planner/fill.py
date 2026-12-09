@@ -21,7 +21,7 @@ import functools
 import math
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time
 from fractions import Fraction
 from types import MappingProxyType
@@ -305,16 +305,23 @@ def _long_one(
     days: Sequence[date],
     long_day: str | None,
     key_days: Collection[date],
+    lighter: Collection[date] = (),
 ) -> Slot:
     """The long session's slot among `options`, which are not empty: the largest
     (`_largest`) on the long session's day when that day is planned and has one;
     otherwise the largest of all, and among equals one on a day without a key session
-    before one on a day with one."""
-    long_days = [day for day in days if WEEKDAYS[day.weekday()] == long_day]
-    on_long_day = [one for one in options if one.day in long_days]
+    before one on a day with one.
+
+    A lighter day before a B event (`lighter`, none by default; step 15 of stage 3)
+    is never the long session's day: the long session's day that is a lighter day
+    counts as a day with no slot, and a slot on a lighter day is among the options
+    only when every option is on one."""
+    away = [one for one in options if one.day not in lighter] or list(options)
+    long_days = [day for day in days if WEEKDAYS[day.weekday()] == long_day and day not in lighter]
+    on_long_day = [one for one in away if one.day in long_days]
     if on_long_day:
         return min(on_long_day, key=_largest)
-    return min(options, key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]))
+    return min(away, key=lambda one: (-one.most, one.day in key_days, *_largest(one)[1:]))
 
 
 class _Taking:
@@ -374,6 +381,7 @@ def slots_by_sport(
     before: Sequence[PlannedSession] = (),
     bricks: Sequence[BrickSlots] = (),
     shares: Mapping[Sport, Fraction] | None = None,
+    lighter: Collection[date] = (),
 ) -> dict[Sport, tuple[Slot, ...]]:
     """For each sport of `sports`, the windows of the week an easy session of it may take,
     in the order they are filled; an empty tuple for a sport that has none.
@@ -426,6 +434,14 @@ def slots_by_sport(
     given: a week brief's split (the week brief, stage 3) or the athlete's own
     (events, stage 3).
 
+    `lighter` are the lighter days before a B event (`app.planner.events.light_days`;
+    step 15 of stage 3), none by default. A candidate on a lighter day lasts
+    exactly its least: its most is its least (`easy_least`, which W-EVENT holds it
+    to). A lighter day is never the long ride's nor the long run's day: in steps 1
+    and 2 it counts as a day with no candidate, and a candidate on one is taken
+    only when the sport has no other (`_long_one`). Whether a lighter day holds a
+    session at all is the caller's walk to decide, as for any day.
+
     For the bike alone, the default, that is the long ride's slot, then the
     largest of each day that has neither a key session nor the long ride's
     slot, then every slot left, each part by `_largest`; a day keeps as many of
@@ -439,7 +455,7 @@ def slots_by_sport(
     closed = {one.day for one in bricks}
     candidates = {
         sport: [
-            one
+            replace(one, most=one.least) if one.day in lighter else one
             for one in _candidates(
                 sport=sport,
                 phase=phase,
@@ -472,14 +488,16 @@ def slots_by_sport(
     if BIKE in candidates:
         options = open_to(BIKE)
         if options:
-            long_ride = _long_one(options, days, preferences.long_ride_day, key_days)
+            long_ride = _long_one(options, days, preferences.long_ride_day, key_days, lighter)
             taking.take(long_ride, BIKE)
             long_ride_days.add(long_ride.day)
     if RUN in candidates:
         options = open_to(RUN)
         if options:
             apart = [one for one in options if not after_a_long_ride(one.day, long_ride_days)]
-            long_run = _long_one(apart or options, days, preferences.long_run_day, key_days)
+            long_run = _long_one(
+                apart or options, days, preferences.long_run_day, key_days, lighter
+            )
             taking.take(long_run, RUN)
     for brick in sorted(bricks, key=lambda one: one.day):
         if brick.sport in candidates and taking.available(brick.main, brick.sport):

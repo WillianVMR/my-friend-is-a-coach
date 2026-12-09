@@ -48,7 +48,7 @@ from app.methodology.schema import (
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
-from app.planner.events import closed_days, keys_given_up
+from app.planner.events import closed_days, keys_given_up, light_days
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -666,6 +666,11 @@ class _Easy:
     load of their sport wherever the key sessions count. A state that gives a
     brick's main leg no length leaves the brick with a leg missing, which
     S-BRICK finds, so a held brick is whole in every week built.
+
+    The lighter days before a B event (`light_days` of the week's events; step 15
+    of stage 3) hold slots that last exactly their least (`slots_by_sport`), and
+    a long session a brief asks of a sport whose first slot is on one is laid out
+    by no amount: there is then no state, as for a long session that fits no slot.
     """
 
     inputs: WeekInputs
@@ -733,6 +738,11 @@ class _Easy:
         if (sport, seconds) not in self._lengths:
             of_sport = [one for one in self.keys if one.sport == sport]
             slots = self.slots[sport]
+            if sport in self.long and slots and slots[0].day in light_days(self.inputs.events):
+                # A long session asked never lands on a lighter day (step 15 of stage
+                # 3): with the sport's first slot on one, no amount lays it out.
+                self._lengths[(sport, seconds)] = None
+                return None
             self._lengths[(sport, seconds)] = allocate(
                 slots,
                 seconds,
@@ -1049,6 +1059,7 @@ def _count_week(
             before=[one for one in inputs.before if one.day < monday],
             bricks=held,
             shares=shares,
+            lighter=light_days(inputs.events),
         ),
         target=target,
         judge_ramp=judge_ramp,
@@ -1262,6 +1273,7 @@ def weeks_by_count(
             inputs.week.planned_days,
             preferences.rest_day,
             inputs.sports,
+            inputs.events,
         )
         if (
             found := brick_slots(
