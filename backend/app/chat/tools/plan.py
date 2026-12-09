@@ -48,6 +48,11 @@ class OutlineWeek(BaseModel):
     generated: bool
 
 
+class BriefShare(BaseModel):
+    sport: str
+    percent: int
+
+
 class MadeFrom(BaseModel):
     """What the plan was made from, as its copy of the inputs holds it."""
 
@@ -58,14 +63,16 @@ class MadeFrom(BaseModel):
     reference_load: float
     fitness: float
     series_last_day: date | None
+    # The athlete's own split by sport the plan was made with, in the order bike,
+    # run, swim; null when it was made with none, and the default split was read.
+    # A week's brief that set a split wins over it in that week.
+    own_split: list[BriefShare] | None
     # A threshold the plan is made with, as the thresholds stand now, is not the
     # one the plan was made with on some day of its generated week.
     thresholds_changed: bool
-
-
-class BriefShare(BaseModel):
-    sport: str
-    percent: int
+    # The event the plan was made for is not the event Generate would read now for
+    # the plan's week; an event whose day has passed is not a change.
+    event_changed: bool
 
 
 class BriefBrick(BaseModel):
@@ -97,7 +104,8 @@ class BriefLong(BaseModel):
 
 class WeekBrief(BaseModel):
     """The brief the generated week was made with. A field is null when the brief did not
-    set it, and the methodology filled that part as it does with no brief."""
+    set it, and that part was filled as with no brief: the split by the athlete's own split
+    when the plan was made with one (made_from.own_split), else by the default."""
 
     # Who filled it: athlete.
     by: str
@@ -207,7 +215,11 @@ def _outline(plan: StoredPlan, generated: PlannedWeek | None) -> PlanOutline:
             reference_load=made_from.reference_load,
             fitness=made_from.fitness,
             series_last_day=made_from.series_last_day,
+            own_split=None
+            if made_from.own_split is None
+            else [BriefShare(sport=one.sport, percent=one.percent) for one in made_from.own_split],
             thresholds_changed=made_from.thresholds_changed,
+            event_changed=made_from.event_changed,
         ),
         brief=None if generated is None or generated.brief is None else _brief(generated.brief),
     )
@@ -244,7 +256,8 @@ GET_PLAN = Tool(
         "The newest plan's outline: its phases with their days, each week's phase, kind,"
         " planned days and target load, the event it counts back from, the methodology it was"
         " made with, and what it was made from (the thresholds, the reference load and"
-        " fitness, and whether a threshold has changed since), and the brief its generated"
+        " fitness, the athlete's own split if one was read, and whether a threshold or the"
+        " event has changed since), and the brief its generated"
         " week was made with: each part the athlete set (load, split, bricks, sports by day,"
         " key sessions and their levels, long sessions) and the reason they gave. Also the"
         " week Generate would make now and what still stands in its way. Call it when the"

@@ -102,6 +102,9 @@ class MethodologyTemplate(BaseModel):
     sport: Sport
     environment: Environment
     category: Category
+    # The sentence of a key template's heart rate ceiling (`HrCeiling.describe`);
+    # null for a template without one and for every fill template.
+    hr_ceiling: str | None
 
 
 class LongSessionShare(BaseModel):
@@ -272,6 +275,9 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
                     sport=template.sport,
                     environment=template.environment,
                     category=template.category,
+                    hr_ceiling=None
+                    if template.hr_ceiling is None
+                    else template.hr_ceiling.describe(),
                 )
                 for template in key_sessions.templates
             ),
@@ -284,6 +290,7 @@ def read_methodology(loaded: LoadedMethodology) -> MethodologyDetail:
                     sport=template.sport,
                     environment=template.environment,
                     category=template.category,
+                    hr_ceiling=None,
                 )
                 for template in fill_sessions.templates
             ),

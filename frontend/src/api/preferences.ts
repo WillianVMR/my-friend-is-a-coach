@@ -5,8 +5,9 @@ import { whenAwake } from './wake'
 
 /**
  * The athlete's preferences for planning: the day of the long ride, the rest
- * day, where easy rides go, the day of the long run and the brick days (spec 3). Whether they
- * can be is the server's to say.
+ * day, where easy rides go, the day of the long run, the brick days and the
+ * athlete's own split by sport (spec 3). Whether they can be is the server's to
+ * say.
  */
 
 export type {
@@ -15,6 +16,8 @@ export type {
   EasyRides,
   Preferences,
   PreferencesSent,
+  SplitRules,
+  SplitShare,
 } from './types'
 
 /** Where the preferences are kept, once they have been read. */

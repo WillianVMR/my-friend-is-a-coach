@@ -32,8 +32,9 @@ from app.athlete.availability import overrides_from, stored_limits, stored_week
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.methodology import standing, stored_choice
-from app.athlete.preferences import stored_preferences
+from app.athlete.preferences import Preferences, stored_preferences
 from app.athlete.profile import sports_of
+from app.athlete.split import names_exactly
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.db.models import Athlete, DailyLoad, Plan, PlanChange, PlanPhase, PlanWeek, SyncState
@@ -64,6 +65,7 @@ from app.planner.reads import (
     fitness_of,
     loads_done,
     next_week,
+    reads_run_lthr,
     reference_load,
     week_windows,
 )
@@ -697,14 +699,27 @@ def _in_force(
 
 
 def snapshot_in_force(
-    session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], monday: date
+    session: Session,
+    athlete_id: uuid.UUID,
+    sports: Sequence[Sport],
+    monday: date,
+    methodology: LoadedMethodology | None,
 ) -> Snapshot:
     """The thresholds of the planned `sports` in force on `monday`.
 
     The bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
     read only when its sport is planned, so a snapshot holds a threshold of a
-    sport only for a plan of it.
+    sport only for a plan of it. The run's LTHR only when the plan reads it by
+    `reads_run_lthr`: the run is planned and a run key template of the
+    methodology has a heart rate ceiling (the Norwegian step of stage 3); with
+    no methodology, none. It is never missing: without it the ceiling's beats
+    are None.
     """
+    run_lthr = (
+        _in_force(session, athlete_id, RUN, "lthr", monday)
+        if methodology is not None and reads_run_lthr(methodology, sports)
+        else None
+    )
     return Snapshot(
         ftp=_in_force(session, athlete_id, BIKE, "ftp", monday) if BIKE in sports else None,
         lthr=_in_force(session, athlete_id, BIKE, "lthr", monday) if BIKE in sports else None,
@@ -712,6 +727,7 @@ def snapshot_in_force(
             _in_force(session, athlete_id, RUN, "threshold_pace", monday) if RUN in sports else None
         ),
         css=_in_force(session, athlete_id, SWIM, "css", monday) if SWIM in sports else None,
+        run_lthr=run_lthr,
     )
 
 
@@ -753,9 +769,13 @@ def week_reading(
     - the thresholds of the planned sports in force on the week's Monday (a
       ruling: plans read the value that holds on the plan date, spec 6): the
       bike's FTP and LTHR, the run's threshold pace and the swim's CSS, each
-      read only when its sport is planned; no heart rate of the run;
+      read only when its sport is planned; the run's LTHR only when a run key
+      template of the methodology has a heart rate ceiling (`reads_run_lthr`,
+      the Norwegian step of stage 3), never missing; no maximum heart rate;
     - the weekly template, the limits and the preferences as stored, defaults
       included;
+    - the athlete's own split, when it names exactly the planned sports, else
+      none (`own_split`; decided by the athlete on 2026-12-08, events, stage 3);
     - the event from the event in force today (`event_and_closed`);
     - each day's windows by `week_windows`, with the single days stored from
       today on and the closed day;
@@ -771,7 +791,7 @@ def week_reading(
     sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day)
+    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day, methodology)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(
@@ -808,8 +828,26 @@ def week_reading(
         brief=brief,
         brief_by="athlete",
         brief_why=why,
+        split=own_split(preferences, sports),
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
+
+
+def own_split(
+    preferences: Preferences, sports: Sequence[Sport]
+) -> tuple[tuple[Sport, int], ...] | None:
+    """The athlete's own split as a plan of `sports` reads it (`PlanInputs.split`): each
+    planned sport and its whole percent in the order of `sports`, which is bike, run,
+    swim, when the stored split names exactly those sports (`names_exactly`); else None,
+    and the plan is made as with none (decided by the athlete on 2026-12-08, events,
+    stage 3). A triathlon's format changes no split."""
+    split = preferences.split
+    if split is None or not names_exactly(split, sports):
+        return None
+    shares = dict(split)
+    # A stored split passed the rule of `app.athlete.split` when it was saved, so
+    # each share is a whole number, held as a float once read back: `int` is exact.
+    return tuple((sport, int(shares[sport])) for sport in sports)
 
 
 def asked_reading(

@@ -457,6 +457,7 @@ def test_the_limits_leave_the_preferences_as_they_were(
         "easy_rides": "outdoor",
         "long_run_day": "wed",
         "bricks": {"sat": "bike_run"},
+        "split": {"bike": 100},
     }
     assert api.put(PREFERENCES, json=preferences).status_code == 200
 
@@ -467,7 +468,15 @@ def test_the_limits_leave_the_preferences_as_they_were(
         assert (row.long_ride_day, row.rest_day, row.easy_rides) == ("sat", "mon", "outdoor")
         # 10.5 hours is 630 minutes.
         assert (row.max_sessions_per_day, row.weekly_minutes_max) == (1, 630)
-    assert api.get(PREFERENCES).json() == {"athlete": True, **preferences}
+    # The split too, which the athlete of the bike alone has read.
+    assert api.get(PREFERENCES).json() == {
+        "athlete": True,
+        **preferences,
+        "split": [{"sport": "bike", "percent": 100}],
+        "split_read": True,
+        "split_rules": {"step": 5, "least": 10},
+        "split_start": [{"sport": "bike", "percent": 100}],
+    }
 
 
 def test_a_planning_row_made_by_the_limits_holds_the_default_preferences(

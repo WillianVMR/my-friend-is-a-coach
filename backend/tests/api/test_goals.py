@@ -30,9 +30,20 @@ LAST_DAY = "2028-11-30"
 
 BOUNDS = {
     "distance_km": {"min": 1, "max": 1000},
+    "swim_km": {"min": 0.1, "max": 100},
     "duration": {"min": "0:10", "max": "48:00"},
     "name_length": {"min": 1, "max": 80},
 }
+
+# The standard distances of the named formats, in kilometres: the legs of spec 3.2's
+# table (750 m, 20 km, 5 km; 1,500 m, 40 km, 10 km; 1,900 m, 90 km, 21.1 km; 3,800 m,
+# 180 km, 42.2 km).
+FORMATS = [
+    {"id": "sprint", "swim_km": 0.75, "bike_km": 20, "run_km": 5},
+    {"id": "olympic", "swim_km": 1.5, "bike_km": 40, "run_km": 10},
+    {"id": "half", "swim_km": 1.9, "bike_km": 90, "run_km": 21.1},
+    {"id": "full", "swim_km": 3.8, "bike_km": 180, "run_km": 42.2},
+]
 
 BASE = {
     "id": None,
@@ -41,11 +52,14 @@ BASE = {
     "name": None,
     "discipline": None,
     "sports": ["bike"],
+    "format": None,
+    "legs": None,
     "date": None,
     "distance_km": None,
     "duration": None,
     "priority": None,
     "can_take_back": False,
+    "not_practiced": [],
 }
 
 FONDO = {
@@ -180,6 +194,7 @@ def test_before_there_is_an_athlete_there_is_no_goal_and_no_day(api: TestClient)
         "today": None,
         "last_day": None,
         "bounds": BOUNDS,
+        "formats": FORMATS,
         "in_force": None,
         "earlier": [],
     }
@@ -190,6 +205,7 @@ def test_without_an_event_the_athlete_trains_for_a_base(api: TestClient, athlete
         "today": TODAY,
         "last_day": LAST_DAY,
         "bounds": BOUNDS,
+        "formats": FORMATS,
         "in_force": BASE,
         "earlier": [],
     }
@@ -240,6 +256,7 @@ def test_an_event_set_is_the_one_in_force(
         "today": TODAY,
         "last_day": LAST_DAY,
         "bounds": BOUNDS,
+        "formats": FORMATS,
         "in_force": {
             "id": goal_id,
             "type": "event",
@@ -247,11 +264,14 @@ def test_an_event_set_is_the_one_in_force(
             "name": "Made-up Gran Fondo",
             "discipline": "cycling",
             "sports": ["bike"],
+            "format": None,
+            "legs": None,
             "date": "2027-05-16",
             "distance_km": 120.0,
             "duration": "5:30",
             "priority": "B",
             "can_take_back": False,
+            "not_practiced": [],
         },
         "earlier": [],
     }
@@ -397,7 +417,10 @@ def test_an_event_can_be_today(api: TestClient, athlete: Athlete) -> None:
 
 def test_what_the_framework_refuses_is_its_own_list(api: TestClient, athlete: Athlete) -> None:
     for wrong in (
-        {"discipline": "running"},
+        {"discipline": "rowing"},
+        {"format": "ironman"},
+        {"legs": {"swim_km": "far"}},
+        {"legs": [1.5, 40, 10]},
         {"priority": "D"},
         {"type": "base"},
         {"distance_km": "far"},
@@ -680,3 +703,406 @@ def test_earlier_events_are_listed_latest_day_first_then_latest_created_first(
     assert all(one["can_take_back"] for one in body["earlier"][:3])
     assert body["in_force"] == BASE
     assert count(engine) == 4
+
+
+# --- every discipline -------------------------------------------------------------------------
+
+LAKE = {
+    "type": "event",
+    "name": "Made-up Lake Triathlon",
+    "discipline": "triathlon",
+    "format": "olympic",
+    "date": "2027-06-20",
+    "duration": None,
+    "priority": "A",
+}
+
+
+def triathlon(**changed: Any) -> dict[str, Any]:
+    said = dict(LAKE)
+    said.update(changed)
+    return said
+
+
+def columns(engine: Engine) -> list[tuple[Any, ...]]:
+    """What the event's row holds of what this step adds, beside its distance and sports."""
+    with Session(engine) as session:
+        return [
+            tuple(row)
+            for row in session.execute(
+                select(
+                    Goal.discipline,
+                    Goal.sports,
+                    Goal.format,
+                    Goal.swim_m,
+                    Goal.bike_m,
+                    Goal.run_m,
+                    Goal.distance_m,
+                ).order_by(Goal.id)
+            )
+        ]
+
+
+def sent_ok(api: TestClient, body: dict[str, Any]) -> dict[str, Any]:
+    response = api.post(GOALS, json=body)
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
+def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    after = sent_ok(api, triathlon())
+
+    goal_id = after["in_force"]["id"]
+    assert after["in_force"] == {
+        "id": goal_id,
+        "type": "event",
+        "state": "in_force",
+        "name": "Made-up Lake Triathlon",
+        "discipline": "triathlon",
+        "sports": ["bike", "run", "swim"],
+        "format": "olympic",
+        "legs": {"swim_km": 1.5, "bike_km": 40.0, "run_km": 10.0},
+        "date": "2027-06-20",
+        # 1.5 + 40 + 10 = 51.5 km.
+        "distance_km": 51.5,
+        "duration": None,
+        "priority": "A",
+        "can_take_back": False,
+        # The profile names the bike alone.
+        "not_practiced": ["run", "swim"],
+    }
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
+    ]
+
+
+def test_a_named_triathlon_sent_with_legs_and_a_distance_stores_the_tables(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    sent_ok(
+        api,
+        triathlon(legs={"swim_km": 2, "bike_km": 50, "run_km": 12}, distance_km=5000),
+    )
+
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("event_format", "legs", "distance_m"),
+    [
+        ("sprint", (750, 20_000, 5_000), 25_750),
+        ("half", (1_900, 90_000, 21_100), 113_000),
+        ("full", (3_800, 180_000, 42_200), 226_000),
+    ],
+)
+def test_each_named_format_stores_its_legs(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    event_format: str,
+    legs: tuple[int, int, int],
+    distance_m: int,
+) -> None:
+    sent_ok(api, triathlon(format=event_format))
+
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], event_format, *legs, distance_m)
+    ]
+
+
+def test_a_custom_triathlon_stores_the_legs_sent_and_their_sum(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    after = sent_ok(
+        api,
+        triathlon(
+            format="custom",
+            legs={"swim_km": 1.2, "bike_km": 56.5, "run_km": 13.05},
+            distance_km=3,
+            duration="5:15",
+        ),
+    )
+
+    assert (after["in_force"]["format"], after["in_force"]["legs"]) == (
+        "custom",
+        {"swim_km": 1.2, "bike_km": 56.5, "run_km": 13.05},
+    )
+    # 1,200 + 56,500 + 13,050 = 70,750 m; the distance sent is not read.
+    assert (after["in_force"]["distance_km"], after["in_force"]["duration"]) == (70.75, "5:15")
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], "custom", 1_200, 56_500, 13_050, 70_750)
+    ]
+
+
+def test_a_cycling_event_sent_with_a_format_and_legs_stores_neither(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    after = post(api, format="olympic", legs={"swim_km": 1.5, "bike_km": 40, "run_km": 10})
+
+    assert (after["in_force"]["format"], after["in_force"]["legs"]) == (None, None)
+    assert columns(engine) == [("cycling", ["bike"], None, None, None, None, 120_000)]
+
+
+@pytest.mark.parametrize(
+    ("discipline", "distance_km", "sports", "distance_m"),
+    [("running", 42.195, ["run"], 42_195), ("swimming", 3.8, ["swim"], 3_800)],
+)
+def test_a_running_or_swimming_event_trains_its_sport(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    discipline: str,
+    distance_km: float,
+    sports: list[str],
+    distance_m: int,
+) -> None:
+    after = post(api, discipline=discipline, distance_km=distance_km)
+
+    assert (after["in_force"]["discipline"], after["in_force"]["sports"]) == (discipline, sports)
+    assert after["in_force"]["distance_km"] == distance_km
+    # The profile names the bike alone.
+    assert after["in_force"]["not_practiced"] == sports
+    assert columns(engine) == [(discipline, sports, None, None, None, None, distance_m)]
+
+
+@pytest.mark.parametrize(
+    ("practiced", "not_practiced"),
+    [
+        (["bike"], ["run", "swim"]),
+        (["bike", "swim"], ["run"]),
+        (["run", "swim"], ["bike"]),
+        (["bike", "run", "swim"], []),
+    ],
+)
+def test_not_practiced_names_the_events_sports_the_profile_does_not(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    practiced: list[str],
+    not_practiced: list[str],
+) -> None:
+    goal_id = sent_ok(api, triathlon())["in_force"]["id"]
+    response = api.put(f"{GOALS}/{goal_id}", json=triathlon(status="set_aside"))
+    assert response.status_code == 200, response.text
+    with Session(engine) as session, session.begin():
+        session.get_one(Athlete, athlete.id).sports = practiced
+
+    body = api.get(GOALS).json()
+
+    # Set aside, it is listed among the earlier ones, and worked out there too.
+    assert body["earlier"][0]["not_practiced"] == not_practiced
+    assert body["in_force"] == BASE | {"sports": practiced}
+
+
+def test_a_triathlon_sent_twice_writes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
+) -> None:
+    first = sent_ok(api, triathlon())
+    before = stored(engine)
+    clock.now += timedelta(minutes=5)
+
+    # Legs and a distance are not read for a named format.
+    again = sent_ok(api, triathlon(legs={"swim_km": 9}, distance_km=12))
+
+    assert again == first
+    assert stored(engine) == before
+
+
+def test_a_custom_triathlon_sent_twice_writes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
+) -> None:
+    legs = {"swim_km": 1.2, "bike_km": 56.5, "run_km": 13.05}
+    first = sent_ok(api, triathlon(format="custom", legs=legs))
+    before = stored(engine)
+    clock.now += timedelta(minutes=5)
+
+    # The same legs to the metre: 1.2004 km is 1,200 m.
+    again = sent_ok(api, triathlon(format="custom", legs=legs | {"swim_km": 1.2004}))
+
+    assert again == first
+    assert stored(engine) == before
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"format": "half"},
+        {"discipline": "cycling", "distance_km": 51.5},
+        {"format": "custom", "legs": {"swim_km": 1.5, "bike_km": 40, "run_km": 10.001}},
+    ],
+)
+def test_another_format_discipline_or_leg_is_another_event(
+    api: TestClient, athlete: Athlete, engine: Engine, changed: dict[str, Any]
+) -> None:
+    sent_ok(api, triathlon())
+    before = stored(engine)
+
+    assert refusal(api.post(GOALS, json=triathlon(**changed))) == (
+        409,
+        "There is already an event. Change it or set it aside first",
+    )
+    assert stored(engine) == before
+
+
+def test_a_change_can_change_the_discipline_and_the_format(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    goal_id = post(api)["in_force"]["id"]
+
+    to_olympic = put(api, goal_id, discipline="triathlon", format="olympic", distance_km=None)
+
+    assert (to_olympic["in_force"]["id"], to_olympic["in_force"]["distance_km"]) == (goal_id, 51.5)
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], "olympic", 1_500, 40_000, 10_000, 51_500)
+    ]
+
+    put(api, goal_id, discipline="triathlon", format="sprint", distance_km=None)
+
+    assert columns(engine) == [
+        ("triathlon", ["bike", "run", "swim"], "sprint", 750, 20_000, 5_000, 25_750)
+    ]
+
+    to_run = put(api, goal_id, discipline="running", format="sprint", distance_km=21.1)
+
+    assert (to_run["in_force"]["format"], to_run["in_force"]["legs"]) == (None, None)
+    assert columns(engine) == [("running", ["run"], None, None, None, None, 21_100)]
+    assert count(engine) == 1
+
+
+def test_a_change_to_the_same_triathlon_writes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
+) -> None:
+    goal_id = sent_ok(
+        api, triathlon(format="custom", legs={"swim_km": 1, "bike_km": 30, "run_km": 8})
+    )["in_force"]["id"]
+    before = stored(engine)
+    clock.now += timedelta(minutes=5)
+
+    response = api.put(
+        f"{GOALS}/{goal_id}",
+        json=triathlon(
+            status="active", format="custom", legs={"swim_km": 1, "bike_km": 30, "run_km": 8}
+        ),
+    )
+
+    assert response.status_code == 200
+    assert stored(engine) == before
+
+
+@pytest.mark.parametrize(
+    ("changed", "sentence"),
+    [
+        ({"format": None}, "A triathlon needs a format"),
+        ({"format": "custom"}, "A custom triathlon needs the distance of each leg"),
+        (
+            {"format": "custom", "legs": {"swim_km": 1.5, "bike_km": 40}},
+            "A custom triathlon needs the distance of each leg",
+        ),
+        (
+            {"format": "custom", "legs": {"swim_km": 0.05, "bike_km": 40, "run_km": 10}},
+            "The swim has to be between 0.1 and 100 km",
+        ),
+        (
+            {"format": "custom", "legs": {"swim_km": 1.5, "bike_km": 0.5, "run_km": 10}},
+            "The ride has to be between 1 and 1,000 km",
+        ),
+        (
+            {"format": "custom", "legs": {"swim_km": 1.5, "bike_km": 40, "run_km": 1001}},
+            "The run has to be between 1 and 1,000 km",
+        ),
+        ({"duration": "abc"}, "A duration is written as hours and minutes, like 5:30"),
+        (
+            {"discipline": "swimming", "distance_km": 150},
+            "The distance of a swim has to be between 0.1 and 100 km",
+        ),
+        (
+            {"discipline": "swimming", "distance_km": None},
+            "An event needs a distance or a duration",
+        ),
+        (
+            {"discipline": "running", "distance_km": 0.5},
+            "The distance has to be between 1 and 1,000 km",
+        ),
+        # The day before the format.
+        ({"format": None, "date": "2026-11-30"}, "An event cannot be on a day that has passed"),
+    ],
+)
+def test_what_cannot_be_an_event_of_another_discipline_is_refused_with_its_sentence(
+    api: TestClient, athlete: Athlete, engine: Engine, changed: dict[str, Any], sentence: str
+) -> None:
+    assert refusal(api.post(GOALS, json=triathlon(**changed))) == (422, sentence)
+    assert count(engine) == 0
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize(
+    ("leg", "sentence"),
+    [
+        ("swim_km", "The swim has to be between 0.1 and 100 km"),
+        ("bike_km", "The ride has to be between 1 and 1,000 km"),
+        ("run_km", "The run has to be between 1 and 1,000 km"),
+    ],
+)
+def test_a_leg_that_is_not_a_number_is_refused_with_its_sentence(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str, leg: str, sentence: str
+) -> None:
+    legs = {"swim_km": 1.5, "bike_km": 40, "run_km": 10}
+    sent = json.dumps(triathlon(format="custom", legs=legs)).replace(
+        f'"{leg}": {legs[leg]}', f'"{leg}": {number}'
+    )
+    assert number in sent
+
+    response = api.post(GOALS, content=sent, headers={"content-type": "application/json"})
+
+    assert refusal(response) == (422, sentence)
+    assert count(engine) == 0
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_a_swims_distance_that_is_not_a_number_is_refused_with_its_sentence(
+    api: TestClient, athlete: Athlete, engine: Engine, number: str
+) -> None:
+    sent = json.dumps(event(discipline="swimming")).replace(
+        '"distance_km": 120', f'"distance_km": {number}'
+    )
+    assert number in sent
+
+    response = api.post(GOALS, content=sent, headers={"content-type": "application/json"})
+
+    assert refusal(response) == (422, "The distance of a swim has to be between 0.1 and 100 km")
+    assert count(engine) == 0
+
+
+def test_a_leg_that_is_not_a_number_is_refused_in_a_change_too(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    goal_id = sent_ok(api, triathlon())["in_force"]["id"]
+    before = stored(engine)
+    sent = json.dumps(
+        triathlon(
+            status="active", format="custom", legs={"swim_km": 1.5, "bike_km": 40, "run_km": 10}
+        )
+    ).replace('"bike_km": 40', '"bike_km": NaN')
+
+    response = api.put(
+        f"{GOALS}/{goal_id}", content=sent, headers={"content-type": "application/json"}
+    )
+
+    assert refusal(response) == (422, "The ride has to be between 1 and 1,000 km")
+    assert stored(engine) == before
+
+
+def test_the_swims_bounds_themselves_are_allowed(api: TestClient, athlete: Athlete) -> None:
+    low = sent_ok(api, triathlon(format="custom", legs={"swim_km": 0.1, "bike_km": 1, "run_km": 1}))
+    # 0.1 + 1 + 1 = 2.1 km.
+    assert low["in_force"]["distance_km"] == 2.1
+    goal_id = low["in_force"]["id"]
+
+    high = put(api, goal_id, discipline="swimming", distance_km=100)
+
+    assert high["in_force"]["distance_km"] == 100.0

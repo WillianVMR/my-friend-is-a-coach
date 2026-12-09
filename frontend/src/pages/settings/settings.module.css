@@ -508,6 +508,55 @@
   margin: 0;
 }
 
+/* A triathlon's formats: one under the other on a phone, side by side where there is room. */
+.formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+
+/* A format as a box like a priority's, its legs in small letters under its name. */
+.formatChoice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.formatChoice:has(input:checked) {
+  border-color: var(--lane);
+  box-shadow: inset 0 0 0 1px var(--lane);
+}
+
+.formatChoice input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--lane);
+}
+
+.formatName {
+  display: block;
+  font-weight: 600;
+}
+
+.formatLegs {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+/* What an event's sports and the profile's are, under the event. */
+.notPracticed {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
 .events {
   margin: 0;
   padding: 0;
@@ -1046,4 +1095,35 @@
 
 .coachSent li + li {
   margin-top: 0.5rem;
+}
+
+/* The box that turns the athlete's own split on, tall enough for a thumb. */
+.splitSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.splitSwitch input {
+  margin: 0;
+  accent-color: var(--lane);
+}
+
+/* A leg of a format, its number and unit together on one line. */
+.formatLeg {
+  white-space: nowrap;
+}
+
+/* The athlete's own split stands apart from the days above it. */
+.splitHeading {
+  margin-top: 1.25rem;
+}
+
+/* The split's figures keep the space a line of the section keeps before the button. */
+.splitShares {
+  margin-bottom: 1rem;
 }

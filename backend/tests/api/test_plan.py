@@ -8,6 +8,7 @@ year. The expected numbers are what `what_generate_reads` and `make_plan`
 give for the same inputs, read before the route is asked.
 """
 
+import json
 import math
 import uuid
 from collections.abc import Iterator
@@ -21,7 +22,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
-from app.api.plan import _session_step
+from app.api.plan import _session_step, event_changed
 from app.athlete.availability import WEEKDAYS, Weekday, Window, clock_text, to_stored
 from app.athlete.preferences import Preferences
 from app.athlete.week import week_of
@@ -42,8 +43,8 @@ from app.db.models import (
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.main import create_app
 from app.methodology.loader import Installed, LoadedMethodology
-from app.planner.model import REASONS, PlannedStep, Snapshot
-from app.planner.plan import MadePlan, brief_reading, make_plan, title_of
+from app.planner.model import REASONS, PlannedHrCeiling, PlannedStep, Snapshot
+from app.planner.plan import Event, MadePlan, brief_reading, make_plan, title_of
 from app.planner.store import (
     ALREADY_BEGUN,
     ALREADY_PLANNED,
@@ -55,6 +56,7 @@ from app.planner.week import SENTENCES
 from tests.api.made_up_plans import Made, edited, ftp_step, lthr_step, repeat, store_plan
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.planner import reference
+from tests.planner.hr_ceilings import CEILINGED_ID, ceilinged
 from tests.validation.weeks import methodology as made_up_methodology
 
 pytestmark = pytest.mark.db
@@ -515,12 +517,16 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             # A plan of the bike alone holds neither.
             "threshold_pace": None,
             "css": None,
+            # A plan of the bike alone reads no run's LTHR.
+            "run_lthr": None,
             "reference_load": inputs.reference_load,
             "fitness": inputs.fitness,
             "series_last_day": None
             if inputs.series_last_day is None
             else inputs.series_last_day.isoformat(),
+            "own_split": None,
             "thresholds_changed": False,
+            "event_changed": False,
         },
     }
 
@@ -1110,8 +1116,9 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
             for id, one in zip(ids, sessions, strict=True)
         ],
         "left_out": [],
-        # Made with no brief.
+        # Made with no brief and no split of the athlete's.
         "brief": None,
+        "own_split": None,
         # Never changed by a command (step 12 of stage 3).
         "edited": False,
         "warnings": [],
@@ -1300,7 +1307,13 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "skipped": False,
         "warned": False,
         "week_start": "2027-01-18",
-        "snapshot": {"ftp": 250.0, "lthr": 160.0, "threshold_pace": None, "css": None},
+        "snapshot": {
+            "ftp": 250.0,
+            "lthr": 160.0,
+            "threshold_pace": None,
+            "css": None,
+            "run_lthr": None,
+        },
         "steps": [
             {
                 "kind": "warmup",
@@ -1309,6 +1322,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "target": [141, 188],
                 "percent": [57, 75],
                 "metres": None,
+                "hr_ceiling": None,
             },
             {
                 "count": 5,
@@ -1320,6 +1334,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "target": [265, 300],
                         "percent": [106, 120],
                         "metres": None,
+                        "hr_ceiling": None,
                     },
                     {
                         "kind": "recovery",
@@ -1328,6 +1343,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                         "target": [100, 138],
                         "percent": [40, 55],
                         "metres": None,
+                        "hr_ceiling": None,
                     },
                 ],
             },
@@ -1338,6 +1354,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
                 "target": [100, 138],
                 "percent": [40, 55],
                 "metres": None,
+                "hr_ceiling": None,
             },
         ],
         # 900 s is 15m, 180 s 3m, 600 s 10m.
@@ -1432,6 +1449,7 @@ def test_a_session_by_heart_rate_has_its_targets_in_beats_and_ends_its_text_in_l
             "target": [110, 133],
             "percent": [69, 83],
             "metres": None,
+            "hr_ceiling": None,
         }
     ]
     # 5,400 s is 1h30m.
@@ -1458,7 +1476,13 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
 
     answer = a_planned_session(api, str(one))
 
-    assert answer["snapshot"] == {"ftp": 250.0, "lthr": None, "threshold_pace": None, "css": None}
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": None,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+    }
     assert answer["steps"] == [
         {
             "kind": "work",
@@ -1467,6 +1491,7 @@ def test_a_session_planned_with_no_lthr_says_so_and_keeps_its_steps_and_text(
             "target": [140, 188],
             "percent": [56, 75],
             "metres": None,
+            "hr_ceiling": None,
         }
     ]
     assert answer["text"] == "- 1h30m 56-75%"
@@ -1646,7 +1671,10 @@ LIMITED_BY_OF_SEVERAL = {
 
 
 def a_ready_triathlete(
-    session: Session, sports: tuple[str, ...] = ("bike", "run", "swim")
+    session: Session,
+    sports: tuple[str, ...] = ("bike", "run", "swim"),
+    *,
+    methodology_id: str = POLARIZED,
 ) -> Athlete:
     athlete = an_athlete(session)
     athlete.sports = list(sports)
@@ -1665,7 +1693,7 @@ def a_ready_triathlete(
             rest_day=preferences.rest_day,
             easy_rides=preferences.easy_rides,
             long_run_day=preferences.long_run_day,
-            methodology_id=POLARIZED,
+            methodology_id=methodology_id,
         )
     )
     synced(session, athlete.id, datetime(2027, 1, 13, 10, 0, tzinfo=UTC))
@@ -1789,6 +1817,9 @@ def test_a_new_pace_for_a_day_of_the_week_changes_a_triathletes_thresholds(
 def test_the_same_paces_again_and_the_runs_heart_rate_leave_the_thresholds_unchanged(
     api: TestClient, engine: Engine, triathlete: uuid.UUID
 ) -> None:
+    # On the Polarized file, which has no heart rate ceiling, the plan does not read
+    # the run's LTHR, so a new one changes nothing; a plan of a file with a run's
+    # ceiling does (`test_a_runs_lthr_changes_the_thresholds_of_a_plan_that_read_it`).
     generate(api)
     with Session(engine) as session, session.begin():
         a_threshold(session, triathlete, "threshold_pace", 270.0, TODAY, sport="run")
@@ -1858,6 +1889,8 @@ def test_the_page_of_a_triathletes_run_has_its_paces_and_percentages(
         "lthr": 160.0,
         "threshold_pace": 270.0,
         "css": 105.0,
+        # Polarized has no heart rate ceiling: its plan reads no run's LTHR.
+        "run_lthr": None,
     }
     shown, stored = flat(answer["steps"]), flat(run.steps)
     assert len(shown) == len(stored) > 0
@@ -1934,7 +1967,13 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
         "case": "fill",
         "sentence": "Easy swimming that brings the week to its load.",
     }
-    assert answer["snapshot"] == {"ftp": None, "lthr": None, "threshold_pace": None, "css": 105.0}
+    assert answer["snapshot"] == {
+        "ftp": None,
+        "lthr": None,
+        "threshold_pace": None,
+        "css": 105.0,
+        "run_lthr": None,
+    }
     assert answer["steps"] == [
         {
             "kind": "warmup",
@@ -1943,6 +1982,7 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
             "target": [113, 119],
             "percent": None,
             "metres": 400,
+            "hr_ceiling": None,
         },
         {
             "kind": "work",
@@ -1951,6 +1991,7 @@ def test_the_page_of_a_swim_by_distance_has_its_metres_and_no_percentage(
             "target": [103, 105],
             "percent": None,
             "metres": None,
+            "hr_ceiling": None,
         },
     ]
     assert answer["text"] is not None
@@ -2437,6 +2478,8 @@ def test_what_a_brief_of_a_triathletes_week_may_hold(
                 {"sport": "run", "percent": 30},
                 {"sport": "swim", "percent": 20},
             ],
+            # No split of her own: the default's.
+            "source": "default",
         },
         "bricks": [
             {
@@ -2996,3 +3039,625 @@ def test_everything_the_reading_suggests_is_taken_by_generate_at_once(
     assert set(stored_copy(engine)["brief"]) == {"load", "split", "keys", "long", "bricks"}
     assert week["brief"]["load"] == week["target_load"] == answer["load"]["methodology"]
     assert week["set_by"] == "brief"
+
+
+# --- the athlete's own split and the event (events, stage 3) -------------------------------
+#
+# The triathlete of `triathlete`, her own split stored in her planning settings as the
+# Preferences section saves it: sport to whole percent.
+
+TOWARD_THE_RUN = {"bike": 30, "run": 50, "swim": 20}
+TOWARD_THE_RUN_ANSWERED = [
+    {"sport": "bike", "percent": 30},
+    {"sport": "run", "percent": 50},
+    {"sport": "swim", "percent": 20},
+]
+
+
+def own_split_stored(engine: Engine, athlete_id: uuid.UUID, split: dict[str, Any] | None) -> None:
+    with Session(engine) as session, session.begin():
+        setting = session.scalars(
+            select(PlanningSetting).where(PlanningSetting.athlete_id == athlete_id)
+        ).one()
+        setting.split = split
+
+
+def split_read_now(engine: Engine, athlete_id: uuid.UUID) -> Any:
+    """The athlete's own split in what Generate reads now (`PlanInputs.split`)."""
+    with Session(engine) as session:
+        athlete = session.get_one(Athlete, athlete_id)
+        inputs = what_generate_reads(session, athlete, reference_installed(), NOW).inputs
+    assert inputs is not None
+    return inputs.split
+
+
+def lines_of(rows: list[PlannedSessionRow]) -> list[tuple[Any, ...]]:
+    return [
+        (one.local_date, one.start_time, one.sport, one.template_id, one.reason, one.seconds)
+        for one in rows
+    ]
+
+
+def easy_seconds(rows: list[PlannedSessionRow], sport: str) -> int:
+    return sum(one.seconds for one in rows if one.sport == sport and not one.is_key)
+
+
+def test_a_split_of_the_plans_sports_is_read_stored_with_the_plan_and_answered(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+
+    split = split_read_now(engine, triathlete)
+    answer = generate(api)
+
+    # Whole numbers in the order bike, run, swim, as `PlanInputs.split` holds them.
+    assert split == (("bike", 30), ("run", 50), ("swim", 20))
+    assert all(type(percent) is int for _, percent in split)
+    assert stored_copy(engine)["split"] == TOWARD_THE_RUN
+    assert answer["plan"]["made_from"]["own_split"] == TOWARD_THE_RUN_ANSWERED
+    assert the_plan(api) == answer
+    assert the_week(api)["own_split"] == TOWARD_THE_RUN_ANSWERED
+
+
+def test_a_split_stored_as_whole_floats_is_read_as_whole_numbers(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    # A stored split passed the rule when it was saved, so its shares are whole; read
+    # back from JSON as floats, each is the same whole number.
+    own_split_stored(engine, triathlete, {"bike": 30.0, "run": 50.0, "swim": 20.0})
+
+    split = split_read_now(engine, triathlete)
+    generate(api)
+
+    assert split == (("bike", 30), ("run", 50), ("swim", 20))
+    assert all(type(percent) is int for _, percent in split)
+    assert stored_copy(engine)["split"] == TOWARD_THE_RUN
+    assert all(type(percent) is int for percent in stored_copy(engine)["split"].values())
+
+
+def test_the_default_shares_as_her_split_build_the_week_none_builds_and_ask_to_replace(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    # 50 %, 30 % and 20 % are exactly the shares of `fill.SHARES` for her three
+    # sports, 1/2, 3/10 and 1/5, and the planner reads one set of shares, so the
+    # ceilings and the week are those of a plan with no split; but the copy holds
+    # the split, so the plan is not the same one and Generate asks to replace it.
+    generate(api)
+    without = lines_of(stored_rows(engine, triathlete))
+    first_copy = stored_copy(engine)
+    own_split_stored(engine, triathlete, {"bike": 50, "run": 30, "swim": 20})
+    # An hour later, the same day, so that the second plan is the newer one.
+    clock.now = NOW + timedelta(hours=1)
+
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert lines_of(stored_rows(engine, triathlete)) == without
+    copy = stored_copy(engine)
+    assert copy["split"] == {"bike": 50, "run": 30, "swim": 20}
+    assert {key: value for key, value in copy.items() if key != "split"} == first_copy
+    assert answer["plan"]["made_from"]["own_split"] == [
+        {"sport": "bike", "percent": 50},
+        {"sport": "run", "percent": 30},
+        {"sport": "swim", "percent": 20},
+    ]
+
+
+def test_a_split_toward_the_run_gives_more_easy_running_and_less_easy_riding(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    # As `test_a_split_turned_toward_the_run_gives_more_easy_running_and_less_easy_riding`
+    # (`tests.planner.test_week_brief`) works out by hand: the easy training goes each
+    # time to the sport furthest behind its share, so a share moved from the bike to
+    # the run moves easy time from riding to running.
+    generate(api)
+    without = stored_rows(engine, triathlete)
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    clock.now = NOW + timedelta(hours=1)
+
+    generate(api, replace=True)
+    toward_the_run = stored_rows(engine, triathlete)
+
+    assert easy_seconds(toward_the_run, "run") > easy_seconds(without, "run")
+    assert easy_seconds(toward_the_run, "bike") < easy_seconds(without, "bike")
+
+
+def test_a_split_of_other_sports_is_not_read_and_the_plan_is_the_one_made_without(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    first = generate(api)
+    stored = every_table(engine)
+    # The bike and the run, saved while she rode and ran: not her three sports.
+    own_split_stored(engine, triathlete, {"bike": 60, "run": 40})
+
+    split = split_read_now(engine, triathlete)
+    again = generate(api)
+
+    assert split is None
+    # The same inputs: the same plan answered and nothing written, its copy holding no
+    # split, under its preferences either.
+    assert again == first
+    assert every_table(engine) == stored | {
+        "planning_setting": every_table(engine)["planning_setting"]
+    }
+    copy = stored_copy(engine)
+    assert "split" not in copy
+    assert "split" not in copy["preferences"]
+    assert '"split"' not in json.dumps(copy)
+    assert again["plan"]["made_from"]["own_split"] is None
+    assert the_week(api)["own_split"] is None
+
+
+def test_the_same_generate_with_a_split_twice_writes_nothing(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    first = generate(api)
+    stored = every_table(engine)
+    clock.now = NOW + timedelta(hours=1)
+
+    again = generate(api)
+
+    assert again == first
+    assert every_table(engine) == stored
+    assert counts(engine)["plan"] == 1
+
+
+def test_a_changed_split_asks_to_replace_the_week(
+    api: TestClient, engine: Engine, clock: Clock, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+    generate(api)
+    own_split_stored(engine, triathlete, {"bike": 40, "run": 40, "swim": 20})
+    clock.now = NOW + timedelta(hours=1)
+
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+    answer = generate(api, replace=True)
+
+    assert counts(engine)["plan"] == 2
+    assert stored_copy(engine)["split"] == {"bike": 40, "run": 40, "swim": 20}
+    assert answer["plan"]["made_from"]["own_split"] == [
+        {"sport": "bike", "percent": 40},
+        {"sport": "run", "percent": 40},
+        {"sport": "swim", "percent": 20},
+    ]
+
+
+def test_a_plan_made_with_no_split_says_none(api: TestClient, ready: uuid.UUID) -> None:
+    answer = generate(api)
+
+    assert answer["plan"]["made_from"]["own_split"] is None
+    assert the_week(api)["own_split"] is None
+
+
+def test_the_brief_reading_aims_at_her_split_and_says_it_is_hers(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, TOWARD_THE_RUN)
+
+    split = options(api)["split"]
+
+    # 30 / 100, 50 / 100 and 20 / 100, already on the steps.
+    assert split == {
+        "step": 5,
+        "least": 10,
+        "methodology": [
+            {"sport": "bike", "share": 0.3},
+            {"sport": "run", "share": 0.5},
+            {"sport": "swim", "share": 0.2},
+        ],
+        "suggested": TOWARD_THE_RUN_ANSWERED,
+        "source": "athlete",
+    }
+
+
+def test_the_brief_reading_of_a_split_of_other_sports_is_the_default(
+    api: TestClient, engine: Engine, triathlete: uuid.UUID
+) -> None:
+    own_split_stored(engine, triathlete, {"bike": 60, "run": 40})
+
+    split = options(api)["split"]
+
+    assert split["source"] == "default"
+    assert split["methodology"] == [
+        {"sport": "bike", "share": 0.5},
+        {"sport": "run", "share": 0.3},
+        {"sport": "swim", "share": 0.2},
+    ]
+
+
+def the_event_row(engine: Engine, athlete_id: uuid.UUID, **columns: Any) -> None:
+    """Set columns of the athlete's one event by hand."""
+    with Session(engine) as session, session.begin():
+        goal = session.scalars(select(Goal).where(Goal.athlete_id == athlete_id)).one()
+        for name, value in columns.items():
+            setattr(goal, name, value)
+
+
+def test_an_unchanged_event_has_not_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    answer = generate(api)
+
+    assert answer["plan"]["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_an_event_whose_day_moved_has_changed_and_generate_asks_to_replace(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    stored = every_table(engine)
+    the_event_row(engine, with_an_event, event_date=EVENT_DAY + timedelta(days=7))
+    goals_after = every_table(engine)["goal"]
+
+    plan = the_plan(api)["plan"]
+
+    assert plan["made_from"]["event_changed"] is True
+    # Nothing stored changes by itself: the plan still says the event it was made for.
+    assert plan["event"] == {"name": EVENT_NAME, "day": "2027-03-28"}
+    assert every_table(engine) == stored | {"goal": goals_after}
+    assert refusal(api) == ALREADY_PLANNED.removesuffix(".")
+
+
+def test_an_event_renamed_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    the_event_row(engine, with_an_event, name="Another made-up race")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_event_set_aside_has_changed(
+    api: TestClient, engine: Engine, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    the_event_row(engine, with_an_event, status="set_aside")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_an_event_set_where_the_plan_had_none_has_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    answer = generate(api)
+    assert answer["plan"]["event"] is None
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), EVENT_DAY)
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+def test_a_b_event_in_force_then_and_now_has_not_changed(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # A B event is never the plan's event: none in the copy, none read now.
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, ready), EVENT_DAY)
+    the_event_row(engine, ready, priority="B")
+
+    answer = generate(api)
+
+    assert answer["plan"]["event"] is None
+    assert answer["plan"]["made_from"]["event_changed"] is False
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+# The day after the A event of 28 March, and that day itself, at noon in São Paulo.
+DAY_AFTER_THE_EVENT = datetime(2027, 3, 29, 15, 0, tzinfo=UTC)
+ON_THE_EVENTS_DAY = datetime(2027, 3, 28, 15, 0, tzinfo=UTC)
+
+
+def test_an_event_that_has_passed_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    # No event is in force once its day has passed, but the plan's event only took
+    # place: an event whose day has passed is not a change.
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_an_event_that_has_passed_has_not_changed_whatever_is_set_after_it(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = DAY_AFTER_THE_EVENT
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, with_an_event), date(2027, 5, 30))
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_unchanged_event_has_not_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is False
+
+
+def test_on_the_events_day_an_event_set_aside_has_changed(
+    api: TestClient, engine: Engine, clock: Clock, with_an_event: uuid.UUID
+) -> None:
+    generate(api)
+    clock.now = ON_THE_EVENTS_DAY
+    the_event_row(engine, with_an_event, status="set_aside")
+
+    assert the_plan(api)["plan"]["made_from"]["event_changed"] is True
+
+
+MADE_FOR = {"name": EVENT_NAME, "day": "2027-03-28"}
+THE_EVENT = Event(name=EVENT_NAME, day=EVENT_DAY)
+
+
+@pytest.mark.parametrize(
+    ("made_for", "now", "today", "changed"),
+    [
+        # The day after the plan's event: not a change, whatever is read now.
+        (MADE_FOR, None, date(2027, 3, 29), False),
+        (
+            MADE_FOR,
+            Event(name="Another made-up race", day=date(2027, 5, 30)),
+            date(2027, 3, 29),
+            False,
+        ),
+        # On its day: compared.
+        (MADE_FOR, THE_EVENT, EVENT_DAY, False),
+        (MADE_FOR, None, EVENT_DAY, True),
+        # Before it: a name or a day that differs.
+        (MADE_FOR, THE_EVENT, TODAY, False),
+        (MADE_FOR, Event(name="Another made-up race", day=EVENT_DAY), TODAY, True),
+        (MADE_FOR, Event(name=EVENT_NAME, day=date(2027, 4, 4)), TODAY, True),
+        (MADE_FOR, None, TODAY, True),
+        # A base: none then and none now, or an event now.
+        (None, None, TODAY, False),
+        (None, THE_EVENT, TODAY, True),
+        (None, THE_EVENT, date(2027, 3, 29), True),
+    ],
+)
+def test_whether_the_event_changed(
+    made_for: dict[str, str] | None, now: Event | None, today: date, changed: bool
+) -> None:
+    assert event_changed(made_for, now, today) is changed
+
+
+# --- the run's LTHR of a heart rate ceiling (the Norwegian step of stage 3) ------------------
+
+
+def on_ceilings(api: TestClient, engine: Engine, run_lthr: float | None) -> uuid.UUID:
+    """The ready triathlete planned with the Polarized file with a heart rate ceiling on its
+    key templates of the bike and the run, installed beside the shipped one, with the
+    run's LTHR confirmed or not."""
+    api.app.state.methodologies = Installed(  # type: ignore[attr-defined]
+        [reference.polarized(), ceilinged(methodology_id=CEILINGED_ID)]
+    )
+    with Session(engine) as session, session.begin():
+        athlete = a_ready_triathlete(session, methodology_id=CEILINGED_ID)
+        if run_lthr is not None:
+            a_threshold(session, athlete.id, "lthr", run_lthr, THRESHOLDS_FROM, sport="run")
+        return athlete.id
+
+
+def test_a_runs_lthr_changes_the_thresholds_of_a_plan_that_read_it(
+    api: TestClient, engine: Engine
+) -> None:
+    athlete_id = on_ceilings(api, engine, None)
+    generate(api)
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+    # One where the snapshot had none.
+    with Session(engine) as session, session.begin():
+        a_threshold(session, athlete_id, "lthr", 170.0, TODAY, sport="run")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+def test_a_new_runs_lthr_for_a_day_of_the_week_changes_the_thresholds(
+    api: TestClient, engine: Engine
+) -> None:
+    athlete_id = on_ceilings(api, engine, 170.0)
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # The same value again, and another from the Monday after the plan's week.
+        a_threshold(session, athlete_id, "lthr", 170.0, TODAY, sport="run")
+        a_threshold(session, athlete_id, "lthr", 175.0, NEXT_MONDAY, sport="run")
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+    with Session(engine) as session, session.begin():
+        # Written by hand from the week's Wednesday: the application stores no value
+        # from a day to come.
+        a_threshold(session, athlete_id, "lthr", 172.0, date(2027, 1, 20), sport="run")
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
+
+
+# --- a heart rate ceiling on the page of a session (the Norwegian step of stage 3) ---------
+
+# Made up: a threshold ride whose work steps stay at or below 5 beats under the bike's
+# LTHR of 160, 160 - 5 = 155 bpm; 0.88-0.94 of an FTP of 250 W is 220 to 235 W, 88% and
+# 94%; the recoveries 0.45-0.55, 112.5, 113 W, to 137.5, 138 W, 45% and 55%, with none.
+# 2 x (480 + 120) = 1,200 s.
+CEILINGED_RIDE = Made(
+    date(2027, 1, 19),
+    time(18, 0),
+    "Threshold 8-minute repeats",
+    60.0,
+    repeat(
+        2,
+        PlannedStep(
+            kind="work",
+            seconds=480,
+            anchor="ftp",
+            range=(0.88, 0.94),
+            power_equivalent=None,
+            resolved=(220, 235),
+            hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=155),
+        ),
+        ftp_step("recovery", 120, (0.45, 0.55), (113, 138)),
+    ),
+    reason="key",
+)
+
+# Made up: a threshold run of one work step 0.92-0.97 of the threshold speed at a
+# threshold pace of 270 s/km: 270 / 0.97 = 278.35, 278 s/km, and 270 / 0.92 = 293.48,
+# 293 s/km, the faster end first; 92% and 97%. Its ceiling is 5 beats under the run's LTHR,
+# which the snapshot does not hold: no beats.
+NO_RUN_LTHR = Made(
+    date(2027, 1, 20),
+    time(7, 0),
+    "Threshold 6-minute run repeats",
+    50.0,
+    PlannedStep(
+        kind="work",
+        seconds=360,
+        anchor="threshold_pace",
+        range=(0.92, 0.97),
+        power_equivalent=None,
+        resolved=(278, 293),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=None),
+    ),
+    sport="run",
+    environment="outdoor",
+    reason="key",
+    snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0),
+)
+
+
+def test_a_rides_work_steps_say_their_heart_rate_ceiling_and_its_recoveries_none(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [CEILINGED_RIDE], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": None,
+        "css": None,
+        "run_lthr": None,
+    }
+    assert answer["steps"] == [
+        {
+            "count": 2,
+            "steps": [
+                {
+                    "kind": "work",
+                    "seconds": 480,
+                    "anchor": "ftp",
+                    "target": [220, 235],
+                    "percent": [88, 94],
+                    "metres": None,
+                    "hr_ceiling": {"below_lthr": 5, "beats": 155},
+                },
+                {
+                    "kind": "recovery",
+                    "seconds": 120,
+                    "anchor": "ftp",
+                    "target": [113, 138],
+                    "percent": [45, 55],
+                    "metres": None,
+                    "hr_ceiling": None,
+                },
+            ],
+        }
+    ]
+
+
+def test_a_runs_ceiling_without_the_runs_lthr_has_no_beats(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    (one,) = store_plan(engine, athlete_id, MONDAY, [NO_RUN_LTHR], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"]["run_lthr"] is None
+    (step,) = answer["steps"]
+    assert step["hr_ceiling"] == {"below_lthr": 5, "beats": None}
+
+
+def test_a_runs_ceiling_with_the_runs_lthr_has_its_beats_and_the_snapshot_that_lthr(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # Made up: a run's LTHR of 170, 170 - 5 = 165 bpm.
+    step = PlannedStep(
+        kind="work",
+        seconds=360,
+        anchor="threshold_pace",
+        range=(0.92, 0.97),
+        power_equivalent=None,
+        resolved=(278, 293),
+        hr_ceiling=PlannedHrCeiling(below_lthr=5, beats=165),
+    )
+    run = Made(
+        NO_RUN_LTHR.day,
+        NO_RUN_LTHR.start,
+        NO_RUN_LTHR.title,
+        NO_RUN_LTHR.load,
+        step,
+        sport="run",
+        environment="outdoor",
+        reason="key",
+        snapshot=Snapshot(ftp=250.0, lthr=160.0, threshold_pace=270.0, run_lthr=170.0),
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [run], made_at=NOW)
+
+    answer = a_planned_session(api, str(one))
+
+    assert answer["snapshot"] == {
+        "ftp": 250.0,
+        "lthr": 160.0,
+        "threshold_pace": 270.0,
+        "css": None,
+        "run_lthr": 170.0,
+    }
+    assert answer["steps"][0]["hr_ceiling"] == {"below_lthr": 5, "beats": 165}
+
+
+def test_a_step_without_a_ceiling_says_none() -> None:
+    # Made up: 0.56-0.75 of an FTP of 250 W, 140 to 188 W.
+    shown = _session_step(
+        PlannedStep(
+            kind="work",
+            seconds=600,
+            anchor="ftp",
+            range=(0.56, 0.75),
+            power_equivalent=None,
+            resolved=(140, 188),
+        )
+    )
+
+    assert shown.hr_ceiling is None
+
+
+def test_a_plan_that_read_the_runs_lthr_was_made_from_it(api: TestClient, engine: Engine) -> None:
+    athlete_id = on_ceilings(api, engine, 170.0)
+
+    made_from = generate(api)["plan"]["made_from"]
+
+    assert made_from["run_lthr"] == 170.0
+    assert the_plan(api)["plan"]["made_from"] == made_from
+    # Its key ride's work steps carry the ceiling in beats under the bike's LTHR of 160,
+    # 160 - 5 = 155, and its snapshot the run's LTHR the plan read.
+    (ride,) = [row for row in stored_rows(engine, athlete_id) if row.is_key]
+    page = a_planned_session(api, str(ride.id))
+    assert (page["sport"], page["snapshot"]["run_lthr"]) == ("bike", 170.0)
+    steps = flat(page["steps"])
+    assert [one["hr_ceiling"] for one in steps if one["kind"] == "work"] == [
+        {"below_lthr": 5, "beats": 155}
+    ] * len([one for one in steps if one["kind"] == "work"])
+    assert all(one["hr_ceiling"] is None for one in steps if one["kind"] != "work")
+
+
+def test_a_plan_that_read_no_runs_lthr_was_made_from_none(api: TestClient, engine: Engine) -> None:
+    # The run's LTHR not confirmed: read, and none.
+    on_ceilings(api, engine, None)
+
+    assert generate(api)["plan"]["made_from"]["run_lthr"] is None

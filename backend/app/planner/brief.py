@@ -34,17 +34,21 @@ from app.athlete.preferences import (
     BRICK_ON_REST_DAY,
     Preferences,
 )
+from app.athlete.split import LEAST_PERCENT as LEAST_PERCENT
+from app.athlete.split import SENTENCES as SPLIT_SENTENCES
+from app.athlete.split import STEP_PERCENT as STEP_PERCENT
+from app.athlete.split import SplitFault, fault
 from app.athlete.week import DAYS_IN_A_WEEK, Week
 from app.methodology.schema import KeyTemplate, Methodology, Sport
 from app.planner.fill import LONG_SPORTS, SPORTS, STEP, _down, _up
 from app.planner.model import PlannedSession
 from app.validation.week import ON_THE_BOUND
 
-# A share of the split is a multiple of this many percent, and a planned sport
-# keeps at least the second. Rulings approved with the plan, read from no
-# published source (spec R9).
-STEP_PERCENT = 5
-LEAST_PERCENT = 10
+# The split's steps (`STEP_PERCENT`), the least a sport keeps (`LEAST_PERCENT`),
+# their faults and sentences are `app.athlete.split`'s, which the athlete's own
+# split reads too, so the brief and the preference cannot disagree. The two
+# constants are imported under their own names so that whoever read them from
+# here still can.
 
 BriefCase = Literal[
     "load_above_most",
@@ -77,9 +81,9 @@ BriefCase = Literal[
 SENTENCES: dict[BriefCase, str] = {
     "load_above_most": "The load asked is more than this week may carry",
     "split_not_the_sports": "The split names every sport of this week's plan, and no other",
-    "split_not_in_steps": "A sport's share is not on the split's steps",
-    "split_share_too_small": "A sport's share is below the least a sport keeps",
-    "split_not_whole": "The shares of the split do not add up to the whole week",
+    "split_not_in_steps": SPLIT_SENTENCES["not_on_the_steps"],
+    "split_share_too_small": SPLIT_SENTENCES["below_the_least"],
+    "split_not_whole": SPLIT_SENTENCES["not_the_whole"],
     "brick_not_on_a_brick_day": "A brick goes only on a brick day of this week",
     "brick_sport_not_planned": "A brick has a sport that is not in this week's plan",
     "brick_on_rest_day": BRICK_ON_REST_DAY,
@@ -293,16 +297,19 @@ def limits_of(
     )
 
 
+# The brief's case of each fault of the shared rule.
+_SPLIT_CASES: dict[SplitFault, BriefCase] = {
+    "not_on_the_steps": "split_not_in_steps",
+    "below_the_least": "split_share_too_small",
+    "not_the_whole": "split_not_whole",
+}
+
+
 def _check_split(split: Mapping[Sport, int], limits: BriefLimits) -> BriefCase | None:
     if set(split) != set(limits.sports):
         return "split_not_the_sports"
-    if any(share % STEP_PERCENT != 0 for share in split.values()):
-        return "split_not_in_steps"
-    if any(share < LEAST_PERCENT for share in split.values()):
-        return "split_share_too_small"
-    if sum(split.values()) != 100:
-        return "split_not_whole"
-    return None
+    found = fault(split.values())
+    return None if found is None else _SPLIT_CASES[found]
 
 
 def _check_bricks(

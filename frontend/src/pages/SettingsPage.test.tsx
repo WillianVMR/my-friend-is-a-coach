@@ -165,7 +165,7 @@ describe('the links to the sections', () => {
 
       const section = await screen.findByRole('region', { name: 'Goal' })
       await within(section).findByRole('heading', {
-        name: 'Made-up Gran Fondo',
+        name: 'Made-up Lake Triathlon',
       })
       await waitFor(() => expect(scrolled).toHaveBeenCalled())
       expect(scrolled.mock.contexts).toEqual([section])
@@ -211,7 +211,7 @@ describe('the links to the sections', () => {
 
       const section = await screen.findByRole('region', { name: 'Goal' })
       await within(section).findByRole('heading', {
-        name: 'Made-up Gran Fondo',
+        name: 'Made-up Lake Triathlon',
       })
       expect(scrolled).not.toHaveBeenCalled()
       expect(document.body).toHaveFocus()

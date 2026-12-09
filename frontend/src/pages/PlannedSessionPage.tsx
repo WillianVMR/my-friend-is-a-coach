@@ -9,7 +9,9 @@ import {
 import type {
   Anchor,
   PlannedEnvironment,
+  PlannedSport,
   SessionBrick,
+  SessionHrCeiling,
   SessionSnapshot,
   StepKind,
 } from '../api/types'
@@ -129,6 +131,50 @@ const NO_TEXT =
 const legSentence = ({ kind, leg, legs }: SessionBrick) =>
   `Leg ${leg} of ${legs} of a brick: ${BRICK_NAMES[kind].toLowerCase()}. Each leg starts when the one before it ends.`
 
+/** Whose LTHR a heart rate ceiling is below, by the session's sport, inside a sentence. */
+const WHOSE_LTHR: Record<PlannedSport, string> = {
+  bike: "the bike's",
+  run: "the run's",
+  swim: "the swim's",
+}
+
+/** "5 beats", or "1 beat". */
+const beatsInWords = (beats: number) =>
+  `${beats} ${beats === 1 ? 'beat' : 'beats'}`
+
+/**
+ * A heart rate ceiling in words (the Norwegian step of stage 3): its beats
+ * per minute and how far below LTHR, both the server's; without the beats,
+ * how far below LTHR and where the LTHR is confirmed to see them.
+ */
+function HrCeilingLine({
+  ceiling,
+  sport,
+}: {
+  ceiling: SessionHrCeiling
+  sport: PlannedSport
+}) {
+  const below = beatsInWords(ceiling.below_lthr)
+  return ceiling.beats === null ? (
+    <p className={own.ceiling}>
+      Heart rate at least {below} below your LTHR.{' '}
+      <Link to="/settings#thresholds">
+        Confirm {WHOSE_LTHR[sport]} LTHR in Settings
+      </Link>{' '}
+      to see it in beats.
+    </p>
+  ) : (
+    <p className={own.ceiling}>
+      Heart rate at or below {formatHeartRate(ceiling.beats)} ({below} below
+      LTHR).
+    </p>
+  )
+}
+
+/** Whether two ceilings say the same, so a repeat says its ceiling once. */
+const sameCeiling = (one: SessionHrCeiling, other: SessionHrCeiling) =>
+  one.below_lthr === other.below_lthr && one.beats === other.beats
+
 function Detail({ session }: { session: PlannedSessionDetail }) {
   const stepsId = useId()
   const sentId = useId()
@@ -203,9 +249,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         <ol aria-label="Steps" className={own.steps}>
           {session.steps.map((item, index) =>
             'count' in item ? (
-              <Repeat key={index} repeat={item} />
+              <Repeat key={index} repeat={item} sport={session.sport} />
             ) : (
-              <Step key={index} step={item} />
+              <Step key={index} step={item} sport={session.sport} />
             ),
           )}
         </ol>
@@ -257,6 +303,7 @@ function thresholdsOf(session: PlannedSessionDetail) {
     lthr,
     threshold_pace: pace,
     css,
+    run_lthr: runLthr,
   }: SessionSnapshot = session.snapshot
   switch (session.sport) {
     case 'bike':
@@ -273,6 +320,11 @@ function thresholdsOf(session: PlannedSessionDetail) {
           name: 'Threshold pace',
           value: pace === null ? 'None' : `${formatPace(pace)}/km`,
         },
+        // The run's LTHR only when the snapshot holds it: only a run's heart
+        // rate ceiling reads it (the Norwegian step of stage 3).
+        ...(runLthr === null
+          ? []
+          : [{ name: 'LTHR', value: formatHeartRate(runLthr) }]),
       ]
     case 'swim':
       return [
@@ -284,8 +336,19 @@ function thresholdsOf(session: PlannedSessionDetail) {
   }
 }
 
-/** One step: its kind in words, its length, its target and the share of its threshold. */
-function Step({ step }: { step: SessionStep }) {
+/**
+ * One step: its kind in words, its length, its target and the share of its
+ * threshold, and under it its heart rate ceiling unless its repeat says it.
+ */
+function Step({
+  step,
+  sport,
+  ceiling = true,
+}: {
+  step: SessionStep
+  sport: PlannedSport
+  ceiling?: boolean
+}) {
   const { unit, of, pace } = ANCHORS[step.anchor]
   const [low, high] = step.target
   // A pace's ends come from the server, the faster first.
@@ -312,13 +375,37 @@ function Step({ step }: { step: SessionStep }) {
           </span>
         </>
       )}
+      {ceiling && step.hr_ceiling !== null && (
+        <HrCeilingLine ceiling={step.hr_ceiling} sport={sport} />
+      )}
     </li>
   )
 }
 
-/** Steps done a number of times over: the count, and the steps under it. */
-function Repeat({ repeat }: { repeat: SessionRepeat }) {
+/**
+ * Steps done a number of times over: the count, and the steps under it. When
+ * more than one of its steps has a heart rate ceiling and all have the same,
+ * it is said once, under the steps; otherwise each step says its own, so a
+ * repeat with one work step says it under that step.
+ */
+function Repeat({
+  repeat,
+  sport,
+}: {
+  repeat: SessionRepeat
+  sport: PlannedSport
+}) {
   const countId = useId()
+  const ceilings = repeat.steps.flatMap((step) =>
+    step.hr_ceiling === null ? [] : [step.hr_ceiling],
+  )
+  const [first] = ceilings
+  const shared =
+    first !== undefined &&
+    ceilings.length > 1 &&
+    ceilings.every((one) => sameCeiling(one, first))
+      ? first
+      : null
   return (
     <li className={own.repeat}>
       <p id={countId} className={own.count}>
@@ -326,9 +413,15 @@ function Repeat({ repeat }: { repeat: SessionRepeat }) {
       </p>
       <ol aria-labelledby={countId} className={own.steps}>
         {repeat.steps.map((step, index) => (
-          <Step key={index} step={step} />
+          <Step
+            key={index}
+            step={step}
+            sport={sport}
+            ceiling={shared === null}
+          />
         ))}
       </ol>
+      {shared !== null && <HrCeilingLine ceiling={shared} sport={sport} />}
     </li>
   )
 }

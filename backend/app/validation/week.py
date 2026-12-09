@@ -36,6 +36,7 @@ from app.methodology.schema import Methodology, Sport
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
+    PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
     PlannedStep,
@@ -43,7 +44,7 @@ from app.planner.model import (
     flat_steps,
 )
 from app.planner.shares import shares_against
-from app.planner.targets import resolve, seconds_by_distance
+from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 from app.planner.zones import ZONES, TimeInZones, time_in_zones
 
 # How far a float may be past a bound and still be on it: defined beside what a
@@ -693,6 +694,14 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
     its metres take at its pace (`app.planner.targets.seconds_by_distance`);
     without a CSS, `threshold_missing` says all there is. A step inside a
     repeat is checked once, by its place.
+
+    A step with a heart rate ceiling (spec 9.5; the Norwegian step of stage 3),
+    after the step's own checks: its beats are what
+    `app.planner.targets.hr_ceiling_beats` gives for the session's sport and
+    snapshot, None with None (`hr_ceiling_not_derived`), and a number of them
+    lies within `BEATS_MIN..BEATS_MAX`, the sane bounds of a heart rate target
+    (`hr_ceiling_below_min`, `hr_ceiling_above_max`). A ceiling with no beats
+    against a snapshot without that LTHR is no violation.
     """
     for session in sorted(week.sessions, key=_session_key):
         for place, one in _placed_steps(session):
@@ -731,6 +740,29 @@ def _targets(week: PlannedWeek) -> Iterator[Violation]:
                     yield violation(
                         "S-TARGET", "seconds_not_derived", where, measured=one.seconds, bound=takes
                     )
+            if one.hr_ceiling is not None:
+                yield from _hr_ceiling(session, one.hr_ceiling, where)
+
+
+def _hr_ceiling(
+    session: PlannedSession, ceiling: PlannedHrCeiling, where: Where
+) -> Iterator[Violation]:
+    """S-TARGET of one step's heart rate ceiling: derived from the snapshot, within bounds."""
+    beats = ceiling.beats
+    derived = hr_ceiling_beats(session.sport, ceiling.below_lthr, session.snapshot)
+    if beats != derived:
+        both = beats is not None and derived is not None
+        yield violation(
+            "S-TARGET",
+            "hr_ceiling_not_derived",
+            where,
+            measured=beats if both else None,
+            bound=derived if both else None,
+        )
+    if beats is not None and beats < BEATS_MIN:
+        yield violation("S-TARGET", "hr_ceiling_below_min", where, measured=beats, bound=BEATS_MIN)
+    if beats is not None and beats > BEATS_MAX:
+        yield violation("S-TARGET", "hr_ceiling_above_max", where, measured=beats, bound=BEATS_MAX)
 
 
 def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:

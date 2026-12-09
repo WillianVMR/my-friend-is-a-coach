@@ -8,6 +8,7 @@ import json
 import math
 from dataclasses import replace
 from datetime import date, time, timedelta
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -768,3 +769,134 @@ def test_the_bricks_a_week_holds_with_no_brief_are_read_with_it() -> None:
     # A brick of a sport not planned is not among them.
     bike_and_swim = replace(brick_inputs(a_week_before(with_a_leg=False)), sports=("bike", "swim"))
     assert brief_reading(bike_and_swim).bricks == ()
+
+
+# --- the athlete's own split (events, stage 3) -----------------------------------------------
+
+# 20 %, 20 % and 60 % of the bike, the run and the swim, and the same as exact shares.
+TOWARD_THE_SWIM: tuple[tuple[Sport, int], ...] = (("bike", 20), ("run", 20), ("swim", 60))
+TOWARD_THE_SWIM_SHARES: dict[Sport, Fraction] = {
+    "bike": Fraction(1, 5),
+    "run": Fraction(1, 5),
+    "swim": Fraction(3, 5),
+}
+
+
+def with_split(inputs: PlanInputs, split: Any) -> PlanInputs:
+    return replace(inputs, split=split)
+
+
+def test_a_plan_has_no_split_of_the_athletes_by_default() -> None:
+    assert sports_inputs().split is None
+
+
+@pytest.mark.parametrize(
+    ("split", "match"),
+    [
+        # Not pairs of a sport and a whole percent.
+        ([("bike", 20), ("run", 20), ("swim", 60)], "pairs of a sport and a whole percent"),
+        ((), "pairs of a sport and a whole percent"),
+        ((("bike", 20, 1), ("run", 20), ("swim", 60)), "pairs of a sport and a whole percent"),
+        ((("bike", 20.0), ("run", 20), ("swim", 60)), "pairs of a sport and a whole percent"),
+        ((("bike", True), ("run", 20), ("swim", 79)), "pairs of a sport and a whole percent"),
+        ((("rowing", 20), ("run", 20), ("swim", 60)), "pairs of a sport and a whole percent"),
+        # Not in the order bike, run, swim, or a sport twice.
+        ((("run", 20), ("bike", 20), ("swim", 60)), "in the order bike, run, swim"),
+        ((("bike", 20), ("bike", 20), ("swim", 60)), "in the order bike, run, swim"),
+        # Not exactly the plan's three sports.
+        ((("bike", 50), ("run", 50)), "every sport of the plan"),
+        ((("bike", 100),), "every sport of the plan"),
+        # What the rule of a split faults, with the rule's sentences.
+        ((("bike", 33), ("run", 33), ("swim", 34)), "not on the split's steps"),
+        ((("bike", 5), ("run", 35), ("swim", 60)), "below the least a sport keeps"),
+        ((("bike", 50), ("run", 30), ("swim", 10)), "do not add up to the whole week"),
+    ],
+)
+def test_a_split_no_plan_can_read_is_a_value_error(split: Any, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        with_split(sports_inputs(), split)
+
+
+def test_a_split_of_the_plans_sports_is_taken() -> None:
+    assert with_split(sports_inputs(), TOWARD_THE_SWIM).split == TOWARD_THE_SWIM
+    assert with_split(sports_inputs(("bike",)), (("bike", 100),)).split == (("bike", 100),)
+
+
+def test_the_default_split_as_the_athletes_makes_the_plan_none_makes() -> None:
+    # 50 %, 30 % and 20 % are `SHARES` itself: every week the plan builds reads the
+    # same shares, so the ceilings, the outline and the first week are the same.
+    inputs = sports_inputs()
+    own = made(with_split(inputs, (("bike", 50), ("run", 30), ("swim", 20))))
+    plain = made(inputs)
+
+    assert (own.ceilings, own.outline, own.built) == (plain.ceilings, plain.outline, plain.built)
+
+
+def test_the_athletes_split_is_read_by_the_ceilings_and_the_first_week() -> None:
+    inputs = with_split(sports_inputs(), TOWARD_THE_SWIM)
+
+    plan = made(inputs)
+
+    assert plan.ceilings == ceilings(
+        methodology=inputs.methodology,
+        template=inputs.template,
+        limits=inputs.limits,
+        preferences=inputs.preferences,
+        snapshot=inputs.snapshot,
+        levels=inputs.levels,
+        sports=EVERY,
+        shares=TOWARD_THE_SWIM_SHARES,
+    )
+    # The first week is the builder's with those shares on the outline's week.
+    assert plan.built == build_week(
+        WeekInputs(
+            methodology=inputs.methodology,
+            week=plan.outline.weeks[0],
+            windows=inputs.windows,
+            limits=inputs.limits,
+            preferences=inputs.preferences,
+            snapshot=inputs.snapshot,
+            levels=inputs.levels,
+            fitness_before=inputs.fitness,
+            before=() if inputs.before is None else inputs.before.sessions,
+            sports=EVERY,
+            shares=TOWARD_THE_SWIM_SHARES,
+        )
+    )
+    # Which is not the week with no split of the athlete's: the split is read.
+    assert plan.built != made(sports_inputs()).built
+
+
+def test_a_briefs_split_comes_before_the_athletes_in_the_first_week_and_not_in_the_ceilings() -> (
+    None
+):
+    # The brief sets the load, 400, and a split of its own: the first week is the one
+    # the brief makes with no split of the athlete's, while the ceilings, which read no
+    # brief, are the athlete's.
+    own = made(with_brief(with_split(sports_inputs(), TOWARD_THE_SWIM), A_BRIEF))
+    plain = made(with_brief(sports_inputs(), A_BRIEF))
+
+    assert own.built == plain.built
+    assert own.ceilings == made(with_split(sports_inputs(), TOWARD_THE_SWIM)).ceilings
+    # And the athlete's split moves them here, so the two above are not the same by chance.
+    assert own.ceilings != plain.ceilings
+
+
+def test_the_shares_a_week_aims_at_with_no_brief_say_whose_they_are() -> None:
+    # Without a split of the athlete's, `SHARES` of the three sports: 0.5, 0.3, 0.2.
+    plain = brief_reading(sports_inputs())
+    assert dict(plain.shares) == {
+        "bike": Fraction(1, 2),
+        "run": Fraction(3, 10),
+        "swim": Fraction(1, 5),
+    }
+    assert plain.shares_by == "default"
+    # Of the bike and the swim alone, rescaled: 0.5 / 0.7 = 5 / 7 and 0.2 / 0.7 = 2 / 7.
+    two = brief_reading(sports_inputs(("bike", "swim")))
+    assert dict(two.shares) == {"bike": Fraction(5, 7), "swim": Fraction(2, 7)}
+    assert two.shares_by == "default"
+    # With one: 20 / 100, 20 / 100 and 60 / 100.
+    own = brief_reading(with_split(sports_inputs(), TOWARD_THE_SWIM))
+    assert dict(own.shares) == TOWARD_THE_SWIM_SHARES
+    assert own.shares_by == "athlete"
+    assert own.built == made(with_split(sports_inputs(), TOWARD_THE_SWIM)).built

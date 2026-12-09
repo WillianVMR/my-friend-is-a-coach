@@ -874,6 +874,27 @@ export type GoalState = 'in_force' | 'past' | 'set_aside'
 
 export type GoalPriority = 'A' | 'B' | 'C'
 
+/** The disciplines of an event. */
+export type GoalDiscipline = 'cycling' | 'running' | 'swimming' | 'triathlon'
+
+/** The named formats of a triathlon. */
+export type NamedTriathlonFormat = 'sprint' | 'olympic' | 'half' | 'full'
+
+/** The formats of a triathlon: a named one, or custom distances per leg. */
+export type TriathlonFormat = NamedTriathlonFormat | 'custom'
+
+/** A triathlon's three legs, in kilometres. */
+export interface TriathlonLegs {
+  swim_km: number
+  bike_km: number
+  run_km: number
+}
+
+/** A named format of a triathlon and its legs, from the server's table. */
+export interface TriathlonFormatLegs extends TriathlonLegs {
+  id: NamedTriathlonFormat
+}
+
 /** What the athlete trains for: a stored event, or the base when no event is in force. */
 export interface Goal {
   /** Null for the base, which is no stored row. */
@@ -882,16 +903,24 @@ export interface Goal {
   state: GoalState
   /** Null for the base. */
   name: string | null
-  discipline: 'cycling' | null
+  /** Null for the base. */
+  discipline: GoalDiscipline | null
+  /** Set by the server, in the order bike, run, swim; for the base, the profile's sports. */
   sports: ('bike' | 'run' | 'swim')[]
+  /** A triathlon's format and legs; null for any other discipline and the base. */
+  format: TriathlonFormat | null
+  legs: TriathlonLegs | null
   /** The day of the event, on the athlete's calendar, as YYYY-MM-DD. Null for the base. */
   date: string | null
+  /** For a triathlon, its three legs added up. */
   distance_km: number | null
   /** Hours without a leading zero and two digits of minutes: "5:30". */
   duration: string | null
   priority: GoalPriority | null
   /** Set aside, its day not passed, and no event in force: the server says so. */
   can_take_back: boolean
+  /** The event's sports the profile does not name, in the order bike, run, swim; empty for the base. */
+  not_practiced: ('bike' | 'run' | 'swim')[]
 }
 
 export interface GoalRange<T> {
@@ -901,7 +930,10 @@ export interface GoalRange<T> {
 
 /** What may be sent at all. Outside them the server refuses with a fixed sentence. */
 export interface GoalBounds {
+  /** Every distance and leg but a swim's. */
   distance_km: GoalRange<number>
+  /** A swimming event's distance and a custom triathlon's swim leg. */
+  swim_km: GoalRange<number>
   duration: GoalRange<string>
   name_length: GoalRange<number>
 }
@@ -912,19 +944,32 @@ export interface Goals {
   /** The latest day an event may be on. Null before there is an athlete. */
   last_day: string | null
   bounds: GoalBounds
+  /** The named formats of a triathlon, in the order sprint, olympic, half, full. */
+  formats: TriathlonFormatLegs[]
   /** The event in force, else the base. Null before there is an athlete. */
   in_force: Goal | null
   /** Past and set-aside events, latest event day first, then latest created first. */
   earlier: Goal[]
 }
 
-/** An event the athlete sets (POST /goals). The server checks every field. */
+/**
+ * An event the athlete sets (POST /goals). The server checks every field, and
+ * reads no format or legs for a single sport, and for a triathlon no distance,
+ * and legs only for a custom format.
+ */
 export interface EventSent {
   type: 'event'
   name: string
-  discipline: 'cycling'
+  discipline: GoalDiscipline
   /** As YYYY-MM-DD. */
   date: string
+  format?: TriathlonFormat | null
+  /** Each leg in kilometres, or null. */
+  legs?: {
+    swim_km: number | null
+    bike_km: number | null
+    run_km: number | null
+  } | null
   distance_km: number | null
   /** Hours and minutes, like "5:30"; null when not given. */
   duration: string | null
@@ -1037,6 +1082,37 @@ export interface Preferences {
   long_run_day: Weekday | null
   /** Empty when none. Nothing plans by them yet. */
   bricks: Bricks
+  /**
+   * The athlete's own split: each sport's share of a week's planned time, in
+   * whole percent, in the order bike, run, swim. Null when none. Generate plans
+   * by it when it names exactly the plan's sports.
+   */
+  split: SplitShare[] | null
+  /**
+   * Whether a split is stored and names exactly the sports of the profile,
+   * which are the sports Generate plans. False with none stored.
+   */
+  split_read: boolean
+  /** What a split is held to, for the form's words. */
+  split_rules: SplitRules
+  /**
+   * What the form starts from when there is no split, in the order bike, run,
+   * swim; empty before the first sync. The server's, worked out from the
+   * profile's sports.
+   */
+  split_start: SplitShare[]
+}
+
+/** A sport's share of the athlete's own split, in whole percent. */
+export interface SplitShare {
+  sport: PracticedSport
+  percent: number
+}
+
+/** A share is a multiple of `step` percent and at least `least`; the shares add up to 100. */
+export interface SplitRules {
+  step: number
+  least: number
 }
 
 /** The preferences as sent (PUT /preferences). The server checks them. */
@@ -1054,6 +1130,12 @@ export interface PreferencesSent {
    * them, the stored ones when the part is hidden, so a save never clears them.
    */
   bricks: Bricks
+  /**
+   * Each sport and its share, in percent; null for none. The server takes a
+   * body without it as none. The screen always sends the stored split back,
+   * so a save never clears it.
+   */
+  split: Partial<Record<PracticedSport, number>> | null
 }
 
 /** The sports a methodology may name (spec 9.2). */
@@ -1136,6 +1218,11 @@ export interface MethodologyTemplate {
   sport: MethodologySport
   environment: MethodologyEnvironment
   category: 'low' | 'moderate' | 'high'
+  /**
+   * The sentence of a key template's heart rate ceiling; null for a template
+   * without one and for every fill template.
+   */
+  hr_ceiling: string | null
 }
 
 export interface LongSessionShare {
@@ -1275,17 +1362,33 @@ export interface MadeFrom {
   lthr: number | null
   threshold_pace: number | null
   css: number | null
+  /**
+   * The run's LTHR in beats per minute, which only a run's heart rate ceiling
+   * reads; null unless the plan read one.
+   */
+  run_lthr: number | null
   reference_load: number
   fitness: number
   series_last_day: string | null
   /**
+   * The athlete's own split the plan was made with, in the order bike, run,
+   * swim; null when it was made with none.
+   */
+  own_split: BriefPercent[] | null
+  /**
    * On the last day of the plan's generated week, a threshold the plan is made
    * with (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by
-   * the plan's sports), as the thresholds stand now, is not the one of the
-   * week's thresholds: those of the newest "Apply thresholds" not reverted,
-   * else the plan's.
+   * the plan's sports, and the run's LTHR for a plan that read it), as the
+   * thresholds stand now, is not the one of the week's thresholds: those of the
+   * newest "Apply thresholds" not reverted, else the plan's.
    */
   thresholds_changed: boolean
+  /**
+   * The event the plan was made for (its name and day, or none) is not the event
+   * Generate would read now for the plan's week; an event whose day has passed is
+   * not a change.
+   */
+  event_changed: boolean
 }
 
 /** The athlete's newest plan. */
@@ -1455,6 +1558,11 @@ export interface PlannedWeek {
   left_out: LeftOut[]
   /** The brief the week was made with; null when it was made with none. */
   brief: WeekBriefSet | null
+  /**
+   * The athlete's own split its plan was made with, in the order bike, run, swim;
+   * null when it was made with none.
+   */
+  own_split: BriefPercent[] | null
   /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
   edited: boolean
   /** The rules it broke after its newest change, as that change stored them; empty with none. */
@@ -1566,10 +1674,15 @@ export interface WeekBriefOptions {
     /** Each share a multiple of `step` percent and at least `least`. */
     step: number
     least: number
-    /** The shares the week aims at with no brief, each a fraction. */
+    /**
+     * The shares the week aims at with no brief, each a fraction: the athlete's
+     * own split when the plan reads one, else the default's.
+     */
     methodology: { sport: PlannedSport; share: number }[]
     /** The split on the steps nearest to them, which a form starts from. */
     suggested: BriefPercent[]
+    /** Whose those shares are. */
+    source: 'athlete' | 'default'
   }
   /** In weekday order. */
   bricks: BriefBrickDay[]
@@ -1609,6 +1722,16 @@ export interface SessionStep {
   percent: [number, number] | null
   /** The distance of a swim step measured by distance, in metres; else null. */
   metres: number | null
+  /** The heart rate it stays at or below; null for a step without one. */
+  hr_ceiling: SessionHrCeiling | null
+}
+
+/** A heart rate a work step stays at or below, as the session stored it. */
+export interface SessionHrCeiling {
+  /** How many beats below the LTHR of the session's sport. */
+  below_lthr: number
+  /** The ceiling in beats per minute; null when that LTHR was not confirmed. */
+  beats: number | null
 }
 
 /** Steps done `count` times over. */
@@ -1626,6 +1749,8 @@ export interface SessionSnapshot {
   lthr: number | null
   threshold_pace: number | null
   css: number | null
+  /** The run's LTHR, which only a run's heart rate ceiling reads. */
+  run_lthr: number | null
 }
 
 /** One planned session, as its own page shows it (GET /plan/sessions/{id}). */

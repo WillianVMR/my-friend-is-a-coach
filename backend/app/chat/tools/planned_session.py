@@ -44,6 +44,13 @@ class Step(BaseModel):
     percent_of_anchor: list[int] | None
     # The distance of a swim step measured by distance; else null.
     distance_m: int | None
+    # The heart rate the step stays at or below, in beats per minute, worked out from the
+    # LTHR of the session's sport in `made_with`; null for a step without a ceiling, or
+    # when that LTHR was not confirmed.
+    hr_ceiling_bpm: int | None
+    # The same ceiling as beats below that LTHR, as the methodology says it; null for a
+    # step without a ceiling.
+    hr_ceiling_beats_below_lthr: int | None
 
 
 class Repeat(BaseModel):
@@ -61,6 +68,9 @@ class MadeWith(BaseModel):
     lthr_bpm: float | None
     threshold_pace_s_per_km: float | None
     css_s_per_100m: float | None
+    # The run's LTHR, which only a run's heart rate ceiling reads; `lthr_bpm` is the
+    # bike's.
+    run_lthr_bpm: float | None
 
 
 class PlannedSessionResult(BaseModel):
@@ -123,6 +133,7 @@ def get_planned_session(context: ToolContext, arguments: SessionArguments) -> Pl
             lthr_bpm=snapshot.lthr,
             threshold_pace_s_per_km=snapshot.threshold_pace,
             css_s_per_100m=snapshot.css,
+            run_lthr_bpm=snapshot.run_lthr,
         ),
         steps=[_item(one) for one in detail.steps],
         published=detail.published,
@@ -144,6 +155,10 @@ def _step(step: SessionStep) -> Step:
             **by_unit(step.anchor, list(step.target), "target"),
             "percent_of_anchor": None if step.percent is None else list(step.percent),
             "distance_m": step.metres,
+            "hr_ceiling_bpm": None if step.hr_ceiling is None else step.hr_ceiling.beats,
+            "hr_ceiling_beats_below_lthr": None
+            if step.hr_ceiling is None
+            else step.hr_ceiling.below_lthr,
         }
     )
 
@@ -156,9 +171,10 @@ GET_PLANNED_SESSION = Tool(
         " whether it is a leg of a brick, whether it is locked, skipped or published, the"
         " thresholds its targets were worked out from, and its steps in order, each with its"
         " length and its target (in the field of its unit: watts, beats per minute, seconds"
-        " per kilometre or seconds per 100 m) and that target as percentages of the"
-        " threshold. Call it when the athlete asks what a session holds or why it is as it"
-        " is. The argument `session_id` is a planned session's id from `get_week`."
+        " per kilometre or seconds per 100 m), that target as percentages of the threshold,"
+        " and the heart rate a work step stays at or below when its template sets one. Call"
+        " it when the athlete asks what a session holds or why it is as it is. The argument"
+        " `session_id` is a planned session's id from `get_week`."
     ),
     arguments=SessionArguments,
     label="Reading a planned session",

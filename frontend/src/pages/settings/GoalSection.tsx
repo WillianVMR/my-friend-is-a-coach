@@ -22,7 +22,20 @@ import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDay, formatDayInFull, formatKilometres } from '../../format'
 import { EventForm } from './EventForm'
-import { newEvent, sent, storedEvent, type EventDraft } from './eventDraft'
+import {
+  givenBack,
+  newEvent,
+  sent,
+  storedEvent,
+  type EventDraft,
+} from './eventDraft'
+import {
+  DISCIPLINE_NAMES,
+  FORMAT_NAMES,
+  LEG_NAMES,
+  notPracticedSentence,
+} from './goalWords'
+import { Legs } from './Legs'
 import { useReturnFocus } from './returnFocus'
 import type { SectionId } from './sections'
 import styles from './settings.module.css'
@@ -174,16 +187,7 @@ function Standing({
     setRefusal(null)
     setDone(null)
     try {
-      const now = await changeEvent(goal.id, {
-        type: 'event',
-        name: goal.name ?? '',
-        discipline: 'cycling',
-        date: goal.date ?? '',
-        distance_km: goal.distance_km,
-        duration: goal.duration,
-        priority: goal.priority ?? 'A',
-        status,
-      })
+      const now = await changeEvent(goal.id, { ...givenBack(goal), status })
       took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
       // The button pressed is gone: Set an event, or Change, stands in its place.
       closed()
@@ -199,6 +203,7 @@ function Standing({
       draft={draft}
       today={today}
       lastDay={goals.last_day}
+      formats={goals.formats}
       sending={sending}
       failure={failure}
       onType={(changes) =>
@@ -260,6 +265,7 @@ function Standing({
               <li key={one.id} className={styles.candidate}>
                 <span className={styles.thresholdName}>{one.name}</span>
                 <span className={`${styles.holds} ${styles.since}`}>
+                  {whatItWas(one)}
                   {one.date === null ? '' : `${formatDay(one.date)}, `}
                   {STATES[one.state]}
                 </span>
@@ -311,6 +317,21 @@ function InForce({
   if (event.date !== null) {
     figures.push({ name: 'Day', value: formatDayInFull(event.date) })
   }
+  if (event.discipline !== null) {
+    figures.push({
+      name: 'Discipline',
+      value: DISCIPLINE_NAMES[event.discipline],
+    })
+  }
+  if (event.format !== null) {
+    figures.push({ name: 'Format', value: FORMAT_NAMES[event.format] })
+  }
+  // A triathlon's legs, in race order, then its distance: the legs added up by the server.
+  for (const { leg, name } of LEG_NAMES) {
+    if (event.legs !== null) {
+      figures.push({ name, value: formatKilometres(event.legs[leg]) })
+    }
+  }
   if (event.distance_km !== null) {
     figures.push({
       name: 'Distance',
@@ -324,6 +345,7 @@ function InForce({
   if (event.priority !== null) {
     figures.push({ name: 'Priority', value: event.priority })
   }
+  const notPracticed = notPracticedSentence(event.not_practiced)
 
   return (
     <div role="group" aria-labelledby={nameId} className={styles.goal}>
@@ -331,6 +353,9 @@ function InForce({
         {event.name}
       </h3>
       <Figures label="The event" figures={figures} />
+      {notPracticed !== null && (
+        <p className={styles.notPracticed}>{notPracticed}</p>
+      )}
       {form ?? (
         <div className={styles.goalButtons}>
           <button
@@ -354,5 +379,29 @@ function InForce({
       )}
       {refusal}
     </div>
+  )
+}
+
+/**
+ * What an earlier event was, before its day: its discipline, and a
+ * triathlon's format and legs, "Triathlon, Olympic (swim 1.5 km, ride 40 km,
+ * run 10 km), ".
+ */
+function whatItWas(goal: Goal): ReactNode {
+  if (goal.discipline === null) return ''
+  const discipline = DISCIPLINE_NAMES[goal.discipline]
+  if (goal.format === null) return `${discipline}, `
+  return (
+    <>
+      {`${discipline}, ${FORMAT_NAMES[goal.format]}`}
+      {goal.legs !== null && (
+        <>
+          {' ('}
+          <Legs legs={goal.legs} />
+          {')'}
+        </>
+      )}
+      {', '}
+    </>
   )
 }

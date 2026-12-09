@@ -23,13 +23,17 @@
 }
 
 .empty a,
-.missing a {
+.missing a,
+.briefOff a,
+.briefHint a {
   color: var(--lane);
   font-weight: 600;
 }
 
 .empty a:hover,
-.missing a:hover {
+.missing a:hover,
+.briefOff a:hover,
+.briefHint a:hover {
   color: var(--lane-deep);
 }
 

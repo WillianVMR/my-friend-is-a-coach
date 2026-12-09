@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.chat.tools.plan import GET_PLAN
-from app.db.models import PlanWeek
+from app.db.models import Goal, PlanningSetting, PlanWeek
 from app.methodology.loader import Installed
 from app.planner.ready import MISSING
 from tests.api.made_up_plans import Made, ftp_step, store_plan
@@ -97,7 +97,9 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
                 }
             ],
             # No FTP or LTHR is confirmed now, and the plan was made with both:
-            # its thresholds have changed.
+            # its thresholds have changed. Its copy holds no split. It was made for
+            # the race of 28 March, which is still ahead, and no event is in force
+            # now: its event has changed.
             "made_from": {
                 "ftp_watts": 250.0,
                 "lthr_bpm": 160.0,
@@ -106,7 +108,9 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
                 "reference_load": 280.0,
                 "fitness": 42.0,
                 "series_last_day": "2027-01-12",
+                "own_split": None,
                 "thresholds_changed": True,
+                "event_changed": True,
             },
             # Its week was made with no brief.
             "brief": None,
@@ -140,6 +144,8 @@ def test_the_brief_its_week_was_made_with_is_given_as_planning_shows_it(
             "fitness": 42.0,
             "series_last_day": "2027-01-12",
             "sports": ["bike", "run"],
+            # The athlete's own split, as the copy keeps it: the run first here too.
+            "split": {"run": 40, "bike": 60},
             # As the copy keeps it: a JSON column holds no order of keys, so the
             # run comes first here and the tool still lists the bike first.
             "brief": {
@@ -162,6 +168,13 @@ def test_the_brief_its_week_was_made_with_is_given_as_planning_shows_it(
 
     plan = call(engine, installed, athlete_id, GET_PLAN, {})["plan"]
 
+    # Made with the athlete's own split, listed bike first; made for no event, with
+    # none in force now: the event has not changed.
+    assert plan["made_from"]["own_split"] == [
+        {"sport": "bike", "percent": 60},
+        {"sport": "run", "percent": 40},
+    ]
+    assert plan["made_from"]["event_changed"] is False
     assert plan["weeks"][0]["set_by"] == "brief"
     assert plan["weeks"][0]["target_load"] == 320.5
     assert plan["brief"] == {
@@ -216,7 +229,9 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
                 "reference_load": plan["made_from"]["reference_load"],
                 "fitness": plan["made_from"]["fitness"],
                 "series_last_day": plan["made_from"]["series_last_day"],
+                "own_split": plan["made_from"]["own_split"],
                 "thresholds_changed": plan["made_from"]["thresholds_changed"],
+                "event_changed": plan["made_from"]["event_changed"],
             },
             "brief": None if week is None else week["brief"],
         },
@@ -270,6 +285,46 @@ def test_a_plan_generated_with_a_brief_is_the_one_planning_shows(
         "keys": [{"template": "bike_long_intervals", "name": "Long intervals", "level": 1}],
         "long": None,
     }
+
+
+def test_a_plan_generated_with_the_athlete_s_own_split_gives_it(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    # The reference cyclist rides alone: a split of the bike at 100 % names exactly
+    # the plan's sports, so Generate reads it. The athlete's row of settings exists.
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(PlanningSetting)
+            .where(PlanningSetting.athlete_id == rows.athlete_id)
+            .values(split={"bike": 100})
+        )
+    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    assert generated.status_code == 200, generated.text
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["plan"]["made_from"]["own_split"] == [{"sport": "bike", "percent": 100}]
+    assert plan["plan"]["made_from"]["event_changed"] is False
+
+
+def test_a_plan_whose_event_was_set_aside_says_its_event_changed(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    generated = api.post("/api/v1/plan/generate", json={"week_start": MONDAY.isoformat()})
+    assert generated.status_code == 200, generated.text
+    # Made for the cycling race of 28 March; then the race is set aside, and the
+    # plan's week has no event in force.
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(Goal).where(Goal.athlete_id == rows.athlete_id).values(status="set_aside")
+        )
+
+    plan = call(engine, installed, rows.athlete_id, GET_PLAN, {})
+
+    assert plan == as_the_tool(read(api, "/api/v1/plan"), generated_week(api))
+    assert plan["plan"]["made_from"]["own_split"] is None
+    assert plan["plan"]["made_from"]["event_changed"] is True
 
 
 def test_before_the_first_sync_it_refuses(engine: Engine, installed: Installed) -> None:

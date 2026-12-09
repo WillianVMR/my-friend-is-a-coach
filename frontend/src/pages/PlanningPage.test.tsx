@@ -464,6 +464,115 @@ describe('the week', () => {
     expect(within(region).queryByText(/Generate again/)).toBeNull()
   })
 
+  it('says a week planned with your own split, with each sport’s percent in the server’s order', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          own_split: [
+            { sport: 'bike', percent: 55 },
+            { sport: 'run', percent: 25 },
+            { sport: 'swim', percent: 20 },
+          ],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'Planned with your own split: Bike 55%, Run 25%, Swim 20%.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of your own split for a week planned with none', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/own split/)).toBeNull()
+  })
+
+  it('says a week made for an event that changed stays as it was made, and offers Generate again while it is the next', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            event_changed: true,
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'The event changed since this week was generated. The week stays as it was made. Generate again to plan it for the event now in force.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/no longer hold/)).toBeNull()
+  })
+
+  it('says it in the look of the thresholds’ warning, after it, when both changed', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            thresholds_changed: true,
+            event_changed: true,
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    const thresholds = within(region).getByText(/no longer hold/)
+    const event = within(region).getByText(/The event changed/)
+    expect(event.className).toBe(thresholds.className)
+    expect(thresholds.nextElementSibling).toBe(event)
+  })
+
+  it('says the same of a week that has begun, without offering Generate again', async () => {
+    await open({
+      'GET /api/v1/plan/weeks?from=2026-12-08&to=2026-12-20': json(ONE_WEEK),
+      [PLAN]: json(
+        plan({
+          today: '2026-12-08',
+          next: {
+            week_start: '2026-12-14',
+            week_end: '2026-12-20',
+            planned: false,
+            edited: false,
+          },
+          plan: {
+            ...planExample.plan!,
+            is_next: false,
+            made_from: {
+              ...planExample.plan!.made_from,
+              event_changed: true,
+            },
+          },
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'The event changed since this week was generated. The week stays as it was made.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/Generate again/)).toBeNull()
+  })
+
+  it('says nothing of the event while it has not changed', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/event changed/)).toBeNull()
+  })
+
   it('says so when the week cannot be read, the rest of the page standing', async () => {
     await open({
       [WEEKS]: () =>
@@ -572,6 +681,27 @@ describe('what the plan was made from', () => {
       ['Reference load', '350.0'],
       ['Fitness before the week', '41.5'],
       ['Bike series up to', '2 Dec 2026'],
+    ])
+  })
+
+  it('names the run’s LTHR the plan read, after the other thresholds', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          made_from: {
+            ...planExample.plan!.made_from,
+            threshold_pace: 270,
+            run_lthr: 170,
+          },
+        }),
+      ),
+    })
+
+    expect(madeFrom().slice(2, 6)).toEqual([
+      ['FTP', '250 W'],
+      ['LTHR', '160 bpm'],
+      ['Threshold pace', '4:30/km'],
+      ["Run's LTHR", '170 bpm'],
     ])
   })
 
