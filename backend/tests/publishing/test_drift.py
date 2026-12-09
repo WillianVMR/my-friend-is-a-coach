@@ -10,12 +10,13 @@ trainer at 18:00 of one step of an hour at 56-75%, whose text is
 import hashlib
 import uuid
 from datetime import date
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.api.planned import DriftField
 from app.ingestion.schemas import Event, EventToSend
 from app.planner.model import PlannedSession
 from app.publishing.decide import StoredSession
@@ -355,3 +356,9 @@ def test_an_event_read_back_as_our_payload_is_never_found_to_differ(
 
     assert as_sent(listed) == event
     assert what_differs(TODAY, [one], [listed]) == {}
+
+
+def test_the_routes_name_the_fields_that_differ_as_the_comparison_does() -> None:
+    # Step 21 of stage 3: the routes' type of a field that differs is written out
+    # (`app.api.planned.DriftField`); it holds the codes of `FIELDS`, in its order.
+    assert get_args(DriftField) == FIELDS

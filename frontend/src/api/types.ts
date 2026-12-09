@@ -1504,6 +1504,28 @@ export interface SessionBrick {
 /** Who made a planned session as it is: Generate, or the athlete by a command. */
 export type SessionOrigin = 'engine' | 'manual'
 
+/** What can differ of an event edited outside, in this order. */
+export type DriftField =
+  'start' | 'sport' | 'title' | 'text' | 'indoor' | 'category'
+
+/** What the check for outside edits found of a session's event. */
+export type DriftKind = 'differs' | 'missing'
+
+/** The athlete's answer to a session edited outside. */
+export type DriftAnswer = 'acknowledged' | 'overwrite'
+
+/** What the check for outside edits found of a session's event, and the athlete's answer. */
+export interface SessionOutside {
+  /** `differs`: not as it was sent; `missing`: not on the calendar in the days read. */
+  kind: DriftKind
+  /** What differs from our event, in a fixed order; empty when missing. */
+  fields: DriftField[]
+  /** Null until the athlete answers. */
+  answer: DriftAnswer | null
+  /** Whether an overwrite is taken now: a publish would send the session. The server's. */
+  takes_overwrite: boolean
+}
+
 /** One planned session of a generated week. */
 export interface PlanSession {
   id: string
@@ -1528,6 +1550,8 @@ export interface PlanSession {
   skipped: boolean
   /** True when a warning of its week names its day and its start; the server matches. */
   warned: boolean
+  /** Null unless the check for outside edits found its event changed or missing. */
+  edited_outside: SessionOutside | null
 }
 
 /** What one of the plan's sports adds up to in a generated week. */
@@ -1808,6 +1832,31 @@ export interface PublishStatus {
   cannot_sentence: string | null
   /** The latest time a session was sent, as ISO 8601 with a time zone; or null. */
   last_published_at: string | null
+  /**
+   * When the calendar was last read for the check for outside edits, as ISO 8601
+   * with a time zone; or null.
+   */
+  checked_at: string | null
+  /** The sessions edited outside a publish looks at now, by day, start and id. */
+  outside: OutsideSession[]
+  /** How many they are, and how many of them the athlete has not answered. */
+  edited_outside: number
+  warning: number
+}
+
+/** A session edited outside that a publish looks at now. */
+export interface OutsideSession {
+  id: string
+  day: string
+  /** "HH:MM" on the athlete's own clock. */
+  start: string
+  title: string
+  sport: PlannedSport
+  kind: DriftKind
+  /** What differs from our event, in a fixed order; empty when missing. */
+  fields: DriftField[]
+  /** Null until the athlete answers. */
+  answer: DriftAnswer | null
 }
 
 /** What a publish did (POST /publish/run), in sessions. */
@@ -1817,6 +1866,19 @@ export interface PublishRun {
   removed: number
   unchanged: number
   cannot: number
+  /** Whether the calendar was read after the publish for the check for outside edits. */
+  looked: boolean
+}
+
+/** What a check for outside edits did (POST /publish/check), in sessions. */
+export interface PublishChecked {
+  /** Whether the calendar was read: false when no session was to look at. */
+  looked: boolean
+  /** The sessions looked at. */
+  sessions: number
+  /** Of those, the ones edited outside, and the ones of them not answered. */
+  edited_outside: number
+  warning: number
 }
 
 /** A session as the preview of a change shows it: its id null for one the change adds. */

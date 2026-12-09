@@ -36,7 +36,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.planned import EditViolation, PlanSession, plan_session, stored_violations
+from app.api.planned import (
+    EditViolation,
+    PlanSession,
+    edited_outside,
+    plan_session,
+    stored_violations,
+)
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
@@ -329,12 +335,14 @@ def read_calendar(
         for one in store.generated_weeks(session, athlete.id, first_day, weeks[-1].first_day)
     }
 
+    today = now.astimezone(ZoneInfo(athlete.timezone)).date()
     return Calendar(
         timezone=athlete.timezone,
-        today=now.astimezone(ZoneInfo(athlete.timezone)).date(),
+        today=today,
         series_last_day=series_last_day,
         weeks=[
-            _week(week, stored, series, generated.get(week.first_day), installed) for week in weeks
+            _week(week, stored, series, generated.get(week.first_day), installed, today)
+            for week in weeks
         ],
     )
 
@@ -405,6 +413,7 @@ def _week(
     series: dict[date, Standing],
     generated: store.GeneratedWeek | None,
     installed: Mapping[str, LoadedMethodology],
+    today: date,
 ) -> CalendarWeek:
     days = {day: [one for one in stored if one.day == day] for day in week.days}
     # The listed sessions, by day, then start, as the store reads them.
@@ -438,7 +447,21 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
-                planned=[plan_session(row, rows, places) for row in rows if row.local_date == day],
+                planned=[
+                    plan_session(
+                        row,
+                        rows,
+                        places,
+                        # A generated week is of the newest plan of its week.
+                        None
+                        if generated is None
+                        else edited_outside(
+                            row, generated.outside.get(row.id), newest=True, today=today
+                        ),
+                    )
+                    for row in rows
+                    if row.local_date == day
+                ],
                 activities=_in_order([one.card for one in activities]),
             )
             for day, activities in days.items()

@@ -371,9 +371,12 @@ def test_an_acknowledgement_is_dropped_when_the_event_goes_missing(
     assert drift_rows(engine) == {published.a: ("missing", [], None, LATEST, None, None)}
 
 
-def test_an_overwrite_holds_over_a_further_edit(
+def test_a_session_with_an_overwrite_asked_is_not_looked_at_and_its_row_stays(
     engine: Engine, calendar: FakeCalendar, reader: Reader, published: Sessions
 ) -> None:
+    # Changed on purpose by piece 3 of step 21: an overwrite asked makes the
+    # session one a publish updates, so the check leaves it alone, its row as it
+    # was found, until the publish that sends it removes the row.
     calendar.edit_as_the_athlete(EVENT_A, description="- 50m 56-75%")
     run_check(engine, reader)
     answer(engine, published.a, "overwrite", LATER)
@@ -381,12 +384,13 @@ def test_an_overwrite_holds_over_a_further_edit(
 
     done = run_check(engine, reader, LATEST)
 
-    assert done == Checked(looked=True, sessions=3, edited_outside=1, warning=0)
+    # The 19th's and the 21st's alone are looked at, both as sent.
+    assert done == Checked(looked=True, sessions=2, edited_outside=0, warning=0)
     ((kind, fields, _, found_at, given, answered_at),) = drift_rows(engine).values()
     assert (kind, fields, found_at, given, answered_at) == (
         "differs",
-        ["title", "text"],
-        LATEST,
+        ["text"],
+        NOW,
         "overwrite",
         LATER,
     )

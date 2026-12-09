@@ -273,15 +273,32 @@ def hash_of(engine: Engine, session_id: uuid.UUID) -> str:
 
 
 def counts(
-    created: int = 0, updated: int = 0, removed: int = 0, unchanged: int = 0, cannot: int = 0
-) -> dict[str, int]:
+    created: int = 0,
+    updated: int = 0,
+    removed: int = 0,
+    unchanged: int = 0,
+    cannot: int = 0,
+    *,
+    looked: bool = False,
+) -> dict[str, int | bool]:
     return {
         "created": created,
         "updated": updated,
         "removed": removed,
         "unchanged": unchanged,
         "cannot": cannot,
+        "looked": looked,
     }
+
+
+# The one read of the check for outside edits after a publish (step 21 of stage 3):
+# the events of the window, today to today + 13.
+CHECK_READ = ("GET", "/api/v1/athlete/0/events")
+
+
+def reads_since(calendar: FakeCalendar, requests: int) -> list[tuple[str, str]]:
+    """The method and path of every request the calendar was sent since the first `requests`."""
+    return [(one.method, one.url.path) for one in calendar.requests[requests:]]
 
 
 def run(api: TestClient) -> dict[str, Any]:
@@ -304,7 +321,8 @@ def test_a_run_creates_what_is_in_the_window_and_stores_what_the_answer_says(
     answer = run(api)
 
     # The 14th, the 19th, the 21st and the 26th; the mixed ride of the 15th cannot.
-    assert answer == counts(created=4, cannot=1)
+    # Then the calendar is read for the check for outside edits.
+    assert answer == counts(created=4, cannot=1, looked=True)
     # Sent in one upsert matched on external_id, by day: ids 5001 to 5004.
     (write,) = calendar.writes
     assert (write.method, write.url.path) == ("POST", "/api/v1/athlete/0/events/bulk")
@@ -341,8 +359,9 @@ def test_a_second_run_sends_nothing_and_answers_them_as_unchanged(
 
     answer = run(api)
 
-    assert answer == counts(unchanged=4, cannot=1)
-    assert len(calendar.requests) == requests
+    assert answer == counts(unchanged=4, cannot=1, looked=True)
+    # Nothing sent: the check's one read alone.
+    assert reads_since(calendar, requests) == [CHECK_READ]
     assert [published(engine, one) for one in (weeks.a, weeks.b, weeks.c, weeks.d)] == stored
 
 
@@ -357,7 +376,7 @@ def test_a_published_session_whose_hash_differs_is_sent_again_under_its_external
 
     answer = run(api)
 
-    assert answer == counts(updated=1, unchanged=3, cannot=1)
+    assert answer == counts(updated=1, unchanged=3, cannot=1, looked=True)
     (update,) = calendar.writes[1:]
     assert update.url.path == "/api/v1/athlete/0/events/bulk"
     # One event for it still, the same one, and the hash of what was sent stored.
@@ -388,7 +407,7 @@ def test_a_replaced_weeks_events_are_deleted_by_id_and_the_new_plans_created(
 
     answer = run(api)
 
-    assert answer == counts(created=1, removed=2, unchanged=2, cannot=1)
+    assert answer == counts(created=1, removed=2, unchanged=2, cannot=1, looked=True)
     delete, upsert = calendar.writes[1:]
     assert (delete.method, delete.url.path) == ("PUT", "/api/v1/athlete/0/events/bulk-delete")
     # By the events' own ids, 5002 and 5003, never by external_id.
@@ -418,7 +437,7 @@ def test_a_replaced_week_on_days_gone_by_has_its_events_removed_too(
 
     # The window is now the 16th to 16 + 13 = the 29th: the 27th's ride comes
     # into it and is created, and the mixed ride of the 15th is gone by.
-    assert answer == counts(created=1, removed=1, unchanged=3)
+    assert answer == counts(created=1, removed=1, unchanged=3, looked=True)
     delete, upsert = calendar.writes[1:]
     assert delete.content == b'[{"id":5001}]'
     assert upsert.url.path == "/api/v1/athlete/0/events/bulk"
@@ -438,7 +457,7 @@ def test_an_event_deleted_on_the_far_side_is_cleared_all_the_same(
     answer = run(api)
 
     # Asked to delete 5002 and 5003, the calendar deleted one: both are cleared.
-    assert answer == counts(removed=2, unchanged=2, cannot=1)
+    assert answer == counts(removed=2, unchanged=2, cannot=1, looked=True)
     assert calendar.writes[-1].content == b'[{"id":5002},{"id":5003}]'
     assert published(engine, weeks.b) == published(engine, weeks.c) == NOT_PUBLISHED
     assert external_ids(calendar) == [str(weeks.a), str(weeks.d)]
@@ -451,8 +470,9 @@ def test_during_each_call_the_run_holds_one_connection_the_locks(
     store_plan(engine, athlete_id, MONDAY, [], made_at=LATER)
     run(api)
 
-    # The upsert of the first run, then the delete of the second.
-    assert connections.checked_out == [1, 1]
+    # The upsert of the first run and its check's read, then the delete of the second
+    # and its check's read.
+    assert connections.checked_out == [1, 1, 1, 1]
 
 
 # --- an edited week (step 11 of stage 3) -------------------------------------------------
@@ -535,7 +555,7 @@ def test_an_edited_week_is_carried_out_by_the_next_publish_and_a_third_sends_not
 
     answer = run(api)
 
-    assert answer == counts(created=1, updated=1, removed=2, unchanged=1, cannot=1)
+    assert answer == counts(created=1, updated=1, removed=2, unchanged=1, cannot=1, looked=True)
     delete, upsert = calendar.writes[1:]
     # The skipped 14th's and the deleted 19th's events, by their own ids 5001 and 5002.
     assert (delete.method, delete.url.path) == ("PUT", "/api/v1/athlete/0/events/bulk-delete")
@@ -578,8 +598,8 @@ def test_an_edited_week_is_carried_out_by_the_next_publish_and_a_third_sends_not
 
     again = run(api)
 
-    assert again == counts(unchanged=3, cannot=1)
-    assert len(calendar.requests) == requests
+    assert again == counts(unchanged=3, cannot=1, looked=True)
+    assert reads_since(calendar, requests) == [CHECK_READ]
 
 
 # --- failures -----------------------------------------------------------------------------
@@ -646,7 +666,7 @@ def test_an_upsert_whose_outcome_is_unknown_stores_nothing_and_the_next_run_make
     answer = run(api)
 
     # Sent again, the four match on external_id: still one event each.
-    assert answer == counts(created=4, cannot=1)
+    assert answer == counts(created=4, cannot=1, looked=True)
     assert external_ids(calendar) == [str(weeks.a), str(weeks.b), str(weeks.c), str(weeks.d)]
     assert [published(engine, one)[0] for one in (weeks.a, weeks.b, weeks.c, weeks.d)] == [
         FIRST_EVENT_ID,
@@ -711,7 +731,7 @@ def test_an_answer_with_no_length_and_no_load_stores_none_of_them(
         "upsert_events", Fault.garbled([{"id": FIRST_EVENT_ID, "external_id": str(one)}])
     )
 
-    assert run(api) == counts(created=1)
+    assert run(api) == counts(created=1, looked=True)
     assert published(engine, one) == (FIRST_EVENT_ID, hash_of(engine, one), NOW, None, None)
 
 
@@ -831,6 +851,10 @@ def test_before_there_is_an_athlete_the_status_has_no_window_and_nothing_to_do(
         "pending": False,
         "cannot_sentence": None,
         "last_published_at": None,
+        "checked_at": None,
+        "outside": [],
+        "edited_outside": 0,
+        "warning": 0,
     }
     assert calendar.requests == []
 
@@ -851,6 +875,10 @@ def test_the_status_counts_what_a_run_would_do_and_asks_nothing(
         "pending": True,
         "cannot_sentence": CANNOT_SEND,
         "last_published_at": None,
+        "checked_at": None,
+        "outside": [],
+        "edited_outside": 0,
+        "warning": 0,
     }
     assert calendar.requests == []
     assert connections.clients == 0
@@ -867,7 +895,7 @@ def test_after_a_run_and_a_replaced_week_the_status_says_what_is_left(
     run(api)
     requests = len(calendar.requests)
     clock.now = NOW + timedelta(hours=1)
-    assert status_of(api) | {"last_published_at": None} == {
+    assert status_of(api) | {"last_published_at": None, "checked_at": None} == {
         "writes_allowed": True,
         "today": "2027-01-13",
         "first_day": "2027-01-13",
@@ -880,9 +908,14 @@ def test_after_a_run_and_a_replaced_week_the_status_says_what_is_left(
         "pending": False,
         "cannot_sentence": CANNOT_SEND,
         "last_published_at": None,
+        "checked_at": None,
+        "outside": [],
+        "edited_outside": 0,
+        "warning": 0,
     }
-    # 15:00 UTC, as an instant with its zone.
+    # 15:00 UTC, as an instant with its zone; the check after the publish read then too.
     assert datetime.fromisoformat(status_of(api)["last_published_at"]) == NOW
+    assert datetime.fromisoformat(status_of(api)["checked_at"]) == NOW
 
     store_plan(
         engine,

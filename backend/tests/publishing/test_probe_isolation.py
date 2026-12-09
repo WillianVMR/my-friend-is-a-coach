@@ -114,6 +114,19 @@ def test_only_post_publish_run_and_the_publish_job_start_a_publish() -> None:
     assert files_naming(re.compile(r"\bpublish_once\b")) == {"api/publish.py", "api/jobs.py"}
 
 
+def test_only_the_publish_routes_import_the_check_and_the_answers() -> None:
+    # Step 21 of stage 3: the check for outside edits and the athlete's answers are
+    # started by the publish routes alone (`POST /publish/check`, `POST /publish/run`
+    # and the job through `publish_once`, `POST /publish/outside/{id}`).
+    for module in ("check", "answers"):
+        imports = re.compile(
+            rf"^(from app\.publishing\.{module} import|import app\.publishing\.{module}"
+            rf"|from app\.publishing import .*\b{module}\b)",
+            re.M,
+        )
+        assert files_naming(imports) == {"api/publish.py"}, module
+
+
 def test_the_application_hands_out_a_client_that_writes_only_with_the_switch_on() -> None:
     # Changed on purpose by the same pull request: the switch, ALLOW_INTERVALS_WRITES,
     # decides. Each client is built only to read the property: nothing is sent.

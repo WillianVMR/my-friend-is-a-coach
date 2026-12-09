@@ -12,11 +12,13 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
+from app.db.models import PlannedSessionDrift
 from app.planner import store
 from app.publishing.decide import StoredSession
+from app.publishing.drift import OVERWRITE
 
 LOCK_NAME = "intervals-publish"
 
@@ -45,9 +47,25 @@ def one_at_a_time(engine: Engine) -> Iterator[None]:
 
 
 def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSession]:
-    """The stored sessions a publish looks at, as `what_to_publish` takes them."""
+    """The stored sessions a publish looks at, as `what_to_publish` takes them.
+
+    Whether the athlete asked for an overwrite of a session edited outside is
+    read from `planned_session_drift` in one query more (step 21 of stage 3).
+    """
     found = store.sessions_to_publish(session, athlete_id)
     values = store.session_values(row for row, _ in found)
+    overwrite = (
+        set(
+            session.scalars(
+                select(PlannedSessionDrift.planned_session_id).where(
+                    PlannedSessionDrift.planned_session_id.in_([row.id for row, _ in found]),
+                    PlannedSessionDrift.answer == OVERWRITE,
+                )
+            )
+        )
+        if found
+        else set()
+    )
     return [
         StoredSession(
             id=row.id,
@@ -57,6 +75,7 @@ def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSessi
             stands=row.stands,
             remote_event_id=row.remote_event_id,
             published_hash=row.published_hash,
+            overwrite=row.id in overwrite,
         )
         for (row, newest), value in zip(found, values, strict=True)
     ]

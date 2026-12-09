@@ -33,6 +33,7 @@ from app.api.planned import (
 )
 from app.athlete.availability import by_start, clock_text, clock_time
 from app.athlete.inputs import Refused, the_athlete
+from app.athlete.thresholds import today_of
 from app.athlete.week import week_of
 from app.auth.session import require_session
 from app.db.models import Plan
@@ -413,20 +414,26 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
             athlete = the_athlete(session)
             if athlete is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
+            now = request.app.state.clock()
             with _refusals():
                 change = apply_change(
                     session,
                     athlete,
                     request.app.state.methodologies,
-                    request.app.state.clock(),
+                    now,
                     said.week_start,
                     [_command(one) for one in said.commands],
                     said.token,
                 )
             plan = session.get_one(Plan, change.plan_id)
+            today = today_of(athlete, now)
         return CommandsApplied(
             change=change.id,
-            week=planned_week(store.generated_week(session, plan), request.app.state.methodologies),
+            week=planned_week(
+                store.generated_week(session, plan),
+                request.app.state.methodologies,
+                today=today,
+            ),
             violations=change_violations(change),
         )
 

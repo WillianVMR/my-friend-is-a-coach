@@ -33,6 +33,7 @@ from app.api import (
     goals,
     methodologies,
     plan,
+    planned,
     preferences,
     publish,
     stats,
@@ -113,6 +114,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "plan-brief.json": plan.WeekBriefOptions,
     "publish-status.json": publish.PublishStatus,
     "publish-run.json": publish.PublishRun,
+    # The check for outside edits and the athlete's answer (step 21 of stage 3).
+    "publish-check.json": publish.PublishChecked,
+    "publish-outside.json": planned.SessionOutside,
     # The commands that edit a week (step 11 of stage 3), read by Planning's editor since step 12.
     "commands-preview.json": commands.CommandsPreview,
     "commands-apply.json": commands.CommandsApplied,

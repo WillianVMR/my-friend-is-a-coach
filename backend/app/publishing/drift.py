@@ -136,7 +136,9 @@ def looked_at(today: date, sessions: Iterable[StoredSession]) -> tuple[StoredSes
     Published, standing, of the newest plan of its week, on a day of the
     window, and as last sent. A session with a change of ours waiting is not
     looked at, since its next publish sends our version anyway (a ruling
-    approved with the plan).
+    approved with the plan). So is a session whose overwrite the athlete
+    asked: `what_to_publish` lists it to update, so it is left alone, its row
+    and its answer as they are, until the publish that sends it removes the row.
     """
     return what_to_publish(today, sessions).unchanged
 

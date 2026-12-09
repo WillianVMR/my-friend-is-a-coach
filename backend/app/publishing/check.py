@@ -23,10 +23,10 @@ of the five published columns and nothing else of a session.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert
@@ -36,7 +36,7 @@ from app.athlete.inputs import the_athlete
 from app.athlete.thresholds import today_of
 from app.db.models import PlannedSessionDrift, PublishCheck
 from app.ingestion.intervals import IntervalsClient
-from app.publishing.decide import WINDOW_DAYS
+from app.publishing.decide import WINDOW_DAYS, StoredSession, sent_by_a_publish
 from app.publishing.drift import Found, answer_kept, looked_at, what_differs
 from app.publishing.runs import one_at_a_time, stored_sessions
 
@@ -167,3 +167,63 @@ def _store(
         if answer is None:
             row.answered_at = None
     return answer
+
+
+# --- what the status says (step 21 of stage 3) ---------------------------------------------
+
+
+@dataclass(frozen=True)
+class Marked:
+    """A session edited outside that a publish looks at now, with its row as stored."""
+
+    stored: StoredSession
+    kind: str
+    fields: tuple[str, ...]
+    answer: str | None
+
+
+def marked(session: Session, today: date, sessions: Sequence[StoredSession]) -> list[Marked]:
+    """The sessions with a row of `planned_session_drift` that a publish on the athlete's
+    `today` looks at: published, standing, of the newest plan of its week and on a day of
+    the window (`decide.sent_by_a_publish`), by day, start and id. One query.
+
+    `sessions` are the stored sessions, as `runs.stored_sessions` reads them. A row
+    of a session a publish no longer looks at stays stored and is not listed.
+    """
+    looked = sorted(
+        (
+            one
+            for one in sessions
+            if one.published
+            and sent_by_a_publish(today, newest=one.newest, stands=one.stands, day=one.session.day)
+        ),
+        key=lambda one: (one.session.day, one.session.start_seconds, one.id),
+    )
+    if not looked:
+        return []
+    rows = {
+        row.planned_session_id: row
+        for row in session.scalars(
+            select(PlannedSessionDrift).where(
+                PlannedSessionDrift.planned_session_id.in_([one.id for one in looked])
+            )
+        )
+    }
+    return [
+        Marked(
+            stored=one,
+            kind=rows[one.id].kind,
+            fields=tuple(rows[one.id].fields),
+            answer=rows[one.id].answer,
+        )
+        for one in looked
+        if one.id in rows
+    ]
+
+
+def checked_at(session: Session, athlete_id: uuid.UUID) -> datetime | None:
+    """When the athlete's calendar was last read by a check, or None before the first."""
+    found: datetime | None = session.scalars(
+        select(PublishCheck.checked_at).where(PublishCheck.athlete_id == athlete_id)
+    ).one_or_none()
+    return found

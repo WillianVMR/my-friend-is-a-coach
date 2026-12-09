@@ -13,7 +13,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.planner.model import Item, PlannedSession
-from app.publishing.decide import Publish, StoredSession, ToSend, what_to_publish
+from app.publishing.decide import (
+    Publish,
+    StoredSession,
+    ToSend,
+    sent_by_a_publish,
+    what_to_publish,
+)
 from app.publishing.events import event_for, sent_hash
 from app.publishing.text import workout_text
 from tests.planner.plans import SNAPSHOT, lthr_step, step
@@ -449,3 +455,80 @@ def test_the_legs_of_a_brick_are_each_decided_as_their_own_event() -> None:
     # changes nothing sent, so no hash moves.
     for sent, one in zip(publish.create, (ride, run), strict=True):
         assert sent.event == event_for(sent.stored.id, sent.stored.title, replace(one, brick=None))
+
+
+# --- an overwrite asked (step 21 of stage 3) ---------------------------------------------------
+
+
+def test_a_published_session_with_the_same_hash_and_an_overwrite_asked_is_updated() -> None:
+    same = replace(stored(1, TODAY, published="same"), overwrite=True)
+
+    publish = what_to_publish(TODAY, [same])
+
+    assert lists(publish) == only("update", 1)
+    # Its event is ours as we write it, so its hash is the one stored.
+    (sent,) = publish.update
+    assert sent.hash == same.published_hash
+
+
+def test_an_overwrite_asked_of_a_session_no_publish_sends_changes_nothing() -> None:
+    # Of an earlier plan, not standing, the day before the window, the day after it.
+    sessions = [
+        replace(stored(1, TODAY, newest=False, published="same"), overwrite=True),
+        replace(stored(2, TODAY, stands=False, published="same"), overwrite=True),
+        replace(stored(3, DAY_BEFORE, published="same"), overwrite=True),
+        replace(stored(4, DAY_AFTER, published="same"), overwrite=True),
+    ]
+
+    assert lists(what_to_publish(TODAY, sessions)) == only("remove", 1, 2)
+
+
+def test_a_publish_sends_a_session_of_the_newest_plan_standing_from_today_to_today_plus_13() -> (
+    None
+):
+    assert sent_by_a_publish(TODAY, newest=True, stands=True, day=TODAY) is True
+    assert sent_by_a_publish(TODAY, newest=True, stands=True, day=LAST_DAY) is True
+    assert sent_by_a_publish(TODAY, newest=True, stands=True, day=DAY_BEFORE) is False
+    assert sent_by_a_publish(TODAY, newest=True, stands=True, day=DAY_AFTER) is False
+    assert sent_by_a_publish(TODAY, newest=False, stands=True, day=TODAY) is False
+    assert sent_by_a_publish(TODAY, newest=True, stands=False, day=TODAY) is False
+
+
+def _order(one: StoredSession) -> tuple[date, int, uuid.UUID]:
+    return one.session.day, one.session.start_seconds, one.id
+
+
+@given(stored_sets(), st.data())
+def test_an_overwrite_moves_only_an_unchanged_session_to_update(
+    drawn: tuple[date, list[StoredSession]], data: st.DataObject
+) -> None:
+    # The sessions of `stored_sets`, drawn as before; then, last, whether the athlete
+    # asked an overwrite of each, which a session of any state may hold.
+    today, sessions = drawn
+    asked = [data.draw(st.booleans()) for _ in sessions]
+    with_overwrite = [
+        replace(one, overwrite=flag) for one, flag in zip(sessions, asked, strict=True)
+    ]
+    flagged = {one.id for one, flag in zip(sessions, asked, strict=True) if flag}
+
+    before = what_to_publish(today, sessions)
+    after = what_to_publish(today, with_overwrite)
+
+    # With none asked, the answer is exactly what it was.
+    if not flagged:
+        assert after == before
+    assert ids(after.create) == ids(before.create)
+    assert ids(after.cannot) == ids(before.cannot)
+    assert ids(after.remove) == ids(before.remove)
+    assert ids(after.unchanged) == [one.id for one in before.unchanged if one.id not in flagged]
+    moved = [one for one in before.unchanged if one.id in flagged]
+    assert ids(after.update) == [
+        one.id for one in sorted([sent.stored for sent in before.update] + moved, key=_order)
+    ]
+    # What is sent is the same event and hash either way.
+    sent_before = {sent.stored.id: (sent.event, sent.hash) for sent in before.update}
+    for sent in after.update:
+        if sent.stored.id in sent_before:
+            assert (sent.event, sent.hash) == sent_before[sent.stored.id]
+        else:
+            assert sent.hash == sent.stored.published_hash

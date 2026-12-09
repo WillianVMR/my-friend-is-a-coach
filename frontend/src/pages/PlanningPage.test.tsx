@@ -1563,6 +1563,7 @@ const SEVERAL: Partial<PlannedWeek> = {
       locked: false,
       skipped: false,
       warned: false,
+      edited_outside: null,
     },
     {
       id: '01938a2e-7c00-7000-8000-000000000012',
@@ -1584,6 +1585,7 @@ const SEVERAL: Partial<PlannedWeek> = {
       locked: false,
       skipped: false,
       warned: false,
+      edited_outside: null,
     },
   ],
 }

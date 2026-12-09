@@ -4424,6 +4424,7 @@ function session(
     locked: false,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -4581,6 +4582,7 @@ function sportSession(
     locked: false,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -6327,6 +6329,7 @@ function madeOf(
     locked: true,
     skipped: false,
     warned: false,
+    edited_outside: null,
   }
 }
 
@@ -8248,6 +8251,10 @@ function publishStatus(
       pending: false,
       cannot_sentence: null,
       last_published_at: null,
+      checked_at: null,
+      outside: [],
+      edited_outside: 0,
+      warning: 0,
     }
   }
   const { state, work } = publishWork(scene, publishScene)
@@ -8265,6 +8272,11 @@ function publishStatus(
     pending: work.create.length + work.update.length + state.toRemove > 0,
     cannot_sentence: work.cannot.length > 0 ? CANNOT_SEND : null,
     last_published_at: state.lastAt,
+    // The check for outside edits is not in the mock yet: nothing is marked.
+    checked_at: null,
+    outside: [],
+    edited_outside: 0,
+    warning: 0,
   }
 }
 
@@ -8285,6 +8297,7 @@ function publishRun(
         removed: 0,
         unchanged: 0,
         cannot: 0,
+        looked: false,
       } satisfies PublishRun,
     }
   }
@@ -8309,6 +8322,9 @@ function publishRun(
       removed,
       unchanged: work.unchanged.length,
       cannot: work.cannot.length,
+      // The server reads the calendar after a publish when a session is published.
+      looked:
+        work.create.length + work.update.length + work.unchanged.length > 0,
     } satisfies PublishRun,
   }
 }
