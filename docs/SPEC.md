@@ -8628,7 +8628,7 @@ Norwegian, as `--show` prints them, and accepted them ("Accept the weeks"; R9).
 
 **The reference triathlete with events** (step 15 of stage 3, part 2, 2026-12-09;
 the athlete approved with the step's plan on 2026-12-08 a reference triathlete with
-a B and a C event, whose weeks the athlete reviews before the push; the plan called
+a B and a C event, whose weeks the athlete was to review before the push; the plan called
 her the sixth, and two athletes on Norwegian came first). She is the triathlete exactly as she is, on the Polarized file, with two
 made-up events before her A event (`EVENTS_TRIATHLETE`, `Athlete.events`, none for
 the seven others): a C event on Sunday 7 February 2027 and a B event on Saturday 6
@@ -8672,7 +8672,8 @@ every week with the A event after them, as a generated plan's weeks take them
   for her means the athlete reviews her weeks again; her fixture changes only on
   purpose, like the others.
 - **Reviewed by the athlete**: not yet when this was written. Her weeks are among
-  the numbers the athlete reviews before the push (R9, R97).
+  the numbers the athlete was to review before the push (R9, R97); part 2 was
+  merged as PR 65 on 2026-12-09, and no review of them is recorded here.
 
 ### 11.4 Conformance in the product
 
@@ -14570,7 +14571,9 @@ athlete on 2026-12-08).
   the checker before the next. Branch `stage-3/events-b-c`, cut from `main` at
   `8afefaa`, with `main` merged in at `4883182` (`81fe192`). Migration 0027; no new
   dependency, and nothing sent to Intervals.icu. It takes the risk numbers R96 to
-  R100 kept for its lane, R121 to R141 being `main`'s.
+  R100 kept for its lane, R121 to R141 being `main`'s. Merged as PR 65 (`5272b88`)
+  on 2026-12-09 at 18:28 UTC, and seen live on 2026-12-09 at 18:52 UTC, the public
+  description of the API naming the new fields; at 18:49 UTC it was not yet live.
   - **Decided by the athlete** with the step's plan, approved on 2026-12-08 (picks
     5, 6 and 7, and the planner's rulings approved with them): a B event's day is
     closed and counts as one of the week's key sessions; the 3, 4 or 5 days before
@@ -14698,7 +14701,8 @@ athlete on 2026-12-08).
     - Several events at once, a B or a C event beside an A event in force: step 17
       (R95).
     - The athlete's review of the eighth reference athlete's weeks and of the
-      numbers no source backs (R96, R97), before the push.
+      numbers no source backs (R96, R97), meant to come before the push and not
+      recorded here.
     - The Calendar saying a week's events, the coach's prompt and notes speaking of
       B and C events, and a draft's card saying them (R99).
     - Ruling 20's choice (R98).
@@ -15393,7 +15397,7 @@ of it: it is stage 2.
 | R94 | An event of a sport the profile does not name is allowed and said on Settings (`not_practiced`, 3.2, 4.4), and Generate does not refuse it: the plan then trains for it only through the profile's sports. Found in step 15 of stage 3 | A plan for a triathlon by an athlete whose profile names the bike alone holds no run and no swim | Open, accepted with the athlete's decision of 2026-12-07 that the plan trains the profile's sports: the Goal section says which sports are missing, and adding them to the profile is the athlete's choice |
 | R95 | B and C events cannot yet stand beside an A event, one event in force being the rule until step 17, and the planner does not read them as such until part 2 of step 15 (3.2, 10.2). Found in step 15 of stage 3 | An athlete with a B or C race beside their A event cannot set both; one set alone as B or C still only empties its day (R34) | Open: step 17, multi-event seasons. Part 2 of step 15 of stage 3 (2026-12-09) made the planner read B and C events: a B or a C event set alone is read by its day, with its lighter days and the key session it stands for, and its plan, having no A event, is eight weeks of base (10.2, "B and C events as built"); the pure planner takes several, and the eighth reference athlete of 11.3 holds a C and a B event before her A event, but the application still holds one event in force |
 | R96 | The lighter days' numbers come from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): 3 to 5 lighter days before a B event, 3 by default, and a session on a lighter day held to its easy template's least rounded up to five minutes (`easy_least`; 30 minutes for a run or a swim, 45 or 60 for a ride in the Polarized file). Found in part 2 of step 15 of stage 3 | A B event's days before it may be too light or too heavy for the athlete; a lighter day cannot hold an easy session longer than its least, even where the week would carry it | Open, each a default until reviewed after a season |
-| R97 | A week with a B or a C event aims at its weights' share of the target it would have without them: a lighter day weighs the file's last taper factor (0.45 in the three shipped files), a use of the factor that is the checker's, not the file's sources'; a file with no taper factor weighs a lighter day 1 (ruling of the checker 9). The race's own load is planned nowhere and projected nowhere: the event's day weighs 0, so fitness projected through the week leaves the race out. Found in part 2 of step 15 of stage 3 | A week with a race aims lower than the race and its days make it, and the fitness projected after it is lower than the race will make it, so the week after may aim lower than it could | Open: the athlete reviews the eighth reference athlete's weeks (11.3) and the rule of the target before the push |
+| R97 | A week with a B or a C event aims at its weights' share of the target it would have without them: a lighter day weighs the file's last taper factor (0.45 in the three shipped files), a use of the factor that is the checker's, not the file's sources'; a file with no taper factor weighs a lighter day 1 (ruling of the checker 9). The race's own load is planned nowhere and projected nowhere: the event's day weighs 0, so fitness projected through the week leaves the race out. Found in part 2 of step 15 of stage 3 | A week with a race aims lower than the race and its days make it, and the fitness projected after it is lower than the race will make it, so the week after may aim lower than it could | Open: the athlete reviews the eighth reference athlete's weeks (11.3) and the rule of the target, a review meant to come before the push of part 2 (PR 65, merged on 2026-12-09) and not recorded here |
 | R98 | An event has no sport and no hour: it counts in `W-KEYS` overall and not per sport, and `W-SPACING` and `W-CROSS` do not read it (rulings of the checker 2 and 3). A brief stored with a plan binds "Make again", so a week whose brief asks the most key sessions of its phase, with a B or a C event added after it was made, is not made again: `no_week_passes` with `W-KEYS` in the way, and the options do not offer it (ruling of the checker 20). Found in part 2 of step 15 of stage 3 | A key ride may be planned the day after a race run, or a key session a few hours after a race, with no warning; and an athlete who asked for the most key sessions in a week's brief cannot make that week again beside an event added since, but can generate it again or edit it by hand | Open. Ruling 20 waits for the athlete's choice between that refusal and a rebuild that gives up the brief's last key session; the rest waits for an event with a sport and an hour, with step 17 |
 | R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Open: follow-ups for the Calendar, and for the coach's lane (the prompt and the notes, each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models |
 | R100 | Few drawn weeks hold a session on a lighter day: about 7 in 300 of the weeks the properties draw with events, so the lighter days' rules (no key session, no brick, every session at its least, no long session there) are held mostly by tests worked out by hand and by the eighth reference athlete. Found in part 2 of step 15 of stage 3 | A fault of the lighter days in a shape no hand test has could pass the properties | Open: a strategy that draws a B event inside the week more often would hold them better |
