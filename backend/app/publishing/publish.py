@@ -34,12 +34,12 @@ nothing, and the next run sends it again, which the upsert makes harmless.
 """
 
 import uuid
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Engine, func, select, text, update
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from app.athlete.inputs import the_athlete
@@ -48,18 +48,18 @@ from app.db.models import Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient, IntervalsUnexpectedResponse
 from app.ingestion.schemas import Event
-from app.planner import store
 from app.publishing.decide import WINDOW_DAYS, Publish, StoredSession, ToSend, what_to_publish
 
-_LOCK_NAME = "intervals-publish"
+# The lock and the read of the stored sessions are shared with the check for
+# outside edits (`app.publishing.check`), which takes the same lock (step 21 of
+# stage 3). PublishAlreadyRunning is still answered here, where the routes
+# import it.
+from app.publishing.runs import PublishAlreadyRunning as PublishAlreadyRunning
+from app.publishing.runs import one_at_a_time, stored_sessions
 
 # The most a 4-byte integer column holds: a length or a load answered above it,
 # or below 0, cannot be stored, and is stored as none (a ruling of step 13).
 _MOST_STORED = 2**31 - 1
-
-
-class PublishAlreadyRunning(Exception):
-    """Another publish holds the lock."""
 
 
 @dataclass(frozen=True)
@@ -80,24 +80,6 @@ class WhatNow:
     today: date
     last_day: date
     publish: Publish
-
-
-def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSession]:
-    """The stored sessions a publish looks at, as `what_to_publish` takes them."""
-    found = store.sessions_to_publish(session, athlete_id)
-    values = store.session_values(row for row, _ in found)
-    return [
-        StoredSession(
-            id=row.id,
-            title=row.title,
-            session=value,
-            newest=newest,
-            stands=row.stands,
-            remote_event_id=row.remote_event_id,
-            published_hash=row.published_hash,
-        )
-        for (row, newest), value in zip(found, values, strict=True)
-    ]
 
 
 def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
@@ -137,7 +119,7 @@ def publish(
     once the others are stored (a ruling of step 13). Raised inside the block
     `connect` gives, both reach the caller as that block turns them.
     """
-    with _one_at_a_time(engine):
+    with one_at_a_time(engine):
         with Session(engine) as session:
             athlete = the_athlete(session)
             if athlete is None:
@@ -157,25 +139,6 @@ def publish(
         unchanged=len(work.unchanged),
         cannot=len(work.cannot),
     )
-
-
-@contextmanager
-def _one_at_a_time(engine: Engine) -> Iterator[None]:
-    """Hold the publisher's lock for the block, or raise PublishAlreadyRunning.
-
-    A transaction of its own holds it, as the sync's and the streams' locks
-    are held, so PostgreSQL releases it if the process dies. That transaction
-    writes nothing: the reads and the writes of the run each have a short
-    session of their own, so during a call to Intervals.icu the run holds the
-    lock's connection and no other.
-    """
-    with Session(engine) as lock, lock.begin():
-        locked = lock.execute(
-            text("select pg_try_advisory_xact_lock(hashtext(:name))"), {"name": _LOCK_NAME}
-        ).scalar_one()
-        if not locked:
-            raise PublishAlreadyRunning
-        yield
 
 
 def _remove(engine: Engine, client: IntervalsClient, removed: Sequence[StoredSession]) -> None:

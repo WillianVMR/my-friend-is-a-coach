@@ -606,6 +606,58 @@ class PlannedSession(Base):
         return cls.status != "deleted"
 
 
+class PlannedSessionDrift(Base):
+    """What the check for outside edits found of a published session (spec 14.4, migration 0027).
+
+    One row a session at most, and only while its event is not as sent:
+    `differs`, with the fields that differ (codes of
+    `app.publishing.drift.FIELDS`) and the hash of the event as found, or
+    `missing`, with no field and no hash. `found_at` is when it was first found
+    as it is. The athlete's answer is `acknowledged` or `overwrite`, with when.
+    The check writes it, only where a column differs, and removes it when the
+    event is found as sent again; the five published columns of the session
+    stay the publisher's (step 21 of stage 3). The athlete is reached through
+    the session.
+    """
+
+    __tablename__ = "planned_session_drift"
+    __table_args__ = (
+        CheckConstraint("kind in ('differs', 'missing')", name="kind"),
+        # A list of codes, empty exactly when missing: a difference names at least one.
+        CheckConstraint(
+            "jsonb_typeof(fields) = 'array' and (kind = 'missing') = (fields = '[]'::jsonb)",
+            name="fields",
+        ),
+        CheckConstraint("(kind = 'missing') = (remote_hash is null)", name="remote_hash"),
+        CheckConstraint("answer in ('acknowledged', 'overwrite')", name="answer"),
+        CheckConstraint("(answer is null) = (answered_at is null)", name="answered_at"),
+    )
+
+    planned_session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("planned_session.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(Text)
+    fields: Mapped[list[str]] = mapped_column(JSONB)
+    remote_hash: Mapped[str | None] = mapped_column(Text)
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    answer: Mapped[str | None] = mapped_column(Text)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PublishCheck(Base):
+    """When the athlete's calendar was last read for the check for outside edits (spec 14.4).
+
+    One row an athlete at most (migration 0027, step 21 of stage 3).
+    """
+
+    __tablename__ = "publish_check"
+
+    athlete_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("athlete.id", ondelete="CASCADE"), primary_key=True
+    )
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PlanChange(Base):
     """One change applied to the sessions of a generated week (spec 12.2; step 11 of stage 3).
 
