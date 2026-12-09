@@ -5,12 +5,18 @@ Step 15 of stage 3, part 2: `EventDay` (`app.planner.model`) and the rules of
 from the rule by hand.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 
-from app.planner.events import closed_days, event_days, keys_given_up, light_days
+from app.planner.events import (
+    closed_days,
+    day_weights,
+    event_days,
+    keys_given_up,
+    light_days,
+)
 from app.planner.model import EventDay
 
 # Tuesday 2 March 2027; the days before it, by name.
@@ -113,3 +119,84 @@ def test_an_a_and_a_c_event_have_no_lighter_days() -> None:
     assert closed_days(events) == {SATURDAY}
     assert keys_given_up(events, [SATURDAY, SUNDAY, MONDAY, TUESDAY]) == 1
     assert keys_given_up(events, [TUESDAY]) == 0
+
+
+# --- the weights of a week's days -------------------------------------------------------
+
+# The last taper factor of the shipped files, as an example.
+LIGHTER = 0.45
+
+
+def days_from(monday: date) -> list[date]:
+    return [monday + timedelta(days=index) for index in range(7)]
+
+
+# The week of Monday 1 March 2027, and the week after it.
+WEEK = days_from(MONDAY)
+NEXT_WEEK = days_from(date(2027, 3, 8))
+
+
+def test_a_saturday_b_event_with_three_lighter_days() -> None:
+    # Saturday 6 March: Wednesday, Thursday and Friday are lighter, Saturday
+    # weighs nothing, and the week aims at (3 + 3 x 0.45) / 7 of a full one.
+    events = (EventDay(day=date(2027, 3, 6), priority="B", light_days=3),)
+
+    weights = day_weights(WEEK, 7, events, LIGHTER)
+
+    assert weights == (1.0, 1.0, 0.45, 0.45, 0.45, 0.0, 1.0)
+    assert weights is not None
+    assert sum(weights) / 7 == pytest.approx(4.35 / 7)
+
+
+def test_a_c_event_on_a_wednesday_weighs_its_day_nothing() -> None:
+    events = (EventDay(day=date(2027, 3, 3), priority="C"),)
+
+    assert day_weights(WEEK, 7, events, LIGHTER) == (1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def test_a_b_events_lighter_days_fall_in_the_week_before_too() -> None:
+    # A B event on Tuesday 9 March with three lighter days: Saturday 6 and
+    # Sunday 7 in the week before, Monday 8 in its own week.
+    events = (EventDay(day=date(2027, 3, 9), priority="B", light_days=3),)
+
+    assert day_weights(WEEK, 7, events, LIGHTER) == (1.0, 1.0, 1.0, 1.0, 1.0, 0.45, 0.45)
+    assert day_weights(NEXT_WEEK, 7, events, LIGHTER) == (0.45, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def test_an_a_event_alone_leaves_its_week_weighed_by_its_planned_days() -> None:
+    events = (EventDay(day=date(2027, 3, 7), priority="A"),)
+
+    assert day_weights(WEEK, 6, events, LIGHTER) is None
+
+
+def test_only_planned_days_count_after_an_a_events_day() -> None:
+    # An A event on Wednesday 3 March plans Monday and Tuesday; a B event on
+    # Saturday has its lighter days on Thursday and Friday (Wednesday is the A
+    # event's day), all after the planned days: the week is weighed as before.
+    events = (
+        EventDay(day=date(2027, 3, 3), priority="A"),
+        EventDay(day=date(2027, 3, 6), priority="B", light_days=3),
+    )
+
+    assert day_weights(WEEK, 2, events, LIGHTER) is None
+
+
+def test_a_closed_day_among_the_planned_days_weighs_the_days_after_them_nothing() -> None:
+    # An A event on Sunday 7 March plans six days; a C event on Thursday.
+    events = (
+        EventDay(day=date(2027, 3, 7), priority="A"),
+        EventDay(day=date(2027, 3, 4), priority="C"),
+    )
+
+    assert day_weights(WEEK, 6, events, LIGHTER) == (1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0)
+
+
+def test_no_events_leave_every_week_as_before() -> None:
+    assert day_weights(WEEK, 7, (), LIGHTER) is None
+    assert day_weights(WEEK, 0, (), LIGHTER) is None
+
+
+def test_an_event_far_from_the_week_leaves_it_as_before() -> None:
+    events = (EventDay(day=date(2027, 3, 20), priority="B", light_days=5),)
+
+    assert day_weights(WEEK, 7, events, LIGHTER) is None

@@ -216,6 +216,14 @@ class Taper(Primitive):
             raise ValueError("the taper has no such week")
         return self.params.volume_factors[week]
 
+    def last_factor(self) -> float:
+        """The factor of the taper's last week, the lowest, since the factors fall.
+
+        What a lighter day before a B event weighs in its week's target, as a
+        share of a planned day (decided by the athlete on 2026-12-08).
+        """
+        return self.params.volume_factors[-1]
+
     def describe(self) -> str:
         params = self.params
         shares = _listed([_percent(factor) for factor in params.volume_factors])
