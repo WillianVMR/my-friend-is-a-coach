@@ -244,7 +244,8 @@ MADE_UP_OPTIONS = BriefOptionsResult(
     split=OptionsSplit(
         step_percent=5,
         least_percent=10,
-        methodology=[OptionsShare(sport="bike", share=1.0)],
+        with_no_brief=[OptionsShare(sport="bike", share=1.0)],
+        source="default",
         suggested=[OptionsPercent(sport="bike", percent=100)],
     ),
     bricks=[],

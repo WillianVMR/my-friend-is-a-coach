@@ -125,8 +125,10 @@ SENT_BY_TOOL: dict[str, str] = {
     "get_brief_options": (
         "When it reads what a week's brief may set: the week Generate makes now with its "
         "phase, kind, planned days and sports, the load the methodology fills and the most a "
-        "brief may ask, and the splits, bricks, sports by day, key sessions and long sessions "
-        "a brief may choose from, with what the methodology fills in each."
+        "brief may ask, the shares the week aims at with no brief and whether they are your "
+        "own split or the default, and the splits, bricks, sports by day, key sessions and "
+        "long sessions a brief may choose from, with what the week holds in each with no "
+        "brief."
     ),
     "propose_brief": (
         "When it drafts a week's brief: the parts it chose with its reason, and the week the "

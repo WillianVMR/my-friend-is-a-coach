@@ -47,8 +47,12 @@ class OptionsSplit(BaseModel):
 
     step_percent: int
     least_percent: int
-    # The shares the week aims at with no brief, in the order bike, run, swim.
-    methodology: list[OptionsShare]
+    # The shares the week aims at with no brief, in the order bike, run, swim: the
+    # athlete's own split when the plan reads one, else the application's default,
+    # never the methodology's.
+    with_no_brief: list[OptionsShare]
+    # Whose those shares are: athlete or default.
+    source: str
     # Those shares on the steps nearest to them.
     suggested: list[OptionsPercent]
 
@@ -177,9 +181,10 @@ def _result(options: WeekBriefOptions) -> BriefOptionsResult:
         split=OptionsSplit(
             step_percent=split.step,
             least_percent=split.least,
-            methodology=[
+            with_no_brief=[
                 OptionsShare(sport=one.sport, share=one.share) for one in split.methodology
             ],
+            source=split.source,
             suggested=[
                 OptionsPercent(sport=one.sport, percent=one.percent) for one in split.suggested
             ],
@@ -228,10 +233,12 @@ def _long(one: BriefLong) -> OptionsLong:
 GET_BRIEF_OPTIONS = Tool(
     name="get_brief_options",
     description=(
-        "What a brief of the week Generate makes now may set, and what the methodology fills"
-        " with none: the week, its phase and kind, its planned days and sports; the load the"
+        "What a brief of the week Generate makes now may set, and what the week holds with"
+        " none: the week, its phase and kind, its planned days and sports; the load the"
         " methodology fills, what set it and the most a brief may ask; the split's step and"
-        " least percent, the shares the week aims at and the split suggested; each brick day"
+        " least percent, the shares the week aims at with no brief and whose they are (the"
+        " athlete's own split, or the application's default when the plan reads none), and"
+        " the split suggested; each brick day"
         " with the kinds a brief may ask there; each planned day with the sports its windows"
         " allow; how many key sessions a brief may ask, the most of each sport, the key"
         " templates of the phase with their levels and the level each would be planned at,"
