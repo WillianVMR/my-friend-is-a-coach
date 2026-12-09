@@ -28,7 +28,8 @@ export function CoachSection() {
       </h2>
       <p className={styles.lede}>
         The coach reads your training and explains it, in the panel the header
-        opens. It changes nothing.
+        opens. It can draft a week&apos;s brief for you to generate, and changes
+        nothing itself.
       </p>
       {status.isPending ? (
         <Pending />

@@ -16,11 +16,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.athlete.compute import MODEL_VERSION
 from app.chat.tool import Tool, ToolContext, ToolRefusal
+from app.db.base import Base
 from app.db.models import Activity, ActivityFlag, ActivityStream, Athlete, DailyLoad
 from app.ingestion.encoding import encode_samples
 from app.methodology.loader import LoadedMethodology
@@ -315,3 +316,12 @@ def a_long_series(engine: Engine, athlete_id: uuid.UUID, last: date, days: int) 
                     form=fitness - fatigue,
                 )
             )
+
+
+def every_row(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
+    """Every row of every table, to hold that a tool stored nothing."""
+    with Session(engine) as session:
+        return {
+            table.name: sorted((tuple(row) for row in session.execute(select(table))), key=repr)
+            for table in Base.metadata.sorted_tables
+        }

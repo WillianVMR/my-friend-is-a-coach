@@ -129,6 +129,7 @@ function said(
     unsupported_numbers: [],
     client_id: clientId,
     ended,
+    drafts: [],
   }
 }
 
@@ -147,6 +148,7 @@ function reply(
     unsupported_numbers: unsupported,
     client_id: null,
     ended: null,
+    drafts: [],
   }
 }
 
@@ -446,6 +448,20 @@ describe('what it shows', () => {
       // jsdom has none of its own.
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
+  })
+
+  it('says what the coach is for when no conversation is shown', async () => {
+    const user = userEvent.setup()
+    backend({ [LIST]: () => Response.json({ conversations: [] }) })
+    renderApp('/calendar')
+
+    await openCoach(user)
+
+    expect(
+      await within(panel()).findByText(/^Ask the coach about/),
+    ).toHaveTextContent(
+      "Ask the coach about your training, your plan or the method. It reads and explains, and it can draft a week's brief for you to generate. It changes nothing itself.",
+    )
   })
 
   it('shows the newest conversation on the first opening: replies as plain text, what the coach read, and the warning', async () => {

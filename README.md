@@ -698,7 +698,7 @@ Its exit status says how it ended:
 ## The coach
 
 Since step C1 of the coach (spec 15) the application has a coach's engine: a model
-that reads your data through tools of ours and explains it. It changes nothing, and
+that reads your data through tools of ours and explains it. It changes nothing itself, and
 it is asked to work out no number: it reads the numbers the application shows. A number in its
 reply that nothing it was shown supports is marked with a warning.
 
@@ -712,6 +712,16 @@ is connected, the provider and the model, the turns of the day, and what talking
 it sends. When the chosen methodology has coach notes, prose written from its
 sources and accepted by the athlete (spec 9.2), the coach is sent them with its
 instructions.
+
+Since step C3 it can draft a week's brief when you ask it to (spec 15). It reads what
+the brief of the week Generate makes now may set, chooses the parts it has a reason
+for, and the engine builds the week from them and checks it, storing nothing. Under
+its reply a card shows the brief, what it did not set, its reason and the week it
+makes, every number the engine's. **Generate this week** on the card generates that
+week, asking first, as Planning does, when the week is already planned; the server
+reads the brief from the stored draft, and Planning then says "Set by the coach in
+this week’s brief". The coach never generates a week itself. On Planning, **Ask the
+coach to draft it** opens the panel with a request in the message box, unsent.
 
 **Turning it on.** The coach is off until two settings are set:
 
@@ -734,7 +744,7 @@ each turn, with these settings (`.env.example` has them with their defaults):
 | `COACH_EFFORT`            | `low`, `medium`, `high`, `xhigh` or `max`. Default `medium`                               |
 | `COACH_FALLBACKS`         | Let Anthropic answer with another model when it must. Default `true`                      |
 | `COACH_TURNS_PER_DAY`     | Messages to the coach a day, 1 to 1000. Default 50                                        |
-| `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 8                                           |
+| `COACH_TOOL_ROUNDS`       | Rounds of tools in one turn, 1 to 20. Default 12                                          |
 | `COACH_TURN_SECONDS`      | How long the coach may work on one message before it stops, 10 to 600 seconds. Default 90 |
 | `COACH_MAX_OUTPUT_TOKENS` | Longest answer, 1000 to 64000 tokens. Default 16000                                       |
 
@@ -747,14 +757,15 @@ conversation so far, the coach's instructions with the coach notes of the method
 you chose (public text of this repository, nothing about you), and what the coach's
 tools read: where you stand (thresholds,
 fitness, fatigue and form, the methodology, your next event), your weeks, planned
-sessions, plan with the brief of its generated week and the reason you gave,
-activities with their names and devices, training load and the methodology's file.
+sessions, plan with the brief of its generated week, who filled it and the reason
+given, activities with their names and devices, training load, the methodology's
+file, what a week's brief may set, and the coach's drafts with the week each builds.
 Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your
 password or your Intervals.icu API key. Sleep, HRV, resting heart rate and the
 heart-rate weighting are not read at all. `GET /api/v1/coach` says the same, tool by
 tool, and the Coach section of Settings shows it.
 
-**Checking the connection.** Two made-up questions through the configured provider
+**Checking the connection.** Three made-up questions through the configured provider
 (spec 15.5). It is a real call and spends a little of the credits, so run it only
 when you mean to:
 
@@ -771,9 +782,18 @@ a small puzzle about invented riders to make the model think, and a made-up week
 tool. Besides the same, it prints the instructions' words, each call's first event,
 longest silence and wall time, the thinking blocks of the first answer, whether an
 answer with thinking was accepted when sent back, and whether the answer holds the
-puzzle's answer and the tool's fact. It prints no key, no header and no text of the
-model. It exits 0 when both questions held, 2 when the coach is not connected, and
-1 otherwise.
+puzzle's answer and the tool's fact. The third, asked only when the second held,
+sends the same instructions and the real tools and asks for a draft of a week's
+brief; the command answers `get_brief_options` and `propose_brief` itself with an
+invented week and runs nothing. The draft's answer is always the same invented
+week, whatever the model asked: it does not echo the model's arguments, so read the
+run for whether the arguments were valid, not for the week. Besides each call's
+figures, it prints the calls made, the drafts, whether the options were read before
+the first draft, whether the first and the last draft's arguments were valid, which
+parts the last draft set, whether its reason holds a number and how many characters
+it has, and whether a tool was called twice in one answer. It prints no key, no
+header, no text of the model and no value of a draft. It exits 0 when all three
+questions held, 2 when the coach is not connected, and 1 otherwise.
 
 **Looking at the panel without a provider.** The mock (`pnpm dev:mock`, above) plays
 the coach with invented conversations and a scripted stream, connected by default;
@@ -789,6 +809,10 @@ message chooses how its turn goes:
 | `limit`   | The reply stops at the length limit                                     |
 | `numbers` | A reply with numbers nothing supports, and its warning                  |
 | `long`    | A long reply in slow pieces, to scroll and to stop                      |
+| `draft`   | A draft of the week's brief, offered on a week not planned              |
+| `replace` | A draft offered on a week planned and changed by hand                   |
+| `refused` | A draft whose Generate is refused, a load above the most                |
+| `older`   | Two drafts in one turn, the first replaced by the second                |
 | (other)   | A short reply after a pause, with one reading line                      |
 
 Stop is stored about two seconds later, as the server stores it. Everything is

@@ -79,6 +79,7 @@ from app.chat.sentences import (
     BAD_ARGUMENTS,
     FAILED,
     NOT_RUN,
+    ONE_BRIEF,
     STOPPED,
     TOOL_FAILED,
     UNKNOWN_TOOL,
@@ -361,9 +362,11 @@ class _Turn:
         rounds = state.rounds
         asked = [one for one in state.messages if one.message.role == "assistant"]
         asked_tools = bool(asked) and asked[-1].message.stop_reason == "tool_use"
+        # Every call of the answer the open calls belong to, those already run too.
+        answer = asked[-1].message.tool_calls if asked else ()
         while True:
             if calls:
-                halted = yield from self._run_tools(calls)
+                halted = yield from self._run_tools(calls, answer)
                 if halted is not None:
                     yield halted
                     return
@@ -373,7 +376,7 @@ class _Turn:
                 return
             outcome = yield from self._ask(texts)
             if isinstance(outcome, Message):
-                calls = outcome.tool_calls
+                calls = answer = outcome.tool_calls
                 rounds += 1
                 asked_tools = True
                 if outcome.text:
@@ -493,18 +496,29 @@ class _Turn:
 
     # --- tools ---
 
-    def _run_tools(self, calls: tuple[ToolCall, ...]) -> Generator[TurnEvent, None, Stopped | None]:
-        """Run each call in order and store its result. The outcome is the event of a halt
-        between two calls, else None."""
+    def _run_tools(
+        self, calls: tuple[ToolCall, ...], answer: tuple[ToolCall, ...]
+    ) -> Generator[TurnEvent, None, Stopped | None]:
+        """Run each call in order and store its result. `answer` holds every call of the
+        answer that asked for them, those run before a cut too: of a tool that runs once an
+        answer, only its first call there runs, and a later one is answered `ONE_BRIEF`
+        without running or being read out. The outcome is the event of a halt between two
+        calls, else None."""
+        first: dict[str, str] = {}
+        for one in answer:
+            first.setdefault(one.name, one.id)
         for call in calls:
             halt = self._halt_reason()
             if halt is not None:
                 self._halt(halt)
                 return Stopped(halt)
             tool = self.registry.get(call.name)
-            if tool is not None:
-                yield Reading(tool.label)
-            result = self._call(tool, call)
+            if tool is not None and tool.once_an_answer and first.get(call.name) != call.id:
+                result = _error(ONE_BRIEF, call)
+            else:
+                if tool is not None:
+                    yield Reading(tool.label)
+                result = self._call(tool, call)
             self._append(Message(role="tool", parts=(result,)))
         return None
 
@@ -516,7 +530,7 @@ class _Turn:
         except ValidationError:
             return _error(BAD_ARGUMENTS, call)
         try:
-            # A tool only reads: its session is closed, never committed.
+            # A tool stores nothing: its session is closed, never committed.
             with self.sessions() as session:
                 context = ToolContext(
                     session=session,

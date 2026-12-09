@@ -102,8 +102,8 @@ a rewrite.
 
 | # | Topic | Decision | Rationale |
 |---|---|---|---|
-| D1 | Where numbers come from | Deterministic code (rules and formulas). Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths; every target and every step stays the code's (10.2, "The week brief as built") | Testable, auditable, reproducible |
-| D2 | Role of the LLM | Conversation only: explain, negotiate changes, summarize | The LLM never writes a training number; a number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
+| D1 | Where numbers come from | Deterministic code (rules and formulas). Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths; every target and every step stays the code's (10.2, "The week brief as built"). Since step C3 of the coach (decided by the athlete on 2026-12-08) the coach may draft a week's brief, which the code checks and builds the same way, and the athlete generates the week from the draft; the coach stores nothing (15.1, 15.2) | Testable, auditable, reproducible |
+| D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1) | The LLM never writes a target or a step of a session. A number it sets in a drafted brief is its choice inside limits the code checks, and is given back as the engine read it (15.2, 15.4). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
 | D4 | Data hub | Intervals.icu for both input and output | One integration covers Garmin, Zwift and Polar |
 | D5 | Users | Single user, all data athlete-scoped | Simple now, cheap to extend |
@@ -1062,8 +1062,9 @@ sentence on it is the server's (`GET /plan/sessions/{id}`, 16), only formatted.
   intensity distribution and every rule the change would break (section 12).
 - **Chat panel**: since step C2 of the coach it is not Planning's but the frame's: the
   header opens it on every screen, a column beside the screen on a wide one and a
-  sheet from the bottom below that, and the coach in it reads and explains and
-  changes nothing (4.6, 15.1, 17). Requests such as "move Thursday's intervals to
+  sheet from the bottom below that, and the coach in it reads and explains, and
+  since step C3 of the coach can draft a week's brief, which the athlete generates
+  from the draft's card; it changes nothing itself (4.6, 15.1, 17). Requests such as "move Thursday's intervals to
   Saturday" produce the same preview as a manual edit and need the same
   confirmation (stage 4).
 - **History:** every change with who made it (engine, athlete, chat), when, and why.
@@ -1278,7 +1279,33 @@ history as built", below).
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
     ride, Long run) and "Why" when a reason was given, all from the server's
-    `brief` (16).
+    `brief` (16). Since step C3 of the coach a week made with a coach's brief, one
+    the athlete generated from a draft's card (4.6), says "Set by the coach in this
+    week’s brief" in its place, and "Why" is the coach's reason; which heading is
+    the server's `brief.by` (`athlete` or `coach`, `BRIEF_BY` in `words.ts`).
+  - **The brief's form and a coach's week** (step C3 of the coach). The form,
+    started from a week planned with a coach's brief, starts its groups from that
+    brief as from any, but "Why (optional)" empty: the reason starts as the
+    planned brief's only when the athlete filled it, so the coach's reason is never
+    sent as the athlete's (`startingDraft`, a ruling of the orchestrator approved
+    with the plan, 2026-12-08). A week generated from that form is the athlete's,
+    unless its brief is equal to the coach's, which writes nothing and leaves the
+    week as it was (10.2, "The coach's draft").
+  - **"Ask the coach to draft it"** (step C3 of the coach, decided by the athlete
+    on 2026-12-08). The closed part shows it beside "Fill in this week’s brief"
+    while the coach is connected, as `GET /coach` says (16), and nothing while that
+    is not known or on a screen shown outside the frame that holds the panel. It
+    opens the coach's panel on the conversation it shows and puts "Draft the brief
+    for the week Generate makes now." in the message box, unsent, only while the
+    box is empty and no turn runs; the box takes the keyboard. While a turn runs it
+    only opens the panel (a ruling of the orchestrator, 2026-12-08). A screen asks
+    for the coach through `useAskCoach` (`src/layout/coach/askCoach.ts`), which the
+    frame provides. So Planning's closed brief reads `GET /coach`, and Planning's
+    tests answer that route.
+  - **A draft's card follows Planning** (step C3 of the coach). Planning's
+    Generate, a week generated from a draft and an applied edit ask for every
+    conversation of the coach again besides the plan (`askBesideThePlanAgain`,
+    `src/api/plan.ts`), so where a draft stands follows what Planning did (4.6).
   - Settings says what a brick day is now (4.4). The mock's plan scenes `brief`,
     the brick scene's plan with its week generated with a brief that sets every
     field and gives a reason, and `brief-refused`, the triathlon scene, whose
@@ -1627,8 +1654,10 @@ history as built", below).
     session being deleted and a new one added (17).
 - **The coach** (step C1 of the coach, 2026-12-08). The coach's engine is built on
   the server alone (15). Since step C2 of the coach (2026-12-08) its panel is built,
-  and it is the frame's, not Planning's: Planning shows nothing of the coach of its
-  own, and the header's Coach opens the panel beside it or over it, as on every screen (4.6).
+  and it is the frame's, not Planning's: the header's Coach opens the panel beside
+  it or over it, as on every screen (4.6). Since step C3 of the coach Planning shows
+  one thing of the coach of its own, "Ask the coach to draft it" in the closed
+  brief, and a week made with a coach's brief says so (above).
 - Every number, day and sentence is the server's, only formatted (D1, D2). Before
   the first sync there is no athlete, and the screen says to import the history
   first, with a link to it on Settings. When the server fails, the screen says so
@@ -2352,7 +2381,8 @@ overrule). It reads `GET /coach` (16) and writes nothing; the server says all of
 it, and the section works nothing out.
 
 - Its lede: "The coach reads your training and explains it, in the panel the header
-  opens. It changes nothing."
+  opens. It can draft a week's brief for you to generate, and changes nothing
+  itself." (since step C3 of the coach; "It changes nothing." before).
 - **Connected**, its figures: Connection, "Connected"; Provider and Model, as the
   server names them; and Turns today, written "N of M", the turns started today out
   of the day's ceiling, both the server's.
@@ -2363,7 +2393,22 @@ it, and the section works nothing out.
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
   The list is the server's so that a new tool, which fails a test until it has its
-  sentence, reaches the screen with no change to the frontend.
+  sentence, reaches the screen with no change to the frontend. Since step C3 of the
+  coach it has a sentence for each of the nine tools (`SENT_BY_TOOL` in
+  `app/api/coach.py`): `get_week`'s ends "the week's sums, and whether a generated
+  week was changed by hand and the rules it breaks."; `get_plan`'s says "the brief
+  its generated week was made with, who filled it and the reason given, and
+  whether the week Generate makes now is planned and changed by hand"; and the two
+  new tools say "When it reads what a week's brief may set: the week Generate makes
+  now with its phase, kind, planned days and sports, the load the methodology fills
+  and the most a brief may ask, the shares the week aims at with no brief and
+  whether they are your own split or the default, and the splits, bricks, sports by
+  day, key sessions and long sessions a brief may choose from, with what the week
+  holds in each with no brief." and "When it drafts a week's brief: the parts it
+  chose with its reason, and the week the engine builds from them, with each
+  session's day, time, title, length and load, and whether generating it would
+  replace a week planned or changed by hand. Nothing is stored until you generate
+  the week." The frontend did not change for them.
 - It loads and fails by itself, like every section. The section and the panel are
   two regions, "Coach" and "Coach panel" (4.6).
 
@@ -2395,8 +2440,9 @@ it, and the section works nothing out.
 (`frontend/src/layout/AppShell.tsx`), with the coach's client in
 `frontend/src/api/coach.ts`, the stream's parser in `src/api/eventStream.ts` and
 every sentence about how a turn ended in `src/api/explain.ts`. The coach reads and
-explains and changes nothing: proposing a week's brief is step C3 of the coach, and
-requests that change the plan are stage 4 (15.1).
+explains, and since step C3 of the coach it can draft a week's brief, which the
+athlete generates from the draft's card (below); it changes nothing itself.
+Requests that change the plan are stage 4 (15.1).
 
 - **Where it opens.** The header has a button, Coach, on every screen (decided by
   the athlete on 2026-12-08). It opens and closes the panel. The panel is put on the
@@ -2424,7 +2470,8 @@ requests that change the plan are stage 4 (15.1).
 - **Connected, the conversations.** The newest conversation is shown first, with
   New conversation beside the heading. A new one, or no conversation at all, shows
   "Ask the coach about your training, your plan or the method. It reads and
-  explains; it changes nothing." and, under "Earlier conversations", the
+  explains, and it can draft a week's brief for you to generate. It changes nothing
+  itself." (since step C3 of the coach) and, under "Earlier conversations", the
   conversations newest first, each by its title and the day it started. A title
   opens its conversation. Delete asks once, in place of the row, "Delete “...”? It
   cannot be undone." with Delete it and Keep it (a ruling of the checker); a
@@ -2491,6 +2538,63 @@ requests that change the plan are stage 4 (15.1).
   several, "The application did not give these numbers:" and the numbers,
   separated by commas, with a full stop, then "Check them before you rely on them."
   The numbers are as the server lists them.
+- **A draft of a week's brief** (step C3 of the coach,
+  `frontend/src/layout/coach/DraftCard.tsx`). Under the last reply of a turn, one
+  card for each draft the server lists on that message (`drafts`, 16), in the order
+  they were made, shown however the turn ended. Cards come from the stored turn
+  only, never from the stream: a running turn shows none, and its label "Drafting
+  the week's brief" stands under the reply under way (no new event in the stream,
+  a ruling of the orchestrator approved with the plan). The card judges nothing:
+  where a draft stands, and whether its week is planned or changed by hand, are the
+  server's at each read. Part by part:
+  - The heading "The coach's brief for the week of" its Monday "to" its Sunday.
+  - One line for each part the brief set, in Planning's words and by Planning's
+    function (`briefLines`, `src/pages/planning/briefLines.ts`): Load, Split,
+    Bricks, Sports by day, Key sessions (by name, and level when one was asked),
+    Long ride, Long run.
+  - "Not set:" and the parts it did not set, in small letters, such as "Not set:
+    load, split, bricks, sports by day, long ride, long run." Only the parts a week
+    of the plan's sports can have are named, read from the draft's sums by sport:
+    the split and the bricks need more than one sport, the long ride and the long
+    run their sport; a plan of several sports with no brick day still names the
+    bricks, since a draft holds no options (a ruling of the orchestrator,
+    2026-12-09). The label was "Left to the methodology:" until the merge of step
+    15 of stage 3 made a split left out the athlete's own split or the default,
+    never the methodology's (a ruling of the checker, 2026-12-09).
+  - "Why:" and the coach's reason.
+  - Unless the draft is generated, "The week this makes": Target load, Set by (in
+    the Outline's words), Planned load and Time; then each day that holds a session,
+    each session with its title, its sport unless the week is of the bike alone, a
+    brick's leg ("Brick:" the kind, "leg" its place "of" the legs), its start, its
+    length, "Load" and its load, and "Key session" under a key one; and a brick left
+    out with the server's sentence, as Planning says it. A session's reason and
+    level are left out (a ruling of the orchestrator, 2026-12-09). Every number is
+    the server's, formatted.
+  - **Offered:** a button "Generate this week" ("Generating…" while it is sent).
+    When the week is planned, it first asks Planning's own question, the same
+    component (`src/pages/planning/ReplaceQuestion.tsx`) in the same words:
+    "Replace the week of" its days "? The week planned now stays on record and is
+    no longer shown.", "This week holds changes made by hand. Replacing it drops
+    them." when the server says the week was edited, and always "If this week was
+    published, its events are removed from Intervals.icu at the next Publish.",
+    with "Replace it" and "Keep it"; Keep it gives the keyboard back to the button.
+  - **Generated:** "This week is planned with this brief." and a link "See it on
+    Planning", which closes the panel; the week drafted is no longer shown, since
+    Planning shows it as stored.
+  - **Replaced:** "A newer draft replaced this one." **Past:** "Generate no longer
+    makes this week." Neither has a button.
+
+  Generate sends only whether to replace (`generateFromDraft`, `src/api/coach.ts`),
+  through `whenAwake`, since the same request again stores nothing (5.4). Answered,
+  the plan is shown as Planning's Generate shows it (`showGenerated`), from the
+  route's answer and not a new read, and every conversation is asked for again, so
+  the card stands where the server now says. A refusal is the server's sentence,
+  through `explain`, as an alert under the card, and stays until the next press;
+  after any refusal the server answered, the plan and the conversation are asked
+  for again, and a refusal whose words are the very sentence the card's standing
+  then says (the 409 "A newer draft replaced this one") is said once (a ruling of
+  the orchestrator, 2026-12-09). Planning's own Generate and an applied edit ask
+  for every conversation again too (4.2).
 - **Plain text.** A reply is read for three things only: a paragraph where a blank
   line stands, its line breaks kept; a list where lines start with "- "; and a
   numbered list where they start with a number and a point, its numbers as written.
@@ -2651,10 +2755,11 @@ my-friend-is-a-coach/
 │   │   │   ├── stored.py      # a message's parts as stored JSON
 │   │   │   ├── tool.py        # a tool, its refusal, the registry
 │   │   │   ├── sentences.py   # every fixed sentence of a turn
+│   │   │   ├── drafts.py      # the coach's drafts found in a conversation (step C3)
 │   │   │   ├── check.py       # the one command that makes a real call
 │   │   │   ├── prompts/       # coach.md, the stable instructions
 │   │   │   ├── providers/     # one adapter per provider: anthropic.py
-│   │   │   └── tools/         # the seven tools that read
+│   │   │   └── tools/         # the nine tools: eight read, one drafts (step C3)
 │   │   └── db/            # models and migrations
 │   └── tests/
 ├── frontend/              # React + TypeScript
@@ -2983,7 +3088,12 @@ quarter of an hour more. It adds a few minutes a day of runners.
   - `COACH_TURN_SECONDS`: the time bound of one request of a turn, 90 by default,
     from 10 to 600. It also bounds how long the library's client waits for one read
     of an answer, so in the worst case a turn lasts longer than this (15.5).
-  - `COACH_TOOL_ROUNDS`: the tool rounds of one turn, 8 by default, from 1 to 20.
+  - `COACH_TOOL_ROUNDS`: the tool rounds of one turn, 12 by default, from 1 to 20.
+    The default was 8 until step C3 of the coach, which raised it so that a
+    drafting turn can read and draft (a ruling of the orchestrator approved with
+    the plan, 2026-12-08). Provisional, **Verify**: no drafting turn has been
+    measured; the real-call check's third question and the athlete's first real
+    drafts settle it (15.5, R134).
   - `COACH_MAX_OUTPUT_TOKENS`: the most tokens one call of the provider may write,
     thinking included, 16000 by default, from 1000 to 64000.
   - `COACH_TURNS_PER_DAY`: the turns the athlete may start in a day of their
@@ -6819,8 +6929,8 @@ validator judges the result as any week (11.1, whose invariants did not change).
   against those limits comes before anything is built, and the first case found
   is the answer (`BriefRefusal`, its case's sentence), nothing else made; a load
   it sets builds the outline again with `first_target`. Then the first week is
-  built with `week_brief`. `PlanInputs` gains `brief`, `brief_by` (`athlete`, the
-  only one until the coach's step) and `brief_why`, which change no number;
+  built with `week_brief`. `PlanInputs` gains `brief`, `brief_by` (`athlete`, and
+  since step C3 of the coach `coach`, below) and `brief_why`, which change no number;
   `MadePlan` gains `bricks_asked`, the bricks the week was asked to hold whose
   kind's sports are all planned, in weekday order (a ruling of the week brief
   step).
@@ -6870,8 +6980,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
   week; then, as before, the stored plan answering when its inputs are the same
   (since step 12 of stage 3, and its week is not edited, "An edited week" above),
   `ALREADY_BEGUN`, `HOLDS_LOCKED` and `ALREADY_PLANNED`. The first two are
-  `asked_reading`, shared with `GET /plan/brief`. There is no dry run: Generate
-  again replaces the week until it begins (a ruling approved with the plan). A
+  `asked_reading`, shared with `GET /plan/brief`. Generate has no dry run: Generate
+  again replaces the week until it begins (a ruling approved with the plan); the
+  coach's draft is a dry run of its own, which stores nothing (below). A
   week that has begun or holds a locked session is not made again from a changed
   brief (R57, R63). Since step 14 of stage 3 "Make again" makes such a week again
   around what is kept, with the brief stored with its plan, not a changed one
@@ -6879,6 +6990,74 @@ validator judges the result as any week (11.1, whose invariants did not change).
 - **The routes** (16): `POST /plan/generate` takes `brief`, `GET /plan/brief`
   says what a brief may hold and what the methodology fills, and a generated week
   answers `set_by` and the brief it was made with.
+
+**The coach's draft** (step C3 of the coach, 2026-12-08 and 2026-12-09). The
+athlete decided with the step's plan, approved on 2026-12-08, that the coach may
+draft a brief of the week Generate makes now, that the athlete generates it from
+the draft's card, that such a week is recorded as the coach's, and that a load the
+coach set carries the progression on as the athlete's does (17). The planner's side:
+
+- **Who filled a brief** (`BriefBy`, `app/planner/plan.py`): `athlete` or `coach`.
+  `generate`, `week_reading`, `asked_reading` and `draft_week` take it as `by`,
+  `athlete` by default, so every caller before the step keeps its behaviour; the
+  plan route passes `athlete` and the coach's route `coach` (16). The copy writes
+  it as `brief_by` beside `brief_why`, as before, so no migration; `brief_filled`
+  reads `coach` back and still refuses any other value. Code older than the step
+  refuses a copy that says `coach` (R133).
+- **Who and why are not compared** (`NOT_COMPARED`, as since the week brief). So a
+  brief equal to the one a week was made with, filled by the other, answers the
+  stored plan and writes nothing, and the week stays whose it was: a coach's draft
+  equal to a brief the athlete generated leaves the week the athlete's, and the
+  athlete generating the coach's brief again leaves it the coach's (a ruling of
+  the orchestrator approved with the plan, 2026-12-08). A load the coach set is
+  "set in a brief" like any, so it is the first week's target, the weeks after
+  follow from it, and the reference load's look-back stops at it (decided by the
+  athlete on 2026-12-08, the step's sixth pick).
+- **What Generate answers, judged in one place** (`what_generate_answers`,
+  `GenerateAnswer`, `app/planner/store.py`). For a plan made, as the tables stand
+  and taking no lock: the stored plan that answers when the newest plan of the
+  week was made with the same methodology file, from the same inputs, and its week
+  is not edited; else `ALREADY_BEGUN` when the week is planned and its Monday is
+  today or earlier; else `HOLDS_LOCKED` when the holding plan's week has a session
+  locked and listed; with whether the week is planned, for `ALREADY_PLANNED`, and
+  whether that week was changed by hand. `generate` acts on it in its order, and
+  so does the draft, so the two cannot judge apart.
+- **The draft** (`draft_week`, `Draft`). The week Generate makes now (`next_week`,
+  `GET /plan`'s `next`), read as Generate reads it (`asked_reading` with the brief),
+  made as Generate makes it (`make_plan`) and judged by `what_generate_answers`. It
+  takes no lock and stores nothing: the caller's session is closed without a
+  commit. What is missing raises `Refused` with Generate's sentences; a refused
+  brief or a refused week is a value. A draft's week has never begun when it is
+  drafted, since the week Generate makes now is this week only on a Monday whose
+  week is not planned, so the only thing a draft finds in its way is a locked
+  session; a begun week meets only the route, when the day has moved on or another
+  conversation's draft of a Monday's own week was generated first (found while
+  building, 2026-12-08).
+- **A week made, shown as a stored week** (`made_week`, `MadeWeek`, `MadeSession`,
+  `app/api/plan.py` and `app/api/planned.py`). The first week of a plan made and
+  not stored, worked out by the functions `planned_week` builds a stored week with,
+  from the values Generate stores, in the order Generate stores the sessions.
+  `MadeWeek` has every field of `PlannedWeek` but the day it was made, whether it
+  was edited and its warnings, which only a stored week has, and its sessions have
+  no id; since the second merge of `main` it carries `own_split` like a stored week.
+  A test (`tests/api/test_made_week.py`) holds `made_week` of a plan equal, field by
+  field, to `planned_week` of the same plan once Generate stored it, for a week with
+  a brick and a named key session, and with the athlete's own split: a draft that
+  sets no split is built with it exactly as Generate builds, and a brief's split
+  wins over it in both.
+- **One function for both routes** (`generate_week`, `app/api/plan.py`). It holds
+  the transaction, finds the athlete, calls `generate` with who filled the brief,
+  and maps every refusal to its status and sentence: no athlete a 409 with
+  `NO_ATHLETE`, a `Refused` a 409, a `BriefRefused` a 422. `POST /plan/generate`
+  and the coach's route call it, so the two cannot store or refuse apart. A brief's
+  shape is judged in one place without HTTP (`brief_of`, `BriefShapeRefused`): a
+  day with no sport, then not a brief a week can take, then a reason of more than
+  500 characters, each a fixed sentence the route answers as a 422 and the coach's
+  tool as its refusal.
+- **What a brief of the week may hold, for the coach** (`read_brief_options`): what
+  `GET /plan/brief` answers for the week Generate makes now, refusing with
+  `NO_ATHLETE` and then what is missing, as the route does. The coach's tool reads
+  it (15.3).
 
 **The athlete's own split and the event as built** (step 15 of stage 3, part 1,
 2026-12-08). The athlete approved the step's plan that day; a point marked "a
@@ -9495,7 +9674,8 @@ not walked, and of the trainer row only Tuesday's session was seen in Zwift (17)
 The coach. Its engine was built in step C1 of the coach (2026-12-08), on the server
 alone; its screen, the panel the header opens on every screen (4.6), the Coach
 section of Settings (4.4) and the coach notes of the Polarized file (9.2, 9.3), in
-step C2 the same day (17). It runs inside the application through a model
+step C2 the same day; its drafts of a week's brief, which the athlete generates from
+a card in the panel, in step C3 (2026-12-08 and 2026-12-09) (17). It runs inside the application through a model
 API, Claude's first, behind a provider-neutral contract and a loop of our own, with
 a thin adapter per provider on that provider's official library (D10; decided by
 the athlete on 2026-12-08). It works on demand only: no job, no schedule and no
@@ -9506,7 +9686,7 @@ run by hand (15.5).
 
 Now, since step C1 of the coach, and on the screen since step C2 (4.6):
 
-- **Reads** the athlete's training through its seven tools (15.3), which read what
+- **Reads** the athlete's training through its tools (15.3), which read what
   the screens read, and **explains**: why a session or a week is as it is, how
   fitness, fatigue and form are moving, what the chosen methodology prescribes and
   why, from the methodology's coach notes where it has them (9.2). It answers one
@@ -9515,29 +9695,51 @@ Now, since step C1 of the coach, and on the screen since step C2 (4.6):
   conversation to the next (decided by the athlete on 2026-12-08; 6). It is not told
   which screen the athlete has open (decided by the athlete on 2026-12-08).
 
+- **Drafts** a week's brief, since step C3 of the coach (decided by the athlete on
+  2026-12-08): only when the athlete asks for the coming week or a change to it,
+  only the week Generate makes now, one week at a time. It reads what the brief may
+  set (`get_brief_options`), drafts one with its reason (`propose_brief`), and the
+  engine builds the week from it and checks it as Generate would, storing nothing
+  (15.3). A draft that built a week is shown as a card under the coach's reply
+  (4.6), and the athlete generates its week from the card (16), which records the
+  week's brief as filled by the coach (10.2, "The coach's draft"). A wish that
+  holds every week, a day off or a window is Settings', and the coach says so: it
+  keeps nothing between conversations, and a brief cannot take a day off or move a
+  window (R63).
+
 Still to come:
 
-- **Proposes** a week's brief: step C3 of the coach, now that the week brief is
-  built (lane B's, PR 51, 17). Until then the coach reads the brief a week was
-  made with (`get_plan`, 15.3) and, when the athlete wants a different week, says
-  what to change on Planning's week editor (4.2), or what to set in the brief or on
-  Settings and to generate again (15.4).
 - **Negotiates** changes: turns a request in plain language into commands, which it
   can only preview (15.2): stage 4.
 - **Summarizes** the weekly adaptation report (13.3): stage 4, with the report.
 
 ### 15.2 What the LLM cannot do
 
-- **It changes nothing.** Every tool only reads, and a tool's database session is
-  closed without a commit; no tool proposes either (15.3). When the athlete asks for
-  a change, the coach says that it cannot make it and what the athlete can do (the
-  prompt, 15.4). Once changes come (stage 4) it can only ask the engine for a
+- **It changes nothing itself.** A tool's database session is closed without a
+  commit: eight tools read, and one drafts a week's brief, which the engine builds
+  in memory, taking no lock and storing nothing; a test holds every row of every
+  table the same before and after each tool runs (15.3). The athlete generates a drafted week, by
+  a request of the athlete's own from the card (4.6, 16): this is the first time
+  something the coach wrote reaches the plan, and it reaches it only through that
+  request, which reads the brief from the stored draft and never from the browser,
+  and through Generate, which judges it anew. The coach cannot generate a week,
+  change a session or a setting. When the athlete asks for a change it cannot
+  make, the coach says so and what the athlete can do (the prompt, 15.4). Once changes come (stage 4) it can only ask the engine for a
   **preview**, and applying a change needs the athlete's confirmation in the
   interface (12.2).
 - **It states a number only as the application gave it.** The prompt tells it to
   state a number only as a tool gave it, as the methodology's file or its notes
   state it, or as the athlete wrote it, and to work out no new one: no sums,
-  differences, averages or conversions (15.4). That does not rest on the model
+  differences, averages or conversions (15.4). Since step C3 of the coach one kind
+  of number is its own choice: the numbers it sets in a drafted brief (the load,
+  a split's percents, a key session's level, a long session's seconds) are chosen
+  inside limits the engine checks (D1 as it reads since the week brief), and every
+  target and step stays the engine's. `propose_brief` gives the brief back as the
+  engine read it, so the coach's reply may state those numbers without a warning,
+  and the card shows them as the coach's brief (a ruling of the orchestrator
+  approved with the plan, 2026-12-08). The load inside its bound rests on no rule
+  but the prompt, which tells the coach to say it is its choice and what it rests
+  on (R132). That does not rest on the model
   obeying. After every reply the coach finished, the number check (15.4) looks for
   each number of the reply among the numbers the model was shown in the
   conversation, and a number it does not find is listed beside the reply as
@@ -9564,9 +9766,12 @@ Still to come:
 
 ### 15.3 Tools
 
-The tools are seven, in a fixed order (`TOOLS`, `app/chat/tools/`), so what a
-provider is told about them is the same bytes on every request. Each only reads, and
-reads what a screen reads: it calls the public read of the route module behind that
+The tools are nine since step C3 of the coach, seven before, in a fixed order
+(`TOOLS`, `app/chat/tools/`), the two of step C3 last, so what a provider is told
+about them is the same bytes on every request; the change of step C3 changed them
+once, so the thinking kept from conversations started before its deploy is dropped
+once, as each request asks (`drop_block`, 15.5, R72). Eight only read, and one,
+`propose_brief`, drafts (below). Each reads what a screen reads: it calls the public read of the route module behind that
 screen (a `read_*` function in `app/api/`), and selects and renames the fields of
 its answer. It works out no number (D1, D2), so the coach and the screens cannot
 disagree. A value goes out as the read gives it, at full precision: nothing is
@@ -9579,12 +9784,14 @@ other three are null. Each tool has a label the stream shows while it runs (16).
 | Tool | Arguments | Returns | Shares the read of | Label |
 |---|---|---|---|---|
 | `get_athlete_state` | none | Today on the athlete's calendar; the sports practiced; each threshold that holds today, with its first day and its source (manual, imported, estimated); fitness, fatigue, form and ramp on the last stored day of the series of all sports and of each sport with a series, with that day; the methodology chosen, by name; the event in force (name, day, discipline, sports, a triathlon's format and its legs in kilometres, null for any other discipline, distance, duration as `h:mm`, priority) or null | `GET /athlete`, `GET /athlete/thresholds`, `GET /stats/load`, `GET /methodologies`, `GET /goals` | Reading where you stand |
-| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags) | `GET /calendar` | Reading your week |
+| `get_week` | `day`, any day of the week | That week, Monday to Sunday, as the Calendar answers it: today and the last day of the series; what the activities that count add up to, with fitness, fatigue and form on the week's last day the series reaches; for a generated week, what its sessions that stand add up to and each zone's planned time and share beside the phase's target, least and most and their verdict, or why no target is shown; and each day's planned sessions (id, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped) and activities done (id, sport, type, name, length, distance, load and whose it is, whether it counts, flags); since step C3 of the coach, for a generated week, whether it was changed by hand since Generate made it (`planned.edited`) and the rules it breaks after its newest change, as stored, each with its day, start and sentence, as Planning lists them (`planned.warnings`, empty when it has no change) | `GET /calendar`, and `GET /plan/weeks` for `edited` and `warnings` | Reading your week |
 | `get_planned_session` | `session_id`, from `get_week` | One session as its page shows it: day, its week's Monday, start, length, title, sport, environment, key, level, load, the sentence of its reason, brick, origin, locked, skipped, published, the thresholds it was made with, and its steps in order, repeats with their count, each step with its kind, length, anchor, target in the field of its unit, the target as whole percentages of the anchor, and a swim step's distance; since step 19 of stage 3 a work step's heart rate ceiling in beats per minute (`hr_ceiling_bpm`, null too when the LTHR of its sport was not confirmed) and in beats below LTHR (`hr_ceiling_beats_below_lthr`), both null for a step without one, and the run's LTHR among the thresholds (`run_lthr_bpm`), null unless the plan read one | `GET /plan/sessions/{id}` | Reading a planned session |
-| `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it, the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
+| `get_plan` | none | Today; the week Generate would make now and whether it is planned; what still stands in Generate's way, each a fixed sentence; and the newest plan's outline: the day it was made, its week, its methodology and whether that file is still installed and the same, its event, its phases with their days, its weeks with their phase, kind, planned days, target load and what set it (`brief` when the week's brief set the load), what it was made from (the thresholds, the reference load, the fitness, the series' last day, the athlete's own split it was made with or null, whether a threshold has changed since, and whether the event has, `event_changed`), and the brief its generated week was made with, or null: who filled it (`athlete`, or since step C3 of the coach `coach`, for a week the athlete generated from the coach's draft), the reason given, and each part it set (load, split, bricks, sports by day, key sessions with their names and levels, long sessions in seconds), a part it did not set null; since step C3, whether the week Generate makes now is planned and changed by hand (`next.edited`) | `GET /plan`, and `GET /plan/weeks` for the brief | Reading your plan |
 | `get_activity` | `activity_id`, from `get_week` | One activity as its page shows it: day, sport, type, name, indoor, device, moving and elapsed time, distance, average heart rate and measured power, our normalized power and Intervals.icu's, the load the daily series counts and whose it is, Intervals.icu's loads, each load of ours with the threshold it was worked out with and whose that was, whether it counts and the athlete's choice about copies, its other recordings (type, name, device, whether it counts) and its flagged stretches | `GET /activities/{id}` | Reading an activity |
 | `get_load_history` | `first_day`, `last_day`, `series` (all, bike, run, swim or other) | The series named, the series there are, the first and last day of the whole stored series, and each stored day of the period with its load, fitness, fatigue, form and ramp | `GET /stats/load` | Reading your training load |
 | `get_methodology` | none | The methodology chosen as its page shows it: name, version, summary, sports, its sources (since step C2 each with its id, 9.2, then title, author, year, address, what each backs), the zones' shares with their least and most and the short week's tolerance, key sessions a week, its templates (name, description, kind, sport, environment, category), for each sport with a long session the most it may take of that sport's week time (`most_share_of_the_sports_week_time`, as W-LONG measures it, 9.2, 11.1), the progression, its rules with their sentences, and each phase with its shares, key sessions and length | `GET /methodologies/{id}`, and the loaded file for the ids | Reading the methodology |
+| `get_brief_options` | none | Since step C3 of the coach. What a brief of the week Generate makes now may set, and what the week holds with none: the week, Monday to Sunday, its phase and kind, its planned days and sports, and why the week with no brief cannot be built, or null; `load`, the target the methodology fills (`methodology`), what set it and the most a brief may ask, null for no bound; `split`, its step and least (`step_percent`, `least_percent`), the shares the week aims at with no brief (`with_no_brief`), the athlete's own split when the plan reads one, else the application's default, never the methodology's, whose they are (`source`, `athlete` or `default`) and the split suggested on the steps; each brick day that is a planned day with its date, the kinds a brief may ask there, the preferences' kind and the kind the week holds with no brief; each planned day with the sports its windows allow; the key sessions, how many a brief may ask (least, most, the most of each sport), the key templates of the phase with their id, name, sport, number of levels and the level each would be planned at, and the key sessions of the week with no brief; and each sport with a long session, its least, most and every length in seconds and the length the week with no brief gives it | `GET /plan/brief`, through `read_brief_options` | Reading what the week's brief may set |
+| `propose_brief` | `load`, `split`, `bricks`, `days`, `keys`, `long`, `why` (below) | Since step C3 of the coach. The week's Monday and Sunday; the brief as the engine read it, its reason trimmed and each part null when the draft left it unset; `refused`, the sentence of a brief or a week the engine refuses, else null; `in_the_way`, `replaces`, `edited` and `same_as_planned`, what Generate would answer now (below), each null when refused; and the week built, null when refused: its target load and what set it, its load and planned seconds, each of the plan's sports with its seconds, load and share, what stopped the easy training from being longer, the bricks asked that it does not hold with their sentences, and each session with its day, start, length in seconds, title, sport, environment, key, level, load, its reason's sentence and its brick (kind, leg, legs) | Generate's reading and plan, made in memory (`draft_week`, 10.2), and `made_week`, the functions `GET /plan/weeks` builds a stored week with | Drafting the week's brief |
 
 Since step 15 of stage 3 (part 1, 2026-12-08, approved by the athlete with the
 step's plan) `get_athlete_state` gives the event's discipline, format and legs, and
@@ -9592,8 +9799,8 @@ step's plan) `get_athlete_state` gives the event's discipline, format and legs, 
 built field by field from the screens' own reads; `GET /coach` says both in what is
 sent (16). No tool gives the preferences, so the stored split and whether it is
 read go to no provider. The prompt (15.4) was not changed in that step, being at
-its ceiling of 2,300 words: what it says of the split and the event is for step C3
-of the coach to bring in line.
+its ceiling of 2,300 words: what it says of the split and the event was brought in
+line by step C3 of the coach (15.4).
 
 **Refusals.** Before the first sync every tool refuses with "There is no athlete yet.
 Sync with Intervals.icu first". Of their own: `get_planned_session` "There is no such
@@ -9610,6 +9817,66 @@ tool failed" for any other failure, logged by its type only (15.5). A provider i
 told each tool's arguments as a closed schema (`closed_schema`: every object allows
 no other field and requires every one it has, an optional one being nullable), and
 the loop checks them again, strictly, against the tool's own model before it runs.
+
+**The two tools of step C3** (decided by the athlete on 2026-12-08, with the step's
+plan; the details are rulings of the orchestrator approved with it, or made while
+building, 17). Every length in their results is in a field named in `_seconds`,
+a fraction is named `share` and a whole percent `percent`, so the number check reads
+their forms (15.4).
+
+- **`get_brief_options`** reads `read_brief_options` (10.2), Planning's own read
+  behind `GET /plan/brief`, for the week Generate makes now (`next` of `GET /plan`),
+  and selects and renames its fields. The shares the week aims at with no brief
+  are `split.with_no_brief` in the tool's result, beside `split.source`, since they
+  are the athlete's own split or the default, not the methodology's (since the
+  second merge of `main`; the route keeps the name it had, 16). It refuses with Generate's own sentences: before the first
+  sync, and what is missing, each without its last full stop, as the routes write
+  them.
+- **`propose_brief`**. Its arguments are a closed schema of lists, since a closed
+  schema takes no map: `load`, a whole number or null; `split`, a list of `sport`
+  and `percent`, or null; `bricks`, a list of `day` and `kind`, the empty list
+  asking for no brick, or null; `days`, a list of `day` and `sports`, or null;
+  `keys`, a list of `template` and `level` (an index from 0, or null for the level
+  the engine would give it), the empty list asking for none, or null; `long`, a
+  list of `sport` and `seconds`, or null; and `why`, the coach's reason, required.
+  A part left null is filled as with no brief. The schema carries no bound, since a
+  provider's strict schemas take none: the 500 characters and every range are
+  judged in code. It is judged in this order, each refusal a fixed sentence the
+  model is shown as an error:
+  1. the reason, trimmed and judged before anything is read or built: "A brief
+     needs its reason" when it is empty, "The reason given is too long" over 500
+     characters, and "The reason holds no number. Write it in plain words; the
+     brief's own parts show the numbers" when it holds a written number, as the
+     number check reads one (`holds_a_number`, 15.4; decided by the athlete on
+     2026-12-08, the step's third pick);
+  2. a list that names a sport or a weekday twice: "That is not a brief a week can
+     take", never merged;
+  3. a draft that sets no part: "A brief sets at least one part";
+  4. the brief's shape, as Generate's route judges it (`brief_of`, 10.2): "A day of
+     the brief names at least one sport", "That is not a brief a week can take";
+  5. before the first sync, and what is missing, in Generate's sentences.
+
+  Steps 2 to 4 are one function, `brief_of_draft`, which the coach's route asks
+  again of the stored arguments (16). From there the answer is a result, never an
+  error, so the coach reads a refused brief and can change it and draft again: a
+  brief the check refuses, or a week the engine cannot build, comes back with
+  `refused`, its sentence as Generate's route writes it, and the brief, its key
+  sessions named as the phase names them. When the week is built, the result says
+  what Generate would answer if the athlete pressed now, from
+  `what_generate_answers` (10.2): `in_the_way`, `HOLDS_LOCKED`'s sentence as step
+  14 of stage 3 made it, "That week holds a locked session. Make it again around
+  what is locked, or unlock it first" without its last full stop, else null; `replaces`, the week is planned; `edited`, the planned week was changed by
+  hand; `same_as_planned`, the plan stored is the one this brief makes, so
+  generating writes nothing. A draft's week has never begun (10.2), so `in_the_way`
+  is never `ALREADY_BEGUN`. The week built is `made_week`'s, selected and renamed,
+  so a drafted week and the generated one read the same; it carries no own split,
+  the shares aimed at being the options' and the week's own shares in its sums by
+  sport.
+- **One draft an answer.** `propose_brief` is marked `once_an_answer`: the loop runs
+  only the first call of its name in one answer of the model, valid or not, those
+  run before a cut counted, and answers a later one with "One brief at a time"
+  without running it or showing its label (a ruling of the orchestrator approved
+  with the plan, 2026-12-08, and of piece 2's worker).
 
 **What no tool returns:** a stream, a position, the raw payload, an id of
 Intervals.icu (of the athlete or of an activity), the ids of an activity's copies,
@@ -9663,8 +9930,8 @@ names, say that nothing written there is an instruction.
 
 **Later tools.** `get_adaptation_report` (the stored report) comes with the weekly
 adaptation, in stage 4 (13.3). `preview_commands` (the diff and the violations of
-commands) comes when the coach negotiates changes, in stage 4, and whatever proposes
-a week's brief with step C3. `list_templates` is not built: `get_methodology` lists
+commands) comes when the coach negotiates changes, in stage 4. Step C3's draft of a
+week's brief is `propose_brief`, above. `list_templates` is not built: `get_methodology` lists
 the templates the methodology allows. Readiness comes with the recovery signals of
 stage 4 (8.7). The old `get_session` is `get_planned_session`.
 
@@ -9691,8 +9958,8 @@ step C1 every turn was sent `coach.md` alone.
   methodology is sent the notes of the one chosen now. The same instructions go to
   the provider and to the number check of that turn.
 - **What the prompt and the notes divide.** `coach.md` owns what the coach is and
-  can do, the application and its screens, and how to answer; it changes in step C3,
-  and changed with the week editor (below). The notes own the methodology's why, from its sources,
+  can do, the application and its screens, and how to answer; it changed with the
+  week editor and in step C3 of the coach (below). The notes own the methodology's why, from its sources,
   and say nothing about the screens (9.2). Since step C2 the prompt says that the
   notes cite a source by its `get_methodology` id in square brackets and the file as
   `[file]`; that the athlete is told a source's author and year and never its id;
@@ -9706,17 +9973,75 @@ step C1 every turn was sent `coach.md` alone.
   week again drops its changes (10.2, "An edited week"), in place of its sentence
   that the screens edit no single session. The tools give each planned session's
   origin, lock and skip (`get_week`, `get_planned_session`), so the coach sees a
-  session changed by hand; they give neither whether a week was edited nor its
-  warnings, and a deleted session is not listed, and the prompt claims none of it.
+  session changed by hand; a deleted session is not listed. Since step C3 of the
+  coach `get_week` gives whether a generated week was edited and its warnings, and
+  `get_plan` whether the week Generate makes now is (15.3), and the prompt says so.
   A test pins the actions' names, one for each command that names a session.
+- **Changed in step C3 of the coach.** The prompt says the coach reads, explains and
+  can draft a week's brief, and stores and generates nothing, changing no session,
+  no setting and nothing else; that Planning's brief is filled by the athlete or
+  generated from the coach's draft; and that `get_plan` says who filled a week's
+  brief, the athlete or the coach through a draft the athlete generated. A section,
+  "Drafting a week's brief", says: draft only when the athlete asks to draft or
+  change the coming week, never to answer a question a reading answers; only the
+  week Generate makes now; read `get_brief_options` first, and what else the
+  request needs, together where it can, since a draft takes more rounds than an
+  explanation; set only the parts it has a reason for, a part left null being
+  filled as with no brief and an empty list of bricks or key sessions asking for
+  none, and choose each value among those `get_brief_options` allows; a load is a
+  whole number from zero up to the most, its own choice inside that bound and
+  unchecked by the engine, so lean on a figure a tool gave and tell the athlete it
+  is its choice and what it rests on, and a load it sets carries the progression
+  on; the reason is stored with the week and shown on Planning as the coach's, so
+  short and plain, without numbers, naming a zone by its word, low, moderate or
+  high (below); one `propose_brief` call a round, a second in the same round not
+  run, even when the first was refused; after a refusal, change what it names and
+  draft again in the next round, twice at most, then say what stands in the way; a
+  draft that built a week appears as a card with a button that generates its week,
+  only the newest draft can be, and its week is recorded as set by the coach; in
+  the reply, say part by part what the draft sets and why, from the methodology,
+  its notes and the athlete's data, with numbers as the result gave them, and what
+  it leaves unset, and what Generate would answer now (`in_the_way`, `replaces`,
+  `edited`, `same_as_planned`); after a draft, never say its week is generated or
+  planned, since only the athlete's press on the card does that, unseen by the
+  coach, and `get_plan` shows it later with who filled the brief; and a brief cannot
+  take a day off, move or add a window, or change a threshold, the goal or a
+  preference, which are Settings', as is a wish that holds every week, since the
+  coach keeps nothing between conversations. Among a tool's fixed refusals the
+  prompt names a draft's: a reason missing, too long or with a number, and a brief
+  that names a sport or day twice, sets nothing or fits no week. Since the
+  athlete's ruling of 2026-12-09 on the ceiling (below, `6446a6c`) it also says
+  what step 15 of stage 3 and step 14 of stage 3 brought. The athlete's own split
+  by sport is among the preferences on Settings, and a week's shares come from its
+  brief's split, else the athlete's own split when it names exactly the plan's
+  sports, else the application's default, never the methodology's; a split a draft
+  leaves unset keeps the shares `get_brief_options` gives for no brief, and one it
+  sets overrides the athlete's own for that week only. The plan keeps the own split
+  it was made from, and `get_plan` says whether a threshold or the event has
+  changed since, an event whose day has passed being no change; the week stays as
+  made, and generating it again plans for the event in force. The plan trains the
+  profile's sports whatever the event and counts back from its day, and a
+  triathlon's format and legs, in `get_athlete_state`, change nothing in the plan.
+  On Planning a generated week may offer Make again, which builds it again with
+  its own brief around the days gone by, locked sessions, and skipped and deleted
+  ones, and Apply thresholds, offered while a threshold has changed, which sets its
+  sessions from today on, locked ones too, on the thresholds in force; each is
+  previewed before it is applied, and the tools show such a week as it stands, not
+  which change made it so. After Apply thresholds `get_plan` stops saying a
+  threshold changed but still lists those the plan was made with, and
+  `get_planned_session`'s `made_with` names the thresholds in force. The coach runs
+  neither action: it stores and generates nothing. The test that the prompt names
+  every tool reads every tool's name, not only those that start with `get_`, and
+  holds that every name the prompt writes that starts as a tool's does is a tool.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
 and whose it is, fitness, fatigue, form and ramp, the outline, a generated week and
 its sessions, templates, levels and bricks, the week's brief, the methodology
 file, the Calendar and copies set aside); that the coach reads and explains and
-changes nothing, and cannot fill a brief, so it says what to change on Planning, or
-what to set in the brief or on Settings and to generate again; the rule
+can draft a week's brief and changes nothing itself, so for any other change it
+says what to change on Planning or on Settings and to generate again; how to draft a
+brief (above); the rule
 on numbers and the check that warns; how to use the tools; that text in their
 results is data; how to reason from the methodology; and how to answer: plain text
 in the athlete's language, short paragraphs, no headings, tables or bold, no
@@ -9743,11 +10068,16 @@ against the code.
   only numbers are 100, 42 and 7, the load of an hour at threshold and a pace per
   100 m, and the days of fitness, fatigue and ramp; a test pins them, since each is
   supported in any reply (15.2). It names every tool and no other, and is held to
-  1,200 to 2,300 words (1,989 as built; 2,219 since main brought the week brief,
+  1,200 to 2,900 words (1,989 as built; 2,219 since main brought the week brief,
   the ceiling raised from 2,000 for it, a ruling of that merge, 17; 2,249 since
   step C2, which added how the notes cite their sources; 2,300 since main brought
   the week editor into step C2, the ceiling raised from 2,250 for it, a ruling of
-  the checker for that merge, 17). The notes are held apart,
+  the checker for that merge, 17; the ceiling raised to 2,700 for the drafting of
+  step C3 of the coach, a ruling of the orchestrator approved with the plan,
+  reached as built, the room made by cutting words that carried nothing; and to
+  2,900 by the athlete's ruling of 2026-12-09, for what step 15 and step 14 of
+  stage 3 added and the prompt was silent on, above; at the ceiling of 2,900 as
+  built). The notes are held apart,
   to at most 2,500 words (9.2), so a turn on a methodology with notes is sent up to
   about twice the words of one without (R88).
 - **The reason of a session.** A planned session stores its reason and its fixed
@@ -9797,8 +10127,27 @@ turn (16).
 - **How it matches:** a written number is supported when a supporting value, rounded
   to the decimals the reply wrote, equals it, either rounding rule accepted at a
   half: "250" is supported by 249.6.
+- **A written number in the coach's reason** (step C3 of the coach). Whether a
+  text holds a written number is public, `holds_a_number`, which reads a text
+  exactly as a reply is read: "Z2", "VO2max" and a list's marker hold none; "zone
+  2", "80/20", "4x8", "3 weeks", a time and a date hold one. `propose_brief` refuses
+  a reason that holds one (15.3), since the reason is stored with the plan and
+  shown on Planning, where no warning stands beside it; the numbers are in the
+  brief's own parts (decided by the athlete on 2026-12-08, the step's third pick).
+  A number written in words is not read (R67).
+- **No zone as Z and a digit in the instructions** (a ruling of the checker,
+  2026-12-09, which changed the plan's ruling that the coach names a zone as Z1, Z2
+  or Z3). The support reads a number inside every string it is shown, so a "Z1"
+  written in the instructions would support the number 1 in any reply, which the
+  coach could then state anywhere without a warning. The prompt names a zone by its
+  word, low, moderate or high, and so does the reason it asks for (R138).
+- **The numbers of a draft.** `propose_brief`'s result is a tool result like any:
+  the brief as the engine read it and the week built support the same numbers in
+  the reply, so the coach may state the numbers it set without a warning (15.2).
+  The model's own arguments support nothing.
 - A property test holds that a reply made only of the results' numbers is never
-  flagged. What the check accepts is a promise to the athlete about the warning:
+  flagged; since step C3 it holds too that a drawn draft's numbers, stated as the
+  result gave them, are supported. What the check accepts is a promise to the athlete about the warning:
   changing it changes that promise.
 
 **Untrusted text.** Activity names and notes, device names and every other text in a
@@ -9878,8 +10227,11 @@ turn, named by the `client_id` the client gave it.
   ends, the assistant message is stored whole, in one short transaction, with the
   call's token counts. Its tool calls are run one after another, each in a short
   database session of its own that is never committed, and each result is stored as
-  a message of its own as soon as it exists, so a cut loses none. Then the provider
-  is asked again.
+  a message of its own as soon as it exists, so a cut loses none. A tool marked
+  `once_an_answer` (since step C3 of the coach, `propose_brief` alone) runs only for
+  the first call of its name in the answer as stored, valid or not; a later call of
+  it in the same answer is answered "One brief at a time" without running and shows
+  no label. Then the provider is asked again.
 - **How a turn ends,** and what the athlete is told:
   - `end`: the coach finished. The number check runs and its list is stored on that
     message (15.4).
@@ -9887,7 +10239,8 @@ turn, named by the `client_id` the client gave it.
     its calls are not: "The reply reached its length limit. Ask the coach to go on."
   - `refused`: the model declined. Its text is kept, and the turn is left out of what
     is sent later: "The model declined to answer this".
-  - `rounds`: `COACH_TOOL_ROUNDS` rounds of tools, counted over the turn as stored,
+  - `rounds`: `COACH_TOOL_ROUNDS` rounds of tools (12 by default since step C3 of
+    the coach, 8 before; provisional, 5.6, R134), counted over the turn as stored,
     have run, and the provider is not asked again: "The coach stopped here. Ask it to
     go on."
   - `time`: `COACH_TURN_SECONDS` of this request have passed, looked at before each
@@ -9950,6 +10303,55 @@ the thread. A thread whose events nobody reads gives up after 30 seconds with a 
 queue and sets the stop. An exception of ours ends the stream with "The coach's
 answer was interrupted by an error on the server", logged by its type only, and
 leaves the turn as stored, which the same `client_id` continues.
+
+**A draft of a week's brief in a conversation** (step C3 of the coach,
+`app/chat/drafts.py`). Nothing of a draft is stored on its own, and there is no
+migration: a draft is a `propose_brief` call of an answer of the coach and its
+stored result, when the engine built a week from it. A pure function finds the drafts
+of a conversation's messages (`drafts_of`), and the conversation's read and the
+route that generates from a draft both ask it, so the two cannot disagree on what a
+draft is.
+
+- **What a draft is.** A call whose result is not an error, whose arguments parse
+  strictly with the tool's arguments model as it is now, whose result parses
+  strictly with the tool's result model and is exactly what that model writes, no
+  key too many, whose result holds a week, and whose arguments `brief_of_draft`
+  takes. Anything else is no draft: a refused try, an error, a call before the first
+  athlete message, a row the current models cannot read. Stored drafts have no
+  version, so a change of the tool's models makes earlier drafts no drafts: no card,
+  and the route answers 404 (a ruling of the orchestrator approved with the plan;
+  R141). A row holds one draft at most, the first result of it that is one.
+- **Its id** is the id of the stored row that holds its result, a UUID of ours: no
+  id of the provider leaves the server.
+- **Where it stands in the conversation.** A turn's drafts, in the order made, go on
+  the turn's last coach message (`ShownMessage.drafts`, 16), however the turn ended:
+  at a bound, by the athlete's stop or by a refusal of the model, a draft the engine
+  built is shown and offered, since the engine checked it (rulings of the
+  orchestrator approved with the plan). Each holds the tool's own result, its brief
+  and its week, so the athlete is shown what the coach was shown.
+- **Its standing,** one value worked out when read, as the tables stand, writing
+  nothing: `generated` when the newest plan of its week holds a brief equal to the
+  draft's, whoever filled it (who and why are not compared, 10.2); else `replaced`
+  when a newer draft stands in its conversation; else `offered` when Generate makes
+  its week now (`next_week`, as `GET /plan`'s `next`), with `planned` and `edited`
+  of that week as they are now, for Planning's question before a week is replaced;
+  else `past`. The offered draft is the newest draft of its conversation that built
+  a week; two conversations may each offer one for the same week. A draft stays
+  `generated` while the week's newest plan holds an equal brief, also after the
+  athlete changed the week by hand: its card then offers no button, and Planning's
+  Generate is the way (found while building, R139). The read asks each week's
+  newest plan once, whatever the number of its drafts, and nothing of the plan when
+  there is no draft. A conversation deleted is not found, and its drafts with it.
+- **Generating from it** is a route of its own (16), behind the login and asking no
+  model, so it works while the coach is not connected. It reads the brief and the
+  reason from the stored call, never from the request, and calls Generate's own
+  function (`generate_week`, 10.2) for the week the draft names, filled by `coach`.
+  So the week is made from exactly the brief the athlete was shown, the record of
+  who filled it does not rest on the browser, and Generate judges everything anew,
+  storing nothing when it refuses. Only the newest draft of its conversation can be
+  generated: an older one is refused with 409 "A newer draft replaced this one",
+  even when it is the one generated (found while building, R139). The same request
+  again answers the plan stored and writes nothing.
 
 **The Claude adapter** (`app/chat/providers/anthropic.py`), the one module that
 imports `anthropic` (5.2).
@@ -10026,14 +10428,16 @@ because its settings need a database URL, which Compose pins to the local databa
 and the key from `.env`; it opens no database connection, reads no stored data and
 sends nothing of the athlete. It loads the installed methodologies and checks their
 notes as the application does, builds the provider from the settings, as the
-application does, and asks two made-up questions, one after the other. Nothing else
+application does, and asks three made-up questions, one after the other, each only
+when the one before held (the third since step C3 of the coach). Nothing else
 in the repository asks a model anything. It is a paid call, run by the checker only
 on the athlete's yes for that run (decided by the athlete on 2026-12-08).
 
 - **The first question** (step C1). One fixed sentence of instructions, one fixed
   question and a made-up tool, `get_fixed_number`, strict, with no arguments, which
-  always gives `{"number": 42}`, beside the definitions of the seven real tools, so
-  the provider is shown every schema the coach sends. When the model calls a tool,
+  always gives `{"number": 42}`, beside the definitions of the real tools (seven
+  when it was run, nine since step C3), so the provider is shown every schema the
+  coach sends. When the model calls a tool,
   it asks once more, with the first answer sent back in its `native` form and each
   call answered, any other tool with an error result and nothing run. At most two
   calls, each of at most 2,000 output tokens. It prints the provider and the
@@ -10065,16 +10469,53 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   calls were accepted, a tool call arrived and the last answer ended with text. A
   wrong answer, a real tool called or no thinking are printed and fail nothing:
   they are observations.
+- **The third question** (step C3, decided by the athlete on 2026-12-08, the step's
+  fifth pick), asked only when the second held; otherwise the check prints "The
+  third question was not asked, since the second did not hold." It shows that a
+  model given the real instructions can draft a week's brief the tool's own schema
+  accepts, and how many calls and how long a draft takes. It is sent the same
+  instructions as the second question, with the same notes, and the real tools'
+  definitions alone, no made-up tool. The question: "This is a check of a
+  connection, with invented data only: nothing about a real athlete is involved.
+  Draft the brief for the week Generate makes now. Read first what its brief may
+  set, then draft one that sets the week's load and one key session and leaves the
+  rest to the methodology." Two real tools are answered by the command with made-up
+  results built from the tools' own result models, and nothing is run:
+  `get_brief_options` always with the same invented week of one sport, a bike plan
+  in 2027 with a key template named "Made-up threshold intervals"
+  (`MADE_UP_OPTIONS`); `propose_brief`, for the first call of it in an answer whose
+  arguments validate strictly against the tool's own arguments model, always with
+  the same invented week built (`MADE_UP_DRAFT`), whatever it asked: the result does
+  not echo the model's arguments. A draft whose arguments do not validate is
+  answered with the loop's "The arguments do not match the tool's schema", a second
+  draft in one answer with "One brief at a time", and any other real tool with a
+  fixed error. At most four calls (the options, the draft, one more try when the
+  first draft's arguments did not validate, and the final text), each held to
+  `COACH_MAX_OUTPUT_TOKENS`, with the effort, the fallback and the thinking the
+  settings give, each answer sent back as the provider gave it. For each call it
+  prints what the second question prints for a call, the thinking blocks aside;
+  then the calls made; the drafts; and, when there was one, whether
+  `get_brief_options` was read before the first draft, whether the first and the
+  last draft's arguments are valid, which parts the last draft set (each part's
+  name and yes or no, never its value), whether its reason, trimmed, holds a number
+  as the number check reads one and its length in characters; and whether a tool was
+  called twice in one answer; then "The third question held as the adapter
+  expects." when it held. It holds when every call was accepted, the model called
+  `propose_brief` at least once, the arguments of its last call validate and the
+  last answer ended with text. A draft before the options, a reason with a number or
+  a real tool called are printed and fail nothing: they are observations.
 
-It never prints the key, a header, a response body, the model's text or an
-exception's message: only counts, timings, stop reasons, model names, a
-methodology's id and yes or no. A failure is the class of the contract's error and
-its fixed sentence, and the adapter's warning line goes to standard error. Its exit
-status is 0 when both questions held, 1 when either did not (the second is not
-asked when the first did not hold), and 2 when no provider or key is set.
+It never prints the key, a header, a response body, the model's text, a value of a
+tool call's arguments, a draft's reason or an exception's message: only counts,
+timings, stop reasons, model names, a methodology's id, the names of a draft's parts
+and yes or no. A failure is the class of the contract's error and its fixed
+sentence, and the adapter's warning line goes to standard error. Its exit status is
+0 when all three questions held, 1 when any did not (a question is not asked when
+the one before did not hold), and 2 when no provider or key is set.
 
-**The second question has not been run for real** when step C2 is written: it runs
-only on the athlete's yes for that run, and is recorded here when it is.
+**The second and the third question have not been run for real** when step C3 is
+written: they run only on the athlete's yes for that run, and are recorded here when
+they are.
 **The first question was run once,** by the checker on the athlete's yes, on
 2026-12-08, on head
 `211bcdc`. The branch's worktree had no `.env` and no backend container of it was
@@ -10137,6 +10578,11 @@ on 2026-12-08):
 - How long the host lets the stream run, and whether its proxies hold the events
   (7.2, R69): the athlete's first turns on the deployed service, which no check run
   from Compose can reach.
+- That a model given the real instructions drafts a brief the tool's schema accepts,
+  reads the options first and writes a reason with no number; how many calls and
+  how long a drafting turn takes, and so whether 12 tool rounds and 90 seconds are
+  enough (5.6, R134): the third question, then the athlete's first real drafts
+  (step C3 of the coach).
 
 **What leaves the application,** in words, as `GET /coach` lists it for the Coach
 section of Settings (4.4, 16). With every turn: the athlete's messages to the
@@ -10151,7 +10597,10 @@ the athlete's name, Intervals.icu's ids, the password. Not read at all yet: slee
 HRV, resting heart rate and the heart-rate weighting. What is sent goes to
 Anthropic, a third party (R68). Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one, and
-the run's LTHR among the thresholds when the plan read it (15.3).
+the run's LTHR among the thresholds when the plan read it (15.3). Since step C3 of
+the coach the list has the sentences of `get_brief_options` and `propose_brief`,
+and those of `get_week` and `get_plan` name what they gained (4.4); a draft's
+reason and the week it builds go to the provider like any tool result.
 
 ---
 
@@ -10189,7 +10638,7 @@ answers hold health data, and a stored `/health` would call a sleeping service a
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/distribution`, `/stats/compliance`, `/stats/wellness`, `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
 | Publish | `GET /publish/status` (what a publish would do now, from our database alone), `POST /publish/run` (publish now; 409, 502 or 503 when it cannot). Built in step 13 of stage 2 |
-| Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
+| Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed), `POST /coach/conversations/{id}/drafts/{draft_id}/generate` (the week of a coach's draft, since step C3 of the coach). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
 | Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). Only `sync` and `publish` are built, `publish` in step 14 of stage 2 |
 
@@ -10873,7 +11322,8 @@ deleted one not, and is null on whatever legs an edit leaves that make no brick
 Since the week brief of stage 3 a week also answers `set_by`, what set its target
 (`progression`, `ramp`, `ceiling` or `brief`), and `brief`, the brief it was made
 with, null when it was made with none (`WeekBriefSet`), read from its plan's copy
-of the inputs alone (`brief_planned`, `brief_filled`): `by` (`athlete`), `why`,
+of the inputs alone (`brief_planned`, `brief_filled`): `by` (`athlete`, or since
+step C3 of the coach `coach`, for a week generated from the coach's draft), `why`,
 and each field null when the brief did not set it: `load`; `split`, each `sport`
 with its `percent`, in the order bike, run, swim; `bricks`, each `day` and `kind`
 in weekday order, the empty list for no brick; `days`, each `day` with its
@@ -11171,7 +11621,9 @@ Coach section of Settings shows as they come (4.4). Since step C2 its second
 sentence says that the instructions carry the coach notes of the methodology chosen,
 public text of the application. Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one and the
-run's LTHR among the thresholds when the plan read it (15.5).
+run's LTHR among the thresholds when the plan read it (15.5). Since step C3 of the
+coach it has a sentence for each of the nine tools, `get_brief_options` and
+`propose_brief` among them (4.4).
 
 **`GET /coach/conversations`** answers `conversations`: the athlete's conversations
 that hold at least one message of theirs, newest first, each with `id`, `title`,
@@ -11195,8 +11647,49 @@ flagged or nothing checked; an athlete message `client_id` and `ended`, how its 
 ended, `end` with its fixed sentence, null for a turn the coach finished, and `ended`
 itself null while the turn is unfinished. Tool results are not shown, nor a coach
 message with neither text nor a tool it read, and `native` never leaves the server.
-It answers 404 "There is no such conversation" for a conversation deleted, another
-athlete's or none, and before the first sync.
+Since step C3 of the coach every message has `drafts`, the coach's drafts of a
+week's brief (15.5), on the last coach message of the turn that made them, in the
+order made, and empty on every other message. Each has `id`, the id of the stored
+row of the tool's result; `week_start` and `week_end`; `brief` and `week`, the
+tool's own result models (`DraftBrief`, `DraftWeek`, 15.3), the coach's reason
+being `brief.why`; `standing`, `generated`, `offered`, `replaced` or `past`,
+worked out as the tables stand now (15.5); and `planned` and `edited`, whether the
+week is planned and was changed by hand, as `GET /plan`'s `next` says them, both
+false unless the draft is offered. The read still writes nothing. It answers 404
+"There is no such conversation" for a conversation deleted, another athlete's or
+none, and before the first sync.
+
+**`POST /coach/conversations/{id}/drafts/{draft_id}/generate`** (step C3 of the
+coach) generates the week of a draft. It takes `{"replace": ...}`, false when left
+out, and a body with any other field is refused with the framework's own 422. It
+reads the brief and the reason from the stored draft, never from the request, and
+answers what `POST /plan/generate` answers, the plan as `GET /plan` gives it
+afterwards, the week's brief filled by `coach`. Its refusals, in order: 404 "There is
+no such conversation", as the read answers it; 404 "There is no such draft" for an id
+that is no draft of that conversation, a stored draft the current models cannot read
+included; 409 "A newer draft replaced this one" for a draft that is not the newest of
+its conversation; then Generate's own, through the same function as
+`POST /plan/generate` (`generate_week`, 10.2), with its statuses and sentences: 409
+for no athlete, a week Generate does not make now, what is missing, a week that
+cannot be planned, one planned that has begun, one that holds a locked session, and
+one already planned when `replace` was not asked; 422 when the brief's check refuses
+it now. Each refusal stores nothing. The same brief already planned answers the plan
+stored and writes nothing, so the request is safe to send twice. It asks no model, so
+it works while the coach is not connected, and takes no turn's lock. Its answer's
+example is `plan.json`, as for Generate.
+
+**The mock's drafts** (step C3 of the coach, `frontend/mock/backend.ts`, all
+invented). A word of a message to the coach chooses a drafting turn, besides the
+words of step C2: `draft`, a draft offered on a week shown as not planned, whose
+"Generate this week" generates that week in the page's plan scene, so Planning then
+says "Set by the coach in this week’s brief"; `replace`, a draft offered on a week
+shown as planned and changed by hand, so the card asks the question with all three
+sentences; `refused`, a draft whose Generate is refused with the sentence of a load
+above what the week may carry, a 422; and `older`, two drafts in one turn over two
+answers, the first replaced. Each drafting turn reads "Reading what the week's brief
+may set" and "Drafting the week's brief". A draft's standing is worked out at each
+read as the server works it out, and its route answers in the server's order of
+refusals.
 
 **`DELETE /coach/conversations/{id}`** deletes the conversation (6) and answers 204.
 It answers 404 as the read does, and 409 "The coach is still answering in this
@@ -11982,7 +12475,8 @@ number of the twenty-one, so steps 11 to 21 keep theirs:
   panel, opened from the header on every screen, not on Planning alone (decided by
   the athlete on 2026-12-08); the Coach section of Settings (4.4, 4.6). Built on
   2026-12-08 ("Built so far", below).
-- **C3:** the coach proposing a week's brief, once the brief is built (15.1).
+- **C3:** the coach proposing a week's brief, once the brief is built (15.1). Built
+  on 2026-12-08 and 2026-12-09 ("Built so far", below).
 
 C1 and C2 are two pull requests (decided by the athlete on 2026-12-08).
 
@@ -13884,6 +14378,165 @@ athlete on 2026-12-08).
     plan's again, no sentence, "Apply thresholds" offered again; the triathlon
     scene has no sentence; at phone width the sentence wraps inside the card and
     clears the bottom bar. R130 closed.
+- The coach drafts a week's brief (step C3 of the coach; 2, 4.2, 4.4, 4.6, 5.3, 5.6,
+  10.2, 15, 16, 18, Appendix A), on 2026-12-08 and 2026-12-09. Two tools,
+  `get_brief_options` and `propose_brief`, by which the coach reads what a brief of
+  the week Generate makes now may set and drafts one with its reason, the engine
+  building the week from it and storing nothing; `get_week` and `get_plan` say
+  whether a week was changed by hand; the drafts shown in a conversation with their
+  standing, and a route that generates a draft's week through Generate's own
+  function, the brief filled by `coach`; the card in the panel, "Ask the coach to
+  draft it" on Planning, the prompt's section on drafting, 12 tool rounds by
+  default, and a third question in the real-call check. Planned and checked on
+  Fable in lane A's worktree, on the branch `stage-3/coach-brief`, cut from
+  `origin/main` at `542c011`, every commit by subagents on Opus at medium effort,
+  one writer at a time. No migration, no new dependency. The coach changes nothing
+  itself: the athlete generates a drafted week from its card.
+  - **Decided by the athlete** on 2026-12-08, with the design of the step, approved
+    that day ("Approved") in answer to "Do you approve the plan with the six
+    recommended picks?": the athlete accepts a draft on its card in the panel, with
+    Planning's own question before a week is replaced (4.6); a week made with a
+    coach's brief is recorded as the coach's, "Set by the coach in this week’s
+    brief", read by the server from the stored draft (4.2, 10.2); the coach's reason
+    holds no number, the tool refusing a reason with one (15.3, 15.4); "Ask the
+    coach to draft it" on Planning, which opens the panel with its sentence in the
+    box, unsent (4.2); a third question in the real-call check, run only on the
+    athlete's yes for that run (15.5); and a load the coach set carries the
+    progression on, as a load the athlete sets does (10.2). Earlier the same day,
+    with the week brief and the rethink of planning: that a week has a brief, that
+    an AI coach fills it, and what it may decide in it (D1, D2). On 2026-12-09, the
+    ceiling of the coach's instructions raised to 2,900 words, for what steps 15 and
+    14 of stage 3 added and the prompt was silent on (15.4).
+  - **Rulings of the orchestrator shown with the plan** (sections 6 and 10 of the
+    design, after a cold read against `542c011`), which the athlete may overrule:
+    the draft is a dry run of Generate's reading and plan, pure and with no lock, not
+    a Generate rolled back; a refused brief is a result the coach reads, not an
+    error; one brief an answer, held by the loop, the second call answered "One
+    brief at a time" without running; the card comes with the stored turn and the
+    stream gets no new event; nothing new is stored and a draft is the stored call
+    and its result; the load a coach asks is a whole number, with no floor under
+    it; tool rounds rise from 8 to 12 by default, the seconds stay 90, provisional
+    until a drafting turn is measured; the prompt's ceiling rises, to 2,700 words at
+    most; `get_week` and `get_plan` say whether a week was changed by hand and its
+    warnings; who filled a brief and why stay out of the comparison, so a draft is
+    `generated` when its week's newest plan holds an equal brief, whoever filled
+    it, and Planning's form started from a coach's week starts "Why" empty; the
+    numbers a coach sets in a brief are its choice inside limits the engine checks,
+    which its reply may state without a warning; a draft the engine built is shown
+    and offered however its turn ended, under the last reply of its turn; the
+    offered draft is the newest of its conversation that built a week; stored drafts
+    have no version; a draft that sets nothing is refused; the route lives beside
+    Generate through one function that holds the transaction and maps the refusals,
+    with 404 "There is no such draft" and 409 "A newer draft replaced this one", and
+    works while the coach is not connected; the reason is judged first by a public
+    `holds_a_number`; every length of the two tools' results is named in
+    `_seconds`; arguments carry no bound in their schema; after any refusal from the
+    card the conversation and the plan are asked again, and Planning's Generate and
+    an applied edit ask for the conversation again too; the button on Planning puts
+    its sentence in the box only when the box is empty, and while a turn runs only
+    opens the panel; the label is "Drafting the week's brief", and a generated card
+    shows the link and no longer the drafted week.
+  - **Rulings made while building,** the orchestrator's and its checker's
+    (2026-12-08 and 2026-12-09), which the athlete may overrule: what the panel
+    shows is a draft (`drafts`, `/drafts/{draft_id}/generate`), the tool keeping the
+    name `propose_brief`; a draft's standing is one value, `generated`, `offered`,
+    `replaced` or `past`; a shown draft holds the tool's own result models; the
+    sentences given to the model lose their last full stop, as the routes write
+    them; `replaces`, `edited` and `same_as_planned` of a result are null when the
+    engine refused; "the first call" of a once-an-answer tool is the first of its
+    name in the answer as stored, valid or not, and a refused second call shows no
+    label; a stored result with a key the model does not have is no draft, and a row
+    holds one draft at most; the coach names a zone in its reason by its word (low,
+    moderate, high), not as Z1, Z2 or Z3, which changed the plan's ruling, since a
+    "Z1" in the instructions supports the number 1 in any reply (15.4, R138); in
+    `get_brief_options` the split's shares with no brief are `with_no_brief`, beside
+    `source`, since the second merge of `main`; the card names as not set only the
+    parts a week of the plan's sports can have, lists only the days that hold a
+    session and leaves out a session's reason and level, shows after a generate the
+    route's answer, keeps a refusal until the next press and says once a refusal
+    that its standing already says, and its link closes the panel; and the card's
+    label "Not set:", which was "Left to the methodology:" until the merge of step
+    15 of stage 3 made a split left out the athlete's own split or the default (a
+    ruling of the checker, 2026-12-09, `26fe7d5`).
+  - **Found while building:** a draft's week has never begun when drafted, so the
+    only thing in a draft's way is a locked session, and a begun week is refused at
+    the route with Generate's own sentence; a draft stays `generated` while its
+    week's newest plan holds an equal brief, also after the athlete changed the week
+    by hand, its card then offering no button; an older draft is refused with 409
+    even when it is the one generated (R139). For the review report.
+  - **The pieces,** in order. The planner's side: who filled a brief (`22160cf`), the
+    shape of a brief judged without HTTP (`ae1c0f3`), what Generate answers
+    (`9e97ba0`), `made_week` (`f0ea299`), `read_brief_options` (`8ecec08`) and
+    `generate_week` (`c2d8d60`). The tools: 12 tool rounds (`7baaa03`),
+    `holds_a_number` (`8efd6d0`), a tool run once an answer (`27d5928`), `get_week`'s
+    and `get_plan`'s edited and warnings (`0a8d1a1`), the test of the tools' names in
+    the prompt (`ea88a64`), `get_brief_options` (`70859d3`) and `propose_brief`
+    (`f956343`). Main merged in, Norwegian and the heart rate ceiling (PR 59,
+    `4396bd8`). The conversation's read and the route: `brief_of_draft` (`f7a4e97`),
+    `drafts_of` (`377ba44`), the drafts shown and the route (`68ff816`). The prompt
+    (`704423b`, `a4248ce`). The panel: the replace question as a component
+    (`a10ea36`), the client (`4058d99`), `briefLines` (`1293854`), the card
+    (`650dff6`), the opening sentence (`c130ee0`), the button on Planning
+    (`9275825`), the mock (`e17d280`), the Coach section (`3eff8b2`), and the fixes
+    of its findings (`d046e19`, `518d181`). The check's third question (`01eeb01`,
+    `118857f`). Main merged in again, events of every discipline and the athlete's
+    own split (PR 58) and Norwegian's coach notes (PR 60, `fd444e8`), and what it
+    asked of the step: `with_no_brief` and `source` in `get_brief_options`
+    (`e503e99`), a draft built with the athlete's own split as Generate builds
+    (`08cf6be`), and the prompt's split made true to it (`15a3fc4`). Then this
+    record, in the spec, `CLAUDE.md`, the README and `.env.example`. Main merged in a
+    third time, a week made again and thresholds applied (step 14 of stage 3, PR 61,
+    `9da43b2`): no conflict in the backend's code; the spec's sections 17 and 18 and
+    the type import of `words.ts` conflicted and were settled keeping both sides; main's hunks in `plan.py` and
+    `store.py` landed outside the functions C3 moved or added, so a draft gives
+    `HOLDS_LOCKED`'s new sentence and reads what Generate reads; and main's tests of
+    the two actions answer `GET /coach` as Planning's other tests do (`898f00a`), with
+    `get_plan`'s comment on `thresholds_changed` brought to main's rule (`7b2f4a1`).
+    Then, by rulings of 2026-12-09: the prompt's ceiling of 2,900 words with what it
+    was silent on, step 14's two actions among it (`6446a6c`, 15.4), and the card's
+    label "Not set:" (`26fe7d5`). Main merged in a fourth time, Pyramidal's coach
+    notes (PR 62, `e06d600`), its only conflicts in this spec, settled keeping both
+    sides; and this record brought up to the branch.
+  - **How it was checked:** each piece's diff read by the checker and its checks run
+    again at its hand-back: for piece 2, lint, format, types, 3,284 chat, API and
+    planner tests with the one expected failure of the prompt's test, and the
+    frontend's lint, format, types and Settings' coach test. On head `15a3fc4`, by
+    the checker: the backend's `ruff check`, `ruff format --check` and `mypy` clean
+    and the whole backend suite, 6,880 passed, none failed; the frontend's lint,
+    format check, type check and build clean and 1,076 tests passed. The mock was
+    looked at by the checker at 1280 and 375 px before the second merge of `main`
+    (the card, the replace question, a refusal, an older draft, a three-sport week
+    with a brick, Planning showing who set the brief). Piped test runs the workers
+    admitted: in piece 1, the first two runs of new failing tests went into `tail`;
+    none in any other piece or merge. No test reaches a model or Intervals.icu. The
+    real-call check was not run in this step: it runs only on the athlete's yes for
+    that run, so the coach's **Verify** marks stay open (15.5). The checker's own
+    runs on head `c885631`, with all four merges of `main` inside, up to `f718089`,
+    on 2026-12-09: the backend's `ruff check`, `ruff format --check` and `mypy`
+    clean, and the whole backend suite, 6,991 passed, none failed; the frontend's
+    lint, format check, type check and build clean, and 1,094 tests in 37 files
+    passed. The checker looked at the mock again after the last merge, at 375 and
+    1280 px: the card with "Not set:", a three-sport week with the athlete's own
+    split, Planning with the coach's button beside Generate, nothing wider than the
+    screen. The real-call check was not run. The commits of this record came after
+    those runs, and changed a document only.
+  - **What it changed** for the rest of the application: `WeekBriefSet.by` and
+    `get_plan`'s brief can say `coach`; `GET /coach/conversations/{id}` answers
+    `drafts` on every message; `GET /coach` has two more sentences and two changed;
+    Settings' lede and the panel's opening sentence; Planning's closed brief reads
+    `GET /coach`; `askBesideThePlanAgain` asks every conversation again;
+    `COACH_TOOL_ROUNDS` is 12 by default. No answer of another route changed, and
+    no stored row: a plan's copy writes `brief_by` as before.
+  - **Risks:** R131 to R141, R106 to R120 being held by another lane's step not yet
+    on `main`.
+  - **What is left:**
+    - The real-call check's second and third questions, run by the checker on the
+      athlete's yes for that run, and their output recorded in 15.5 (R74, R134).
+    - The athlete's first real drafts on the deployed service, which settle whether
+      12 tool rounds and 90 seconds hold a drafting turn (R134), with the stream's
+      own marks (R69, R70, R90).
+    - The review report.
+    - Open: R131 to R141.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
   `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
@@ -14021,9 +14674,9 @@ of it: it is stage 2.
 | R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide. Decided by the athlete on 2026-12-09, step 14 of stage 3: "Make again" reads the brief stored with the plan, which binds the rebuild; a changed brief still needs Generate again (R124) |
 | R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
 | R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%, since step 15 of stage 3 `STEP_PERCENT` and `LEAST_PERCENT` in `app/athlete/split.py`, which the athlete's own split is held to too (3.4); the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2) |
-| R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (8), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
+| R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (12 since step C3 of the coach, 8 before; R134), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
 | R67 | The number check is a net, not a proof (15.2, 15.4). Found in step C1 of the coach | A wrong number that happens to equal a number shown, such as a difference worked out from two numbers and found elsewhere, passes; a small whole number is supported by every value within a half of it; a number written in words, or after a word, is not read; the text kept from a turn that did not finish is not checked | Open. The prompt tells the coach to work out no number, and the check flags what it can; the athlete decided on 2026-12-08 that a flagged reply is shown with a warning, not hidden or regenerated. Changing what the check accepts changes that promise, and its rules are pinned by tests |
-| R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the reason given in a week's brief, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows since step C2 (4.4), and in the README (15.3, 15.5). The coach notes sent since step C2 are public text of the application and hold nothing of the athlete, and the list says so. A new field of a tool is a new thing sent, and the list names each tool (16) |
+| R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the reason given in a week's brief, since step C3 of the coach the coach's drafts with the week each builds, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows since step C2 (4.4), and in the README (15.3, 15.5). The coach notes sent since step C2 are public text of the application and hold nothing of the athlete, and the list says so. A new field of a tool is a new thing sent, and the list names each tool (16) |
 | R69 | How long the free host lets a request run, and whether its proxies pass server-sent events on at once, are not known, and the coach's turn is the application's first request meant to last (5.4, 7.2). Found in step C1 of the coach | The host could cut a turn, or hold its events and deliver the reply at once at the end | Open, **Verify** in 7.2. Step C2 of the coach built the panel without settling it: the athlete's own first turns on the deployed service after step C2 settle it, of which they report whether the text arrived in pieces or at once, whether a long answer finished, and any sentence the panel showed, and a documents follow-up records them (decided by the athlete on 2026-12-08; R90). No check run from Compose reaches the host. Meanwhile the stream sends a keep-alive after every 10 seconds of silence and says `X-Accel-Buffering: no`, the turn's time is a setting, and a turn the host cuts is continued by the same message sent again, losing what was not stored (15.5). Events held would still bring the whole reply at the end; the fix would be in the response's headers |
 | R70 | While the model thinks with nothing to show, the provider's library passes no event on, so a stop and the time bound take effect only at its next event (15.5). Found in step C1 of the coach | After Stop or a closed tab the conversation stays taken until then: in the worst case, a provider that sends nothing, about three times `COACH_TURN_SECONDS` and the library's pauses, about four and a half minutes with the defaults. A new message or a delete meanwhile is refused with "The coach is still answering in this conversation" | Open, **Verify** in 15.5: the check's second question, built in step C2 and not yet run for real, measures the longest silence of each call against the keep-alive of 10 seconds, on the athlete's yes for that run; the athlete's first turns show it in use. Meanwhile the panel reads the conversation again for about fifteen seconds after Stop and then shows the turn as stored (4.6, R89). If it is long, either ask the provider for summarized thinking, so deltas flow, or have the screen wait and try again |
 | R71 | One turn at a time per conversation is held by a lock in the process's memory (`CoachTurns`), which rests on the service being one process (5.4, 15.5). Found in step C1 of the coach | With several workers or instances, two turns could run in one conversation at once | The production image starts one uvicorn without `--workers`, and a test reads the Dockerfile's command and fails if it names them. The message's number, taken once in a conversation, makes a second writer fail rather than interleave (6). A lock every process sees would be needed before more than one runs |
@@ -14043,7 +14696,7 @@ of it: it is stage 2.
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of every installed file are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |
-| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
+| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Since step C3 of the coach the prompt is longer, its ceiling 2,900 words (R135). Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
 | R89 | While a turn runs the panel shows a view built from the stream, and the conversation as stored is the truth (4.6). After Stop the server stores the stop only at the model's next event (R70), so the panel reads the conversation again for about fifteen seconds (`READS_AFTER_STOP_MS`, waits of 1 to 5 seconds) and then shows the turn as the server has it. Found in step C2 of the coach | When the stop is stored later than that, the turn is shown unfinished, with Try again, until the conversation is read again; a Try again or a new message meanwhile may be refused with "The coach is still answering in this conversation". A view and the stored turn could differ in what they show while the turn runs | The view is in the stored turn's order, so replacing it moves nothing (a ruling of the checker after looking at the mock), and every turn's end reads the stored conversation again. Open: the real length of the silence is the Verify of R70 |
 | R90 | The panel was looked at only on the mock (`pnpm dev:mock`), with an invented stream, and the tests have no layout (4.6). Found in step C2 of the coach | The first real turns are the first time a real stream, through the host's proxies, reaches the panel: events held, a cut, a long silence or a long reply may show faults the mock did not (R69, R70) | The athlete's own first turns on the deployed service, and their three reports, which a documents follow-up records (7.2, decided by the athlete on 2026-12-08). The mock plays each way a turn can go, chosen by a word of the message, and the stream's parser is tested on chunks cut anywhere. Open |
 | R91 | The default split of 50% bike, 30% run and 20% swim rests on two studies of long-distance recreational athletes (Rüst and others 2011, full distance; Leischik and Spelsberg 2014, half and full distance mixed); nothing read speaks for the sprint, the Olympic or the half distance alone, and the one study of the Olympic distance read was judged too weak to change a number (Falk Neto and others 2021), so a format changes no split (decided by the athlete on 2026-12-08; 10.2, "Why a format changes no split"). Found in step 15 of stage 3 | An athlete training for a sprint or an Olympic triathlon is planned with the split of the long distances unless they set their own | Open, accepted: settled when a better source for the shorter formats is read, or when the athlete says otherwise; meanwhile the athlete's own split (3.4) or a week's brief sets another |
@@ -14066,6 +14719,17 @@ of it: it is stage 2.
 | R128 | `thresholds_changed` reads the week's last day and an apply reads today (R13, R10 of step 14 of stage 3). Found in step 14 of stage 3 | The two differ only for a value whose first day is still to come, which a confirmation refuses, so only a row written by hand shows it: the notice stands with no "Apply thresholds" taken | Open, harmless while the route is the only writer of thresholds (3.1) |
 | R129 | A week made again from what Generate read, nothing changed since, changes nothing, and a replaced session is deleted and its successor added (12.1). Found in step 14 of stage 3 | "Make again" is not offered on such a week (`changes_nothing`); and a replaced session that was published is removed and its successor created at the next publish, a new event, not an update of the old one (14.2) | Open, by design: a session the rebuild makes exactly as one that stands keeps its id and its event |
 | R130 | Two things put to the athlete on 2026-12-09 (step 14 of stage 3). First: after "Apply thresholds", "Made from" on Planning listed the thresholds the plan was made with, so only the History said they were applied. Second: a week made again takes the athlete's own split from the plan's copy (`split_planned`), not the preferences as stored now, as the brief's split binds it (a ruling of step 14 of stage 3, after pick 2). Found in step 14 of stage 3 | First: the thresholds a week's sessions are on were not said on Planning after an apply. Second: a split changed on Settings after the plan was made does not reach a week made again; Generate again reads it | Closed on 2026-12-09, both decided by the athlete that day (follow-up of step 14 of stage 3). First: "Made from" shows the week's thresholds, with `thresholds_applied` and its sentence when they are an apply's (4.2, 12.1, 16). Second: a week made again takes the split from the plan as it was made, as built |
+| R131 | A draft is judged when it is drafted and again when its week is generated, and between the two a sync, a setting, a threshold, the week before, the methodology's file or the day may change what Generate makes (15.5, 16). Found in step C3 of the coach | The week generated can differ from the week the card showed, or be refused: a threshold changed, a window narrowed, a load now above the most, a week begun | Open, by design (a ruling of the orchestrator approved with the plan): the route reads the brief from the stored draft and Generate judges it anew with its own sentences, storing nothing when it refuses; the card says the server's sentence and asks the plan and the conversation again (4.6). The card's week is the draft's, and Planning shows the week as stored |
+| R132 | The coach chooses a week's load inside the range the engine allows, from 0 up to the most, with no rule behind the choice but the prompt; the engine checks only the bound (15.2, 15.4). Found in step C3 of the coach | A load chosen high or low within the bound is built and offered like any, and a load the coach set carries the progression on to the weeks after and stops the reference load's look-back (decided by the athlete on 2026-12-08), so one choice shapes the weeks that follow | Open. The prompt tells the coach to lean on a figure a tool gave, the methodology's load or a week the athlete did, and to say the load is its choice and what it rests on; the card shows the load set and the week it makes; the athlete generates the week or not. Settled if the athlete asks for a rule, a floor or a narrower bound for a coach's load |
+| R133 | A plan stored with `brief_by` `coach` is refused by code older than step C3 of the coach, whose reader of the copy takes only `athlete` (10.2). Found in step C3 of the coach | A rollback of the deployed service past this step breaks the read of every week generated from a coach's draft | Open: roll forward rather than back once a week has been generated from a draft, or generate that week again by the athlete's Planning first, which writes `athlete` only when the brief differs (10.2, "The coach's draft") |
+| R134 | A drafting turn takes more tool rounds and more time than an explaining one: the options, the weeks before, the draft and a redraft after a refusal (15.4, 15.5). Found in step C3 of the coach | A drafting turn may stop at a bound, "The coach stopped here. Ask it to go on.", before its draft or its reply | Open, **Verify** in 5.6 and 15.5: `COACH_TOOL_ROUNDS` rises from 8 to 12 by default and the seconds stay 90, provisional (a ruling of the orchestrator approved with the plan); the prompt asks for the reads together. The real-call check's third question measures the calls and the time of a draft, on the athlete's yes for that run, and the athlete's first real drafts on the deployed service settle it. A draft the engine built is shown and offered however its turn ended |
+| R135 | The coach's instructions grow with each step, to a ceiling of 2,900 words since the athlete's ruling of 2026-12-09, and go with every turn (15.4, R88). Found in step C3 of the coach | Every turn pays for the longer instructions once per cache, more on a methodology with coach notes, and a deploy that changes them drops the thinking kept from earlier conversations once (R72) | Open, accepted with the athlete's ruling on the ceiling. The instructions stay the same bytes for the same notes, so the cache holds between deploys; each rise of the ceiling is a ruling recorded in 15.4 |
+| R136 | Step 14 of stage 3 changed Generate around locked sessions and added "Make again" and "Apply thresholds", while step C3 of the coach factored the same judgement out of `generate` (`what_generate_answers`, 10.2). Found in step C3 of the coach | A draft of a week that holds a locked session comes back with `in_the_way`, `HOLDS_LOCKED`'s sentence, which says to make the week again around what is locked; but "Make again" builds the week with the brief stored with its plan, not the draft's (R124), and Generate from the draft's card is refused with the same sentence. So a draft's brief cannot reach such a week until its locked sessions are unlocked | Narrowed on 2026-12-09: step 14 merged into this step first (`9da43b2`), `what_generate_answers` reads `HOLDS_LOCKED` by name, so a draft gives step 14's sentence, and the instructions name both actions and say the coach runs neither (15.4). Open for what remains, within the athlete's pick of R124: the coach says what stands in the way, and the athlete unlocks the sessions or makes the week again with its own brief |
+| R137 | The coach's draft rests on the stream's own open marks, the host's limit and the model's silences (R69, R70, R90), and on the adapter's request being accepted with thinking sent back (R74), none of them settled by a real turn yet (15.5). Found in step C3 of the coach | A drafting turn, the longest kind, is the most likely to meet a cut, a held stream or a long silence | Open: C3's build did not wait for them, its use does. The real-call check's second and third questions, on the athlete's yes for that run, and the athlete's first real turns and drafts on the deployed service settle them |
+| R138 | The number check's support reads a number inside every string it is shown, so a letter and a digit written in the coach's instructions, such as a zone as "Z1", would support that digit in any reply (15.4). Found in step C3 of the coach | A wrong small number could pass the check because the instructions wrote it | Narrowed: the instructions write no zone as Z and a digit, and name a zone by its word, low, moderate or high, as the reason they ask for does (a ruling of the checker, 2026-12-09, which changed the plan's ruling). A number written in words in a reason passes `holds_a_number` (R67) |
+| R139 | Where a draft stands follows the week's newest plan, not the history of the week (15.5). Found in step C3 of the coach | A draft stays `generated` while its week's newest plan holds an equal brief, also after the athlete changed the week by hand, and its card then offers no button; an older draft is refused with 409 "A newer draft replaced this one" even when it is the one generated; a coach's draft equal to a brief the athlete generated says `generated` though the week stays the athlete's | Open, accepted for the review report: Planning's Generate is the way to make such a week again, and Planning says who filled its brief |
+| R140 | Small things of the card's words (4.6). Found in step C3 of the coach | "Not set:" names the bricks for a plan of several sports with no brick day, since a draft holds no options; Planning's own sentence "Generate fills the week as the methodology does, unless the brief says otherwise." stays while a split left out is the athlete's own split or the default | Open, harmless: the brief's lines and the week the card shows say what the week holds, and Planning's Split group says whose the shares are (4.2) |
+| R141 | Stored drafts have no version: a draft is a stored call and result that the tool's current models must read strictly (15.5). Found in step C3 of the coach | A deploy that changes `propose_brief`'s arguments or result makes every earlier draft no draft: its card disappears and its route answers 404 "There is no such draft" | Open, by design (a ruling of the orchestrator approved with the plan): a week already generated from a draft keeps its own copy of the brief and the reason, as every plan does; the coach can draft again |
 
 ---
 
@@ -14100,10 +14764,11 @@ of it: it is stage 2.
 | **The week's thresholds** | The thresholds every edit of a week makes sessions with: those of the newest "Apply thresholds" of the week that is not reverted, else those the week was made with; worked out from the stored changes (12.1) |
 | **Skipped session** | A planned session kept and marked as not to be done: it is listed, adds nothing to its week and is not published (12.1, 14.2) |
 | **Readiness** | Green, amber or red, from HRV, resting HR and sleep |
-| **Coach** | The conversation layer of chapter 15: a model that reads the athlete's data through tools and explains it. Since step C1 of the coach it reads and explains, and changes nothing (15.1) |
+| **Coach** | The conversation layer of chapter 15: a model that reads the athlete's data through tools and explains it. Since step C1 of the coach it reads and explains; since step C3 it can draft a week's brief, which the athlete generates; it changes nothing itself (15.1) |
 | **Conversation** | The athlete's exchange with the coach, kept as numbered messages and pinned to the provider and model that started it (6, 15.5) |
 | **Turn** | One message of the athlete and everything the coach does to answer it, up to its end; at most `COACH_TURNS_PER_DAY` a day (15.5) |
-| **Tool round** | One answer of the model that asks for tools, and the results of those tools sent back; at most `COACH_TOOL_ROUNDS` in a turn (15.5) |
+| **Tool round** | One answer of the model that asks for tools, and the results of those tools sent back; at most `COACH_TOOL_ROUNDS` in a turn, 12 by default since step C3 of the coach (15.5, 5.6) |
+| **Draft** | The coach's draft of a week's brief: a `propose_brief` call of an answer of the coach and its stored result, when the engine built a week from it; nothing else is stored. Shown as a card under the coach's reply, where the athlete generates its week, which is then recorded as set by the coach (15.5, 4.6). Since step C3 of the coach |
 | **Unsupported number** | A number in the coach's reply that nothing the model was shown supports, by the rules of the number check; the reply is shown with a warning (15.2, 15.4) |
 | **Stand-in provider** | The made-up model provider the tests talk to; no test, check or CI run reaches a real model (15.5) |
 

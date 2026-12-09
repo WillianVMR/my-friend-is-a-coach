@@ -19,6 +19,7 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -106,6 +107,7 @@ const session = (changes: Partial<HistorySession>): HistorySession => ({
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),
@@ -191,6 +193,7 @@ describe('the History of a week', () => {
     })
     const calls = stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [PLAN]: json({
         ...planExample,
         today: '2026-12-09',

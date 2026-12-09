@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     coach_fallbacks: bool = True
     # The bounds of one turn and of a day, each held to the range in _COACH_BOUNDS.
     coach_turn_seconds: int = 90
-    coach_tool_rounds: int = 8
+    coach_tool_rounds: int = 12
     coach_max_output_tokens: int = 16000
     coach_turns_per_day: int = 50
 
