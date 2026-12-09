@@ -616,7 +616,7 @@ class PlannedSession(Base):
 
 
 class PlannedSessionDrift(Base):
-    """What the check for outside edits found of a published session (spec 14.4, migration 0027).
+    """What the check for outside edits found of a published session (spec 14.4, migration 0028).
 
     One row a session at most, and only while its event is not as sent:
     `differs`, with the fields that differ (codes of
@@ -656,7 +656,7 @@ class PlannedSessionDrift(Base):
 class PublishCheck(Base):
     """When the athlete's calendar was last read for the check for outside edits (spec 14.4).
 
-    One row an athlete at most (migration 0027, step 21 of stage 3).
+    One row an athlete at most (migration 0028, step 21 of stage 3).
     """
 
     __tablename__ = "publish_check"

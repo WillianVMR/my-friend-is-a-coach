@@ -1,4 +1,4 @@
-"""What the check for outside edits stores (spec 14.4, migration 0027; step 21 of stage 3).
+"""What the check for outside edits stores (spec 14.4, migration 0028; step 21 of stage 3).
 
 Every value here is made up: the session, the hash, the times.
 """

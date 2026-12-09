@@ -1260,7 +1260,7 @@ both sides on every push.
   It names no write and writes none of the five published columns.
   `app/publishing/answers.py` (`give`) is the only writer of `answer` and
   `answered_at`, under `lock_athlete`, only where the answer differs; a session a
-  publish no longer sends takes neither answer. Two tables, migration 0027:
+  publish no longer sends takes neither answer. Two tables, migration 0028:
   `planned_session_drift` (one row a session, only while not as sent) and
   `publish_check`. A session says what was found as `edited_outside` (kind,
   fields, answer, `takes_answer`), read for a period in one query with the
