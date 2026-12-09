@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { logout, sessionQueryKey } from '../api/auth'
 import styles from './AppShell.module.css'
-import { CoachPanel } from './coach/CoachPanel'
+import { AskCoachContext } from './coach/askCoach'
+import { CoachPanel, type AskedOfCoach } from './coach/CoachPanel'
 import { screens } from './screens'
 
 /**
@@ -13,6 +14,9 @@ import { screens } from './screens'
  * The header opens the coach on every screen. Its panel lives here, not in a
  * page, so it stays open with its conversation from one screen to the next.
  * Nothing of it is in the address: reloading the page closes it.
+ *
+ * A screen may ask for the coach (`useAskCoach`): the panel opens with a
+ * sentence in its message box, unsent (step C3 of the coach).
  */
 export function AppShell() {
   const queryClient = useQueryClient()
@@ -21,6 +25,13 @@ export function AppShell() {
   // The panel is put on the page the first time it opens, and then kept.
   const [coachOpened, setCoachOpened] = useState(false)
   const coachButton = useRef<HTMLButtonElement>(null)
+  // What a screen last asked of the coach; a new object for each ask.
+  const [asked, setAsked] = useState<AskedOfCoach | null>(null)
+  const askCoach = useCallback((text: string) => {
+    setCoachOpened(true)
+    setCoachOpen(true)
+    setAsked({ text })
+  }, [])
 
   async function logOut() {
     await logout()
@@ -76,10 +87,17 @@ export function AppShell() {
       </header>
       <div className={styles.body}>
         <main className={styles.main}>
-          <Outlet />
+          <AskCoachContext.Provider value={askCoach}>
+            <Outlet />
+          </AskCoachContext.Provider>
         </main>
         {coachOpened && (
-          <CoachPanel id={panelId} open={coachOpen} onClose={closeCoach} />
+          <CoachPanel
+            id={panelId}
+            open={coachOpen}
+            asked={asked}
+            onClose={closeCoach}
+          />
         )}
       </div>
     </div>

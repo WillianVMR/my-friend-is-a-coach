@@ -10,12 +10,15 @@ import type {
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import {
+  coachConversationExample,
+  coachExample,
   commandsAppliedExample,
   commandsOptionsExample,
   commandsPreviewExample,
   planExample,
   publishStatusExample,
 } from '../test/examples'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -93,6 +96,7 @@ const preview = (
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(PLAN_OF_THE_WEEK),
     [WEEKS]: json({ weeks: [WEEK] }),
     [OPTIONS]: json(commandsOptionsExample),
@@ -1290,6 +1294,48 @@ describe('removing a week', () => {
       within(region).getByText('To plan it again, generate this week again.'),
     ).toBeInTheDocument()
     await waitFor(() => expect(asked(calls, '/api/v1/plan')).toBe(plans + 1))
+  })
+
+  it('after an apply has the conversation the coach shows asked for again, where a draft may stand otherwise now', async () => {
+    const user = userEvent.setup()
+    const conversation = `GET /api/v1/coach/conversations/${coachConversationExample.id}`
+    const { calls, region } = await openEditable({
+      // The coach connected, its panel opened on a conversation (step C3 of the coach).
+      'GET /api/v1/coach': json(coachExample),
+      'GET /api/v1/coach/conversations': json({
+        conversations: [
+          {
+            id: coachConversationExample.id,
+            title: coachConversationExample.title,
+            started_at: coachConversationExample.started_at,
+            athlete_messages: 3,
+          },
+        ],
+      }),
+      [conversation]: json(coachConversationExample),
+      [PREVIEW]: json(REMOVAL_PREVIEW),
+      [APPLY]: json({ ...commandsAppliedExample, week: EMPTIED }),
+    })
+    await user.click(screen.getByRole('button', { name: 'Coach' }))
+    const coach = screen.getByRole('region', { name: 'Coach panel' })
+    await within(coach).findByText(coachConversationExample.messages[2]!.text)
+    const read = asked(calls, conversation.slice(4))
+
+    await user.click(within(region).getByRole('button', { name: REMOVE }))
+    await user.click(
+      within(question(region)).getByRole('button', {
+        name: 'Preview the removal',
+      }),
+    )
+    const shown = await panel(region)
+    await user.click(within(shown).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(region).findByRole('status')).toHaveTextContent(
+      'Changed.',
+    )
+    await waitFor(() =>
+      expect(asked(calls, conversation.slice(4))).toBe(read + 1),
+    )
   })
 
   it('a week with no listed session that Generate does not make has begun: it says so, and still offers "Add a session"', async () => {

@@ -436,6 +436,13 @@
   outline-offset: 2px;
 }
 
+/* The closed brief's buttons in a row, one under the other when the row is too narrow. */
+.briefButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
 /* One group under another, each in a box of its own. */
 .briefGroups {
   display: grid;

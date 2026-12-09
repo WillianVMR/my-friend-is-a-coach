@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useCoachStatus } from '../../api/coach'
 import { planKey, usePlanningWeeks, useWeekBrief } from '../../api/plan'
 import type {
   BrickKind,
@@ -15,6 +16,7 @@ import {
   formatNumber,
   formatShare,
 } from '../../format'
+import { type AskCoach, useAskCoach } from '../../layout/coach/askCoach'
 import { useReturnFocus } from '../settings/returnFocus'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import {
@@ -99,17 +101,48 @@ export function BriefPart({
             Generate fills the week as the methodology does, unless the brief
             says otherwise.
           </p>
-          <button
-            ref={openButton}
-            type="button"
-            className={styles.quiet}
-            onClick={onOpen}
-          >
-            Fill in this week&rsquo;s brief
-          </button>
+          <div className={styles.briefButtons}>
+            <button
+              ref={openButton}
+              type="button"
+              className={styles.quiet}
+              onClick={onOpen}
+            >
+              Fill in this week&rsquo;s brief
+            </button>
+            <AskTheCoach />
+          </div>
         </>
       )}
     </div>
+  )
+}
+
+/** What the coach's message box is given by "Ask the coach to draft it". */
+const DRAFT_IT = 'Draft the brief for the week Generate makes now.'
+
+/**
+ * "Ask the coach to draft it" (step C3 of the coach): it opens the coach's
+ * panel with a sentence in its message box, unsent, and is there only when
+ * the coach is connected, as the server says, and the screen is in the frame
+ * that holds the panel. While whether it is connected is not known, nothing.
+ */
+function AskTheCoach() {
+  const askCoach = useAskCoach()
+  return askCoach === null ? null : <AskButton askCoach={askCoach} />
+}
+
+function AskButton({ askCoach }: { askCoach: AskCoach }) {
+  const status = useCoachStatus()
+  if (status.data?.connected !== true) return null
+  return (
+    <button
+      type="button"
+      className={styles.quiet}
+      onClick={() => askCoach(DRAFT_IT)}
+    >
+      Ask the coach to draft it
+    </button>
   )
 }
 

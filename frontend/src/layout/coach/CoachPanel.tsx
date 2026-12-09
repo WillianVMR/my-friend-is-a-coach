@@ -16,6 +16,11 @@ import { MessageBox } from './MessageBox'
 import { Messages } from './Messages'
 import { useTurn } from './useTurn'
 
+/** What a screen asked of the coach: a sentence for the message box. */
+export interface AskedOfCoach {
+  text: string
+}
+
 /**
  * The coach (spec 4.2, 15): a region of the page, opened from the header on
  * every screen. A column beside the screen on a wide one, a sheet from the
@@ -28,10 +33,17 @@ import { useTurn } from './useTurn'
 export function CoachPanel({
   id,
   open,
+  asked = null,
   onClose,
 }: {
   id: string
   open: boolean
+  /**
+   * What a screen last asked of the coach (`useAskCoach`): a new object for
+   * each ask. Its text goes in the message box while the box is empty and no
+   * turn runs, and the box takes the keyboard.
+   */
+  asked?: AskedOfCoach | null
   /** Close it; the focus goes back to the button that opens it, unless the athlete goes elsewhere. */
   onClose: (returnFocus: boolean) => void
 }) {
@@ -72,6 +84,15 @@ export function CoachPanel({
   })
   const running = turn.live !== null
 
+  // An ask not yet seen: its text, in the box as an unsent draft, if it may.
+  const [seen, setSeen] = useState<AskedOfCoach | null>(null)
+  if (asked !== seen) {
+    setSeen(asked)
+    if (asked !== null && !running) {
+      setDraft((now) => (now.trim() === '' ? asked.text : now))
+    }
+  }
+
   const heading = useRef<HTMLHeadingElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -85,6 +106,13 @@ export function CoachPanel({
     toBox.current = true
     heading.current?.focus()
   }, [open])
+
+  // Asked by a screen while already open: the box takes the keyboard.
+  useEffect(() => {
+    if (asked === null) return
+    if (box.current !== null) box.current.focus()
+    else toBox.current = true
+  }, [asked])
 
   useEffect(() => {
     if (toBox.current && box.current !== null) {

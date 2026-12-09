@@ -16,6 +16,7 @@ import {
   publishStatusExample,
 } from '../test/examples'
 import { nothingToOfferRoutes } from '../test/editOptions'
+import { coachOffRoutes } from '../test/coach'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -85,6 +86,7 @@ const BIKE_ALONE = options({
 function backend(routes: Record<string, Handler> = {}) {
   return stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(READY),
     [BRIEF]: json(planBriefExample),
     [PUBLISH_STATUS]: json(publishStatusExample),
@@ -1078,6 +1080,7 @@ async function briefLines(
 ) {
   stubBackend({
     [ME]: loggedIn,
+    ...coachOffRoutes,
     [PLAN]: json(planExample),
     [`GET ${WEEK_PATH}`]: json(weeks),
     [PUBLISH_STATUS]: json(publishStatusExample),
@@ -1095,6 +1098,7 @@ describe('a generated week made with a brief', () => {
   it('lists nothing of a brief for a week made with none', async () => {
     stubBackend({
       [ME]: loggedIn,
+      ...coachOffRoutes,
       [PLAN]: json(planExample),
       [`GET ${WEEK_PATH}`]: json({ weeks: [planWeeksExample.weeks[0]!] }),
       [PUBLISH_STATUS]: json(publishStatusExample),
