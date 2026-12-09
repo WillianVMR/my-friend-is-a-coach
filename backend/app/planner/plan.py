@@ -151,14 +151,23 @@ class PlanInputs:
 def events_of(inputs: PlanInputs) -> tuple[EventDay, ...]:
     """The events every week the plan builds takes (`WeekInputs.events`): the plan's
     events, then its own A event (`event`) as an event of priority A, so its day is a
-    hard day for the days beside it, once, whether or not the events already hold it.
-    The outline takes the plan's events alone, and the ceilings none."""
-    if inputs.event is None:
-        return inputs.events
-    own = EventDay(day=inputs.event.day, priority="A")
-    if own in inputs.events:
-        return inputs.events
-    return (*inputs.events, own)
+    hard day for the days beside it, once, whether or not the events already hold it
+    (`with_own_event`). The outline takes the plan's events alone, and the ceilings
+    none."""
+    return with_own_event(inputs.events, None if inputs.event is None else inputs.event.day)
+
+
+def with_own_event(events: tuple[EventDay, ...], own_day: date | None) -> tuple[EventDay, ...]:
+    """`events`, then the plan's own A event on `own_day` as an event of priority A, once,
+    whether or not `events` already hold it; `events` alone for a plan with no A event.
+    The one place that says it, for the inputs (`events_of`) and for a stored plan's
+    copy (`app.planner.stored.events_built`)."""
+    if own_day is None:
+        return events
+    own = EventDay(day=own_day, priority="A")
+    if own in events:
+        return events
+    return (*events, own)
 
 
 def _hold_split(split: object, sports: Sequence[Sport]) -> None:
