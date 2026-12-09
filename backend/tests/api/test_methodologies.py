@@ -18,10 +18,11 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
+from app.api.methodologies import read_methodology
 from app.db.base import Base
 from app.db.models import Athlete, PlanningSetting
 from app.main import create_app
-from app.methodology.loader import load_installed
+from app.methodology.loader import INSTALLED_DIR, load_file, load_installed
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.methodology.documents import FILE_NAME, document, write
 
@@ -388,6 +389,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "sport": "bike",
                 "environment": "trainer",
                 "category": "high",
+                "hr_ceiling": None,
             },
             {
                 "id": "bike_made_up_tempo",
@@ -397,6 +399,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "sport": "bike",
                 "environment": "trainer",
                 "category": "moderate",
+                "hr_ceiling": None,
             },
             {
                 "id": "bike_made_up_easy_trainer",
@@ -406,6 +409,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "sport": "bike",
                 "environment": "trainer",
                 "category": "low",
+                "hr_ceiling": None,
             },
             {
                 "id": "bike_made_up_easy_outdoor",
@@ -415,6 +419,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "sport": "bike",
                 "environment": "outdoor",
                 "category": "low",
+                "hr_ceiling": None,
             },
         ],
         "long_session": [{"sport": "bike", "max_share_of_week": 0.4}],
@@ -567,3 +572,33 @@ def test_the_shipped_methodology_has_a_detail_of_the_same_shape(
     assert "recovery_week_every" in [rule["rule"] for rule in detail["rules"]]
     assert all(rule["sentence"].endswith(".") for rule in detail["rules"])
     assert detail["phases"][-1]["progression"].startswith("Two weeks of tapering")
+
+
+# The sentence of a heart rate ceiling of 5 beats below LTHR, as `HrCeiling.describe` says
+# it: "beats", plural, for 5.
+FIVE_BELOW = "A heart rate ceiling on every work step: 5 beats below LTHR."
+
+
+def test_the_norwegian_files_four_threshold_rides_and_runs_say_their_ceiling() -> None:
+    """The schema's sentence, on the two threshold rides and the two threshold runs of
+    the shipped Norwegian file and on no other template, every fill template included."""
+    detail = read_methodology(load_file(INSTALLED_DIR / "norwegian.yaml"))
+
+    assert [(one.id, one.hr_ceiling) for one in detail.templates if one.hr_ceiling] == [
+        ("bike_threshold_8min", FIVE_BELOW),
+        ("bike_threshold_12min", FIVE_BELOW),
+        ("run_threshold_6min", FIVE_BELOW),
+        ("run_threshold_3min", FIVE_BELOW),
+    ]
+    assert all(one.hr_ceiling is None for one in detail.templates if one.kind == "fill")
+    assert len([one for one in detail.templates if one.hr_ceiling is None]) == (
+        len(detail.templates) - 4
+    )
+
+
+@pytest.mark.parametrize("file_name", ["polarized_80_20.yaml", "pyramidal.yaml"])
+def test_the_other_shipped_files_say_no_ceiling(file_name: str) -> None:
+    detail = read_methodology(load_file(INSTALLED_DIR / file_name))
+
+    assert detail.templates
+    assert [one.hr_ceiling for one in detail.templates] == [None] * len(detail.templates)

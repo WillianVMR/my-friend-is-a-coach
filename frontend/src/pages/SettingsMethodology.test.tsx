@@ -633,7 +633,7 @@ describe('what the chosen methodology holds', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Made-up intervalsBikeInvented repeats above FTP, more of them at each level.',
+      'Made-up intervalsBikeInvented repeats above FTP, more of them at each level.A heart rate ceiling on every work step: 5 beats below LTHR.',
       'Made-up run intervalsRunInvented repeats faster than threshold pace, more of them at each level.',
       'Made-up swim setsSwimInvented repeats faster than CSS in the pool, more of them at each level.',
     ])
@@ -647,6 +647,26 @@ describe('what the chosen methodology holds', () => {
       'Made-up easy run on the treadmillRunAn invented easy run on the treadmill, by pace.',
       'Made-up easy swim in open waterSwimAn invented easy swim in open water, by pace.',
     ])
+  })
+
+  it('says a key template’s heart rate ceiling in the server’s sentence, and nothing of one for a template without', async () => {
+    const { inside } = await openDisclosure()
+
+    const key = inside.getByRole('list', { name: 'Key sessions' })
+    const [ceilinged, ...others] = within(key).getAllByRole('listitem')
+    expect(
+      within(ceilinged!).getByText(
+        'A heart rate ceiling on every work step: 5 beats below LTHR.',
+      ),
+    ).toBeInTheDocument()
+    for (const one of others) {
+      expect(within(one).queryByText(/heart rate ceiling/)).toBeNull()
+    }
+    expect(
+      within(inside.getByRole('list', { name: 'Easy sessions' })).queryByText(
+        /heart rate ceiling/,
+      ),
+    ).toBeNull()
   })
 
   it('says the progression and each rule in the server’s sentences', async () => {

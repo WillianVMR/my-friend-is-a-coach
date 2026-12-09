@@ -46,7 +46,8 @@
       "kind": "key",
       "sport": "bike",
       "environment": "trainer",
-      "category": "high"
+      "category": "high",
+      "hr_ceiling": "A heart rate ceiling on every work step: 5 beats below LTHR."
     },
     {
       "id": "run_made_up_intervals",
@@ -55,7 +56,8 @@
       "kind": "key",
       "sport": "run",
       "environment": "outdoor",
-      "category": "high"
+      "category": "high",
+      "hr_ceiling": null
     },
     {
       "id": "swim_made_up_sets",
@@ -64,7 +66,8 @@
       "kind": "key",
       "sport": "swim",
       "environment": "pool",
-      "category": "high"
+      "category": "high",
+      "hr_ceiling": null
     },
     {
       "id": "bike_made_up_easy_trainer",
@@ -73,7 +76,8 @@
       "kind": "fill",
       "sport": "bike",
       "environment": "trainer",
-      "category": "low"
+      "category": "low",
+      "hr_ceiling": null
     },
     {
       "id": "bike_made_up_easy_outdoor",
@@ -82,7 +86,8 @@
       "kind": "fill",
       "sport": "bike",
       "environment": "outdoor",
-      "category": "low"
+      "category": "low",
+      "hr_ceiling": null
     },
     {
       "id": "run_made_up_easy_treadmill",
@@ -91,7 +96,8 @@
       "kind": "fill",
       "sport": "run",
       "environment": "treadmill",
-      "category": "low"
+      "category": "low",
+      "hr_ceiling": null
     },
     {
       "id": "swim_made_up_easy_open_water",
@@ -100,7 +106,8 @@
       "kind": "fill",
       "sport": "swim",
       "environment": "open_water",
-      "category": "low"
+      "category": "low",
+      "hr_ceiling": null
     }
   ],
   "long_session": [

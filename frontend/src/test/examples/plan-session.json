@@ -23,7 +23,8 @@
     "ftp": 250.0,
     "lthr": 160.0,
     "threshold_pace": null,
-    "css": null
+    "css": null,
+    "run_lthr": null
   },
   "steps": [
     {
@@ -32,7 +33,8 @@
       "anchor": "ftp",
       "target": [140, 188],
       "percent": [56, 75],
-      "metres": null
+      "metres": null,
+      "hr_ceiling": null
     },
     {
       "count": 4,
@@ -43,7 +45,8 @@
           "anchor": "ftp",
           "target": [265, 288],
           "percent": [106, 115],
-          "metres": null
+          "metres": null,
+          "hr_ceiling": null
         },
         {
           "kind": "recovery",
@@ -51,7 +54,8 @@
           "anchor": "ftp",
           "target": [113, 138],
           "percent": [45, 55],
-          "metres": null
+          "metres": null,
+          "hr_ceiling": null
         }
       ]
     },
@@ -61,7 +65,8 @@
       "anchor": "ftp",
       "target": [113, 163],
       "percent": [45, 65],
-      "metres": null
+      "metres": null,
+      "hr_ceiling": null
     }
   ],
   "text": "Warm-up\n- 20m 56-75%\n\n4x\n- 4m 106-115%\n- 3m 45-55%\n\nCool-down\n- 15m 45-65%",

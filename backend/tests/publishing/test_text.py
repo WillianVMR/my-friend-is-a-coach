@@ -27,6 +27,7 @@ from app.planner.model import (
     PlannedStep,
     Snapshot,
     StepKind,
+    flat_steps,
 )
 from app.planner.sessions import fill_session, key_session
 from app.publishing.text import percents, workout_text
@@ -320,6 +321,184 @@ def test_a_pyramidal_fill_template_at_a_made_up_length(
         snapshot=RUN_AND_SWIM,
     )
     assert workout_text(session) == PYRAMIDAL_EXPECTED[template_id]
+
+
+# --- every key template of the Norwegian file, at its first and its last level -------------
+#
+# The same made-up snapshot, with a run's LTHR of 170 bpm beside the bike's 160, so the
+# four templates with a heart rate ceiling carry it on their work steps: a ceiling adds
+# nothing to the text. Worked out by hand:
+#   bike_threshold_8min: 4 reps at the first level, 7 at the last; its work, 8m at
+#     (0.88, 0.94), is 88-94%; its 2m recovery 45-55%; the warm-up and cool-down as
+#     every ride's above;
+#   bike_threshold_12min: 3 reps, then 5; 12m at 88-94% and 2m at 45-55%;
+#   bike_vo2_intervals: Pyramidal's, so Polarized's short intervals at the first level;
+#     at the last, 6 reps of 5m work and 2m30s rest;
+#   run_vo2_intervals: Polarized's short intervals at the first level, 6 reps at the last;
+#   run_threshold_6min: 4 reps, then 6; its work, 6m at (0.92, 0.97), is
+#     270 / 0.97 = 278.35 -> 278 = 4:38 and 270 / 0.92 = 293.48 -> 293 = 4:53; its
+#     1m recovery at (0.65, 0.78), 5:46-6:55, as every run recovery;
+#   run_threshold_3min: 8 reps, then 12; its work, 3m at (0.95, 1.00), is
+#     270 / 1.00 = 270 = 4:30 and 270 / 0.95 = 284.21 -> 284 = 4:44; 1m recovery as above;
+#   swim_threshold_100s: 12 reps, then 25; its work, 100 m at (3, 6), is 100 + 3 = 103 =
+#     1:43 and 100 + 6 = 106 = 1:46; the rest, 15s by time at (8, 14), 1:48-1:54;
+#   swim_vo2_intervals: Polarized's short intervals at the first level, 12 reps at the last;
+#   swim_threshold_200s: 6 reps, then 12; 200 m at 1:43-1:46 and 30s at 1:48-1:54.
+# The fill templates are Pyramidal's, and so Polarized's: their texts are written above.
+
+NORWEGIAN_SNAPSHOT = dataclasses.replace(RUN_AND_SWIM, run_lthr=170.0)
+
+
+@pytest.fixture(scope="module")
+def norwegian() -> LoadedMethodology:
+    return load_file(INSTALLED_DIR / "norwegian.yaml")
+
+
+def ride(reps: int, work: str, rest: str) -> str:
+    return lines(
+        "Warm-up",
+        "- 20m 56-75%",
+        "",
+        f"{reps}x",
+        f"- {work}",
+        f"- {rest}",
+        "",
+        "Cool-down",
+        "- 15m 45-65%",
+    )
+
+
+def a_run(reps: int, work: str, rest: str) -> str:
+    return lines(
+        "Warm-up",
+        "- 15m 5:07/km-5:46/km Pace",
+        "",
+        f"{reps}x",
+        f"- {work}",
+        f"- {rest}",
+        "",
+        "Cool-down",
+        "- 10m 5:07/km-5:46/km Pace",
+    )
+
+
+def a_swim(reps: int, work: str, rest: str) -> str:
+    return lines(
+        "Warm-up",
+        "- 400mtr 1:48/100m-1:54/100m Pace",
+        "",
+        f"{reps}x",
+        f"- {work}",
+        f"- {rest}",
+        "",
+        "Cool-down",
+        "- 200mtr 1:48/100m-1:54/100m Pace",
+    )
+
+
+# Each key template's text at its first level and at its last.
+NORWEGIAN_KEY_TEXTS: dict[str, tuple[str, str]] = {
+    "bike_threshold_8min": (
+        ride(4, "8m 88-94%", "2m 45-55%"),
+        ride(7, "8m 88-94%", "2m 45-55%"),
+    ),
+    "bike_threshold_12min": (
+        ride(3, "12m 88-94%", "2m 45-55%"),
+        ride(5, "12m 88-94%", "2m 45-55%"),
+    ),
+    "bike_vo2_intervals": (
+        EXPECTED["bike_short_intervals"],
+        ride(6, "5m 106-115%", "2m30s 45-55%"),
+    ),
+    "run_vo2_intervals": (
+        EXPECTED["run_short_intervals"],
+        a_run(6, "4m 4:05/km-4:20/km Pace", "3m 5:46/km-6:55/km Pace"),
+    ),
+    "run_threshold_6min": (
+        a_run(4, "6m 4:38/km-4:53/km Pace", "1m 5:46/km-6:55/km Pace"),
+        a_run(6, "6m 4:38/km-4:53/km Pace", "1m 5:46/km-6:55/km Pace"),
+    ),
+    "run_threshold_3min": (
+        a_run(8, "3m 4:30/km-4:44/km Pace", "1m 5:46/km-6:55/km Pace"),
+        a_run(12, "3m 4:30/km-4:44/km Pace", "1m 5:46/km-6:55/km Pace"),
+    ),
+    "swim_threshold_100s": (
+        a_swim(12, "100mtr 1:43/100m-1:46/100m Pace", "15s 1:48/100m-1:54/100m Pace"),
+        a_swim(25, "100mtr 1:43/100m-1:46/100m Pace", "15s 1:48/100m-1:54/100m Pace"),
+    ),
+    "swim_vo2_intervals": (
+        EXPECTED["swim_short_intervals"],
+        a_swim(12, "100mtr 1:36/100m-1:39/100m Pace", "50mtr 1:48/100m-1:54/100m Pace"),
+    ),
+    "swim_threshold_200s": (
+        a_swim(6, "200mtr 1:43/100m-1:46/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+        a_swim(12, "200mtr 1:43/100m-1:46/100m Pace", "30s 1:48/100m-1:54/100m Pace"),
+    ),
+}
+
+
+def test_every_template_of_the_norwegian_file_has_its_text_here(
+    norwegian: LoadedMethodology,
+) -> None:
+    # A template added to the file later fails here until its text is written above.
+    methodology = norwegian.methodology
+    assert {t.id for t in methodology.key_sessions.templates} == set(NORWEGIAN_KEY_TEXTS)
+    assert {t.id for t in methodology.fill_sessions.templates} == set(FILL_SECONDS)
+
+
+@pytest.mark.parametrize("template_id", list(NORWEGIAN_KEY_TEXTS))
+def test_a_norwegian_key_template_at_its_first_and_its_last_level(
+    norwegian: LoadedMethodology, template_id: str
+) -> None:
+    template = key_template(norwegian, template_id)
+    assert template.levels is not None
+    first, last = NORWEGIAN_KEY_TEXTS[template_id]
+
+    for level, expected in ((0, first), (len(template.levels) - 1, last)):
+        session = key_session(template, level, day=DAY, start=START, snapshot=NORWEGIAN_SNAPSHOT)
+        assert workout_text(session) == expected
+
+
+@pytest.mark.parametrize("template_id", list(FILL_SECONDS))
+def test_a_norwegian_fill_template_at_a_made_up_length(
+    norwegian: LoadedMethodology, template_id: str
+) -> None:
+    session = fill_session(
+        fill_template(norwegian, template_id),
+        FILL_SECONDS[template_id],
+        day=DAY,
+        start=START,
+        snapshot=NORWEGIAN_SNAPSHOT,
+    )
+    assert workout_text(session) == EXPECTED[template_id]
+
+
+def test_a_heart_rate_ceiling_adds_nothing_to_the_text(norwegian: LoadedMethodology) -> None:
+    # The same session with its ceilings and with them taken off writes the same text.
+    for template_id in ("bike_threshold_8min", "run_threshold_6min"):
+        session = key_session(
+            key_template(norwegian, template_id),
+            0,
+            day=DAY,
+            start=START,
+            snapshot=NORWEGIAN_SNAPSHOT,
+        )
+        work = [one for one in flat_steps(session.steps) if one.kind == "work"]
+        assert work
+        assert all(one.hr_ceiling is not None for one in work)
+        without = dataclasses.replace(
+            session,
+            steps=tuple(
+                dataclasses.replace(
+                    item,
+                    steps=tuple(dataclasses.replace(one, hr_ceiling=None) for one in item.steps),
+                )
+                if isinstance(item, PlannedRepeat)
+                else dataclasses.replace(item, hr_ceiling=None)
+                for item in session.steps
+            ),
+        )
+        assert workout_text(without) == workout_text(session)
 
 
 # --- the rules one by one, on sessions made by hand -------------------------------------------

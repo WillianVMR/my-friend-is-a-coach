@@ -377,6 +377,23 @@ _TAGS = PRIMITIVE_TAGS | frozenset(
 # --- templates --------------------------------------------------------------------------
 
 
+class HrCeiling(_Model):
+    """A heart rate a key template's work steps stay at or below (spec 9.5).
+
+    `below_lthr` beats below the LTHR of the template's sport: the bike's for a
+    ride, the run's for a run. It holds on every step of type `work`, inside a
+    repeat or not. A swim has none, and neither has a template whose targets
+    are heart rates already (`cross_checks`).
+    """
+
+    below_lthr: Count
+
+    def describe(self) -> str:
+        """The ceiling, with its number, in one English sentence."""
+        beats = "beat" if self.below_lthr == 1 else "beats"
+        return f"A heart rate ceiling on every work step: {self.below_lthr} {beats} below LTHR."
+
+
 class KeyTemplate(_Model):
     """A quality session: the steps, and the levels it climbs through, if any.
 
@@ -393,6 +410,15 @@ class KeyTemplate(_Model):
     steps: Annotated[tuple[AnyStep, ...], Field(min_length=1)]
     levels: tuple[dict[str, LevelValue], ...] | None = None
     progression: TemplateProgression | None = None
+    hr_ceiling: HrCeiling | None = None
+
+    @field_validator("hr_ceiling", mode="before")
+    @classmethod
+    def _written_with_a_value(cls, value: object) -> object:
+        # Absent is how a template leaves the ceiling out; `null` says nothing.
+        if value is None:
+            raise _refuse("blank", "is empty")
+        return value
 
     def level_values(self, index: int) -> dict[str, int]:
         """The counts and the durations, in seconds, that one level gives the steps.
@@ -759,6 +785,41 @@ def _check_one_target_kind(at: Path, targets: list[tuple[Path, AnyTarget]]) -> I
         yield Problem(dotted(at), ONE_TARGET_KIND)
 
 
+SWIM_HAS_NO_HR_CEILING = "a swim template has no heart rate ceiling"
+HR_TARGETS_HAVE_NO_HR_CEILING = "a template with heart rate targets has no heart rate ceiling"
+NO_WORK_FOR_THE_HR_CEILING = (
+    "a heart rate ceiling is held on work steps, and this template has none"
+)
+
+
+def _works(steps: Sequence[Step | Repeat]) -> Iterator[Step]:
+    for step in steps:
+        if isinstance(step, Repeat):
+            yield from _works(step.steps)
+        elif step.type == "work":
+            yield step
+
+
+def _check_hr_ceiling(
+    template: KeyTemplate, at: Path, targets: list[tuple[Path, AnyTarget]]
+) -> Iterator[Problem]:
+    # Spec 9.5 holds a ceiling on every work step. A swim has none, as the
+    # plan of the Norwegian step decided (heart rate in the water is not
+    # reliable enough to hold a session to), and nothing more is said of its
+    # ceiling. A template by heart rate already needs no ceiling, and one with
+    # no work step has nothing to hold it on.
+    if template.hr_ceiling is None:
+        return
+    where = dotted((*at, "hr_ceiling"))
+    if template.sport == "swim":
+        yield Problem(where, SWIM_HAS_NO_HR_CEILING)
+        return
+    if any(target.anchor == "lthr" for _, target in targets):
+        yield Problem(where, HR_TARGETS_HAVE_NO_HR_CEILING)
+    if next(_works(template.steps), None) is None:
+        yield Problem(where, NO_WORK_FOR_THE_HR_CEILING)
+
+
 def _check_recovery(methodology: Methodology) -> Iterator[Problem]:
     # Named with a step cycle, recovery_week_every (B-RECOVERY) bounds the
     # build weeks: a cycle of as many build weeks as the bound would put a
@@ -840,6 +901,8 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
     - Every template's steps are against one anchor (spec 14.3, R46): one
       target kind per workout. Only a bike template, with two anchors of its
       own, can break this without breaking the anchors of its sport.
+    - A key template's heart rate ceiling is on a ride or a run, never a swim;
+      not on a template with targets against LTHR; and on one with a work step.
     - With `recovery_week_every` and a `step_cycle`, the cycle has fewer build
       weeks than the rule's value; and each rule is named at most once.
     - A build or a peak phase says how many weeks it lasts; a base or a taper
@@ -896,6 +959,8 @@ def cross_checks(methodology: Methodology, phase: PhaseName | None = None) -> li
         if on_trainer and isinstance(template, KeyTemplate):
             problems.extend(_check_on_trainer(template, at, targets))
         problems.extend(_check_one_target_kind(at, targets))
+        if isinstance(template, KeyTemplate):
+            problems.extend(_check_hr_ceiling(template, at, targets))
 
     problems.extend(_check_recovery(methodology))
     problems.extend(_check_rules(methodology))
