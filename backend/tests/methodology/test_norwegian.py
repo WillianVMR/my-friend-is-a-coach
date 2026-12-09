@@ -21,6 +21,7 @@ from app.methodology.primitives import (
 )
 from app.methodology.schema import (
     CssTarget,
+    DoubleDays,
     FtpTarget,
     HrCeiling,
     KeyTemplate,
@@ -86,10 +87,10 @@ def assert_the_ladder(template: KeyTemplate) -> None:
     assert template.progression.params.hold_on_miss is True
 
 
-# The SHA-256 of `norwegian.yaml`, written anew on 2026-12-08 when the supports of
-# Jeffries 2021 and Inglis 2020 took their papers' own caveats. A change to the
-# file must change this constant on purpose, in the same commit.
-NORWEGIAN_SHA256 = "e37bcf8093ca69e013eed804c89a073074067f4725e4e91aabe813966cfd561e"
+# The SHA-256 of `norwegian.yaml`, written anew on 2026-12-09 for its version 2,
+# which plans double threshold days (the numbers the athlete accepted that day). A
+# change to the file must change this constant on purpose, in the same commit.
+NORWEGIAN_SHA256 = "3c97ea86538efef5e0871420859c8d1b8f3d6f0d96080f91ffd6ad0c4cdd1d38"
 
 # The order is part of the file's behaviour (R75).
 KEY_TEMPLATES = [
@@ -137,11 +138,24 @@ def test_it_loads_with_its_three_sports_and_says_it_is_an_approximation(
 
     assert methodology.id == "norwegian"
     assert methodology.name == "Norwegian"
-    assert methodology.version == 1
+    # Version 2 since 2026-12-09: it plans double threshold days.
+    assert methodology.version == 2
     assert methodology.sports == ("bike", "run", "swim")
     # Spec 9.5: without lactate control the file is an approximation, and says so.
     assert "approximation" in methodology.summary
     assert "lactate" in methodology.summary
+
+
+def test_its_summary_says_it_plans_double_threshold_days(norwegian: LoadedMethodology) -> None:
+    # A folded block: its line breaks are spaces, and it ends in one line break.
+    assert norwegian.methodology.summary == (
+        "Most training time at low intensity, with frequent threshold work held just"
+        " below threshold by power, pace and a heart rate ceiling, and a small share at"
+        " high intensity. Single threshold sessions, and double-threshold days, two"
+        " short threshold sessions on one day, on the weekdays the athlete names. An"
+        " approximation of the Norwegian method without lactate control. For the bike,"
+        " the run and the swim.\n"
+    )
 
 
 def test_the_three_files_load_together_at_start_up() -> None:
@@ -163,6 +177,26 @@ def test_its_key_sessions_a_week_and_a_sport(norwegian: LoadedMethodology) -> No
 
     assert (key_sessions.per_week.min, key_sessions.per_week.max) == (1, 3)
     assert key_sessions.per_sport_max == {"bike": 3, "run": 2, "swim": 2}
+
+
+def test_its_double_days(norwegian: LoadedMethodology) -> None:
+    # The numbers the athlete accepted on 2026-12-09: at most 2 double days a week,
+    # and 6 hours from the end of a day's first session to the start of its second.
+    assert norwegian.methodology.key_sessions.double_days == DoubleDays(
+        per_week_max=2, hours_between_min=6
+    )
+
+
+def test_the_base_and_every_merged_phase_carry_the_double_days(
+    norwegian: LoadedMethodology,
+) -> None:
+    block = DoubleDays(per_week_max=2, hours_between_min=6)
+
+    # No phase writes its own key sessions, so each carries the file's block.
+    for name in ("base", "build", "peak", "taper"):
+        assert norwegian.phase(name).key_sessions.double_days == block
+    for phase in norwegian.phases.values():
+        assert phase.key_sessions.double_days == block
 
 
 def test_its_zone_shares(norwegian: LoadedMethodology) -> None:

@@ -1044,8 +1044,9 @@ def hr_ceilinged(loaded: LoadedMethodology, below: int) -> Shown:
     return _CEILINGED[key][1]
 
 
-def _double_days_block(block: Methodology, double_days: DoubleDays) -> Methodology:
-    """The block with `double_days` under its key sessions, all else the same."""
+def _double_days_block(block: Methodology, double_days: DoubleDays | None) -> Methodology:
+    """The block with `double_days` under its key sessions (none for None), all else the
+    same."""
     key_sessions = block.key_sessions.model_copy(update={"double_days": double_days})
     return block.model_copy(update={"key_sessions": key_sessions})
 
@@ -1083,6 +1084,31 @@ def double_days_laid(
         )
         _DOUBLE_DAYS[key] = (loaded, made)
     return _DOUBLE_DAYS[key][1]
+
+
+# Methodologies with the double days taken off, by the id of the one they were made from,
+# kept beside it so that its id stays its own.
+_NO_DOUBLE_DAYS: dict[int, tuple[LoadedMethodology, Shown]] = {}
+
+
+def without_double_days(loaded: LoadedMethodology) -> Shown:
+    """The methodology with no `double_days` block on its base nor on any merged phase,
+    all else the same, its hash included: the shipped Norwegian file as it was before its
+    version 2 carried the block (2026-12-09), so that a week is judged on a file with and
+    without it. Made once for each methodology."""
+    key = id(loaded)
+    if key not in _NO_DOUBLE_DAYS:
+        made = Shown(
+            methodology=_double_days_block(loaded.methodology, None),
+            sha256=loaded.sha256,
+            file_name=loaded.file_name,
+            phases=MappingProxyType(
+                {name: _double_days_block(one, None) for name, one in loaded.phases.items()}
+            ),
+            shown=f"{loaded!r} without double days",
+        )
+        _NO_DOUBLE_DAYS[key] = (loaded, made)
+    return _NO_DOUBLE_DAYS[key][1]
 
 
 def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:

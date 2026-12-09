@@ -3,9 +3,9 @@
 `key_sessions.double_days: {per_week_max: 2, hours_between_min: 6}` says the file
 plans double threshold days: two threshold sessions on one day, at most
 `per_week_max` such days a week, the second starting at least
-`hours_between_min` hours after the first ends. This piece teaches the schema the
-block and nothing more: nothing plans or judges one yet, and no shipped file
-carries one. Each refusal changes one thing in a valid made-up file and expects
+`hours_between_min` hours after the first ends. These tests hold the schema's block;
+`norwegian.yaml` carries it since its version 2 (`test_norwegian.py`), and the two other
+shipped files carry none. Each refusal changes one thing in a valid made-up file and expects
 the exact lines, naming the file and the field at fault; where the reason is
 Pydantic's wording, the file and the path are checked. Every sentence is written
 out here rather than taken from the module.
@@ -487,8 +487,9 @@ def test_a_phase_with_one_session_a_day_is_refused(tmp_path: Path) -> None:
 # --- the shipped files --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["polarized_80_20.yaml", "pyramidal.yaml", "norwegian.yaml"])
-def test_no_shipped_file_carries_the_block(name: str) -> None:
+# `norwegian.yaml` carries the block since its version 2 (`test_norwegian.py`).
+@pytest.mark.parametrize("name", ["polarized_80_20.yaml", "pyramidal.yaml"])
+def test_the_other_shipped_files_carry_no_block(name: str) -> None:
     loaded = load_file(INSTALLED_DIR / name)
 
     for methodology in (loaded.methodology, *loaded.phases.values()):

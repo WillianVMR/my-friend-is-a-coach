@@ -51,7 +51,7 @@ from app.planner.week import (
 )
 from app.validation.week import validate_week
 from tests.planner.week_inputs import built, context_of, inputs, window
-from tests.strategies import double_days_laid, shown_norwegian
+from tests.strategies import double_days_laid, shown_norwegian, without_double_days
 from tests.validation.weeks import (
     BEFORE,
     FRIDAY,
@@ -194,7 +194,7 @@ def test_a_day_of_a_brick_asked_is_not_asked() -> None:
 
 
 def test_nothing_is_asked_on_a_phase_without_the_block() -> None:
-    assert asked(phase=shown_norwegian().phase("build")) == ()
+    assert asked(phase=without_double_days(shown_norwegian()).phase("build")) == ()
 
 
 def test_nothing_is_asked_when_the_brief_names_the_key_sessions() -> None:
@@ -423,7 +423,7 @@ def test_a_week_too_small_for_one_is_exactly_the_week_without_doubles() -> None:
 
 
 def test_doubles_wished_on_a_file_without_the_block_change_nothing() -> None:
-    given = week_of_doubles(methodology=shown_norwegian())
+    given = week_of_doubles(methodology=without_double_days(shown_norwegian()))
 
     assert build_week(given) == build_week(replace(given, doubles=()))
 
@@ -506,10 +506,8 @@ def test_the_wished_days_that_are_not_double_days_are_left_out() -> None:
     assert left_out(("tue", "thu"), week.week.sessions, phase) == ()
     assert left_out(("mon", "tue", "sat"), week.week.sessions, phase) == ("mon", "sat")
     # On a phase without the block no day is a double day.
-    assert left_out(("tue", "thu"), week.week.sessions, shown_norwegian().phase("build")) == (
-        "tue",
-        "thu",
-    )
+    without = without_double_days(shown_norwegian()).phase("build")
+    assert left_out(("tue", "thu"), week.week.sessions, without) == ("tue", "thu")
 
 
 def test_the_sentence_of_a_double_day_left_out() -> None:

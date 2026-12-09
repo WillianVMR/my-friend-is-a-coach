@@ -7,8 +7,10 @@ file and the field at fault.
 
 Three files ship: `polarized_80_20.yaml`, the first and the example of the format,
 `pyramidal.yaml` (spec 9.3, 9.6) and `norwegian.yaml` (spec 9.5), an approximation of
-the Norwegian method without lactate control. Each is pinned by its SHA-256 in a test
-of its own, so a change to a shipped file is made on purpose.
+the Norwegian method without lactate control, which plans double threshold days on the
+weekdays the athlete names (the only shipped file with `double_days`, below). Each is
+pinned by its SHA-256 in a test of its own, so a change to a shipped file is made on
+purpose.
 
 The order of the key templates matters. The week builder takes each sport's key
 templates in turn, in the order the file writes them, so that order decides which

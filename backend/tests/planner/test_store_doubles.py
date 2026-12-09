@@ -7,9 +7,10 @@ Thursday (`TEMPLATE`), the reference limits and preferences, no event, a fresh s
 the time zone of São Paulo. Generate runs on Wednesday 13 January 2027 and makes the
 week of Monday the 18th, the first of a plan with no event and no week before: place 0
 of the cycle, a build week. The methodology installed is the shipped Norwegian file
-with a `double_days` block laid on (2 a week, 6 hours apart; `WITH_THE_BLOCK`), or the
-same file without it (`WITHOUT_THE_BLOCK`), both under the id `norwegian`. No shipped
-file carries the block yet. Every row is made up.
+with a `double_days` block laid on (2 a week, 6 hours apart; `WITH_THE_BLOCK`), which is
+the block the file carries since its version 2, or the same file with the block taken
+off (`WITHOUT_THE_BLOCK`), both under the id `norwegian` and its hash. Every row is made
+up.
 """
 
 import uuid
@@ -55,14 +56,14 @@ from tests.planner.test_store import (
     the_settings,
     the_template,
 )
-from tests.strategies import double_days_laid, shown_norwegian
+from tests.strategies import double_days_laid, shown_norwegian, without_double_days
 
 pytestmark = pytest.mark.db
 
 NORWEGIAN = "norwegian"
 LAID = double_days_laid(shown_norwegian(), 2, 6)
 WITH_THE_BLOCK = Installed([LAID])
-WITHOUT_THE_BLOCK = Installed([shown_norwegian()])
+WITHOUT_THE_BLOCK = Installed([without_double_days(shown_norwegian())])
 
 # The week Generate makes on the 13th: Tuesday the 19th, Thursday the 21st, Saturday the
 # 23rd. With the block and Tuesday and Thursday wished, it holds a double day on each and
@@ -226,7 +227,9 @@ def test_the_levels_last_planned_leave_out_a_double_days_sessions_on_a_file_with
     with Session(engine) as session:
         monday = generated_week(session, session.scalars(select(Plan)).one()).week.week_start
         with_block = levels_last_planned(session, athlete_id, week_of(MONDAY), LAID)
-        without = levels_last_planned(session, athlete_id, week_of(MONDAY), shown_norwegian())
+        without = levels_last_planned(
+            session, athlete_id, week_of(MONDAY), without_double_days(shown_norwegian())
+        )
 
     assert monday == THIS_MONDAY
     # With the block: Thursday is a double day and is not read, so the 8-minute template's
