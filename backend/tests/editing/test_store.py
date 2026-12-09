@@ -16,7 +16,14 @@ from app.athlete.availability import Window, to_stored
 from app.athlete.inputs import Refused
 from app.athlete.week import week_of
 from app.db.base import Base
-from app.db.models import Athlete, AvailabilityOverride, AvailabilityWindow, Plan, PlanChange
+from app.db.models import (
+    Athlete,
+    AvailabilityOverride,
+    AvailabilityWindow,
+    Goal,
+    Plan,
+    PlanChange,
+)
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.commands import (
     AddSession,
@@ -40,6 +47,7 @@ from app.editing.store import (
 )
 from app.editing.stored import change_from_json, held_to_json, violation_to_json
 from app.methodology.loader import Installed
+from app.planner.model import EventDay
 from app.planner.store import generated_week, plans_of_week, week_before
 from app.validation.violation import Where
 from tests.api.made_up_plans import ANOTHER_HASH, store_planned
@@ -948,3 +956,79 @@ def test_the_history_of_a_week_not_generated_is_refused(
     with Session(engine) as session, pytest.raises(Refused) as refused:
         read_history(session, athlete_of(session, week), installed(), NOW, monday)
     assert refused.value.sentence == NOT_GENERATED
+
+
+# --- the events near the week (step 15 of stage 3, part 2) -----------------------------------
+
+
+def an_event(
+    engine: Engine, week: StoredWeek, day: date, priority: str, light_days: int | None = None
+) -> None:
+    """A made-up cycling event of the week's athlete, stored by hand."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            Goal(
+                athlete_id=week.athlete_id,
+                type="event",
+                name="A made-up smaller race",
+                discipline="cycling",
+                sports=["bike"],
+                event_date=day,
+                distance_m=60_000,
+                priority=priority,
+                light_days=light_days,
+                status="active",
+            )
+        )
+
+
+def test_the_week_is_checked_against_the_events_near_it_read_now(
+    engine: Engine, week: StoredWeek
+) -> None:
+    # Monday 11 to Sunday 31 January: the Sunday before, Tuesday and the Monday after
+    # are read; 10 January and 1 February are not.
+    an_event(engine, week, date(2027, 1, 10), "C")
+    an_event(engine, week, date(2027, 1, 17), "C")
+    an_event(engine, week, date(2027, 1, 19), "C")
+    an_event(engine, week, date(2027, 1, 25), "B", light_days=3)
+    an_event(engine, week, date(2027, 2, 1), "C")
+    # On Wednesday 20 January the C event of Tuesday has passed.
+    wednesday = datetime(2027, 1, 20, 15, 0, tzinfo=UTC)
+
+    with Session(engine) as session:
+        found = read_week(session, athlete_of(session, week), installed(), wednesday, MONDAY)
+
+    context = found.checked.context
+    assert context.events == (
+        EventDay(day=date(2027, 1, 17), priority="C"),
+        EventDay(day=date(2027, 1, 19), priority="C"),
+        EventDay(day=date(2027, 1, 25), priority="B", light_days=3),
+    )
+    # The passed C event's day is still closed; Wednesday keeps its window.
+    assert context.windows[date(2027, 1, 19)] == ()
+    assert [(one.start, one.end) for one in context.windows[date(2027, 1, 20)]] == [
+        (time(17, 0), time(20, 0))
+    ]
+
+
+def test_a_key_session_moved_onto_a_lighter_day_previews_a_new_warning_and_applies(
+    engine: Engine, week: StoredWeek
+) -> None:
+    # A B event on Monday 25 January with three lighter days: Friday 22 to Sunday 24.
+    an_event(engine, week, date(2027, 1, 25), "B", light_days=3)
+    commands: list[Command] = [
+        MoveSession(session=week.short_intervals, day=FRIDAY, start=time(17, 30))
+    ]
+
+    found = previewed(engine, week, commands)
+
+    after = found.preview.after.violations
+    new = [
+        (one.invariant, one.case, one.where.day)
+        for one, is_new in zip(after, found.preview.new, strict=True)
+        if is_new
+    ]
+    assert ("W-EVENT", "key_on_light_day", FRIDAY) in new
+    # The move is allowed: the warning is the validator's, not a refusal.
+    applied(engine, week, commands, found.token)
+    assert row(engine, week.short_intervals).local_date == FRIDAY

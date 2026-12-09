@@ -62,7 +62,7 @@ from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.planner import store
 from app.planner.model import PlannedSession
-from app.planner.reads import week_windows
+from app.planner.reads import week_span, week_windows
 from app.planner.stored import snapshot_from_json, sports_planned
 from app.validation.week import WeekContext
 
@@ -249,11 +249,14 @@ def _checked(
 
     Each day's windows by `week_windows`, from the weekly template, the single days
     stored for the week's seven days (those that have passed included,
-    `overrides_between`) and the day a B or C event closes (`event_and_closed`);
-    the limits as stored; the fitness and the fatigue of the day before the week
-    (`fitness_before`, `fatigue_before`) of the plan's sports up to the series'
-    last day; the sessions that stand of the week before (`week_before`); and the
-    planned days of the week's row.
+    `overrides_between`) and the days a B or C event closes (`event_and_closed`); the events
+    whose day is from the Monday before the week to the Sunday after it, of any
+    priority and whether or not their day has passed (`week_span`,
+    `store.events_near`; step 15 of stage 3, part 2), which W-KEYS, W-HARDROW and
+    W-EVENT read; the limits as stored; the fitness and the fatigue of the day
+    before the week (`fitness_before`, `fatigue_before`) of the plan's sports up to
+    the series' last day; the sessions that stand of the week before
+    (`week_before`); and the planned days of the week's row.
     """
     athlete_id = athlete.id
     week = week_of(week_row.week_start)
@@ -262,6 +265,7 @@ def _checked(
         for one in overrides_between(session, athlete_id, week.first_day, week.last_day)
     }
     _, closed = store.event_and_closed(session, athlete_id, today, week)
+    events = store.events_near(session, athlete_id, *week_span(week))
     last_day = store.series_last_day(session, athlete_id)
     before = store.week_before(session, athlete_id, week)
     return Checked(
@@ -274,6 +278,7 @@ def _checked(
             fitness_before=store.fitness_before(session, athlete_id, week, sports, last_day),
             before=() if before is None else before.sessions,
             planned_days=week_row.planned_days,
+            events=events,
         ),
         week=week,
         # The table takes only the phases the planner names.
