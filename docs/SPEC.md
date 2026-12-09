@@ -13827,8 +13827,18 @@ athlete on 2026-12-08).
     loader and the number check accept them at start-up as written;
     `tests/methodology`, `tests/chat`, `tests/api/test_coach.py` and
     `tests/api/test_methodologies.py` passed, and the backend's `ruff check`,
-    `ruff format --check` and `mypy` clean. The checker's checks afterwards: [the
-    checker fills this in]
+    `ruff format --check` and `mypy` clean. The checker's checks afterwards, at
+    `442eafd`: the notes compared with the accepted draft, equal byte for byte; no
+    methodology file's SHA-256 changed; `ruff check`, `ruff format --check` and
+    `mypy` clean; and the whole backend suite on the lane's own test database,
+    6,696 passed, none failed. Then `main` at `92a472f` (step 14, PR 61) was
+    merged in (`90fab76`), with one conflict, this section's records, both kept;
+    on the merged tree the notes and the three files' hashes are as before, lint,
+    format and types are clean, the lengths of R88 measured again come out the
+    same, and `tests/methodology`, `tests/chat`, `tests/api/test_coach.py` and
+    `tests/api/test_methodologies.py` passed, 1,241. The whole suite was not run
+    again on the merged tree, step 14 having changed no code this follow-up
+    touches; nothing on the frontend changed, so its checks were not run.
   - **What is left for the lane:** double-threshold days, a step of their own
     (R77); open, R75, R76, R78 and R79.
 
