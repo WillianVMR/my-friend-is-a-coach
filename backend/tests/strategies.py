@@ -84,6 +84,7 @@ from app.planner.brief import (
     limits_of,
 )
 from app.planner.brief import check as check_brief
+from app.planner.events import closed_days
 from app.planner.fill import LONG_SPORTS, STEP
 from app.planner.model import (
     SECONDS_IN_A_DAY,
@@ -945,15 +946,15 @@ def an_event(draw: st.DrawFn, days: Sequence[date]) -> EventDay:
     return EventDay(day=day, priority=priority, light_days=light)
 
 
-def events_near(week: Week) -> st.SearchStrategy[tuple[EventDay, ...]]:
+def events_near(week: Week, least: int = 0) -> st.SearchStrategy[tuple[EventDay, ...]]:
     """Up to three events within `EVENTS_NEAR_DAYS` days of the week, either side, or
-    in it."""
+    in it; at least `least` of them, none by default."""
     reach = timedelta(days=EVENTS_NEAR_DAYS)
     first = week.first_day - reach
     days = [
         first + timedelta(days=offset) for offset in range((week.last_day + reach - first).days + 1)
     ]
-    return st.lists(an_event(days), max_size=_EVENTS_MAX).map(tuple)
+    return st.lists(an_event(days), min_size=least, max_size=_EVENTS_MAX).map(tuple)
 
 
 def events_far(week: Week) -> st.SearchStrategy[tuple[EventDay, ...]]:
@@ -1245,7 +1246,7 @@ SET_BYS: tuple[SetBy, ...] = ("progression", "ramp", "ceiling")
 
 
 @st.composite
-def week_inputs(draw: st.DrawFn) -> WeekInputs:
+def week_inputs(draw: st.DrawFn, *, events: bool = False) -> WeekInputs:
     """What a week is built from (`app.planner.week.WeekInputs`), every value one its
     constructor accepts, drawn wide enough that every kind of answer comes out: weeks with
     and without easy rides, weeks above their target, and each refusal.
@@ -1264,6 +1265,11 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
       refuses only some weeks), the FTP in 1 and both in 1, so that `no_ftp` and
       `no_lthr` come out.
     - The levels (`levels`), a fitness from 0 to 150, and the week before (`before`).
+
+    `events` (step 15 of stage 3, part 2), off by default and drawn last so that every
+    other value is drawn as before, draws one to three events near the week
+    (`events_near`) and closes the day of each B or C event among them
+    (`with_events_near`).
     """
     methodology = draw(week_methodologies())
     week = week_of(draw(mondays()))
@@ -1303,7 +1309,7 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         snapshot = replace(snapshot, ftp=None)
     if missing in ("lthr", "both"):
         snapshot = replace(snapshot, lthr=None)
-    return WeekInputs(
+    drawn = WeekInputs(
         methodology=methodology,
         week=outline,
         windows=windows,
@@ -1314,6 +1320,31 @@ def week_inputs(draw: st.DrawFn) -> WeekInputs:
         fitness_before=draw(hundredths(0, 15_000)),
         before=draw(before(methodology, phase, week.first_day, snapshot)),
     )
+    return drawn if not events else draw(with_events_near(drawn))
+
+
+def closed_on(
+    windows: Mapping[date, Sequence[Window]], events: Sequence[EventDay]
+) -> dict[date, tuple[Window, ...]]:
+    """The windows with none on the day of a B or C event, as the store closes it."""
+    shut = closed_days(events)
+    return {day: () if day in shut else tuple(of_day) for day, of_day in windows.items()}
+
+
+@st.composite
+def with_events_near(draw: st.DrawFn, inputs: WeekInputs) -> WeekInputs:
+    """The week with one to three events near it (`events_near`), the day of each B or
+    C event closed (`closed_on`): what the constructor of `WeekInputs` takes. A week
+    with none is the week as drawn, which the properties before events hold."""
+    found = draw(events_near(inputs.week.week, least=1))
+    return replace(inputs, windows=closed_on(inputs.windows, found), events=found)
+
+
+@st.composite
+def with_events_far(draw: st.DrawFn, inputs: WeekInputs) -> WeekInputs:
+    """The week with one to three events far from it (`events_far`): none of their days
+    is in the week, so no window is closed."""
+    return replace(inputs, events=draw(events_far(inputs.week.week)))
 
 
 # Every set of sports a week may be planned for, the bike alone first: a failing
@@ -1336,7 +1367,9 @@ _SPORTS_OF_A_WINDOW: st.SearchStrategy[tuple[str, ...] | None] = st.none() | st.
 
 
 @st.composite
-def sports_week_inputs(draw: st.DrawFn, *, hr_ceiling: bool = False) -> WeekInputs:
+def sports_week_inputs(
+    draw: st.DrawFn, *, hr_ceiling: bool = False, events: bool = False
+) -> WeekInputs:
     """What a week of any set of sports is built from: `week_inputs`, then, drawn after
     it so that what it draws is drawn as it was,
 
@@ -1358,6 +1391,9 @@ def sports_week_inputs(draw: st.DrawFn, *, hr_ceiling: bool = False) -> WeekInpu
     rate ceiling on each key template of the bike and the run that may have one
     (`hr_ceilinged`), and the run's LTHR in the snapshot: off by default, so a draw
     without it is drawn as before the Norwegian step of stage 3.
+
+    `events`, off by default and drawn last of all, draws the events near the week as
+    `week_inputs` does (`with_events_near`).
     """
     base = draw(week_inputs())
     if draw(st.booleans()):
@@ -1408,14 +1444,14 @@ def sports_week_inputs(draw: st.DrawFn, *, hr_ceiling: bool = False) -> WeekInpu
         preferences=replace(wishes, long_run_day=long_run_day),
         before=before,
     )
-    if not hr_ceiling:
-        return drawn
-    below = draw(BELOW_LTHR)
-    return replace(
-        drawn,
-        methodology=hr_ceilinged(drawn.methodology, below),
-        snapshot=replace(snapshot, run_lthr=draw(LTHRS)),
-    )
+    if hr_ceiling:
+        below = draw(BELOW_LTHR)
+        drawn = replace(
+            drawn,
+            methodology=hr_ceilinged(drawn.methodology, below),
+            snapshot=replace(snapshot, run_lthr=draw(LTHRS)),
+        )
+    return drawn if not events else draw(with_events_near(drawn))
 
 
 def _kinds_allowed(day: Weekday, wishes: Preferences) -> list[BrickKind]:
@@ -1433,7 +1469,7 @@ def _kinds_allowed(day: Weekday, wishes: Preferences) -> list[BrickKind]:
 
 
 @st.composite
-def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
+def bricks_week_inputs(draw: st.DrawFn, *, events: bool = False) -> WeekInputs:
     """What a week with bricks is built from: `sports_week_inputs`, then, drawn after it so
     that what it draws is drawn as it was, one or two brick days.
 
@@ -1448,6 +1484,9 @@ def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
     is given one window of 3 to 6 hours from 05:00 to 14:00, on quarter hours, that
     names no sport or exactly the brick's sports, in place of its windows: long enough
     and allowing every sport of the brick, so that bricks are often held.
+
+    `events`, off by default and drawn last of all, draws the events near the week as
+    `week_inputs` does (`with_events_near`).
     """
     base = draw(sports_week_inputs())
     if draw(st.booleans()):
@@ -1479,7 +1518,8 @@ def bricks_week_inputs(draw: st.DrawFn) -> WeekInputs:
         long_run_day=wishes.long_run_day,
         bricks=ordered,
     )
-    return replace(base, windows=windows, preferences=replace(wishes, bricks=ordered))
+    drawn = replace(base, windows=windows, preferences=replace(wishes, bricks=ordered))
+    return drawn if not events else draw(with_events_near(drawn))
 
 
 # The sets of two or three sports whose loads `loads_by_sport` draws.
@@ -2268,7 +2308,7 @@ A_MADE_UP_PLAN = "a made-up plan"
 
 
 @st.composite
-def plan_inputs(draw: st.DrawFn) -> PlanInputs:
+def plan_inputs(draw: st.DrawFn, events: str | None = None) -> PlanInputs:
     """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
     `bricks_week_inputs`, then, drawn after it,
 
@@ -2281,6 +2321,15 @@ def plan_inputs(draw: st.DrawFn) -> PlanInputs:
     - a reference load of `LOADS`.
 
     Today is the Sunday before the week, and the series ends nowhere.
+
+    `events` (step 15 of stage 3, part 2), off by default and drawn last so that every
+    other value is drawn as before: `"near"` draws one to three events near the week
+    (`events_near`), the day of each B or C event among them closed in the week's
+    windows (the weekly template, which the ceilings read, is left as drawn, as the
+    store leaves it); `"far"` one to three events more than `EVENTS_NEAR_DAYS` days
+    before the week's Monday or after the last Sunday of the plan's outline (the
+    event's, else the last of `WEEKS_WITHOUT_EVENT` weeks), so that none of them,
+    nor their lighter days, touches a week of the outline.
     """
     base = draw(bricks_week_inputs())
     week = base.week.week
@@ -2294,7 +2343,7 @@ def plan_inputs(draw: st.DrawFn) -> PlanInputs:
             position=draw(st.none() | st.integers(0, 5)),
             sessions=tuple(base.before),
         )
-    return PlanInputs(
+    drawn = PlanInputs(
         today=week.first_day - timedelta(days=1),
         week=week,
         methodology=base.methodology,
@@ -2311,6 +2360,22 @@ def plan_inputs(draw: st.DrawFn) -> PlanInputs:
         before=before,
         sports=base.sports,
     )
+    if events is None:
+        return drawn
+    if events == "near":
+        found = draw(events_near(week, least=1))
+        return replace(drawn, windows=closed_on(drawn.windows, found), events=found)
+    last = (
+        week_of(event_day).last_day
+        if event_day is not None
+        else week.first_day + timedelta(weeks=WEEKS_WITHOUT_EVENT, days=-1)
+    )
+    gap = EVENTS_NEAR_DAYS + 1
+    days = [week.first_day - timedelta(days=gap + offset) for offset in range(28)] + [
+        last + timedelta(days=gap + offset) for offset in range(28)
+    ]
+    found = tuple(draw(st.lists(an_event(days), min_size=1, max_size=_EVENTS_MAX)))
+    return replace(drawn, events=found)
 
 
 @st.composite
