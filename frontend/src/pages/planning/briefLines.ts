@@ -105,7 +105,7 @@ export function briefLines(brief: BriefParts): BriefLine[] {
 }
 
 /**
- * The names of the parts a brief left to the methodology, in the order of the
+ * The names of the parts a brief did not set, in the order of the
  * brief's form, among those a week of the plan's sports has: the split and
  * the bricks only for a plan of more than one sport, the long ride and the
  * long run only for a plan with that sport. `sports` are the plan's sports as

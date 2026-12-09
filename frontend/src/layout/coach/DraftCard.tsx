@@ -41,7 +41,7 @@ const DRAFT_SAYS = {
 /**
  * A draft of a week's brief by the coach (step C3 of the coach), under the
  * reply of its turn, drawn from the conversation as stored: the brief in
- * Planning's lines and words, what it left to the methodology, the coach's
+ * Planning's lines and words, the parts it did not set, the coach's
  * reason, the week the engine built from it, and what can be done with it
  * now.
  *
@@ -119,7 +119,7 @@ export function DraftCard({
       )}
       {left.length > 0 && (
         <p>
-          <span className={styles.draftName}>Left to the methodology:</span>{' '}
+          <span className={styles.draftName}>Not set:</span>{' '}
           {left.map((one) => one.toLowerCase()).join(', ')}.
         </p>
       )}

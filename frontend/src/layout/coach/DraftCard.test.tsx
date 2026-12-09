@@ -224,7 +224,7 @@ afterEach(() => {
 })
 
 describe('the card', () => {
-  it('shows an offered draft under its reply: the brief in lines, what is left to the methodology, why, the week it makes and the button', async () => {
+  it('shows an offered draft under its reply: the brief in lines, what it does not set, why, the week it makes and the button', async () => {
     const user = userEvent.setup()
     backend({ [ONE]: () => Response.json(withDrafts(EXAMPLE_DRAFT)) })
     renderApp('/calendar')
@@ -243,11 +243,9 @@ describe('the card', () => {
     // A plan of the bike alone: no split, no bricks and no long run to leave.
     expect(
       within(card)
-        .getByText(/^Left to the methodology:/)
+        .getByText(/^Not set:/)
         .closest('p'),
-    ).toHaveTextContent(
-      'Left to the methodology: load, sports by day, long ride.',
-    )
+    ).toHaveTextContent('Not set: load, sports by day, long ride.')
     expect(within(card).getByText(/^Why:/).closest('p')).toHaveTextContent(
       'Why: A lighter week before a made-up trip, with the long intervals kept.',
     )
@@ -328,7 +326,7 @@ describe('the card', () => {
       'Long ride: 3 h',
       'Long run: 1 h 15 min',
     ])
-    expect(within(card).queryByText(/Left to the methodology/)).toBeNull()
+    expect(within(card).queryByText(/Not set/)).toBeNull()
   })
 
   it('leaves the split, the bricks and the long run to the methodology in a plan of several sports', async () => {
@@ -353,10 +351,10 @@ describe('the card', () => {
     expect(lines(card)).toEqual(['Load: 300.0', 'Sports by day: Monday, swim'])
     expect(
       within(card)
-        .getByText(/^Left to the methodology:/)
+        .getByText(/^Not set:/)
         .closest('p'),
     ).toHaveTextContent(
-      'Left to the methodology: split, bricks, key sessions, long ride, long run.',
+      'Not set: split, bricks, key sessions, long ride, long run.',
     )
   })
 
