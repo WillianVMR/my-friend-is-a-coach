@@ -18,9 +18,16 @@ import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from app.api.plan import MadeWeek, PlannedWeek, made_week, planned_week
+from app.api.plan import (
+    MadeWeek,
+    PlannedWeek,
+    WeekEvent,
+    made_week,
+    planned_week,
+    read_brief_options,
+)
 from app.api.planned import MadeSession, PlanSession
-from app.db.models import Athlete, Plan, PlanningSetting
+from app.db.models import Athlete, Goal, Plan, PlanningSetting
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.plan import BriefBy, MadePlan
 from app.planner.store import draft_week, generated_week
@@ -232,3 +239,52 @@ def test_a_brief_that_sets_a_split_wins_over_the_athletes_own_split_in_a_draft_a
     # their own: the own split is read, and the brief's wins.
     assert made.own_split is not None
     assert built(made) == built(without)
+
+
+# --- a draft beside a C event (step 15 of stage 3, part 2) -----------------------------------
+
+# Wednesday 20 January 2027, in the week the draft makes, Monday the 18th to Sunday the 24th.
+C_EVENT_DAY = date(2027, 1, 20)
+
+
+def a_c_event(engine: Engine, athlete_id: uuid.UUID, day: date) -> None:
+    """A made-up cycling C event on `day`, stored by hand."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            Goal(
+                athlete_id=athlete_id,
+                type="event",
+                name="A made-up smaller race",
+                discipline="cycling",
+                sports=["bike"],
+                event_date=day,
+                distance_m=60_000,
+                priority="C",
+                status="active",
+            )
+        )
+
+
+def keys_offered(engine: Engine, athlete_id: uuid.UUID) -> tuple[int, int]:
+    """The least and the most key sessions the coach's options offer for the week."""
+    with Session(engine) as session:
+        found = read_brief_options(session, session.get_one(Athlete, athlete_id), INSTALLED, NOW)
+    return found.keys.least, found.keys.most
+
+
+def test_a_draft_beside_a_c_event_holds_nothing_on_its_day_and_says_it(engine: Engine) -> None:
+    athlete_id = a_triathlete(engine)
+    plain = keys_offered(engine, athlete_id)
+    a_c_event(engine, athlete_id, C_EVENT_DAY)
+
+    made, stored = made_and_stored(engine, athlete_id, None, None, "athlete")
+
+    # The draft is the week Generate stores, its events and bricks' sentences included.
+    assert made.model_dump() == shared(stored)
+    assert made.sessions
+    assert all(one.day != C_EVENT_DAY for one in made.sessions)
+    assert made.events == [WeekEvent(day=C_EVENT_DAY, priority="C", in_week=True, light_days=[])]
+    # One to two key sessions a week; the C event stands for one of them.
+    assert plain == (1, 2)
+    assert keys_offered(engine, athlete_id) == (0, 1)
+    assert sum(1 for one in made.sessions if one.key) <= 1
