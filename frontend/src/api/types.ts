@@ -1279,9 +1279,11 @@ export interface MadeFrom {
   fitness: number
   series_last_day: string | null
   /**
-   * On some day of the plan's generated week, a threshold the plan is made with
-   * (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by the
-   * plan's sports), as the thresholds stand now, is not the one it was made with.
+   * On the last day of the plan's generated week, a threshold the plan is made
+   * with (the bike's FTP and LTHR, the run's threshold pace, the swim's CSS, by
+   * the plan's sports), as the thresholds stand now, is not the one of the
+   * week's thresholds: those of the newest "Apply thresholds" not reverted,
+   * else the plan's.
    */
   thresholds_changed: boolean
 }
@@ -1724,12 +1726,25 @@ export interface PreviewSide {
   violations: EditViolation[]
 }
 
+/**
+ * The thresholds a preview of "Apply thresholds" sets the week from and to,
+ * each as a plan's snapshot holds them (step 14 of stage 3).
+ */
+export interface ThresholdsApplied {
+  /** The week's thresholds: of the newest apply not reverted, else the plan's. */
+  before: SessionSnapshot
+  /** The thresholds in force today for the plan's sports. */
+  after: SessionSnapshot
+}
+
 /** The preview of a change (POST /commands/preview). */
 export interface CommandsPreview {
   /** Sent back with the same commands, it applies them while the week is as shown. */
   token: string
   before: PreviewSide
   after: PreviewSide
+  /** For a list that is one `apply_threshold`, before and after; null otherwise. */
+  thresholds: ThresholdsApplied | null
 }
 
 /** A change applied (POST /commands/apply). */
@@ -1803,6 +1818,10 @@ export interface EditOptions {
   templates: EditTemplate[]
   /** A session can be added: a day is open and there is a template. */
   adds: boolean
+  /** The week can be made again ("Make again"); false when refused. */
+  regenerates: boolean
+  /** Its sessions can be set on the thresholds in force; false when refused. */
+  applies_thresholds: boolean
 }
 
 /**
@@ -1885,8 +1904,11 @@ export interface ChangeEntry {
   made_at: string
   /** Who made it; only "athlete" yet. */
   actor: string
-  /** The commands' own `type`s, in the order sent. */
-  kinds: CommandKind[]
+  /**
+   * The commands' own `type`s, in the order sent: a week made again
+   * (`regenerate_week`) and thresholds applied (`apply_threshold`) included.
+   */
+  kinds: (CommandKind | 'regenerate_week' | 'apply_threshold')[]
   /** For a revert, the change it reverts; null for any other change. */
   reverts: RevertedChange | null
   /** A revert of it stands that was not itself reverted. */

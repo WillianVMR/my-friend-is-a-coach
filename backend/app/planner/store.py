@@ -90,8 +90,11 @@ NOT_THE_WEEK = "Generate does not make that week now."
 ALREADY_BEGUN = "That week has begun. It is not generated again."
 
 # The fixed sentence of a Generate refused because its week holds a session locked by hand
-# (spec 12.1; step 11 of stage 3, until `RegenerateWeek` keeps locked sessions).
-HOLDS_LOCKED = "That week holds a locked session. Unlock it before the week is generated again."
+# (spec 12.1; step 11 of stage 3). Since step 14 of stage 3 it names the way that keeps
+# what is locked, "Make again" (`RegenerateWeek`; R8, a ruling approved with the plan).
+HOLDS_LOCKED = (
+    "That week holds a locked session. Make it again around what is locked, or unlock it first."
+)
 
 # The priority of the event the outline counts back from (spec 3.2, 10.2).
 A_EVENT = "A"
@@ -693,7 +696,7 @@ def _in_force(
     return None if found is None else found.value
 
 
-def _snapshot(
+def snapshot_in_force(
     session: Session, athlete_id: uuid.UUID, sports: Sequence[Sport], monday: date
 ) -> Snapshot:
     """The thresholds of the planned `sports` in force on `monday`.
@@ -768,7 +771,7 @@ def week_reading(
     sports = tuple(sports_of(athlete))
     chosen = standing(stored_choice(session, athlete_id), installed).chosen
     methodology = None if chosen is None else installed[chosen]
-    snapshot = _snapshot(session, athlete_id, sports, week.first_day)
+    snapshot = snapshot_in_force(session, athlete_id, sports, week.first_day)
     template = stored_week(session, athlete_id)
     preferences = stored_preferences(session, athlete_id)
     found = missing(

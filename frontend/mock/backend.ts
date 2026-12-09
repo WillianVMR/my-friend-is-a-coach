@@ -3934,7 +3934,7 @@ const HOLDS_LOCKED = {
   status: 409,
   body: {
     detail:
-      'That week holds a locked session. Unlock it before the week is generated again',
+      'That week holds a locked session. Make it again around what is locked, or unlock it first',
   },
 }
 
@@ -5459,6 +5459,8 @@ function editOptions(
         sessions: [],
         templates: [],
         adds: false,
+        regenerates: false,
+        applies_thresholds: false,
       } satisfies EditOptions,
     }
   }
@@ -5483,6 +5485,9 @@ function editOptions(
       })),
       templates,
       adds: days.some((one) => one.open) && templates.length > 0,
+      // "Make again" and "Apply thresholds" are not offered on the mock yet.
+      regenerates: false,
+      applies_thresholds: false,
     } satisfies EditOptions,
   }
 }
@@ -5866,6 +5871,7 @@ function previewOf(
         week,
       ),
       after: sideOf(after, touchedAfter, violations, week),
+      thresholds: null,
     },
     after,
     week,

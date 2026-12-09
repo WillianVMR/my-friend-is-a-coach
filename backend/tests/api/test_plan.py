@@ -687,6 +687,21 @@ def test_an_ftp_from_a_day_of_the_plans_week_changes_its_thresholds(
     assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is True
 
 
+def test_a_value_in_force_only_on_earlier_days_of_the_week_leaves_its_thresholds_unchanged(
+    api: TestClient, engine: Engine, ready: uuid.UUID
+) -> None:
+    # The thresholds are compared on the week's last day (R13, a ruling approved with the
+    # plan, step 14 of stage 3): an FTP of 260 from Tuesday the 19th, then 250 again from
+    # Thursday the 21st, leaves Sunday's 250, the plan's.
+    generate(api)
+    with Session(engine) as session, session.begin():
+        # Written by hand: the application stores no value from a day to come.
+        a_threshold(session, ready, "ftp", 260.0, date(2027, 1, 19))
+        a_threshold(session, ready, "ftp", 250.0, date(2027, 1, 21))
+
+    assert the_plan(api)["plan"]["made_from"]["thresholds_changed"] is False
+
+
 def test_values_from_the_monday_after_the_plans_week_leave_its_thresholds_unchanged(
     api: TestClient, engine: Engine, ready: uuid.UUID
 ) -> None:

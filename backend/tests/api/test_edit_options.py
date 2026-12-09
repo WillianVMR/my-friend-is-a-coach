@@ -187,6 +187,10 @@ def test_the_options_of_the_week_field_by_field(api: TestClient, week: StoredWee
             },
         ],
         "adds": True,
+        # The week can be made again (step 14 of stage 3). No threshold is confirmed,
+        # so the thresholds in force hold no FTP and cannot set a session on them.
+        "regenerates": True,
+        "applies_thresholds": False,
     }
 
 
@@ -298,6 +302,8 @@ def test_a_week_whose_file_is_not_installed_as_it_was_says_why_in_place(
         "sessions": [],
         "templates": [],
         "adds": False,
+        "regenerates": False,
+        "applies_thresholds": False,
     }
     assert FILE_CHANGED.removesuffix(".") == options(api)["refused"]
 

@@ -1,7 +1,7 @@
 import type {
   BrickKind,
-  CommandKind,
   BriefBy,
+  ChangeEntry,
   PhaseName,
   PlannedSport,
   PlanSession,
@@ -132,7 +132,7 @@ export function sessionMarks(
  * the change it reverts, so it has no word here.
  */
 export const CHANGE_KINDS: Record<
-  Exclude<CommandKind, 'revert_change'>,
+  Exclude<ChangeEntry['kinds'][number], 'revert_change'>,
   string
 > = {
   move_session: 'Moved',
@@ -145,6 +145,9 @@ export const CHANGE_KINDS: Record<
   lock_session: 'Locked',
   unlock_session: 'Unlocked',
   add_session: 'Added',
+  // A week made again and thresholds applied (step 14 of stage 3, R16).
+  regenerate_week: 'Made again',
+  apply_threshold: 'Thresholds applied',
 }
 
 /**

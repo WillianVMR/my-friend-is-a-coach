@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.api.athlete import NO_ATHLETE
 from app.api.availability import ClockTime, Window
 from app.api.calendar import PlannedIntensity, PlannedZone
-from app.api.plan import PlannedWeek, SportShare, planned_week
+from app.api.plan import PlannedWeek, SessionSnapshot, SportShare, planned_week
 from app.api.planned import (
     EditViolation,
     PlanSession,
@@ -38,12 +38,13 @@ from app.auth.session import require_session
 from app.db.models import Plan
 from app.db.session import get_session
 from app.editing import commands as rules
-from app.editing.commands import SENTENCES
+from app.editing.commands import sentence_of
 from app.editing.options import SessionCommand, WeekOptions, options
 from app.editing.preview import Side, changed
 from app.editing.store import FILE_CHANGED, CommandsRefused, apply_change, preview_change, read_week
 from app.methodology.schema import Sport
 from app.planner import store
+from app.planner.model import Snapshot
 from app.validation.violation import Violation
 
 router = APIRouter(prefix="/api/v1", tags=["commands"], dependencies=[Depends(require_session)])
@@ -128,6 +129,18 @@ class RevertSent(_Command):
     change: uuid.UUID
 
 
+class RegenerateSent(_Command):
+    # "Make again": the week made again around what is kept; sent alone, with no other
+    # field (step 14 of stage 3).
+    type: Literal["regenerate_week"]
+
+
+class ApplyThresholdSent(_Command):
+    # "Apply thresholds": the week set on the thresholds in force, which the server reads;
+    # sent alone, naming nothing (R10, a ruling approved with the plan, step 14 of stage 3).
+    type: Literal["apply_threshold"]
+
+
 CommandSent = Annotated[
     MoveSent
     | SwapSent
@@ -139,7 +152,9 @@ CommandSent = Annotated[
     | LockSent
     | UnlockSent
     | AddSent
-    | RevertSent,
+    | RevertSent
+    | RegenerateSent
+    | ApplyThresholdSent,
     Field(discriminator="type"),
 ]
 
@@ -190,6 +205,10 @@ def _command(sent: CommandSent) -> rules.Command:
             )
         case RevertSent():
             return rules.RevertChange(change=sent.change)
+        case RegenerateSent():
+            return rules.RegenerateWeek()
+        case ApplyThresholdSent():
+            return rules.ApplyThreshold()
 
 
 # --- what is answered -----------------------------------------------------------------------
@@ -226,11 +245,26 @@ class PreviewSide(BaseModel):
     violations: list[EditViolation]
 
 
+class ThresholdsApplied(BaseModel):
+    """The thresholds a preview of "Apply thresholds" sets the week from and to (R14, a
+    ruling approved with the plan, step 14 of stage 3), each as a plan's snapshot holds
+    them; the store's read, worked out by nothing here."""
+
+    # The week's thresholds: those of the newest applied change not reverted, else
+    # the plan's.
+    before: SessionSnapshot
+    # The thresholds in force today for the plan's sports.
+    after: SessionSnapshot
+
+
 class CommandsPreview(BaseModel):
     # Sent back with the same commands, it applies them while the week is as shown.
     token: str
     before: PreviewSide
     after: PreviewSide
+    # For a list that is one `apply_threshold`, the thresholds before and after; null
+    # for every other preview.
+    thresholds: ThresholdsApplied | None
 
 
 class CommandsApplied(BaseModel):
@@ -299,6 +333,11 @@ class EditOptions(BaseModel):
     templates: list[EditTemplate]
     # A session can be added: a day is open and there is a template.
     adds: bool
+    # The week can be made again ("Make again", `regenerate_week`), and its sessions
+    # set on the thresholds in force ("Apply thresholds", `apply_threshold`), as the
+    # commands themselves say (step 14 of stage 3); both false when `refused` is set.
+    regenerates: bool
+    applies_thresholds: bool
 
 
 _REFUSALS: dict[int | str, dict[str, object]] = {
@@ -309,7 +348,12 @@ _REFUSALS: dict[int | str, dict[str, object]] = {
             " it was previewed; the sentence says which"
         )
     },
-    422: {"description": "A command cannot be applied; the sentence says why"},
+    422: {
+        "description": (
+            "A command cannot be applied, or a week made again cannot be built; the sentence"
+            " says why"
+        )
+    },
 }
 
 
@@ -333,6 +377,8 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
         week_id = found.read.week.id
         before = found.preview.before
         after = found.preview.after
+        editing = found.read.editing
+        applies = len(said.commands) == 1 and isinstance(said.commands[0], ApplyThresholdSent)
         return CommandsPreview(
             token=found.token,
             # Nothing is new before the change.
@@ -345,6 +391,12 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
             after=_side(
                 after, week_id, found.preview.new, changed(after.sessions, before.sessions)
             ),
+            # The store read the thresholds in force for every week it read.
+            thresholds=ThresholdsApplied(
+                before=_snapshot(editing.snapshot), after=_snapshot(editing.thresholds)
+            )
+            if applies and editing.thresholds is not None
+            else None,
         )
 
 
@@ -429,6 +481,8 @@ def get_edit_options(
             sessions=[],
             templates=[],
             adds=False,
+            regenerates=False,
+            applies_thresholds=False,
         )
     found = options(read.held, read.editing, read.checked.context.windows)
     return _edit_options(read.editing.week.first_day, read.editing.week.last_day, found)
@@ -476,6 +530,17 @@ def _edit_options(first_day: date, last_day: date, found: WeekOptions) -> EditOp
             for one in found.templates
         ],
         adds=found.adds,
+        regenerates=found.regenerates,
+        applies_thresholds=found.applies_thresholds,
+    )
+
+
+def _snapshot(snapshot: Snapshot) -> SessionSnapshot:
+    return SessionSnapshot(
+        ftp=snapshot.ftp,
+        lthr=snapshot.lthr,
+        threshold_pace=snapshot.threshold_pace,
+        css=snapshot.css,
     )
 
 
@@ -486,14 +551,15 @@ def _edit_options(first_day: date, last_day: date, found: WeekOptions) -> EditOp
 def _refusals() -> Iterator[None]:
     """A refusal of the store as a 409 and one of the commands as a 422, each with its
     fixed sentence and no full stop at its end, as the other refusals of the
-    application."""
+    application. A command's sentence is `sentence_of`'s, so a week made again that the
+    week builder refused says the builder's own sentence (step 14 of stage 3)."""
     try:
         yield
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
     except CommandsRefused as refused:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, SENTENCES[refused.refusal.case]
+            status.HTTP_422_UNPROCESSABLE_CONTENT, sentence_of(refused.refusal)
         ) from None
 
 
