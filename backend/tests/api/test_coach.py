@@ -462,6 +462,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "unsupported_numbers": [],
                 "client_id": "first-turn",
                 "ended": {"end": "end", "sentence": None},
+                "drafts": [],
             },
             {
                 "id": ids[1],
@@ -472,6 +473,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "unsupported_numbers": [],
                 "client_id": None,
                 "ended": None,
+                "drafts": [],
             },
             {
                 "id": ids[2],
@@ -481,6 +483,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "unsupported_numbers": ["250"],
                 "client_id": None,
                 "ended": None,
+                "drafts": [],
             },
             {
                 "id": ids[3],
@@ -490,6 +493,7 @@ def test_a_conversation_shows_its_messages_as_the_screen_shows_them(world: World
                 "unsupported_numbers": [],
                 "client_id": "second-turn",
                 "ended": None,
+                "drafts": [],
             },
         ],
     }

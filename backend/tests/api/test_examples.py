@@ -46,8 +46,10 @@ from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
 from app.athlete.week import week_of
 from app.chat.contract import Usage
 from app.chat.loop import Done, Failed, Reading, Stopped, TextOut
+from app.chat.numbers import holds_a_number
 from app.chat.sentences import FAILED, STOPPED
 from app.chat.tools import TOOLS
+from app.chat.tools.propose_brief import PROPOSE_BRIEF, ProposeResult
 from app.editing.commands import SENTENCES
 from app.editing.options import SESSION_COMMANDS, lengths_of
 from app.editing.stored import COMMAND_TYPES
@@ -832,6 +834,94 @@ def test_the_coach_examples_say_what_the_code_says() -> None:
     (reply,) = [one for one in shown["messages"] if one["id"] == done["message_id"]]
     assert (reply["role"], reply["unsupported_numbers"]) == ("coach", done["unsupported_numbers"])
     assert done["tokens"] == shown["tokens"]
+
+
+def test_the_coach_draft_example_is_what_propose_brief_gives() -> None:
+    """The made-up conversation's draft (step C3 of the coach) is what the tool gives and
+    where the conversation's read puts it: the last coach message of a turn that drafted,
+    every other message with none; its brief and week are a result of `propose_brief`
+    that built a week, true to the planner's rules and sentences and to the Polarized
+    file's key templates; its reason holds no number; its standing says nothing of the
+    week planned unless it is offered.
+
+    The week of the bike alone: loads 93.34230773869282 + 53.62812499999913 =
+    146.97043273869195; seconds 4,500 + 4,500 = 9,000.
+    """
+    shown = json.loads((_examples() / "coach-conversation.json").read_text())
+    messages = shown["messages"]
+    holding = [place for place, one in enumerate(messages) if one["drafts"]]
+    assert len(holding) == 1
+    (place,) = holding
+    (draft,) = messages[place]["drafts"]
+    # The last coach message of its turn, whose coach messages read the tool.
+    turn_start = max(at for at in range(place) if messages[at]["role"] == "athlete")
+    turn = messages[turn_start + 1 :]
+    turn = turn[: next((at for at, one in enumerate(turn) if one["role"] == "athlete"), len(turn))]
+    assert turn[-1] is messages[place]
+    assert PROPOSE_BRIEF.label in [label for one in turn for label in one["tools"]]
+    assert all(one["drafts"] == [] for at, one in enumerate(messages) if at != place)
+
+    result = ProposeResult.model_validate(
+        {
+            "week_start": draft["week_start"],
+            "week_end": draft["week_end"],
+            "brief": draft["brief"],
+            "week": draft["week"],
+            "refused": None,
+            "in_the_way": None,
+            "replaces": draft["planned"],
+            "edited": draft["edited"],
+            "same_as_planned": False,
+        }
+    )
+    assert result.week is not None
+    assert draft["standing"] in ("generated", "offered", "replaced", "past")
+    if draft["standing"] != "offered":
+        assert (draft["planned"], draft["edited"]) == (False, False)
+    week = week_of(result.week_start)
+    assert (result.week_start, result.week_end) == (week.first_day, week.last_day)
+
+    brief = draft["brief"]
+    assert not holds_a_number(brief["why"])
+    assert 0 < len(brief["why"]) <= plan.WHY_MOST
+    built = draft["week"]
+    sessions = built["sessions"]
+    sports: tuple[Sport, ...] = ("bike",)
+    assert built["load"] == math.fsum(one["load"] for one in sessions) == 146.97043273869195
+    assert built["planned_seconds"] == sum(one["length_seconds"] for one in sessions) == 9_000
+    assert built["by_sport"] == [
+        {
+            "sport": "bike",
+            "planned_seconds": built["planned_seconds"],
+            "load": built["load"],
+            "share": 1.0,
+        }
+    ]
+    assert built["limited_by"] in {limited_by_sentence(case, sports) for case in LIMITED_BY}
+    # The brief set no load, so the target is the methodology's.
+    assert brief["load"] is None
+    assert built["set_by"] == "progression"
+    assert built["left_out"] == []
+    assert [(one["day"], one["start"]) for one in sessions] == sorted(
+        (one["day"], one["start"]) for one in sessions
+    )
+    assert all(draft["week_start"] <= one["day"] <= draft["week_end"] for one in sessions)
+    assert all(
+        one["reason"] in {reason_sentence(case, one["sport"]) for case in REASONS}
+        for one in sessions
+    )
+    # The key session asked is the one planned, at its level, named as the file names it.
+    keys = [one for one in sessions if one["key"]]
+    assert [(one["title"], one["level"]) for one in keys] == [
+        (one["name"], one["level"]) for one in brief["keys"]
+    ]
+    polarized = load_file(INSTALLED_DIR / "polarized_80_20.yaml").methodology
+    templates = {one.id: one for one in polarized.key_sessions.templates}
+    for one in brief["keys"]:
+        template = templates[one["template"]]
+        assert template.name == one["name"]
+        assert template.levels is not None
+        assert one["level"] < len(template.levels)
 
 
 def test_the_history_example_says_what_the_history_can_say() -> None:

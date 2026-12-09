@@ -129,6 +129,7 @@ function said(
     unsupported_numbers: [],
     client_id: clientId,
     ended,
+    drafts: [],
   }
 }
 
@@ -147,6 +148,7 @@ function reply(
     unsupported_numbers: unsupported,
     client_id: null,
     ended: null,
+    drafts: [],
   }
 }
 

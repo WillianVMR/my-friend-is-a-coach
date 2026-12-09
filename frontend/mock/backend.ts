@@ -7576,6 +7576,7 @@ function athleteSaid(
     unsupported_numbers: [],
     client_id: clientId,
     ended,
+    drafts: [],
   }
 }
 
@@ -7592,6 +7593,7 @@ function coachSaid(
     unsupported_numbers: unsupported,
     client_id: null,
     ended: null,
+    drafts: [],
   }
 }
 

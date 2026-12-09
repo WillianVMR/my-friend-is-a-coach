@@ -1,7 +1,10 @@
 """The coach's routes: whether it is connected, the conversations, and a turn streamed
 (spec 15, 16; step C1 of the coach).
 
-The reads write nothing. A turn is answered as server-sent events by
+The reads write nothing. A conversation shows the coach's drafts of a week's brief with
+their standing, worked out when read (step C3 of the coach), and a week is generated
+from a draft by its own route, which asks no model and calls Generate's own function
+(`app.api.plan.generate_week`). A turn is answered as server-sent events by
 `app.api.coach_stream`, which runs the loop in a thread of its own: this route
 holds no database session while the stream is open, and the loop opens its own
 short ones. The refusals before a stream are ordinary JSON errors with fixed
@@ -18,12 +21,12 @@ The provider caches them, and binds its thinking to them.
 import threading
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import State
@@ -31,18 +34,27 @@ from starlette.datastructures import State
 from app.api.athlete import NO_ATHLETE
 from app.api.coach_stream import CoachTurns, Interrupted, Outcome, TurnResponse, TurnStream
 from app.api.methodologies import read_methodologies
+from app.api.plan import Plan, generate_week
 from app.athlete.inputs import the_athlete
+from app.athlete.thresholds import today_of
 from app.auth.session import require_session
 from app.chat import store
 from app.chat.contract import ChatProvider, ProviderNotConfigured, Usage
+from app.chat.drafts import FoundDraft, drafts_of
 from app.chat.loop import Bounds, Done, Failed, Reading, Stopped, TextOut, TurnEvent, run_turn
 from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
-from app.db.models import Conversation, ConversationMessage
+from app.chat.tools.propose_brief import DraftBrief, DraftWeek
+from app.db.models import Athlete, Conversation, ConversationMessage
+from app.db.models import Plan as PlanRow
 from app.db.session import get_session
 from app.methodology.loader import LoadedMethodology
+from app.planner import store as plans
+from app.planner.brief import WeekBrief
+from app.planner.reads import next_week
+from app.planner.stored import brief_planned
 from app.settings import Settings
 
 router = APIRouter(prefix="/api/v1", tags=["coach"], dependencies=[Depends(require_session)])
@@ -54,6 +66,9 @@ NO_SUCH_CONVERSATION = "There is no such conversation"
 TURN_RUNNING = "The coach is still answering in this conversation"
 OTHER_MODEL = "This conversation was started with another model. Start a new one."
 INTERRUPTED = "The coach's answer was interrupted by an error on the server"
+# A week generated from a draft (step C3 of the coach).
+NO_SUCH_DRAFT = "There is no such draft"
+NEWER_DRAFT = "A newer draft replaced this one"
 
 # The longest message the athlete may send, after trimming.
 TEXT_LENGTH = 4000
@@ -204,6 +219,32 @@ class TurnEnded(BaseModel):
     sentence: str | None
 
 
+# Where a draft stands, worked out when read: `generated`, the newest plan of its week
+# holds a brief equal to the draft's, whoever filled it; else `replaced`, a newer
+# draft stands in its conversation; else `offered`, Generate makes its week now;
+# else `past`.
+DraftStanding = Literal["generated", "offered", "replaced", "past"]
+
+
+class ShownDraft(BaseModel):
+    """A draft of a week's brief by the coach, as its conversation shows it."""
+
+    # The id of the stored row that holds the tool's result.
+    id: uuid.UUID
+    # The week drafted, Monday to Sunday.
+    week_start: date
+    week_end: date
+    # The brief and the week as the tool's result holds them: the athlete is shown what
+    # the coach was shown. The coach's reason is the brief's `why`.
+    brief: DraftBrief
+    week: DraftWeek
+    standing: DraftStanding
+    # Whether the week is planned now, and whether the planned week was changed by
+    # hand, as GET /plan's next says them; both false unless the draft is offered.
+    planned: bool
+    edited: bool
+
+
 class ShownMessage(BaseModel):
     """A message as the screen shows it."""
 
@@ -218,6 +259,9 @@ class ShownMessage(BaseModel):
     # Both null for the coach's.
     client_id: str | None
     ended: TurnEnded | None
+    # The drafts of the coach's turn, on the last coach message of the turn, in the order
+    # they were made; empty on every other message.
+    drafts: list[ShownDraft]
 
 
 class ConversationDetail(BaseModel):
@@ -231,6 +275,17 @@ class ConversationDetail(BaseModel):
     # Every call of the provider in it, summed.
     tokens: Tokens
     messages: list[ShownMessage]
+
+
+class DraftGenerated(BaseModel):
+    """What POST /coach/conversations/{id}/drafts/{draft_id}/generate takes: nothing of the
+    brief, which is read from the stored draft."""
+
+    # A field it does not have is refused, not ignored.
+    model_config = ConfigDict(extra="forbid")
+
+    # Replace the week when it is already planned and has not begun.
+    replace: bool = False
 
 
 class Said(BaseModel):
@@ -359,13 +414,21 @@ def _ended(end: store.TurnEnd | None) -> TurnEnded | None:
     return TurnEnded(end=end, sentence=STOPPED[end])
 
 
-def _shown(messages: Sequence[store.StoredMessage]) -> list[ShownMessage]:
+def _shown(
+    messages: Sequence[store.StoredMessage], drafts: Mapping[uuid.UUID, list[ShownDraft]]
+) -> list[ShownMessage]:
     """The athlete's messages and the coach's, in order. Tool results are left out, and so
-    is a coach message with neither text nor a tool it read."""
+    is a coach message with neither text nor a tool it read. `drafts` are a turn's drafts
+    by the id of the athlete's message that started it, put on the turn's last coach
+    message (design 10, ruling 4)."""
     shown: list[ShownMessage] = []
+    # The place in `shown` of each turn's last coach message.
+    last_reply: dict[uuid.UUID, int] = {}
+    turn: uuid.UUID | None = None
     for one in messages:
         message = one.message
         if message.role == "user":
+            turn = one.id
             shown.append(
                 ShownMessage(
                     id=one.id,
@@ -375,6 +438,7 @@ def _shown(messages: Sequence[store.StoredMessage]) -> list[ShownMessage]:
                     unsupported_numbers=[],
                     client_id=one.client_id,
                     ended=_ended(one.turn_end),
+                    drafts=[],
                 )
             )
         elif message.role == "assistant":
@@ -391,26 +455,93 @@ def _shown(messages: Sequence[store.StoredMessage]) -> list[ShownMessage]:
                     unsupported_numbers=list(one.unsupported_numbers or ()),
                     client_id=None,
                     ended=None,
+                    drafts=[],
                 )
             )
+            if turn is not None:
+                last_reply[turn] = len(shown) - 1
+    for turn_id, its in drafts.items():
+        # A draft's call is a coach message with a label, so its turn has one.
+        place = last_reply[turn_id]
+        shown[place] = shown[place].model_copy(update={"drafts": its})
     return shown
+
+
+def _standing_of(
+    session: Session, athlete: Athlete, now: datetime, found: Sequence[FoundDraft]
+) -> dict[uuid.UUID, list[ShownDraft]]:
+    """The drafts with their standing, by the id of the athlete's message that started
+    their turn. Reads nothing of the plan when there is no draft, and each week's newest
+    plan once whatever the number of its drafts."""
+    if not found:
+        return {}
+    newest_brief: dict[date, WeekBrief | None] = {}
+    holding: dict[date, PlanRow | None] = {}
+    for one in found:
+        monday = one.result.week_start
+        if monday not in holding:
+            plan = plans.newest_plan_of_week(session, athlete.id, monday)
+            holding[monday] = plan
+            newest_brief[monday] = None if plan is None else brief_planned(plan.parameters)
+    newest = found[-1]
+    week_now: date | None = None
+    if newest_brief[newest.result.week_start] != newest.brief:
+        today = today_of(athlete, now)
+        week_now = next_week(today, plans.planned_mondays(session, athlete.id)).first_day
+    by_turn: dict[uuid.UUID, list[ShownDraft]] = {}
+    for one in found:
+        monday = one.result.week_start
+        planned = edited = False
+        standing: DraftStanding
+        if newest_brief[monday] == one.brief:
+            standing = "generated"
+        elif one is not newest:
+            standing = "replaced"
+        elif monday == week_now:
+            standing = "offered"
+            plan = holding[monday]
+            planned = plan is not None
+            edited = plan is not None and plans.generated_week(session, plan).edited
+        else:
+            standing = "past"
+        week = one.result.week
+        if week is None:
+            # A draft holds a week (`drafts_of`).
+            raise RuntimeError("a draft holds the week built")
+        by_turn.setdefault(one.turn, []).append(
+            ShownDraft(
+                id=one.id,
+                week_start=one.result.week_start,
+                week_end=one.result.week_end,
+                brief=one.result.brief,
+                week=week,
+                standing=standing,
+                planned=planned,
+                edited=edited,
+            )
+        )
+    return by_turn
 
 
 def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_CONVERSATION)
 
 
-def _read(session: Session, conversation_id: uuid.UUID) -> store.StoredConversation:
+def _read(session: Session, conversation_id: uuid.UUID) -> tuple[Athlete, store.StoredConversation]:
     athlete = the_athlete(session)
     if athlete is None:
         raise _not_found()
     try:
-        return store.read_conversation(session, athlete.id, conversation_id)
+        return athlete, store.read_conversation(session, athlete.id, conversation_id)
     except store.ConversationNotFound:
         raise _not_found() from None
 
 
-def _detail(conversation: store.StoredConversation) -> ConversationDetail:
+def _detail(
+    session: Session, athlete: Athlete, now: datetime, conversation: store.StoredConversation
+) -> ConversationDetail:
+    """The conversation as the screen shows it, its drafts' standing as the tables stand at
+    `now`."""
     info = conversation.info
     return ConversationDetail(
         id=info.id,
@@ -419,7 +550,10 @@ def _detail(conversation: store.StoredConversation) -> ConversationDetail:
         provider=info.provider,
         model=info.model,
         tokens=_summed(conversation.messages),
-        messages=_shown(conversation.messages),
+        messages=_shown(
+            conversation.messages,
+            _standing_of(session, athlete, now, drafts_of(conversation.messages)),
+        ),
     )
 
 
@@ -504,16 +638,78 @@ def start_conversation(request: Request) -> ConversationDetail:
                 model=settings.coach_model,
                 now=state.clock(),
             )
-        return _detail(store.read_conversation(session, athlete.id, info.id))
+        conversation = store.read_conversation(session, athlete.id, info.id)
+        return _detail(session, athlete, state.clock(), conversation)
 
 
 @router.get("/coach/conversations/{conversation_id}", responses=_NOT_FOUND)
 def get_conversation(
     conversation_id: uuid.UUID,
+    request: Request,
     session: Session = Depends(get_session),  # noqa: B008
 ) -> ConversationDetail:
-    """A conversation's messages as the screen shows them."""
-    return _detail(_read(session, conversation_id))
+    """A conversation's messages as the screen shows them, each draft with its standing as
+    the tables stand now. Writes nothing."""
+    athlete, conversation = _read(session, conversation_id)
+    return _detail(session, athlete, request.app.state.clock(), conversation)
+
+
+_DRAFT_REFUSALS: dict[int | str, dict[str, Any]] = {
+    404: {"description": "There is no such conversation, or no such draft in it"},
+    409: {
+        "description": (
+            f"{NEWER_DRAFT}; or Generate's own refusals, as POST /plan/generate answers them:"
+            " there is no athlete yet, the week is not the one Generate makes now, something"
+            " is missing, the week cannot be planned, it is planned and has begun, it holds"
+            " a locked session, or it is already planned and replace was not asked"
+        )
+    },
+    422: {
+        "description": (
+            "The check of the brief refuses it now, with Generate's sentence; or the body"
+            " is not one this route takes"
+        )
+    },
+}
+
+
+@router.post(
+    "/coach/conversations/{conversation_id}/drafts/{draft_id}/generate",
+    responses=_DRAFT_REFUSALS,
+)
+def generate_from_draft(
+    conversation_id: uuid.UUID, draft_id: uuid.UUID, said: DraftGenerated, request: Request
+) -> Plan:
+    """Generate the week of a draft from the brief and the reason stored with it, filled by
+    the coach, and answer what POST /plan/generate answers (step C3 of the coach).
+
+    Nothing of the brief comes from the request. The draft must be the newest of its
+    conversation. Then Generate judges everything anew through its own function
+    (`generate_week`), with its own statuses and sentences, and stores nothing when it
+    refuses; the same brief already planned answers the plan stored and writes
+    nothing, so this is safe to send twice. It asks no model, so it works while the
+    coach is not connected, and takes no turn's lock.
+    """
+    state = request.app.state
+    with Session(state.engine) as session:
+        _, conversation = _read(session, conversation_id)
+    found = drafts_of(conversation.messages)
+    place = next((at for at, one in enumerate(found) if one.id == draft_id), None)
+    if place is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_SUCH_DRAFT)
+    if place != len(found) - 1:
+        raise HTTPException(status.HTTP_409_CONFLICT, NEWER_DRAFT)
+    draft = found[place]
+    return generate_week(
+        state.engine,
+        state.methodologies,
+        state.clock(),
+        week_start=draft.result.week_start,
+        replace=said.replace,
+        brief=draft.brief,
+        why=draft.why,
+        by="coach",
+    )
 
 
 @router.delete(
