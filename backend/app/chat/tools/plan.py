@@ -70,8 +70,10 @@ class MadeFrom(BaseModel):
     # run, swim; null when it was made with none, and the default split was read.
     # A week's brief that set a split wins over it in that week.
     own_split: list[BriefShare] | None
-    # A threshold the plan is made with, as the thresholds stand now, is not the
-    # one the plan was made with on some day of its generated week.
+    # On the last day of its generated week, a threshold the plan is made with, as
+    # the thresholds stand now, is not the one of the week's thresholds: those of
+    # the newest "Apply thresholds" not reverted, else the plan's (step 14 of
+    # stage 3).
     thresholds_changed: bool
     # The event the plan was made for is not the event Generate would read now for
     # the plan's week; an event whose day has passed is not a change.
