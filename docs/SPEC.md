@@ -5474,12 +5474,24 @@ test pins its SHA-256 (`backend/tests/methodology/test_pyramidal.py`). It holds:
   migration, route or screen changed. The workout text of each of its templates is
   written out in `backend/tests/publishing/test_text.py`. Two reference athletes
   plan with it (11.3).
-- **No coach notes yet.** Pyramidal's coach notes are not part of step C2 of the
-  coach: lane C writes them after it, in the form of 9.2 ("Coach notes"), with the
-  athlete's review (decided by the athlete on 2026-12-08). Until then an athlete on
-  Pyramidal is sent the coach's prompt alone, since the file has no notes beside it
-  (`turn_instructions`, 15.4), and the prompt says how to explain from the file
-  without notes.
+- **Its coach notes** (a follow-up of step 18): `pyramidal.coach.md`, beside the
+  file, in the form of 9.2, "Coach notes", accepted by the athlete as drafted on
+  2026-12-09, the day the notes' first line names. Their sections: What the method
+  is; What this file is; The intensity distribution; The key sessions; The easy
+  sessions and the long ones; The rules between sessions; The phases; What the
+  evidence supports and where it is thin; What to say when asked. They are 2,342
+  words, counted on white space as the loader counts them, the record left out,
+  under the ceiling of 2,500. They tell the coach to say plainly that the file is
+  not shown to be better than the Polarized file; that the bike's threshold session
+  copies the repeats of the trial's threshold group, which did not improve, and that
+  the file is not that programme because it keeps most of the week low and pairs
+  its threshold session with a high one; and that the file does not switch to
+  polarized training before an event. They were written from Filipas 2022 and four
+  coaching pages read in full, six sources read in part and one as its abstract;
+  Botyarov 2021 was not read and is not cited; fifteen sources are said of only what
+  the other two files' accepted notes already say of them. The notes, not this
+  section, are the coach's account of the method, and the file did not change by a
+  byte for them (9.2). An athlete on Pyramidal is sent them with every turn (15.4).
 
 ---
 
@@ -9242,8 +9254,9 @@ step C1 every turn was sent `coach.md` alone.
   it, in the same short database session in which it finds the conversation, closed
   before the stream (`turn_instructions` and `_find` in `app/api/coach.py`). Its
   notes, when it has them, go with that turn; the prompt alone when none is chosen,
-  the one chosen is no longer installed, or it has no notes, as Pyramidal has none
-  yet (9.6). So the notes sent are those of the
+  the one chosen is no longer installed, or it has no notes, which no shipped file
+  is since Pyramidal's notes shipped on 2026-12-09 (9.3, 9.5, 9.6), but an
+  installed file may be. So the notes sent are those of the
   methodology chosen at each turn, not those of the newest plan (decided by the
   athlete on 2026-12-08). A turn continued
   by Try again reads it again, so a turn continued after the athlete chose another
@@ -13201,6 +13214,29 @@ athlete on 2026-12-08).
     backend suite on the lane's own test database, 6,404 passed, none failed.
   - **What is left:** Pyramidal's coach notes; the rest of step 19's list
     unchanged.
+- Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
+  2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
+  `pyramidal.yaml` (9.6, "Its coach notes"), so every shipped file has notes. Built
+  in lane C's worktree on the branch `stage-3/pyramidal-coach-notes`, from `main`
+  at `60c7964`, by a subagent on Opus. No methodology file changed, so no hash and
+  no stored plan; no migration, no dependency, no route and no screen.
+  - **Decided by the athlete:** the draft written outside the repository accepted
+    on 2026-12-09 ("Accept as drafted"), its first line already the record of that
+    day.
+  - **What was added:** the notes, the draft byte for byte. The tests say that the
+    three shipped files each have notes, that Pyramidal's record is of 2026-12-09,
+    its text starts at the first heading without the record and is within the 2,500
+    words, and the Pyramidal file's own test that its notes ship beside it. The
+    real-call check's second question still takes Norwegian's notes, the first in
+    the loader's order (15.5).
+  - **How it was checked:** the notes' SHA-256 equal to the accepted draft's; the
+    loader and the number check accept them at start-up as written;
+    `tests/methodology`, `tests/chat`, `tests/api/test_coach.py` and
+    `tests/api/test_methodologies.py` passed, and the backend's `ruff check`,
+    `ruff format --check` and `mypy` clean. The checker's checks afterwards: [the
+    checker fills this in]
+  - **What is left for the lane:** double-threshold days, a step of their own
+    (R77); open, R75, R76, R78 and R79.
 
 ### Stage 4 — Adaptation and conversation
 
@@ -13327,7 +13363,7 @@ of it: it is stage 2.
 | R85 | The coach notes are prose, and the code checks their form, their citations' ids and their numbers, not their truth (9.2). Found in step C2 of the coach | A sentence that says more than its source reaches the athlete with a citation behind it, and the coach repeats it as the method's own account. A small number of the notes is supported by any equal number of `get_methodology`'s answer, whatever it measures, and the year of a citation supports that year anywhere in a reply (15.4) | By the process, not the code: the notes are written from the file's sources with a log of how far each was read; checked claim by claim against the sources by an independent reader who has not seen that log; and reviewed and accepted by the athlete, whose acceptance and its day are the notes' first line, without which they do not load. A statement that rests only on an abstract, or on no published source, says so, and the prompt keeps that caution (15.4). Open |
 | R86 | The coach notes are not part of the methodology file's hash (9.2). Found in step C2 of the coach | Notes changed in a deploy change what the coach says about a methodology while every plan's file, hash and version stay as they were, so nothing on the plan's side shows that the account changed | By design, so that a change of notes costs no stored plan its file (R58). A changed notes file is reviewed and accepted again, and its first line carries the new day; it is a file of the public repository, changed only by a merge to `main` |
 | R87 | A source's id is worked out per file, and a stored reply cites by the ids of the methodology chosen when it was written (9.2). Found in step C2 of the coach | After the athlete chooses another methodology, or a file's sources change, the same id may name another work, or none, in what the coach now reads; an earlier reply in the conversation then points at the wrong work if read by its id | Narrowed: the prompt tells the coach to name a source's author and year to the athlete and never its id, so the ids stay between the notes and the coach (15.4). The ids of every installed file are pinned by a test, so a change shows which ids moved. Open for the coach's own earlier text, which a later turn reads |
-| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942. Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
+| R88 | The instructions with coach notes are about twice as long as the prompt alone, and go with every turn (15.4). Measured in step C2: the prompt is 2,300 words since the week editor was merged in, and the notes may be up to 2,500 more, beside the heading; with the Polarized notes, of 2,131 words, the instructions are 4,438; with Norwegian's, of 1,635 words, shipped on 2026-12-09, they are 3,942; with Pyramidal's, of 2,342 words, shipped the same day, they are 4,649. Found in step C2 of the coach | Every turn on a methodology with notes costs more input; and when the athlete changes the methodology in the middle of a conversation, the next request's instructions differ, so the provider's cache is lost once and every earlier thinking block is dropped (R72) | Bounded: the notes' ceiling of 2,500 words, which a test holds (decided by the athlete on 2026-12-08); the instructions are the same bytes for the same notes, so the cache holds between turns on one methodology within its five minutes (R66). The real tokens of the instructions with notes are printed by the check's second question, not run when step C2 was written (15.5). Open |
 | R89 | While a turn runs the panel shows a view built from the stream, and the conversation as stored is the truth (4.6). After Stop the server stores the stop only at the model's next event (R70), so the panel reads the conversation again for about fifteen seconds (`READS_AFTER_STOP_MS`, waits of 1 to 5 seconds) and then shows the turn as the server has it. Found in step C2 of the coach | When the stop is stored later than that, the turn is shown unfinished, with Try again, until the conversation is read again; a Try again or a new message meanwhile may be refused with "The coach is still answering in this conversation". A view and the stored turn could differ in what they show while the turn runs | The view is in the stored turn's order, so replacing it moves nothing (a ruling of the checker after looking at the mock), and every turn's end reads the stored conversation again. Open: the real length of the silence is the Verify of R70 |
 | R90 | The panel was looked at only on the mock (`pnpm dev:mock`), with an invented stream, and the tests have no layout (4.6). Found in step C2 of the coach | The first real turns are the first time a real stream, through the host's proxies, reaches the panel: events held, a cut, a long silence or a long reply may show faults the mock did not (R69, R70) | The athlete's own first turns on the deployed service, and their three reports, which a documents follow-up records (7.2, decided by the athlete on 2026-12-08). The mock plays each way a turn can go, chosen by a word of the message, and the stream's parser is tested on chunks cut anywhere. Open |
 | R91 | The default split of 50% bike, 30% run and 20% swim rests on two studies of long-distance recreational athletes (Rüst and others 2011, full distance; Leischik and Spelsberg 2014, half and full distance mixed); nothing read speaks for the sprint, the Olympic or the half distance alone, and the one study of the Olympic distance read was judged too weak to change a number (Falk Neto and others 2021), so a format changes no split (decided by the athlete on 2026-12-08; 10.2, "Why a format changes no split"). Found in step 15 of stage 3 | An athlete training for a sprint or an Olympic triathlon is planned with the split of the long distances unless they set their own | Open, accepted: settled when a better source for the shorter formats is read, or when the athlete says otherwise; meanwhile the athlete's own split (3.4) or a week's brief sets another |
