@@ -39,24 +39,32 @@ from app.chat.notes import check_notes
 from app.db.session import create_db_engine
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.loader import INSTALLED_DIR, load_installed
+from app.methodology.threshold_tests import THRESHOLD_TESTS_FILE, load_threshold_tests
 from app.settings import Settings, get_settings
 
 
 def create_app(
-    settings: Settings | None = None, *, methodologies_dir: Path = INSTALLED_DIR
+    settings: Settings | None = None,
+    *,
+    methodologies_dir: Path = INSTALLED_DIR,
+    threshold_tests_file: Path = THRESHOLD_TESTS_FILE,
 ) -> FastAPI:
     """The application, with the methodologies of `methodologies_dir` loaded.
 
     A methodology file that fails raises MethodologyError, which stops the
     start with the file and the field at fault (spec 9.1); so do coach notes
-    that fail, their form or their numbers. Only tests name
-    another directory.
+    that fail, their form or their numbers, and so does the file of the
+    threshold tests (step 16 of stage 3). Only tests name another directory
+    or another file.
     """
     settings = settings or get_settings()
     # Read once, before anything else, so a file that fails stops the start.
     methodologies = load_installed(methodologies_dir)
     # The numbers of the coach notes are checked against what the coach is shown.
     check_notes(methodologies)
+    # The three threshold tests a marker goal ends with: read once, like the
+    # methodologies, and read by nothing else yet (part 2 of step 16).
+    threshold_tests = load_threshold_tests(threshold_tests_file)
     # Creating the engine opens no connection, so start-up and /health work
     # while the database is still waking up (spec 5.4).
     engine = create_db_engine(settings)
@@ -76,6 +84,7 @@ def create_app(
     app.state.settings = settings
     app.state.engine = engine
     app.state.methodologies = methodologies
+    app.state.threshold_tests = threshold_tests
     app.state.login_rate_limiter = LoginRateLimiter(
         max_attempts=settings.login_rate_limit_attempts,
         window_seconds=settings.login_rate_limit_window_seconds,

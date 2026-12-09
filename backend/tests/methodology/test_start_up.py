@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.methodology.errors import MethodologyError
 from app.methodology.loader import INSTALLED_DIR, Installed
+from app.methodology.threshold_tests import THRESHOLD_TESTS_FILE, LoadedThresholdTests
 from tests.conftest import make_settings
 from tests.methodology.documents import document, write
 
@@ -85,3 +86,43 @@ def test_the_application_starts_with_notes_whose_numbers_hold(tmp_path: Path) ->
     app = create_app(make_settings(), methodologies_dir=tmp_path)
 
     assert app.state.methodologies["made_up"].notes is not None
+
+
+def test_the_application_starts_with_the_three_threshold_tests() -> None:
+    app = create_app(make_settings())
+
+    loaded = app.state.threshold_tests
+    assert isinstance(loaded, LoadedThresholdTests)
+    assert loaded.sha256 == hashlib.sha256(THRESHOLD_TESTS_FILE.read_bytes()).hexdigest()
+    assert [test.marker for test in loaded.file.tests] == ["ftp", "threshold_pace", "css"]
+
+
+def test_the_application_reads_another_tests_file_when_told(tmp_path: Path) -> None:
+    other = tmp_path / "other_tests.yaml"
+    other.write_bytes(THRESHOLD_TESTS_FILE.read_bytes())
+
+    app = create_app(make_settings(), threshold_tests_file=other)
+
+    assert app.state.threshold_tests.file_name == "other_tests.yaml"
+
+
+def test_a_threshold_tests_file_that_fails_stops_the_start_naming_the_file_and_the_field(
+    tmp_path: Path,
+) -> None:
+    broken = tmp_path / "broken_tests.yaml"
+    # The shipped file with the run's test turned to a bike: one problem, its sport.
+    broken.write_text(
+        THRESHOLD_TESTS_FILE.read_text(encoding="utf-8").replace(
+            "marker: threshold_pace\n    sport: run\n",
+            "marker: threshold_pace\n    sport: bike\n",
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MethodologyError) as refused:
+        create_app(make_settings(), threshold_tests_file=broken)
+
+    assert refused.value.lines == (
+        "broken_tests.yaml: tests[1].sport: a test's sport is its marker's: "
+        "bike for ftp, run for threshold_pace, swim for css",
+    )
