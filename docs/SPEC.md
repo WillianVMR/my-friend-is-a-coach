@@ -15035,7 +15035,7 @@ athlete on 2026-12-08).
     mark, the Publish block's line, button and list, `OutsideAnswers.tsx`, the
     page of a planned session and the scene `?publish=outside` (`268a320`); three
     fixes after the checker's look (`1c84b76`, below); these documents
-    (`0f731dc`); and one more fix, the commit after them (below).
+    (`0f731dc`); and one more fix, the commit after them (`35475b4`, below).
   - **Put right after the checker's look** (`1c84b76`). The checker found against
     the approved plan that an acknowledgement was taken for a session a publish no
     longer sends, which the checker's own brief of piece 3 had said: such a
@@ -15097,9 +15097,23 @@ athlete on 2026-12-08).
     two faults against the plan above; had the three put right in `1c84b76` and
     saw the focus move in the mock on both screens afterwards. The checker's own
     run of the look was refused by the application's permission check because it
-    named the main folder's `.env`, so the athlete ran it. A short commit after
-    this one records the checker's checks. Nothing was written to Intervals.icu,
-    and no database but the local test one was touched.
+    named the main folder's `.env`, so the athlete ran it. Nothing was written to
+    Intervals.icu, and no database but the local test one was touched.
+  - **The checker's checks:** the whole backend suite ran once, on the code of
+    `1c84b76` (the three fixes), with a test database of the lane's own: 7,144
+    passed, exit status 0, unpiped. `ruff check`, `ruff format --check` (451
+    files) and `mypy` (446 source files) were clean, and the frontend's five
+    checks passed, 38 files and 1,136 tests. The one change of code after that run
+    is `35475b4` (a check that breaks does not fail a publish that worked), which
+    changes one function of `app/api/publish.py` and adds two tests. After it the
+    checker ran the publish API tests and the publishing package's tests, 484
+    passed, with `ruff check`, `ruff format --check` and `mypy` clean; the whole
+    suite was not run again (the athlete's rule of 2026-12-06: checks only where
+    needed, the whole backend suite once per step). The checker looked at the
+    mock's scene `?publish=outside` on Planning, the Calendar and a session's page
+    at desktop and phone width before the fixes, and after `1c84b76` saw the focus
+    move to the button left, on Planning's Publish block and on the session's
+    page. Nothing was pushed before the athlete's yes.
   - **What it changed** for an athlete who edits nothing in Intervals.icu: a
     publish makes one more read of the calendar after its writes, and Planning's
     Publish block says when the calendar was last looked at and holds "Check for
