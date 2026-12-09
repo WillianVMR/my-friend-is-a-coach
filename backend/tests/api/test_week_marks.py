@@ -153,6 +153,8 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "brief": None,
         # Made with no split of the athlete's (events, stage 3).
         "own_split": None,
+        # Made on a file that plans no double day (double-threshold days, stage 3).
+        "doubles_left_out": [],
         "edited": False,
         "warnings": [],
     }
@@ -171,6 +173,7 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "level": None,
         "reason": {"case": "fill", "sentence": REASONS["fill"]},
         "brick": None,
+        "double": None,
         "origin": "engine",
         "locked": False,
         "skipped": False,

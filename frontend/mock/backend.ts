@@ -3239,13 +3239,19 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
   }
 }
 
-const storedPreferences = new Map<Inputs, PreferencesSent>()
+const storedPreferences = new Map<string, PreferencesSent>()
 
-function preferencesOf(inputs: Inputs): PreferencesSent {
-  let found = storedPreferences.get(inputs)
+/**
+ * The preferences stored under an inputs scene, kept apart under the `double`
+ * plan scene, where Tuesday and Thursday are double threshold days.
+ */
+function preferencesOf(inputs: Inputs, planScene: PlanScene): PreferencesSent {
+  const key = planScene === 'double' ? `${inputs} double` : inputs
+  let found = storedPreferences.get(key)
   if (!found) {
     found = freshPreferences(inputs)
-    storedPreferences.set(inputs, found)
+    if (planScene === 'double') found = { ...found, doubles: ['tue', 'thu'] }
+    storedPreferences.set(key, found)
   }
   return found
 }
@@ -3281,6 +3287,7 @@ function preferences(
   inputs: Inputs,
   sportScene: SportScene,
   history: History,
+  planScene: PlanScene,
 ): Preferences {
   const rules = { split_rules: { step: 5, least: 10 } }
   if (!hasAthlete(inputs, history)) {
@@ -3294,7 +3301,7 @@ function preferences(
       doubles_offered: false,
     }
   }
-  const stored = preferencesOf(inputs)
+  const stored = preferencesOf(inputs, planScene)
   const sports = profile(inputs, sportScene, history).sports
   // The stored split in the order bike, run, swim, as the server answers it.
   const split =
@@ -3313,8 +3320,9 @@ function preferences(
       split.map(({ sport }) => sport).join(' ') === sports.join(' '),
     ...rules,
     split_start: SPLIT_STARTS[sports.join(' ')] ?? [],
-    // No made-up methodology plans double threshold days yet.
-    doubles_offered: false,
+    // Offered under the `double` plan scene alone, as if the methodology
+    // chosen planned them; under every other scene, as before.
+    doubles_offered: planScene === 'double',
   }
 }
 
@@ -3443,6 +3451,7 @@ function savePreferences(
   inputs: Inputs,
   sportScene: SportScene,
   history: History,
+  planScene: PlanScene,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
   const sent = body as Partial<PreferencesSent> | null
@@ -3476,8 +3485,14 @@ function savePreferences(
   if (refusal !== null) {
     return { status: 422, body: { detail: refusal } }
   }
-  storedPreferences.set(inputs, said)
-  return { status: 200, body: preferences(inputs, sportScene, history) }
+  storedPreferences.set(
+    planScene === 'double' ? `${inputs} double` : inputs,
+    said,
+  )
+  return {
+    status: 200,
+    body: preferences(inputs, sportScene, history, planScene),
+  }
 }
 
 // --- profile -----------------------------------------------------------------------------------
@@ -3642,6 +3657,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       per_week_min: 1,
       per_week_max: 1,
       per_sport_max: [{ sport: 'bike', max: 1 }],
+      double_days: null,
     },
     templates: [
       {
@@ -3725,6 +3741,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         { sport: 'run', max: 1 },
         { sport: 'swim', max: 1 },
       ],
+      double_days: null,
     },
     templates: [
       {
@@ -3850,6 +3867,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 1,
         progression:
           'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+        double_days: null,
         weeks: null,
       },
       {
@@ -3861,6 +3879,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+        double_days: null,
         weeks: 6,
       },
       {
@@ -3872,6 +3891,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Two weeks of tapering, at 70% then 50% of the load of the last week before the taper, keeping the intensity.',
+        double_days: null,
         weeks: null,
       },
     ],
@@ -3905,6 +3925,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       per_week_min: 2,
       per_week_max: 3,
       per_sport_max: [{ sport: 'bike', max: 3 }],
+      double_days: null,
     },
     templates: [
       {
@@ -3954,6 +3975,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_max: 2,
         progression:
           'Three weeks of building, each 3% above the build week before it, then one lighter week at 60% of the last build week.',
+        double_days: null,
         weeks: 1,
       },
     ],
@@ -3991,6 +4013,14 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         { sport: 'run', max: 2 },
         { sport: 'swim', max: 2 },
       ],
+      // The server's sentence of the block, copied from
+      // `DoubleDays.describe` in `app/methodology/schema.py`.
+      double_days: {
+        per_week_max: 2,
+        hours_between_min: 6,
+        sentence:
+          "Double threshold days: two threshold sessions on one day, on the weekdays the athlete names, in build weeks only, each at its template's first level, the second starting at least 6 hours after the first ends; at most 2 double days a week.",
+      },
     },
     templates: [
       {
@@ -4261,6 +4291,16 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    key run Threshold 6-minute run repeats, whose ceiling
  *                    has no beats: the run's LTHR was not confirmed, so the
  *                    plan read none (`/calendar/planned/<id>?plan=norwegian`)
+ *   double           the norwegian scene's plan whose week holds a double
+ *                    threshold day on Tuesday, Threshold 8-minute repeats in
+ *                    the morning and Threshold 100 m swim repeats in the
+ *                    evening, each saying its place, and the double day
+ *                    wished on Thursday left out with the server's sentence.
+ *                    Settings offers the double threshold days under it, with
+ *                    Tuesday and Thursday stored (`/settings?plan=double`); a
+ *                    change of the week that leaves the day without both
+ *                    sessions standing makes it no double day, and an edited
+ *                    week says none left out, as on the server
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -4339,6 +4379,7 @@ const PLAN_SCENES = [
   'history',
   'thresholds',
   'norwegian',
+  'double',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -4353,7 +4394,8 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'removed' ||
   scene === 'history' ||
   scene === 'thresholds' ||
-  scene === 'norwegian'
+  scene === 'norwegian' ||
+  scene === 'double'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -4454,6 +4496,7 @@ function session(
     load,
     reason: { case: reason, sentence: REASONS[reason] },
     brick: null,
+    double: null,
     origin: 'engine',
     locked: false,
     skipped: false,
@@ -4558,6 +4601,7 @@ function plannedWeek(
     above_target: above,
     sessions,
     left_out: [],
+    doubles_left_out: [],
     brief: null,
     own_split: null,
     edited: false,
@@ -4597,6 +4641,7 @@ function sportSession(
   reason: keyof typeof REASONS,
   load: number,
   brick: PlanSession['brick'] = null,
+  double: PlanSession['double'] = null,
 ): PlanSession {
   return {
     id: `019b0c00-0000-7000-8000-${String(serial).padStart(12, '0')}`,
@@ -4611,6 +4656,7 @@ function sportSession(
     load,
     reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
     brick,
+    double,
     origin: 'engine',
     locked: false,
     skipped: false,
@@ -4744,6 +4790,51 @@ function norwegianWeek(monday: string, madeOn: string): PlannedWeek {
   return severalSportsWeek(monday, madeOn, sessions, [])
 }
 
+/** The server's sentence of a double threshold day left out, copied from `app/planner/doubles.py`. */
+const DOUBLE_LEFT_OUT =
+  'This double threshold day was left out: the week had no room for two threshold sessions on that day, so it holds single sessions instead.'
+
+/**
+ * The `double` scene's week from `monday`, invented: the norwegian scene's
+ * week whose Tuesday is a double threshold day, Threshold 8-minute repeats at
+ * 06:30 (75 min, to 07:45) and Threshold 100 m swim repeats at 18:30 (1,938
+ * s, load 45), more than 6 hours after the ride ends; each says its place, as
+ * the server works it out. Thursday was wished too, and is left out: it holds
+ * a single key swim. The sums are its sessions', as on the server.
+ */
+function doubleWeek(monday: string, madeOn: string): PlannedWeek {
+  const week = norwegianWeek(monday, madeOn)
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  const sessions = week.sessions.flatMap((one): PlanSession[] =>
+    one.title === 'Threshold 8-minute repeats'
+      ? [
+          { ...one, start: '06:30', double: { session: 1, sessions: 2 } },
+          sportSession(
+            monday,
+            serial + 8,
+            1,
+            '18:30',
+            1938,
+            'Threshold 100 m swim repeats',
+            'swim',
+            'pool',
+            'key',
+            45,
+            null,
+            { session: 2, sessions: 2 },
+          ),
+        ]
+      : [one],
+  )
+  return severalSportsWeek(
+    monday,
+    madeOn,
+    sessions,
+    [],
+    [{ day: 'thu', sentence: DOUBLE_LEFT_OUT }],
+  )
+}
+
 /**
  * A week of the bike, the run and the swim from its sessions, with the sums,
  * the by-sport shares and the bricks left out as the server works them out.
@@ -4753,6 +4844,7 @@ function severalSportsWeek(
   madeOn: string,
   sessions: PlanSession[],
   leftOut: PlannedWeek['left_out'],
+  doublesLeftOut: PlannedWeek['doubles_left_out'] = [],
 ): PlannedWeek {
   // A skipped session is listed and adds nothing, as on the server.
   const standing = sessions.filter((one) => !one.skipped)
@@ -4786,6 +4878,7 @@ function severalSportsWeek(
     above_target: false,
     sessions,
     left_out: leftOut,
+    doubles_left_out: doublesLeftOut,
     brief: null,
     own_split: null,
     edited: false,
@@ -5294,6 +5387,11 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, norwegianWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'double': {
+      const plan = norwegianPlan(nextMonday, dayBefore(1))
+      weeks.set(nextMonday, doubleWeek(nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'removed': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       weeks.set(nextMonday, removedWeek(nextMonday, plan.made_on))
@@ -5407,9 +5505,11 @@ function madeWeekOf(scene: PlanScene, monday: string): PlannedWeek {
     ? brickWeek(monday, dayBefore(0))
     : scene === 'norwegian'
       ? norwegianWeek(monday, dayBefore(0))
-      : ofSeveralSports(scene)
-        ? triathlonWeek(monday, dayBefore(0))
-        : plannedWeek(monday, dayBefore(0), false)
+      : scene === 'double'
+        ? doubleWeek(monday, dayBefore(0))
+        : ofSeveralSports(scene)
+          ? triathlonWeek(monday, dayBefore(0))
+          : plannedWeek(monday, dayBefore(0), false)
 }
 
 /** Generate, roughly as the server does: what it refuses, and the plan it stores. */
@@ -5448,7 +5548,7 @@ function generate(
   const plan =
     scene === 'begun'
       ? planOfBase(monday, dayBefore(0))
-      : scene === 'norwegian'
+      : scene === 'norwegian' || scene === 'double'
         ? norwegianPlan(monday, dayBefore(0))
         : ofSeveralSports(scene)
           ? triathlonPlan(monday, dayBefore(0))
@@ -6342,6 +6442,8 @@ function madeOf(
       sentence: REASONS_BY_SPORT[template.sport][reason],
     },
     brick: one.brick,
+    // A session made by hand is in no double day the stand-in says.
+    double: null,
     origin: 'manual',
     locked: true,
     skipped: false,
@@ -6669,6 +6771,19 @@ function intensityOf(standing: Edited[]): PreviewSide['intensity'] {
 }
 
 /** One side of a preview, its sums those of the sessions that stand, its projections invented. */
+/**
+ * A session's place in its day's double threshold day after a change, as this
+ * stand-in models the server's rule: kept while it stands and its day still
+ * holds both sessions of a double day standing, none otherwise.
+ */
+function doubleAfter(one: Edited, standing: Edited[]): PlanSession['double'] {
+  if (one.double === null || one.skipped) return null
+  const pair = standing.filter(
+    (each) => each.double !== null && each.day === one.day,
+  )
+  return pair.length === 2 ? one.double : null
+}
+
 function sideOf(
   sessions: Edited[],
   touched: Set<Edited>,
@@ -6685,6 +6800,7 @@ function sideOf(
   return {
     sessions: sessions.map((one) => ({
       ...one,
+      double: doubleAfter(one, standing),
       warned: violations.some(
         (each) => each.day === one.day && each.start === one.start,
       ),
@@ -6898,6 +7014,8 @@ function applyCommands(
       sessions.some((one) => one.origin === 'manual' || one.skipped) ||
       stillDeleted(scene, week, now)
   }
+  // An edited week says no double threshold day left out, as on the server.
+  if (now.edited) now.doubles_left_out = []
   planStateOf(scene).weeks.set(week.week_start, now)
   lastPreviews.delete(scene)
   const body: CommandsApplied = {
@@ -7378,6 +7496,8 @@ const HARDER_MINUTES: Record<string, { moderate: number; high: number }> = {
   'Threshold 8-minute repeats': { moderate: 32, high: 0 },
   // Four times 6 minutes a little slower than threshold pace (see THRESHOLD_6MIN_RUN).
   'Threshold 6-minute run repeats': { moderate: 24, high: 0 },
+  // Eight times 103 s a little slower than CSS (see THRESHOLD_100_SWIM).
+  'Threshold 100 m swim repeats': { moderate: 824 / 60, high: 0 },
 }
 
 /** The base phase of the made-up polarized file, which every week here is of. */
@@ -7857,6 +7977,26 @@ const THRESHOLD_6MIN_RUN: PlannedSessionDetail['steps'] = [
 const THRESHOLD_6MIN_RUN_TEXT =
   'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n4x\n- 6m 4:38/km-4:53/km Pace\n- 1m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace'
 
+/**
+ * Threshold 100 m swim repeats, 1,938 s, of the `double` scene: 400 m easy at
+ * +8 to +14 s (108–114 s, 444 s), eight times 100 m at +1 to +4 s (101–104 s;
+ * 102.5 s, 103 s) with 50 m easy (55.5 s, 56 s), and 200 m easy (222 s). 444
+ * + 8 × (103 + 56) + 222 = 1,938 s.
+ */
+const THRESHOLD_100_SWIM: PlannedSessionDetail['steps'] = [
+  byCss('warmup', 444, [108, 114], 400),
+  {
+    count: 8,
+    steps: [
+      byCss('work', 103, [101, 104], 100),
+      byCss('recovery', 56, [108, 114], 50),
+    ],
+  },
+  byCss('cooldown', 222, [108, 114], 200),
+]
+const THRESHOLD_100_SWIM_TEXT =
+  'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n8x\n- 100mtr 1:41/100m-1:44/100m Pace\n- 50mtr 1:48/100m-1:54/100m Pace\n\nCool-down\n- 200mtr 1:48/100m-1:54/100m Pace'
+
 /** An easy run is one step at 78–88%, its text by length. */
 const EASY_RUN_TEXT: Record<number, string> = {
   1800: '- 30m 5:07/km-5:46/km Pace',
@@ -7893,6 +8033,8 @@ function stepsOf(
       return { steps: SHORT_RUN_INTERVALS, text: SHORT_RUN_INTERVALS_TEXT }
     case 'Short swim intervals':
       return { steps: SHORT_SWIM_INTERVALS, text: SHORT_SWIM_INTERVALS_TEXT }
+    case 'Threshold 100 m swim repeats':
+      return { steps: THRESHOLD_100_SWIM, text: THRESHOLD_100_SWIM_TEXT }
     case 'Endurance run outdoors':
     case 'Endurance run on the treadmill':
       return {
@@ -9649,9 +9791,12 @@ function answer(
     case 'GET /api/v1/availability/overrides':
       return { status: 200, body: overrides(inputs, history) }
     case 'GET /api/v1/preferences':
-      return { status: 200, body: preferences(inputs, sportScene, history) }
+      return {
+        status: 200,
+        body: preferences(inputs, sportScene, history, planScene),
+      }
     case 'PUT /api/v1/preferences':
-      return savePreferences(sent, inputs, sportScene, history)
+      return savePreferences(sent, inputs, sportScene, history, planScene)
     case 'GET /api/v1/methodologies':
       return {
         status: 200,

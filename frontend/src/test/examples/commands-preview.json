@@ -18,6 +18,7 @@
           "sentence": "One of the week's key sessions."
         },
         "brick": null,
+        "double": null,
         "origin": "engine",
         "locked": false,
         "skipped": false,
@@ -40,6 +41,7 @@
           "sentence": "Easy riding that brings the week to its load."
         },
         "brick": null,
+        "double": null,
         "origin": "engine",
         "locked": false,
         "skipped": false,
@@ -62,6 +64,7 @@
           "sentence": "The week's long ride."
         },
         "brick": null,
+        "double": null,
         "origin": "engine",
         "locked": false,
         "skipped": false,
@@ -134,6 +137,7 @@
           "sentence": "One of the week's key sessions."
         },
         "brick": null,
+        "double": null,
         "origin": "engine",
         "locked": false,
         "skipped": false,
@@ -156,6 +160,7 @@
           "sentence": "Easy riding that brings the week to its load."
         },
         "brick": null,
+        "double": null,
         "origin": "manual",
         "locked": true,
         "skipped": false,
@@ -178,6 +183,7 @@
           "sentence": "Easy riding that brings the week to its load."
         },
         "brick": null,
+        "double": null,
         "origin": "manual",
         "locked": true,
         "skipped": false,
@@ -200,6 +206,7 @@
           "sentence": "The week's long ride."
         },
         "brick": null,
+        "double": null,
         "origin": "engine",
         "locked": false,
         "skipped": false,

@@ -1103,8 +1103,8 @@ export interface Preferences {
   split_start: SplitShare[]
   /**
    * The double threshold days, Monday first, each once; empty when none.
-   * Nothing plans by them yet, and they are kept whatever methodology is
-   * chosen.
+   * They are kept whatever methodology is chosen, and a plan reads them only
+   * on a file that plans double threshold days.
    */
   doubles: Weekday[]
   /**
@@ -1150,8 +1150,8 @@ export interface PreferencesSent {
   split: Partial<Record<PracticedSport, number>> | null
   /**
    * The double threshold days. The server takes a body without them as none.
-   * The screen does not show them yet and always sends the stored ones back,
-   * so a save never clears them.
+   * The screen always sends them, the stored ones when the part is hidden, so
+   * a save never clears them.
    */
   doubles: Weekday[]
 }
@@ -1221,10 +1221,23 @@ export interface SportMax {
   max: number
 }
 
+/**
+ * That a file plans double threshold days: its two bounds and the block's own
+ * sentence, which the screens show as sent.
+ */
+export interface MethodologyDoubleDays {
+  per_week_max: number
+  /** Whole hours from the end of the day's first session to the start of its second. */
+  hours_between_min: number
+  sentence: string
+}
+
 export interface MethodologyKeySessions {
   per_week_min: number
   per_week_max: number
   per_sport_max: SportMax[]
+  /** Null for a file that plans no double threshold day. */
+  double_days: MethodologyDoubleDays | null
 }
 
 export interface MethodologyTemplate {
@@ -1267,6 +1280,8 @@ export interface MethodologyPhase {
   per_week_max: number
   /** The sentence of the phase's load progression. */
   progression: string
+  /** The phase's double threshold days; null for a phase whose file plans none. */
+  double_days: MethodologyDoubleDays | null
   /**
    * How many weeks a build or a peak lasts; null for a phase with no length of
    * its own: the base takes what remains, and the taper lasts its progression.
@@ -1512,6 +1527,15 @@ export interface SessionBrick {
   legs: number
 }
 
+/**
+ * One of a double threshold day's sessions: its place, 1 or 2, in time order,
+ * and how many sessions the day holds, always 2.
+ */
+export interface SessionDouble {
+  session: number
+  sessions: number
+}
+
 /** Who made a planned session as it is: Generate, or the athlete by a command. */
 export type SessionOrigin = 'engine' | 'manual'
 
@@ -1532,6 +1556,8 @@ export interface PlanSession {
   reason: SessionReason
   /** Null for a session that is no leg of a brick. */
   brick: SessionBrick | null
+  /** Null for a session that is not one of a double threshold day's two. */
+  double: SessionDouble | null
   /** Who made it as it is: Generate, or the athlete by hand. */
   origin: SessionOrigin
   locked: boolean
@@ -1574,6 +1600,12 @@ export interface PlannedWeek {
   sessions: PlanSession[]
   /** The bricks asked of the week that it does not hold, by day; empty when none was left out. */
   left_out: LeftOut[]
+  /**
+   * The double threshold days wished of the week that it does not hold, in
+   * weekday order; empty when none was left out, for an edited week and when
+   * the plan's methodology file is not installed as it was.
+   */
+  doubles_left_out: DoubleLeftOut[]
   /** The brief the week was made with; null when it was made with none. */
   brief: WeekBriefSet | null
   /**
@@ -1624,6 +1656,12 @@ export interface WeekBriefSet {
 export interface LeftOut {
   day: string
   kind: BrickKind
+  sentence: string
+}
+
+/** A double threshold day wished of a week that the week does not hold, with its fixed sentence. */
+export interface DoubleLeftOut {
+  day: Weekday
   sentence: string
 }
 

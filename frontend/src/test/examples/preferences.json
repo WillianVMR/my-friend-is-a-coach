@@ -18,5 +18,5 @@
     { "sport": "swim", "percent": 20 }
   ],
   "doubles": ["tue", "fri"],
-  "doubles_offered": true
+  "doubles_offered": false
 }

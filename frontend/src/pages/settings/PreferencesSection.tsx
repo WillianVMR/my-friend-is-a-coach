@@ -99,6 +99,22 @@ const SPLIT_KEPT =
 const SPLIT_NOT_READ =
   'Your split names other sports than your profile does, so the plan does not read it.'
 
+/**
+ * What the screen says of the double threshold days, shown only when the
+ * server says the methodology chosen plans them (`doubles_offered`).
+ */
+const DOUBLES_ARE =
+  'A double threshold day holds two threshold sessions, each in its own window of the day, and the plan holds one where the week has room.'
+const NO_DOUBLES = 'No day is a double threshold day.'
+
+/** The days ticked, in weekday order, Monday first, as they are sent. */
+const doublesTicked = (
+  doubles: readonly Weekday[],
+  day: Weekday,
+  ticked: boolean,
+): Weekday[] =>
+  WEEKDAYS.filter((one) => (one === day ? ticked : doubles.includes(one)))
+
 /** "Each share in steps of 5%, at least 10%, all adding up to 100%.", from the server's rules. */
 const splitHint = ({ step, least }: Preferences['split_rules']) =>
   `Each share in steps of ${step}%, at least ${least}%, all adding up to 100%.`
@@ -115,15 +131,21 @@ function shareSent(text: string): number {
 
 /**
  * What the section opens with: the things it holds, the long run's day only
- * when that line is shown and the bricks only when they are.
+ * when that line is shown, the bricks only when they are and the double
+ * threshold days only when the server offers them.
  */
-function lede(runs: boolean, bricksShown: boolean): string {
+function lede(
+  runs: boolean,
+  bricksShown: boolean,
+  doublesShown: boolean,
+): string {
   const things = [
     'the day of the long ride',
     'a rest day',
     'where the easy rides are done',
     ...(runs ? ['the day of the long run'] : []),
     ...(bricksShown ? ['the days of the bricks', 'your own split'] : []),
+    ...(doublesShown ? ['your double threshold days'] : []),
   ]
   const last = things.pop()
   return `How you like your week to go: ${things.join(', ')}, and ${last}.`
@@ -133,7 +155,8 @@ function lede(runs: boolean, bricksShown: boolean): string {
  * How the athlete likes their week to go: the day of the long ride, a rest
  * day, where easy rides are done, for an athlete who runs the day of the long
  * run and, for one of two sports or more, the days of the bricks (spec 3 and
- * 4.4).
+ * 4.4), and the double threshold days when the methodology chosen plans them,
+ * as the server says (`doubles_offered`).
  *
  * The server says whether they can be: the form sends what is chosen, and
  * shows the server's sentence when it cannot.
@@ -157,7 +180,9 @@ export function PreferencesSection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         Preferences
       </h2>
-      <p className={styles.lede}>{lede(runs, showsBricks(sports))}</p>
+      <p className={styles.lede}>
+        {lede(runs, showsBricks(sports), asked.data?.doubles_offered === true)}
+      </p>
       <p className={styles.ledeNote}>
         The plan generated on Planning reads the preferences.
       </p>
@@ -251,7 +276,7 @@ function Standing({
       bricks: preferences.bricks,
       // Sent as stored while its part is not shown, likewise.
       split: splitSent(preferences.split),
-      // Not shown yet: sent back exactly as stored, so a save never clears
+      // Sent as stored while their part is not shown, so a save never clears
       // them.
       doubles: preferences.doubles,
       // On when the plan reads the split stored; off with none, and off for
@@ -388,6 +413,21 @@ function Standing({
               )}
             </>
           )}
+          {preferences.doubles_offered && (
+            <>
+              <h3 className={`${styles.subheading} ${styles.splitHeading}`}>
+                Double threshold days
+              </h3>
+              <p className={styles.wish}>{DOUBLES_ARE}</p>
+              <p className={styles.wish}>
+                {preferences.doubles.length === 0
+                  ? NO_DOUBLES
+                  : `Your double threshold days: ${preferences.doubles
+                      .map((day) => WEEKDAY_NAMES[day])
+                      .join(', ')}.`}
+              </p>
+            </>
+          )}
           <button
             ref={changeButton}
             type="button"
@@ -404,6 +444,7 @@ function Standing({
           sports={bricksShown ? sports : null}
           splitRules={preferences.split_rules}
           notRead={preferences.split !== null && !preferences.split_read}
+          doublesShown={preferences.doubles_offered}
           sending={sending}
           failure={failure}
           onType={(changes) =>
@@ -432,6 +473,7 @@ function PreferencesForm({
   sports,
   splitRules,
   notRead,
+  doublesShown,
   sending,
   failure,
   onType,
@@ -447,6 +489,8 @@ function PreferencesForm({
   splitRules: Preferences['split_rules']
   /** A split is stored that the plan does not read: it is kept unless the part is changed. */
   notRead: boolean
+  /** Whether the double threshold days are offered, as the server says, and so can be changed. */
+  doublesShown: boolean
   sending: boolean
   failure: unknown
   onType: (changes: Partial<Draft>) => void
@@ -464,6 +508,7 @@ function PreferencesForm({
   const sharesId = useId()
   const splitIsId = useId()
   const splitHintId = useId()
+  const doublesHintId = useId()
   // Save waits while the split is on and a share is empty, as Settings holds
   // Save while a day or a time is empty; nothing else of the split is checked.
   const splitHeld =
@@ -649,6 +694,37 @@ function PreferencesForm({
           ) : (
             <p className={styles.hint}>{notRead ? SPLIT_KEPT : SPLIT_OFF}</p>
           )}
+        </fieldset>
+      )}
+      {doublesShown && (
+        <fieldset
+          className={`${styles.priorities} ${styles.whole}`}
+          aria-describedby={doublesHintId}
+        >
+          <legend>Double threshold days</legend>
+          <p id={doublesHintId} className={styles.hint}>
+            {DOUBLES_ARE}
+          </p>
+          <div className={styles.choices}>
+            {WEEKDAYS.map((day) => (
+              <label key={day} className={styles.choice}>
+                <input
+                  type="checkbox"
+                  checked={draft.doubles.includes(day)}
+                  onChange={(event) =>
+                    onType({
+                      doubles: doublesTicked(
+                        draft.doubles,
+                        day,
+                        event.target.checked,
+                      ),
+                    })
+                  }
+                />
+                {WEEKDAY_NAMES[day]}
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>

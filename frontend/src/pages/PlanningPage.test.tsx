@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   Plan,
   PlannedWeek,
+  PlanSession,
   PlanWeeks,
   PublishStatus,
   StoredPlan,
@@ -1525,6 +1526,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         sentence: 'Easy running that brings the week to its load.',
       },
       brick: null,
+      double: null,
       origin: 'engine',
       locked: false,
       skipped: false,
@@ -1546,6 +1548,7 @@ const SEVERAL: Partial<PlannedWeek> = {
         sentence: 'Easy swimming that brings the week to its load.',
       },
       brick: null,
+      double: null,
       origin: 'engine',
       locked: false,
       skipped: false,
@@ -2037,5 +2040,142 @@ describe('a week changed by hand (step 12 of stage 3)', () => {
       name: REPLACE_QUESTION,
     })
     expect(question).not.toHaveTextContent(/changes made by hand/)
+  })
+})
+
+describe('double threshold days', () => {
+  /** A threshold session of the first example week on Wednesday 9 December. */
+  const threshold = (
+    id: string,
+    start: string,
+    title: string,
+    sport: PlanSession['sport'],
+    environment: PlanSession['environment'],
+    place: 1 | 2,
+  ): PlanSession => ({
+    ...planWeeksExample.weeks[0]!.sessions[0]!,
+    id,
+    start,
+    title,
+    sport,
+    environment,
+    double: { session: place, sessions: 2 },
+  })
+
+  /**
+   * The example's first week with a double threshold day on Wednesday, a ride
+   * in the morning and a swim in the evening, an easy ride between them that
+   * is in no double day, and the double day wished on Friday left out, all as
+   * the server would send them.
+   */
+  const DOUBLE: Partial<PlannedWeek> = {
+    ...SEVERAL,
+    sessions: [
+      threshold(
+        '01938a2e-7c00-7000-8000-000000000021',
+        '06:30',
+        'Threshold 8-minute repeats',
+        'bike',
+        'trainer',
+        1,
+      ),
+      {
+        ...planWeeksExample.weeks[0]!.sessions[1]!,
+        id: '01938a2e-7c00-7000-8000-000000000022',
+        day: '2026-12-09',
+        start: '12:00',
+      },
+      threshold(
+        '01938a2e-7c00-7000-8000-000000000023',
+        '18:30',
+        'Threshold 100 m swim repeats',
+        'swim',
+        'pool',
+        2,
+      ),
+    ],
+    doubles_left_out: [
+      {
+        day: 'fri',
+        sentence:
+          'This double threshold day was left out: the week had no room for two threshold sessions on that day, so it holds single sessions instead.',
+      },
+    ],
+  }
+
+  const wednesdayOf = (region: HTMLElement) =>
+    within(
+      within(region).getByRole('list', { name: 'Days of the week' }),
+    ).getAllByRole('listitem', { name: /./ })[2]!
+
+  it('holds a double day’s two sessions under one line naming it, each saying its place', async () => {
+    await open({ [WEEKS]: json(weeks(DOUBLE)) })
+
+    const wednesday = wednesdayOf(await weekRegion())
+    const pair = within(
+      within(wednesday).getByRole('list', { name: 'Double threshold day' }),
+    ).getAllByRole('listitem')
+    expect(pair).toHaveLength(2)
+    expect(pair[0]).toHaveTextContent('Threshold 8-minute repeats')
+    expect(
+      within(pair[0]!).getByText('Double threshold 1 of 2'),
+    ).toBeInTheDocument()
+    expect(pair[1]).toHaveTextContent('Threshold 100 m swim repeats')
+    expect(
+      within(pair[1]!).getByText('Double threshold 2 of 2'),
+    ).toBeInTheDocument()
+    // The easy ride between them stands on its own, after the pair, and says
+    // nothing of a double day.
+    const sessions = within(wednesday).getAllByRole('listitem')
+    const easy = sessions.find((one) =>
+      one.textContent?.includes('Endurance ride outdoors'),
+    )!
+    expect(within(easy).queryByText(/double/i)).toBeNull()
+    expect(pair).not.toContain(easy)
+  })
+
+  it('says each double day left out with the server’s sentence, after the bricks left out', async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          ...DOUBLE,
+          left_out: [
+            {
+              day: '2026-12-10',
+              kind: 'bike_run',
+              sentence: 'This brick was left out.',
+            },
+          ],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    const brick = within(region).getByText(
+      'Thursday’s brick (bike, then run) is not in this week. This brick was left out.',
+    )
+    const double = within(region).getByText(
+      'Friday’s double threshold day is not in this week. This double threshold day was left out: the week had no room for two threshold sessions on that day, so it holds single sessions instead.',
+    )
+    expect(
+      brick.compareDocumentPosition(double) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('holds the pair together at a phone’s width too', async () => {
+    onAPhone()
+    await open({ [WEEKS]: json(weeks(DOUBLE)) })
+
+    const wednesday = wednesdayOf(await weekRegion())
+    expect(
+      within(wednesday).getByRole('list', { name: 'Double threshold day' }),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing of a double day in a week without one', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/double/i)).toBeNull()
   })
 })

@@ -31,7 +31,12 @@ import {
 } from '../format'
 import styles from './calendar/activity.module.css'
 import own from './calendar/planned.module.css'
-import { BRICK_NAMES, SESSION_SPORTS, sessionMarks } from './planning/words'
+import {
+  BRICK_NAMES,
+  doubleSentence,
+  SESSION_SPORTS,
+  sessionMarks,
+} from './planning/words'
 import titles from './Screen.module.css'
 
 /**
@@ -193,6 +198,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
       <p className={styles.what}>{what}</p>
       {session.brick !== null && (
         <p className={own.leg}>{legSentence(session.brick)}</p>
+      )}
+      {session.double !== null && (
+        <p className={own.leg}>{doubleSentence(session.double)}</p>
       )}
       {marks.length > 0 && (
         <p className={own.marks}>

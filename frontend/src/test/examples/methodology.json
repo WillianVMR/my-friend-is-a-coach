@@ -36,7 +36,8 @@
       { "sport": "bike", "max": 2 },
       { "sport": "run", "max": 1 },
       { "sport": "swim", "max": 1 }
-    ]
+    ],
+    "double_days": null
   },
   "templates": [
     {
@@ -141,6 +142,7 @@
       "per_week_min": 1,
       "per_week_max": 1,
       "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
+      "double_days": null,
       "weeks": null
     },
     {
@@ -151,6 +153,7 @@
       "per_week_min": 1,
       "per_week_max": 2,
       "progression": "Two weeks of building, each 5% above the build week before it, then one lighter week at 70% of the last build week.",
+      "double_days": null,
       "weeks": 6
     },
     {
@@ -161,6 +164,7 @@
       "per_week_min": 1,
       "per_week_max": 2,
       "progression": "Two weeks of tapering, at 60% then 40% of the load of the last week before the taper, keeping the intensity.",
+      "double_days": null,
       "weeks": null
     }
   ]

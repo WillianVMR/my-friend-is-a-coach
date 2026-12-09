@@ -683,6 +683,7 @@ def card(
         "load": made.load,
         "reason": reason,
         "brick": None,
+        "double": None,
         "origin": "engine",
         "locked": False,
         "skipped": False,

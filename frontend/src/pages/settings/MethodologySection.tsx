@@ -374,6 +374,9 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
           Key sessions:{' '}
           {perWeek(keySessions.per_week_min, keySessions.per_week_max)}.
         </p>
+        {keySessions.double_days !== null && (
+          <p>{keySessions.double_days.sentence}</p>
+        )}
         {detail.long_session.map((one) => (
           <p key={one.sport}>
             {LONG_SESSION[one.sport]}: at most{' '}
@@ -440,6 +443,9 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
               <p>
                 Key sessions: {perWeek(phase.per_week_min, phase.per_week_max)}.
               </p>
+              {phase.double_days !== null && (
+                <p>{phase.double_days.sentence}</p>
+              )}
               <p>{phase.progression}</p>
             </div>
           ))}

@@ -36,7 +36,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.planned import EditViolation, PlanSession, plan_session, stored_violations
+from app.api.planned import (
+    EditViolation,
+    PlanSession,
+    installed_phase,
+    plan_session,
+    stored_violations,
+)
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.load import Brought, Source, load_brought
 from app.athlete.quality import KINDS, FlagKind
@@ -410,6 +416,13 @@ def _week(
     # The listed sessions, by day, then start, as the store reads them.
     rows = () if generated is None else generated.rows
     places = [] if generated is None else [one.where for one in generated.warnings]
+    # The week's phase of the plan's file as installed, for a session's double day.
+    phase = (
+        None
+        if generated is None
+        # The table takes only the phases the planner names.
+        else installed_phase(generated.plan, cast(PhaseName, generated.week.phase), installed)
+    )
     summary = summarize(
         week,
         [
@@ -438,7 +451,9 @@ def _week(
         days=[
             CalendarDay(
                 day=day,
-                planned=[plan_session(row, rows, places) for row in rows if row.local_date == day],
+                planned=[
+                    plan_session(row, rows, places, phase) for row in rows if row.local_date == day
+                ],
                 activities=_in_order([one.card for one in activities]),
             )
             for day, activities in days.items()

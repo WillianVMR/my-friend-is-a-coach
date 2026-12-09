@@ -382,6 +382,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
             "per_week_min": 1,
             "per_week_max": 2,
             "per_sport_max": [{"sport": "bike", "max": 2}],
+            "double_days": None,
         },
         "templates": [
             {
@@ -470,6 +471,7 @@ def test_the_detail_of_a_methodology(api: TestClient, made_up: Path) -> None:
                 "per_week_min": 1,
                 "per_week_max": 1,
                 "progression": cycle,
+                "double_days": None,
                 # The base takes the weeks that remain: none of its own.
                 "weeks": None,
             }
