@@ -437,7 +437,7 @@ both sides on every push.
   pairs as `thresholds.THRESHOLDS`, which a test holds), its sport set by the
   server; its day, in `event_date`, names its test week; its block is 6, 7 or 8
   weeks ending with that week (`FOCUS_WEEKS_MIN`, `_MAX`, `_DEFAULT` of 8,
-  defaults no source backs, R142); it has no name (the empty text stored, null
+  defaults no source backs, R150); it has no name (the empty text stored, null
   answered). Its refusals stand in `check_marker` in this order: the day passed,
   the day too far ahead, the block's length, a pace's text (`pace.read_pace`), a
   number that is not finite (`thresholds.form_sentence`), then `thresholds.check`.
@@ -585,7 +585,7 @@ both sides on every push.
   id twice, the marker's sport, an environment of that sport, no levels, only a
   swim step by distance, every target against the test's own marker, at least one
   work step. Every number in it says its source or that none gives it, and was
-  accepted by the athlete on 2026-12-09 (R9, R144): a number changed is reviewed
+  accepted by the athlete on 2026-12-09 (R9, R152): a number changed is reviewed
   against its sources and accepted again, with the day in the file's header.
   Nothing reads the tests yet but the loader and `create_app`; part 2's planner
   will.
