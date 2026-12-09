@@ -417,7 +417,7 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
   since step 15 of stage 3 a B event's lighter days), is not another: it writes nothing, so sending it twice is safe. Step 15 of stage 3
   keeps one event in force, of any discipline, until step 17 (R95). Since step 16
   of stage 3, part 1 (2026-12-09), the rule is **one goal in force**, an event or a
-  marker goal, never both, until step 17 (the athlete's pick 1, R154): an event is
+  marker goal, never both, until step 17 (the athlete's pick 1, R166): an event is
   refused while a marker goal is in force, with "There is already a marker goal.
   Change it or set it aside first", and a marker goal while an event is, with the
   event's sentence above (below, "Marker goals as built").
@@ -484,7 +484,7 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
   first week to the Sunday after its last (10.2, "B and C events as built").
   Generate reads events alone: no plan reads a marker goal in step 16 of stage 3,
   part 1, and with one in force the plan is the base's (below, "Marker goals as
-  built"; R151).
+  built"; R163).
 - **B and C events** (decided by the athlete on 2026-12-03) were not handled before
   stage 3: no short taper and no key session given up. In stage 2 the event's day
   got no session, because whatever builds the week gave that day no windows, and
@@ -535,11 +535,11 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
     by the route's model (ruling 2). Its **focus block** lasts 6, 7 or 8 weeks,
     8 when none is said, and ends with the test week (`FOCUS_WEEKS_MIN`,
     `FOCUS_WEEKS_MAX`, `FOCUS_WEEKS_DEFAULT`; the range is 10.2's, the default
-    the athlete's pick 3; defaults no source backs, R9, R150). A **target** is
+    the athlete's pick 3; defaults no source backs, R9, R162). A **target** is
     optional, in the threshold's own unit: watts, whole seconds per kilometre,
     seconds per 100 m whole or half. It is checked by the threshold's own rule,
     bounds and sentences, nothing new being invented (ruling 3), and is not held
-    against the threshold in force when it is set (R153).
+    against the threshold in force when it is set (R165).
   - **What is refused,** each with a fixed sentence and nothing the athlete
     typed, the first fault in this order (held pair by pair in
     `tests/athlete/test_goals_marker.py`):
@@ -562,7 +562,7 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
        watts", "A threshold pace is between 2:30 and 10:00 per kilometre", "A CSS
        is between 0:50 and 5:00 per 100 m".
   - **One goal in force** (pick 1), an event or a marker goal, until step 17
-    (R154). The rule is asked over both kinds together (`goals`, with `in_force`
+    (R166). The rule is asked over both kinds together (`goals`, with `in_force`
     and `can_take_back`), while `events` stays the planner's read of events
     alone. What is in the way says its own kind's sentence (ruling 5): "There is
     already an event. Change it or set it aside first", unchanged, and "There is
@@ -580,17 +580,17 @@ format ("Every discipline", below). Since step 16 of stage 3, part 1 (built on
     block's first day, the first day of the week `focus_weeks - 1` weeks before
     the test week (`block_first_day` in `app/athlete/week.py`); a block that would
     begin before today is not refused, the focus covering the weeks left (ruling
-    7, R155). The day the form starts from for each length, the last day of a
+    7, R167). The day the form starts from for each length, the last day of a
     block of that many weeks counted from next week, next week being the week
     after the one that holds today (`form_test_days`, `block_last_day_from`;
     ruling 4). The athlete's own value of the threshold in force today
     (`threshold_now`, null when none is confirmed). Whether the target is
     **reached**: an FTP at or above it, a pace at or below it; null without a
-    target or without such a value (pick 2, R153). Nothing predicts whether or
+    target or without such a value (pick 2, R165). Nothing predicts whether or
     when a target is reached (D1, D2). `not_practiced`, the marker's sport when
     the profile does not name it: such a goal can be set, and is said as such
     (approved with the plan).
-  - **No plan reads a marker goal in part 1** (pick 8, R151). Generate, the
+  - **No plan reads a marker goal in part 1** (pick 8, R163). Generate, the
     outline, the week builder, the validators, the stored plan, the publisher and
     the editing are untouched, and Generate reads `events` alone: with a marker
     goal in force `GET /plan` and Generate answer as with the base, the plan's
@@ -6279,7 +6279,7 @@ does (9.1), every problem at once. Nothing reads the tests in part 1 but the loa
   target against the test's own marker, so a test needs no threshold but the one it
   tests; and at least one work step. Open for part 2: a bike test set outdoors with
   targets of power would pass these checks, though 10.5 and D3 put power targets on
-  the trainer alone (R152).
+  the trainer alone (R164).
 - **The hash.** The file is pinned by its SHA-256 in
   `backend/tests/methodology/test_shipped_threshold_tests.py`, which also holds
   every step and total against the accepted proposal, worked out by hand; a change
@@ -6336,7 +6336,7 @@ does (9.1), every problem at once. Nothing reads the tests in part 1 but the loa
   warm-up of 5 to 10 minutes; Young 2019 and Mosley 2015, the CSS test; and
   Wakayoshi 1992 (its abstract), the CSS as the slope of distance against time. Not
   read: Allen and Coggan's book, Friel's "Triathlete's Training Bible", Ginn 1993.
-  What the sources say of their own limits is R152.
+  What the sources say of their own limits is R164.
 
 ---
 
@@ -6518,7 +6518,7 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
    - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
      sessions, ending in a test session. Stored, set and shown since step 16 of
      stage 3, part 1 (2026-12-09), and read by no plan yet: with one in force the
-     plan is the base's (3.2, "Marker goals as built"; R151). Decided by the
+     plan is the base's (3.2, "Marker goals as built"; R163). Decided by the
      athlete with the step's plan, for part 2: the block's weeks stay base weeks,
      with a focus on `plan_phase`; in each the focus sport takes every second
      place in the rotation of key sessions, within the file's most for that
@@ -6530,7 +6530,7 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
    - *Several goals:* A events shape the timeline; marker goals become the emphasis of
      base and build phases; conflicts are reported. Until step 17 one goal is in
      force, an event or a marker goal (the athlete's pick 1 of step 16 of stage 3,
-     R154).
+     R166).
 2. **Set the weekly load target** from the load of the last build week, the
    progression strategy for the phase, and the ramp limit. Built in step 9 as the
    outline's targets (below), from a reference load the caller gives. Since step 11
@@ -15986,7 +15986,7 @@ athlete on 2026-12-08).
   one writer at a time, each piece's diff read and its checks run again by the
   checker before the next. Branch `stage-3/marker-goals`, cut from `main` at
   `5272b88`. Migration 0030; no new dependency, and nothing sent to Intervals.icu.
-  It takes the risk numbers R150 to R157. Part 2, the planner, follows in its own
+  It takes the risk numbers R162 to R169. Part 2, the planner, follows in its own
   pull request.
   - **Decided by the athlete** with the step's plan, approved on 2026-12-09
     ("Approve as written"), eight picks: (1) one goal in force until step 17, an
@@ -16008,7 +16008,7 @@ athlete on 2026-12-08).
     day, past once that day has; a marker goal of a sport the profile does not name
     can be set and is said as such; the focus sport's key templates taken in turn;
     a test is a key session of its sport for every rule; the plan's copy gains its
-    keys only for a plan made with a marker goal; migration 0030, risks from R150.
+    keys only for a plan made with a marker goal; migration 0030, risks from R162.
   - **The gate** before piece 4: the sources of the three tests read on 2026-12-09
     (piece 1, no repository change), a proposal made from them with every number's
     source or "default", and the athlete's acceptance the same day, "Accept as
@@ -16027,7 +16027,7 @@ athlete on 2026-12-08).
     6. A goal never changes its kind; a change sent as the other kind is "There is
        no such goal".
     7. A block that would begin before today is not refused: the focus covers the
-       weeks that are left (R155).
+       weeks that are left (R167).
     8. The coach's `marker_goal` says `read_by_the_plan`, false in part 1, so the
        coach is not led to say the plan follows it.
     9. The heading "Earlier goals", for both kinds, and the base's new sentence,
@@ -16035,7 +16035,7 @@ athlete on 2026-12-08).
        the screen unasked and kept.
     10. A target that is not finite, a literal `NaN` or infinity, is refused with
         the threshold's sentence for the form of the number, where the framework
-        would answer a 500 (`104a800`; R156 for the two routes that still do).
+        would answer a 500 (`104a800`; R168 for the two routes that still do).
   - **The pieces**, one commit each or a few: migration 0030 (`cd15c6b`); the
     rules (`c8b4797`) and their tests against the database (`d273cd8`); the routes,
     types and examples (`3051b33`) and the target that is not finite (`104a800`);
@@ -16060,9 +16060,12 @@ athlete on 2026-12-08).
     on 2026-12-09, `main` had gained lane C's double-threshold days (PR 67,
     `9dbc834`) with migration 0028 and the risks R142 to R149. `main` was merged
     into the branch, and this step's migration was renumbered to 0029 on top of it
-    (revising main's 0028) and its risks to R150 to R157, before the push. Lane B's
-    drift check (PR 66), not merged then, still holds migration 0028 and renumbers
-    when it merges.
+    (revising main's 0028) and its risks to R150 to R157, before the push. After
+    the push (PR 68), lane B's drift check (PR 66) merged first, as `11e4379`, with
+    migration 0029 (`0029_publish_drift`, revising 0028) and the risks R150 to
+    R161. `main` was merged into the branch a second time, and this step's
+    migration was renumbered to 0030 on top of it (revising main's 0029) and its
+    risks to R162 to R169.
   - **What it changed** with no marker goal stored: nothing in a plan. Generate,
     the outline, the week builder, the validators, the stored plan, the publisher
     and the editing are untouched; the routes answer the new fields null or empty
@@ -16078,7 +16081,7 @@ athlete on 2026-12-08).
     its hash out again; read three of the sources' pages again through a fetch
     of its own (Allen's, Friel's and Mosley's), and the page whose title was
     corrected; confirmed with a throwaway application outside the repository
-    that a strict number field answers a literal `NaN` with a 500 (R156); and
+    that a strict number field answers a literal `NaN` with a 500 (R168); and
     looked at Settings in the mock at desktop and at phone width
     (`inputs=marker`, the form on `inputs=first`, `inputs=set`). `main` had not
     moved when the runs were made (`5272b88`). After the merge of `main`
@@ -16096,12 +16099,12 @@ athlete on 2026-12-08).
     - Part 2: the planner reading a marker goal (the focus, the test week, the
       test's session from the file), Generate, the copy and the editing, Planning,
       the test's page, the publisher's text of a test, the mock, a ninth reference
-      athlete the athlete reviews, and its documents (R151).
-    - A marker goal beside an event: step 17 (R154).
+      athlete the athlete reviews, and its documents (R163).
+    - A marker goal beside an event: step 17 (R166).
     - The coach's prompt saying a marker goal (15.4): the coach's lane.
     - Still the athlete's, as before: the review of the eighth reference athlete's
       weeks (R96, R97) and ruling 20 of step 15 (R98).
-    - Open: R150 to R157.
+    - Open: R162 to R169.
 - Norwegian (step 19; 3.1, 4.1, 4.2, 4.4, 6, 9.1, 9.2, 9.5, 9.6, 10.2, 11.1, 11.3,
   13.2, 14.2, 14.3, 15, 16, 18), on 2026-12-08. A third methodology file ships,
   `backend/app/methodology/files/norwegian.yaml`, for the bike, the run and the
@@ -17174,14 +17177,14 @@ of it: it is stage 2.
 | R159 | A session a publish no longer sends, on a day gone by, skipped, deleted or of an earlier plan, keeps the row it had, and takes no answer (a ruling approved with the plan of step 21 of stage 3; 14.4) | A mark stays frozen on a past session on the Calendar and on its page, with neither button, for good, since a published session on a day gone by is never removed. A skipped, deleted or replaced session keeps its mark until the next publish removes its event and drops its row | Open. Nothing reads them but the mark; the status does not list them |
 | R160 | `compare` raises when the hash of an event differs from the one stored and no field of the six can be named (a ruling of step 21 of stage 3; 14.4) | Should the service hand back an event whose fields are all equal to ours but whose payload hashes otherwise, the check would fail with an error the routes do not map: `POST /publish/check` would answer 500, and so would `POST /publish/run` and the job after a publish that worked, since `publish_once` caught only a lock taken and the errors of `intervals_client` | Open, narrowed. Since the fix after the documents of step 21 of stage 3, a publish and the job no longer fail: `publish_once` takes any exception of the check after a publish as a check that failed (`looked` false, `look_failed` true), logged by its class alone. `POST /publish/check` would still answer 500, since there the check's failure is the request's own. The cause cannot be by the comparison's own reasoning: no such event is known, since the payload is written back from the same seven fields; it would be seen in R150's first look |
 | R161 | "Edited outside" is kept whole in the month's cell (a ruling of step 21 of stage 3; 4.1). Looked at at 60rem it measured 78 px in a line of 81 px | Another font, a larger text size or a longer word would make it wrap or overflow the cell | Open. "Edited out" is the short word to use if it does not fit, as `words.ts` says |
-| R150 | A marker goal's focus block lasts 6 to 8 weeks, the range of 10.2, and 8 when none is said, the athlete's pick 3 of step 16 of stage 3; no published source was read for either (R9). Found in step 16 of stage 3, part 1 | A block may be too short to move the threshold, or longer than it needs | Open, defaults until reviewed after a season (`FOCUS_WEEKS_MIN`, `FOCUS_WEEKS_MAX`, `FOCUS_WEEKS_DEFAULT` in `app/athlete/goals.py`) |
-| R151 | Between part 1 and part 2 of step 16 of stage 3 a marker goal in force changes no plan: Generate reads events alone, and the plan is the base's (3.2, "Marker goals as built"). Found in step 16 of stage 3, part 1 | An athlete who sets a marker goal gets no focus and no test in the weeks generated meanwhile | Open: Settings says "The plan does not read a marker goal yet: it is planned as a base.", and the coach's `marker_goal` says `read_by_the_plan` false. Closed by part 2 |
-| R152 | The three threshold tests' numbers (9.7): their lengths and the arithmetic of their results have sources, almost every target range is a default accepted as such; the FTP as 95% of 20 minutes' power is right on average and often wrong for one rider (Borszcz 2018, Gough 2025); a CSS from 400 m and 200 m sits above what longer trials give (Scott 2024); no peer-reviewed study of the 30-minute run test against critical speed was found; Allen and Coggan's book, Friel's book and Ginn 1993 were not read. The loader would also pass a bike test set outdoors with targets of power, though 10.5 and D3 put power on the trainer. Found in step 16 of stage 3, part 1 | A threshold confirmed from a test may be off for the athlete; a test's ranges may be too easy or too hard to pace by | Open: accepted by the athlete on 2026-12-09 as proposed (R9); a threshold is only ever confirmed by the athlete, who sees the result. The check of a bike test's environment and anchors is for part 2, when the planner reads the file |
-| R153 | `reached` compares the athlete's own threshold in force today with the target and knows nothing of the test: a threshold already at the target when the goal is set reads "Reached." at once, and a target is not held against the threshold in force when it is set, one already reached being accepted (3.2). Found in step 16 of stage 3, part 1 | The screen may say a target is reached before any test, and a goal may be set that asks for nothing | Open: the target and the value now stand side by side on Settings, so the athlete sees why |
-| R154 | One goal in force across both kinds until step 17 (the athlete's pick 1 of step 16 of stage 3): an athlete with an event in force cannot hold a marker goal, though 10.2 says marker goals become the emphasis of base and build phases beside A events. Found in step 16 of stage 3, part 1 | An athlete training for a race cannot also aim at a threshold through the application | Open: step 17, multi-event seasons (R95) |
-| R155 | A marker goal whose block would begin before today is not refused (ruling 7 of the checker in step 16 of stage 3): the focus will cover the weeks that are left. What part 2 does with fewer than 6 weeks left is open. Found in step 16 of stage 3, part 1 | A goal set with its test four weeks away holds a block of 8 weeks on paper and four in the plan | Open: for part 2 to decide with the planner |
-| R156 | `POST /athlete/thresholds` (`value`) and `PUT /athlete` (`hr_weighting`) answer a 500 to a hand-made body with a literal `NaN` or infinity: a strict number field that refuses them makes the framework's own answer, which repeats the value, unwritable as JSON. Found in step 16 of stage 3, part 1, not fixed, outside the step | A malformed request gets a server error instead of a refusal; a browser never sends one | Open: the marker goal's target avoids it (`104a800`, 3.2); the same fix for the two routes is a follow-up |
-| R157 | The Polarized file lists a page on a coach's own site as a source of its recovery weeks; the researcher of step 16 of stage 3 found that site serving unrelated content on another address and did not fetch the listed page. Found in step 16 of stage 3, part 1 | A source of the file may no longer say what it is listed for | Open: to be looked at by a person; the file is not touched meanwhile, since a byte changed changes its hash (R58) |
+| R162 | A marker goal's focus block lasts 6 to 8 weeks, the range of 10.2, and 8 when none is said, the athlete's pick 3 of step 16 of stage 3; no published source was read for either (R9). Found in step 16 of stage 3, part 1 | A block may be too short to move the threshold, or longer than it needs | Open, defaults until reviewed after a season (`FOCUS_WEEKS_MIN`, `FOCUS_WEEKS_MAX`, `FOCUS_WEEKS_DEFAULT` in `app/athlete/goals.py`) |
+| R163 | Between part 1 and part 2 of step 16 of stage 3 a marker goal in force changes no plan: Generate reads events alone, and the plan is the base's (3.2, "Marker goals as built"). Found in step 16 of stage 3, part 1 | An athlete who sets a marker goal gets no focus and no test in the weeks generated meanwhile | Open: Settings says "The plan does not read a marker goal yet: it is planned as a base.", and the coach's `marker_goal` says `read_by_the_plan` false. Closed by part 2 |
+| R164 | The three threshold tests' numbers (9.7): their lengths and the arithmetic of their results have sources, almost every target range is a default accepted as such; the FTP as 95% of 20 minutes' power is right on average and often wrong for one rider (Borszcz 2018, Gough 2025); a CSS from 400 m and 200 m sits above what longer trials give (Scott 2024); no peer-reviewed study of the 30-minute run test against critical speed was found; Allen and Coggan's book, Friel's book and Ginn 1993 were not read. The loader would also pass a bike test set outdoors with targets of power, though 10.5 and D3 put power on the trainer. Found in step 16 of stage 3, part 1 | A threshold confirmed from a test may be off for the athlete; a test's ranges may be too easy or too hard to pace by | Open: accepted by the athlete on 2026-12-09 as proposed (R9); a threshold is only ever confirmed by the athlete, who sees the result. The check of a bike test's environment and anchors is for part 2, when the planner reads the file |
+| R165 | `reached` compares the athlete's own threshold in force today with the target and knows nothing of the test: a threshold already at the target when the goal is set reads "Reached." at once, and a target is not held against the threshold in force when it is set, one already reached being accepted (3.2). Found in step 16 of stage 3, part 1 | The screen may say a target is reached before any test, and a goal may be set that asks for nothing | Open: the target and the value now stand side by side on Settings, so the athlete sees why |
+| R166 | One goal in force across both kinds until step 17 (the athlete's pick 1 of step 16 of stage 3): an athlete with an event in force cannot hold a marker goal, though 10.2 says marker goals become the emphasis of base and build phases beside A events. Found in step 16 of stage 3, part 1 | An athlete training for a race cannot also aim at a threshold through the application | Open: step 17, multi-event seasons (R95) |
+| R167 | A marker goal whose block would begin before today is not refused (ruling 7 of the checker in step 16 of stage 3): the focus will cover the weeks that are left. What part 2 does with fewer than 6 weeks left is open. Found in step 16 of stage 3, part 1 | A goal set with its test four weeks away holds a block of 8 weeks on paper and four in the plan | Open: for part 2 to decide with the planner |
+| R168 | `POST /athlete/thresholds` (`value`) and `PUT /athlete` (`hr_weighting`) answer a 500 to a hand-made body with a literal `NaN` or infinity: a strict number field that refuses them makes the framework's own answer, which repeats the value, unwritable as JSON. Found in step 16 of stage 3, part 1, not fixed, outside the step | A malformed request gets a server error instead of a refusal; a browser never sends one | Open: the marker goal's target avoids it (`104a800`, 3.2); the same fix for the two routes is a follow-up |
+| R169 | The Polarized file lists a page on a coach's own site as a source of its recovery weeks; the researcher of step 16 of stage 3 found that site serving unrelated content on another address and did not fetch the listed page. Found in step 16 of stage 3, part 1 | A source of the file may no longer say what it is listed for | Open: to be looked at by a person; the file is not touched meanwhile, since a byte changed changes its hash (R58) |
 
 ---
 
