@@ -14679,7 +14679,21 @@ athlete on 2026-12-08).
     fixtures of 11.3 written anew came out unchanged; the eighth is new. The
     routes answer new fields, null or empty for such an athlete. The coach's
     prompt and notes, `get_week` and the draft's result are unchanged.
-  - The checker's own runs: TO FILL BY THE CHECKER
+  - **The checker's own runs:** on 2026-12-09, on the final code at `0f50ef1` (the
+    branch with `main` at `4883182` merged in), the test database named on the
+    command line: from `backend/`, lint, format and types clean (451 files
+    formatted, 446 type-checked), and the whole suite once, 7,313 passed; the eight
+    reference fixtures written anew came out unchanged. From `frontend/`: lint,
+    format, types and build clean, 1,118 tests in 37 files passed. Before that,
+    piece by piece, the checker ran each piece's own areas at its hand-back and
+    read each diff (piece 8: 2,641 passed over the planner, the validation and the
+    methodologies; piece 9: 2,545; piece 10a: 2,022 backend and 1,023 frontend;
+    piece 10b: 4,174; piece 11: 1,803 backend and 1,045 frontend; piece 12: 2,167;
+    the merge of `main`: 3,500 over the planner, the validation, the editing, the
+    plan's routes and the coach, with the frontend's 1,118), and probed ruling 20
+    on the pure builder before it was pinned by a test. No real call was made: no
+    model, no read and no write of Intervals.icu, and no migration against a real
+    database beyond the test database.
   - **What is left:**
     - Several events at once, a B or a C event beside an A event in force: step 17
       (R95).
