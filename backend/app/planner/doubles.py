@@ -255,7 +255,11 @@ def planned_doubles(
     validator, and nothing is searched beyond this order. The pairs are worked
     out once for the week: when the week builder leaves out the earliest double
     day and tries again, the other days keep the pairs worked out here (a ruling
-    of piece 4 of double-threshold days).
+    of piece 4 of double-threshold days). The builder tries again when a try has
+    no week within its target, not only when it has none at all, since a double
+    day is held only in a week within its target (the numbers the athlete
+    accepted say a week too small for two double days gets one; the checker's
+    ruling of piece 6).
     """
     block = phase.key_sessions.double_days
     if block is None or not days:

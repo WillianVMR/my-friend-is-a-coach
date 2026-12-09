@@ -422,6 +422,52 @@ def test_a_week_too_small_for_one_is_exactly_the_week_without_doubles() -> None:
     assert double_days(answer.week.sessions, phase_of(given)) == {}
 
 
+def test_a_week_whose_two_double_days_are_only_above_target_holds_one_the_later() -> None:
+    # A target of 371 (the made-up cyclist's first week): the lightest week of the two
+    # double days the builder finds carries 418.3, above it, so that try gives way (a
+    # double day is held only in a week within its target, the checker's ruling of
+    # piece 6). The next try leaves out the earliest, Tuesday's, and holds Thursday's,
+    # within the target, beside a single high session.
+    given = week_of_doubles(target=371.0)
+
+    answer = build_week(given)
+    week = built(answer, given)
+
+    assert not week.above_target
+    assert week.load <= 371.0
+    assert set(double_days(week.week.sessions, phase_of(given))) == {THURSDAY}
+    assert left_out(given.doubles, week.week.sessions, phase_of(given)) == ("tue",)
+    singles = [one for one in week.week.sessions if one.key and one.day != THURSDAY]
+    assert [one.category for one in singles][:1] == ["high"]
+    # With the target raised to 520 both are held (as in the tests above).
+    roomy = week_of_doubles(target=520.0)
+    assert set(double_days(built(build_week(roomy), roomy).week.sessions, phase_of(roomy))) == {
+        TUESDAY,
+        THURSDAY,
+    }
+
+
+def test_a_week_where_every_try_with_a_double_day_is_above_target_is_the_week_with_none() -> None:
+    # A target of 150: one double day of the two threshold rides at their first level
+    # carries their two loads, worked out by `key_session` below and more than 150
+    # together, before any easy riding, so every try with a double day is above the
+    # target and gives way. The last try is the week with no day wished.
+    given = week_of_doubles(target=150.0)
+    rides = [
+        key_session(one, 0, day=TUESDAY, start=time(6, 0), snapshot=PACES)
+        for one in laid().methodology.key_sessions.templates
+        if one.id in ("bike_threshold_12min", "bike_threshold_8min")
+    ]
+    assert sum(one.load for one in rides) > 150.0
+
+    answer = build_week(given)
+
+    assert answer == build_week(replace(given, doubles=()))
+    assert isinstance(answer, BuiltWeek)
+    assert not answer.above_target
+    assert double_days(answer.week.sessions, phase_of(given)) == {}
+
+
 def test_doubles_wished_on_a_file_without_the_block_change_nothing() -> None:
     given = week_of_doubles(methodology=without_double_days(shown_norwegian()))
 

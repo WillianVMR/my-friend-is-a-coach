@@ -151,9 +151,17 @@ def test_a_plan_of_twelve_weeks_holds_double_days_in_its_build_weeks_only() -> N
         "taper",
         "taper",
     ]
+    # A build week holds both, or Thursday's alone where two double days find no week
+    # within its target (the checker's ruling of piece 6: the earliest gives way), as
+    # each of these does, every week being made from a reference load of 350; no other
+    # week holds one.
     for plan, kind in zip(plans, kinds, strict=True):
         tuesday, thursday = plan.inputs.week.days[1], plan.inputs.week.days[3]
-        assert held(plan) == ([tuesday, thursday] if kind == "build" else [])
+        if kind == "build":
+            assert held(plan) in ([tuesday, thursday], [thursday])
+            assert not plan.built.above_target
+        else:
+            assert held(plan) == []
 
 
 def test_a_recovery_or_a_taper_week_is_made_as_with_none_wished() -> None:
@@ -177,8 +185,10 @@ def test_the_ceilings_do_not_read_the_double_days() -> None:
     without = made(inputs_of(FIRST_MONDAY, doubles=()))
 
     assert with_them.ceilings == without.ceilings
-    # The first week is a build week, and the double days make it another week.
-    assert held(with_them) == [date(2027, 1, 5), date(2027, 1, 7)]
+    # The first week is a build week, and the double days make it another week: its
+    # target is too small for two within it, so it holds Thursday's alone (the
+    # checker's ruling of piece 6).
+    assert held(with_them) == [date(2027, 1, 7)]
     assert held(without) == []
 
 
@@ -263,8 +273,10 @@ def test_a_week_that_holds_one_of_two_wished_days_names_the_other() -> None:
 
 
 def test_a_week_that_holds_every_wished_day_names_none() -> None:
-    plan = made(inputs_of(FIRST_MONDAY))
+    # Thursday alone wished: the first week holds it.
+    plan = made(inputs_of(FIRST_MONDAY, doubles=("thu",)))
     first = plan.outline.weeks[0]
+    assert held(plan) == [date(2027, 1, 7)]
 
     assert (
         doubles_left_out(

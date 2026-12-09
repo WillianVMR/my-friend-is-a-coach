@@ -66,6 +66,19 @@ def test_every_day_of_two_key_sessions_is_a_wished_double_day(inputs: WeekInputs
 
 
 @given(doubles_week_inputs())
+def test_a_built_week_holding_a_double_day_is_never_above_its_target(inputs: WeekInputs) -> None:
+    # A try with double days is answered only with a week within its target; the last
+    # try, with none, may be above it (the checker's ruling of piece 6).
+    answer = build_week(inputs)
+    assume(isinstance(answer, BuiltWeek))
+    assert isinstance(answer, BuiltWeek)
+    phase = inputs.methodology.phase(inputs.week.phase)
+
+    if double_days(answer.week.sessions, phase):
+        assert not answer.above_target
+
+
+@given(doubles_week_inputs())
 def test_wishing_days_never_turns_a_built_week_into_a_refusal(inputs: WeekInputs) -> None:
     if isinstance(build_week(replace(inputs, doubles=())), BuiltWeek):
         assert isinstance(build_week(inputs), BuiltWeek)

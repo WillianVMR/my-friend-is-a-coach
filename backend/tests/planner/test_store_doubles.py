@@ -78,8 +78,8 @@ SERIES = (
     (date(2026, 12, 26), 200.0),
     (date(2026, 12, 29), 110.0),
     (date(2027, 1, 2), 240.0),
-    (date(2027, 1, 5), 100.0),
-    (date(2027, 1, 9), 230.0),
+    (date(2027, 1, 5), 130.0),
+    (date(2027, 1, 9), 300.0),
     (date(2027, 1, 12), 90.0),
 )
 
@@ -103,7 +103,10 @@ def a_cyclist(engine: Engine, days: list[Weekday]) -> uuid.UUID:
         the_settings(session, athlete, methodology_id=NORWEGIAN)
         synced(session, athlete)
         # A bike series to Wednesday the 13th, the reference cyclist's of
-        # `tests.planner.test_store`, so that the week aims at a load of a real week.
+        # `tests.planner.test_store`, so that the week aims at a load of a real week,
+        # but for the week of the 4th, which carries 430 (130 + 300) in place of 330:
+        # a double day is held only in a week within its target (the checker's ruling
+        # of piece 6), and the week of the 18th aims high enough for two.
         for day, load in SERIES:
             a_day(session, athlete, day, load)
         a_day(session, athlete, date(2027, 1, 13), 60.0, fitness=45.0)

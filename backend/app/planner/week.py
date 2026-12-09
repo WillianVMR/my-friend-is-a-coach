@@ -1441,8 +1441,13 @@ def weeks_by_count(
     - the tries (R3): all those double days, then without the earliest, and so
       on to none, each the whole procedure above (every count, the bricks' loop
       inside it); a later try keeps the other days' pairs as worked out, not
-      worked out again. The first try in which a count has a week is answered,
-      and the last, with no double day, is exactly the week without them;
+      worked out again. A try with double days is answered only when one of
+      its counts has a week within its target (`BuiltWeek.above_target`
+      false); a try whose weeks are all above the target gives way to the next,
+      as one with no week does, since a double day is held only in a week within
+      its target (the numbers the athlete accepted say a week too small for two
+      double days gets one). The last, with no double day, is answered whatever
+      it holds, and is exactly the week without them;
     - in a try, a count is of key days: k less the double days single key
       sessions (`_counts_beside`, `_choose_beside`, the first of them of category
       `high`), and a count below the double days is not tried. The double days'
@@ -1532,7 +1537,8 @@ def weeks_by_count(
         before=inputs.before,
     )
     # The tries of double days (R3): all of them, then without the earliest, and so
-    # on; the last, with none, is the week of today's code.
+    # on; the last, with none, is the week of today's code. A try with double days is
+    # answered only with a week within its target (the checker's ruling, piece 6).
     for at in range(len(planned) + 1):
         doubles = planned[at:]
         counts = by_count
@@ -1557,7 +1563,9 @@ def weeks_by_count(
             baseline=baseline,
             doubles=doubles,
         )
-        if not doubles or any(one.built is not None for one in weeks):
+        if not doubles or any(
+            one.built is not None and not one.built.above_target for one in weeks
+        ):
             return weeks
     # Cannot happen: the last try has no double day and returns.
     raise ValueError("the last try has no double day")
