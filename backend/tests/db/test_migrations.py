@@ -1327,12 +1327,14 @@ def test_migration_0026_takes_a_triathlon_with_its_three_legs_and_a_goal_with_no
         "discipline, format, swim_m, bike_m, run_m",
         "'triathlon', 'olympic', 1500, 40000, 10000",
     )
-    # A marker, whose discipline is null, with no format and no legs.
+    # A marker, whose discipline is null, with no format and no legs; since 0028 it
+    # names its threshold and has a day and a block.
     with engine.begin() as connection:
         connection.execute(
             text(
-                "insert into goal (id, athlete_id, type, name, sports, status) values "
-                "(:id, :athlete, 'marker', 'Made-up marker', '{}', 'active')"
+                "insert into goal (id, athlete_id, type, name, sports, event_date, marker, "
+                "focus_weeks, status) values (:id, :athlete, 'marker', '', '{bike}', "
+                "'2027-02-21', 'ftp', 8, 'active')"
             ),
             {"id": uuid.uuid7(), "athlete": athlete_id},
         )
@@ -1508,3 +1510,111 @@ def test_downgrade_from_0027_removes_the_lighter_days_and_upgrade_works_again(
     command.upgrade(alembic_config(migrated_database), "0027")
 
     assert "light_days" in {column["name"] for column in inspect(engine).get_columns("goal")}
+
+
+# --- migration 0028: a marker goal -----------------------------------------------------------
+
+GOAL_CHECKS_0028 = {
+    "ck_goal_marker",
+    "ck_goal_marker_type",
+    "ck_goal_marker_goal",
+    "ck_goal_focus_weeks",
+    "ck_goal_target_value",
+}
+
+
+def _goal_rows_0027(engine: Engine) -> list[tuple[object, ...]]:
+    """Every column of `goal` as revision 0027 has them."""
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, athlete_id, type, name, discipline, sports, format, swim_m, "
+                    "bike_m, run_m, event_date, distance_m, duration_s, target_s, priority, "
+                    "light_days, status, created_at, updated_at from goal order by id"
+                )
+            )
+        ]
+
+
+def _store_a_marker_goal(engine: Engine, athlete_id: uuid.UUID) -> None:
+    """A marker goal to raise the bike's FTP, as revision 0028 holds one: made up."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into goal (id, athlete_id, type, name, sports, event_date, marker, "
+                "target_value, focus_weeks, status) values (:id, :athlete, 'marker', '', "
+                "'{bike}', '2027-02-21', 'ftp', 265, 8, 'active')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+
+
+def test_migration_0028_adds_the_marker_target_and_block_empty_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0027")
+    _store_a_b_event_at_0026(engine)
+    before = _goal_rows_0027(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0028")
+
+    inspector = inspect(engine)
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("goal")
+    }
+    assert columns["marker"] == ("TEXT", True)
+    assert columns["target_value"] == ("DOUBLE PRECISION", True)
+    assert columns["focus_weeks"] == ("SMALLINT", True)
+    assert {check["name"] for check in inspector.get_check_constraints("goal")} >= GOAL_CHECKS_0028
+    # The B event is as it was, `updated_at` among its columns, with none of the three stored.
+    assert _goal_rows_0027(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select marker, target_value, focus_weeks from goal")
+        ).all() == [(None, None, None)]
+
+
+def test_downgrade_from_0028_removes_them_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0027")
+    _store_a_b_event_at_0026(engine)
+    before = _goal_rows_0027(engine)
+    checks_before = {check["name"] for check in inspect(engine).get_check_constraints("goal")}
+    command.upgrade(alembic_config(migrated_database), "0028")
+
+    command.downgrade(alembic_config(migrated_database), "0027")
+
+    inspector = inspect(engine)
+    assert {"marker", "target_value", "focus_weeks"}.isdisjoint(
+        column["name"] for column in inspector.get_columns("goal")
+    )
+    assert {check["name"] for check in inspector.get_check_constraints("goal")} == checks_before
+    assert _goal_rows_0027(engine) == before
+
+    command.upgrade(alembic_config(migrated_database), "0028")
+
+    assert "marker" in {column["name"] for column in inspect(engine).get_columns("goal")}
+
+
+def test_downgrade_from_0028_is_refused_while_a_marker_goal_is_stored(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0027")
+    athlete_id = _store_a_b_event_at_0026(engine)
+    command.upgrade(alembic_config(migrated_database), "0028")
+    _store_a_marker_goal(engine, athlete_id)
+    before = _goal_rows_0027(engine)
+
+    # A goal is never deleted to make room for the old schema.
+    with pytest.raises(IntegrityError):
+        command.downgrade(alembic_config(migrated_database), "0027")
+
+    assert _goal_rows_0027(engine) == before
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("select marker, target_value, focus_weeks from goal where type = 'marker'")
+        ).all() == [("ftp", 265.0, 8)]

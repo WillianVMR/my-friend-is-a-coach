@@ -77,16 +77,14 @@ def test_an_event_with_a_distance_or_a_duration_alone_is_stored(
         assert session.scalar(select(func.count()).select_from(Goal)) == 1
 
 
-@pytest.mark.parametrize("goal_type", ["marker", "base"])
-def test_a_goal_that_is_no_event_needs_no_day_priority_discipline_or_size(
-    engine: Engine, goal_type: str
-) -> None:
+def test_a_base_row_needs_no_day_priority_discipline_or_size(engine: Engine) -> None:
+    # The application writes no base: the table still takes one.
     with Session(engine) as session, session.begin():
         athlete = an_athlete(session)
         session.add(
             Goal(
                 athlete_id=athlete.id,
-                type=goal_type,
+                type="base",
                 name="Made-up goal",
                 sports=[],
                 status="active",
@@ -169,3 +167,113 @@ def test_removing_an_athlete_removes_their_goals(engine: Engine) -> None:
 
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Goal)) == 0
+
+
+# --- a marker goal (migration 0028) -------------------------------------------------------------
+
+
+def a_marker_goal(athlete: Athlete, **values: Any) -> Goal:
+    values.setdefault("type", "marker")
+    values.setdefault("name", "")
+    values.setdefault("sports", ["bike"])
+    values.setdefault("marker", "ftp")
+    values.setdefault("event_date", date(2027, 2, 21))
+    values.setdefault("focus_weeks", 8)
+    values.setdefault("status", "active")
+    return Goal(athlete_id=athlete.id, **values)
+
+
+@pytest.mark.parametrize(
+    ("marker", "sport", "target_value"),
+    [("ftp", "bike", 265.0), ("threshold_pace", "run", 245.0), ("css", "swim", 100.5)],
+)
+def test_a_marker_goal_is_stored_with_an_empty_name_and_no_event_field(
+    engine: Engine, marker: str, sport: str, target_value: float
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(
+            a_marker_goal(
+                an_athlete(session), marker=marker, sports=[sport], target_value=target_value
+            )
+        )
+
+    with Session(engine) as session:
+        stored = session.scalars(select(Goal)).one()
+
+    assert (stored.type, stored.name, stored.marker, stored.sports) == (
+        "marker",
+        "",
+        marker,
+        [sport],
+    )
+    assert (stored.event_date, stored.focus_weeks, stored.target_value) == (
+        date(2027, 2, 21),
+        8,
+        target_value,
+    )
+    assert (stored.discipline, stored.priority, stored.distance_m, stored.duration_s) == (
+        None,
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize("focus_weeks", [6, 7, 8])
+def test_a_marker_goal_keeps_a_block_of_6_to_8_weeks_and_no_target(
+    engine: Engine, focus_weeks: int
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(a_marker_goal(an_athlete(session), focus_weeks=focus_weeks))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(Goal)).one()
+
+    assert (stored.focus_weeks, stored.target_value) == (focus_weeks, None)
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"marker": "lthr"}, "ck_goal_marker"),
+        ({"marker": None}, "ck_goal_marker_type"),
+        ({"event_date": None}, "ck_goal_marker_goal"),
+        ({"focus_weeks": None}, "ck_goal_marker_goal"),
+        ({"focus_weeks": 5}, "ck_goal_marker_goal"),
+        ({"focus_weeks": 9}, "ck_goal_marker_goal"),
+        ({"target_value": 0.0}, "ck_goal_target_value"),
+        ({"target_value": -1.0}, "ck_goal_target_value"),
+    ],
+)
+def test_what_is_not_a_marker_goal_is_refused(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(a_marker_goal(an_athlete(session), **values))
+
+        with pytest.raises(IntegrityError) as refused:
+            session.commit()
+
+    assert isinstance(refused.value.orig, CheckViolation)
+    assert refused.value.orig.diag.constraint_name == constraint
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"marker": "ftp"}, "ck_goal_marker_type"),
+        ({"focus_weeks": 8}, "ck_goal_focus_weeks"),
+        ({"target_value": 265.0}, "ck_goal_target_value"),
+    ],
+)
+def test_an_event_holds_no_marker_block_or_target(
+    engine: Engine, values: dict[str, Any], constraint: str
+) -> None:
+    with Session(engine) as session:
+        session.add(an_event(an_athlete(session), **values))
+
+        with pytest.raises(IntegrityError) as refused:
+            session.commit()
+
+    assert isinstance(refused.value.orig, CheckViolation)
+    assert refused.value.orig.diag.constraint_name == constraint
