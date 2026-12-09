@@ -23,9 +23,20 @@ brief, stage 3): its days, bricks, split, key sessions and long sessions, each
 read only when it is set, take the place of what the builder would choose. A
 week with no brief, or with a brief that sets nothing, is built exactly as
 before.
+
+A week may hold kept sessions (`WeekInputs.kept`, step 14 of stage 3): sessions
+of the week already there that stay exactly as they are, which the builder
+plans around. A kept session is a session already placed that the builder may
+not move: it is counted wherever the placed key sessions are, for windows, days,
+sports of a day, seconds and load, key or not. Every week judged holds the kept
+sessions, and a violation counts only when its invariant, case and where are not
+among those of the week of the kept sessions alone (`_baseline`, a ruling
+approved with the plan, R5). A week with no kept session is built exactly as
+before.
 """
 
 import math
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, time
@@ -66,7 +77,7 @@ from app.planner.fill import SWIM as SWIM
 from app.planner.fill import SWIM_FILL_ENVIRONMENTS as SWIM_FILL_ENVIRONMENTS
 from app.planner.model import PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
-from app.planner.schedule import place_keys
+from app.planner.schedule import Finding, finding, free_windows, place_keys
 from app.planner.sessions import anchors, fill_session, key_session
 from app.planner.zones import ZONES, time_in_zones
 from app.validation.violation import InvariantId, Violation
@@ -188,6 +199,13 @@ class WeekInputs:
     template does not have, and a long session of a sport not planned, with no
     long session or no easy template in the phase, or not a multiple of `STEP`.
     Its load is not read here: the outline's target carries it.
+
+    `kept` are sessions of the week that are there already and stay exactly as
+    they are (step 14 of stage 3), none by default: a tuple of
+    `PlannedSession`, each on a day of the week, or a ValueError. They may lie
+    on any day of the week, the days after the planned ones included, inside a
+    window or not, and may break rules. The week built holds every one of them
+    untouched and the sessions the builder adds around them.
     """
 
     methodology: LoadedMethodology
@@ -201,6 +219,7 @@ class WeekInputs:
     before: Sequence[PlannedSession] = ()
     sports: tuple[Sport, ...] = (BIKE,)
     brief: WeekBrief | None = None
+    kept: tuple[PlannedSession, ...] = ()
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -222,6 +241,14 @@ class WeekInputs:
             if not isinstance(self.brief, WeekBrief):
                 raise ValueError("a week's brief is a WeekBrief")
             _hold_to_the_week(self.brief, self)
+        if not isinstance(self.kept, tuple):
+            raise ValueError("a week's kept sessions are a tuple")
+        week = self.week.week
+        for one in self.kept:
+            if not isinstance(one, PlannedSession):
+                raise ValueError("a week's kept session is a PlannedSession")
+            if not week.first_day <= one.day <= week.last_day:
+                raise ValueError("a week's kept session is on a day of the week")
 
 
 def _hold_to_the_week(brief: WeekBrief, inputs: WeekInputs) -> None:
@@ -618,6 +645,16 @@ class _Easy:
     load of their sport wherever the key sessions count. A state that gives a
     brick's main leg no length leaves the brick with a leg missing, which
     S-BRICK finds, so a held brick is whole in every week built.
+
+    `keys` are the key sessions as placed and then the week's kept sessions
+    (`WeekInputs.kept`, step 14 of stage 3): a kept session counts wherever a
+    placed key session does, its time of its sport, its load of the week, a
+    session of its sport for `allocate`, so that `allocate`'s comparison for
+    W-LONG is the validator's own with the kept sessions in the week. A sport
+    whose kept sessions hold one with the reason `long` gets no easy session
+    called long (`long_kept`). What the checks find counts only beyond
+    `baseline`, what the week of the kept sessions alone breaks, by invariant,
+    case and where (`_baseline`); for none kept it is empty.
     """
 
     inputs: WeekInputs
@@ -631,6 +668,7 @@ class _Easy:
     bricks: tuple[BrickSlots, ...] = ()
     shares: Mapping[Sport, Fraction] | None = None
     long: Mapping[Sport, int] = field(default_factory=dict)
+    baseline: frozenset[Finding] = frozenset()
     _lengths: dict[tuple[Sport, int], tuple[int, ...] | None] = field(
         default_factory=dict, compare=False, repr=False
     )
@@ -645,6 +683,12 @@ class _Easy:
     @property
     def key_seconds(self) -> int:
         return sum(one.seconds for one in self.keys)
+
+    @property
+    def long_kept(self) -> frozenset[Sport]:
+        """The sports of the kept sessions whose reason is `long`: a placed key session's
+        reason is `key`, so only a kept one is here."""
+        return frozenset(one.sport for one in self.keys if one.reason == "long")
 
     @property
     def key_load(self) -> float:
@@ -824,7 +868,7 @@ class _Easy:
                     self.slots[sport],
                     lengths,
                     self.inputs.snapshot,
-                    can_be_long=sport in LONG_SPORTS,
+                    can_be_long=sport in LONG_SPORTS and sport not in self.long_kept,
                 )
             )
         of_bricks: list[PlannedSession] = []
@@ -845,7 +889,14 @@ class _Easy:
         return self.target is not None and load > self.target + ON_THE_BOUND
 
     def found(self, sessions: Iterable[PlannedSession]) -> list[Violation]:
-        return _found(self.week(sessions), self.context, self.judge_ramp)
+        """What the checks find in the week of `sessions`, beyond `baseline`. This holds for
+        the rules of the whole week too (W-DIST, W-HOURS, W-RAMP and the others): a kept
+        session that breaks one is planned around and keeps its violation (spec 12.3), and
+        the caller stores and shows every violation of the week made."""
+        found = _found(self.week(sessions), self.context, self.judge_ramp)
+        if not self.baseline:
+            return found
+        return [one for one in found if finding(one) not in self.baseline]
 
     def top(self) -> int:
         """The most easy training searched: the lowest of what the slots hold, the weekly
@@ -946,6 +997,7 @@ def _count_week(
     target: float | None,
     judge_ramp: bool,
     bricks: Sequence[BrickSlots] = (),
+    baseline: frozenset[Finding] = frozenset(),
 ) -> CountWeek:
     """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3).
 
@@ -958,8 +1010,15 @@ def _count_week(
     slots and of the walk, and its long sessions their first slots' lengths
     (`_Easy`). When a long session asked cannot be laid out, the count has no
     week (`CountWeek.long_fits`).
+
+    The week's kept sessions (`WeekInputs.kept`, step 14 of stage 3) are placed
+    already: `chosen` holds only the key sessions to add, and the kept ones are
+    in every week judged, with `baseline` what they break alone (`_baseline`).
+    A long session the brief asks of a sport whose kept sessions hold its long
+    one is not read.
     """
     phase_name = inputs.week.phase
+    kept = inputs.kept
     monday = inputs.week.week.first_day
     keys = tuple(
         key_session(one, level, day=monday, start=_MADE_AT, snapshot=inputs.snapshot)
@@ -973,6 +1032,8 @@ def _count_week(
         preferences=inputs.preferences,
         sports=inputs.sports,
         brick_days=[WEEKDAYS[one.day.weekday()] for one in bricks],
+        kept=kept,
+        baseline=baseline,
     )
     if placed is None:
         return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
@@ -981,11 +1042,12 @@ def _count_week(
     long_session = phase.fill_sessions.long_session
     brief = inputs.brief
     shares = None if brief is None or brief.split is None else brief_shares(brief.split)
+    long_kept = {one.sport for one in kept if one.reason == "long"}
     easy = _Easy(
         inputs=inputs,
         phase_name=phase_name,
         context=context,
-        keys=placed,
+        keys=(*placed, *kept),
         slots=slots_by_sport(
             phase=phase,
             days=days,
@@ -999,6 +1061,7 @@ def _count_week(
             before=[one for one in inputs.before if one.day < monday],
             bricks=held,
             shares=shares,
+            kept=kept,
         ),
         target=target,
         judge_ramp=judge_ramp,
@@ -1008,7 +1071,10 @@ def _count_week(
         },
         bricks=held,
         shares=shares,
-        long={} if brief is None or brief.long is None else dict(brief.long),
+        long={}
+        if brief is None or brief.long is None
+        else {sport: seconds for sport, seconds in brief.long.items() if sport not in long_kept},
+        baseline=baseline,
     )
     if easy.start is None:
         return CountWeek(
@@ -1094,6 +1160,67 @@ def _asked_keys(
     return {len(chosen): chosen}
 
 
+def _baseline(inputs: WeekInputs, context: WeekContext) -> frozenset[Finding]:
+    """What the checks find in the week of the kept sessions alone, in the week's own
+    context, as (invariant, case, where): the violations a week built around them may
+    have and still pass (a ruling approved with the plan, R5; step 14 of stage 3). Empty
+    with no kept session."""
+    if not inputs.kept:
+        return frozenset()
+    alone = PlannedWeek(inputs.week.week, inputs.week.phase, _in_order(inputs.kept))
+    return frozenset(finding(one) for one in validate_week(alone, context))
+
+
+Chosen = list[tuple[KeyTemplate, int | None]]
+
+
+def _less_kept(
+    by_count: Mapping[int, Chosen],
+    kept_keys: Sequence[PlannedSession],
+    per_sport_max: Mapping[Sport, int],
+) -> dict[int, Chosen]:
+    """The key sessions each count adds beside the kept key sessions (a ruling approved with
+    the plan, R6; step 14 of stage 3). Each count includes the kept ones.
+
+    For each count, its templates as chosen without kept sessions; then, for each kept
+    key session, one of them of the same template id is dropped, one for one; then
+    templates are dropped from the end until at most the count less the kept key
+    sessions remain, never below none. `per_sport_max` counts the kept key sessions of a
+    sport: before that last cut, a template is dropped whose sport, its kept key
+    sessions and the templates before it counted, already holds its most.
+
+    Two rulings of step 14 of stage 3: the template dropped for a kept session is the
+    first of that id, which matters only when a brief asks one template twice at two
+    levels; and the most of a sport is held by dropping its later templates, so that a
+    count does not add a key session the week could not hold (W-KEYS) while a template
+    of another sport fits.
+
+    Two counts that come to the same templates are the same week, and only the first,
+    the higher count, is kept, so that it is built once: the weeks built from them would
+    be equal, so which of them `_chosen` takes changes nothing.
+    """
+    found: dict[int, Chosen] = {}
+    for count, chosen in by_count.items():
+        left = list(chosen)
+        for one in kept_keys:
+            at = next(
+                (at for at, (template, _) in enumerate(left) if template.id == one.template_id),
+                None,
+            )
+            if at is not None:
+                del left[at]
+        taken = Counter(one.sport for one in kept_keys)
+        within: Chosen = []
+        for template, level in left:
+            if taken[template.sport] < per_sport_max.get(template.sport, 0):
+                within.append((template, level))
+                taken[template.sport] += 1
+        within = within[: max(count - len(kept_keys), 0)]
+        if within not in found.values():
+            found[count] = within
+    return found
+
+
 def weeks_by_count(
     inputs: WeekInputs, *, target: float | None, judge_ramp: bool, first: int | None
 ) -> Refusal | tuple[CountWeek, ...]:
@@ -1166,11 +1293,25 @@ def weeks_by_count(
     - `long`: the first slot of a sport it names lasts exactly the seconds
       asked, and the sport always has easy time; a count where no amount lays
       it out has no week (`CountWeek.long_fits`).
+
+    The week's kept sessions (`WeekInputs.kept`, step 14 of stage 3), each
+    rule read only when there is one:
+
+    - each count, and the one count the brief asks, includes the kept key
+      sessions: its templates lose those of the kept ones and are cut to the
+      count less them (`_less_kept`);
+    - a brick asked on a day that holds a kept session is left out before any
+      count is tried;
+    - the key sessions and the easy sessions go around the kept ones, which
+      count as placed sessions (`place_keys`, `slots_by_sport`, `_Easy`), and
+      a week passes when the checks find nothing beyond what the kept sessions
+      break alone (`_baseline`); `broken` names only what is beyond it.
     """
     phase = inputs.methodology.phase(inputs.week.phase)
     refused = _thresholds(phase, inputs)
     if refused is not None:
         return refused
+    kept = inputs.kept
     days = inputs.week.week.days[: inputs.week.planned_days]
     windows = _windows_of(inputs)
     context = WeekContext(
@@ -1195,6 +1336,11 @@ def weeks_by_count(
             ]
             for count in _counts(phase, inputs.week.planned_days, inputs.sports)
         }
+    kept_keys = [one for one in kept if one.key]
+    if kept_keys:
+        by_count = _less_kept(by_count, kept_keys, phase.key_sessions.per_sport_max)
+    baseline = _baseline(inputs, context)
+    kept_days = {one.day for one in kept}
     preferences = inputs.preferences
     bricks = [
         found
@@ -1205,7 +1351,10 @@ def weeks_by_count(
             preferences.rest_day,
             inputs.sports,
         )
-        if (
+        # A brick asked on a day that holds a kept session is left out before any
+        # count is tried (step 14 of stage 3).
+        if day not in kept_days
+        and (
             found := brick_slots(
                 day,
                 kind,
@@ -1229,6 +1378,7 @@ def weeks_by_count(
                 target=target,
                 judge_ramp=judge_ramp,
                 bricks=bricks,
+                baseline=baseline,
             )
             for count, chosen in by_count.items()
         )
@@ -1335,6 +1485,12 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     A week of no planned days is built with no session (spec 10.2): only no
     key session and no easy session are left, and the checks find nothing in
     an empty week.
+
+    With kept sessions (`WeekInputs.kept`, step 14 of stage 3) the week holds
+    each of them untouched, judged as `weeks_by_count` says; a week whose kept
+    sessions alone are over its target is built like any week that can only be
+    above it, and says so. The refusals are the same, the windows a kept
+    session takes left out of those `_no_week` reads.
     """
     answer = weeks_by_count(inputs, target=inputs.week.target_load, judge_ramp=True, first=None)
     if isinstance(answer, Refusal):
@@ -1343,5 +1499,5 @@ def build_week(inputs: WeekInputs) -> BuiltWeek | Refusal:
     if weeks:
         return _chosen(weeks, inputs.methodology.phase(inputs.week.phase))
     days = inputs.week.week.days[: inputs.week.planned_days]
-    windows = _windows_of(inputs)
+    windows = free_windows(_windows_of(inputs), inputs.kept)
     return _no_week(answer[-1], {day: windows.get(day, ()) for day in days})

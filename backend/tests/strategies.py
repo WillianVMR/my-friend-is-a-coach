@@ -95,7 +95,7 @@ from app.planner.outline import OutlineInputs, OutlineWeek, SetBy, WeekKind
 from app.planner.plan import Before, Event, PlanInputs
 from app.planner.sessions import can_resolve, fill_session, key_session
 from app.planner.targets import resolve, seconds_by_distance
-from app.planner.week import WeekInputs
+from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import WeekContext
 from tests.methodology.documents import document, write
 
@@ -1970,6 +1970,53 @@ def _passing_brief(draw: st.DrawFn, bounds: BriefLimits) -> WeekBrief:
     # Drawn to pass, so never refused: a refusal here is a fault of this strategy.
     assert check_brief(brief, bounds) is None, check_brief(brief, bounds)
     return brief
+
+
+# --- a week built around kept sessions (step 14 of stage 3) ----------------------------------
+
+
+@st.composite
+def kept_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week built around kept sessions is built from: `brief_week_inputs`, then,
+    drawn after it, kept sessions (`WeekInputs.kept`).
+
+    The week of those inputs is built first. When it is a week, each of its sessions is
+    kept by a drawn boolean, kept the first choice, so that a week often keeps much of
+    itself, as a week made again around what is locked does. When it is a refusal, or
+    by a drawn boolean, one or two sessions of `sessions` on days of the week are added
+    to the kept, of the week's sports and with a brick's place drawn, so that kept
+    sessions that break rules, lie outside every window or are not of the methodology
+    are drawn too. Then, by a drawn boolean, one kept session is moved to another day
+    of the week and a quarter hour, which may break what it kept of a brick or the
+    spacing. A week drawn so is never discarded: a refusal of the first build only
+    means its kept sessions are drawn by `sessions`.
+    """
+    base = draw(brief_week_inputs())
+    week = base.week.week
+    answer = build_week(base)
+    pool = answer.week.sessions if isinstance(answer, BuiltWeek) else ()
+    kept: list[PlannedSession] = []
+    for one in pool:
+        if not draw(st.booleans()):
+            kept.append(one)
+    if not pool or draw(st.booleans()):
+        kept.extend(
+            draw(
+                st.lists(
+                    sessions(week.days, base.windows, sports=base.sports, bricks=True),
+                    min_size=1,
+                    max_size=2,
+                )
+            )
+        )
+    if len(kept) > 0 and draw(st.booleans()):
+        at = draw(st.integers(0, len(kept) - 1))
+        kept[at] = replace(
+            kept[at],
+            day=draw(st.sampled_from(week.days)),
+            start=time(draw(st.integers(0, 23)), draw(st.sampled_from((0, 15, 30, 45)))),
+        )
+    return replace(base, kept=tuple(kept))
 
 
 # --- a plan's inputs (the week brief, stage 3) ------------------------------------------------

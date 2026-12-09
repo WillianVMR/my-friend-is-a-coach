@@ -28,9 +28,19 @@ Neither changes the answer, only the time it takes:
   hours, n key sessions need n - 1 gaps of H hours from the earliest start of a
   window that could hold one of them to the latest. When those starts are
   closer, no placement keeps the spacing, and the pass has no answer.
+
+A week may hold kept sessions (`WeekInputs.kept`, step 14 of stage 3): sessions
+already there that stay exactly as they are. They are in every week judged, and
+a placement stands when the validator finds none of the judged invariants beyond
+what the kept sessions break alone (`baseline`, a ruling approved with the plan,
+R5). A finding the kept sessions already have may then hide one of an added
+session at the same place, so a placement broken at one step can become whole
+at a later one, by a run of hard days that merges into one the kept sessions
+already made too long; the search may then miss such a placement, never answer
+one that does not stand. With no kept session nothing of this is read.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, time
 
@@ -40,7 +50,13 @@ from app.athlete.week import Week
 from app.methodology.primitives import MinHoursBetweenKeySessions
 from app.methodology.schema import PhaseName, Sport
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, PlannedWeek
-from app.validation.week import WeekContext, validate_week
+from app.validation.violation import InvariantId, Violation, Where
+from app.validation.week import (
+    NEVER_ON_ONE_DAY,
+    WeekContext,
+    sessions_per_day_max,
+    validate_week,
+)
 
 # The invariants about where sessions go (spec 11.1), the judge of a placement.
 # The others, the week's shares, its count of key sessions, its hours and its
@@ -50,6 +66,51 @@ JUDGED = frozenset({"W-SPACING", "W-HARDROW", "W-CROSS", "S-WINDOW", "S-DAYMAX"}
 
 def _seconds(moment: time) -> int:
     return moment.hour * 3_600 + moment.minute * 60 + moment.second
+
+
+# A violation as the week builder compares it with those of the kept sessions alone:
+# by invariant, case and where (a ruling approved with the plan, R5; step 14 of
+# stage 3). Its numbers are not compared.
+Finding = tuple[InvariantId, str, Where]
+
+
+def finding(one: Violation) -> Finding:
+    """The violation's invariant, case and where."""
+    return (one.invariant, one.case, one.where)
+
+
+def taken_by(window: Window, session: PlannedSession) -> bool:
+    """Whether the session's time, from its start to its end on its day, overlaps the
+    window, which is of the same day: one that ends when the window starts, or starts when
+    it ends, does not, as S-WINDOW's overlap reads it."""
+    return session.start_seconds < _seconds(window.end) and _seconds(window.start) < (
+        session.end_seconds
+    )
+
+
+def free_windows(
+    windows: Mapping[date, Sequence[Window]], kept: Sequence[PlannedSession]
+) -> Mapping[date, Sequence[Window]]:
+    """The windows no kept session takes: each day's, less every window that the time of a
+    kept session of that day overlaps (`taken_by`). No key session is placed in a window
+    taken, and it is no easy slot (a ruling approved with the plan, R5; step 14 of stage 3).
+    With no kept session, `windows` itself."""
+    if not kept:
+        return windows
+    return {
+        day: tuple(
+            one
+            for one in of_day
+            if not any(session.day == day and taken_by(one, session) for session in kept)
+        )
+        for day, of_day in windows.items()
+    }
+
+
+def kept_brick_days(kept: Sequence[PlannedSession]) -> frozenset[date]:
+    """The days that hold a kept leg of a brick (`brick` set), closed to every session the
+    week builder adds (step 14 of stage 3)."""
+    return frozenset(one.day for one in kept if one.brick is not None)
 
 
 @dataclass(frozen=True)
@@ -160,20 +221,53 @@ class _Search:
         week: Week,
         phase: PhaseName,
         context: WeekContext,
+        kept: Sequence[PlannedSession] = (),
+        baseline: Collection[Finding] = frozenset(),
     ) -> None:
         self.ordered = ordered
         self.places = places
         self.week = week
         self.phase = phase
         self.context = context
+        self.kept = tuple(kept)
+        self.baseline = baseline
+        self.most_a_day = (
+            sessions_per_day_max(context.methodology.phase(phase), context.limits) if kept else 0
+        )
         self.placed: list[PlannedSession] = []
         self.used: list[int] = []
         self.earlier_alike = _earlier_alike(ordered)
 
     def stands(self) -> bool:
-        """Whether the sessions placed so far break none of the judged invariants."""
-        found = validate_week(PlannedWeek(self.week, self.phase, tuple(self.placed)), self.context)
-        return not any(one.invariant in JUDGED for one in found)
+        """Whether the sessions placed so far, with the kept ones, break none of the judged
+        invariants beyond what the kept sessions break alone (`baseline`)."""
+        found = validate_week(
+            PlannedWeek(self.week, self.phase, (*self.placed, *self.kept)), self.context
+        )
+        return not any(
+            one.invariant in JUDGED and finding(one) not in self.baseline for one in found
+        )
+
+    def room_beside_kept(self, day: date, session: PlannedSession) -> bool:
+        """Whether a day that holds kept sessions has room for the session: the kept ones
+        count as sessions of their day for its most (`sessions_per_day_max`, a brick's legs
+        as one), and their sports are on it for `NEVER_ON_ONE_DAY`, as a placed key session
+        does (step 14 of stage 3). The validator says the same of a day the kept sessions
+        did not already break; this says it also of one they did, where the baseline would
+        hide the fault of the session added. A day with no kept session: True."""
+        of_day = [one for one in self.kept if one.day == day]
+        if not of_day:
+            return True
+        held = sum(one.brick is None for one in of_day) + any(
+            one.brick is not None for one in of_day
+        )
+        held += sum(one.day == day for one in self.placed)
+        if held + 1 > self.most_a_day:
+            return False
+        if session.sport not in NEVER_ON_ONE_DAY:
+            return True
+        apart = NEVER_ON_ONE_DAY - {session.sport}
+        return not any(one.sport in apart for one in (*of_day, *self.placed) if one.day == day)
 
     def run(self, index: int = 0) -> bool:
         """Place the sessions from `index` on; True once every session stands."""
@@ -187,6 +281,8 @@ class _Search:
             place = self.places[at]
             # A window holds one session (spec 3.3).
             if at in self.used or not place.holds(session):
+                continue
+            if self.kept and not self.room_beside_kept(place.day, session):
                 continue
             self.placed.append(replace(session, day=place.day, start=place.window.start))
             self.used.append(at)
@@ -206,6 +302,8 @@ def place_keys(
     preferences: Preferences,
     sports: Sequence[Sport] = ("bike",),
     brick_days: Collection[Weekday] = (),
+    kept: Sequence[PlannedSession] = (),
+    baseline: Collection[Finding] = frozenset(),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
     cannot all be placed.
@@ -230,15 +328,34 @@ def place_keys(
     first pass that places every session is the answer. A brick's legs are
     not among the sessions judged here; the caller leaves out a brick whose
     day took a key session.
+
+    `kept` are the week's kept sessions, none by default (step 14 of stage 3):
+    they are in every week judged, a window one of them takes is no place
+    (`free_windows`), a day that holds a kept leg of a brick is no place for
+    any session (`kept_brick_days`), a day's kept sessions count for its most and
+    its sports (`_Search.room_beside_kept`), and a placement stands when the
+    validator finds none of `JUDGED` beyond `baseline`, what the week of the
+    kept sessions alone breaks, by invariant, case and where (a ruling approved
+    with the plan, R5). With none, the search is exactly as before.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
     hours = spacing.value if spacing is not None else None
+    free = replace(context, windows=free_windows(context.windows, kept)) if kept else context
+    closed = kept_brick_days(kept)
     for days in _passes(week, context, preferences, sports, brick_days):
-        places = _places(days, context)
+        places = [one for one in _places(days, free) if one.day not in closed]
         if _too_close_to_space(ordered, places, hours):
             continue
-        search = _Search(ordered, places, week=week, phase=phase, context=context)
+        search = _Search(
+            ordered,
+            places,
+            week=week,
+            phase=phase,
+            context=context,
+            kept=kept,
+            baseline=baseline,
+        )
         if search.run():
             return tuple(sorted(search.placed, key=lambda one: (one.day, _seconds(one.start))))
     return None
