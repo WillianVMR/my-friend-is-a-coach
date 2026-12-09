@@ -14430,8 +14430,7 @@ athlete on 2026-12-08).
     format check, type check and build clean and 1,076 tests passed. The mock was
     looked at by the checker at 1280 and 375 px before the second merge of `main`
     (the card, the replace question, a refusal, an older draft, a three-sport week
-    with a brick, Planning showing who set the brief), and is looked at once more
-    after this record: to be recorded at review. Piped test runs the workers
+    with a brick, Planning showing who set the brief). Piped test runs the workers
     admitted: in piece 1, the first two runs of new failing tests went into `tail`;
     none in any other piece or merge. No test reaches a model or Intervals.icu. The
     real-call check was not run in this step: it runs only on the athlete's yes for
@@ -14443,8 +14442,8 @@ athlete on 2026-12-08).
     passed. The checker looked at the mock again after the last merge, at 375 and
     1280 px: the card with "Not set:", a three-sport week with the athlete's own
     split, Planning with the coach's button beside Generate, nothing wider than the
-    screen. The real-call check was not run. One commit came after those runs, the
-    commit of this record itself, and it changed a document only.
+    screen. The real-call check was not run. The commits of this record came after
+    those runs, and changed a document only.
   - **What it changed** for the rest of the application: `WeekBriefSet.by` and
     `get_plan`'s brief can say `coach`; `GET /coach/conversations/{id}` answers
     `drafts` on every message; `GET /coach` has two more sentences and two changed;
@@ -14460,7 +14459,7 @@ athlete on 2026-12-08).
     - The athlete's first real drafts on the deployed service, which settle whether
       12 tool rounds and 90 seconds hold a drafting turn (R134), with the stream's
       own marks (R69, R70, R90).
-    - The checker's look at the mock after this record, and the review report.
+    - The review report.
     - Open: R131 to R141.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
   2026-12-09. `backend/app/methodology/files/pyramidal.coach.md` ships beside
