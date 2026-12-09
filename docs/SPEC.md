@@ -10028,8 +10028,11 @@ step C1 every turn was sent `coach.md` alone.
   sessions from today on, locked ones too, on the thresholds in force; each is
   previewed before it is applied, and the tools show such a week as it stands, not
   which change made it so. After Apply thresholds `get_plan` stops saying a
-  threshold changed but still lists those the plan was made with, and
-  `get_planned_session`'s `made_with` names the thresholds in force. The coach runs
+  threshold changed and lists those applied, until the apply is undone, and
+  `get_planned_session`'s `made_with` names the thresholds in force; that sentence
+  was changed by the follow-up of step 14 of stage 3, with lane A's agreement,
+  where it said that `get_plan` still listed the thresholds the plan was made
+  with. The coach runs
   neither action: it stores and generates nothing. The test that the prompt names
   every tool reads every tool's name, not only those that start with `get_`, and
   holds that every name the prompt writes that starts as a tool's does is a tool.
@@ -14358,6 +14361,14 @@ athlete on 2026-12-08).
     has a class of its own in `planning.module.css` (`madeFromApplied`, a top
     margin), since none of the module's gave it room under the list. Nothing else
     of `made_from` changed, nor the coach's tools or prompt, nor the publisher.
+    After `main` brought step C3 of the coach (PR 63), lane A agreed and the
+    athlete said yes on 2026-12-09 to two edits of its files, made on this branch:
+    `backend/app/chat/prompts/coach.md` now says that after Apply thresholds
+    `get_plan` lists the thresholds applied until the apply is undone (15.4), and
+    the docstring of `MadeFrom` in `backend/app/chat/tools/plan.py` says its four
+    thresholds are the week's; no field, no test and nothing a tool sends
+    changed, and the prompt, still 2,900 words, goes with every turn in its new
+    bytes (R72).
     Checked with the code: hand tests of `applied_thresholds`, route tests of
     "Made from" before an apply, after it, after its revert, for a plan that read
     the run's LTHR and after a week made again, and frontend tests of the sentence
