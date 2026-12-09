@@ -37,14 +37,24 @@ from app.athlete.profile import sports_of
 from app.athlete.split import names_exactly
 from app.athlete.thresholds import today_of
 from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
-from app.db.models import Athlete, DailyLoad, Plan, PlanChange, PlanPhase, PlanWeek, SyncState
+from app.db.models import (
+    Athlete,
+    DailyLoad,
+    Goal,
+    Plan,
+    PlanChange,
+    PlanPhase,
+    PlanWeek,
+    SyncState,
+)
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, Environment, Sport
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
 from app.planner.brief import BriefCase, WeekBrief
-from app.planner.model import PlannedSession, Reason, Snapshot
+from app.planner.events import closed_days
+from app.planner.model import EventDay, EventPriority, PlannedSession, Reason, Snapshot
 from app.planner.plan import (
     Before,
     BriefRefusal,
@@ -59,6 +69,7 @@ from app.planner.plan import (
 from app.planner.reads import (
     asked_week,
     cycle_weeks,
+    events_span,
     fatigue_carried,
     fatigue_of,
     fitness_carried,
@@ -470,26 +481,60 @@ class GenerateReading:
     inputs: PlanInputs | None
 
 
+def events_near(
+    session: Session, athlete_id: uuid.UUID, first: date, last: date
+) -> tuple[EventDay, ...]:
+    """The athlete's events whose day is from `first` to `last`, both included, as the
+    planner reads them (`EventDay`), in day order (step 15 of stage 3, part 2).
+
+    Every goal that is an event and is not set aside, of any priority: an event is
+    read by its day, not by whether it has passed (decided by the athlete on
+    2026-12-08), so this reads no "today". Its lighter days are `light_days_of`'s.
+    Two events on one day, which the goals' rules do not let stand, come in the
+    order they were created.
+    """
+    found = session.scalars(
+        select(Goal)
+        .where(
+            Goal.athlete_id == athlete_id,
+            Goal.type == goals.EVENT,
+            Goal.status != "set_aside",
+            Goal.event_date >= first,
+            Goal.event_date <= last,
+        )
+        # Ids are UUIDv7, which follow the clock.
+        .order_by(Goal.event_date, Goal.created_at, Goal.id)
+    )
+    return tuple(
+        EventDay(
+            # The table holds an event's day and priority (`ck_goal_event`).
+            day=cast(date, one.event_date),
+            priority=cast(EventPriority, one.priority),
+            light_days=goals.light_days_of(one),
+        )
+        for one in found
+    )
+
+
 def event_and_closed(
     session: Session, athlete_id: uuid.UUID, today: date, week: Week
 ) -> tuple[Event | None, frozenset[date]]:
-    """The plan's event and the days the week closes, from the event in force today.
+    """The plan's event, from the event in force today, and the days the week closes.
 
     An A event whose day is not before the week's Monday is the plan's event;
-    one whose day is before it counts as none (a ruling). The day of a B or C
-    event in the week is closed, and there is no event (spec 3.2).
+    one whose day is before it counts as none (a ruling), and a B or a C event
+    is no event of the plan (spec 3.2). A day of the week is closed when it is
+    the day of a B or a C event that is not set aside, whether or not that day
+    has passed (`events_near`, `closed_days`; decided by the athlete on
+    2026-12-08, step 15 of stage 3: an event is read by its day).
     """
+    closed = closed_days(events_near(session, athlete_id, week.first_day, week.last_day))
     found = goals.in_force(goals.events(session, athlete_id), today)
-    if found is None or found.event_date is None:
-        return None, frozenset()
-    day = found.event_date
-    if found.priority == A_EVENT:
-        if day < week.first_day:
-            return None, frozenset()
-        return Event(name=found.name, day=day), frozenset()
-    if week.first_day <= day <= week.last_day:
-        return None, frozenset({day})
-    return None, frozenset()
+    if found is None or found.event_date is None or found.priority != A_EVENT:
+        return None, closed
+    if found.event_date < week.first_day:
+        return None, closed
+    return Event(name=found.name, day=found.event_date), closed
 
 
 def fitness_before(
@@ -773,9 +818,14 @@ def week_reading(
       included;
     - the athlete's own split, when it names exactly the planned sports, else
       none (`own_split`; decided by the athlete on 2026-12-08, events, stage 3);
-    - the event from the event in force today (`event_and_closed`);
+    - the event, and the days of the week a B or a C event closes
+      (`event_and_closed`);
+    - the events whose day is from the Monday before the plan's first week to
+      the Sunday after the last week of its outline (`events_span`,
+      `events_near`), of any priority, the plan's own A event among them, by
+      their day whether or not it has passed (step 15 of stage 3, part 2);
     - each day's windows by `week_windows`, with the single days stored from
-      today on and the closed day;
+      today on and the closed days;
     - the levels last planned (`levels_last_planned`): each key template at the
       level it was last planned at in a week before, else at its first
       (decided by the athlete on 2026-12-08);
@@ -804,6 +854,9 @@ def week_reading(
     if found or methodology is None:
         return GenerateReading(today=today, week=week, planned=planned, missing=found, inputs=None)
     event, closed = event_and_closed(session, athlete_id, today, week)
+    events = events_near(
+        session, athlete_id, *events_span(week, None if event is None else event.day)
+    )
     overrides = {one.day: one.windows for one in overrides_from(session, athlete_id, today)}
     last_day = series_last_day(session, athlete_id)
     inputs = PlanInputs(
@@ -826,6 +879,7 @@ def week_reading(
         brief_by="athlete",
         brief_why=why,
         split=own_split(preferences, sports),
+        events=events,
     )
     return GenerateReading(today=today, week=week, planned=planned, missing=(), inputs=inputs)
 

@@ -108,6 +108,18 @@ def planned_days(week: Week, event_day: date | None) -> int:
     return DAYS_IN_A_WEEK
 
 
+def weeks_counted(first_week: Week, event_day: date | None) -> int:
+    """How many weeks an outline from `first_week` runs: up to the week of its A event
+    `event_day`, that week included, or `WEEKS_WITHOUT_EVENT` without one (spec 10.2).
+
+    The outline lays out its weeks by it, and what Generate reads over a plan's
+    weeks asks it too (`app.planner.reads.events_span`), so the two cannot differ.
+    """
+    if event_day is None:
+        return WEEKS_WITHOUT_EVENT
+    return (week_of(event_day).first_day - first_week.first_day).days // DAYS_IN_A_WEEK + 1
+
+
 def share_of(days: int, weights: Sequence[float] | None) -> float:
     """The share of a full week a week aims at: its `days` planned days over seven, or with
     weights (`app.planner.events.day_weights`) its weights added up over seven.
@@ -399,11 +411,7 @@ def _layout(inputs: OutlineInputs) -> _Layout:
     loaded = inputs.methodology
     event = inputs.event_day
     first = inputs.first_week.first_day
-    count = (
-        WEEKS_WITHOUT_EVENT
-        if event is None
-        else (week_of(event).first_day - first).days // DAYS_IN_A_WEEK + 1
-    )
+    count = weeks_counted(inputs.first_week, event)
     weeks = [week_of(first + timedelta(weeks=index)) for index in range(count)]
     names = _phase_of_each_week(loaded, count, event is not None)
     phases = _phases(names, weeks, event if event is not None else weeks[-1].last_day)
