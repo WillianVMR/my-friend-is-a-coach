@@ -372,6 +372,7 @@ def _held(inputs: PlanInputs) -> _Held:
             windows=inputs.windows,
             preferences=inputs.preferences,
             load_most=first.most,
+            events=inputs.events,
         ),
     )
 

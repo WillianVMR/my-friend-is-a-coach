@@ -128,6 +128,29 @@ def test_two_events_in_the_week_count_as_two(tmp_path: Path) -> None:
     assert check(week, context(methodology(tmp_path), events=events), "W-KEYS") == []
 
 
+def test_events_alone_above_the_most_are_not_reported_in_a_week_of_no_key_session(
+    tmp_path: Path,
+) -> None:
+    # Three C events and no key session: 3, over the most of 2, but the week has no
+    # key session it could give up, so nothing is reported (the checker's ruling).
+    week = planned()
+    events = (an(MONDAY), an(WEDNESDAY), an(FRIDAY))
+
+    assert check(week, context(methodology(tmp_path), events=events), "W-KEYS") == []
+
+
+def test_events_above_the_most_are_reported_once_the_week_holds_a_key_session(
+    tmp_path: Path,
+) -> None:
+    # Two C events and one key session: 3, over the most of 2.
+    week = planned(key_ride(SUNDAY))
+    events = (an(MONDAY), an(WEDNESDAY))
+
+    assert check(week, context(methodology(tmp_path), events=events), "W-KEYS") == [
+        ("above_max", None, None, 3, 2)
+    ]
+
+
 def test_the_least_still_holds_only_in_a_week_of_seven_planned_days(tmp_path: Path) -> None:
     week = planned()
 

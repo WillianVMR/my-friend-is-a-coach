@@ -15,9 +15,10 @@ from typing import Any
 import pytest
 
 from app.planner.model import EventDay
-from app.planner.week import build_week
+from app.planner.week import BuiltWeek, Refusal, build_week, weeks_by_count
+from app.planner.zones import time_in_zones
 from tests.planner.week_inputs import USUAL, built, inputs
-from tests.validation.weeks import MONDAY, SUNDAY, WEDNESDAY
+from tests.validation.weeks import MONDAY, SUNDAY, THURSDAY, TUESDAY, WEDNESDAY
 
 
 def closed(day: date) -> dict[date, Any]:
@@ -81,3 +82,58 @@ def test_the_events_reach_the_checks_of_the_week() -> None:
 def test_events_far_from_the_week_change_nothing(far: tuple[EventDay, ...]) -> None:
     # A B event 9 days after Sunday has its fifth lighter day 4 days after it.
     assert build_week(inputs(events=far)) == build_week(inputs())
+
+
+# --- the count of key sessions -------------------------------------------------------------
+
+
+def keys_of(answer: object) -> list[date]:
+    assert isinstance(answer, BuiltWeek), answer
+    return [one.day for one in answer.week.sessions if one.key]
+
+
+def hard_days(answer: object) -> set[date]:
+    assert isinstance(answer, BuiltWeek), answer
+    return {
+        one.day
+        for one in answer.week.sessions
+        if time_in_zones(one.steps).moderate + time_in_zones(one.steps).high > 0
+    }
+
+
+def test_a_c_event_on_wednesday_gives_up_one_key_session() -> None:
+    # The phase takes one to two key sessions; the C event stands for one, so one to
+    # none are tried. Without it the week holds two, Monday and Wednesday.
+    event = EventDay(day=WEDNESDAY, priority="C")
+    given = inputs(windows=closed(WEDNESDAY), events=(event,))
+
+    counts = weeks_by_count(given, target=480.0, judge_ramp=True, first=None)
+    plain = weeks_by_count(inputs(), target=480.0, judge_ramp=True, first=None)
+
+    assert not isinstance(counts, Refusal)
+    assert not isinstance(plain, Refusal)
+    assert [one.count for one in counts] == [1, 0]
+    assert [one.count for one in plain] == [2, 1]
+    assert keys_of(build_week(inputs())) == [MONDAY, WEDNESDAY]
+    week = built(build_week(given), given)
+    assert len(keys_of(week)) == 1
+    # One hard day in a row and the event's day a hard day: neither Tuesday nor
+    # Thursday holds a hard session, nor Wednesday any session.
+    assert not hard_days(week) & {TUESDAY, THURSDAY}
+    assert all(one.day != WEDNESDAY for one in week.week.sessions)
+
+
+def test_events_never_lower_the_count_below_none() -> None:
+    # Three C events stand for three key sessions, more than the most of two: only
+    # none is tried, and the week is built with no key session.
+    events = tuple(EventDay(day=one, priority="C") for one in (MONDAY, WEDNESDAY, THURSDAY))
+    windows = {
+        one: of_day for one, of_day in USUAL.items() if one not in (MONDAY, WEDNESDAY, THURSDAY)
+    }
+    given = inputs(windows=windows, events=events)
+
+    counts = weeks_by_count(given, target=480.0, judge_ramp=True, first=None)
+
+    assert not isinstance(counts, Refusal)
+    assert [one.count for one in counts] == [0]
+    assert keys_of(built(build_week(given), given)) == []

@@ -48,7 +48,7 @@ from app.methodology.schema import (
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
-from app.planner.events import closed_days
+from app.planner.events import closed_days, keys_given_up
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -515,20 +515,24 @@ def key_cycle(phase: Methodology, sports: Sequence[Sport]) -> tuple[KeyTemplate,
     )
 
 
-def _counts(phase: Methodology, planned_days: int, sports: Sequence[Sport]) -> list[int]:
+def _counts(
+    phase: Methodology, planned_days: int, sports: Sequence[Sport], given_up: int = 0
+) -> list[int]:
     """The counts of key sessions tried, from the most down to the least.
 
     The most is the lower of `per_week.max` and the sum of `per_sport_max` over
     the sports of the cycle (`key_cycle`), a sport it does not name counting 0;
     the least is `per_week.min`, or 0 in a week of fewer than seven planned
-    days, which W-KEYS does not hold to its least (spec 11.1). When the most is
+    days, which W-KEYS does not hold to its least (spec 11.1). Both are lowered
+    by `given_up`, the key sessions the B and C events on the week's days stand
+    for (`keys_given_up`; step 15 of stage 3), never below 0. When the most is
     under the least, only the most. For the bike alone, the most is the lower
     of `per_week.max` and the bike's `per_sport_max`.
     """
     bounds = phase.key_sessions
     reachable = sum(bounds.per_sport_max.get(one, 0) for one in _cycle_sports(phase, sports))
-    most = min(bounds.per_week.max, reachable)
-    least = bounds.per_week.min if planned_days == DAYS_IN_A_WEEK else 0
+    most = max(min(bounds.per_week.max, reachable) - given_up, 0)
+    least = max((bounds.per_week.min if planned_days == DAYS_IN_A_WEEK else 0) - given_up, 0)
     if most < least:
         return [most]
     return list(range(most, least - 1, -1))
@@ -1157,7 +1161,8 @@ def weeks_by_count(
     0. Only the week's first `planned_days` days are planned, and only their
        windows are read; every bound comes from the merged view of its phase.
     1. Thresholds (`_thresholds`).
-    2. The counts (`_counts`).
+    2. The counts (`_counts`), one key session fewer, most and least, for each
+       B and C event on the week's days (step 15 of stage 3).
     3. For a count k: k templates of the cycle, walked from `first` on,
        wrapping round, a template skipped when its sport already has its
        `per_sport_max` (`_choose`); each at its level (`level_of`), made by
@@ -1241,7 +1246,12 @@ def weeks_by_count(
                 (one, level_of(one, inputs.levels))
                 for one in _choose(cycle, first, count, phase.key_sessions.per_sport_max)
             ]
-            for count in _counts(phase, inputs.week.planned_days, inputs.sports)
+            for count in _counts(
+                phase,
+                inputs.week.planned_days,
+                inputs.sports,
+                keys_given_up(inputs.events, inputs.week.week.days),
+            )
         }
     preferences = inputs.preferences
     bricks = [

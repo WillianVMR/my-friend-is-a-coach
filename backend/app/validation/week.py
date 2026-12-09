@@ -265,7 +265,9 @@ def _key_sessions(
     days, each of which stands for a key session (`keys_given_up`; the athlete,
     2026-12-08, step 15 of stage 3): `below_min` and `above_max` read it, and it
     is their measured. An A event is not counted. The per sport counts read no
-    event: an event is of no one sport here.
+    event: an event is of no one sport here. `above_max` is reported only when
+    the week holds a key session: a week whose events alone are above the most
+    has nothing it could give up (a ruling of the checker, 2026-12-09).
     """
     keys = [session for session in week.sessions if session.key]
     count = len(keys) + keys_given_up(events, week.week.days)
@@ -273,7 +275,7 @@ def _key_sessions(
     where = Where(week.week.first_day)
     if planned_days == DAYS_IN_A_WEEK and count < bounds.per_week.min:
         yield violation("W-KEYS", "below_min", where, measured=count, bound=bounds.per_week.min)
-    if count > bounds.per_week.max:
+    if keys and count > bounds.per_week.max:
         yield violation("W-KEYS", "above_max", where, measured=count, bound=bounds.per_week.max)
     sports: tuple[Sport, ...] = get_args(Sport)
     for sport in sports:
