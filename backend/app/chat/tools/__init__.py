@@ -13,6 +13,7 @@ from app.chat.tools.load_history import GET_LOAD_HISTORY
 from app.chat.tools.methodology import GET_METHODOLOGY
 from app.chat.tools.plan import GET_PLAN
 from app.chat.tools.planned_session import GET_PLANNED_SESSION
+from app.chat.tools.propose_brief import PROPOSE_BRIEF
 from app.chat.tools.week import GET_WEEK
 
 TOOLS = Registry(
@@ -25,5 +26,6 @@ TOOLS = Registry(
         GET_LOAD_HISTORY,
         GET_METHODOLOGY,
         GET_BRIEF_OPTIONS,
+        PROPOSE_BRIEF,
     ]
 )

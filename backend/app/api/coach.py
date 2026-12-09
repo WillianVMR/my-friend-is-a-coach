@@ -111,6 +111,12 @@ SENT_BY_TOOL: dict[str, str] = {
         "brief may ask, and the splits, bricks, sports by day, key sessions and long sessions "
         "a brief may choose from, with what the methodology fills in each."
     ),
+    "propose_brief": (
+        "When it drafts a week's brief: the parts it chose with its reason, and the week the "
+        "engine builds from them, with each session's day, time, title, length and load, and "
+        "whether generating it would replace a week planned or changed by hand. Nothing is "
+        "stored until you generate the week."
+    ),
 }
 
 NEVER_SENT = (
