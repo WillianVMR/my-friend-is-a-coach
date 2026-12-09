@@ -4,11 +4,12 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, update
 from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE
 from app.chat.tools.athlete_state import GET_ATHLETE_STATE
+from app.db.models import Goal
 from app.methodology.loader import Installed
 from tests.api.test_plan import an_athlete
 from tests.chat.tools.world import Rows, call, read, refusal
@@ -86,11 +87,14 @@ def test_it_says_where_the_athlete_stands_today(
             },
         ],
         "methodology": "Polarized 80/20",
-        # 100,000 m is 100 km.
+        # 100,000 m is 100 km. A cycling event has no format and no legs.
         "event": {
             "name": "A made-up race",
             "day": "2027-03-28",
+            "discipline": "cycling",
             "sports": ["bike"],
+            "format": None,
+            "legs": None,
             "distance_km": 100.0,
             "duration_h_mm": None,
             "priority": "A",
@@ -128,11 +132,73 @@ def test_its_numbers_are_the_screens(
     assert state["event"] == {
         "name": event["name"],
         "day": event["date"],
+        "discipline": event["discipline"],
         "sports": event["sports"],
+        "format": event["format"],
+        "legs": event["legs"],
         "distance_km": event["distance_km"],
         "duration_h_mm": event["duration"],
         "priority": event["priority"],
     }
+
+
+@pytest.mark.parametrize(
+    ("event_format", "legs_m", "legs_km", "distance_km"),
+    [
+        # The standard legs of an Olympic triathlon: 1,500 m, 40,000 m and 10,000 m
+        # are 1.5, 40 and 10 km, 51.5 km in all.
+        ("olympic", (1_500, 40_000, 10_000), (1.5, 40.0, 10.0), 51.5),
+        # A custom triathlon's legs are the athlete's own: 2,000 m, 60,000 m and
+        # 15,000 m are 2, 60 and 15 km, 77 km in all.
+        ("custom", (2_000, 60_000, 15_000), (2.0, 60.0, 15.0), 77.0),
+    ],
+)
+def test_a_triathlon_is_given_with_its_format_and_legs(
+    engine: Engine,
+    installed: Installed,
+    rows: Rows,
+    api: TestClient,
+    event_format: str,
+    legs_m: tuple[int, int, int],
+    legs_km: tuple[float, float, float],
+    distance_km: float,
+) -> None:
+    swim_m, bike_m, run_m = legs_m
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(Goal)
+            .where(Goal.athlete_id == rows.athlete_id)
+            .values(
+                discipline="triathlon",
+                sports=["bike", "run", "swim"],
+                format=event_format,
+                swim_m=swim_m,
+                bike_m=bike_m,
+                run_m=run_m,
+                distance_m=sum(legs_m),
+            )
+        )
+
+    event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
+
+    swim_km, bike_km, run_km = legs_km
+    assert event == {
+        "name": "A made-up race",
+        "day": "2027-03-28",
+        "discipline": "triathlon",
+        "sports": ["bike", "run", "swim"],
+        "format": event_format,
+        "legs": {"swim_km": swim_km, "bike_km": bike_km, "run_km": run_km},
+        "distance_km": distance_km,
+        "duration_h_mm": None,
+        "priority": "A",
+    }
+    screen = read(api, "/api/v1/goals")["in_force"]
+    assert (event["discipline"], event["format"], event["legs"]) == (
+        screen["discipline"],
+        screen["format"],
+        screen["legs"],
+    )
 
 
 def test_with_no_event_and_no_series_there_is_none_of_either(

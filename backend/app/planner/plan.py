@@ -18,23 +18,28 @@ every second week, as decided by the athlete on 2026-12-08.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from fractions import Fraction
 from typing import Literal
 
 from app.athlete.availability import Limits, Weekday, Window
 from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.preferences import Preferences
+from app.athlete.split import SENTENCES as SPLIT_SENTENCES
+from app.athlete.split import fault, names_exactly
 from app.athlete.week import Week
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, FillTemplate, KeyTemplate, PhaseName, Sport
 from app.planner import brief as briefs
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
+from app.planner.fill import planned_shares
 from app.planner.model import PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, Outline, OutlineInputs, build_outline, first_week
 from app.planner.reads import cycle_weeks
 from app.planner.week import (
     BIKE,
     SENTENCES,
+    SPORTS,
     BuiltWeek,
     Refusal,
     RefusalCase,
@@ -46,6 +51,10 @@ from app.validation.violation import INVARIANTS, InvariantId
 # Who filled a week's brief (the week brief, stage 3): the athlete, or the coach, whose
 # draft the athlete generated from (step C3 of the coach).
 BriefBy = Literal["athlete", "coach"]
+
+# Whose the shares a week aims at with no brief are (events, stage 3): the athlete's own
+# split, or the default (`SHARES` through `planned_shares`).
+SharesBy = Literal["athlete", "default"]
 
 
 @dataclass(frozen=True)
@@ -94,6 +103,15 @@ class PlanInputs:
     a brief whose every field is None (`WeekBrief.empty`) is no brief. Who
     filled it (`brief_by`) and why (`brief_why`) are read only with a brief,
     and change no number of the plan.
+
+    `split` is the athlete's own split (events, stage 3): pairs of a sport and
+    its whole percent, in the order bike, run, swim, or None, the default, for
+    `SHARES`. Its caller passes it only when it names exactly `sports`
+    (`app.athlete.split.names_exactly`); one that does not, that is not in that
+    order or not whole percents, or that the rule of `app.athlete.split` faults
+    is a ValueError here. It is the shares of every week the plan builds, the
+    ceilings' and the first week's, but in a first week whose brief sets a split,
+    which wins (`shares_of`).
     """
 
     today: date
@@ -114,6 +132,46 @@ class PlanInputs:
     brief: WeekBrief | None = None
     brief_by: BriefBy = "athlete"
     brief_why: str | None = None
+    split: tuple[tuple[Sport, int], ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.split is not None:
+            _hold_split(self.split, self.sports)
+
+
+def _hold_split(split: object, sports: Sequence[Sport]) -> None:
+    """Refuse, with a ValueError, an athlete's split a plan cannot read (`PlanInputs.split`)."""
+    if (
+        not isinstance(split, tuple)
+        or not split
+        or not all(
+            isinstance(one, tuple)
+            and len(one) == 2
+            and one[0] in SPORTS
+            # True is an int to Python, and never a percent.
+            and isinstance(one[1], int)
+            and not isinstance(one[1], bool)
+            for one in split
+        )
+    ):
+        raise ValueError("the athlete's split is pairs of a sport and a whole percent")
+    named = [sport for sport, _ in split]
+    if named != [sport for sport in SPORTS if sport in named]:
+        raise ValueError("the athlete's split names each sport once, in the order bike, run, swim")
+    if not names_exactly(split, sports):
+        raise ValueError("the athlete's split names every sport of the plan, and no other")
+    found = fault(share for _, share in split)
+    if found is not None:
+        raise ValueError(SPLIT_SENTENCES[found])
+
+
+def shares_of(inputs: PlanInputs) -> Mapping[Sport, Fraction] | None:
+    """The athlete's own split of the inputs as the week builder takes it
+    (`WeekInputs.shares`), exact fractions by sport (`app.planner.brief.shares`), or None
+    without one."""
+    if inputs.split is None:
+        return None
+    return briefs.shares(dict(inputs.split))
 
 
 @dataclass(frozen=True)
@@ -162,7 +220,10 @@ class BriefReading:
     and `first.most`; `bricks` the bricks the week holds with no brief, those of
     `week_brief(None, ...)` whose kind's sports are all planned, in weekday
     order (the empty tuple for none); `built` the week built with no brief, or
-    its refusal.
+    its refusal. `shares` are the shares the week aims at with no brief, by sport
+    in the order bike, run, swim: the athlete's own split when the plan has one,
+    else `SHARES` of the plan's sports (`planned_shares`), and `shares_by` says
+    which (events, stage 3).
     """
 
     ceilings: Mapping[PhaseName, float]
@@ -172,6 +233,8 @@ class BriefReading:
     limits: BriefLimits
     bricks: tuple[tuple[Weekday, BrickKind], ...]
     built: BuiltWeek | Refusal
+    shares: Mapping[Sport, Fraction]
+    shares_by: SharesBy
 
 
 def first_position(inputs: PlanInputs) -> int:
@@ -249,6 +312,7 @@ class _Held:
 
 
 def _held(inputs: PlanInputs) -> _Held:
+    # The ceilings read the athlete's split, never a brief's: a brief is of one week.
     found = ceilings(
         methodology=inputs.methodology,
         template=inputs.template,
@@ -257,6 +321,7 @@ def _held(inputs: PlanInputs) -> _Held:
         snapshot=inputs.snapshot,
         levels=inputs.levels,
         sports=inputs.sports,
+        shares=shares_of(inputs),
     )
     position = first_position(inputs)
     outline_inputs = OutlineInputs(
@@ -290,7 +355,8 @@ def _held(inputs: PlanInputs) -> _Held:
 
 def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> BuiltWeek | Refusal:
     """The outline's first week built from the week's own windows, the fitness and the
-    week before's sessions (none without a week before), with `brief`."""
+    week before's sessions (none without a week before), with `brief` and the athlete's
+    split (`shares_of`), which a split of the brief's comes before."""
     return build_week(
         WeekInputs(
             methodology=inputs.methodology,
@@ -304,6 +370,7 @@ def _built(inputs: PlanInputs, outline: Outline, brief: WeekBrief | None) -> Bui
             before=() if inputs.before is None else inputs.before.sessions,
             sports=inputs.sports,
             brief=brief,
+            shares=shares_of(inputs),
         )
     )
 
@@ -314,11 +381,14 @@ def brief_reading(inputs: PlanInputs) -> BriefReading:
 
     Pure, like `make_plan`, and worked out the same way: the ceilings once, the
     first position, the outline with no load asked, `first_week`, the limits,
-    and the week built with the brief of `week_brief(None, ...)`. A value the
-    week builder refuses is its ValueError.
+    and the week built with the brief of `week_brief(None, ...)`, all with the
+    athlete's own split when the plan has one, and the shares the week aims at
+    with no brief, saying whose they are. A value the week builder refuses is its
+    ValueError.
     """
     held = _held(inputs)
     default = week_brief(None, inputs.preferences, _before_sessions(inputs))
+    own = shares_of(inputs)
     return BriefReading(
         ceilings=held.ceilings,
         first_position=held.first_position,
@@ -327,13 +397,17 @@ def brief_reading(inputs: PlanInputs) -> BriefReading:
         limits=held.limits,
         bricks=_bricks_planned(default, inputs.sports),
         built=_built(inputs, held.outline, default),
+        shares=planned_shares(inputs.sports) if own is None else own,
+        shares_by="default" if own is None else "athlete",
     )
 
 
 def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     """The plan of the inputs, the refusal of its brief or the refusal of its first week.
 
-    Everything is planned for `inputs.sports`. The ceilings of the phases from
+    Everything is planned for `inputs.sports`, with the athlete's own split when
+    there is one (`PlanInputs.split`), which a brief's split comes before in the
+    first week. The ceilings of the phases from
     the weekly template (`ceilings`); the outline from the week, the event's
     day, the reference load, the fitness, those ceilings and `first_position`,
     with no load asked, and what the methodology fills in its first week
@@ -380,6 +454,7 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
             snapshot=inputs.snapshot,
             levels=inputs.levels,
             sports=inputs.sports,
+            shares=shares_of(inputs),
         )
         for phase in outline.phases
         if held.ceilings[phase.name] == 0.0

@@ -389,6 +389,21 @@ both sides on every push.
   read (`state_of`, `in_force`, `can_take_back`). One event in force is the
   application's rule, not the table's. Nothing deletes a goal: there is no
   `DELETE /goals/{id}`, and do not add one; an event is set aside instead.
+- An event (`app/athlete/goals.py`, spec 3.2) is of one of four disciplines,
+  `cycling`, `running`, `swimming` and `triathlon`, whose sports the server sets
+  (`SPORTS`, in the order bike, run, swim). A triathlon has a format: a named one,
+  whose legs are `FORMATS` (a default until the athlete has reviewed it, R9), or
+  `custom` with the athlete's legs; its distance is the legs added up, in
+  `goal.format`, `swim_m`, `bike_m` and `run_m` (migration 0026), whose checks the
+  table holds. A swimming event's distance and a custom swim leg are held to 0.1
+  to 100 km. The new refusals come after the day and before the duration: a
+  triathlon's format, a custom leg missing, then the swim, the ride and the run
+  out of bounds; else the size, then a swim's distance or another's; the tests
+  hold the order pair by pair. What a discipline does not have is not read (a
+  triathlon's distance, its legs unless custom, a single sport's format and legs);
+  do not read it. `not_practiced` (`app/api/goals.py`), the event's sports the
+  profile does not name, is worked out when read and stored nowhere; an event of a
+  sport not practiced is allowed, and Generate is not refused for it.
 - The week is written whole (`save_week`) and only where it differs: a window is
   known by its weekday and start. What its answer adds up (`windows_seconds`)
   comes from the server. A single day (`set_override`, `clear_override`) is
@@ -418,6 +433,24 @@ both sides on every push.
   sports are all practiced, plus the kind stored for that day; it checks nothing.
   The kinds in words are `BRICK_NAMES` (`src/pages/planning/words.ts`), read by
   Settings and the plan's screens.
+- A split by sport has one rule, `app/athlete/split.py` (spec 3.4, 10.2): `fault`
+  answers the first of its three faults (off the steps of `STEP_PERCENT`, a share
+  not whole or not finite included; below `LEAST_PERCENT`; not adding up to 100)
+  and `SENTENCES` its fixed sentences, and `names_exactly` says whether a split
+  names exactly some sports. The week brief and the athlete's own split both read
+  it; do not write the rule again in either.
+- The athlete's own split (`Preferences.split`, spec 3.4) is a preference since
+  step 15 of stage 3: sport and whole percent pairs in the order bike, run, swim,
+  kept as `planning_setting.split` (a JSONB object or null, migration 0026, the
+  column `none_as_null` so its check holds) and written only where it differs.
+  Its refusal stands in `check` after the bricks' three, with the rule's
+  sentences, and `check` reads no sports practiced. `split_read` on
+  `GET /preferences` asks `names_exactly` against the profile's sports, worked out
+  when read. `PUT /preferences` takes it as optional, absent or null being none,
+  so the Preferences section always sends it: the stored split, as stored, while
+  the part is hidden (unless the profile names two sports or more) or untouched.
+  A save never changes a split the athlete did not touch (a ruling of the
+  checker).
 - Real rides never go into a test or a fixture. Formula tests use made-up rides with
   expected values worked out from the definition; agreement with Intervals.icu is
   measured by `app.athlete.check`, which prints counts only (spec 8.8).
@@ -590,9 +623,22 @@ both sides on every push.
   own. A brief chooses only within the limits: every target and step stays the
   code's (D1). What the form offers is worked out by the same module
   (`allowed`, `kinds_allowed`, `keys_least`, `long_bounds`, `long_lengths`,
-  `long_planned`, `on_the_steps`), never again elsewhere. `STEP_PERCENT`,
-  `LEAST_PERCENT`, the bricks' cadence and the 500 characters of a reason are
-  defaults no source backs (R65).
+  `long_planned`, `on_the_steps`), never again elsewhere. `STEP_PERCENT` and
+  `LEAST_PERCENT` (since step 15 of stage 3 in `app/athlete/split.py`, which the
+  brief still offers under their names), the bricks' cadence and the 500
+  characters of a reason are defaults no source backs (R65).
+- The split a week is planned with is decided in one place, `_count_week`
+  (`week.py`): a brief's split, else the athlete's own (`WeekInputs.shares`, exact
+  fractions, None by default), else None for `SHARES`; the slots and the walk read
+  that one value. `PlanInputs.split` holds the athlete's split as whole percents
+  and its constructor refuses one not in sport order, not exactly the plan's
+  sports or faulted by the rule; `shares_of` gives it to every week the plan
+  builds, the ceilings (`ceiling.py`) and `why_empty` included, which never read
+  a brief's split. `BriefReading.shares` and `shares_by` say what the week aims at
+  with no brief, and whose. A week with no split of the athlete's must stay byte
+  for byte what it was, which properties hold. A format changes no split (the
+  athlete's decision of 2026-12-08, spec 10.2): do not make the planner read
+  `goal.format` or the legs.
 - A brief's load reaches the outline as `first_target` (`outline.py`), and
   `first_week` says what the methodology would fill in that week and the most
   it may carry; `set_by` is then `brief`. The reference load's look-back stops at
@@ -714,6 +760,18 @@ both sides on every push.
   `stored.py`), with the same methodology id and file hash: equal in every field
   but `NOT_COMPARED`. A new input of the plan must be added to `parameters`, or
   two plans that differ by it compare equal and the second Generate writes nothing.
+  `parameters` writes `"split"` only for a plan made with the athlete's own split,
+  so a plan with none keeps its copy byte for byte and `PARAMETERS_VERSION` stays
+  1; `split_planned` reads it back and refuses every other shape.
+- Generate reads the athlete's own split through `week_reading`:
+  `store.own_split` gives it when it names exactly the profile's sports, else
+  None, and the plan is made as with none. `own_split` (on `MadeFrom` and on a
+  generated week, from the copy) and `event_changed` (`app/api/plan.py`: the
+  copy's event, its name and day or none, is not the event `event_and_closed`
+  reads now for the plan's week; one whose day has passed is no change) are
+  worked out when read, like `thresholds_changed`; nothing stored changes when the
+  event does. `BriefSplit.source` on `GET /plan/brief` is the reading's
+  `shares_by`.
 - What a generated week adds up to (`load`, `seconds` and `by_sport` of
   `GET /plan/weeks`) is worked out when read from its stored sessions that stand,
   and is not stored. `thresholds_changed` compares every threshold the plan is made with,
@@ -1060,6 +1118,12 @@ both sides on every push.
     a decision: `GET /coach` lists what is sent, tool by tool (`sent_to_provider`),
     and a test names what no tool may return. `get_plan` gives the brief of the
     generated week through `read_generated_week`, Planning's own read of that week.
+    A tool builds its models field by field, so a field a screen's read gains
+    leaves the machine only when a tool names it: since step 15 of stage 3
+    `get_athlete_state` names the event's `discipline`, `format` and `legs`, and
+    `get_plan`'s `made_from` its `own_split` and `event_changed`, both listed by
+    `GET /coach`. No tool gives the preferences. The prompt was not changed in that
+    step (it is at its ceiling), so it still says nothing of them.
   - The prompt (`app/chat/prompts/coach.md`) is byte-stable and holds nothing of
     the athlete, and a conversation is shown to the provider the same way every
     time (`shown.py`): requests are append-only, so the cache and the thinking
@@ -1185,17 +1249,38 @@ both sides on every push.
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - The forms of the goal, the week, a single day and the preferences check nothing:
   they send what was typed (`eventDraft.ts`, `weekDraft.ts`) and show the server's
-  sentence. Save is held only while a day or a time is empty. After a write the
+  sentence. Save is held only while a day or a time is empty, or, in the
+  preferences, while the athlete's own split is on and a share is empty. After a write the
   section shows the answer (`setQueryData`); it does not ask again. `WindowRows`
   is shared by the week and a single day and knows nothing of either. When a form
   closes or the button pressed is gone, `useReturnFocus` puts the focus back.
+- The Goal form (`EventForm.tsx`, `eventDraft.ts`) offers every discipline, a
+  triathlon's formats from the server's `formats` plus Custom with three legs,
+  and no distance for a triathlon. `sent` sends a single sport with `format` and
+  `legs` null and a triathlon with `distance_km` null and legs only for Custom (a
+  leg not a number as 0, an empty one as null); `givenBack` sends an event as the
+  server gave it, to set it aside or take it back. The words of disciplines,
+  formats and legs live in `goalWords.ts` alone (`DISCIPLINE_NAMES`,
+  `FORMAT_NAMES`, `LEG_NAMES`, `legInWords`, `notPracticedSentence`), and a leg is
+  written through `Legs.tsx`; the sports missing from the profile are the server's
+  `not_practiced`, never compared on the screen.
+- The athlete's own split on Settings (`PreferencesSection.tsx`) is shown, like
+  the bricks, only for two sports or more: a box and a share a sport of the
+  profile, the hint from the server's `split_rules`, the fields starting from the
+  stored split when `split_read`, else `split_start`. The draft knows whether the
+  part was touched; hidden or untouched, the stored split goes back as stored, and
+  one the plan does not read opens off and says so.
 - The week brief on Planning (`src/pages/planning/BriefPart.tsx`,
   `briefDraft.ts`) checks nothing and works out nothing: its fields start from
   `GET /plan/brief`, Generate is held only while a field of a group that is on
   is empty, and a refusal shows the server's sentence. It is read by
   `useWeekBrief` (`src/api/plan.ts`) under `['plan', 'brief']`, so
   `askPlanAgain` and `showGenerated` ask it again. A generated week says what its
-  brief set from the server's `brief` and `set_by` alone.
+  brief set from the server's `brief` and `set_by` alone. Its Split group says
+  the shares are the athlete's own, with a link to Settings, from the server's
+  `split.source` alone; a generated week says "Planned with your own split" from
+  `own_split`, and the newest plan's week warns from `made_from.event_changed`,
+  after the thresholds' warning.
 - Planning shows this week and next week, each when generated, from one request
   from `today` to `next.week_end` as `GET /plan` gave them (`usePlanningWeeks`
   in `src/api/plan.ts`), which the brief's form reads too: it works out no day and
@@ -1244,12 +1329,16 @@ both sides on every push.
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The goal, the availability and the preferences go
-  by `/settings?inputs=set|first|earlier|none`, which combines with both (the
-  list is above `INPUTS`). The methodology goes by
+  by `/settings?inputs=set|first|earlier|none|triathlon`, which combines with
+  both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
+  force, a custom one set aside and a past run, and `earlier` with `sports=all`
+  a split of the bike and the run that is not read. The methodology goes by
   `/settings?methodology=none|chosen|gone`, which combines with all of them (the
   list is above `METHODOLOGY_SCENES`). The plan goes by `?plan=...` on Planning,
   on Settings and on the Calendar, as in `/planning?plan=marked`, and on a planned
-  session's page; `?plan=triathlon` is a plan of rides, runs and swims, and
+  session's page; `?plan=triathlon` is a plan of rides, runs and swims made with
+  the athlete's own split, its brief starting from it, `?plan=marked` shows the
+  changed event beside the changed thresholds, and
   `?plan=brick` the same plan with a ride then run brick on Saturday and a swim
   then run brick left out, `?plan=brief` the brick scene's week made with a brief
   that sets every field, `?plan=brief-refused` the triathlon scene whose

@@ -43,6 +43,7 @@ from app.athlete import availability as rules
 from app.athlete.availability import WEEKDAYS
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import ESTIMATE_SECONDS, FIT_SECONDS, assess
+from app.athlete.split import fault
 from app.athlete.week import week_of
 from app.chat.contract import Usage
 from app.chat.loop import Done, Failed, Reading, Stopped, TextOut
@@ -525,6 +526,13 @@ def test_the_plan_weeks_example_adds_up_its_sessions() -> None:
         {"day": "thu", "kind": "bike_run"},
         {"day": "sun", "kind": "bike_run"},
     ]
+    # The first week's plan was made with no split of the athlete's; the second's with
+    # one of its two sports, in order and on the steps (events, stage 3).
+    assert week["own_split"] is None
+    own = triathlon["own_split"]
+    assert [one["sport"] for one in own] == list(sports)
+    assert sum(one["percent"] for one in own) == 100
+    assert all(one["percent"] % STEP_PERCENT == 0 for one in own)
 
 
 def test_the_brief_example_holds_together() -> None:
@@ -541,6 +549,8 @@ def test_the_brief_example_holds_together() -> None:
     keys = example["keys"]
 
     assert (split["step"], split["least"]) == (STEP_PERCENT, LEAST_PERCENT)
+    # With no split of the athlete's, the shares are the default's.
+    assert split["source"] == "default"
     shares = {one["sport"]: Fraction(one["share"]) for one in split["methodology"]}
     assert shares == dict(planned_shares(example["sports"]))
     assert [
@@ -922,6 +932,40 @@ def test_the_coach_draft_example_is_what_propose_brief_gives() -> None:
         assert template.name == one["name"]
         assert template.levels is not None
         assert one["level"] < len(template.levels)
+
+
+def test_the_goals_example_gives_the_formats_of_the_rules_table() -> None:
+    """The named formats and the Olympic event in force are the rules' own legs."""
+    example = json.loads((_examples() / "goals.json").read_text())
+
+    assert example["formats"] == [one.model_dump(mode="json") for one in goals.FORMATS]
+    # The table's Olympic legs, 1,500 m, 40,000 m and 10,000 m, in kilometres.
+    in_force = example["in_force"]
+    assert (in_force["discipline"], in_force["format"]) == ("triathlon", "olympic")
+    assert in_force["legs"] == {"swim_km": 1.5, "bike_km": 40, "run_km": 10}
+    # 1.5 + 40 + 10 = 51.5 km.
+    assert in_force["distance_km"] == 51.5
+    # At least one earlier event is a cycling one.
+    assert "cycling" in {one["discipline"] for one in example["earlier"]}
+
+
+def test_the_preferences_example_holds_its_split_to_the_rule() -> None:
+    """A split of three sports, read, so the profile names the three; it starts from the
+    planner's shares of those sports on the split's steps."""
+    example = json.loads((_examples() / "preferences.json").read_text())
+
+    split = example["split"]
+    assert [one["sport"] for one in split] == ["bike", "run", "swim"]
+    assert fault(one["percent"] for one in split) is None
+    assert example["split_read"] is True
+    assert example["split_rules"] == {"step": STEP_PERCENT, "least": LEAST_PERCENT}
+    sports: list[Sport] = [one["sport"] for one in split]
+    assert example["split_start"] == [
+        {"sport": sport, "percent": percent}
+        for sport, percent in on_the_steps(planned_shares(sports)).items()
+    ]
+    # The planner's 50, 30 and 20 are on the steps already.
+    assert [one["percent"] for one in example["split_start"]] == [50, 30, 20]
 
 
 def test_the_history_example_says_what_the_history_can_say() -> None:

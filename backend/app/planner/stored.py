@@ -28,7 +28,8 @@ run's LTHR (`reads_run_lthr`) to say when, from what and for which sports a
 plan was made, and the bricks its week was asked to
 hold (`bricks_asked`) to say which it left out. The brief a plan was made with
 is read back by `brief_planned`, who filled it and why by `brief_filled` (the
-week brief, stage 3).
+week brief, stage 3). The athlete's own split the plan was made with is read
+back by `split_planned` (events, stage 3).
 """
 
 import math
@@ -37,6 +38,7 @@ from typing import Any, get_args
 
 from app.athlete.availability import WEEKDAYS, Weekday, to_stored
 from app.athlete.bricks import BRICKS, BrickKind
+from app.athlete.split import fault
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.model import (
@@ -63,6 +65,8 @@ from app.planner.zones import ZONES, TimeInZones
 # Still 1 after the week brief of stage 3: the brief, who filled it and why are
 # written only for a plan made with a brief, and the bricks asked only when the
 # plan reads a brick, so a copy with none of them is exactly what it was.
+# Still 1 after the athlete's own split (events, stage 3): it is written only for a
+# plan made with one.
 # Still 1 after the Norwegian step of stage 3: `reads_run_lthr` is written only
 # for a plan that reads the run's LTHR, and the snapshot's `run_lthr` only when
 # it holds one.
@@ -380,6 +384,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
       holds `"bricks"` or when it is not empty: the empty list says the week was
       asked to hold none. It is compared, since the week before changes it.
 
+    The athlete's own split (events, stage 3), by the same rule: `"split"`,
+    sport to whole percent in the order bike, run, swim, only for a plan made
+    with one (`PlanInputs.split`). It is compared, so two plans that differ by
+    it never compare equal.
     `"reads_run_lthr": true` only for a plan that read the run's LTHR (the
     Norwegian step of stage 3, `app.planner.reads.reads_run_lthr`: the run is
     planned and a run key template of the methodology has a heart rate
@@ -436,6 +444,8 @@ def parameters(made: MadePlan) -> dict[str, Any]:
         copy["brief_why"] = inputs.brief_why
     if bricks or made.bricks_asked:
         copy["bricks_asked"] = [[day, kind] for day, kind in made.bricks_asked]
+    if inputs.split is not None:
+        copy["split"] = dict(inputs.split)
     if plan_reads_run_lthr(inputs.methodology, inputs.sports):
         copy["reads_run_lthr"] = True
     return copy
@@ -638,6 +648,27 @@ def brief_filled(copy: Mapping[str, Any]) -> tuple[BriefBy, str | None] | None:
     if why is not None and not isinstance(why, str):
         raise ValueError("why a brief was filled is stored as text or null")
     return _BRIEF_BY[by], why
+
+
+def split_planned(copy: Mapping[str, Any]) -> tuple[tuple[Sport, int], ...] | None:
+    """The athlete's own split a stored plan was made with, from its copy of the inputs, as
+    `PlanInputs.split` holds it: pairs of a sport and its whole percent in the order bike,
+    run, swim; None when it was made with none (events, stage 3).
+
+    `parameters` writes `"split"` only for a plan made with one. A ValueError for a
+    `"split"` that is not a mapping of one or more sports to whole numbers, or that the
+    rule of `app.athlete.split` faults. The order of its keys is not read: a JSON column
+    may keep them in another.
+    """
+    if "split" not in copy:
+        return None
+    stored = copy["split"]
+    if not isinstance(stored, Mapping) or not stored:
+        raise ValueError("a plan's split is stored as a mapping of one or more sports")
+    found = _by_sport(stored, "a plan's split")
+    if fault(found.values()) is not None:
+        raise ValueError("a plan's split keeps to the rule of a split")
+    return tuple((sport, found[sport]) for sport in SPORTS if sport in found)
 
 
 def same_inputs(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:

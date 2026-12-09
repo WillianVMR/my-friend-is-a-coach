@@ -3,6 +3,7 @@
 Pure functions; every name, day and number here is made up.
 """
 
+import math
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,11 +14,21 @@ from app.athlete.goals import (
     DISTANCE_OUT_OF_BOUNDS,
     DURATION_NOT_WRITTEN,
     DURATION_OUT_OF_BOUNDS,
+    FORMATS,
     NAME_TOO_LONG,
+    NEEDS_A_FORMAT,
     NEEDS_A_NAME,
     NEEDS_A_SIZE,
+    NEEDS_EACH_LEG,
+    RIDE_OUT_OF_BOUNDS,
+    RUN_OUT_OF_BOUNDS,
+    SPORTS,
+    SWIM_DISTANCE_OUT_OF_BOUNDS,
+    SWIM_OUT_OF_BOUNDS,
     TOO_FAR_AHEAD,
     Checked,
+    Legs,
+    LegsSent,
     Refused,
     StoredEvent,
     can_take_back,
@@ -40,6 +51,9 @@ def sent(**changed: Any) -> dict[str, Any]:
     said: dict[str, Any] = {
         "name": "Made-up Gran Fondo",
         "day": date(2027, 5, 16),
+        "discipline": "cycling",
+        "event_format": None,
+        "legs": None,
         "distance_km": 120.0,
         "duration": None,
         "priority": "A",
@@ -165,6 +179,10 @@ def test_what_passes_is_kept_in_the_stored_units() -> None:
     assert check(**sent(name="  Made-up Fondo  ", duration="5:30"), today=TODAY) == Checked(
         name="Made-up Fondo",
         day=date(2027, 5, 16),
+        discipline="cycling",
+        sports=("bike",),
+        format=None,
+        legs=None,
         distance_m=120_000,
         # 5 * 3600 + 30 * 60 = 19,800.
         duration_s=19_800,
@@ -287,7 +305,13 @@ def test_the_sentences_are_in_the_sheets_order_and_hold_no_full_stop() -> None:
         NAME_TOO_LONG,
         DAY_HAS_PASSED,
         TOO_FAR_AHEAD,
+        NEEDS_A_FORMAT,
+        NEEDS_EACH_LEG,
+        SWIM_OUT_OF_BOUNDS,
+        RIDE_OUT_OF_BOUNDS,
+        RUN_OUT_OF_BOUNDS,
         NEEDS_A_SIZE,
+        SWIM_DISTANCE_OUT_OF_BOUNDS,
         DISTANCE_OUT_OF_BOUNDS,
         DURATION_NOT_WRITTEN,
         DURATION_OUT_OF_BOUNDS,
@@ -298,11 +322,280 @@ def test_the_sentences_are_in_the_sheets_order_and_hold_no_full_stop() -> None:
         "An event's name can have at most 80 characters",
         "An event cannot be on a day that has passed",
         "An event can be at most two years ahead",
+        "A triathlon needs a format",
+        "A custom triathlon needs the distance of each leg",
+        "The swim has to be between 0.1 and 100 km",
+        "The ride has to be between 1 and 1,000 km",
+        "The run has to be between 1 and 1,000 km",
         "An event needs a distance or a duration",
+        "The distance of a swim has to be between 0.1 and 100 km",
         "The distance has to be between 1 and 1,000 km",
         "A duration is written as hours and minutes, like 5:30",
         "The duration has to be between 0:10 and 48:00",
     ]
+
+
+# --- every discipline -------------------------------------------------------------------------
+
+
+def triathlon(**changed: Any) -> dict[str, Any]:
+    """An Olympic triathlon that passes every check, with `changed` in its place."""
+    said = sent(
+        name="Made-up Lake Triathlon",
+        discipline="triathlon",
+        event_format="olympic",
+        legs=None,
+        distance_km=None,
+        duration=None,
+    )
+    said.update(changed)
+    return said
+
+
+def custom(swim_km: float | None, bike_km: float | None, run_km: float | None) -> LegsSent:
+    return LegsSent(swim_km=swim_km, bike_km=bike_km, run_km=run_km)
+
+
+def tri_refusal(**changed: Any) -> str:
+    with pytest.raises(Refused) as refused:
+        check(**triathlon(**changed), today=TODAY)
+    return refused.value.sentence
+
+
+def test_the_server_sets_the_sports_of_each_discipline_in_the_order_bike_run_swim() -> None:
+    assert SPORTS == {
+        "cycling": ("bike",),
+        "running": ("run",),
+        "swimming": ("swim",),
+        "triathlon": ("bike", "run", "swim"),
+    }
+    for discipline, sports in (
+        ("cycling", ("bike",)),
+        ("running", ("run",)),
+        ("swimming", ("swim",)),
+    ):
+        checked = check(**sent(discipline=discipline, distance_km=10.0), today=TODAY)
+        assert (checked.discipline, checked.sports) == (discipline, sports)
+    assert check(**triathlon(), today=TODAY).sports == ("bike", "run", "swim")
+
+
+def test_the_named_formats_have_the_standard_legs_in_whole_metres() -> None:
+    assert {
+        "sprint": Legs(swim_m=750, bike_m=20_000, run_m=5_000),
+        "olympic": Legs(swim_m=1_500, bike_m=40_000, run_m=10_000),
+        "half": Legs(swim_m=1_900, bike_m=90_000, run_m=21_100),
+        "full": Legs(swim_m=3_800, bike_m=180_000, run_m=42_200),
+    } == FORMATS
+    assert list(FORMATS) == ["sprint", "olympic", "half", "full"]
+
+
+@pytest.mark.parametrize(
+    ("event_format", "legs", "distance_m"),
+    [
+        # 750 + 20,000 + 5,000 = 25,750.
+        ("sprint", Legs(750, 20_000, 5_000), 25_750),
+        # 1,500 + 40,000 + 10,000 = 51,500.
+        ("olympic", Legs(1_500, 40_000, 10_000), 51_500),
+        # 1,900 + 90,000 + 21,100 = 113,000.
+        ("half", Legs(1_900, 90_000, 21_100), 113_000),
+        # 3,800 + 180,000 + 42,200 = 226,000.
+        ("full", Legs(3_800, 180_000, 42_200), 226_000),
+    ],
+)
+def test_a_named_triathlon_keeps_its_formats_legs_and_their_sum(
+    event_format: str, legs: Legs, distance_m: int
+) -> None:
+    checked = check(**triathlon(event_format=event_format), today=TODAY)
+
+    assert (checked.format, checked.legs, checked.distance_m) == (event_format, legs, distance_m)
+    # No duration is needed: the legs are its size.
+    assert checked.duration_s is None
+
+
+def test_a_named_triathlon_reads_neither_the_legs_nor_the_distance_sent() -> None:
+    checked = check(**triathlon(legs=custom(2.0, 50.0, 12.0), distance_km=5000.0), today=TODAY)
+
+    assert (checked.legs, checked.distance_m) == (Legs(1_500, 40_000, 10_000), 51_500)
+    # Legs out of every bound are not read either.
+    assert check(**triathlon(legs=custom(-1.0, math.nan, None)), today=TODAY).distance_m == 51_500
+
+
+def test_a_custom_triathlon_keeps_the_legs_sent_in_whole_metres_and_their_sum() -> None:
+    checked = check(
+        **triathlon(event_format="custom", legs=custom(1.2, 56.5, 13.05), distance_km=math.nan),
+        today=TODAY,
+    )
+
+    # 1,200 + 56,500 + 13,050 = 70,750; the distance sent, not even a number, is not read.
+    assert (checked.format, checked.legs, checked.distance_m) == (
+        "custom",
+        Legs(swim_m=1_200, bike_m=56_500, run_m=13_050),
+        70_750,
+    )
+
+
+def test_a_triathlon_keeps_a_duration_when_one_is_sent() -> None:
+    # 2 * 3600 + 45 * 60 = 9,900.
+    assert check(**triathlon(duration="2:45"), today=TODAY).duration_s == 9_900
+
+
+def test_a_single_sport_event_reads_neither_a_format_nor_legs() -> None:
+    for discipline in ("cycling", "running", "swimming"):
+        checked = check(
+            **sent(
+                discipline=discipline,
+                event_format="olympic",
+                legs=custom(1.5, 40.0, 10.0),
+                distance_km=10.0,
+            ),
+            today=TODAY,
+        )
+        assert (checked.format, checked.legs, checked.distance_m) == (None, None, 10_000)
+
+
+def test_a_triathlon_needs_a_format() -> None:
+    assert tri_refusal(event_format=None) == NEEDS_A_FORMAT
+    # Legs alone are no format.
+    assert tri_refusal(event_format=None, legs=custom(1.5, 40.0, 10.0)) == NEEDS_A_FORMAT
+
+
+def test_a_custom_triathlon_needs_each_leg() -> None:
+    for legs in (
+        None,
+        custom(None, 40.0, 10.0),
+        custom(1.5, None, 10.0),
+        custom(1.5, 40.0, None),
+        custom(None, None, None),
+    ):
+        assert tri_refusal(event_format="custom", legs=legs) == NEEDS_EACH_LEG, legs
+
+
+def test_a_custom_swim_leg_is_from_0_1_to_100_km_as_sent() -> None:
+    def swim(km: float) -> str | int:
+        try:
+            checked = check(
+                **triathlon(event_format="custom", legs=custom(km, 40.0, 10.0)), today=TODAY
+            )
+        except Refused as refused:
+            return refused.sentence
+        assert checked.legs is not None
+        return checked.legs.swim_m
+
+    assert swim(0.0999) == SWIM_OUT_OF_BOUNDS
+    # 0.09996 km would round to 100 m, but the bound is held to what was sent.
+    assert swim(0.09996) == SWIM_OUT_OF_BOUNDS
+    assert swim(0.0) == SWIM_OUT_OF_BOUNDS
+    assert swim(0.1) == 100
+    assert swim(100.0) == 100_000
+    assert swim(100.001) == SWIM_OUT_OF_BOUNDS
+    for wrong in (math.nan, math.inf, -math.inf):
+        assert swim(wrong) == SWIM_OUT_OF_BOUNDS
+
+
+def test_a_custom_ride_and_run_leg_are_from_1_to_1000_km_as_sent() -> None:
+    def legs(bike_km: float, run_km: float) -> str | Legs | None:
+        try:
+            checked = check(
+                **triathlon(event_format="custom", legs=custom(1.5, bike_km, run_km)), today=TODAY
+            )
+        except Refused as refused:
+            return refused.sentence
+        return checked.legs
+
+    assert legs(0.9996, 10.0) == RIDE_OUT_OF_BOUNDS
+    assert legs(1000.001, 10.0) == RIDE_OUT_OF_BOUNDS
+    assert legs(40.0, 0.9996) == RUN_OUT_OF_BOUNDS
+    assert legs(40.0, 1000.001) == RUN_OUT_OF_BOUNDS
+    assert legs(1.0, 1.0) == Legs(1_500, 1_000, 1_000)
+    assert legs(1000.0, 1000.0) == Legs(1_500, 1_000_000, 1_000_000)
+    for wrong in (math.nan, math.inf, -math.inf):
+        assert legs(wrong, 10.0) == RIDE_OUT_OF_BOUNDS
+        assert legs(40.0, wrong) == RUN_OUT_OF_BOUNDS
+
+
+def test_a_swimming_events_distance_is_from_0_1_to_100_km_as_sent() -> None:
+    def swim(**changed: Any) -> str:
+        return refusal(discipline="swimming", **changed)
+
+    assert swim(distance_km=0.0999) == SWIM_DISTANCE_OUT_OF_BOUNDS
+    assert swim(distance_km=0.09996) == SWIM_DISTANCE_OUT_OF_BOUNDS
+    assert swim(distance_km=100.001) == SWIM_DISTANCE_OUT_OF_BOUNDS
+    for wrong in (math.nan, math.inf, -math.inf):
+        assert swim(distance_km=wrong) == SWIM_DISTANCE_OUT_OF_BOUNDS
+    for km, stored in ((0.1, 100), (0.75, 750), (3.8, 3_800), (100.0, 100_000)):
+        checked = check(**sent(discipline="swimming", distance_km=km), today=TODAY)
+        assert checked.distance_m == stored, km
+    # A duration alone will do, as for any single sport.
+    assert (
+        check(
+            **sent(discipline="swimming", distance_km=None, duration="1:00"), today=TODAY
+        ).duration_s
+        == 3_600
+    )
+    assert swim(distance_km=None, duration=None) == NEEDS_A_SIZE
+
+
+def test_a_running_events_distance_is_from_1_to_1000_km_as_cyclings() -> None:
+    assert refusal(discipline="running", distance_km=0.9996) == DISTANCE_OUT_OF_BOUNDS
+    assert refusal(discipline="running", distance_km=1000.001) == DISTANCE_OUT_OF_BOUNDS
+    assert refusal(discipline="running", distance_km=math.nan) == DISTANCE_OUT_OF_BOUNDS
+    # A swim's half kilometre is too short a run.
+    assert refusal(discipline="running", distance_km=0.5) == DISTANCE_OUT_OF_BOUNDS
+    assert check(**sent(discipline="running", distance_km=42.195), today=TODAY).distance_m == (
+        42_195
+    )
+    assert refusal(discipline="running", distance_km=None, duration=None) == NEEDS_A_SIZE
+
+
+# Each pair of neighbouring faults, in the order of spec 3.2, sent together: the
+# earlier one is said. A pair of faults of one field (a name empty and too long, a
+# duration not written and out of bounds) or that rule each other out (no format and
+# a custom leg missing; no size and a distance out of bounds; no size and a duration
+# not written) cannot be sent together and is left out.
+PAST = TODAY - timedelta(days=1)
+FAR = date(2028, 12, 1)
+
+
+@pytest.mark.parametrize(
+    ("body", "sentence"),
+    [
+        # The name, then the day.
+        (sent(name=" ", day=PAST), NEEDS_A_NAME),
+        (sent(name="a" * 81, day=PAST), NAME_TOO_LONG),
+        # The day passed, then too far: one day cannot be both, so the day passed with
+        # the fault after too far, and too far with it.
+        (sent(day=PAST, distance_km=None, duration=None), DAY_HAS_PASSED),
+        # Too far, then a triathlon's format or another discipline's size.
+        (triathlon(day=FAR, event_format=None), TOO_FAR_AHEAD),
+        (sent(day=FAR, distance_km=None, duration=None), TOO_FAR_AHEAD),
+        # A triathlon's: a leg missing, then the swim, the ride, the run, the duration.
+        (triathlon(event_format="custom", legs=custom(0.01, None, 10.0)), NEEDS_EACH_LEG),
+        (triathlon(event_format="custom", legs=custom(0.01, 0.5, 10.0)), SWIM_OUT_OF_BOUNDS),
+        (triathlon(event_format="custom", legs=custom(1.5, 0.5, 0.5)), RIDE_OUT_OF_BOUNDS),
+        (
+            triathlon(event_format="custom", legs=custom(1.5, 40.0, 0.5), duration="abc"),
+            RUN_OUT_OF_BOUNDS,
+        ),
+        # No format, then the duration (a named format has no leg to be at fault).
+        (triathlon(event_format=None, duration="abc"), NEEDS_A_FORMAT),
+        # Another discipline's: the distance, then the duration.
+        (
+            sent(discipline="swimming", distance_km=150.0, duration="abc"),
+            SWIM_DISTANCE_OUT_OF_BOUNDS,
+        ),
+        (sent(discipline="running", distance_km=0.5, duration="abc"), DISTANCE_OUT_OF_BOUNDS),
+        (sent(distance_km=0.5, duration="abc"), DISTANCE_OUT_OF_BOUNDS),
+        (sent(distance_km=None, duration="5:60"), DURATION_NOT_WRITTEN),
+        (triathlon(duration="49:00"), DURATION_OUT_OF_BOUNDS),
+    ],
+)
+def test_of_two_neighbouring_faults_the_earlier_is_said(
+    body: dict[str, Any], sentence: str
+) -> None:
+    with pytest.raises(Refused) as refused:
+        check(**body, today=TODAY)
+
+    assert refused.value.sentence == sentence
 
 
 # --- units ------------------------------------------------------------------------------------

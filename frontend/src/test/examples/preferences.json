@@ -4,5 +4,17 @@
   "rest_day": "mon",
   "easy_rides": "trainer",
   "long_run_day": "thu",
-  "bricks": { "sat": "bike_run" }
+  "bricks": { "sat": "bike_run" },
+  "split": [
+    { "sport": "bike", "percent": 45 },
+    { "sport": "run", "percent": 35 },
+    { "sport": "swim", "percent": 20 }
+  ],
+  "split_read": true,
+  "split_rules": { "step": 5, "least": 10 },
+  "split_start": [
+    { "sport": "bike", "percent": 50 },
+    { "sport": "run", "percent": 30 },
+    { "sport": "swim", "percent": 20 }
+  ]
 }

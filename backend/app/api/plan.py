@@ -66,14 +66,16 @@ from app.planner.brief import (
     long_planned,
     on_the_steps,
 )
-from app.planner.fill import SPORTS, planned_shares
+from app.planner.fill import SPORTS
 from app.planner.model import Anchor, Item, PlannedRepeat, PlannedSession, PlannedStep, StepKind
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
     BriefBy,
     BriefReading,
+    Event,
     MadePlan,
     PlanInputs,
+    SharesBy,
     brief_reading,
     empty_phase_text,
     refusal_text,
@@ -87,6 +89,7 @@ from app.planner.stored import (
     brief_planned,
     parameters,
     reads_run_lthr,
+    split_planned,
     sports_planned,
 )
 from app.planner.week import LimitedBy, Refusal, level_of, limited_by_sentence
@@ -162,6 +165,13 @@ class PlanWeek(BaseModel):
     generated: bool
 
 
+class BriefPercent(BaseModel):
+    """A sport's share of the week, in whole percents."""
+
+    sport: Sport
+    percent: int
+
+
 class MadeFrom(BaseModel):
     """What the plan was made from, as its copy of the inputs holds it."""
 
@@ -179,11 +189,18 @@ class MadeFrom(BaseModel):
     reference_load: float
     fitness: float
     series_last_day: date | None
+    # The athlete's own split the plan was made with, in the order bike, run,
+    # swim; null when it was made with none (events, stage 3).
+    own_split: list[BriefPercent] | None
     # On some day of the plan's generated week, a threshold the plan is made
     # with, as the thresholds stand now, is not the one the plan was made with:
     # the bike's FTP and LTHR when the bike is planned, the run's threshold pace
     # when the run is, the swim's CSS when the swim is.
     thresholds_changed: bool
+    # The event the plan was made for (its name and day, or none) is not the
+    # event Generate would read now for the plan's week; an event whose day has
+    # passed is not a change (events, stage 3).
+    event_changed: bool
 
 
 class StoredPlan(BaseModel):
@@ -296,13 +313,6 @@ class LeftOut(BaseModel):
     sentence: str
 
 
-class BriefPercent(BaseModel):
-    """A sport's share of the week, in whole percents."""
-
-    sport: Sport
-    percent: int
-
-
 class BriefSetBrick(BaseModel):
     day: Weekday
     kind: BrickKind
@@ -377,6 +387,9 @@ class PlannedWeek(BaseModel):
     left_out: list[LeftOut]
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
+    # The athlete's own split its plan was made with, in the order bike, run, swim;
+    # null when it was made with none (events, stage 3).
+    own_split: list[BriefPercent] | None
     # A session of it was changed by a command, skipped or deleted; a lock alone
     # is no edit (step 11 of stage 3).
     edited: bool
@@ -413,6 +426,9 @@ class MadeWeek(BaseModel):
     left_out: list[LeftOut]
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
+    # The athlete's own split its plan is made with, in the order bike, run, swim;
+    # null when it is made with none (events, stage 3).
+    own_split: list[BriefPercent] | None
 
 
 class PlanWeeks(BaseModel):
@@ -442,10 +458,13 @@ class BriefSplit(BaseModel):
 
     step: int
     least: int
-    # The shares the week aims at with no brief, for the plan's sports in order.
+    # The shares the week aims at with no brief, for the plan's sports in order: the
+    # athlete's own split when the plan reads one, else the default's.
     methodology: list[BriefShare]
     # The split on the steps nearest to them, which the form starts from.
     suggested: list[BriefPercent]
+    # Whose those shares are: `athlete` or `default` (events, stage 3).
+    source: SharesBy
 
 
 class BriefBrickDay(BaseModel):
@@ -766,8 +785,8 @@ def get_plan_brief(
     409 with Generate's sentence: no athlete, a week Generate does not make now
     (`store.NOT_THE_WEEK`), what is missing (`store.asked_reading`). Every figure
     is one the planner's reading of the week gives (`brief_reading`), one of its
-    limits or its phase, or a constant or a rule of `app.planner.brief`,
-    `app.planner.fill` or `app.planner.week` (`_brief_options`).
+    limits or its phase, or a constant or a rule of `app.planner.brief` or
+    `app.planner.week` (`_brief_options`).
     """
     athlete = the_athlete(session)
     if athlete is None:
@@ -992,7 +1011,9 @@ def _plan(
         missing=[Missing(case=case, sentence=MISSING[case]) for case in reading.missing],
         plan=None
         if newest is None
-        else _stored_plan(session, newest, installed, next_monday=reading.week.first_day),
+        else _stored_plan(
+            session, newest, installed, next_monday=reading.week.first_day, today=reading.today
+        ),
     )
 
 
@@ -1002,6 +1023,7 @@ def _stored_plan(
     installed: Mapping[str, LoadedMethodology],
     *,
     next_monday: date,
+    today: date,
 ) -> StoredPlan:
     copy = plan.parameters
     event = copy["event"]
@@ -1053,12 +1075,13 @@ def _stored_plan(
             )
             for one in weeks
         ],
-        made_from=_made_from(session, plan, copy),
+        made_from=_made_from(session, plan, copy, today),
     )
 
 
-def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> MadeFrom:
-    """What the plan was made from, and whether its thresholds have changed since.
+def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any], today: date) -> MadeFrom:
+    """What the plan was made from, and whether its thresholds or its event have changed
+    since.
 
     Decided (spec 12.1): a value confirmed later leaves the week's targets as
     they were, and Planning says so. A ruling of step 11: the thresholds
@@ -1071,6 +1094,14 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
     The run's LTHR is compared with the snapshot's `run_lthr` (none when the
     key is absent) only for a plan that read it (`reads_run_lthr`, the
     Norwegian step of stage 3).
+
+    Decided by the athlete on 2026-12-08 (events, stage 3): when the event changes,
+    nothing stored changes, and the week is marked. The event changed when the
+    event the plan was made for, its name and day as the copy holds them, or none,
+    is not the event Generate would read for the plan's week today
+    (`store.event_and_closed`); one where the copy has none, or the reverse, counts.
+    An event whose day has passed is not a change (`event_changed`, a ruling inside
+    the athlete's pick).
     """
     snapshot = copy["snapshot"]
     days = week_of(plan.week_start).days
@@ -1089,6 +1120,7 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
             one = stored_thresholds.in_force(held.get("lthr", []), day)
             if (None if one is None else one.value) != snapshot.get("run_lthr"):
                 changed = True
+    event, _ = store.event_and_closed(session, plan.athlete_id, today, week_of(plan.week_start))
     series_last_day = copy["series_last_day"]
     return MadeFrom(
         ftp=snapshot["ftp"],
@@ -1100,8 +1132,34 @@ def _made_from(session: Session, plan: PlanRow, copy: Mapping[str, Any]) -> Made
         reference_load=copy["reference_load"],
         fitness=copy["fitness"],
         series_last_day=None if series_last_day is None else date.fromisoformat(series_last_day),
+        own_split=_own_split(copy),
         thresholds_changed=changed,
+        event_changed=event_changed(copy["event"], event, today),
     )
+
+
+def event_changed(made_for: Mapping[str, Any] | None, now: Event | None, today: date) -> bool:
+    """Whether the event a plan was made for, as its copy holds it (`{"name", "day"}`, or
+    None for a base), is not `now`, the event Generate reads for the plan's week today
+    (events, stage 3).
+
+    A plan made for an event whose day is before `today` has not changed, whatever is
+    in force now: no event is in force once its day has passed, and the plan's event
+    only took place (a ruling inside the athlete's pick of 2026-12-08). Otherwise a
+    name or a day that differs counts, and so does an event where the plan had none,
+    or the reverse.
+    """
+    if made_for is not None and date.fromisoformat(made_for["day"]) < today:
+        return False
+    read = None if now is None else {"name": now.name, "day": now.day.isoformat()}
+    return read != made_for
+
+
+def _own_split(copy: Mapping[str, Any]) -> list[BriefPercent] | None:
+    """The athlete's own split a plan was made with, read from its copy (`split_planned`),
+    in the order bike, run, swim; None when it was made with none (events, stage 3)."""
+    split = split_planned(copy)
+    return None if split is None else [BriefPercent(sport=sport, percent=n) for sport, n in split]
 
 
 # The thresholds a plan is made with, by its sports: what `store` reads into a
@@ -1194,14 +1252,15 @@ def brief_of(sent: BriefSent | None) -> tuple[WeekBrief | None, str | None]:
 def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOptions:
     """What `GET /plan/brief` answers, from the inputs of the week and the planner's reading
     of it. It works out no number and no rule: each figure is a field of the reading, of
-    its limits or of the phase, or what a rule of `app.planner.brief`, `app.planner.fill`
-    or `app.planner.week` answers."""
+    its limits or of the phase, or what a rule of `app.planner.brief` or `app.planner.week`
+    answers. The split's shares and whose they are are the reading's (`shares`,
+    `shares_by`)."""
     limits = reading.limits
     phase = limits.phase
     sports = inputs.sports
     built = reading.built
     sessions = () if isinstance(built, Refusal) else built.week.sessions
-    shares = planned_shares(sports)
+    shares = reading.shares
     asked = dict(reading.bricks)
     bounds = phase.key_sessions
     return WeekBriefOptions(
@@ -1225,6 +1284,7 @@ def _brief_options(inputs: PlanInputs, reading: BriefReading) -> WeekBriefOption
                 BriefPercent(sport=sport, percent=percent)
                 for sport, percent in on_the_steps(shares).items()
             ],
+            source=reading.shares_by,
         ),
         bricks=[
             BriefBrickDay(
@@ -1330,6 +1390,7 @@ def planned_week(
             cast(PhaseName, generated.phase.name),
             installed,
         ),
+        own_split=_own_split(generated.plan.parameters),
         edited=generated.edited,
         warnings=stored_violations(generated.warnings),
     )
@@ -1374,6 +1435,7 @@ def made_week(made: MadePlan, installed: Mapping[str, LoadedMethodology]) -> Mad
         brief=_brief_set(
             copy, methodology.methodology.id, methodology.sha256, first.phase, installed
         ),
+        own_split=_own_split(copy),
     )
 
 

@@ -1157,3 +1157,234 @@ def test_migration_0025_lets_a_conversation_start_untitled_and_holds_a_title_to_
     }
 
     assert checks["ck_conversation_title"] == "char_length(title) <= 60"
+
+
+# --- migration 0026: a triathlon's format and legs, room for the athlete's split ----------
+
+GOAL_CHECKS_0026 = {
+    "ck_goal_format",
+    "ck_goal_swim_m",
+    "ck_goal_bike_m",
+    "ck_goal_run_m",
+    "ck_goal_triathlon_format",
+    "ck_goal_legs",
+}
+
+
+def _goal_rows(engine: Engine) -> list[tuple[object, ...]]:
+    with engine.connect() as connection:
+        return [
+            tuple(row)
+            for row in connection.execute(
+                text(
+                    "select id, athlete_id, type, name, discipline, sports, event_date, "
+                    "distance_m, duration_s, target_s, priority, status, created_at, updated_at "
+                    "from goal order by id"
+                )
+            )
+        ]
+
+
+def _store_a_cycling_event_at_0025(engine: Engine) -> uuid.UUID:
+    """An athlete with a cycling event, as revision 0025 holds one: made up."""
+    athlete_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete_id}
+        )
+        connection.execute(
+            text(
+                "insert into goal (id, athlete_id, type, name, discipline, sports, event_date, "
+                "distance_m, duration_s, priority, status) values (:id, :athlete, 'event', "
+                "'Made-up Gran Fondo', 'cycling', '{bike}', '2027-05-16', 120000, 19800, 'A', "
+                "'active')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+    return athlete_id
+
+
+def test_migration_0026_adds_the_format_legs_and_split_empty_and_changes_no_row(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0025")
+    _store_a_cycling_event_at_0025(engine)
+    _store_a_planning_row_at_0012(engine)
+    goals_before = _goal_rows(engine)
+    planning_before = _planning_rows(engine)
+
+    command.upgrade(alembic_config(migrated_database), "0026")
+
+    inspector = inspect(engine)
+    goal_columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("goal")
+    }
+    assert {name: goal_columns[name] for name in ("format", "swim_m", "bike_m", "run_m")} == {
+        "format": ("TEXT", True),
+        "swim_m": ("INTEGER", True),
+        "bike_m": ("INTEGER", True),
+        "run_m": ("INTEGER", True),
+    }
+    split = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspector.get_columns("planning_setting")
+    }["split"]
+    assert split == ("JSONB", True)
+    assert {check["name"] for check in inspector.get_check_constraints("goal")} >= GOAL_CHECKS_0026
+    assert "ck_planning_setting_split" in {
+        check["name"] for check in inspector.get_check_constraints("planning_setting")
+    }
+    # The cycling event is as it was, `updated_at` among its columns, with no format or legs.
+    assert _goal_rows(engine) == goals_before
+    assert _planning_rows(engine) == planning_before
+    with engine.connect() as connection:
+        assert connection.execute(text("select format, swim_m, bike_m, run_m from goal")).all() == [
+            (None, None, None, None)
+        ]
+        assert connection.execute(text("select split from planning_setting")).scalars().all() == [
+            None
+        ]
+
+
+def _a_goal(engine: Engine, athlete_id: uuid.UUID, columns: str, values: str) -> None:
+    """Insert a made-up goal with `columns` set to `values` beside an event's other fields."""
+    # Every value is a test's own made-up literal.
+    statement = (
+        "insert into goal (id, athlete_id, type, name, sports, event_date, distance_m, "  # noqa: S608
+        f"priority, status, {columns}) values (:id, :athlete, 'event', 'Made-up', "
+        f"'{{bike}}', '2027-05-16', 51500, 'A', 'active', {values})"
+    )
+    with engine.begin() as connection:
+        connection.execute(text(statement), {"id": uuid.uuid7(), "athlete": athlete_id})
+
+
+@pytest.mark.parametrize(
+    ("columns", "values", "constraint"),
+    [
+        # A cycling event with a format (and legs, so that only the format is at fault),
+        # or with legs alone.
+        (
+            "discipline, format, swim_m, bike_m, run_m",
+            "'cycling', 'olympic', 1500, 40000, 10000",
+            "ck_goal_triathlon_format",
+        ),
+        (
+            "discipline, swim_m, bike_m, run_m",
+            "'cycling', 1500, 40000, 10000",
+            "ck_goal_legs",
+        ),
+        # A triathlon with no format.
+        ("discipline", "'triathlon'", "ck_goal_triathlon_format"),
+        # A triathlon with a leg missing.
+        (
+            "discipline, format, swim_m, bike_m",
+            "'triathlon', 'olympic', 1500, 40000",
+            "ck_goal_legs",
+        ),
+        # A leg of 0.
+        (
+            "discipline, format, swim_m, bike_m, run_m",
+            "'triathlon', 'custom', 0, 40000, 10000",
+            "ck_goal_swim_m",
+        ),
+        (
+            "discipline, format, swim_m, bike_m, run_m",
+            "'triathlon', 'custom', 1500, 0, 10000",
+            "ck_goal_bike_m",
+        ),
+        (
+            "discipline, format, swim_m, bike_m, run_m",
+            "'triathlon', 'custom', 1500, 40000, 0",
+            "ck_goal_run_m",
+        ),
+        (
+            "discipline, format, swim_m, bike_m, run_m",
+            "'triathlon', 'ironman', 1500, 40000, 10000",
+            "ck_goal_format",
+        ),
+    ],
+)
+def test_migration_0026_refuses_what_is_no_triathlon_or_no_single_sport_event(
+    engine: Engine, columns: str, values: str, constraint: str
+) -> None:
+    athlete_id = _store_a_cycling_event_at_0025(engine)
+
+    with pytest.raises(IntegrityError) as refused:
+        _a_goal(engine, athlete_id, columns, values)
+
+    assert constraint in str(refused.value)
+
+
+def test_migration_0026_takes_a_triathlon_with_its_three_legs_and_a_goal_with_no_discipline(
+    engine: Engine,
+) -> None:
+    athlete_id = _store_a_cycling_event_at_0025(engine)
+
+    _a_goal(
+        engine,
+        athlete_id,
+        "discipline, format, swim_m, bike_m, run_m",
+        "'triathlon', 'olympic', 1500, 40000, 10000",
+    )
+    # A marker, whose discipline is null, with no format and no legs.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into goal (id, athlete_id, type, name, sports, status) values "
+                "(:id, :athlete, 'marker', 'Made-up marker', '{}', 'active')"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id},
+        )
+
+    with engine.connect() as connection:
+        assert connection.execute(text("select count(*) from goal")).scalar_one() == 3
+
+
+@pytest.mark.parametrize("split", ["'[]'", "'50'", "'\"bike\"'"])
+def test_migration_0026_holds_the_split_to_an_object(engine: Engine, split: str) -> None:
+    _store_a_planning_row_at_0012(engine)
+
+    with pytest.raises(IntegrityError) as refused, engine.begin() as connection:
+        connection.execute(text(f"update planning_setting set split = {split}::jsonb"))  # noqa: S608
+
+    assert "ck_planning_setting_split" in str(refused.value)
+
+
+def test_downgrade_from_0026_removes_them_and_upgrade_works_again(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), "0025")
+    _store_a_cycling_event_at_0025(engine)
+    _store_a_planning_row_at_0012(engine)
+    goals_before = _goal_rows(engine)
+    planning_before = _planning_rows(engine)
+    goal_checks_before = {check["name"] for check in inspect(engine).get_check_constraints("goal")}
+    planning_checks_before = {
+        check["name"] for check in inspect(engine).get_check_constraints("planning_setting")
+    }
+    command.upgrade(alembic_config(migrated_database), "0026")
+    with engine.begin() as connection:
+        connection.execute(text("""update planning_setting set split = '{"bike": 100}'"""))
+
+    command.downgrade(alembic_config(migrated_database), "0025")
+
+    inspector = inspect(engine)
+    assert not {"format", "swim_m", "bike_m", "run_m"} & {
+        column["name"] for column in inspector.get_columns("goal")
+    }
+    assert "split" not in {column["name"] for column in inspector.get_columns("planning_setting")}
+    assert {check["name"] for check in inspector.get_check_constraints("goal")} == (
+        goal_checks_before
+    )
+    assert {check["name"] for check in inspector.get_check_constraints("planning_setting")} == (
+        planning_checks_before
+    )
+    assert _goal_rows(engine) == goals_before
+    assert _planning_rows(engine) == planning_before
+
+    command.upgrade(alembic_config(migrated_database), "0026")
+
+    assert {"format", "swim_m", "bike_m", "run_m"} <= {
+        column["name"] for column in inspect(engine).get_columns("goal")
+    }

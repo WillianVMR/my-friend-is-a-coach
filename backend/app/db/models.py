@@ -155,6 +155,21 @@ class Goal(Base):
             "and discipline is not null and (distance_m is not null or duration_s is not null))",
             name="event",
         ),
+        CheckConstraint("format in ('sprint', 'olympic', 'half', 'full', 'custom')", name="format"),
+        CheckConstraint("swim_m > 0", name="swim_m"),
+        CheckConstraint("bike_m > 0", name="bike_m"),
+        CheckConstraint("run_m > 0", name="run_m"),
+        # A format exactly for a triathlon; a row with no discipline has none.
+        CheckConstraint(
+            "(format is not null) = (discipline is not distinct from 'triathlon')",
+            name="triathlon_format",
+        ),
+        # The three legs with a format, and none without.
+        CheckConstraint(
+            "(format is null) = (swim_m is null) and (format is null) = (bike_m is null) "
+            "and (format is null) = (run_m is null)",
+            name="legs",
+        ),
         Index("ix_goal_athlete_id_status", "athlete_id", "status"),
     )
 
@@ -164,11 +179,23 @@ class Goal(Base):
     # the application writes only events so far.
     type: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
-    # The application accepts only "cycling" so far.
+    # "cycling", "running", "swimming" or "triathlon" for an event.
     discipline: Mapped[str | None] = mapped_column(Text)
-    # The sports the goal trains, "bike", "run" or "swim", set by the server
-    # from the discipline: ["bike"] for a cycling event.
+    # The sports of the discipline, "bike", "run" or "swim" in that order, set
+    # by the server (`app.athlete.goals.SPORTS`): ["bike"] for a cycling event,
+    # all three for a triathlon. Information: the plan trains the sports of
+    # the athlete's profile whatever the event.
     sports: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # A triathlon's format, "sprint", "olympic", "half", "full" or "custom",
+    # null for any other discipline.
+    format: Mapped[str | None] = mapped_column(Text)
+    # A triathlon's three legs in whole metres: the standard distances of a
+    # named format (`app.athlete.goals.FORMATS`), the athlete's for a custom
+    # one. Null for any other discipline. `distance_m` is then the three
+    # added up.
+    swim_m: Mapped[int | None]
+    bike_m: Mapped[int | None]
+    run_m: Mapped[int | None]
     # The day of the event, on the athlete's own calendar.
     event_date: Mapped[date | None]
     # How long the event is, in whole metres or in seconds; an event has one
@@ -281,6 +308,7 @@ class PlanningSetting(Base):
             name="long_run_not_long_ride",
         ),
         CheckConstraint("jsonb_typeof(bricks) = 'object'", name="bricks"),
+        CheckConstraint("split is null or jsonb_typeof(split) = 'object'", name="split"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -307,6 +335,11 @@ class PlanningSetting(Base):
     # choice. No foreign key: the files are not in the database, and an id no
     # longer installed counts as none chosen.
     methodology_id: Mapped[str | None] = mapped_column(Text)
+    # The athlete's own split by sport, sport to whole percent; written by
+    # `app.athlete.preferences` (step 15 of stage 3). Null: none set, which
+    # Python's None writes as SQL null, never as JSON's null, which the check
+    # refuses.
+    split: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

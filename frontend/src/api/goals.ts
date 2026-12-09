@@ -13,9 +13,14 @@ export type {
   EventChanged,
   EventSent,
   Goal,
+  GoalDiscipline,
   GoalPriority,
   GoalState,
   Goals,
+  NamedTriathlonFormat,
+  TriathlonFormat,
+  TriathlonFormatLegs,
+  TriathlonLegs,
 } from './types'
 
 /** Where the goals are kept, once they have been read. */

@@ -40,6 +40,9 @@ import type {
   EditViolation,
   EventChanged,
   FlaggedStretch,
+  GoalDiscipline,
+  TriathlonFormat,
+  TriathlonLegs,
   FlagKind,
   Goal,
   LoadSource,
@@ -78,6 +81,7 @@ import type {
   PracticedSport,
   Preferences,
   PreferencesSent,
+  SplitShare,
   BrickKind,
   Bricks,
   Profile,
@@ -2279,22 +2283,33 @@ function thresholdProposals(scene: Scene): ThresholdProposals {
  * Settings with one in the address, `/settings?inputs=earlier`; it is read
  * like `rides=` and `history=` and goes with any of their scenes.
  *
- *   (none), set   an event in force, one past and one set aside under it
+ *   (none), set   a cycling event in force, one past and one set aside under it
  *   first         an athlete and no event: the base
  *   earlier       no event in force; one past, and one set aside that may be
  *                 taken back
  *   none          no athlete yet (as before anything has come in with
  *                 `history=first`)
+ *   triathlon     an Olympic triathlon in force, a custom triathlon set aside
+ *                 and a past running event under it. Under the bike alone the
+ *                 triathlon's `not_practiced` names the run and the swim, so
+ *                 the Goal section says the profile does not name them; under
+ *                 `sports=all` it names nothing (`/settings?inputs=triathlon`
+ *                 and `/settings?inputs=triathlon&sports=all`). Its week, its
+ *                 single days and its preferences are the set scene's
  *
  * Each scene keeps its events while this server runs, so setting, changing,
- * setting aside and taking back can be played through. The rules are roughly
- * the server's, with its sentences, so that a refusal can be looked at.
+ * setting aside and taking back can be played through, for every discipline
+ * and format. The rules are roughly the server's, with its sentences in its
+ * order, so that each refusal can be looked at: the name, the day, then a
+ * triathlon's format and legs (no format, a custom one missing a leg, a swim,
+ * a ride or a run out of bounds) or another discipline's distance (none and
+ * no duration, a swim's or another's out of bounds), then the duration.
  *
  * The week, the single days that differ from it, the preferences and the
  * sports practiced go by the same scenes; what each scene holds of them is
  * said where they are made.
  */
-const INPUTS = ['set', 'first', 'earlier', 'none'] as const
+const INPUTS = ['set', 'first', 'earlier', 'none', 'triathlon'] as const
 type Inputs = (typeof INPUTS)[number]
 
 function inputsOf(referer: string | undefined): Inputs {
@@ -2312,7 +2327,12 @@ function inputsOf(referer: string | undefined): Inputs {
 interface StoredEvent {
   id: string
   name: string
+  discipline: GoalDiscipline
+  /** A triathlon's format and legs; null for any other discipline. */
+  format: TriathlonFormat | null
+  legs: TriathlonLegs | null
   date: string
+  /** A triathlon's legs added up, as the server keeps it. */
   distance_km: number | null
   /** Minutes. */
   duration: number | null
@@ -2331,11 +2351,17 @@ function invented(
   duration: number | null,
   priority: GoalPriority,
   status: StoredEvent['status'],
+  discipline: GoalDiscipline = 'cycling',
+  format: TriathlonFormat | null = null,
+  legs: TriathlonLegs | null = null,
 ): StoredEvent {
   eventsMade += 1
   return {
     id: `019a8f2e-0000-7000-8000-${String(eventsMade).padStart(12, '0')}`,
     name,
+    discipline,
+    format,
+    legs,
     date: dayBefore(-daysAhead),
     distance_km: distanceKm,
     duration,
@@ -2358,10 +2384,52 @@ function freshEvents(inputs: Inputs): StoredEvent[] {
         invented('Made-up Autumn Century', -50, 160, null, 'B', 'active'),
         invented('Made-up Coast Ride', 120, null, 285, 'A', 'set_aside'),
       ]
+    case 'triathlon': {
+      const custom = { swim_km: 1, bike_km: 30, run_km: 7.5 }
+      return [
+        invented(
+          'Made-up Harbour 10K',
+          -30,
+          10,
+          null,
+          'C',
+          'active',
+          'running',
+        ),
+        invented(
+          'Made-up Quarry Triathlon',
+          60,
+          legsAddedUp(custom),
+          null,
+          'B',
+          'set_aside',
+          'triathlon',
+          'custom',
+          custom,
+        ),
+        invented(
+          'Made-up Lake Triathlon',
+          140,
+          legsAddedUp(OLYMPIC),
+          165,
+          'A',
+          'active',
+          'triathlon',
+          'olympic',
+          OLYMPIC,
+        ),
+      ]
+    }
     default:
       return []
   }
 }
+
+const OLYMPIC: TriathlonLegs = { swim_km: 1.5, bike_km: 40, run_km: 10 }
+
+/** A triathlon's legs added up, to the metre, as the server adds them. */
+const legsAddedUp = (legs: TriathlonLegs) =>
+  Math.round((legs.swim_km + legs.bike_km + legs.run_km) * 1000) / 1000
 
 const storedEvents = new Map<Inputs, StoredEvent[]>()
 
@@ -2396,28 +2464,55 @@ const BASE_GOAL: Goal = {
   name: null,
   discipline: null,
   sports: ['bike'],
+  format: null,
+  legs: null,
   date: null,
   distance_km: null,
   duration: null,
   priority: null,
   can_take_back: false,
+  not_practiced: [],
 }
 
 const GOAL_BOUNDS: Goals['bounds'] = {
   distance_km: { min: 1, max: 1000 },
+  swim_km: { min: 0.1, max: 100 },
   duration: { min: '0:10', max: '48:00' },
   name_length: { min: 1, max: 80 },
 }
 
-function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
+/** The named formats of a triathlon, as the server's table gives them. */
+const GOAL_FORMATS: Goals['formats'] = [
+  { id: 'sprint', swim_km: 0.75, bike_km: 20, run_km: 5 },
+  { id: 'olympic', swim_km: 1.5, bike_km: 40, run_km: 10 },
+  { id: 'half', swim_km: 1.9, bike_km: 90, run_km: 21.1 },
+  { id: 'full', swim_km: 3.8, bike_km: 180, run_km: 42.2 },
+]
+
+/** The sports of each discipline, as the server sets them, in the order bike, run, swim. */
+const DISCIPLINE_SPORTS: Record<GoalDiscipline, PracticedSport[]> = {
+  cycling: ['bike'],
+  running: ['run'],
+  swimming: ['swim'],
+  triathlon: ['bike', 'run', 'swim'],
+}
+
+function goalOf(
+  one: StoredEvent,
+  events: StoredEvent[],
+  practiced: PracticedSport[],
+): Goal {
   const state = stateOf(one)
+  const sports = DISCIPLINE_SPORTS[one.discipline]
   return {
     id: one.id,
     type: 'event',
     state,
     name: one.name,
-    discipline: 'cycling',
-    sports: ['bike'],
+    discipline: one.discipline,
+    sports,
+    format: one.format,
+    legs: one.legs,
     date: one.date,
     distance_km: one.distance_km,
     duration: one.duration === null ? null : durationText(one.duration),
@@ -2426,33 +2521,44 @@ function goalOf(one: StoredEvent, events: StoredEvent[]): Goal {
       state === 'set_aside' &&
       one.date >= dayBefore(0) &&
       eventInForce(events) === undefined,
+    // Worked out when read, from the profile of the scene.
+    not_practiced: sports.filter((sport) => !practiced.includes(sport)),
   }
 }
 
 const hasAthlete = (inputs: Inputs, history: History) =>
   inputs !== 'none' && anythingIn(syncOf(history))
 
-function goals(inputs: Inputs, history: History): Goals {
+function goals(
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): Goals {
   if (!hasAthlete(inputs, history)) {
     return {
       today: null,
       last_day: null,
       bounds: GOAL_BOUNDS,
+      formats: GOAL_FORMATS,
       in_force: null,
       earlier: [],
     }
   }
   const events = eventsOf(inputs)
   const current = eventInForce(events)
+  const practiced = profile(inputs, sportScene, history).sports
   return {
     today: dayBefore(0),
     last_day: dayBefore(-GOAL_LAST_DAY_AHEAD),
     bounds: GOAL_BOUNDS,
-    in_force: current ? goalOf(current, events) : BASE_GOAL,
+    formats: GOAL_FORMATS,
+    in_force: current
+      ? goalOf(current, events, practiced)
+      : { ...BASE_GOAL, sports: practiced },
     earlier: events
       .filter((one) => one !== current)
       .sort((a, b) => b.date.localeCompare(a.date) || b.made - a.made)
-      .map((one) => goalOf(one, events)),
+      .map((one) => goalOf(one, events, practiced)),
   }
 }
 
@@ -2480,7 +2586,7 @@ function checkedEvent(
   if (
     said === null ||
     said.type !== 'event' ||
-    said.discipline !== 'cycling' ||
+    !(said.discipline !== undefined && said.discipline in DISCIPLINE_SPORTS) ||
     typeof said.name !== 'string' ||
     typeof said.date !== 'string' ||
     !A_DAY.test(said.date)
@@ -2501,16 +2607,66 @@ function checkedEvent(
   if (said.date > dayBefore(-GOAL_LAST_DAY_AHEAD)) {
     return refuse('An event can be at most two years ahead')
   }
-  const distance = said.distance_km ?? null
+  const within = (km: number, min: number, max: number) =>
+    Number.isFinite(km) && km >= min && km <= max
   const durationSaid = said.duration?.trim() ?? null
-  if (distance === null && durationSaid === null) {
-    return refuse('An event needs a distance or a duration')
-  }
-  if (
-    distance !== null &&
-    !(Number.isFinite(distance) && distance >= 1 && distance <= 1000)
-  ) {
-    return refuse('The distance has to be between 1 and 1,000 km')
+  let format: TriathlonFormat | null = null
+  let legs: TriathlonLegs | null = null
+  let distance: number | null
+  if (said.discipline === 'triathlon') {
+    // A triathlon's distance is not read: it is its legs added up.
+    format = said.format ?? null
+    if (format === null) return refuse('A triathlon needs a format')
+    if (format === 'custom') {
+      const sent = said.legs ?? null
+      if (
+        sent === null ||
+        sent.swim_km == null ||
+        sent.bike_km == null ||
+        sent.run_km == null
+      ) {
+        return refuse('A custom triathlon needs the distance of each leg')
+      }
+      if (!within(sent.swim_km, 0.1, 100)) {
+        return refuse('The swim has to be between 0.1 and 100 km')
+      }
+      if (!within(sent.bike_km, 1, 1000)) {
+        return refuse('The ride has to be between 1 and 1,000 km')
+      }
+      if (!within(sent.run_km, 1, 1000)) {
+        return refuse('The run has to be between 1 and 1,000 km')
+      }
+      // Kept to the metre, as the server keeps them.
+      const metre = (km: number) => Math.round(km * 1000) / 1000
+      legs = {
+        swim_km: metre(sent.swim_km),
+        bike_km: metre(sent.bike_km),
+        run_km: metre(sent.run_km),
+      }
+    } else {
+      const named = GOAL_FORMATS.find((one) => one.id === format)!
+      legs = {
+        swim_km: named.swim_km,
+        bike_km: named.bike_km,
+        run_km: named.run_km,
+      }
+    }
+    distance = legsAddedUp(legs)
+  } else {
+    // Another discipline's format and legs are not read.
+    distance = said.distance_km ?? null
+    if (distance === null && durationSaid === null) {
+      return refuse('An event needs a distance or a duration')
+    }
+    if (said.discipline === 'swimming') {
+      if (distance !== null && !within(distance, 0.1, 100)) {
+        return refuse('The distance of a swim has to be between 0.1 and 100 km')
+      }
+    } else if (distance !== null && !within(distance, 1, 1000)) {
+      return refuse('The distance has to be between 1 and 1,000 km')
+    }
+    // Kept to the metre, as the server keeps it.
+    distance = distance === null ? null : Math.round(distance * 1000) / 1000
   }
   let duration: number | null = null
   if (durationSaid !== null) {
@@ -2526,10 +2682,11 @@ function checkedEvent(
   return {
     event: {
       name,
+      discipline: said.discipline,
+      format,
+      legs,
       date: said.date,
-      // Kept to the metre, as the server keeps it.
-      distance_km:
-        distance === null ? null : Math.round(distance * 1000) / 1000,
+      distance_km: distance,
       duration,
       priority: said.priority ?? 'A',
     },
@@ -2541,6 +2698,9 @@ const sameEvent = (
   event: Omit<StoredEvent, 'id' | 'status' | 'made'>,
 ) =>
   one.name === event.name &&
+  one.discipline === event.discipline &&
+  one.format === event.format &&
+  JSON.stringify(one.legs) === JSON.stringify(event.legs) &&
   one.date === event.date &&
   one.distance_km === event.distance_km &&
   one.duration === event.duration &&
@@ -2549,6 +2709,7 @@ const sameEvent = (
 function setGoal(
   body: unknown,
   inputs: Inputs,
+  sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
@@ -2559,7 +2720,7 @@ function setGoal(
   if (current) {
     // The same event again writes nothing: safe to send twice.
     if (sameEvent(current, checked.event)) {
-      return { status: 200, body: goals(inputs, history) }
+      return { status: 200, body: goals(inputs, sportScene, history) }
     }
     return ALREADY_AN_EVENT
   }
@@ -2570,13 +2731,14 @@ function setGoal(
     status: 'active',
     made: eventsMade,
   })
-  return { status: 200, body: goals(inputs, history) }
+  return { status: 200, body: goals(inputs, sportScene, history) }
 }
 
 function changeGoal(
   id: string,
   body: unknown,
   inputs: Inputs,
+  sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
@@ -2601,7 +2763,7 @@ function changeGoal(
     return ALREADY_AN_EVENT
   }
   Object.assign(one, checked.event, { status })
-  return { status: 200, body: goals(inputs, history) }
+  return { status: 200, body: goals(inputs, sportScene, history) }
 }
 
 // --- availability ------------------------------------------------------------------------------
@@ -2677,6 +2839,7 @@ const inventedWeek = (): AvailabilityDay[] => [
 function freshWeek(inputs: Inputs): StoredWeek {
   switch (inputs) {
     case 'set':
+    case 'triathlon':
       return {
         week: inventedWeek(),
         max_sessions_per_day: 2,
@@ -2873,6 +3036,7 @@ const OVERRIDE_DAYS_AHEAD = 365
 function freshOverrides(inputs: Inputs): AvailabilityOverride[] {
   switch (inputs) {
     case 'set':
+    case 'triathlon':
       return [
         { date: dayBefore(-3), windows: [] },
         {
@@ -2999,12 +3163,16 @@ function changeOverride(
  * The athlete's preferences, under the same scenes:
  *
  *   (none), set   the long ride on Saturday, rest on Monday, the long run on
- *                 Thursday, easy rides on the trainer, and a brick on
- *                 Saturday: bike, then run
+ *                 Thursday, easy rides on the trainer, a brick on
+ *                 Saturday: bike, then run, and a split of 45, 35 and 20
+ *                 percent for the bike, the run and the swim
  *   earlier       the long ride on Sunday, rest on Friday, no day for the long
- *                 run, easy rides outdoors
+ *                 run, easy rides outdoors, a split of 60 and 40 percent for
+ *                 the bike and the run: under `sports=all`, which names three
+ *                 sports, it is shown and said not to be read
+ *                 (`/settings?inputs=earlier&sports=all`)
  *   first         the defaults: no day for any, easy rides on the trainer,
- *                 no brick
+ *                 no brick, no split
  *   none          no athlete yet: the defaults, and the write refused
  *
  * Settings shows the long run's day only when the profile names the run: with
@@ -3018,8 +3186,15 @@ function changeOverride(
  * rest day on one day, then the long run on the rest day, on the long ride's
  * day and on the day after the long ride (Sunday's being Monday), then a brick
  * on the rest day, one on the long ride's day with no ride, and one on the long
- * run's day that is not a swim and then a run. As on the server, a body without
- * the long run's day or the bricks means none.
+ * run's day that is not a swim and then a run, then a split off the steps of
+ * 5 (or not whole), with a share below 10, or not adding up to 100. As on the
+ * server, a body without the long run's day, the bricks or the split means
+ * none. The split is read when it names exactly the profile's sports (all
+ * three under `sports=all`), and the form starts from the server's shares of
+ * the profile's sports on the steps. The split's part is shown, like the
+ * bricks, only when the profile names two sports or more; otherwise the form
+ * sends the split back as stored. The triathlon scene's preferences are the
+ * set scene's.
  */
 
 const DEFAULT_PREFERENCES: PreferencesSent = {
@@ -3028,17 +3203,20 @@ const DEFAULT_PREFERENCES: PreferencesSent = {
   easy_rides: 'trainer',
   long_run_day: null,
   bricks: {},
+  split: null,
 }
 
 function freshPreferences(inputs: Inputs): PreferencesSent {
   switch (inputs) {
     case 'set':
+    case 'triathlon':
       return {
         long_ride_day: 'sat',
         rest_day: 'mon',
         easy_rides: 'trainer',
         long_run_day: 'thu',
         bricks: { sat: 'bike_run' },
+        split: { bike: 45, run: 35, swim: 20 },
       }
     case 'earlier':
       return {
@@ -3047,6 +3225,7 @@ function freshPreferences(inputs: Inputs): PreferencesSent {
         easy_rides: 'outdoor',
         long_run_day: null,
         bricks: {},
+        split: { bike: 60, run: 40 },
       }
     default:
       return { ...DEFAULT_PREFERENCES }
@@ -3064,11 +3243,69 @@ function preferencesOf(inputs: Inputs): PreferencesSent {
   return found
 }
 
-function preferences(inputs: Inputs, history: History): Preferences {
+/**
+ * What the form starts from with no split, by the profile's sports: what the
+ * server answers, the planner's 50, 30 and 20 rescaled and put on the steps.
+ */
+const SPLIT_STARTS: Record<string, SplitShare[]> = {
+  bike: [{ sport: 'bike', percent: 100 }],
+  run: [{ sport: 'run', percent: 100 }],
+  swim: [{ sport: 'swim', percent: 100 }],
+  'bike run': [
+    { sport: 'bike', percent: 65 },
+    { sport: 'run', percent: 35 },
+  ],
+  'bike swim': [
+    { sport: 'bike', percent: 70 },
+    { sport: 'swim', percent: 30 },
+  ],
+  'run swim': [
+    { sport: 'run', percent: 60 },
+    { sport: 'swim', percent: 40 },
+  ],
+  'bike run swim': [
+    { sport: 'bike', percent: 50 },
+    { sport: 'run', percent: 30 },
+    { sport: 'swim', percent: 20 },
+  ],
+}
+
+function preferences(
+  inputs: Inputs,
+  sportScene: SportScene,
+  history: History,
+): Preferences {
+  const rules = { split_rules: { step: 5, least: 10 } }
   if (!hasAthlete(inputs, history)) {
-    return { athlete: false, ...DEFAULT_PREFERENCES }
+    return {
+      athlete: false,
+      ...DEFAULT_PREFERENCES,
+      split: null,
+      split_read: false,
+      ...rules,
+      split_start: [],
+    }
   }
-  return { athlete: true, ...preferencesOf(inputs) }
+  const stored = preferencesOf(inputs)
+  const sports = profile(inputs, sportScene, history).sports
+  // The stored split in the order bike, run, swim, as the server answers it.
+  const split =
+    stored.split === null
+      ? null
+      : WINDOW_SPORTS.flatMap((sport) => {
+          const percent = stored.split?.[sport]
+          return percent === undefined ? [] : [{ sport, percent }]
+        })
+  return {
+    athlete: true,
+    ...stored,
+    split,
+    split_read:
+      split !== null &&
+      split.map(({ sport }) => sport).join(' ') === sports.join(' '),
+    ...rules,
+    split_start: SPLIT_STARTS[sports.join(' ')] ?? [],
+  }
 }
 
 const isDayOrNone = (day: unknown) =>
@@ -3104,6 +3341,33 @@ const bricksInOrder = (bricks: Bricks): Bricks =>
       return kind === undefined ? [] : [[day, kind]]
     }),
   )
+
+/** Whether a body's split is null or an object of sport to number, as the server takes. */
+const isSplitOrNone = (split: unknown) =>
+  split === null ||
+  (typeof split === 'object' &&
+    !Array.isArray(split) &&
+    Object.entries(split).every(
+      ([sport, share]) =>
+        WINDOW_SPORTS.includes(sport as WindowSport) &&
+        typeof share === 'number',
+    ))
+
+/** The server's refusal of a split, the first that applies, or null. */
+function refusalOfSplit(split: PreferencesSent['split']): string | null {
+  if (split === null) return null
+  const shares = Object.values(split)
+  if (!shares.every((share) => Number.isInteger(share) && share % 5 === 0)) {
+    return "A sport's share is not on the split's steps"
+  }
+  if (shares.some((share) => share < 10)) {
+    return "A sport's share is below the least a sport keeps"
+  }
+  if (shares.reduce((sum, share) => sum + share, 0) !== 100) {
+    return 'The shares of the split do not add up to the whole week'
+  }
+  return null
+}
 
 /** The server's refusal of the days, the first that applies, or null. */
 function refusalOfDays(said: PreferencesSent): string | null {
@@ -3145,6 +3409,7 @@ function refusalOfDays(said: PreferencesSent): string | null {
 function savePreferences(
   body: unknown,
   inputs: Inputs,
+  sportScene: SportScene,
   history: History,
 ): { status: number; body: unknown } {
   if (!hasAthlete(inputs, history)) return NO_ATHLETE
@@ -3156,7 +3421,8 @@ function savePreferences(
     !isDayOrNone(sent.rest_day) ||
     (sent.easy_rides !== 'trainer' && sent.easy_rides !== 'outdoor') ||
     !(sent.long_run_day === undefined || isDayOrNone(sent.long_run_day)) ||
-    !(sent.bricks === undefined || areBricks(sent.bricks))
+    !(sent.bricks === undefined || areBricks(sent.bricks)) ||
+    !(sent.split === undefined || isSplitOrNone(sent.split))
   ) {
     // The framework's own answer to a body it cannot read: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not preferences' }] } }
@@ -3168,13 +3434,15 @@ function savePreferences(
     // Absent is none, as on the server.
     long_run_day: sent.long_run_day ?? null,
     bricks: bricksInOrder(sent.bricks ?? {}),
+    split: sent.split ?? null,
   }
-  const refusal = refusalOfDays(said)
+  // The split after the days and the bricks, as on the server.
+  const refusal = refusalOfDays(said) ?? refusalOfSplit(said.split)
   if (refusal !== null) {
     return { status: 422, body: { detail: refusal } }
   }
   storedPreferences.set(inputs, said)
-  return { status: 200, body: preferences(inputs, history) }
+  return { status: 200, body: preferences(inputs, sportScene, history) }
 }
 
 // --- profile -----------------------------------------------------------------------------------
@@ -3883,8 +4151,9 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *   refused          nothing missing and no plan; Generate is refused with
  *                    the server's sentence of a week no attempt passes
  *   marked           a plan whose week is above its target, with a phase in
- *                    which no week can be built, thresholds changed since and
- *                    the methodology's file changed
+ *                    which no week can be built, thresholds changed since,
+ *                    the event changed since (`event_changed`) and the
+ *                    methodology's file changed
  *   begun            the plan's week is the running one, with no event;
  *                    next week is not planned
  *   no-athlete       nothing has come in yet
@@ -3893,7 +4162,11 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    swims in the pool, its by-sport sums and the threshold
  *                    pace and CSS it was made with; Generate again makes it
  *                    anew. Its sessions' pages show paces, and one swim step
- *                    by distance (`/calendar/planned/<id>?plan=triathlon`)
+ *                    by distance (`/calendar/planned/<id>?plan=triathlon`).
+ *                    It was made with the athlete's own split of 45, 35 and 20
+ *                    percent (`own_split`, on the plan and on its week), and
+ *                    its brief's split starts from that split (`source` is
+ *                    `athlete`); made again, it keeps it
  *   brick            the triathlon scene's plan whose week has a brick of a
  *                    ride then a run on Saturday, the long ride and a 30
  *                    minute run that starts the minute it ends, the long run
@@ -4225,6 +4498,7 @@ function plannedWeek(
     sessions,
     left_out: [],
     brief: null,
+    own_split: null,
     edited: false,
     warnings: [],
   }
@@ -4452,6 +4726,7 @@ function severalSportsWeek(
     sessions,
     left_out: leftOut,
     brief: null,
+    own_split: null,
     edited: false,
     warnings: [],
   }
@@ -4663,6 +4938,24 @@ function removedWeek(monday: string, madeOn: string): PlannedWeek {
   }
 }
 
+/** The athlete's own split of the triathlon scene, as the plan's copy holds it. */
+const OWN_SPLIT: SplitShare[] = [
+  { sport: 'bike', percent: 45 },
+  { sport: 'run', percent: 35 },
+  { sport: 'swim', percent: 20 },
+]
+
+/** The triathlon scene's plan and week as made with the athlete's own split. */
+function withOwnSplit(
+  plan: StoredPlan,
+  week: PlannedWeek,
+): [StoredPlan, PlannedWeek] {
+  return [
+    { ...plan, made_from: { ...plan.made_from, own_split: OWN_SPLIT } },
+    { ...week, own_split: OWN_SPLIT },
+  ]
+}
+
 /** The session the `history` scene's week had added, on its Friday at 18:00. */
 function addedSwim(monday: string): PlanSession {
   const serial = (startOf(monday) / DAY_MS) * 10 + 100
@@ -4833,7 +5126,9 @@ function planTowardsEvent(
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
+      own_split: null,
       thresholds_changed: marked,
+      event_changed: marked,
     },
   }
 }
@@ -4884,8 +5179,12 @@ function freshPlan(scene: PlanScene): PlanState {
       // Made on the Friday before its week.
       return keep(planOfBase(thisMonday, daysAfter(thisMonday, -3)), false)
     case 'triathlon': {
-      const plan = triathlonPlan(nextMonday, dayBefore(1))
-      weeks.set(nextMonday, triathlonWeek(nextMonday, plan.made_on))
+      const made = triathlonPlan(nextMonday, dayBefore(1))
+      const [plan, week] = withOwnSplit(
+        made,
+        triathlonWeek(nextMonday, made.made_on),
+      )
+      weeks.set(nextMonday, week)
       return { plan, weeks }
     }
     case 'brick': {
@@ -5062,8 +5361,11 @@ function generate(
           : planTowardsEvent(monday, dayBefore(0), false)
   const made = madeWeekOf(scene, monday)
   // The brief sent is kept with the plan, and the week says what it set.
-  const week = brief === null ? made : withBrief(made, brief, scene)
-  state.plan = withTargetOf(plan, week)
+  const briefed = brief === null ? made : withBrief(made, brief, scene)
+  // The triathlon scene's plan is made with the athlete's own split.
+  const [ownPlan, week] =
+    scene === 'triathlon' ? withOwnSplit(plan, briefed) : [plan, briefed]
+  state.plan = withTargetOf(ownPlan, week)
   historyGenerated(scene, replaced, week)
   state.weeks.set(monday, week)
   return { status: 200, body: planAnswer(scene, methodology, inputs, history) }
@@ -5171,6 +5473,7 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
         least: 10,
         methodology: [{ sport: 'bike', share: 1 }],
         suggested: [{ sport: 'bike', percent: 100 }],
+        source: 'default',
       },
       bricks: [],
       days: WEEKDAYS.map((day) => ({
@@ -5213,20 +5516,34 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     sports: ['bike', 'run', 'swim'],
     refused: null,
     load: { methodology: 500, set_by: 'progression', most: 540 },
-    split: {
-      step: 5,
-      least: 10,
-      methodology: [
-        { sport: 'bike', share: 0.5 },
-        { sport: 'run', share: 0.35 },
-        { sport: 'swim', share: 0.15 },
-      ],
-      suggested: [
-        { sport: 'bike', percent: 50 },
-        { sport: 'run', percent: 35 },
-        { sport: 'swim', percent: 15 },
-      ],
-    },
+    // The triathlon scene's week aims at the athlete's own split.
+    split:
+      scene === 'triathlon'
+        ? {
+            step: 5,
+            least: 10,
+            methodology: OWN_SPLIT.map(({ sport, percent }) => ({
+              sport,
+              share: percent / 100,
+            })),
+            suggested: OWN_SPLIT,
+            source: 'athlete',
+          }
+        : {
+            step: 5,
+            least: 10,
+            methodology: [
+              { sport: 'bike', share: 0.5 },
+              { sport: 'run', share: 0.35 },
+              { sport: 'swim', share: 0.15 },
+            ],
+            suggested: [
+              { sport: 'bike', percent: 50 },
+              { sport: 'run', percent: 35 },
+              { sport: 'swim', percent: 15 },
+            ],
+            source: 'default',
+          },
     bricks: withBricks(scene)
       ? [
           {
@@ -7518,10 +7835,10 @@ const COACH_SAYS = {
 const SENT_TO_PROVIDER = [
   'Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.',
   "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
-  "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, distance and duration.",
+  "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, and your next event with its name, day, discipline, a triathlon's format and legs, distance and duration.",
   "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, and whether a generated week was changed by hand and the rules it breaks.",
   "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, why it was planned, and the thresholds it was made with, the run's LTHR among them when the plan read it.",
-  "When it reads your plan: its phases, each week's kind and target load, your event's name and day, what the plan was made from, the brief its generated week was made with, who filled it and the reason given, and whether the week Generate makes now is planned and changed by hand.",
+  "When it reads your plan: its phases, each week's kind and target load, your event's name and day, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, and whether the week Generate makes now is planned and changed by hand.",
   'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, and its copies.',
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with its phases, distribution, templates, rules and sources.",
@@ -8663,7 +8980,9 @@ function answer(
   const chosen = A_CHOICE.exec(route)
   if (chosen) return choose(chosen[1] ?? '', sent, scene)
   const changed = A_GOAL.exec(route)
-  if (changed) return changeGoal(changed[1] ?? '', sent, inputs, history)
+  if (changed) {
+    return changeGoal(changed[1] ?? '', sent, inputs, sportScene, history)
+  }
   const aMethodology = A_METHODOLOGY.exec(route)
   if (aMethodology) {
     return methodologyDetail(decodeURIComponent(aMethodology[1] ?? ''))
@@ -8745,9 +9064,9 @@ function answer(
     case 'GET /api/v1/athlete/thresholds/intervals':
       return { status: 200, body: thresholdsAtIntervals }
     case 'GET /api/v1/goals':
-      return { status: 200, body: goals(inputs, history) }
+      return { status: 200, body: goals(inputs, sportScene, history) }
     case 'POST /api/v1/goals':
-      return setGoal(sent, inputs, history)
+      return setGoal(sent, inputs, sportScene, history)
     case 'GET /api/v1/availability':
       return { status: 200, body: availability(inputs, history) }
     case 'PUT /api/v1/availability':
@@ -8755,9 +9074,9 @@ function answer(
     case 'GET /api/v1/availability/overrides':
       return { status: 200, body: overrides(inputs, history) }
     case 'GET /api/v1/preferences':
-      return { status: 200, body: preferences(inputs, history) }
+      return { status: 200, body: preferences(inputs, sportScene, history) }
     case 'PUT /api/v1/preferences':
-      return savePreferences(sent, inputs, history)
+      return savePreferences(sent, inputs, sportScene, history)
     case 'GET /api/v1/methodologies':
       return {
         status: 200,

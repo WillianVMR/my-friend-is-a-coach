@@ -51,6 +51,7 @@ sessions' minutes and E the easy riding's, the week T = K + E:
 
 from dataclasses import replace
 from datetime import date, time
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -676,3 +677,99 @@ def test_a_run_or_swim_threshold_missing_is_why_every_ceiling_is_zero(
             sports=sports,
         )
         assert reason == Refusal(case=case, sentence=sentence, broken=())
+
+
+# --- the athlete's own split (events, stage 3) ----------------------------------------
+
+# 20 %, 20 % and 60 % of the bike, the run and the swim.
+TOWARD_THE_SWIM: dict[Sport, Fraction] = {
+    "bike": Fraction(1, 5),
+    "run": Fraction(1, 5),
+    "swim": Fraction(3, 5),
+}
+
+
+@pytest.mark.parametrize("phase", PHASE_NAMES)
+def test_the_ceiling_with_the_athletes_split_is_the_heaviest_week_built_with_it(
+    phase: PhaseName,
+) -> None:
+    # The ceiling's week carries the split, and the ceiling is the heaviest week the
+    # builder makes with it, worked out here apart from `heaviest`.
+    given = replace(triathlete_week(phase, PACES, EVERY), shares=TOWARD_THE_SWIM)
+    weeks = []
+    for first in range(len(key_cycle(given.methodology.phase(phase), EVERY))):
+        answer = weeks_by_count(given, target=None, judge_ramp=False, first=first)
+        assert not isinstance(answer, Refusal)
+        weeks += [one.built.load for one in answer if one.built is not None]
+
+    found = ceilings(
+        methodology=polarized(),
+        template=SIX_WINDOWS,
+        limits=NO_LIMIT,
+        preferences=TRIATHLETE_WISHES,
+        snapshot=PACES,
+        levels={},
+        sports=EVERY,
+        shares=TOWARD_THE_SWIM,
+    )
+
+    assert found[phase] == max(weeks)
+    assert (
+        ceiling_inputs(
+            phase,
+            monday=CEILING_MONDAY,
+            methodology=polarized(),
+            template=SIX_WINDOWS,
+            limits=NO_LIMIT,
+            preferences=TRIATHLETE_WISHES,
+            snapshot=PACES,
+            levels={},
+            sports=EVERY,
+            shares=TOWARD_THE_SWIM,
+        )
+        == given
+    )
+
+
+def test_the_default_shares_as_the_athletes_give_the_ceilings_none_gives() -> None:
+    # 50 %, 30 % and 20 % are `SHARES` itself.
+    default: dict[Sport, Fraction] = {
+        "bike": Fraction(1, 2),
+        "run": Fraction(3, 10),
+        "swim": Fraction(1, 5),
+    }
+
+    assert triathlete_ceilings(PACES, EVERY) == ceilings(
+        methodology=polarized(),
+        template=SIX_WINDOWS,
+        limits=NO_LIMIT,
+        preferences=TRIATHLETE_WISHES,
+        snapshot=PACES,
+        levels={},
+        sports=EVERY,
+        shares=default,
+    )
+
+
+def test_every_way_into_the_ceilings_holds_the_split_to_the_week() -> None:
+    # Shares of the bike and the run alone, for a week of three sports: each function
+    # gives them to the week it builds, which refuses them.
+    shares: dict[Sport, Fraction] = {"bike": Fraction(1, 2), "run": Fraction(1, 2)}
+    rest: dict[str, Any] = {
+        "methodology": polarized(),
+        "template": SIX_WINDOWS,
+        "limits": NO_LIMIT,
+        "preferences": TRIATHLETE_WISHES,
+        "snapshot": PACES,
+        "levels": {},
+        "sports": EVERY,
+        "shares": shares,
+    }
+    with pytest.raises(ValueError, match="every sport of the week"):
+        ceiling_inputs("build", monday=CEILING_MONDAY, **rest)
+    with pytest.raises(ValueError, match="every sport of the week"):
+        ceilings(**rest)
+    with pytest.raises(ValueError, match="every sport of the week"):
+        ceilings_on(CEILING_MONDAY, **rest)
+    with pytest.raises(ValueError, match="every sport of the week"):
+        why_empty("build", **rest)
