@@ -1,15 +1,16 @@
-import type { PlannedSport, WeekBriefSet } from '../../api/types'
+import type { DraftBrief, PlannedSport, WeekBriefSet } from '../../api/types'
 import { formatDuration, formatNumber } from '../../format'
 import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { BRICK_NAMES, LONG_NAMES, SPORT_NAMES, levelName } from './words'
 
 /**
  * A week's brief in lines, one for each part it set, in the words and the
- * order of the brief's form (the week brief, stage 3). Every value is the
- * server's.
+ * order of the brief's form (the week brief, stage 3). Planning lists a
+ * generated week's brief so, and the coach's panel a draft's (step C3 of the
+ * coach), from the same function. Every value is the server's.
  */
 
-/** The parts of a brief that are listed: all but who filled it and why. */
+/** The parts of a brief, as a generated week's and a coach's draft both hold them. */
 export type BriefParts = Pick<
   WeekBriefSet,
   'load' | 'split' | 'bricks' | 'days' | 'keys' | 'long'
@@ -19,6 +20,24 @@ export type BriefParts = Pick<
 export interface BriefLine {
   name: string
   value: string
+}
+
+/** A coach's draft's brief as the parts Planning lists: its long sessions' lengths are named otherwise. */
+export function partsOfDraft(brief: DraftBrief): BriefParts {
+  return {
+    load: brief.load,
+    split: brief.split,
+    bricks: brief.bricks,
+    days: brief.days,
+    keys: brief.keys,
+    long:
+      brief.long === null
+        ? null
+        : brief.long.map((one) => ({
+            sport: one.sport,
+            seconds: one.length_seconds,
+          })),
+  }
 }
 
 /** The days of a brief's sports by day, each with its sports in small letters. */
@@ -83,4 +102,28 @@ export function briefLines(brief: BriefParts): BriefLine[] {
     })
   }
   return lines
+}
+
+/**
+ * The names of the parts a brief left to the methodology, in the order of the
+ * brief's form, among those a week of the plan's sports has: the split and
+ * the bricks only for a plan of more than one sport, the long ride and the
+ * long run only for a plan with that sport. `sports` are the plan's sports as
+ * the server listed them with the week (`by_sport`), never worked out here.
+ */
+export function partsLeft(brief: BriefParts, sports: PlannedSport[]): string[] {
+  const several = sports.length > 1
+  const longs = brief.long ?? []
+  const left: string[] = []
+  if (brief.load === null) left.push('Load')
+  if (several && brief.split === null) left.push('Split')
+  if (several && brief.bricks === null) left.push('Bricks')
+  if (brief.days === null) left.push('Sports by day')
+  if (brief.keys === null) left.push('Key sessions')
+  for (const sport of ['bike', 'run'] as const) {
+    if (sports.includes(sport) && !longs.some((one) => one.sport === sport)) {
+      left.push(LONG_NAMES[sport])
+    }
+  }
+  return left
 }

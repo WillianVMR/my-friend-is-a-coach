@@ -211,10 +211,12 @@ export function CoachPanel({
   } else {
     body = (
       <Messages
+        conversationId={shownId}
         messages={conversation.data?.messages ?? []}
         live={live}
         notice={notice}
         onTryAgain={tryAgain}
+        onLeave={() => onClose(false)}
       />
     )
   }
