@@ -14381,7 +14381,7 @@ athlete on 2026-12-08).
     that its standing already says, and its link closes the panel; and the card's
     label "Not set:", which was "Left to the methodology:" until the merge of step
     15 of stage 3 made a split left out the athlete's own split or the default (a
-    ruling of the checker, 2026-12-09; the code follows this record).
+    ruling of the checker, 2026-12-09, `26fe7d5`).
   - **Found while building:** a draft's week has never begun when drafted, so the
     only thing in a draft's way is a locked session, and a begun week is refused at
     the route with Generate's own sentence; a draft stays `generated` while its
@@ -14408,10 +14408,19 @@ athlete on 2026-12-08).
     asked of the step: `with_no_brief` and `source` in `get_brief_options`
     (`e503e99`), a draft built with the athlete's own split as Generate builds
     (`08cf6be`), and the prompt's split made true to it (`15a3fc4`). Then this
-    record, in the spec, `CLAUDE.md`, the README and `.env.example`. After it, by
-    rulings of 2026-12-09: the card's label "Not set:", and the prompt's ceiling of
-    2,900 words with what it was silent on (15.4); this record is ahead of the code
-    in both until those commits land.
+    record, in the spec, `CLAUDE.md`, the README and `.env.example`. Main merged in a
+    third time, a week made again and thresholds applied (step 14 of stage 3, PR 61,
+    `9da43b2`): no conflict in the backend's code; the spec's sections 17 and 18 and
+    the type import of `words.ts` conflicted and were settled keeping both sides; main's hunks in `plan.py` and
+    `store.py` landed outside the functions C3 moved or added, so a draft gives
+    `HOLDS_LOCKED`'s new sentence and reads what Generate reads; and main's tests of
+    the two actions answer `GET /coach` as Planning's other tests do (`898f00a`), with
+    `get_plan`'s comment on `thresholds_changed` brought to main's rule (`7b2f4a1`).
+    Then, by rulings of 2026-12-09: the prompt's ceiling of 2,900 words with what it
+    was silent on, step 14's two actions among it (`6446a6c`, 15.4), and the card's
+    label "Not set:" (`26fe7d5`). Main merged in a fourth time, Pyramidal's coach
+    notes (PR 62, `e06d600`), its only conflicts in this spec, settled keeping both
+    sides; and this record brought up to the branch.
   - **How it was checked:** each piece's diff read by the checker and its checks run
     again at its hand-back: for piece 2, lint, format, types, 3,284 chat, API and
     planner tests with the one expected failure of the prompt's test, and the
@@ -14426,7 +14435,9 @@ athlete on 2026-12-08).
     admitted: in piece 1, the first two runs of new failing tests went into `tail`;
     none in any other piece or merge. No test reaches a model or Intervals.icu. The
     real-call check was not run in this step: it runs only on the athlete's yes for
-    that run, so the coach's **Verify** marks stay open (15.5).
+    that run, so the coach's **Verify** marks stay open (15.5). The checker's runs on
+    the final head, after the third and fourth merges of `main`, are recorded at
+    review.
   - **What it changed** for the rest of the application: `WeekBriefSet.by` and
     `get_plan`'s brief can say `coach`; `GET /coach/conversations/{id}` answers
     `drafts` on every message; `GET /coach` has two more sentences and two changed;
@@ -14434,16 +14445,14 @@ athlete on 2026-12-08).
     `GET /coach`; `askBesideThePlanAgain` asks every conversation again;
     `COACH_TOOL_ROUNDS` is 12 by default. No answer of another route changed, and
     no stored row: a plan's copy writes `brief_by` as before.
-  - **Risks:** R131 to R141, the numbers between R105 and R131 being held by other
-    steps not yet on `main`.
+  - **Risks:** R131 to R141, R106 to R120 being held by another lane's step not yet
+    on `main`.
   - **What is left:**
     - The real-call check's second and third questions, run by the checker on the
       athlete's yes for that run, and their output recorded in 15.5 (R74, R134).
     - The athlete's first real drafts on the deployed service, which settle whether
       12 tool rounds and 90 seconds hold a drafting turn (R134), with the stream's
       own marks (R69, R70, R90).
-    - Step 3.14's actions, "Make again" and "Apply thresholds", in the prompt once
-      that step is on `main` (R136).
     - The checker's look at the mock after this record, and the review report.
     - Open: R131 to R141.
 - Pyramidal's coach notes (a follow-up of step 18 of stage 3; 9.6, 15.4, 18), on
