@@ -14329,8 +14329,8 @@ athlete on 2026-12-08).
     progression on, as a load the athlete sets does (10.2). Earlier the same day,
     with the week brief and the rethink of planning: that a week has a brief, that
     an AI coach fills it, and what it may decide in it (D1, D2). On 2026-12-09, the
-    ceiling of the coach's instructions raised to 2,900 words, for what step 15 of
-    stage 3 added and the prompt was silent on (15.4).
+    ceiling of the coach's instructions raised to 2,900 words, for what steps 15 and
+    14 of stage 3 added and the prompt was silent on (15.4).
   - **Rulings of the orchestrator shown with the plan** (sections 6 and 10 of the
     design, after a cold read against `542c011`), which the athlete may overrule:
     the draft is a dry run of Generate's reading and plan, pure and with no lock, not
