@@ -42,7 +42,7 @@ from app.editing.commands import (
     change_of,
     sentence_of,
 )
-from app.editing.history import week_thresholds
+from app.editing.history import applied_thresholds, week_thresholds
 from app.editing.options import options
 from app.methodology.loader import LoadedMethodology, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate
@@ -738,6 +738,37 @@ def test_of_thresholds_applied_twice_the_newest_are_the_weeks() -> None:
     # The newest reverted, the one before it.
     changes = [applied(201, FIRST), applied(202, SECOND), a_revert(203, 202)]
     assert week_thresholds(PLAN, changes) == FIRST
+
+
+def test_whether_thresholds_were_applied_is_read_from_the_changes_alone() -> None:
+    skipped = (
+        an_id(201),
+        [SkipSession(an_id(1))],
+        Change(before=(with_snapshot(PLAN),), after=(with_snapshot(PLAN),)),
+    )
+
+    assert applied_thresholds([]) is None
+    assert applied_thresholds([skipped]) is None
+    assert applied_thresholds([applied(201, FIRST)]) == FIRST
+    assert applied_thresholds([applied(201, FIRST), a_revert(202, 201)]) is None
+    assert applied_thresholds([applied(201, FIRST), a_revert(202, 201), a_revert(203, 202)]) == (
+        FIRST
+    )
+    changes = [applied(201, FIRST), applied(202, SECOND), a_revert(203, 202)]
+    assert applied_thresholds(changes) == FIRST
+
+
+def test_an_apply_that_stands_is_said_even_on_the_plans_own_values() -> None:
+    # Said from the changes, never by comparing values: an apply whose thresholds are
+    # the plan's is still an apply that stands.
+    assert applied_thresholds([applied(201, PLAN)]) == PLAN
+
+
+def test_an_apply_holding_no_session_is_a_fault_of_the_caller() -> None:
+    empty = (an_id(201), [ApplyThreshold()], Change(before=(), after=()))
+
+    with pytest.raises(ValueError, match="holds the sessions it set"):
+        applied_thresholds([empty])
 
 
 # --- the options ----------------------------------------------------------------------------

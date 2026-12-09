@@ -5164,6 +5164,7 @@ function planTowardsEvent(
       threshold_pace: null,
       css: null,
       run_lthr: null,
+      thresholds_applied: false,
       reference_load: 352.5,
       fitness: 41.5,
       series_last_day: madeOn,
@@ -5360,6 +5361,9 @@ function planAnswer(
             is_next: state.plan.week_start === nextMonday,
             made_from: {
               ...state.plan.made_from,
+              // The week's thresholds: those applied, while an apply stands.
+              ...(thresholdsApplied(scene, state) ? THRESHOLDS_IN_FORCE : {}),
+              thresholds_applied: thresholdsApplied(scene, state),
               thresholds_changed: thresholdsOutdated(scene, state),
             },
           },
@@ -6097,10 +6101,21 @@ function thresholdsOutdated(scene: PlanScene, state: PlanState): boolean {
   if (state.plan === null || !state.plan.made_from.thresholds_changed) {
     return false
   }
+  return !thresholdsApplied(scene, state)
+}
+
+/**
+ * Whether thresholds were applied to the plan's week by a change that stands
+ * (not reverted): then "Made from" answers the thresholds applied, those in
+ * force, and says so. Only `thresholds` takes an apply, so every other scene
+ * answers false.
+ */
+function thresholdsApplied(scene: PlanScene, state: PlanState): boolean {
+  if (state.plan === null) return false
   const week = state.weeks.get(state.plan.week_start)
   return (
-    week === undefined ||
-    !currentChanges(scene, week).some(
+    week !== undefined &&
+    currentChanges(scene, week).some(
       (one) => one.kinds.includes('apply_threshold') && !one.reverted,
     )
   )

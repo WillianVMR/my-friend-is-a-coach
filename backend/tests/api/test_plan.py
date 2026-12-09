@@ -519,6 +519,9 @@ def expected_plan(made: MadePlan, *, made_on: str) -> dict[str, Any]:
             "css": None,
             # A plan of the bike alone reads no run's LTHR.
             "run_lthr": None,
+            # A plan just made has no "Apply thresholds" (the follow-up of step 14 of
+            # stage 3).
+            "thresholds_applied": False,
             "reference_load": inputs.reference_load,
             "fitness": inputs.fitness,
             "series_last_day": None
