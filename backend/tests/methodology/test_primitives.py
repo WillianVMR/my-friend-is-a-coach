@@ -243,6 +243,13 @@ def test_taper_gives_each_weeks_share_of_the_week_before_it() -> None:
     assert [taper().factor(week) for week in range(2)] == [0.75, 0.55]
 
 
+def test_taper_gives_the_factor_of_its_last_week() -> None:
+    # Factors 0.75 then 0.55: the last is 0.55; with one week of 0.4, 0.4.
+    assert taper().last_factor() == 0.55
+    assert taper(weeks=1, volume_factors=[0.4]).last_factor() == 0.4
+    assert taper(weeks=3, volume_factors=[0.8, 0.6, 0.3]).last_factor() == 0.3
+
+
 @pytest.mark.parametrize("week", [-1, 2])
 def test_taper_has_no_week_outside_it(week: int) -> None:
     with pytest.raises(ValueError, match="week"):

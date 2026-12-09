@@ -59,6 +59,7 @@ from app.methodology.schema import (
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
+from app.planner.events import closed_days, keys_given_up, light_days
 from app.planner.fill import BIKE as BIKE
 from app.planner.fill import (
     LONG_SPORTS,
@@ -75,7 +76,7 @@ from app.planner.fill import RUN_FILL_ENVIRONMENTS as RUN_FILL_ENVIRONMENTS
 from app.planner.fill import SPORTS as SPORTS
 from app.planner.fill import SWIM as SWIM
 from app.planner.fill import SWIM_FILL_ENVIRONMENTS as SWIM_FILL_ENVIRONMENTS
-from app.planner.model import PlannedSession, PlannedWeek, Snapshot
+from app.planner.model import EventDay, PlannedSession, PlannedWeek, Snapshot
 from app.planner.outline import OutlineWeek
 from app.planner.schedule import Finding, finding, free_windows, place_keys
 from app.planner.sessions import anchors, fill_session, key_session
@@ -213,6 +214,15 @@ class WeekInputs:
     comes first, then `shares`, then `SHARES`. Shares that do not name exactly the
     week's sports, hold one that is not a `Fraction` above 0, or do not add up to
     1 exactly are a ValueError.
+
+    `events` are the events near the week, by their day (`EventDay`, step 15 of
+    stage 3, part 2), none by default: the week is checked against them
+    (`WeekContext.events`), its count of key sessions gives up one for each B and
+    C event on its days (`_counts`), no key session and no brick goes on a lighter
+    day, and an easy session there lasts its least (`slots_by_sport`). The day of
+    a B or a C event is closed by the caller, as the store closes it: windows on
+    it, or events that are not a tuple of `EventDay`, are a ValueError. With no
+    event, or only events far from the week, it is built exactly as before them.
     """
 
     methodology: LoadedMethodology
@@ -228,6 +238,7 @@ class WeekInputs:
     brief: WeekBrief | None = None
     kept: tuple[PlannedSession, ...] = ()
     shares: Mapping[Sport, Fraction] | None = None
+    events: tuple[EventDay, ...] = ()
 
     def __post_init__(self) -> None:
         if not _in_sport_order(self.sports):
@@ -259,6 +270,17 @@ class WeekInputs:
                 raise ValueError("a week's kept session is on a day of the week")
         if self.shares is not None:
             _hold_shares(self.shares, self.sports)
+        hold_events(self.events, self.windows)
+
+
+def hold_events(events: object, windows: Mapping[date, Sequence[Window]]) -> None:
+    """Refuse, with a ValueError, events that are not a tuple of `EventDay`, and windows on
+    the day of a B or a C event (`closed_days`), which the caller closes
+    (`WeekInputs.events`, `app.planner.plan.PlanInputs.events`)."""
+    if not isinstance(events, tuple) or not all(isinstance(one, EventDay) for one in events):
+        raise ValueError("the events are a tuple of EventDay")
+    if any(windows.get(day) for day in closed_days(events)):
+        raise ValueError("the day of a B or a C event has no window")
 
 
 def _hold_shares(shares: Mapping[Sport, Fraction], sports: tuple[Sport, ...]) -> None:
@@ -520,20 +542,24 @@ def key_cycle(phase: Methodology, sports: Sequence[Sport]) -> tuple[KeyTemplate,
     )
 
 
-def _counts(phase: Methodology, planned_days: int, sports: Sequence[Sport]) -> list[int]:
+def _counts(
+    phase: Methodology, planned_days: int, sports: Sequence[Sport], given_up: int = 0
+) -> list[int]:
     """The counts of key sessions tried, from the most down to the least.
 
     The most is the lower of `per_week.max` and the sum of `per_sport_max` over
     the sports of the cycle (`key_cycle`), a sport it does not name counting 0;
     the least is `per_week.min`, or 0 in a week of fewer than seven planned
-    days, which W-KEYS does not hold to its least (spec 11.1). When the most is
+    days, which W-KEYS does not hold to its least (spec 11.1). Both are lowered
+    by `given_up`, the key sessions the B and C events on the week's days stand
+    for (`keys_given_up`; step 15 of stage 3), never below 0. When the most is
     under the least, only the most. For the bike alone, the most is the lower
     of `per_week.max` and the bike's `per_sport_max`.
     """
     bounds = phase.key_sessions
     reachable = sum(bounds.per_sport_max.get(one, 0) for one in _cycle_sports(phase, sports))
-    most = min(bounds.per_week.max, reachable)
-    least = bounds.per_week.min if planned_days == DAYS_IN_A_WEEK else 0
+    most = max(min(bounds.per_week.max, reachable) - given_up, 0)
+    least = max((bounds.per_week.min if planned_days == DAYS_IN_A_WEEK else 0) - given_up, 0)
     if most < least:
         return [most]
     return list(range(most, least - 1, -1))
@@ -668,6 +694,15 @@ class _Easy:
     brick's main leg no length leaves the brick with a leg missing, which
     S-BRICK finds, so a held brick is whole in every week built.
 
+    The lighter days before a B event (`light_days` of the week's events; step 15
+    of stage 3) hold slots that last exactly their least (`slots_by_sport`), and
+    a long session a brief asks of a sport whose first slot is on one is laid out
+    by no amount: there is then no state, as for a long session that fits no slot.
+    A sport whose first slot is on a lighter day, which happens only when every
+    slot of it is on one, has no long session that week: its easy sessions are
+    all `fill` (`sessions`, ruling 18 of step 15 of stage 3), with the same slots
+    and lengths as otherwise.
+
     `keys` are the key sessions as placed and then the week's kept sessions
     (`WeekInputs.kept`, step 14 of stage 3): a kept session counts wherever a
     placed key session does, its time of its sport, its load of the week, a
@@ -751,6 +786,11 @@ class _Easy:
         if (sport, seconds) not in self._lengths:
             of_sport = [one for one in self.keys if one.sport == sport]
             slots = self.slots[sport]
+            if sport in self.long and slots and slots[0].day in light_days(self.inputs.events):
+                # A long session asked never lands on a lighter day (step 15 of stage
+                # 3): with the sport's first slot on one, no amount lays it out.
+                self._lengths[(sport, seconds)] = None
+                return None
             self._lengths[(sport, seconds)] = allocate(
                 slots,
                 seconds,
@@ -877,6 +917,7 @@ class _Easy:
         after the main leg starting when it ends in this state."""
         easy: list[PlannedSession] = []
         laid: dict[Sport, tuple[int, ...]] = {}
+        lighter = light_days(self.inputs.events)
         for sport, seconds in zip(self.sports, state, strict=True):
             if seconds == 0:
                 continue
@@ -885,12 +926,18 @@ class _Easy:
                 # Cannot happen: a state holds only amounts the slots lay out.
                 raise ValueError("a state holds only amounts the slots lay out")
             laid[sport] = lengths
+            slots = self.slots[sport]
             easy.extend(
                 fill_sessions(
-                    self.slots[sport],
+                    slots,
                     lengths,
                     self.inputs.snapshot,
-                    can_be_long=sport in LONG_SPORTS and sport not in self.long_kept,
+                    # A session on a lighter day is never the week's long one (ruling
+                    # 18 of step 15 of stage 3): with the sport's first slot on one,
+                    # every easy session of the sport is `fill`.
+                    can_be_long=sport in LONG_SPORTS
+                    and sport not in self.long_kept
+                    and slots[0].day not in lighter,
                     kept_easy=sum(1 for one in self.keys if one.sport == sport and not one.key),
                 )
             )
@@ -1086,6 +1133,7 @@ def _count_week(
             before=[one for one in inputs.before if one.day < monday],
             bricks=held,
             shares=shares,
+            lighter=light_days(inputs.events),
             kept=kept,
         ),
         target=target,
@@ -1263,7 +1311,8 @@ def weeks_by_count(
     0. Only the week's first `planned_days` days are planned, and only their
        windows are read; every bound comes from the merged view of its phase.
     1. Thresholds (`_thresholds`).
-    2. The counts (`_counts`).
+    2. The counts (`_counts`), one key session fewer, most and least, for each
+       B and C event on the week's days (step 15 of stage 3).
     3. For a count k: k templates of the cycle, walked from `first` on,
        wrapping round, a template skipped when its sport already has its
        `per_sport_max` (`_choose`); each at its level (`level_of`), made by
@@ -1347,6 +1396,7 @@ def weeks_by_count(
         fitness_before=inputs.fitness_before,
         before=inputs.before,
         planned_days=inputs.week.planned_days,
+        events=inputs.events,
     )
     by_count = _asked_keys(phase, inputs)
     if by_count is None:
@@ -1360,7 +1410,12 @@ def weeks_by_count(
                 (one, level_of(one, inputs.levels))
                 for one in _choose(cycle, first, count, phase.key_sessions.per_sport_max)
             ]
-            for count in _counts(phase, inputs.week.planned_days, inputs.sports)
+            for count in _counts(
+                phase,
+                inputs.week.planned_days,
+                inputs.sports,
+                keys_given_up(inputs.events, inputs.week.week.days),
+            )
         }
     kept_keys = [one for one in kept if one.key]
     if kept_keys:
@@ -1376,6 +1431,7 @@ def weeks_by_count(
             inputs.week.planned_days,
             preferences.rest_day,
             inputs.sports,
+            inputs.events,
         )
         # A brick asked on a day that holds a kept session is left out before any
         # count is tried (step 14 of stage 3).

@@ -32,10 +32,12 @@ from app.methodology.primitives import (
     MaxSessionsPerDay,
     MinHoursBetweenKeySessions,
 )
-from app.methodology.schema import Methodology, Sport
+from app.methodology.schema import FillTemplate, Methodology, Sport
+from app.planner.events import event_days, keys_given_up, light_days
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
+    EventDay,
     PlannedHrCeiling,
     PlannedRepeat,
     PlannedSession,
@@ -103,6 +105,21 @@ SECONDS_IN_AN_HOUR = 3_600
 DAYS_IN_A_WEEK = 7
 SECONDS_IN_A_MINUTE = 60
 
+# Easy sessions are planned in steps of five minutes, in seconds. The week
+# builder plans by it (`app.planner.fill`, which names it too), and W-EVENT reads
+# the least the builder gives a slot (`easy_least`).
+STEP = 300
+
+
+def easy_least(template: FillTemplate) -> int:
+    """The least the week builder gives a slot of the fill template: its `duration.min`
+    rounded up to a `STEP`.
+
+    The builder's slots take it (`app.planner.fill._fit`), and W-EVENT holds a
+    session on a lighter day to it: one function, so the two cannot differ.
+    """
+    return math.ceil(template.duration.min / STEP) * STEP
+
 
 def after_a_long_ride(day: date, long_ride_days: Collection[date]) -> bool:
     """Whether `day` is the calendar day after one of `long_ride_days`: where W-CROSS
@@ -136,6 +153,9 @@ class WeekContext:
     days, from its Monday, the plan plans: seven, except in the week of an
     event, which plans only the days before it (spec 10.2). A week of fewer is
     not held to the least of key sessions (W-KEYS), and no other check reads it.
+    `events` are the events near the week, by their day (`EventDay`, step 15 of
+    stage 3, part 2), which W-KEYS, W-HARDROW and W-EVENT read through
+    `app.planner.events`; with none every check is what it was before them.
     """
 
     methodology: LoadedMethodology
@@ -144,6 +164,7 @@ class WeekContext:
     fitness_before: float
     before: Sequence[PlannedSession] = ()
     planned_days: int = 7
+    events: tuple[EventDay, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.fitness_before, bool) or not math.isfinite(self.fitness_before):
@@ -154,6 +175,10 @@ class WeekContext:
             or not 0 <= self.planned_days <= DAYS_IN_A_WEEK
         ):
             raise ValueError("the planned days are a whole number from 0 to 7")
+        if not isinstance(self.events, tuple) or not all(
+            isinstance(one, EventDay) for one in self.events
+        ):
+            raise ValueError("the events are a tuple of EventDay")
 
 
 def _absolute_seconds(day: date, seconds: int) -> int:
@@ -224,7 +249,9 @@ def _distribution(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
             )
 
 
-def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> Iterator[Violation]:
+def _key_sessions(
+    week: PlannedWeek, phase: Methodology, planned_days: int, events: Sequence[EventDay]
+) -> Iterator[Violation]:
     """W-KEYS: the week's key sessions within `per_week.min..max`, and per sport at most
     `per_sport_max`.
 
@@ -233,20 +260,31 @@ def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> I
     plans fewer than seven days, the week of an event, is not held to the
     least: an event on a Monday makes a week of no session, and that is no
     fault. The most holds in every week.
+
+    The overall count is the week's key sessions and the B and C events on its
+    days, each of which stands for a key session (`keys_given_up`; the athlete,
+    2026-12-08, step 15 of stage 3): `below_min` and `above_max` read it, and it
+    is their measured. An A event is not counted. The per sport counts read no
+    event: an event is of no one sport here. `above_max` is reported only when
+    the week holds a key session: a week whose events alone are above the most
+    has nothing it could give up (a ruling of the checker, 2026-12-09).
     """
     keys = [session for session in week.sessions if session.key]
+    count = len(keys) + keys_given_up(events, week.week.days)
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
-        yield violation("W-KEYS", "below_min", where, measured=len(keys), bound=bounds.per_week.min)
-    if len(keys) > bounds.per_week.max:
-        yield violation("W-KEYS", "above_max", where, measured=len(keys), bound=bounds.per_week.max)
+    if planned_days == DAYS_IN_A_WEEK and count < bounds.per_week.min:
+        yield violation("W-KEYS", "below_min", where, measured=count, bound=bounds.per_week.min)
+    if keys and count > bounds.per_week.max:
+        yield violation("W-KEYS", "above_max", where, measured=count, bound=bounds.per_week.max)
     sports: tuple[Sport, ...] = get_args(Sport)
     for sport in sports:
-        count = sum(session.sport == sport for session in keys)
+        count_of_sport = sum(session.sport == sport for session in keys)
         most = bounds.per_sport_max.get(sport, 0)
-        if count > most:
-            yield violation("W-KEYS", f"{sport}_above_max", where, measured=count, bound=most)
+        if count_of_sport > most:
+            yield violation(
+                "W-KEYS", f"{sport}_above_max", where, measured=count_of_sport, bound=most
+            )
 
 
 def _spacing(
@@ -274,20 +312,41 @@ def _spacing(
 
 
 def _hard_days(
-    week: PlannedWeek, phase: Methodology, before: Sequence[PlannedSession]
+    week: PlannedWeek,
+    phase: Methodology,
+    before: Sequence[PlannedSession],
+    events: Sequence[EventDay],
 ) -> Iterator[Violation]:
     """W-HARDROW: at most `max_hard_days_in_row` hard calendar days in a row.
 
     Spec 11.1: a day is hard when a session on it has any second in moderate or
     high, key or not. Runs of hard days run across the week before and the
-    week. A run longer than the most is reported once, at its first day in the
-    week beyond the most; measured is the run's length, as far as the two
-    weeks show it.
+    week. The day of every event, A, B or C, is a hard day too, before the
+    week, in it or after it (`event_days`; the athlete, 2026-12-08, step 15 of
+    stage 3).
+
+    A run longer than the most is reported once:
+
+    1. at its first day in the week, beyond the most counted from the run's
+       first day, that holds a hard session;
+    2. when there is none, at its last day in the week that holds a hard
+       session;
+    3. when the run holds no hard session in the week, it is not reported:
+       nothing in the week could change it.
+
+    Without events every hard day holds a hard session, and every one is in
+    the week before or the week, so a run that reaches the week reaches it
+    before its days beyond the most end: rule 1 is the rule of stage 2, and
+    rules 2 and 3 never report anything. Measured is the run's length, as far
+    as the two weeks and the events show it. A run that holds an event's day
+    is `too_many_beside_event`, any other `too_many_in_row`.
     """
     rule = phase.constraint(MaxHardDaysInRow)
     if rule is None:
         return
-    hard = {session.day for session in (*before, *week.sessions) if _is_hard(session)}
+    with_session = {session.day for session in (*before, *week.sessions) if _is_hard(session)}
+    of_events = event_days(events)
+    hard = with_session | of_events
     one_day = timedelta(days=1)
     for first in sorted(hard):
         if first - one_day in hard:
@@ -295,17 +354,28 @@ def _hard_days(
         run = [first]
         while run[-1] + one_day in hard:
             run.append(run[-1] + one_day)
-        beyond = [
-            day for day in run[rule.value :] if week.week.first_day <= day <= week.week.last_day
+        if len(run) <= rule.value:
+            continue
+        in_week = [
+            day
+            for day in run
+            if week.week.first_day <= day <= week.week.last_day and day in with_session
         ]
+        beyond = [day for day in in_week if day in run[rule.value :]]
         if beyond:
-            yield violation(
-                "W-HARDROW",
-                "too_many_in_row",
-                Where(week.week.first_day, beyond[0]),
-                measured=len(run),
-                bound=rule.value,
-            )
+            at = beyond[0]
+        elif in_week:
+            at = in_week[-1]
+        else:
+            continue
+        beside_event = any(day in of_events for day in run)
+        yield violation(
+            "W-HARDROW",
+            "too_many_beside_event" if beside_event else "too_many_in_row",
+            Where(week.week.first_day, at),
+            measured=len(run),
+            bound=rule.value,
+        )
 
 
 def _ramp(week: PlannedWeek, phase: Methodology, fitness_before: float) -> Iterator[Violation]:
@@ -451,6 +521,61 @@ def _long_session(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
                     measured=session.seconds / total,
                     bound=share,
                 )
+
+
+def _lighter_days(
+    week: PlannedWeek, phase: Methodology, events: Collection[EventDay]
+) -> Iterator[Violation]:
+    """W-EVENT: the lighter days before a B event hold no key session, no brick and no
+    session longer than its easy template's least (step 15 of stage 3, decided by the
+    athlete on 2026-12-08).
+
+    For every session of the week on a lighter day (`light_days`):
+
+    - a key session is `key_on_light_day`, at the session;
+    - a leg of a brick (`brick` set) makes its day `brick_on_light_day`, once a
+      day, at the day's first leg by start; a key leg is still
+      `key_on_light_day`'s too, and no leg is held to a length;
+    - any other session is `longer_than_least` when it lasts longer than the
+      least the builder gives a slot of its template (`easy_least`), the fill
+      template of the week's phase with its id, sport and environment.
+      Measured is its seconds, the bound that least, whole seconds compared
+      exactly. A session of no such template, which neither the builder nor an
+      edit makes (both make every session that is not key from one), is held
+      to nothing here, as S-LENGTH holds it to nothing.
+
+    The first two have no number, as S-BRICK's `key_leg`. A session on a B or a
+    C event's own day is S-WINDOW's (its day has no window), never W-EVENT's.
+    """
+    lighter = light_days(events)
+    if not lighter:
+        return
+    templates = {(one.id, one.sport, one.environment): one for one in phase.fill_sessions.templates}
+    with_a_leg: set[date] = set()
+    for session in sorted(week.sessions, key=_session_key):
+        if session.day not in lighter:
+            continue
+        if session.key:
+            yield violation("W-EVENT", "key_on_light_day", _at(week, session))
+        if session.brick is not None:
+            if session.day not in with_a_leg:
+                with_a_leg.add(session.day)
+                yield violation("W-EVENT", "brick_on_light_day", _at(week, session))
+            continue
+        if session.key:
+            continue
+        template = templates.get((session.template_id, session.sport, session.environment))
+        if template is None:
+            continue
+        least = easy_least(template)
+        if session.seconds > least:
+            yield violation(
+                "W-EVENT",
+                "longer_than_least",
+                _at(week, session),
+                measured=session.seconds,
+                bound=least,
+            )
 
 
 # --- sessions, days and steps -----------------------------------------------------------
@@ -772,13 +897,14 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
     before = [session for session in context.before if session.day < week.week.first_day]
     found = [
         *_distribution(week, phase),
-        *_key_sessions(week, phase, context.planned_days),
+        *_key_sessions(week, phase, context.planned_days, context.events),
         *_spacing(week, phase, before),
-        *_hard_days(week, phase, before),
+        *_hard_days(week, phase, before, context.events),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),
         *_cross_sport(week, before),
         *_long_session(week, phase),
+        *_lighter_days(week, phase, context.events),
         *_windows(week, context.windows),
         *_bricks(week, context.windows),
         *_day_max(week, phase, context.limits),

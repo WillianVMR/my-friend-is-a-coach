@@ -487,6 +487,177 @@ describe('the week', () => {
     ).toBeInTheDocument()
   })
 
+  it.each([
+    [
+      'a B event in the week with lighter days before it',
+      [
+        {
+          day: '2026-12-12',
+          priority: 'B' as const,
+          in_week: true,
+          light_days: ['2026-12-09', '2026-12-10', '2026-12-11'],
+        },
+      ],
+      'B event on Saturday 12 Dec: its day is kept free, and Wednesday to Friday are lighter days.',
+    ],
+    [
+      'a B event in the week whose lighter days are in the week before',
+      [
+        {
+          day: '2026-12-07',
+          priority: 'B' as const,
+          in_week: true,
+          light_days: [],
+        },
+      ],
+      'B event on Monday 7 Dec: its day is kept free.',
+    ],
+    [
+      'a C event',
+      [
+        {
+          day: '2026-12-09',
+          priority: 'C' as const,
+          in_week: true,
+          light_days: [],
+        },
+      ],
+      'C event on Wednesday 9 Dec: its day is kept free.',
+    ],
+    [
+      'an A event',
+      [
+        {
+          day: '2026-12-13',
+          priority: 'A' as const,
+          in_week: true,
+          light_days: [],
+        },
+      ],
+      'A event on Sunday 13 Dec.',
+    ],
+    [
+      'a B event in the week after with lighter days in this one',
+      [
+        {
+          day: '2026-12-15',
+          priority: 'B' as const,
+          in_week: false,
+          light_days: ['2026-12-12', '2026-12-13'],
+        },
+      ],
+      'B event on Tuesday 15 Dec: Saturday and Sunday are lighter days.',
+    ],
+    [
+      'one lighter day',
+      [
+        {
+          day: '2026-12-08',
+          priority: 'B' as const,
+          in_week: true,
+          light_days: ['2026-12-07'],
+        },
+      ],
+      'B event on Tuesday 8 Dec: its day is kept free, and Monday is a lighter day.',
+    ],
+    [
+      'lighter days that do not follow each other',
+      [
+        {
+          day: '2026-12-12',
+          priority: 'B' as const,
+          in_week: true,
+          light_days: ['2026-12-07', '2026-12-09', '2026-12-11'],
+        },
+      ],
+      'B event on Saturday 12 Dec: its day is kept free, and Monday, Wednesday and Friday are lighter days.',
+    ],
+  ])(
+    "says %s, in one line, from the server's days",
+    async (_, events, line) => {
+      await open({ [WEEKS]: json(weeks({ events })) })
+
+      const region = await weekRegion()
+      expect(within(region).getByText(line)).toBeInTheDocument()
+    },
+  )
+
+  it("says each event of the week in the server's order, after the line of its split and above its sessions", async () => {
+    await open({
+      [WEEKS]: json(
+        weeks({
+          own_split: [
+            { sport: 'bike', percent: 70 },
+            { sport: 'run', percent: 30 },
+          ],
+          events: [
+            {
+              day: '2026-12-09',
+              priority: 'C',
+              in_week: true,
+              light_days: [],
+            },
+            {
+              day: '2026-12-15',
+              priority: 'B',
+              in_week: false,
+              light_days: ['2026-12-12', '2026-12-13'],
+            },
+          ],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    const split = within(region).getByText(/^Planned with your own split/)
+    const c = within(region).getByText(
+      'C event on Wednesday 9 Dec: its day is kept free.',
+    )
+    const b = within(region).getByText(
+      'B event on Tuesday 15 Dec: Saturday and Sunday are lighter days.',
+    )
+    const days = within(region).getByRole('list', { name: 'Days of the week' })
+    const follows = (one: Node, other: Node) =>
+      Boolean(
+        one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    expect(follows(split, c)).toBe(true)
+    expect(follows(c, b)).toBe(true)
+    expect(follows(b, days)).toBe(true)
+  })
+
+  it('says the events of the week on a phone too', async () => {
+    onAPhone()
+    await open({
+      [WEEKS]: json(
+        weeks({
+          events: [
+            {
+              day: '2026-12-09',
+              priority: 'C',
+              in_week: true,
+              light_days: [],
+            },
+          ],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        'C event on Wednesday 9 Dec: its day is kept free.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says no event for a week with none', async () => {
+    await open()
+
+    const region = await weekRegion()
+    expect(within(region).queryByText(/ event on /)).toBeNull()
+  })
+
   it('says nothing of your own split for a week planned with none', async () => {
     await open()
 
@@ -613,13 +784,65 @@ describe('the outline', () => {
   })
 
   it('says when there is no event that the plan is eight weeks of base', async () => {
-    await open({ [PLAN]: json(storedPlan({ event: null })) })
+    await open({ [PLAN]: json(storedPlan({ event: null, events: [] })) })
 
     const region = screen.getByRole('region', { name: 'The outline' })
     expect(
       within(region).getByText('No event: the plan is eight weeks of base.'),
     ).toBeInTheDocument()
     expect(within(region).queryByText(/^Goal:/)).toBeNull()
+  })
+
+  it("lists the other events the plan read, in the server's order, a B event with its lighter days", async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          events: [
+            { day: '2026-12-16', priority: 'C', light_days: 0 },
+            { day: '2026-12-26', priority: 'B', light_days: 3 },
+          ],
+        }),
+      ),
+    })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('Goal: A made-up gran fondo on 3 Jan 2027.'),
+    ).toBeInTheDocument()
+    expect(
+      within(region).getByText(
+        'Also read: C event on 16 Dec 2026, B event on 26 Dec 2026 (3 lighter days).',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says "No A event", never "No event", beside a B or a C event the plan read', async () => {
+    await open({
+      [PLAN]: json(
+        storedPlan({
+          event: null,
+          events: [{ day: '2026-12-12', priority: 'B', light_days: 4 }],
+        }),
+      ),
+    })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(
+      within(region).getByText('No A event: the plan is eight weeks of base.'),
+    ).toBeInTheDocument()
+    expect(within(region).queryByText(/^No event/)).toBeNull()
+    expect(
+      within(region).getByText(
+        'Also read: B event on 12 Dec 2026 (4 lighter days).',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing more than its goal when the plan read no other event', async () => {
+    await open({ [PLAN]: json(storedPlan({ events: [] })) })
+
+    const region = screen.getByRole('region', { name: 'The outline' })
+    expect(within(region).queryByText(/Also read/)).toBeNull()
   })
 
   it('lists its phases with their days, and under a phase with no possible week the server’s sentence, marked as a warning in words', async () => {
@@ -1718,6 +1941,25 @@ describe('bricks', () => {
     expect(
       within(region).getByText(
         'Thursday’s brick (bike, then run) is not in this week. This brick was left out: no window of its day allows all its sports with room for them, a key session took the day, or the week had no room for it.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("says a brick left out for an event with the server's sentence of it", async () => {
+    const sentence =
+      "This brick was left out: its day is an event's day or one of the lighter days before a B event."
+    await open({
+      [WEEKS]: json(
+        weeks({
+          left_out: [{ day: '2026-12-10', kind: 'bike_run', sentence }],
+        }),
+      ),
+    })
+
+    const region = await weekRegion()
+    expect(
+      within(region).getByText(
+        `Thursday’s brick (bike, then run) is not in this week. ${sentence}`,
       ),
     ).toBeInTheDocument()
   })

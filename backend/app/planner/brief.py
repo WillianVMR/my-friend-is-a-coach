@@ -13,7 +13,7 @@ by `limits_of`, and `check` answers the first case of `SENTENCES` that applies,
 or None. `shares`, `allowed` and `narrowed` are what the week builder reads of a
 brief, and `bricks_by_default` what the plan fills a week's bricks with when its
 brief does not set them (`app.planner.plan.week_brief`). `kinds_allowed`,
-`keys_least`, `long_bounds`, `long_lengths` and `on_the_steps` say what a brief may
+`keys_least`, `keys_most`, `long_bounds`, `long_lengths` and `on_the_steps` say what a brief may
 ask, for whoever fills one, and `long_planned` how long the long session a week
 built holds is, the length its brief's `long` would set.
 """
@@ -40,8 +40,9 @@ from app.athlete.split import STEP_PERCENT as STEP_PERCENT
 from app.athlete.split import SplitFault, fault
 from app.athlete.week import DAYS_IN_A_WEEK, Week
 from app.methodology.schema import KeyTemplate, Methodology, Sport
+from app.planner.events import keys_given_up
 from app.planner.fill import LONG_SPORTS, SPORTS, STEP, _down, _up
-from app.planner.model import PlannedSession
+from app.planner.model import EventDay, PlannedSession
 from app.validation.week import ON_THE_BOUND
 
 # The split's steps (`STEP_PERCENT`), the least a sport keeps (`LEAST_PERCENT`),
@@ -239,7 +240,11 @@ class BriefLimits:
     empty tuple for a planned day with no window that allows one); a weekday it
     does not hold is not a planned day. `preferences` gives the brick days and
     the days the three brick rules read; `phase` is the merged view of the
-    week's phase; `planned_days` the week's planned days.
+    week's phase; `planned_days` the week's planned days. `keys_given_up` is how
+    many key sessions the B and C events on the week's days stand for
+    (`app.planner.events.keys_given_up`; step 15 of stage 3), 0 by default: the
+    least and the most of key sessions a brief may ask are lowered by it
+    (`keys_least`, `keys_most`), as the week builder lowers its counts.
     """
 
     load_most: float | None
@@ -248,6 +253,7 @@ class BriefLimits:
     preferences: Preferences
     phase: Methodology
     planned_days: int
+    keys_given_up: int = 0
 
     def __post_init__(self) -> None:
         # A ruling of the week brief step: the limits refuse the two values no
@@ -258,6 +264,8 @@ class BriefLimits:
             )
         if not _whole(self.planned_days) or not 0 <= self.planned_days <= DAYS_IN_A_WEEK:
             raise ValueError("a week's planned days are a whole number from 0 to 7")
+        if not _whole(self.keys_given_up) or self.keys_given_up < 0:
+            raise ValueError("the key sessions given up are a whole number from 0")
 
 
 def _allows(window: Window, sport: Sport) -> bool:
@@ -280,10 +288,12 @@ def limits_of(
     windows: Mapping[date, Sequence[Window]],
     preferences: Preferences,
     load_most: float | None,
+    events: Sequence[EventDay] = (),
 ) -> BriefLimits:
     """The limits of a week: its planned days are the first `planned_days` from its Monday,
     each with the planned sports its windows allow (a date `windows` does not hold has
-    none)."""
+    none), and the key sessions the B and C events on its seven days stand for
+    (`keys_given_up`), none by default."""
     return BriefLimits(
         load_most=load_most,
         sports=sports,
@@ -294,6 +304,7 @@ def limits_of(
         preferences=preferences,
         phase=phase,
         planned_days=planned_days,
+        keys_given_up=keys_given_up(events, week.days),
     )
 
 
@@ -345,10 +356,18 @@ def _check_days(days: Mapping[Weekday, tuple[Sport, ...]], limits: BriefLimits) 
 def keys_least(limits: BriefLimits) -> int:
     """The fewest key sessions a brief of the week may ask: the phase's least a week
     (`per_week.min`) in a week of seven planned days, else 0, since W-KEYS holds no week
-    of fewer than seven planned days to its least (spec 11.1). `check` reads it."""
-    if limits.planned_days == DAYS_IN_A_WEEK:
-        return limits.phase.key_sessions.per_week.min
-    return 0
+    of fewer than seven planned days to its least (spec 11.1), less the key sessions the
+    week's B and C events stand for (`BriefLimits.keys_given_up`), never below 0. `check`
+    reads it."""
+    least = limits.phase.key_sessions.per_week.min if limits.planned_days == DAYS_IN_A_WEEK else 0
+    return max(least - limits.keys_given_up, 0)
+
+
+def keys_most(limits: BriefLimits) -> int:
+    """The most key sessions a brief of the week may ask: the phase's most a week
+    (`per_week.max`) less the key sessions the week's B and C events stand for
+    (`BriefLimits.keys_given_up`), never below 0 (step 15 of stage 3). `check` reads it."""
+    return max(limits.phase.key_sessions.per_week.max - limits.keys_given_up, 0)
 
 
 def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | None:
@@ -359,7 +378,7 @@ def _check_keys(keys: Sequence[KeyChoice], limits: BriefLimits) -> BriefCase | N
     templates = [(by_id[one.template], one.level) for one in keys]
     if any(template.sport not in limits.sports for template, _ in templates):
         return "key_sport_not_planned"
-    if len(keys) > bounds.per_week.max:
+    if len(keys) > keys_most(limits):
         return "too_many_key_sessions"
     if len(keys) < keys_least(limits):
         return "too_few_key_sessions"
@@ -421,7 +440,9 @@ def long_planned(sessions: Sequence[PlannedSession], sport: Sport) -> int | None
       (`app.planner.bricks.legs`), and a day whose legs make no kind has no leg
       taken for a slot;
     - with two or more of them, the first slot's is the one whose reason is
-      `long`;
+      `long`, and with none so called the week holds no long session of the
+      sport: its first slot is on a lighter day before a B event, which is never
+      called the long one (step 15 of stage 3), so the answer is None;
     - with exactly one, it is that one: `allocate` lays out the first n slots,
       so a sport's one easy session is its first slot's;
     - with none, None. A sport that is not one of `LONG_SPORTS` answers None.

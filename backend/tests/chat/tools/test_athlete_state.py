@@ -98,6 +98,8 @@ def test_it_says_where_the_athlete_stands_today(
             "distance_km": 100.0,
             "duration_h_mm": None,
             "priority": "A",
+            # An A event has no lighter days.
+            "light_days": None,
         },
     }
 
@@ -139,6 +141,7 @@ def test_its_numbers_are_the_screens(
         "distance_km": event["distance_km"],
         "duration_h_mm": event["duration"],
         "priority": event["priority"],
+        "light_days": event["light_days"],
     }
 
 
@@ -192,6 +195,7 @@ def test_a_triathlon_is_given_with_its_format_and_legs(
         "distance_km": distance_km,
         "duration_h_mm": None,
         "priority": "A",
+        "light_days": None,
     }
     screen = read(api, "/api/v1/goals")["in_force"]
     assert (event["discipline"], event["format"], event["legs"]) == (
@@ -199,6 +203,46 @@ def test_a_triathlon_is_given_with_its_format_and_legs(
         screen["format"],
         screen["legs"],
     )
+
+
+@pytest.mark.parametrize(
+    ("stored", "given"),
+    [
+        # A B event's lighter days, as the athlete chose them.
+        (4, 4),
+        # A B event stored with none has the default, 3.
+        (None, 3),
+    ],
+)
+def test_a_b_event_is_given_with_its_lighter_days(
+    engine: Engine,
+    installed: Installed,
+    rows: Rows,
+    api: TestClient,
+    stored: int | None,
+    given: int,
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(Goal)
+            .where(Goal.athlete_id == rows.athlete_id)
+            .values(priority="B", light_days=stored)
+        )
+
+    event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
+
+    assert (event["priority"], event["light_days"]) == ("B", given)
+    screen = read(api, "/api/v1/goals")["in_force"]
+    assert (event["priority"], event["light_days"]) == (screen["priority"], screen["light_days"])
+
+
+def test_a_c_event_has_no_lighter_days(engine: Engine, installed: Installed, rows: Rows) -> None:
+    with Session(engine) as session, session.begin():
+        session.execute(update(Goal).where(Goal.athlete_id == rows.athlete_id).values(priority="C"))
+
+    event = call(engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})["event"]
+
+    assert (event["priority"], event["light_days"]) == ("C", None)
 
 
 def test_with_no_event_and_no_series_there_is_none_of_either(

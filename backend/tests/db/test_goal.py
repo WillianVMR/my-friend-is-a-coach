@@ -55,7 +55,7 @@ def test_an_event_is_stored_with_the_athlete_it_belongs_to(engine: Engine) -> No
         19_800,
         None,
     )
-    assert (stored.priority, stored.status) == ("A", "active")
+    assert (stored.priority, stored.light_days, stored.status) == ("A", None, "active")
     assert stored.created_at is not None
     assert stored.updated_at is not None
 
@@ -114,6 +114,10 @@ def test_a_goal_that_is_no_event_needs_no_day_priority_discipline_or_size(
         ({"distance_m": 0}, "ck_goal_distance_m"),
         ({"duration_s": -60}, "ck_goal_duration_s"),
         ({"target_s": 0}, "ck_goal_target_s"),
+        ({"priority": "B", "light_days": 2}, "ck_goal_light_days"),
+        ({"priority": "B", "light_days": 6}, "ck_goal_light_days"),
+        ({"priority": "A", "light_days": 3}, "ck_goal_light_days"),
+        ({"priority": "C", "light_days": 5}, "ck_goal_light_days"),
     ],
 )
 def test_what_is_not_a_goal_is_refused(
@@ -127,6 +131,21 @@ def test_what_is_not_a_goal_is_refused(
 
     assert isinstance(refused.value.orig, CheckViolation)
     assert refused.value.orig.diag.constraint_name == constraint
+
+
+@pytest.mark.parametrize(
+    ("priority", "light_days"), [("B", 3), ("B", 4), ("B", 5), ("B", None), ("C", None)]
+)
+def test_a_b_event_keeps_3_to_5_lighter_days_or_none_and_another_none(
+    engine: Engine, priority: str, light_days: int | None
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(an_event(an_athlete(session), priority=priority, light_days=light_days))
+
+    with Session(engine) as session:
+        stored = session.scalars(select(Goal)).one()
+
+    assert (stored.priority, stored.light_days) == (priority, light_days)
 
 
 def test_an_athlete_can_hold_several_active_events(engine: Engine) -> None:

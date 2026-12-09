@@ -33,6 +33,7 @@ BOUNDS = {
     "swim_km": {"min": 0.1, "max": 100},
     "duration": {"min": "0:10", "max": "48:00"},
     "name_length": {"min": 1, "max": 80},
+    "light_days": {"min": 3, "max": 5, "default": 3},
 }
 
 # The standard distances of the named formats, in kilometres: the legs of spec 3.2's
@@ -58,6 +59,7 @@ BASE = {
     "distance_km": None,
     "duration": None,
     "priority": None,
+    "light_days": None,
     "can_take_back": False,
     "not_practiced": [],
 }
@@ -270,6 +272,8 @@ def test_an_event_set_is_the_one_in_force(
             "distance_km": 120.0,
             "duration": "5:30",
             "priority": "B",
+            # None said: the default.
+            "light_days": 3,
             "can_take_back": False,
             "not_practiced": [],
         },
@@ -422,6 +426,8 @@ def test_what_the_framework_refuses_is_its_own_list(api: TestClient, athlete: At
         {"legs": {"swim_km": "far"}},
         {"legs": [1.5, 40, 10]},
         {"priority": "D"},
+        {"priority": "B", "light_days": "four"},
+        {"priority": "B", "light_days": 3.5},
         {"type": "base"},
         {"distance_km": "far"},
         {"date": "someday"},
@@ -468,6 +474,72 @@ def test_the_fields_are_checked_before_the_one_event_rule(
     assert refusal(api.post(GOALS, json=event(name=""))) == (422, "An event needs a name")
 
 
+def light_days_stored(engine: Engine) -> list[tuple[Any, ...]]:
+    with Session(engine) as session:
+        return [tuple(row) for row in session.execute(select(Goal.priority, Goal.light_days))]
+
+
+@pytest.mark.parametrize("light_days", [3, 4, 5])
+def test_a_b_event_keeps_the_lighter_days_sent(
+    api: TestClient, athlete: Athlete, engine: Engine, light_days: int
+) -> None:
+    after = post(api, priority="B", light_days=light_days)
+
+    assert after["in_force"]["light_days"] == light_days
+    assert light_days_stored(engine) == [("B", light_days)]
+
+
+def test_a_b_event_with_no_lighter_days_said_has_3(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    said = event(priority="B")
+    assert "light_days" not in said
+
+    response = api.post(GOALS, json=said)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["in_force"]["light_days"] == 3
+    assert light_days_stored(engine) == [("B", 3)]
+
+
+@pytest.mark.parametrize("priority", ["A", "C"])
+def test_an_a_or_a_c_event_keeps_no_lighter_days_whatever_is_sent(
+    api: TestClient, athlete: Athlete, engine: Engine, priority: str
+) -> None:
+    after = post(api, priority=priority, light_days=9)
+
+    assert after["in_force"]["light_days"] is None
+    assert light_days_stored(engine) == [(priority, None)]
+
+
+@pytest.mark.parametrize("light_days", [2, 6, 0, -3])
+def test_a_b_event_with_other_lighter_days_is_refused_and_writes_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine, light_days: int
+) -> None:
+    assert refusal(api.post(GOALS, json=event(priority="B", light_days=light_days))) == (
+        422,
+        "A B event has 3, 4 or 5 lighter days before it",
+    )
+    assert count(engine) == 0
+
+
+def test_the_lighter_days_are_the_last_fault_said(api: TestClient, athlete: Athlete) -> None:
+    assert refusal(api.post(GOALS, json=event(priority="B", light_days=6, duration="49:00"))) == (
+        422,
+        "The duration has to be between 0:10 and 48:00",
+    )
+
+
+def test_a_b_event_stored_before_the_lighter_days_were_kept_answers_the_default(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    goal_id = post(api, priority="B", light_days=5)["in_force"]["id"]
+    with Session(engine) as session, session.begin():
+        session.get_one(Goal, uuid.UUID(goal_id)).light_days = None
+
+    assert api.get(GOALS).json()["in_force"]["light_days"] == 3
+
+
 # --- changing an event ------------------------------------------------------------------------
 
 
@@ -511,6 +583,51 @@ def test_a_change_moves_updated_at(api: TestClient, athlete: Athlete, engine: En
 
     with Session(engine) as session:
         assert session.get_one(Goal, uuid.UUID(goal_id)).updated_at > created
+
+
+def test_the_same_b_event_sent_twice_writes_nothing_and_other_lighter_days_change_it(
+    api: TestClient, athlete: Athlete, engine: Engine, clock: Clock
+) -> None:
+    goal_id = post(api, priority="B", light_days=4)["in_force"]["id"]
+    before = stored(engine)
+    clock.now += timedelta(minutes=5)
+
+    post(api, priority="B", light_days=4)
+    put(api, goal_id, priority="B", light_days=4)
+
+    assert stored(engine) == before
+    assert refusal(api.post(GOALS, json=event(priority="B", light_days=5))) == (
+        409,
+        "There is already an event. Change it or set it aside first",
+    )
+
+    after = put(api, goal_id, priority="B", light_days=5)
+
+    assert after["in_force"]["light_days"] == 5
+    assert light_days_stored(engine) == [("B", 5)]
+
+
+@pytest.mark.parametrize("priority", ["A", "C"])
+def test_a_b_event_made_an_a_or_a_c_event_keeps_no_lighter_days(
+    api: TestClient, athlete: Athlete, engine: Engine, priority: str
+) -> None:
+    goal_id = post(api, priority="B", light_days=5)["in_force"]["id"]
+
+    after = put(api, goal_id, priority=priority, light_days=5)
+
+    assert after["in_force"]["light_days"] is None
+    assert light_days_stored(engine) == [(priority, None)]
+
+
+def test_an_a_event_made_a_b_event_with_none_said_has_3(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    goal_id = post(api)["in_force"]["id"]
+
+    after = put(api, goal_id, priority="B")
+
+    assert after["in_force"]["light_days"] == 3
+    assert light_days_stored(engine) == [("B", 3)]
 
 
 def test_set_aside_and_take_back(api: TestClient, athlete: Athlete, engine: Engine) -> None:
@@ -770,6 +887,7 @@ def test_an_olympic_triathlon_is_stored_with_the_standard_legs_and_their_sum(
         "distance_km": 51.5,
         "duration": None,
         "priority": "A",
+        "light_days": None,
         "can_take_back": False,
         # The profile names the bike alone.
         "not_practiced": ["run", "swim"],

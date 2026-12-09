@@ -82,6 +82,8 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
             "methodology_changed": False,
             "event_name": "A made-up race",
             "event_day": "2027-03-28",
+            # The plan read no event besides its own.
+            "events": [],
             "phases": [
                 {
                     "name": "build",
@@ -120,6 +122,8 @@ def test_a_plan_stored_by_hand_is_its_outline(engine: Engine, installed: Install
             },
             # Its week was made with no brief.
             "brief": None,
+            # Its own event, on 28 March, is far from its week.
+            "week_events": [],
         },
     }
 
@@ -201,6 +205,60 @@ def test_the_brief_its_week_was_made_with_is_given_as_planning_shows_it(
     assert plan["brief"] == week["brief"]
 
 
+def test_the_events_a_plan_read_and_those_of_its_week_are_given_as_planning_shows_them(
+    engine: Engine, installed: Installed, api: TestClient
+) -> None:
+    with Session(engine) as session, session.begin():
+        athlete_id = an_athlete(session).id
+    store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [
+            Made(
+                MONDAY,
+                time(18, 0),
+                "Made-up ride",
+                50.0,
+                ftp_step("work", 3600, (0.6, 0.7), (150, 175)),
+            )
+        ],
+        made_at=NOW,
+        parameters={
+            "event": {"name": "A made-up race", "day": "2027-03-28"},
+            "snapshot": {"ftp": 250.0, "lthr": 160.0},
+            "reference_load": 280.0,
+            "fitness": 42.0,
+            "series_last_day": "2027-01-12",
+            # As the copy keeps them, in day order: a C event on the week's
+            # Wednesday, and a B event on the next week's Monday with 4 lighter days.
+            "events": [["2027-01-20", "C", 0], ["2027-01-25", "B", 4]],
+        },
+    )
+
+    plan = call(engine, installed, athlete_id, GET_PLAN, {})["plan"]
+
+    assert plan["events"] == [
+        {"day": "2027-01-20", "priority": "C", "light_days": 0},
+        {"day": "2027-01-25", "priority": "B", "light_days": 4},
+    ]
+    # The C event is in the week, with no lighter day. The B event is not; its 4
+    # lighter days are Thursday 21 to Sunday 24 January, all in the week. Its own
+    # A event, on 28 March, is not near it.
+    assert plan["week_events"] == [
+        {"day": "2027-01-20", "priority": "C", "in_week": True, "light_days": []},
+        {
+            "day": "2027-01-25",
+            "priority": "B",
+            "in_week": False,
+            "light_days": ["2027-01-21", "2027-01-22", "2027-01-23", "2027-01-24"],
+        },
+    ]
+    assert plan["events"] == read(api, "/api/v1/plan")["plan"]["events"]
+    (week,) = read(api, "/api/v1/plan/weeks", **{"from": "2027-01-18", "to": "2027-01-18"})["weeks"]
+    assert plan["week_events"] == week["events"]
+
+
 def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str, Any]:
     """GET /plan's answer, its fields selected and renamed as the tool's, with the brief of
     the generated week as GET /plan/weeks answers that week (`week`)."""
@@ -225,6 +283,7 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
             "methodology_changed": plan["methodology"]["changed"],
             "event_name": None if plan["event"] is None else plan["event"]["name"],
             "event_day": None if plan["event"] is None else plan["event"]["day"],
+            "events": plan["events"],
             "phases": plan["phases"],
             "weeks": plan["weeks"],
             "made_from": {
@@ -240,6 +299,7 @@ def as_the_tool(screen: dict[str, Any], week: dict[str, Any] | None) -> dict[str
                 "event_changed": plan["made_from"]["event_changed"],
             },
             "brief": None if week is None else week["brief"],
+            "week_events": [] if week is None else week["events"],
         },
     }
 

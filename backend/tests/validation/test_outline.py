@@ -301,6 +301,74 @@ def test_a_taper_week_first_in_the_outline_has_nothing_to_be_below(tmp_path: Pat
     assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
 
 
+# B-TAPER with weighed weeks (step 15 of stage 3, part 2): the checker's ruling of
+# 2026-12-09 compares a week with weights by target x planned days / its weights
+# added up, and leaves out a week whose weights add up to 0.
+
+# A Saturday B event with three lighter days at 0.5: the weights add up to 4.5.
+SATURDAY_B = (1.0, 1.0, 0.5, 0.5, 0.5, 0.0, 1.0)
+# Every day at half: the weights add up to 3.5, half of the planned days.
+HALF = (0.5,) * 7
+NOTHING = (0.0,) * 7
+
+
+def test_a_week_before_the_taper_lowered_by_its_events_is_compared_without_them(
+    tmp_path: Path,
+) -> None:
+    # 60 x 7 / 4.5 = 93.33...: the taper week of 75 is below it, though above 60.
+    made = outline(
+        (phase("base", monday(0), sunday(1)),),
+        outline_week(0, "base", "build", 60, weights=SATURDAY_B),
+        outline_week(1, "base", "taper", 75),
+    )
+
+    assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
+
+
+def test_a_weighed_taper_week_is_compared_and_measured_without_its_events(
+    tmp_path: Path,
+) -> None:
+    # 60 x 7 / 3.5 = 120, not below the build week's 100; 40 x 7 / 3.5 = 80 is.
+    made = outline(
+        (phase("base", monday(0), sunday(1)),),
+        outline_week(0, "base", "build", 100),
+        outline_week(1, "base", "taper", 60, weights=HALF),
+    )
+    falls = outline(
+        (phase("base", monday(0), sunday(1)),),
+        outline_week(0, "base", "build", 100),
+        outline_week(1, "base", "taper", 40, weights=HALF),
+    )
+
+    assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == [
+        ("not_below_week_before", Where(monday(1)), 120, 100)
+    ]
+    assert only(validate_outline(falls, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
+
+
+def test_a_week_whose_days_weigh_nothing_is_left_out_and_its_neighbours_compared(
+    tmp_path: Path,
+) -> None:
+    # Week 1 weighs nothing and is passed over: week 2 is held against week 0.
+    made = outline(
+        (phase("base", monday(0), sunday(2)),),
+        outline_week(0, "base", "build", 100),
+        outline_week(1, "base", "taper", 0, weights=NOTHING),
+        outline_week(2, "base", "taper", 110),
+    )
+    falls = outline(
+        (phase("base", monday(0), sunday(2)),),
+        outline_week(0, "base", "build", 100),
+        outline_week(1, "base", "taper", 0, weights=NOTHING),
+        outline_week(2, "base", "taper", 80),
+    )
+
+    assert only(validate_outline(made, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == [
+        ("not_below_week_before", Where(monday(2)), 110, 100)
+    ]
+    assert only(validate_outline(falls, loaded(tmp_path, no_ramp), 40.0), "B-TAPER") == []
+
+
 # --- P-PHASES ---------------------------------------------------------------------------
 
 

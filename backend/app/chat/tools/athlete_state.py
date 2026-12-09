@@ -80,6 +80,9 @@ class EventAimed(BaseModel):
     # Hours and two digits of minutes, as the athlete set it: "5:30".
     duration_h_mm: str | None
     priority: Literal["A", "B", "C"] | None
+    # How many days just before a B event's day are lighter days (3 to 5); null for
+    # an A or a C event (step 15 of stage 3, part 2).
+    light_days: int | None
 
 
 class AthleteState(BaseModel):
@@ -148,6 +151,7 @@ def get_athlete_state(context: ToolContext, arguments: NoArguments) -> AthleteSt
             distance_km=event.distance_km,
             duration_h_mm=event.duration,
             priority=event.priority,
+            light_days=event.light_days,
         ),
     )
 
@@ -175,7 +179,8 @@ GET_ATHLETE_STATE = Tool(
         " per minute, seconds per kilometre or seconds per 100 m), fitness, fatigue, form and"
         " ramp on the last day of the daily series for all sports together and for each"
         " sport, the methodology chosen, and the event in force if there is one, with its"
-        " discipline and, for a triathlon, its format and legs. Call it"
+        " discipline, priority (A, B or C), a B event's lighter days before it and, for a"
+        " triathlon, its format and legs. Call it"
         " first in a conversation, and whenever you need today's date, a threshold or the"
         " athlete's fitness. Takes no arguments."
     ),

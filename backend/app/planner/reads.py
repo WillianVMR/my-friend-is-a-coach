@@ -23,7 +23,7 @@ from app.athlete.week import DAYS_IN_A_WEEK, Week, week_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PHASE_NAMES, Sport
 from app.planner.fill import SPORTS
-from app.planner.outline import fitness_after, step_cycle
+from app.planner.outline import fitness_after, step_cycle, weeks_counted
 
 
 def _from_zero(value: float, what: str) -> float:
@@ -70,6 +70,32 @@ def asked_week(today: date, planned: Collection[date], asked: date) -> Week | No
     """
     week = next_week(today, [monday for monday in planned if monday != asked])
     return week if week.first_day == asked else None
+
+
+def week_span(week: Week) -> tuple[date, date]:
+    """The days the events near `week` are read over: the Monday before it to the Sunday
+    after it (step 15 of stage 3, part 2; a ruling of the checker of 2026-12-09, events
+    read one week either side). The first day and the last, both included."""
+    _a_whole_week(week)
+    return (
+        week.first_day - timedelta(days=DAYS_IN_A_WEEK),
+        week.last_day + timedelta(days=DAYS_IN_A_WEEK),
+    )
+
+
+def events_span(week: Week, event_day: date | None) -> tuple[date, date]:
+    """The days a plan from `week` reads events over: the Monday before its first week to
+    the Sunday after the last week of its outline, both included (step 15 of stage 3,
+    part 2; a ruling of the checker of 2026-12-09).
+
+    `event_day` is the day of the A event the outline counts back from, None for a
+    base. How many weeks the outline runs is the outline's own count
+    (`weeks_counted`): up to the event's week, or `WEEKS_WITHOUT_EVENT` weeks. An
+    event is read by its day, whatever its priority and whether or not it has passed.
+    """
+    _a_whole_week(week)
+    last = week_of(week.first_day + timedelta(weeks=weeks_counted(week, event_day) - 1))
+    return week_span(week)[0], week_span(last)[1]
 
 
 def counted_load(

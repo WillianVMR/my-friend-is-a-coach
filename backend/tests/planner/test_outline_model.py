@@ -154,6 +154,17 @@ def test_a_phase_refuses_a_name_and_days_upside_down() -> None:
         ({"target_load": True}, "target"),
         ({"planned_days": 0, "target_load": 1.0}, "no planned days"),
         ({"set_by": "chance"}, "set by"),
+        ({"weights": [1.0] * 7}, "weights"),
+        ({"weights": (1.0,) * 6}, "weights"),
+        ({"weights": (1.0,) * 8}, "weights"),
+        ({"weights": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.5)}, "weights"),
+        ({"weights": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, -0.5)}, "weights"),
+        ({"weights": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, math.nan)}, "weights"),
+        ({"weights": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, True)}, "weights"),
+        ({"weights": (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, "1")}, "weights"),
+        # Six planned days: Sunday is not planned and weighs nothing.
+        ({"planned_days": 6, "weights": (1.0,) * 7}, "not planned weighs nothing"),
+        ({"weights": (0.0,) * 7, "target_load": 1.0}, "weigh nothing aims at no load"),
     ],
 )
 def test_an_outline_week_refuses_nonsense(changes: dict[str, Any], message: str) -> None:
@@ -169,6 +180,24 @@ def test_an_outline_week_refuses_nonsense(changes: dict[str, Any], message: str)
 
     with pytest.raises(ValueError, match=message):
         OutlineWeek(**given)
+
+
+def test_an_outline_week_takes_weights_within_their_bounds() -> None:
+    given = (1.0, 1.0, 0.45, 0.45, 0.45, 0.0, 1.0)
+
+    assert OutlineWeek(week(0), "base", "build", 7, 62.0, "progression", given).weights == given
+    assert OutlineWeek(week(0), "base", "build", 7, 0.0, "progression", (0.0,) * 7).weights == (
+        (0.0,) * 7
+    )
+    assert OutlineWeek(week(0), "base", "build", 7, 100.0, "progression").weights is None
+
+
+@pytest.mark.parametrize("events", [[], "none", (None,), (1,)])
+def test_an_outline_refuses_events_that_are_not_a_tuple_of_events(
+    tmp_path: Path, events: Any
+) -> None:
+    with pytest.raises(ValueError, match="tuple of EventDay"):
+        OutlineInputs(**{**vars(inputs(loaded(tmp_path))), "events": events})
 
 
 def test_an_outline_refuses_no_weeks() -> None:

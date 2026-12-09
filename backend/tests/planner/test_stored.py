@@ -15,9 +15,10 @@ from hypothesis import strategies as st
 
 from app.athlete.availability import WEEKDAYS, Weekday
 from app.athlete.bricks import BrickKind
+from app.athlete.week import week_of
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
-from app.planner.model import PlannedRepeat, PlannedSession, PlannedStep, Snapshot
+from app.planner.model import EventDay, PlannedRepeat, PlannedSession, PlannedStep, Snapshot
 from app.planner.plan import Before, BriefBy, MadePlan, make_plan
 from app.planner.stored import (
     NOT_COMPARED,
@@ -27,6 +28,8 @@ from app.planner.stored import (
     brief_from_json,
     brief_planned,
     brief_to_json,
+    events_built,
+    events_planned,
     parameters,
     same_inputs,
     snapshot_from_json,
@@ -43,15 +46,24 @@ from app.planner.zones import TimeInZones
 from tests.planner.plans import lthr_step, step
 from tests.planner.test_plan import (
     A_BRIEF,
+    A_EVENT,
     BUILD_MONDAY,
+    C_EVENT,
     EARLIER_PLAN,
     SUNDAY_BRICK,
     a_week_before,
     brick_inputs,
     reference_inputs,
     sports_inputs,
+    with_events,
 )
-from tests.strategies import SETS_OF_SPORTS, sessions, sports_week_inputs, week_inputs
+from tests.strategies import (
+    SETS_OF_SPORTS,
+    events_near,
+    sessions,
+    sports_week_inputs,
+    week_inputs,
+)
 
 
 def through_json(value: Any) -> Any:
@@ -1201,3 +1213,106 @@ def test_copies_that_differ_only_by_the_athletes_split_are_not_the_same() -> Non
 def test_a_split_stored_in_another_shape_is_refused(stored: Any) -> None:
     with pytest.raises(ValueError, match="a plan's split"):
         split_planned({"split": stored})
+
+
+# --- the events the plan read (step 15 of stage 3, part 2) -----------------------------------
+
+# A B event on Tuesday 16 February 2027, the week after the reference build week, with
+# four lighter days: Friday 12 to Monday 15 February.
+B_EVENT = EventDay(day=date(2027, 2, 16), priority="B", light_days=4)
+# Another A event, on the Sunday before the reference build week.
+OTHER_A = EventDay(day=date(2027, 2, 7), priority="A")
+
+
+def copy_with_events(*events: EventDay) -> dict[str, Any]:
+    """The copy of the reference plan with `events`, the day of each B or C event closed."""
+    plan = reference_plan()
+    return parameters(replace(plan, inputs=with_events(plan.inputs, *events)))
+
+
+def test_a_copy_with_no_event_but_its_own_a_event_holds_no_events() -> None:
+    # The reference plan is made for its A event, which `"event"` says.
+    assert "events" not in copy_with_events()
+    assert "events" not in copy_with_events(A_EVENT)
+    assert copy_with_events(A_EVENT) == parameters(reference_plan())
+
+
+def test_the_copy_holds_the_events_read_but_its_own_a_event_in_day_order() -> None:
+    found = copy_with_events(B_EVENT, A_EVENT, C_EVENT, OTHER_A)
+
+    assert found["events"] == [
+        ["2027-02-07", "A", 0],
+        ["2027-02-10", "C", 0],
+        ["2027-02-16", "B", 4],
+    ]
+    assert through_json(found) == found
+    assert found["version"] == 1
+
+
+def test_the_events_come_back_from_the_copy_and_the_week_was_built_with_its_a_event_too() -> None:
+    found = through_json(copy_with_events(B_EVENT, C_EVENT))
+
+    assert events_planned(found) == (C_EVENT, B_EVENT)
+    assert events_built(found) == (C_EVENT, B_EVENT, A_EVENT)
+    # With no A event, the events read alone; with none read, none.
+    assert events_built(dict(found, event=None)) == (C_EVENT, B_EVENT)
+    assert events_planned(parameters(reference_plan())) == ()
+    assert events_built(parameters(reference_plan())) == (A_EVENT,)
+
+
+def test_copies_that_differ_by_an_event_or_its_lighter_days_are_not_the_same() -> None:
+    plain = copy_with_events()
+    with_b = copy_with_events(B_EVENT)
+    five = copy_with_events(replace(B_EVENT, light_days=5))
+
+    assert not same_inputs(plain, with_b)
+    assert not same_inputs(with_b, five)
+    assert not same_inputs(with_b, copy_with_events(B_EVENT, C_EVENT))
+    assert same_inputs(with_b, through_json(with_b))
+    assert "events" not in NOT_COMPARED
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        None,
+        [],
+        {},
+        [["2027-02-10", "C"]],
+        [["2027-02-10", "C", 0, 0]],
+        [("2027-02-10", "C", 0)],
+        [["2027-2-10", "C", 0]],
+        [["20270210", "C", 0]],
+        [["not a day", "C", 0]],
+        [[20270210, "C", 0]],
+        [["2027-02-10", "D", 0]],
+        [["2027-02-10", None, 0]],
+        [["2027-02-10", "C", 1]],
+        [["2027-02-16", "B", -1]],
+        [["2027-02-16", "B", 3.0]],
+        [["2027-02-16", "B", True]],
+        # Not in day order.
+        [["2027-02-16", "B", 4], ["2027-02-10", "C", 0]],
+        # The plan's own A event, which `"event"` says.
+        [["2027-03-28", "A", 0]],
+    ],
+)
+def test_events_stored_in_another_shape_are_refused(stored: Any) -> None:
+    copy = {"event": {"name": "A made-up race", "day": "2027-03-28"}, "events": stored}
+    with pytest.raises(ValueError, match="a plan's event"):
+        events_planned(copy)
+
+
+@given(events_near(week_of(BUILD_MONDAY)))
+def test_the_events_parameters_writes_come_back_equal(events: tuple[EventDay, ...]) -> None:
+    plan = reference_plan()
+    found = parameters(replace(plan, inputs=with_events(plan.inputs, *events)))
+
+    expected = tuple(
+        sorted(
+            (one for one in events if one != A_EVENT),
+            key=lambda one: (one.day, one.priority, one.light_days),
+        )
+    )
+    assert events_planned(through_json(found)) == expected
+    assert ("events" in found) == bool(expected)
