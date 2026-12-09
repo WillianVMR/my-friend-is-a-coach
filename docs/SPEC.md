@@ -6821,8 +6821,8 @@ validator judges the result as any week (11.1, whose invariants did not change).
   against those limits comes before anything is built, and the first case found
   is the answer (`BriefRefusal`, its case's sentence), nothing else made; a load
   it sets builds the outline again with `first_target`. Then the first week is
-  built with `week_brief`. `PlanInputs` gains `brief`, `brief_by` (`athlete`, the
-  only one until the coach's step) and `brief_why`, which change no number;
+  built with `week_brief`. `PlanInputs` gains `brief`, `brief_by` (`athlete`, and
+  since step C3 of the coach `coach`, below) and `brief_why`, which change no number;
   `MadePlan` gains `bricks_asked`, the bricks the week was asked to hold whose
   kind's sports are all planned, in weekday order (a ruling of the week brief
   step).
@@ -6872,13 +6872,82 @@ validator judges the result as any week (11.1, whose invariants did not change).
   week; then, as before, the stored plan answering when its inputs are the same
   (since step 12 of stage 3, and its week is not edited, "An edited week" above),
   `ALREADY_BEGUN`, `HOLDS_LOCKED` and `ALREADY_PLANNED`. The first two are
-  `asked_reading`, shared with `GET /plan/brief`. There is no dry run: Generate
-  again replaces the week until it begins (a ruling approved with the plan). A
+  `asked_reading`, shared with `GET /plan/brief`. Generate has no dry run: Generate
+  again replaces the week until it begins (a ruling approved with the plan); the
+  coach's draft is a dry run of its own, which stores nothing (below). A
   week that has begun or holds a locked session is not made again from a changed
   brief (R57, R63).
 - **The routes** (16): `POST /plan/generate` takes `brief`, `GET /plan/brief`
   says what a brief may hold and what the methodology fills, and a generated week
   answers `set_by` and the brief it was made with.
+
+**The coach's draft** (step C3 of the coach, 2026-12-08 and 2026-12-09). The
+athlete decided with the step's plan, approved on 2026-12-08, that the coach may
+draft a brief of the week Generate makes now, that the athlete generates it from
+the draft's card, that such a week is recorded as the coach's, and that a load the
+coach set carries the progression on as the athlete's does (17). The planner's side:
+
+- **Who filled a brief** (`BriefBy`, `app/planner/plan.py`): `athlete` or `coach`.
+  `generate`, `week_reading`, `asked_reading` and `draft_week` take it as `by`,
+  `athlete` by default, so every caller before the step keeps its behaviour; the
+  plan route passes `athlete` and the coach's route `coach` (16). The copy writes
+  it as `brief_by` beside `brief_why`, as before, so no migration; `brief_filled`
+  reads `coach` back and still refuses any other value. Code older than the step
+  refuses a copy that says `coach` (R133).
+- **Who and why are not compared** (`NOT_COMPARED`, as since the week brief). So a
+  brief equal to the one a week was made with, filled by the other, answers the
+  stored plan and writes nothing, and the week stays whose it was: a coach's draft
+  equal to a brief the athlete generated leaves the week the athlete's, and the
+  athlete generating the coach's brief again leaves it the coach's (a ruling of
+  the orchestrator approved with the plan, 2026-12-08). A load the coach set is
+  "set in a brief" like any, so it is the first week's target, the weeks after
+  follow from it, and the reference load's look-back stops at it (decided by the
+  athlete on 2026-12-08, the step's sixth pick).
+- **What Generate answers, judged in one place** (`what_generate_answers`,
+  `GenerateAnswer`, `app/planner/store.py`). For a plan made, as the tables stand
+  and taking no lock: the stored plan that answers when the newest plan of the
+  week was made with the same methodology file, from the same inputs, and its week
+  is not edited; else `ALREADY_BEGUN` when the week is planned and its Monday is
+  today or earlier; else `HOLDS_LOCKED` when the holding plan's week has a session
+  locked and listed; with whether the week is planned, for `ALREADY_PLANNED`, and
+  whether that week was changed by hand. `generate` acts on it in its order, and
+  so does the draft, so the two cannot judge apart.
+- **The draft** (`draft_week`, `Draft`). The week Generate makes now (`next_week`,
+  `GET /plan`'s `next`), read as Generate reads it (`asked_reading` with the brief),
+  made as Generate makes it (`make_plan`) and judged by `what_generate_answers`. It
+  takes no lock and stores nothing: the caller's session is closed without a
+  commit. What is missing raises `Refused` with Generate's sentences; a refused
+  brief or a refused week is a value. A draft's week has never begun when it is
+  drafted, since the week Generate makes now is this week only on a Monday whose
+  week is not planned, so the only thing a draft finds in its way is a locked
+  session; a begun week meets only the route, when the day has moved on or another
+  conversation's draft of a Monday's own week was generated first (found while
+  building, 2026-12-08).
+- **A week made, shown as a stored week** (`made_week`, `MadeWeek`, `MadeSession`,
+  `app/api/plan.py` and `app/api/planned.py`). The first week of a plan made and
+  not stored, worked out by the functions `planned_week` builds a stored week with,
+  from the values Generate stores, in the order Generate stores the sessions.
+  `MadeWeek` has every field of `PlannedWeek` but the day it was made, whether it
+  was edited and its warnings, which only a stored week has, and its sessions have
+  no id; since the second merge of `main` it carries `own_split` like a stored week.
+  A test (`tests/api/test_made_week.py`) holds `made_week` of a plan equal, field by
+  field, to `planned_week` of the same plan once Generate stored it, for a week with
+  a brick and a named key session, and with the athlete's own split: a draft that
+  sets no split is built with it exactly as Generate builds, and a brief's split
+  wins over it in both.
+- **One function for both routes** (`generate_week`, `app/api/plan.py`). It holds
+  the transaction, finds the athlete, calls `generate` with who filled the brief,
+  and maps every refusal to its status and sentence: no athlete a 409 with
+  `NO_ATHLETE`, a `Refused` a 409, a `BriefRefused` a 422. `POST /plan/generate`
+  and the coach's route call it, so the two cannot store or refuse apart. A brief's
+  shape is judged in one place without HTTP (`brief_of`, `BriefShapeRefused`): a
+  day with no sport, then not a brief a week can take, then a reason of more than
+  500 characters, each a fixed sentence the route answers as a 422 and the coach's
+  tool as its refusal.
+- **What a brief of the week may hold, for the coach** (`read_brief_options`): what
+  `GET /plan/brief` answers for the week Generate makes now, refusing with
+  `NO_ATHLETE` and then what is missing, as the route does. The coach's tool reads
+  it (15.3).
 
 **The athlete's own split and the event as built** (step 15 of stage 3, part 1,
 2026-12-08). The athlete approved the step's plan that day; a point marked "a
