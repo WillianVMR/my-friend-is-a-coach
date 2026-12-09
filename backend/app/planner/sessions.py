@@ -20,6 +20,7 @@ within its template's bounds is the validator's, not checked here.
 """
 
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import date, time
 
 from app.methodology.schema import (
@@ -41,6 +42,7 @@ from app.planner.model import (
     PlannedStep,
     Snapshot,
     StepKind,
+    flat_steps,
 )
 from app.planner.targets import resolve, seconds_by_distance
 
@@ -266,4 +268,96 @@ def fill_session(
         load=planned_load(template.sport, steps, snapshot),
         snapshot=snapshot,
         brick=brick,
+    )
+
+
+# --- a session set on other thresholds (step 14 of stage 3) --------------------------------
+
+
+def _why_not_set(session: PlannedSession, snapshot: Snapshot) -> str | None:
+    """Why the snapshot cannot set the session on its thresholds, or None when it can: the
+    conditions of `_why_not`, read from the session's own steps in place of a template's.
+
+    Step by step, in the order done: the first whose anchor has no threshold in the
+    snapshot, or, against CSS, whose pace at the middle of its range is not above zero;
+    then the first step by distance that would last less than a second.
+    """
+    steps = flat_steps(session.steps)
+    for step in steps:
+        if resolve(step.anchor, step.range, snapshot) is None:
+            return (
+                f"the session has a step against {step.anchor}, "
+                f"and the snapshot holds no {step.anchor}"
+            )
+        low, high = step.range
+        if (
+            step.anchor == "css"
+            and snapshot.css is not None
+            and not snapshot.css + (low + high) / 2 > 0
+        ):
+            return "the session has a step against css with no pace above zero"
+    if snapshot.css is not None:
+        for step in steps:
+            if (
+                step.metres is not None
+                and seconds_by_distance(step.metres, step.range, snapshot.css) < 1
+            ):
+                return "the session has a step by distance that would last less than a second"
+    return None
+
+
+def can_set(session: PlannedSession, snapshot: Snapshot) -> bool:
+    """Whether `on_thresholds` can set the session on the snapshot's thresholds.
+
+    True exactly when every step's anchor has its threshold in the snapshot; every step
+    against CSS has a pace above zero at the middle of its range; and every step by
+    distance lasts at least one second at that pace: what `can_resolve` asks of the
+    session's template, read from the session's own steps.
+    """
+    return _why_not_set(session, snapshot) is None
+
+
+def _set_step(step: PlannedStep, snapshot: Snapshot) -> PlannedStep:
+    resolved = resolve(step.anchor, step.range, snapshot)
+    if resolved is None:
+        # Cannot happen: `on_thresholds` refuses such a snapshot first.
+        raise ValueError(f"the snapshot holds no {step.anchor}")
+    seconds = step.seconds
+    if step.metres is not None:
+        if snapshot.css is None:
+            # Cannot happen: a step by distance is against CSS, refused first without one.
+            raise ValueError("the snapshot holds no css")
+        seconds = seconds_by_distance(step.metres, step.range, snapshot.css)
+    return replace(step, seconds=seconds, resolved=resolved)
+
+
+def on_thresholds(session: PlannedSession, snapshot: Snapshot) -> PlannedSession:
+    """The same session set on the snapshot's thresholds (`ApplyThreshold`, step 14 of
+    stage 3).
+
+    Every step, inside a repeat too, has its target resolved against the snapshot
+    (`resolve`); a step measured in metres takes the seconds of its distance at its pace
+    (`seconds_by_distance`); the planned load is worked out anew from the steps
+    (`planned_load`); and the snapshot is the session's. Everything else stays: the day,
+    the start, the sport, the environment, the template, the level, the key flag, the
+    reason, the category, each step's kind, anchor, range, power equivalent and metres,
+    a repeat's count and the place in a brick. A session made from a template on one
+    snapshot and set on another is the session made from it on the other (a property
+    holds it). Nothing is rounded here. Raises ValueError exactly when `can_set` is
+    false.
+    """
+    reason = _why_not_set(session, snapshot)
+    if reason is not None:
+        raise ValueError(reason)
+    steps: tuple[Item, ...] = tuple(
+        PlannedRepeat(count=item.count, steps=tuple(_set_step(one, snapshot) for one in item.steps))
+        if isinstance(item, PlannedRepeat)
+        else _set_step(item, snapshot)
+        for item in session.steps
+    )
+    return replace(
+        session,
+        steps=steps,
+        load=planned_load(session.sport, steps, snapshot),
+        snapshot=snapshot,
     )

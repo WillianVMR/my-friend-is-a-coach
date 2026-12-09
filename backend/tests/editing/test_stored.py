@@ -16,6 +16,7 @@ from hypothesis import given
 
 from app.editing.commands import (
     AddSession,
+    ApplyThreshold,
     Change,
     ChangeLevel,
     Command,
@@ -24,6 +25,7 @@ from app.editing.commands import (
     LockSession,
     MoveSession,
     Refusal,
+    RegenerateWeek,
     ReplaceSession,
     ResizeSession,
     RevertChange,
@@ -143,6 +145,9 @@ COMMANDS: list[tuple[Command, dict[str, Any]]] = [
         RevertChange(change=TWO),
         {"type": "revert_change", "change": "00000000-0000-0000-0000-000000000002"},
     ),
+    # Step 14 of stage 3: two commands that name nothing, stored as their type alone.
+    (RegenerateWeek(), {"type": "regenerate_week"}),
+    (ApplyThreshold(), {"type": "apply_threshold"}),
 ]
 
 

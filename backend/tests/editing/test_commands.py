@@ -889,7 +889,7 @@ def test_a_list_that_changes_nothing_is_refused(
 
 
 def test_every_case_has_a_fixed_sentence_with_no_number_and_no_full_stop() -> None:
-    assert len(SENTENCES) == 18
+    assert len(SENTENCES) == 24
     for sentence in SENTENCES.values():
         assert sentence.strip()
         assert not sentence.endswith(".")
@@ -913,11 +913,18 @@ def test_a_held_session_refuses_what_cannot_be(week: tuple[Held, ...]) -> None:
         dataclasses.replace(one, locked=1)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="status"):
         dataclasses.replace(one, status="done")  # type: ignore[arg-type]
+    # Since step 14 of stage 3 a session with no id is added by hand (manual, locked,
+    # planned) or by a week made again (the engine's, not locked, planned).
     with pytest.raises(ValueError, match="no id"):
-        dataclasses.replace(one, id=None)
+        dataclasses.replace(one, id=None, locked=True)
+    with pytest.raises(ValueError, match="no id"):
+        dataclasses.replace(one, id=None, origin="manual", locked=False)
     with pytest.raises(ValueError, match="no id"):
         dataclasses.replace(one, id=None, origin="manual", locked=True, status="skipped")
+    with pytest.raises(ValueError, match="no id"):
+        dataclasses.replace(one, id=None, status="deleted")
     assert dataclasses.replace(one, id=None, origin="manual", locked=True).id is None
+    assert dataclasses.replace(one, id=None).id is None
 
 
 def test_the_commands_refuse_what_cannot_be() -> None:
@@ -1022,6 +1029,12 @@ def test_the_refusals_of_a_revert_are_in_their_place_in_the_order() -> None:
         "no_such_change",
         "already_as_before",
         "past_change",
+        "regenerate_not_alone",
+        "no_day_left",
+        "week_not_made",
+        "apply_not_alone",
+        "thresholds_cannot_make",
+        "thresholds_already",
         "changes_nothing",
     ]
     assert SENTENCES["revert_not_alone"] == "A change is reverted on its own"
