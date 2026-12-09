@@ -307,6 +307,7 @@ def _sent(said: EventSent) -> rules.Sent:
         distance_km=said.distance_km,
         duration=said.duration,
         priority=said.priority,
+        light_days=None,
     )
 
 
