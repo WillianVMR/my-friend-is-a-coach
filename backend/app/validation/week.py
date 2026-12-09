@@ -33,6 +33,7 @@ from app.methodology.primitives import (
     MinHoursBetweenKeySessions,
 )
 from app.methodology.schema import Methodology, Sport
+from app.planner.doubles import double_days, is_threshold
 from app.planner.model import (
     SECONDS_IN_A_DAY,
     Anchor,
@@ -233,17 +234,36 @@ def _key_sessions(week: PlannedWeek, phase: Methodology, planned_days: int) -> I
     plans fewer than seven days, the week of an event, is not held to the
     least: an event on a Monday makes a week of no session, and that is no
     fault. The most holds in every week.
+
+    For a phase whose file plans double threshold days (`app.planner.doubles`),
+    a double day counts once in the week's key sessions, for `below_min` and
+    `above_max` alike, and once for each sport it holds in that sport's count,
+    for `<sport>_above_max`: a day of two rides is one ride, a day of a swim and
+    a run is one swim and one run (double-threshold days of stage 3). A phase
+    without the block counts every key session, as before.
     """
     keys = [session for session in week.sessions if session.key]
+    doubles = double_days(week.sessions, phase)
+    # A double day's second session is taken out of the count; of a day of two
+    # sports, its sport is counted back in below.
+    seconds = {id(second) for _, second in doubles.values()}
+    counted = [session for session in keys if id(session) not in seconds]
+    by_sport = [session.sport for session in counted] + [
+        second.sport for first, second in doubles.values() if second.sport != first.sport
+    ]
     bounds = phase.key_sessions
     where = Where(week.week.first_day)
-    if planned_days == DAYS_IN_A_WEEK and len(keys) < bounds.per_week.min:
-        yield violation("W-KEYS", "below_min", where, measured=len(keys), bound=bounds.per_week.min)
-    if len(keys) > bounds.per_week.max:
-        yield violation("W-KEYS", "above_max", where, measured=len(keys), bound=bounds.per_week.max)
+    if planned_days == DAYS_IN_A_WEEK and len(counted) < bounds.per_week.min:
+        yield violation(
+            "W-KEYS", "below_min", where, measured=len(counted), bound=bounds.per_week.min
+        )
+    if len(counted) > bounds.per_week.max:
+        yield violation(
+            "W-KEYS", "above_max", where, measured=len(counted), bound=bounds.per_week.max
+        )
     sports: tuple[Sport, ...] = get_args(Sport)
     for sport in sports:
-        count = sum(session.sport == sport for session in keys)
+        count = by_sport.count(sport)
         most = bounds.per_sport_max.get(sport, 0)
         if count > most:
             yield violation("W-KEYS", f"{sport}_above_max", where, measured=count, bound=most)
@@ -258,12 +278,32 @@ def _spacing(
     order; between each pair of neighbours, start to start on the athlete's
     clock, plain clock arithmetic with no time zone. The violation is at the
     later session; a pair wholly in the week before is not reported.
+
+    For a phase whose file plans double threshold days (`app.planner.doubles`),
+    the second session of every double day, of the week and of the week before,
+    is taken out before the pairs are made: a double day is one unit, measured
+    from the start of its first session both ways, and its second session is in
+    no pair and never the place of a violation (double-threshold days of stage
+    3). A day of more than two key sessions, or of two that are not both
+    threshold, is no double day, and each of its key sessions stays in the
+    pairs. A phase without the block pairs every key session, as before.
     """
     rule = phase.constraint(MinHoursBetweenKeySessions)
     if rule is None:
         return
-    in_week = [(session, True) for session in week.sessions if session.key]
-    looked_back = [(session, False) for session in before if session.key]
+    seconds = {
+        id(second)
+        for _, second in (
+            *double_days(week.sessions, phase).values(),
+            *double_days(before, phase).values(),
+        )
+    }
+    in_week = [
+        (session, True) for session in week.sessions if session.key and id(session) not in seconds
+    ]
+    looked_back = [
+        (session, False) for session in before if session.key and id(session) not in seconds
+    ]
     ordered = sorted(in_week + looked_back, key=lambda pair: _session_key(pair[0]))
     for (earlier, _), (later, later_in_week) in pairwise(ordered):
         hours = (_start(later) - _start(earlier)) / SECONDS_IN_AN_HOUR
@@ -271,6 +311,78 @@ def _spacing(
             yield violation(
                 "W-SPACING", "too_close", _at(week, later), measured=hours, bound=rule.value
             )
+
+
+def _double_days(week: PlannedWeek, phase: Methodology) -> Iterator[Violation]:
+    """W-DOUBLE: the week's days of two or more key sessions, for a phase that plans
+    double threshold days (double-threshold days of stage 3, spec 9.5, R77).
+
+    Checked only when the phase's file has a `double_days` block; otherwise it
+    finds nothing. Only the week's own days are judged: a double day of the week
+    before is never reported. A double day is what `app.planner.doubles` says it
+    is, a day of exactly two key sessions, both threshold. Five cases:
+
+    - `more_than_two`: a day holds more than two key sessions. Placed at the
+      day's third key session in time order and at each after it; measured is
+      the day's key sessions, the bound two.
+    - `not_threshold`: a day holds exactly two key sessions and one is not a
+      threshold session. Placed at each of the day's key sessions that is not
+      one; no number.
+    - `above_first_level`: a session of a double day has a level above its
+      template's first, a level index above 0. Placed at that session; no
+      number.
+    - `too_soon_after_first`: on a double day the second session starts less
+      than `hours_between_min` hours after the first ends, on the athlete's
+      clock with no time zone. Placed at the second session; measured is those
+      hours, the bound `hours_between_min`.
+    - `too_many_days`: the week holds more double days than `per_week_max`.
+      Placed at the week; measured is the week's double days, the bound
+      `per_week_max`.
+    """
+    block = phase.key_sessions.double_days
+    if block is None:
+        return
+    keys: dict[date, list[PlannedSession]] = defaultdict(list)
+    for session in sorted(week.sessions, key=_session_key):
+        if session.key:
+            keys[session.day].append(session)
+    for day in sorted(keys):
+        of_day = keys[day]
+        if len(of_day) > 2:
+            for session in of_day[2:]:
+                yield violation(
+                    "W-DOUBLE",
+                    "more_than_two",
+                    _at(week, session),
+                    measured=len(of_day),
+                    bound=2,
+                )
+        elif len(of_day) == 2:
+            for session in of_day:
+                if not is_threshold(session):
+                    yield violation("W-DOUBLE", "not_threshold", _at(week, session))
+    doubles = double_days(week.sessions, phase)
+    for first, second in doubles.values():
+        for session in (first, second):
+            if session.level is not None and session.level > 0:
+                yield violation("W-DOUBLE", "above_first_level", _at(week, session))
+        hours = (_start(second) - _end(first)) / SECONDS_IN_AN_HOUR
+        if hours < block.hours_between_min - ON_THE_BOUND:
+            yield violation(
+                "W-DOUBLE",
+                "too_soon_after_first",
+                _at(week, second),
+                measured=hours,
+                bound=block.hours_between_min,
+            )
+    if len(doubles) > block.per_week_max:
+        yield violation(
+            "W-DOUBLE",
+            "too_many_days",
+            Where(week.week.first_day),
+            measured=len(doubles),
+            bound=block.per_week_max,
+        )
 
 
 def _hard_days(
@@ -774,6 +886,7 @@ def validate_week(week: PlannedWeek, context: WeekContext) -> list[Violation]:
         *_distribution(week, phase),
         *_key_sessions(week, phase, context.planned_days),
         *_spacing(week, phase, before),
+        *_double_days(week, phase),
         *_hard_days(week, phase, before),
         *_ramp(week, phase, context.fitness_before),
         *_hours(week, context.limits),

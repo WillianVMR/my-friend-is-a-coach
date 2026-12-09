@@ -65,6 +65,7 @@ from app.methodology.schema import (
     ENVIRONMENTS,
     PHASE_NAMES,
     Category,
+    DoubleDays,
     Environment,
     FillTemplate,
     HrCeiling,
@@ -817,6 +818,7 @@ def checked_weeks(
     sports: Sequence[Sport] = SPORTS,
     bricks: bool = False,
     hr_ceiling: bool = False,
+    doubles: bool = False,
 ) -> CheckedWeek:
     """A planned week of up to ten sessions of `sports` and a context for it, which
     plans all seven days or fewer.
@@ -827,6 +829,12 @@ def checked_weeks(
     it every value is drawn as before bricks. `hr_ceiling` draws heart rate ceilings
     in the week's sessions as `sessions` does, last in each; the week before and a
     brick's legs have none. Without it every value is drawn as before.
+
+    `doubles` (double-threshold days of stage 3) may add, last of all, one or two
+    days of the week each holding two more key sessions of category `moderate`
+    (`a_double_day`), so that a day of two threshold sessions, which sessions
+    drawn one by one seldom make, is often there; with the week's other sessions
+    such a day may also hold more. Without it every value is drawn as before.
     """
     methodology = draw(methodologies())
     week: Week = week_of(draw(mondays()))
@@ -885,7 +893,34 @@ def checked_weeks(
     if bricks and draw(st.booleans()):
         brick = draw(a_brick(days, windows, exact=exact, every=every))
         planned = replace(planned, sessions=(*planned.sessions, *brick))
+    if doubles and draw(st.booleans()):
+        for day in draw(st.lists(st.sampled_from(days), min_size=1, max_size=2, unique=True)):
+            pair = draw(a_double_day(day, windows, exact=exact, every=every, sports=sports))
+            planned = replace(planned, sessions=(*planned.sessions, *pair))
     return CheckedWeek(planned, context)
+
+
+@st.composite
+def a_double_day(
+    draw: st.DrawFn,
+    day: date,
+    windows: Mapping[date, Sequence[Window]] | None = None,
+    *,
+    exact: bool = False,
+    every: bool = False,
+    sports: Sequence[Sport] = SPORTS,
+) -> tuple[PlannedSession, PlannedSession]:
+    """Two key sessions of category `moderate` on `day`, threshold sessions
+    (`app.planner.doubles.is_threshold`), each of any of `sports` and level, starting
+    anywhere: what a double threshold day holds, its faults included."""
+    pair = [
+        replace(
+            draw(sessions([day], windows, exact=exact, every=every, key=True, sports=sports)),
+            category="moderate",
+        )
+        for _ in range(2)
+    ]
+    return pair[0], pair[1]
 
 
 def later_sessions(week: Week) -> st.SearchStrategy[PlannedSession]:
@@ -1007,6 +1042,47 @@ def hr_ceilinged(loaded: LoadedMethodology, below: int) -> Shown:
             assert cross_checks(made.phase(name)) == cross_checks(loaded.phase(name))
         _CEILINGED[key] = (loaded, made)
     return _CEILINGED[key][1]
+
+
+def _double_days_block(block: Methodology, double_days: DoubleDays) -> Methodology:
+    """The block with `double_days` under its key sessions, all else the same."""
+    key_sessions = block.key_sessions.model_copy(update={"double_days": double_days})
+    return block.model_copy(update={"key_sessions": key_sessions})
+
+
+# Methodologies with double days laid on, by the id of the one they were made from and
+# the block's two numbers, kept beside it so that its id stays its own.
+_DOUBLE_DAYS: dict[tuple[int, int, int], tuple[LoadedMethodology, Shown]] = {}
+
+
+def double_days_laid(
+    loaded: LoadedMethodology, per_week_max: int = 2, hours_between_min: int = 6
+) -> Shown:
+    """The methodology with a `double_days` block of the two numbers laid on its base and
+    on every merged phase (double-threshold days of stage 3), all else the same, so that
+    the same week is judged on a file with and without the block. Made once for each
+    methodology and pair of numbers.
+
+    Unlike `hr_ceilinged`, the file's cross-checks are not asked: the block's own
+    (two threshold templates in each sport, room among the key sessions) are the
+    loader's, tested with the block in `tests/methodology/test_double_days.py`, and
+    a made-up file seldom has two threshold templates in each sport. The validator
+    reads the block alone, whatever the templates."""
+    key = (id(loaded), per_week_max, hours_between_min)
+    if key not in _DOUBLE_DAYS:
+        block = DoubleDays(per_week_max=per_week_max, hours_between_min=hours_between_min)
+        made = Shown(
+            methodology=_double_days_block(loaded.methodology, block),
+            sha256=loaded.sha256,
+            file_name=loaded.file_name,
+            phases=MappingProxyType(
+                {name: _double_days_block(one, block) for name, one in loaded.phases.items()}
+            ),
+            shown=f"{loaded!r} with double days {per_week_max} a week, "
+            f"{hours_between_min} hours apart",
+        )
+        _DOUBLE_DAYS[key] = (loaded, made)
+    return _DOUBLE_DAYS[key][1]
 
 
 def _window(start: int, end: int, sports: tuple[str, ...] | None) -> Window:

@@ -27,6 +27,7 @@ InvariantId = Literal[
     "W-DIST",
     "W-KEYS",
     "W-SPACING",
+    "W-DOUBLE",
     "W-HARDROW",
     "W-RAMP",
     "W-HOURS",
@@ -79,6 +80,12 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant("W-KEYS", "week", "Number of key sessions within bounds, overall and per sport"),
     Invariant("W-SPACING", "week", "Hours between key sessions at least the minimum"),
+    Invariant(
+        "W-DOUBLE",
+        "week",
+        "Double threshold days hold two threshold sessions at their first level, far enough "
+        "apart, and no more of them than the methodology allows",
+    ),
     Invariant("W-HARDROW", "week", "Consecutive hard days at most the maximum"),
     Invariant("W-RAMP", "week", "Projected weekly fitness gain at most the maximum"),
     Invariant("W-HOURS", "week", "Planned time within the weekly hours limit"),
@@ -192,6 +199,45 @@ CASES: tuple[Case, ...] = (
         "too_close",
         "hours",
         "This key session starts too soon after the key session before it.",
+    ),
+    # W-DOUBLE (double-threshold days of stage 3), only for a phase whose file
+    # plans double days: a day of two key sessions, both threshold, is a double
+    # day (`app.planner.doubles`). For `more_than_two`, measured is the day's key
+    # sessions and bound two; for `too_soon_after_first`, measured is the hours
+    # from the end of the day's first session to the start of its second and
+    # bound the file's `hours_between_min`; for `too_many_days`, measured is the
+    # week's double days and bound the file's `per_week_max`. The other two have
+    # no number.
+    Case(
+        "W-DOUBLE",
+        "more_than_two",
+        "sessions",
+        "This day has more than two key sessions, and a double threshold day holds two.",
+    ),
+    Case(
+        "W-DOUBLE",
+        "not_threshold",
+        None,
+        "This key session shares its day with another key session, and only two threshold "
+        "sessions may share a day.",
+    ),
+    Case(
+        "W-DOUBLE",
+        "above_first_level",
+        None,
+        "This session of a double threshold day is above its template's first level.",
+    ),
+    Case(
+        "W-DOUBLE",
+        "too_soon_after_first",
+        "hours",
+        "This second session of a double threshold day starts too soon after the first ends.",
+    ),
+    Case(
+        "W-DOUBLE",
+        "too_many_days",
+        "days",
+        "The week has more double threshold days than the methodology allows.",
     ),
     # W-HARDROW: measured is the length of the run of hard days, bound the most.
     Case(
