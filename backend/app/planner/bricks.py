@@ -15,12 +15,14 @@ decided on 2026-12-07:
 
 `asked` says which of the athlete's bricks a week looks at, `brick_slots` where
 one goes and what its legs are, `legs` makes the legs that are not the main
-one, and `left_out` says which bricks asked a built week does not hold. The
+one, `left_out` says which bricks asked a built week does not hold and
+`left_out_sentence` why. No brick is planned on an event's day nor on a lighter
+day before a B event (step 15 of stage 3). The
 week builder (`app.planner.week`) puts them together; the validator judges the
 result (`S-BRICK`, and the exceptions of `S-WINDOW`, `W-CROSS`, `S-DAYMAX`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
 
 from app.athlete.availability import WEEKDAYS, Weekday, Window, length_seconds
@@ -28,6 +30,7 @@ from app.athlete.bricks import BRICKS, BrickKind, main_leg
 from app.athlete.preferences import Preferences
 from app.athlete.week import Week
 from app.methodology.schema import Methodology, Sport
+from app.planner.events import event_days, light_days
 from app.planner.fill import (
     BrickSlots,
     Leg,
@@ -39,7 +42,7 @@ from app.planner.fill import (
     _up,
     later,
 )
-from app.planner.model import PlannedSession, Snapshot
+from app.planner.model import EventDay, PlannedSession, Snapshot
 from app.planner.sessions import fill_session
 
 # A brick asked in a week: its day and its kind.
@@ -52,19 +55,26 @@ def asked(
     planned_days: int,
     rest_day: Weekday | None,
     sports: Sequence[Sport],
+    events: Collection[EventDay] = (),
 ) -> tuple[Asked, ...]:
     """The athlete's bricks a week looks at, as (day, kind) in day order.
 
     A brick is asked when its weekday is one of the week's planned days, the
     first `planned_days` from its Monday, is not the rest day, and every sport
     of its kind is among the week's `sports`. Any other is not looked at.
+
+    Nor is a brick on an event's day, of any priority, or on a lighter day before
+    a B event (`on_an_events_days`; step 15 of stage 3): it is not planned that
+    week, and `left_out` says it with its own sentence. `events` are none by
+    default.
     """
     kinds = dict(bricks)
     found: list[Asked] = []
+    away = on_an_events_days(events)
     for day in week.days[:planned_days]:
         weekday = WEEKDAYS[day.weekday()]
         kind = kinds.get(weekday)
-        if kind is None or weekday == rest_day:
+        if kind is None or weekday == rest_day or day in away:
             continue
         if all(sport in sports for sport in BRICKS[kind]):
             found.append((day, kind))
@@ -187,6 +197,21 @@ LEFT_OUT = (
 )
 
 
+# The fixed sentence for a brick left out because its day is an event's day or a
+# lighter day before a B event (`left_out_sentence`; step 15 of stage 3), a ruling
+# of the checker of 2026-12-09.
+LEFT_OUT_FOR_AN_EVENT = (
+    "This brick was left out: its day is an event's day or one of the lighter days before"
+    " a B event."
+)
+
+
+def on_an_events_days(events: Collection[EventDay]) -> frozenset[date]:
+    """The days no brick is planned on: every event's day, of any priority, and every
+    lighter day before a B event (`app.planner.events`)."""
+    return event_days(events) | light_days(events)
+
+
 def left_out(
     bricks: Sequence[tuple[Weekday, BrickKind]],
     week: Week,
@@ -196,10 +221,21 @@ def left_out(
     sessions: Sequence[PlannedSession],
 ) -> tuple[Asked, ...]:
     """The bricks asked in the week (`asked`) that its sessions do not hold, as (day, kind)
-    in day order: those whose day holds no session with `brick` set."""
+    in day order: those whose day holds no session with `brick` set.
+
+    A brick on an event's day or a lighter day is among them: `asked` with no
+    event looks at it, and the week holds no leg of it (step 15 of stage 3). Why
+    each was left out is `left_out_sentence`."""
     with_legs = {one.day for one in sessions if one.brick is not None}
     return tuple(
         one
         for one in asked(bricks, week, planned_days, rest_day, sports)
         if one[0] not in with_legs
     )
+
+
+def left_out_sentence(day: date, events: Collection[EventDay] = ()) -> str:
+    """The fixed sentence of a brick left out on `day` (`left_out`): `LEFT_OUT_FOR_AN_EVENT`
+    when the day is an event's day or a lighter day before a B event of `events`
+    (`on_an_events_days`), `LEFT_OUT` otherwise, and so always with no event."""
+    return LEFT_OUT_FOR_AN_EVENT if day in on_an_events_days(events) else LEFT_OUT

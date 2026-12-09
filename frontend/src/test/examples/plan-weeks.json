@@ -90,6 +90,7 @@
       "left_out": [],
       "brief": null,
       "own_split": null,
+      "events": [],
       "edited": false,
       "warnings": []
     },
@@ -225,6 +226,14 @@
       "own_split": [
         { "sport": "bike", "percent": 70 },
         { "sport": "run", "percent": 30 }
+      ],
+      "events": [
+        {
+          "day": "2026-12-18",
+          "priority": "C",
+          "in_week": true,
+          "light_days": []
+        }
       ],
       "edited": false,
       "warnings": []

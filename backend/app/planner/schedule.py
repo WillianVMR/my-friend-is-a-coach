@@ -60,8 +60,10 @@ from app.validation.week import (
 
 # The invariants about where sessions go (spec 11.1), the judge of a placement.
 # The others, the week's shares, its count of key sessions, its hours and its
-# ramp, are of the whole week, which the caller judges once it is built.
-JUDGED = frozenset({"W-SPACING", "W-HARDROW", "W-CROSS", "S-WINDOW", "S-DAYMAX"})
+# ramp, are of the whole week, which the caller judges once it is built. W-EVENT
+# keeps a key session off the lighter days before a B event (step 15 of stage 3):
+# of a key session it finds only that, which only grows as sessions are added.
+JUDGED = frozenset({"W-SPACING", "W-HARDROW", "W-CROSS", "W-EVENT", "S-WINDOW", "S-DAYMAX"})
 
 
 def _seconds(moment: time) -> int:

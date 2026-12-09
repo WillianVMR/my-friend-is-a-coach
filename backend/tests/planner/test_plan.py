@@ -21,7 +21,7 @@ from app.athlete.week import week_of
 from app.methodology.schema import Sport
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.ceiling import ceilings
-from app.planner.model import PlannedSession, Snapshot
+from app.planner.model import EventDay, PlannedSession, Snapshot
 from app.planner.outline import FirstWeek, OutlineInputs, build_outline
 from app.planner.plan import (
     NOTHING_FITS,
@@ -34,6 +34,7 @@ from app.planner.plan import (
     brief_reading,
     empty_phase,
     empty_phase_text,
+    events_of,
     first_position,
     make_plan,
     refusal_text,
@@ -900,3 +901,96 @@ def test_the_shares_a_week_aims_at_with_no_brief_say_whose_they_are() -> None:
     assert dict(own.shares) == TOWARD_THE_SWIM_SHARES
     assert own.shares_by == "athlete"
     assert own.built == made(with_split(sports_inputs(), TOWARD_THE_SWIM)).built
+
+
+# --- the events near the plan's weeks (step 15 of stage 3, part 2) ----------------------------
+
+# A C event on the Wednesday of the reference build week, 10 February 2027.
+C_EVENT = EventDay(day=date(2027, 2, 10), priority="C")
+# The plan's own A event, as every week the plan builds takes it.
+A_EVENT = EventDay(day=reference.EVENT_DAY, priority="A")
+
+
+def with_events(inputs: PlanInputs, *events: EventDay) -> PlanInputs:
+    """The inputs with `events`, the day of each B or C event among them closed."""
+    shut = {one.day for one in events if one.priority in ("B", "C")}
+    windows = {day: () if day in shut else tuple(of_day) for day, of_day in inputs.windows.items()}
+    return replace(inputs, windows=windows, events=events)
+
+
+def test_every_week_takes_the_plans_events_and_its_own_a_event_once() -> None:
+    plain = reference_inputs(BUILD_MONDAY)
+    assert events_of(plain) == (A_EVENT,)
+    assert events_of(with_events(plain, C_EVENT)) == (C_EVENT, A_EVENT)
+    # Given among the events already, it is not given twice.
+    assert events_of(with_events(plain, A_EVENT, C_EVENT)) == (A_EVENT, C_EVENT)
+    # With no A event, the plan's events alone.
+    assert events_of(replace(with_events(plain, C_EVENT), event=None)) == (C_EVENT,)
+    assert events_of(replace(plain, event=None)) == ()
+
+
+def test_the_outline_takes_the_events_and_the_week_them_with_the_a_event() -> None:
+    inputs = with_events(reference_inputs(BUILD_MONDAY), C_EVENT)
+
+    plan = made(inputs)
+
+    assert plan.outline == build_outline(
+        OutlineInputs(
+            methodology=reference.polarized(),
+            first_week=week_of(BUILD_MONDAY),
+            event_day=reference.EVENT_DAY,
+            reference_load=inputs.reference_load,
+            fitness=inputs.fitness,
+            ceilings=plan.ceilings,
+            first_position=0,
+            events=(C_EVENT,),
+        )
+    )
+    # Wednesday weighs nothing, so the week aims at six sevenths of the plain one.
+    plain = made(reference_inputs(BUILD_MONDAY))
+    assert plan.outline.weeks[0].target_load == pytest.approx(
+        plain.outline.weeks[0].target_load * 6 / 7
+    )
+    assert plan.built == build_week(
+        WeekInputs(
+            methodology=reference.polarized(),
+            week=plan.outline.weeks[0],
+            windows=inputs.windows,
+            limits=inputs.limits,
+            preferences=inputs.preferences,
+            snapshot=inputs.snapshot,
+            levels=inputs.levels,
+            fitness_before=inputs.fitness,
+            before=() if inputs.before is None else inputs.before.sessions,
+            events=(C_EVENT, A_EVENT),
+        )
+    )
+    assert brief_reading(inputs).built == plan.built
+    # The ceilings read no event.
+    assert plan.ceilings == plain.ceilings
+
+
+def test_a_plan_whose_a_event_is_among_its_events_is_the_plan_without_that_copy() -> None:
+    inputs = with_events(reference_inputs(BUILD_MONDAY), C_EVENT)
+
+    plan = made(inputs)
+    copied = made(replace(inputs, events=(A_EVENT, C_EVENT)))
+
+    assert (copied.ceilings, copied.outline, copied.built, copied.empty_phases) == (
+        plan.ceilings,
+        plan.outline,
+        plan.built,
+        plan.empty_phases,
+    )
+
+
+@pytest.mark.parametrize("events", [[C_EVENT], (date(2027, 2, 10),), None])
+def test_plan_events_that_are_not_a_tuple_of_event_days_are_refused(events: Any) -> None:
+    with pytest.raises(ValueError, match="tuple of EventDay"):
+        replace(reference_inputs(BUILD_MONDAY), events=events)
+
+
+def test_windows_on_a_c_events_day_of_the_plan_are_refused() -> None:
+    # The reference template has a window on Wednesday.
+    with pytest.raises(ValueError, match="no window"):
+        replace(reference_inputs(BUILD_MONDAY), events=(C_EVENT,))

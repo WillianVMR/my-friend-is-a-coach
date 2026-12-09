@@ -917,6 +917,8 @@ export interface Goal {
   /** Hours without a leading zero and two digits of minutes: "5:30". */
   duration: string | null
   priority: GoalPriority | null
+  /** How many lighter days a B event has just before its day; null for an A or a C event and the base. */
+  light_days: number | null
   /** Set aside, its day not passed, and no event in force: the server says so. */
   can_take_back: boolean
   /** The event's sports the profile does not name, in the order bike, run, swim; empty for the base. */
@@ -936,6 +938,8 @@ export interface GoalBounds {
   swim_km: GoalRange<number>
   duration: GoalRange<string>
   name_length: GoalRange<number>
+  /** The lighter days a B event may have, and how many it has when none is said. */
+  light_days: GoalRange<number> & { default: number }
 }
 
 export interface Goals {
@@ -975,6 +979,8 @@ export interface EventSent {
   duration: string | null
   /** "A" when left out. */
   priority?: GoalPriority
+  /** A B event's lighter days; read for a B event alone, left out or null being the server's default. */
+  light_days?: number | null
 }
 
 /** An event as the athlete changes it (PUT /goals/{id}): set aside, or taken back. */
@@ -1323,6 +1329,14 @@ export interface PlanEvent {
   day: string
 }
 
+/** An event a plan read besides its own A event, as its copy holds it. */
+export interface PlanEventDay {
+  day: string
+  priority: GoalPriority
+  /** How many days just before a B event's day are lighter days; 0 for a C event. */
+  light_days: number
+}
+
 export interface PlanPhase {
   name: PhaseName
   /** Both included. */
@@ -1411,6 +1425,8 @@ export interface StoredPlan {
   is_next: boolean
   methodology: PlanMethodology
   event: PlanEvent | null
+  /** Every event the plan read besides its own A event, in day order; empty with none. */
+  events: PlanEventDay[]
   /** In order of their first day. */
   phases: PlanPhase[]
   /** Oldest first; the first is the week generated. */
@@ -1567,6 +1583,20 @@ export interface SportShare {
   share: number
 }
 
+/** An event in a generated week, or one that gives the week a lighter day. */
+export interface WeekEvent {
+  day: string
+  priority: GoalPriority
+  /** Its day is one of the week's seven. */
+  in_week: boolean
+  /**
+   * The days of this week that are lighter days because of it, in day order:
+   * empty for an A or a C event, and for a B event whose lighter days are all in
+   * another week.
+   */
+  light_days: string[]
+}
+
 /** A generated week, as the newest plan that generated it stored it. */
 export interface PlannedWeek {
   week_start: string
@@ -1597,6 +1627,11 @@ export interface PlannedWeek {
    * null when it was made with none.
    */
   own_split: BriefPercent[] | null
+  /**
+   * The events its plan read that are in the week or give it a lighter day, in
+   * day order; empty when there is none.
+   */
+  events: WeekEvent[]
   /** A session of it was changed by a command, skipped or deleted; a lock alone is no edit. */
   edited: boolean
   /** The rules it broke after its newest change, as that change stored them; empty with none. */

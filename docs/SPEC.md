@@ -357,7 +357,12 @@ format ("Every discipline", below).
   sports and `marker` goals are not built. No target time is asked for: the
   column is kept for later (6). Since step 15 of stage 3 every discipline is
   built (below); `marker` goals are still not, and no target time is asked for
-  until step 20.
+  until step 20. Since step 15 of stage 3, part 2 (built on 2026-12-09), a B
+  event also has its lighter days, 3, 4 or 5, 3 when none is said (decided by the
+  athlete on 2026-12-08; defaults no source backs, R96), kept as `light_days`
+  (6); an A or a C event has none, and what is sent for one is not read. A B
+  event stored before the column came reads as the default (`light_days_of` in
+  `app/athlete/goals.py`, the one place that says how many an event has).
 - **Every discipline** (step 15 of stage 3, part 1, built on 2026-12-08; the
   athlete approved the step's plan that day). An event is of one of four
   disciplines: `cycling`, `running`, `swimming` or `triathlon`. The server sets
@@ -402,8 +407,8 @@ format ("Every discipline", below).
   several events are stage 3 (17). While one is in force, another is refused with
   a sentence that says to change it or set it aside first. The event in force
   sent again, the same in every field (the name without the spaces around it, the
-  day, the distance to the metre, the duration to the minute, the priority), is
-  not another: it writes nothing, so sending it twice is safe. Step 15 of stage 3
+  day, the distance to the metre, the duration to the minute, the priority, and
+  since step 15 of stage 3 a B event's lighter days), is not another: it writes nothing, so sending it twice is safe. Step 15 of stage 3
   keeps one event in force, of any discipline, until step 17 (R95).
 - **The base is worked out when read.** With no event in force the goal is the
   base: structured training with no event in sight. It is never stored and has no
@@ -449,6 +454,10 @@ format ("Every discipline", below).
      and 1,000 km", also for a distance that is not a number.
   6. "A duration is written as hours and minutes, like 5:30".
   7. "The duration has to be between 0:10 and 48:00".
+  8. For a B event, since step 15 of stage 3, part 2: "A B event has 3, 4 or 5
+     lighter days before it", for any number of lighter days but those three
+     (none said being 3). Last of all, so every earlier fault
+     is said first.
 - **What reads it.** Generate, since step 11 of stage 2 (10.2, "The plan as
   built"). It reads the event in force today. An A event whose day is not before
   the Monday of the week generated is the event the outline counts back from;
@@ -456,15 +465,36 @@ format ("Every discipline", below).
   Generate makes the next, counts as none (a ruling of step 11, to review). A
   past event and one set aside are not in force, so they count as none too. The
   base needs no row: without an event the plan is eight weeks of base. A goal is
-  never among what Generate misses (4.4).
-- **B and C events** (decided by the athlete on 2026-12-03) are not handled before
+  never among what Generate misses (4.4). Since step 15 of stage 3, part 2,
+  Generate also reads every event that is not set aside, of any priority, by its
+  day, whether or not that day has passed, from the Monday before the plan's
+  first week to the Sunday after its last (10.2, "B and C events as built").
+- **B and C events** (decided by the athlete on 2026-12-03) were not handled before
   stage 3: no short taper and no key session given up. In stage 2 the event's day
-  gets no session, because whatever builds the week gives that day no windows, and
-  nothing else changes (10.2). As built in step 11: when the day of the B or C
+  got no session, because whatever builds the week gave that day no windows, and
+  nothing else changed (10.2). As built in step 11: when the day of the B or C
   event in force falls in the week generated, Generate gives that day no windows,
   and the plan has no event (a ruling of step 11, to review). Part 1 of step 15 of
-  stage 3 changes none of this; B and C events are part 2 of the step, in a pull
-  request of its own (R95).
+  stage 3 changed none of this.
+- **B and C events as built** (step 15 of stage 3, part 2, built on 2026-12-09;
+  decided by the athlete with the step's plan on 2026-12-08; R34 closed). The day
+  of a B or a C event is still closed and the plan still has no event of it (it
+  counts back from an A event alone), and now:
+  - a **B event's** day stands for one of its week's key sessions, and its
+    lighter days, the 3, 4 or 5 days just before it, hold no key session, no
+    brick, and every session at its easy template's least; in its week's target
+    a lighter day counts as the methodology file's last taper factor of a day
+    and the event's day as nothing;
+  - a **C event's** day stands for one of its week's key sessions and counts as
+    nothing in the target; it has no lighter days;
+  - **every event's day, A, B or C, is a hard day**, so the file's most hard days
+    in a row keeps hard sessions off the days beside it.
+  An event is read by its day, not by whether it has passed. The rules are
+  invariants of the validator, so an edit by hand that breaks one warns and is
+  allowed (D15). How each is built is 10.2, "B and C events as built", and 11.1.
+  One event in force stays the rule until step 17 (R95): in the application a B
+  or a C event stands alone, its plan eight weeks of base, while the pure planner
+  takes several.
 - **How long the taper is** (decided by the athlete on 2026-12-03, step 9 of
   stage 2, R26): the methodology file's taper rules, two weeks in the Polarized
   file (9.3). The event's duration is not read. When the plan has fewer weeks
@@ -572,7 +602,8 @@ limits and the single days.
   generated reads, for each of its seven days, the windows that hold on it: the
   day's own when it is a single day stored from today on, none meaning
   unavailable, and otherwise its weekday's in the template (`windows_on`); the
-  day of a B or C event gets none (3.2). That Generate reads them so is a ruling
+  day of a B or C event gets none (3.2), since step 15 of stage 3, part 2, whether
+  or not that day has passed (10.2, "B and C events as built"). That Generate reads them so is a ruling
   of step 11, to review, on rules the athlete decided on 2026-12-03. The limits
   are read as stored, the defaults included. Whether any window of the template
   allows the bike is one of the things Generate misses (4.4).
@@ -1249,7 +1280,11 @@ history as built", below).
   marked "Warning:" in words with the server's sentence (10.2); and a table of the
   weeks: Monday, phase, kind, days planned, target load, what set the target, and
   which week was generated. A table wider than the screen scrolls inside its
-  frame.
+  frame. Since step 15 of stage 3, part 2, a plan with no A event that read a B or
+  a C event says "No A event: the plan is eight weeks of base." in place of "No
+  event", and a line "Also read:" lists the events the plan read besides its own,
+  each "B event on 20 Mar 2027 (3 lighter days)" or "C event on 17 Mar 2027", from
+  the server's `events` (16; "B and C events", below).
 - **Made from.** The day the plan was made; the methodology by its name, with a
   sentence when its file has changed since, or by its id once it is no longer
   installed; the FTP and the LTHR it used, or None for no LTHR; the reference load;
@@ -1415,6 +1450,37 @@ history as built", below).
     35 and 20 percent, its brief starting from it (`/planning?plan=triathlon`), and
     `marked` shows the changed event beside the changed thresholds
     (`/planning?plan=marked`).
+- **B and C events** (step 15 of stage 3, part 2, 2026-12-09; the words and where
+  they stand are rulings of the step). Planning works out no day and no event
+  itself and says what the server answers (10.2, "B and C events as built"):
+  - A generated week says each of its events (`events`, 16), in day order, one
+    line each after the line of its brief and split (`weekEventSentence` in
+    `src/pages/planning/words.ts`): "B event on Saturday 20 Mar: its day is kept
+    free, and Wednesday to Friday are lighter days.", "C event on Wednesday 17
+    Mar: its day is kept free.", "A event on Sunday 28 Mar." (an A event's day is
+    not closed), and for a B event in the week after whose lighter days fall in
+    this one, "B event on Tuesday 23 Mar: Saturday and Sunday are lighter days."
+    Which days are lighter is the server's list; the screen only joins their
+    weekdays in words.
+  - A brick left out on an event's day or a lighter day is said with the
+    server's sentence of an event, "This brick was left out: its day is an
+    event's day or one of the lighter days before a B event." (10.2), in the
+    place of any brick left out.
+  - The brief's Key sessions group offers as many key sessions as the server's
+    most, which is one fewer for each B or C event on the week's days (16,
+    `GET /plan/brief`); the screen counts nothing.
+  - The mock's plan scenes `b-event`, a plan of the triathlon scene's sports with
+    no A event that read a B event on its week's Saturday with three lighter days,
+    and `c-event`, the same with a C event on the week's Wednesday, show the lines,
+    a brick left out with the event's sentence and the outline's line
+    (`/planning?plan=b-event`, `/planning?plan=c-event`). They were looked at in
+    the mock on 2026-12-09, `b-event` at desktop and phone width and `c-event` at
+    desktop width with the coach's column open.
+    The mock's week with lighter days says that the windows stopped its easy
+    sessions, an invention of the mock: the real builder says the target did for
+    the eighth reference athlete's weeks (11.3).
+  - The Calendar says nothing of events yet (a ruling of the checker,
+    2026-12-09; R99).
 - **The week editor as built** (step 12 of stage 3, 2026-12-08). The athlete
   approved the step's plan as written on 2026-12-08 ("Approve as written") with
   five picks, marked "decided by the athlete on 2026-12-08, step 12 of stage 3"; a
@@ -2073,6 +2139,22 @@ thresholds.
     (`/settings?inputs=triathlon`) holds an Olympic triathlon in force, a custom
     one set aside and a past run; with `sports=all` no sport is missing from the
     profile.
+  - **A B event's lighter days** (step 15 of stage 3, part 2, 2026-12-09; the
+    words and the layout are rulings of the step). The form shows, only while B
+    is chosen, a fieldset "Lighter days before" with one choice for each whole
+    number from the server's least to its most (`bounds.light_days`, 16), and "The
+    days just before a B event hold only short easy sessions."; choosing B starts
+    it at the server's default, and a stored B event at its own number. It checks
+    nothing: a B event is sent with its lighter days, any other with none (`sent`
+    in `eventDraft.ts`), and the server's sentence stands under the form. The
+    priority's hint now says what the plan does: "In the plan, an A event gets a
+    full taper. A B event gets a few lighter days before it, and its day is kept
+    free. A C event's day is kept free and the week is otherwise trained as
+    usual." A B event in force says "B, 3 lighter days before" as its priority,
+    and an earlier B event its lighter days before whether it is past or set
+    aside, the number the server's (`lighterDaysInWords` in `goalWords.ts`). The
+    mock's goal scene `b-event` (`/settings?inputs=b-event`) holds a B event in
+    force with 4 lighter days and a past A event under it.
 - **Availability.** Each day of the week, Monday first, with its windows and the
   sports that fit in each, or that it has none; the time zone whose clock they are
   on; the limits; and what the windows add up to in a week. Change the week opens
@@ -3252,11 +3334,11 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, Intervals.icu's own fitness and fatigue | From Intervals.icu wellness. The last two are kept for the data check (8.8) |
 | `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
-| `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, a triathlon's format (`format`: sprint, olympic, half, full, custom) and its three legs in whole metres (`swim_m`, `bike_m`, `run_m`), event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), status (active, set aside) | Section 3.2. The application wrote only cycling events until step 15 of stage 3, which writes events of the four disciplines; it writes no target yet. Migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1) added `format` and the three legs, nullable, with no row changed, every stored event being a cycling one; the table holds the format's five values, each leg above 0, a format exactly when the discipline is triathlon (`ck_goal_triathlon_format`, a row with no discipline having none) and the three legs all set with a format and all null without (`ck_goal_legs`). A triathlon's `distance_m` is its three legs added up, set by the server. The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
+| `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, a triathlon's format (`format`: sprint, olympic, half, full, custom) and its three legs in whole metres (`swim_m`, `bike_m`, `run_m`), event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), a B event's lighter days (`light_days`), status (active, set aside) | Section 3.2. The application wrote only cycling events until step 15 of stage 3, which writes events of the four disciplines; it writes no target yet. Migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1) added `format` and the three legs, nullable, with no row changed, every stored event being a cycling one; the table holds the format's five values, each leg above 0, a format exactly when the discipline is triathlon (`ck_goal_triathlon_format`, a row with no discipline having none) and the three legs all set with a format and all null without (`ck_goal_legs`). A triathlon's `distance_m` is its three legs added up, set by the server. Migration 0027 (`0027_goal_light_days`, step 15 of stage 3, part 2) added `light_days`, a small whole number, nullable, with no row changed; the table holds that it is null or, on a B event alone, from 3 to 5 (`ck_goal_light_days`). A B event stored with none reads as the default of 3 (`light_days_of`, 3.2). The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of one event in force, which is the application's and not the table's: an active event whose day has passed stays active. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
 | `availability_override` | local date, windows (start, end and allowed sports of each) | A single day (3.3): one row per day, and an empty list means unavailable. The windows are kept by start, their sports in the order bike, run, swim. A row whose day has passed stays; only the athlete removes one |
 | `planning_setting` | most sessions a day (1 or 2, default 2), most minutes a week (none: the windows are the limit), long ride day, rest day, where easy rides go (trainer or outdoor, default trainer), long run day (`long_run_day`, none by default), the brick days (`bricks`, none by default), the athlete's own split (`split`, none by default), the methodology chosen (`methodology_id`, none by default) | The limits on the week (3.3), the preferences and the methodology chosen (3.4). One row per athlete, made by the first save that says something other than the defaults, which hold until then. The table holds that the long ride day and the rest day differ, and that the long run day is a weekday that is neither the rest day nor the long ride day; that it is not the day after the long ride is the rule's alone (3.4). Saving the week writes the two limits, saving the preferences the long ride day, the rest day, where easy rides go, the long run day and the brick days, and choosing a methodology its id, each leaving the rest as it is. `long_run_day` came with migration 0017 (step 8 of stage 3), nullable, with no row changed. `bricks` came with migration 0021 (`0021_planning_setting_bricks`, the brick step of stage 3), a JSONB object of weekday to the kind of brick picked for it (`bike_run`, `swim_bike`, `swim_run`, `swim_bike_run`), not null and `{}` by default, with no row changed; the table holds only that it is an object (`ck_planning_setting_bricks`), and which days and kinds go together is the rule's alone (3.4). `split` came with migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1), a JSONB object of sport to whole percent, nullable and null for none, with no row changed; the table holds only that it is null or an object (`ck_planning_setting_split`), and the rule of a split is `app/athlete/split.py`'s alone (3.4). The column writes Python's None as SQL null (`none_as_null`), which the check needs. Saving the preferences writes it too. `methodology_id` came with migration 0013, with no row changed. It has no foreign key, since the files are not in the database, and an id no longer installed counts as none chosen |
-| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built"). Since step 15 of stage 3 (part 1, 2026-12-08) the copy holds `split`, sport to whole percent in the order bike, run, swim, only for a plan made with the athlete's own split, so a plan made with none has a copy byte for byte as before and the version stays 1; two plans that differ by it are not the same plan (10.2, "The athlete's own split and the event as built"). Since step 19 of stage 3 the copy's snapshot holds `run_lthr` only when it holds one, and the copy says `"reads_run_lthr": true` only for a plan that read the run's LTHR, so a plan of a file without a heart rate ceiling has a copy byte for byte as before and the version stays 1 (9.5, "The heart rate ceiling as built") |
+| `plan` | made at, the Monday of the week it generated (`week_start`), methodology id, methodology file hash, parameters | One row per Generate that stores a plan (10.2, "The plan as built"); earlier plans are kept and never deleted (decided by the athlete on 2026-12-04, step 11 of stage 2). The athlete's newest plan is the latest `made_at`, and of two at one instant the greater id; a week belongs to the newest plan that generated it. `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, the SHA-256 of the file's bytes, which makes the plan reproducible (9.1). `parameters` keeps a copy of the inputs the plan was made from, because the goal, the availability and the preferences are changed in place and keep no earlier version (3.2, 3.3; decided on 2026-12-02): its version, today, the week, the A event (name and day) or none, the weekly template, the seven days' windows, the limits, the preferences, the thresholds, the levels, the reference load, the fitness, the last day of the bike's series (since step 10 of stage 3, of the series of all sports, 10.2), the first place in the cycle, the ceilings by phase, and the plan the week before comes from with its place in the cycle, or none (`parameters` in `app/planner/stored.py`). Since step 6 of stage 3 the thresholds of the copy are written as a session's snapshot is (`planned_session`, below), `threshold_pace` and `css` only when it holds them, so a copy of stage 2 reads back unchanged and its version stays 1 (`PARAMETERS_VERSION`); two copies that differ by a threshold pace or a CSS are not the same plan (10.2; a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06). Since step 9 of stage 3 the copy also holds the plan's sports (`sports`) only when they are not the bike alone, and the long run's day among the preferences only when the run is planned, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "The week as built across sports"). Since the brick step of stage 3 the copy's preferences hold `bricks`, a list of `[weekday, kind]` pairs in weekday order, of the athlete's bricks whose kind's sports are all planned, only when there is one, so a bike plan's copy is byte for byte as before and the version stays 1 (10.2, "Bricks as built"). Since the week brief of stage 3 (2026-12-08) the copy holds `brief`, the week's brief with only the fields it sets, and beside it `brief_by` (`athlete`) and `brief_why` (text or null), all three only for a plan made with a brief that sets something; and `bricks_asked`, the `[weekday, kind]` pairs the week was asked to hold, in weekday order, the empty list for none, only when the preferences hold a brick the plan reads or one was asked. `brief_by` and `brief_why` change no number and are not compared (`NOT_COMPARED`). A copy stored before reads its bricks asked from `bricks` (`bricks_asked` in `stored.py`). Its `levels` hold, since the same step, the level each key template was last planned at, a level of 0 left out (10.2). So a plan with no brief, no brick day and no level set above the first has a copy byte for byte as before and the version stays 1 (10.2, "The week brief as built"). Since step 15 of stage 3 (part 1, 2026-12-08) the copy holds `split`, sport to whole percent in the order bike, run, swim, only for a plan made with the athlete's own split, so a plan made with none has a copy byte for byte as before and the version stays 1; two plans that differ by it are not the same plan (10.2, "The athlete's own split and the event as built"). Since step 19 of stage 3 the copy's snapshot holds `run_lthr` only when it holds one, and the copy says `"reads_run_lthr": true` only for a plan that read the run's LTHR, so a plan of a file without a heart rate ceiling has a copy byte for byte as before and the version stays 1 (9.5, "The heart rate ceiling as built"). Since step 15 of stage 3 (part 2, 2026-12-09) the copy holds `events`, a list of `[day, priority, light_days]` in day order, of the events the plan read besides its own A event, only when there is one, so a plan that read none has a copy byte for byte as before and the version stays 1; two plans that differ by an event or its lighter days are not the same plan (10.2, "B and C events as built") |
 | `plan_phase` | plan, name (base, build, peak, taper), first day, last day, why no week can be built (`no_week_case`, `no_week_broken`) | One row per phase of the plan's outline (10.2), one per first day. The table holds the four names and that the last day is not before the first. `no_week_case` is set for a phase whose ceiling is 0: one of the week builder's refusals or `nothing_fits`, a list the table does not hold since the cases are the planner's; `no_week_broken` the ids of the invariants in the way, empty unless the case has them, and set only with a case (10.2, R39). Both are null for a phase that has weeks |
 | `plan_week` | plan, Monday (`week_start`), phase, kind (build, recovery, taper), planned days, target load, what set it (`set_by`: progression, ramp, ceiling, and since the week brief of stage 3 brief), what limited the easy riding (`limited_by`), above its target | One row per week of the plan's outline, one per Monday. The table holds the names, a Monday, planned days from 0 to 7 and a target that is a finite number from 0. `limited_by` and `above_target` are what the week builder answered, set on the week the plan generated and null together on every other. Migration 0024 (`0024_plan_week_set_by_brief`, the week brief of stage 3, 2026-12-08) widens `ck_plan_week_set_by`, keeping its name, to take `brief`, a week whose target its brief set (only the week a plan generates can be, 10.2); no row changed. Its downgrade puts the check of 0014 back, which the database refuses while a week set in a brief is stored: a stored plan is not removed to make room. That `set_by` takes `brief`, by migration 0024, is a ruling approved with the plan |
 | `planned_session` | week (`plan_week_id`), local date, start time, sport, environment, template id, level, title, key flag, reason (key, long, fill), category (low, moderate, high), steps, duration in seconds, planned load, time per zone, threshold snapshot, place in a brick (`brick_leg`); who made it as it is (`origin`), whether it is locked (`locked`) and its status (`status`); what was published of it: Intervals.icu's id of its event (`remote_event_id`), the hash of what was last sent (`published_hash`), when it was sent (`published_at`), and the length in seconds and the load Intervals.icu answered (`remote_seconds`, `remote_load`) | One row per session of the week the plan generated; the outline's other weeks have none. The day and start are on the athlete's clock, with no zone. The title is the template's name in the methodology file, and the level an index from 0, null for a template without levels. The steps carry their resolved targets, and the snapshot the thresholds they were resolved against (`steps_to_json`, `snapshot_to_json`). Since step 6 of stage 3 the stored form holds a run's and a swim's steps too (a ruling of step 6 of stage 3, approved by the athlete with the step's plan on 2026-12-06): a step against `ftp`, `lthr` or `threshold_pace` is stored with exactly the six keys of stage 2, `kind`, `seconds`, `anchor`, `fraction`, `power_equivalent` and `resolved`; a step against `css` with `offset` in place of `fraction`, and with `metres` only when it is measured by distance. A snapshot is `{"ftp", "lthr"}` as in stage 2, with `threshold_pace` (seconds per kilometre) and `css` (seconds per 100 m) each written only when it holds one. So every row of stage 2 reads back unchanged. Since step 19 of stage 3 a work step with a heart rate ceiling has one more key, `hr_ceiling`, `{"below_lthr", "beats"}`, `beats` null when the plan held no LTHR of its sport, and a snapshot has `run_lthr` (beats per minute) only when it holds one; a row without either is as before, and no migration came with them (9.5). On the way back a stored step's anchor is read before its keys, which it decides, and a `"metres": null`, or a null `threshold_pace` or `css`, is refused: one left out is how none is written. No run or swim was stored before step 10 of stage 3, and until then the table held the bike as the only sport and the two environments. Migration 0019 (`0019_planned_session_every_sport`, step 10 of stage 3, 2026-12-07) widens the two checks, keeping their names: the sport is the bike, the run or the swim (`ck_planned_session_sport`), and the environment the trainer, outdoors, the treadmill, the pool or open water (`ck_planned_session_environment`), the environments of the methodology's schema (9.2). No row changed. Its downgrade puts the narrow checks back, which the database refuses while a run or a swim, or another environment, is stored: a stored plan is never deleted to make room (a ruling of step 10 of stage 3). The table holds a level from 0, a reason that is `key` exactly when the session is key, a duration above 0 and a planned load that is a finite number from 0. Its id is published as `external_id` (14.2). The five columns of what was published came with migration 0015 (step 13 of stage 2), nullable, with no row changed; only the publisher writes them (14.2). A session never published has all five null, and so does one whose event was removed because its week was replaced (R41). The table holds that the event id, the hash and the time are null together, that the event id is above 0, that a length and a load are from 0, and that there is no length or load without an event id; either is null for a published session whose answer gave none, or gave one outside 0 to 2^31 − 1, which the column cannot hold (a ruling of step 13). `brick_leg` came with migration 0022 (`0022_planned_session_brick_leg`, the brick step of stage 3), nullable, with no row changed: a session's place among the legs of its day's brick, from 1, or null for a session that is no leg. The table holds that it is null or from 1 to 3 (`ck_planned_session_brick_leg`); whether the legs of a day make a brick is the validator's (`S-BRICK`, 11.1). Generate writes it with the row, and it is not one of the publisher's five. `origin`, `locked` and `status` came with migration 0023 (`0023_plan_change`, step 11 of stage 3, 2026-12-07), each not null with a default, so every row stored before reads as Generate stored it: `origin` is `engine` for every session Generate stores and `manual` once a command changed it by hand; `locked` is false until a command locks it; `status` is `planned`, `skipped` (kept and marked, adding nothing to its week) or `deleted` (shown nowhere, its row kept) (decided by the athlete on 2026-12-07, step 11 of stage 3; 12.1, "Commands as built"). The table holds the two origins (`ck_planned_session_origin`) and the three statuses (`ck_planned_session_status`). Two questions are asked of a row, each in one place on the model, in a query or on a row: whether it stands (`PlannedSession.stands`: its status is `planned`) and whether it is listed (`PlannedSession.listed`: its status is not `deleted`). Whatever sums, checks, projects or publishes planned sessions reads those that stand; whatever shows them reads the listed ones and marks a skipped one (a ruling of step 11 of stage 3). Generate sets none of the three, the defaults standing; only `app/editing/store.py` changes them (below). The unit that is edited (12.1) and that is published |
@@ -5381,6 +5463,11 @@ every constraint names the invariant of 11.1 it bounds.
     would read false. A file that says false is refused when it is loaded, at the
     field, with "a taper that drops the intensity is not built: keep_intensity is
     true".
+  - `last_factor` (step 15 of stage 3, part 2) answers the factor of the taper's
+    last week, the lowest, since the factors fall: what a lighter day before a B
+    event weighs in its week's target, as a share of a planned day (decided by the
+    athlete on 2026-12-08; 10.2, "B and C events as built"). It is 0.45 in each of
+    the three shipped files. No file gains a field for it.
 - **`ladder`**: `advance_after` from 1 and `hold_on_miss`. Built as a function in
   step 10 of stage 2 (decided by the athlete on 2026-12-03): `level_after` takes
   the level a template stands at, how many levels it has, and one outcome for each
@@ -5814,8 +5901,8 @@ and reads no table:
   `taper`), the rules of each phase and the length of each phase;
 - `first_week`, a week from a Monday to the Sunday after it (`app.athlete.week`);
 - `event_day`, the day of an A event, or none. B and C events do not shape the
-  outline (decided by the athlete on 2026-12-03), and are not handled before stage 3
-  (decided the same day, 3.2);
+  outline's phases (decided by the athlete on 2026-12-03); they were not handled
+  before stage 3 (decided the same day, 3.2);
 - `reference_load`, a number from 0 that stands for the load of the last build week
   before the outline, which its first weeks build on;
 - `fitness`, a number from 0: fitness (8.6) on the day before the first week;
@@ -5828,7 +5915,12 @@ and reads no table:
   the places are then counted back (10.2);
 - `first_target` (the week brief of stage 3), the load the first week aims at
   when its brief sets one, a finite number from 0, or none, its default, when the
-  methodology fills it (10.2, "The week brief as built").
+  methodology fills it (10.2, "The week brief as built");
+- `events` (step 15 of stage 3, part 2), the events near the outline's weeks, a
+  tuple of `EventDay` (below), none by default: the days of B and C events and the
+  lighter days before a B event weigh its weeks' days, and so their targets (10.2,
+  "B and C events as built"). They change no phase and no week's place in the
+  cycle.
 
 An event before the first week, or an input outside its range, is refused with a
 `ValueError`. Where Generate reads the reference load and the fitness from is in
@@ -5837,8 +5929,10 @@ An event before the first week, or an input outside its range, is refused with a
 The outline holds its phases, each from its first day to its last; its weeks, each
 with its phase, its kind (build, recovery or taper), its planned days, the load it
 aims at and what set that target (`set_by`: progression, ramp or ceiling, and since
-the week brief of stage 3 `brief`, for a first week whose brief set its load); and
-the event's day. How each is worked out is in 10.2.
+the week brief of stage 3 `brief`, for a first week whose brief set its load), and
+since step 15 of stage 3 its `weights`, what each of its seven days weighs, or none
+when every planned day weighs one; and the event's day. How each is worked out is in
+10.2.
 
 The week builder (step 10; how it works is in 10.2 and 10.3) is a pure function of
 what its caller gives it (`WeekInputs`), and reads no table:
@@ -5882,7 +5976,22 @@ what its caller gives it (`WeekInputs`), and reads no table:
   sport, none by default for the default split: the constructor refuses with a
   `ValueError` shares that do not name exactly the week's sports, hold one that is
   not a fraction above 0, or do not add up to 1. A brief's split comes before it
-  (10.2, "The athlete's own split and the event as built").
+  (10.2, "The athlete's own split and the event as built");
+- `events` (step 15 of stage 3, part 2), the events near the week, a tuple of
+  `EventDay`, none by default: the week is checked against them, gives up a key
+  session for each B or C event on its days, and holds no key session, no brick and
+  no session longer than its least on a lighter day (10.2, "B and C events as
+  built"). The caller closes the day of a B or a C event: windows on it are refused
+  with a `ValueError`. With no event, or only events far from the week, the week is
+  built byte for byte as before.
+
+An event as the planner reads it (`EventDay` in `app/planner/model.py`, step 15 of
+stage 3, part 2) is its day, its priority (A, B or C) and its lighter days, a whole
+number from 0, 0 unless the priority is B. Its constructor refuses any other
+priority, lighter days that are not a whole number from 0, and lighter days on an
+event that is not B, each with a `ValueError`; how many a B event may have, 3 to 5,
+is the goal's rule (3.2), not the model's. `PlanInputs` takes the same `events`
+(10.2), and keeps `event`, the A event the outline counts back from.
 
 A level that is not a whole number from 0, a fitness that is not a finite number, or
 sports that are not one or more of bike, run and swim, each once and in that order,
@@ -5930,10 +6039,14 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
      the event's duration (decided by the athlete on 2026-12-03, R26). Built in step
      9 of stage 2 (below).
    - *B event:* a short taper of 3 to 5 days inside the running phase. Stage 3
-     (decided by the athlete on 2026-12-03, 3.2).
+     (decided by the athlete on 2026-12-03, 3.2). Built in step 15 of stage 3,
+     part 2, as 3 to 5 lighter days before its day, which stands for one of its
+     week's key sessions (below, "B and C events as built").
    - *C event:* replaces that day's key session; no taper. Stage 3 (decided the
      same day). In stage 2 the day of a B or C event only gets no session: whatever
-     builds the week gives it no windows.
+     builds the week gives it no windows. Built in step 15 of stage 3, part 2: its
+     day stands for one of its week's key sessions and weighs nothing in the target
+     (below, "B and C events as built").
    - *Marker goal:* a focus block of 6 to 8 weeks that raises that sport's share of key
      sessions, ending in a test session.
    - *Base goal:* repeating cycles with no end date. Built in step 9 as a rolling 8
@@ -6007,7 +6120,7 @@ asked; which were left out is worked out when read, and stored nowhere (`left_ou
 Items 4 to 6 are built for the bike in step 10 of stage 2, and with them the rest of
 7 and the week's side of 8; so are the sessions and their planned loads (8.5), the
 ladder as a function (9.4) and the ceiling of each phase. Item 3 is stage 3's, as
-are B and C events. Step 9 of stage 3 built items 3 to 6 for any set of the three
+are B and C events, built in step 15 of stage 3, part 2 (below). Step 9 of stage 3 built items 3 to 6 for any set of the three
 sports in the pure builder, item 3 by default shares (above), and since step 10 of
 stage 3 Generate plans the sports of the athlete's profile ("The plan as built",
 below). A least of weekly hours is not built (decided by the athlete on
@@ -6078,7 +6191,9 @@ marked "a ruling" below is the planner's, not the athlete's. The code is
   ramp, so each week starts from where the one before left it.
 - The same inputs give an equal outline, and its own checks (11.1) find nothing in
   an outline it makes from loads of 0 or at least 1 (`B-TAPER` in 11.1, 11.2).
-- **Not in the outline:** B and C events, which are stage 3's (3.2). Storing it
+- **Not in the outline:** B and C events, which are stage 3's (3.2); since step 15
+  of stage 3, part 2, they weigh the days of their weeks and so their targets,
+  changing no phase (below, "B and C events as built"). Storing it
   (`plan_phase`, `plan_week`, 6), and where the reference load and the fitness are
   read from, the bike's series, came with step 11 (below, "The plan as built";
   R31); since step 10 of stage 3, the series of the plan's sports added up. The ceilings are given by the caller and worked out by the week builder
@@ -6118,6 +6233,8 @@ inputs give an equal answer.
   and under the least; only the most is then tried, as above. Which count is kept
   is below. Since the week brief of stage 3, unless the week's brief sets the key
   sessions: then the one count tried is theirs ("The week brief as built",
+  below). Since step 15 of stage 3, part 2, the most and the least are each one
+  fewer for each B or C event on the week's days ("B and C events as built",
   below).
 - **The templates and their levels.** A count of k takes k of the phase's key
   templates of the bike in the file's order, going on from the template after the
@@ -6159,7 +6276,9 @@ inputs give an equal answer.
   exactly that ("The week brief as built", below).
 - **The long ride.** The first easy ride is the week's long ride, with the reason
   `long`, only in a week of two or more easy rides; a week's only easy ride is
-  `fill` (a ruling).
+  `fill` (a ruling). Since step 15 of stage 3, part 2, never on a lighter day
+  before a B event, and none is called long when the first slot is on one ("B and
+  C events as built", below).
 - **The search for the amount.** For each count the most easy riding tried, the
   top, is the lowest of what the slots hold, the athlete's most of weekly hours
   less the key sessions' time, and the load the target leaves after the key
@@ -6370,7 +6489,9 @@ rules of `W-CROSS` that the builder shares with the validator.
   planned yet: nothing says when the athlete would swim there (R51).
 - **The long session** (a ruling). A sport's first easy session is its long one
   when it has at least two, for the bike and the run; a sport's only easy session
-  is `fill`. There is never a long swim.
+  is `fill`. There is never a long swim. Since step 15 of stage 3, part 2, a
+  session on a lighter day before a B event is never the long one ("B and C events
+  as built", below).
 - **The amounts** (a ruling). Each sport's amounts are those `allocate` lays out
   over its own slots, with its own key sessions and long share. The states of the
   easy training are a fixed walk: from no easy session at all, the sport furthest
@@ -6480,9 +6601,11 @@ screen in 4.2, the tables in 6.
      missing (4.4). When anything is, it is refused with the sentences of what is
      missing, in their order, joined by a space, before the week builder runs
      (decided by the athlete on 2026-12-04, step 11 of stage 2).
-  4. Otherwise it reads the rest: the event in force today (3.2); each day's
-     windows, with the single days stored from today on and the day of a B or C
-     event closed (3.3); the limits; no levels, so every template stood at its
+  4. Otherwise it reads the rest: the event in force today (3.2); since step 15
+     of stage 3, part 2, the events near the plan's weeks by their day ("B and C
+     events as built", below); each day's windows, with the single days stored
+     from today on and the day of a B or C event closed (3.3), since that step
+     whether or not that day has passed; the limits; no levels, so every template stood at its
      first (decided by the athlete on 2026-12-04, step 11 of stage 2; 9.4, R33),
      until the week brief of stage 3, since which it reads the levels last planned
      (`levels_last_planned`, "The week brief as built", below); the reference
@@ -6801,7 +6924,9 @@ exceptions, 11.1).
   stored nowhere (`left_out`: the bricks asked whose day holds no leg, a ruling
   approved with the plan), with one fixed sentence, `LEFT_OUT`: "This brick was
   left out: no window of its day allows all its sports with room for them, a key
-  session took the day, or the week had no room for it."
+  session took the day, or the week had no room for it." Since step 15 of stage 3,
+  part 2, a brick on an event's day or a lighter day is not looked at and is said
+  with a sentence of its own ("B and C events as built", below).
 - **With no brick asked** every week is byte for byte what it was. The cyclist's
   and the triathlete's reference weeks of 11.3 are unchanged, and 3,000 drawn
   weeks (1,500 of `week_inputs`, 1,500 of `sports_week_inputs`) were answered by
@@ -6898,7 +7023,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
   15. `key_sport_not_planned`: "A key session is of a sport that is not in this
       week's plan";
   16. `too_many_key_sessions`: "The key sessions asked are more than this week's
-      methodology allows", more than `per_week.max`;
+      methodology allows", more than `per_week.max` (since step 15 of stage 3,
+      part 2, more than `keys_most`, which is one fewer for each B or C event on
+      the week's days);
   17. `too_few_key_sessions`: "The key sessions asked are fewer than this week's
       methodology asks", fewer than `keys_least`;
   18. `too_many_of_a_sport`: "The key sessions asked of one sport are more than
@@ -6919,7 +7046,9 @@ validator judges the result as any week (11.1, whose invariants did not change).
 - **What says what a brief may ask** (`brief.py`), for whoever fills one:
   `kinds_allowed` (the kinds of brick, in race order, the brick rules of `check`
   pass on a day), `keys_least` (the phase's `per_week.min` in a week of seven
-  planned days, else 0, as `W-KEYS` holds, 11.1), `long_bounds` (the least of the
+  planned days, else 0, as `W-KEYS` holds, 11.1; since step 15 of stage 3, part 2,
+  less the key sessions the week's B and C events stand for, never below 0, and
+  beside it `keys_most`, "B and C events as built", below), `long_bounds` (the least of the
   sport's easy templates' leasts rounded up to five minutes and the most of their
   mosts rounded down to five minutes, none when the sport has no long session),
   `long_lengths` (every length from the one to the other, five minutes apart),
@@ -7009,7 +7138,10 @@ validator judges the result as any week (11.1, whose invariants did not change).
   that are not key and not a leg of a brick other than its main one (a day whose
   legs make no kind has no leg taken for a slot), the one whose reason is `long`
   when there are two or more, the one itself when there is one, none otherwise,
-  and none for the swim (a ruling of the week brief step, R65).
+  and none for the swim (a ruling of the week brief step, R65). Since step 15 of
+  stage 3, part 2, also none when two or more hold no `long`: the sport's first
+  slot is then on a lighter day before a B event (ruling of the checker 18, "B and
+  C events as built", below).
 - **A week with no brief or an empty one** is built byte for byte as before:
   compared with `main` at `636223d` on 3,000 drawn weeks of `build_week` and
   `ceiling.heaviest`, and held by properties (11.2).
@@ -7204,6 +7336,8 @@ while building.
   counts. A ruling of the checker inside the athlete's pick, made while building:
   an event whose day has passed is not a change, whatever is in force now, since no
   event is in force once its day has passed and the plan's event only took place.
+  Since step 15 of stage 3, part 2, it is true too when the events near the
+  generated week are not those the copy holds ("B and C events as built", below).
 - **Why a format changes no split** (decided by the athlete on 2026-12-08: "Keep
   50/30/20 for all"). The planner reads nothing of a triathlon's format, nor of
   its legs; a custom triathlon's legs and a single-sport event change nothing in
@@ -7291,6 +7425,154 @@ kept it is byte for byte what it was.
   reference weeks of 11.3 written anew came out unchanged each time, and the seven
   fixtures again after `main` (the Norwegian step) was merged in. A property holds
   that a week with the field left empty is the week without it (11.2).
+
+**B and C events as built** (step 15 of stage 3, part 2, 2026-12-09). The athlete
+approved the plan of step 15 on 2026-12-08 with its picks for a B and a C event
+(3.2), each marked "decided by the athlete on 2026-12-08" below. A point marked "a
+ruling of the checker" was made by the step's checker on 2026-12-09 inside those
+picks, numbered as in the record of 17. Every rule about events is
+`app/planner/events.py`, pure, which the validator, the outline and the week builder
+ask; none writes one again.
+
+- **The words.** An event's day is the day of an event that is not set aside,
+  whatever its priority and whether or not that day has passed (decided by the
+  athlete on 2026-12-08: an event is read by its day). A B or a C event's day is
+  closed: it has no windows, as before. The lighter days are, for each B event,
+  the `light_days` days just before its day, 3, 4 or 5 (3.2); a day that is itself
+  an event's day is never one, and lighter days may fall in the week before the
+  event's (`light_days`). One name, `light_days`, for the column and every field,
+  and "lighter days" on the screens (ruling of the checker 1).
+- **One event in force, several in the planner.** One event in force stays the
+  application's rule until step 17 (decided by the athlete on 2026-12-08, R95): in
+  the application a B or a C event stands alone today, its plan with no A event and
+  so eight weeks of base, and an A event in force has no B or C event beside it.
+  The pure planner takes a list (`EventDay`, 10.1), and the eighth reference
+  athlete of 11.3 is planned with a C and a B event before her A event.
+- **Which events a plan reads** (rulings of the checker 6 and 17). Generate reads
+  every event that is not set aside, of any priority, whose day is from the Monday
+  before the plan's first week to the Sunday after the last week of its outline
+  (`events_span` in `app/planner/reads.py`, from the outline's own count of weeks,
+  `weeks_counted`; `store.events_near`), its own A event among them, passed or
+  not. The days of the week a B or a C event closes come from that same reading by
+  day (`event_and_closed`), so a closed day stays closed after its day has passed.
+  The outline takes the events as read; every week the plan builds takes them with
+  the plan's own A event once (`events_of`, `with_own_event` in
+  `app/planner/plan.py`), so its day is a hard day for the days beside it; the
+  ceilings take none.
+- **What a day weighs** (`day_weights`, decided by the athlete on 2026-12-08). A
+  planned day weighs 1, a lighter day the file's last taper factor
+  (`Taper.last_factor`, 9.4; `lighter_day_weight` in `outline.py`), a B or a C
+  event's day 0, and a day from an A event on 0, as the days it does not plan. A
+  week whose planned days all weigh 1 has no weights (`OutlineWeek.weights` none),
+  and is worked out by its planned days alone, exactly as before. A file whose taper
+  phase keeps the step cycle has no taper factor: a lighter day then weighs 1 and
+  only the event's day lowers the target, no number being made up (ruling of the
+  checker 9); the three shipped files each have a taper ending at 0.45.
+- **The target of a week with events** (`events_ratio`, `_weighed`, ruling of the
+  checker 14). The week is worked out as without its B and C events, every
+  candidate, progression, ramp and ceiling, and the one that sets it; then it aims
+  at that target times its weights added up over its planned days, `set_by`
+  unchanged. Example: a Saturday B event with three lighter days, in the Polarized
+  file, weighs Monday, Tuesday and Sunday 1, Wednesday to Friday 0.45 each and
+  Saturday 0: 4.35 of 7 days, so the week aims at 62.1% of its usual target (the
+  athlete's pick put it as (3 + 3 × 0.45) / 7, 62%). A C event alone aims at 6/7.
+  The ratio is taken of the target, never of a ramp worked out over the weighed
+  days, which had let a week with a race on its Sunday aim above the same week
+  without it (a fault of the checker's first brief that the writer of the outline
+  found). The ramp still holds: the week is spread by its weights (`spread`,
+  `spread_week`), so each day carries at most the plain week's load of that day
+  times a weight of at most 1. A week whose weights add up to 0 aims at no load,
+  like a week of no planned days, keeps its kind and its place in the cycle, and the
+  weeks after it build on the last week that aimed at a load. A brief's load is held
+  to the first week's most worked out the same way (`first_week`).
+- **Fitness** is projected through a week with weights from its target spread by
+  them, so the load of the race itself is planned nowhere and projected nowhere
+  (R97).
+- **How many key sessions** (decided by the athlete on 2026-12-08; ruling of the
+  checker 15). A week gives up one key session, at the most and at the least, for
+  each B or C event on its seven days (`keys_given_up`), never below none: the
+  counts tried run from the lower of `per_week.max` and the planned sports'
+  `per_sport_max` added up, less those events, down to the least less them
+  (`_counts`). So a week with a C event holds one key session fewer than the same
+  week without it, when that week reaches its most. An A event gives up none: its
+  week is the taper's. An event counts overall, not per sport (ruling of the
+  checker 2, R98). A brief's key sessions are held to the same bounds (below).
+- **Where the key sessions go.** Never on a lighter day: `W-EVENT` is among the
+  checks that judge a placement (`JUDGED` in `schedule.py`), and `W-HARDROW`, which
+  reads every event's day as a hard day, keeps a hard session off the days beside
+  an event when the file allows one hard day in a row, as the three shipped files
+  do (11.1).
+- **The easy sessions on a lighter day** (`slots_by_sport`, `lighter`). A slot on a
+  lighter day lasts exactly its least, the least the builder gives a slot of its
+  template (`easy_least`, in `app/validation/week.py`, which `W-EVENT` holds a
+  session there to: one function), whatever the target leaves. A lighter day is
+  never the long ride's nor the long run's day: the preferred day counts as a day
+  with no slot when it is a lighter day, and a slot on a lighter day is taken as the
+  long one only when the sport has no other (`_long_one`). A session on a lighter
+  day is never called the week's long ride or long run (ruling of the checker 18):
+  a sport whose first slot is on a lighter day, which happens only when every slot
+  of it is on one, has every easy session of it `fill` that week, with the same
+  slots and lengths, and `long_planned` then answers none for that sport. A long
+  session a brief asks of such a sport lays out no amount, and the count has no
+  week. Whether a lighter day holds a session at all is the walk's, as for any day.
+- **Bricks** (rulings of the checker 12 and 16). A brick on an event's day, of any
+  priority, or on a lighter day is not planned that week (`asked` with the events,
+  `on_an_events_days` in `app/planner/bricks.py`), whether the preferences or a
+  brief ask it: it is not refused, it is left out and said with a sentence of its
+  own, `LEFT_OUT_FOR_AN_EVENT`, "This brick was left out: its day is an event's day
+  or one of the lighter days before a B event." (`left_out_sentence`; `left_out`
+  keeps its shape and still says the bricks asked whose day holds no leg). Any
+  other brick left out keeps `LEFT_OUT`.
+- **The week brief** (ruling of the checker 15). `BriefLimits.keys_given_up` is how
+  many key sessions the B and C events on the week's seven days stand for;
+  `keys_least` and `keys_most` (the phase's `per_week.max` less them, never below
+  0) are what a brief may ask, and `too_many_key_sessions` and
+  `too_few_key_sessions` read them. A brick a brief asks on an event's day or a
+  lighter day passes the check and is left out with the events' sentence (ruling of
+  the checker 16).
+- **The validator** judges every rule (11.1: `W-KEYS`, `W-HARDROW`, the new
+  `W-EVENT`), so an edit by hand that breaks one warns and is allowed (decided by
+  the athlete on 2026-12-08; D15). `W-SPACING` and `W-CROSS` read no event, which
+  has no hour and no sport (ruling of the checker 3, R98).
+- **Stored** (`parameters`, `stored.py`). The copy writes `"events"`, a list of
+  `[day, priority, light_days]` in day order, then priority and lighter days,
+  holding the plan's events but its own A event, which `"event"` already says, and
+  only when that list is not empty. So a plan that read none keeps its copy byte for
+  byte and `PARAMETERS_VERSION` stays 1; it is compared, so two plans that differ by
+  an event or its lighter days are not the same plan, and a week generated before
+  the step beside a B or a C event compares different once (a ruling approved by
+  the athlete with the plan on 2026-12-08). `events_planned` reads it back and refuses every shape it does
+  not write and the plan's own A event; `events_built` gives the events the plan's
+  week was built with, the copy's own A event added (`with_own_event`). A passed A
+  event near the first week, read by its day, is written there with its priority.
+- **The event changed** (ruling of the checker 7). `event_changed` is true too when
+  the events near the plan's generated week, from the Monday before it to the
+  Sunday after it (`week_span`), as the copy holds them, are not those read now, by
+  day, priority and lighter days, an A event on the day of the copy's own event left
+  out of both. They are compared even when the plan's own A event has passed
+  (ruling of the checker 17).
+- **Read back** (16). A generated week says its events (`events`, `week_events` in
+  `app/api/plan.py`): each event it was built with whose day is in the week or that
+  gives it a lighter day, with whether its day is in the week and the week's lighter
+  days because of it, worked out when read from the copy (`events_built`); a week
+  made and not stored (`made_week`, the coach's draft) says them from the inputs
+  (`events_of`), through the same function. The stored plan says the events its
+  copy holds (`events`). A brick left out says its sentence by the events the week
+  was built with.
+- **Editing** (12.1). An edit's week is checked against the events near it as read
+  now (`week_span`, `store.events_near`), and a week made again is built with those
+  same events (ruling of the checker 19).
+- **A week with no event near it** is built byte for byte as before. Properties
+  hold it: the validator's answer with no events and with events far from the week
+  (`tests/validation/test_week_events_properties.py`), the outline and its first
+  week with no event or only far ones (`tests/planner/test_outline_events_properties.py`),
+  and a week and a plan with far events against the same with none
+  (`tests/planner/test_week_events_properties.py`); the strategies take `events=`
+  keywords, off by default and drawn last (11.2). The seven reference fixtures of
+  11.3 written anew came out unchanged; the eighth is new.
+- **Numbers no source backs**, defaults the athlete has not reviewed (R9): 3 to 5
+  lighter days, 3 by default, and a lighter day held to its template's least (R96);
+  the factor a lighter day weighs is the file's, its use here the checker's (R97).
 
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
@@ -7389,7 +7671,11 @@ place as it does one for a ride.
   11.1, and the placement stands when none of `W-SPACING`, `W-HARDROW`, `W-CROSS`,
   `S-WINDOW` and `S-DAYMAX` is broken. The search writes no rule of its own. Each
   of those only grows as sessions are added, so a branch is given up at its first
-  break.
+  break. Since step 15 of stage 3, part 2, `W-EVENT` judges a placement too
+  (`JUDGED`): of a key session it finds only that it is on a lighter day before a B
+  event, which only grows as sessions are added; and `W-HARDROW` reads every
+  event's day as a hard day, so no key session goes beside one when the file allows
+  one hard day in a row (10.2, "B and C events as built").
 - **What the search does to save time**, changing no answer: sessions alike in
   everything but day and start are never tried in both orders; and before a pass
   searches, a count settles a request whose windows start too close together: with
@@ -7398,7 +7684,10 @@ place as it does one for a ride.
   and with less the pass has no answer.
 - **Long and other easy rides** come after the key sessions, in the windows left
   (10.2: the slots and their order). The rest day gives way to a key session only,
-  never to an easy ride.
+  never to an easy ride. Since step 15 of stage 3, part 2, a slot on a lighter day
+  before a B event lasts its least, and a lighter day is never the long ride's or
+  the long run's day, nor its session called long (10.2, "B and C events as
+  built").
 - **In place of the relaxation above**, the week builder searches (10.2): over
   amounts of easy riding, from the most the week allows down in steps of five
   minutes to none, and up again above the target when nothing passes; and over
@@ -7503,6 +7792,7 @@ and chat edits** the same checks produce warnings (D15).
 | `W-HOURS` | Week | Planned time within the weekly hours limit |
 | `W-CROSS` | Week | Cross-sport rules hold |
 | `W-LONG` | Week | No session that is not a key session is more than the methodology's share of the week's planned time |
+| `W-EVENT` | Week | The lighter days before a B event hold no key session, no brick and no session longer than its easy template's least |
 | `S-WINDOW` | Session | Inside an availability window that allows its sport; no overlap |
 | `S-BRICK` | Day | A brick's legs back to back in one window, in race order |
 | `S-DAYMAX` | Day | Sessions per day at most the maximum |
@@ -7574,7 +7864,13 @@ marked "a ruling" below is the planner's, not the athlete's.
   week before's but dated on or after the week's Monday is ignored (a ruling). Since
   step 10, also `planned_days`, how many of the week's days from its Monday the plan
   plans: seven, the default, or fewer in the event's week (10.2). It is a whole
-  number from 0 to 7, or a `ValueError`, and only `W-KEYS` reads it.
+  number from 0 to 7, or a `ValueError`, and only `W-KEYS` reads it. Since step 15
+  of stage 3, part 2, also `events`, the events near the week by their day
+  (`EventDay`, 10.1), none by default, which `W-KEYS`, `W-HARDROW` and `W-EVENT`
+  read through `app/planner/events.py`; with none every check answers as before,
+  and events whose days and lighter days lie far from the week change nothing,
+  which properties hold (11.2). A tuple of anything but `EventDay` is a
+  `ValueError`.
 - **What an outline is checked against**: the methodology and fitness on the day
   before its first week. Each week is held to the rules of its own phase.
 
@@ -7607,6 +7903,13 @@ cases. A check whose rule the week's phase does not name is skipped.
   that plans fewer than seven days, the event's week, is not held to the min
   (decided by the athlete on 2026-12-03): an event on a Monday makes a week of no
   session, and that is no fault. The max and the sport's most hold in every week.
+  Since step 15 of stage 3, part 2, the overall count is the week's key sessions
+  and the B and C events on its seven days, each of which stands for a key session
+  (`keys_given_up`, decided by the athlete on 2026-12-08); `below_min` and
+  `above_max` read it, and it is their measured. An A event is not counted, and the
+  per sport counts read no event, which has no sport (R98). `above_max` is reported
+  only when the week holds a key session: a week whose events alone are above the
+  most has nothing it could give up (ruling of the checker 11, 2026-12-09).
 - **`W-SPACING`**, with `min_hours_between_key_sessions`. The key sessions of the
   week before and of the week, in time order; between each pair of neighbours the
   hours from the start of the earlier to the start of the later, on the athlete's
@@ -7619,6 +7922,18 @@ cases. A check whose rule the week's phase does not name is skipped.
   once, at its first day in the week that lies beyond the value. Measured is the
   run's length, as far as the sessions of the two weeks show it, and the bound the
   value. Unit: days. Placed at that day. Case: `too_many_in_row`.
+  Since step 15 of stage 3, part 2, the day of every event, A, B or C, is a hard day
+  too, before the week, in it or after it (`event_days`, decided by the athlete on
+  2026-12-08). A run longer than the value is then reported once, by three rules:
+  at its first day in the week, beyond the value counted from the run's first day,
+  that holds a hard session; when there is none, at its last day in the week that
+  holds a hard session; and when the run holds no hard session in the week, not at
+  all, since nothing in the week could change it. Without events the first rule is
+  the rule above and the other two report nothing. A run that holds an event's day
+  is a second case, `too_many_beside_event`, "Too many hard days in a row: an
+  event's day counts as a hard day, and this day is one more than the methodology
+  allows."; any other stays `too_many_in_row`. Measured is the run's length as far
+  as the two weeks and the events show it.
 - **`W-RAMP`**, with `max_fitness_ramp_per_week`. On a week: from the fitness of
   the day before, the week's seven days are stepped by the formula of 8.6, each
   day's load the sum of its sessions' planned `load`; the gain, fitness after Sunday
@@ -7626,7 +7941,9 @@ cases. A check whose rule the week's phase does not name is skipped.
   target spread evenly over its planned days and zero on the others (10.2), fitness
   carried from week to week from the fitness given for the day before the first.
   Measured is the gain, and the bound the value. Unit: fitness. Placed at the week.
-  Case: `above_max`.
+  Case: `above_max`. Since step 15 of stage 3, part 2, an outline's week with
+  weights is spread by them (`spread_week`, 10.2, "B and C events as built"); a
+  week with none as before.
 - **`W-HOURS`**, with the athlete's most of weekly hours (3.3), and nothing to check
   without one. The week's planned time is at most it. Measured is the planned time
   and the bound the most, both in hours. Placed at the week. Case: `above_max`.
@@ -7677,6 +7994,29 @@ cases. A check whose rule the week's phase does not name is skipped.
   the share. Unit: share. Placed at the session. Case: `above_max`, with the
   sentence "This session is a larger share of the week's planned time than the
   methodology allows a long session."
+- **`W-EVENT`**, on a week (added in step 15 of stage 3, part 2, decided by the
+  athlete on 2026-12-08; that it is one invariant of three cases after `W-LONG` is
+  ruling of the checker 13). For every session of the week on a lighter day before
+  a B event (`light_days`, 10.2), in the order of 11.1:
+  - `key_on_light_day`: a key session, placed at the session, no number. "A key
+    session on a lighter day before a B event: the days before the event hold no
+    key session."
+  - `brick_on_light_day`: a leg of a brick (`brick` set) makes its day reported
+    once, at the day's first leg by start, no number; a key leg is
+    `key_on_light_day`'s too, and no leg is held to a length. "A brick on a lighter
+    day before a B event: the days before the event hold no brick."
+  - `longer_than_least`: any other session lasts longer than the least the week
+    builder gives a slot of its template (`easy_least`: the fill template's
+    `duration.min` rounded up to five minutes, `STEP`, both in
+    `app/validation/week.py`, which `app/planner/fill.py` reads), the fill template
+    of the week's phase with its id, sport and environment. Measured is its
+    seconds and the bound that least, whole seconds compared exactly. Unit:
+    seconds. Placed at the session. "A session on a lighter day before a B event
+    lasts longer than its easy template's shortest." A session of no such template
+    is held to nothing here, as `S-LENGTH` holds it to nothing.
+
+  A session on a B or a C event's own day is `S-WINDOW`'s, since that day has no
+  window, never `W-EVENT`'s. A week with no lighter day has nothing to check.
 - **`S-WINDOW`**, on each session. A session is inside a window when the window
   starts at or before the session's start and ends at or after the session's end.
   So a session that ends as its window ends is inside, one across two windows that
@@ -7805,7 +8145,12 @@ cases. A check whose rule the week's phase does not name is skipped.
   week before it, the last week before the taper included, by more than 1e-9; two
   zeros in a row pass (a ruling). A taper week first in the outline has nothing to
   be held to. Measured is the taper week's target, and the bound the week before's.
-  Unit: load. Placed at the taper week. Case: `not_below_week_before`. A load above
+  Unit: load. Placed at the taper week. Case: `not_below_week_before`. Since step
+  15 of stage 3, part 2, a week with weights is compared by the target it would
+  have without its B and C events (`_compared`: target / `events_ratio`), and a
+  week whose weights add up to 0 is left out, the weeks either side of it compared
+  with each other (ruling of the checker 10), so a B or a C event in the week
+  before the taper does not make the taper's first week look too heavy. A load above
   0 and below about 1e-9 would fail it even in an outline of the builder's own.
   None is that small: a load is a sum of session loads, 0 or at least 1, which is
   also how the properties draw loads (11.2).
@@ -7831,7 +8176,8 @@ The table holds sixteen invariants since step 10 of stage 2: the checks of step 
 held fourteen, and the long session's share and a fill template's duration bounds,
 which step 9 left out, came back as `W-LONG` and `S-LENGTH` (decided by the athlete
 on 2026-12-03). Seventeen since the brick step of stage 3, with `S-BRICK` after
-`S-WINDOW`. The preferred rest day is not an invariant: it is a wish (3.4).
+`S-WINDOW`. Eighteen since step 15 of stage 3, part 2, with `W-EVENT` after
+`W-LONG`. The preferred rest day is not an invariant: it is a wish (3.4).
 
 ### 11.2 Property-based tests
 
@@ -8189,7 +8535,8 @@ stage 3 a made-up triathlete beside it, since the brick step of stage 3 the
 triathlete with a brick, since step 18 of stage 3 the cyclist and the
 triathlete on the Pyramidal file, and since step 19 the same two on the Norwegian
 file: seven athletes, three on the Polarized file, two on the Pyramidal file and
-two on the Norwegian file (below). That stays short of the aim above, a few
+two on the Norwegian file (below). Since step 15 of stage 3, part 2, eight: the
+triathlete with events, a fourth on the Polarized file (below). That stays short of the aim above, a few
 athletes for each methodology. The code is `backend/tests/planner/reference.py`,
 which builds every plan by the same steps and code. Which file an athlete is
 planned with is `Athlete.file`, the Polarized file by default, read through
@@ -8229,7 +8576,8 @@ planned with is `Athlete.file`, the Polarized file by default, read through
   commands cover both athletes: `--write` writes both fixtures, the cyclist's
   coming out byte for byte as before, and `--show` prints the cyclist character
   for character as before, then the triathlete. Since step 18 of stage 3 they
-  cover all five athletes, and since step 19 all seven (below).
+  cover all five athletes, since step 19 all seven, and since step 15 of stage 3,
+  part 2, all eight (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -8368,6 +8716,54 @@ their weeks again.
 
 **Reviewed by the athlete.** On 2026-12-08 the athlete looked at both plans on
 Norwegian, as `--show` prints them, and accepted them ("Accept the weeks"; R9).
+
+**The reference triathlete with events** (step 15 of stage 3, part 2, 2026-12-09;
+the athlete approved with the step's plan on 2026-12-08 a reference triathlete with
+a B and a C event, whose weeks the athlete reviews before the push; the plan called
+her the sixth, and two athletes on Norwegian came first). She is the triathlete exactly as she is, on the Polarized file, with two
+made-up events before her A event (`EVENTS_TRIATHLETE`, `Athlete.events`, none for
+the seven others): a C event on Sunday 7 February 2027 and a B event on Saturday 6
+March 2027 with 3 lighter days, Wednesday 3 to Friday 5 March. In the application
+an event cannot yet stand beside an A event in force (step 17, R95); the planner
+takes a list of events, and she is given one (10.2, "B and C events as built").
+`reference.py` gives her events to the outline (`OutlineInputs.events`) and to
+every week with the A event after them, as a generated plan's weeks take them
+(`events_of`), and closes the windows of a B or a C event's day as the store does
+(`closed_days`).
+
+- **Her weeks.** Her three reference weeks are the triathlete's, and every other
+  week whose days hold an event's day or a lighter day is one more, `which:
+  "events"`, in the plan's order: the week of 1 February (the C event) and the week
+  of 1 March (the B event). Her fixture,
+  `backend/tests/planner/reference_events_weeks.json`, is in the triathlete's form,
+  and a week the outline weighed by its events writes its `weights`; any other week
+  writes nothing of them, so the seven other fixtures came out of `--write`
+  unchanged.
+- **What they hold.** Her C week aims at 487.0, 6/7 of the triathlete's same week
+  (568.1), holds one key session where that week holds two, and nothing on the
+  Sunday. Her B week aims at 420.5, 62.1% of 676.6 ((3 + 3 × 0.45) / 7), holds one
+  key session, runs of 30 minutes on the lighter days and a 30-minute swim on the
+  Thursday, nothing on the Saturday, and a 175-minute easy ride on the Sunday, the
+  day after the event, which is an ordinary day: only hard sessions are kept off the
+  days beside an event. The builder says of both weeks that the easy sessions
+  stopped at the target, which is already lowered. Her Wednesday run of 3 March is
+  `fill`, not `long`, by ruling of the checker 18 (10.2), which changed her fixture
+  on purpose in that one reason.
+- **Tests.** `test_reference_events_weeks.py` holds the fixture against the plan
+  built anew, every week against the checks of 11.1 with her events, both weeks'
+  weights worked out by hand, her C week at 6/7 of the triathlete's same week, no
+  session on either event's day, the lighter days holding no key session, no leg
+  and every session at its least, one key session fewer than the same week without
+  its event in both weeks, and no hard session on the day before or after any
+  event's day.
+- **Made anew and read.** `--write` now writes eight fixtures, the seven others byte
+  for byte as before, and `--show` prints the eight athletes, her last, saying for
+  a week weighed by its events each B or C event, its lighter days and the week's
+  share of its usual target (`events_ratio`). A change to what the builder answers
+  for her means the athlete reviews her weeks again; her fixture changes only on
+  purpose, like the others.
+- **Reviewed by the athlete**: not yet when this was written. Her weeks are among
+  the numbers the athlete reviews before the push (R9, R97).
 
 ### 11.4 Conformance in the product
 
@@ -8627,7 +9023,12 @@ answer; it writes none of their rules again. The routes are in 16, the tables in
   copy holds it: each day's windows from the weekly template, the single days of
   all seven days of the week, those that have passed included (`overrides_between`,
   a ruling), and the day a B or C event closes from the event in force today
-  (`event_and_closed`); the limits as stored; the fitness and the fatigue of the
+  (`event_and_closed`; since step 15 of stage 3, part 2, from the events read by
+  their day, passed or not); since that step the events near the week, from the
+  Monday before it to the Sunday after it (`week_span`, `store.events_near`), which
+  `W-KEYS`, `W-HARDROW` and `W-EVENT` read (11.1; 10.2, "B and C events as
+  built"), so an edit that puts a key session on a lighter day warns and is
+  allowed; the limits as stored; the fitness and the fatigue of the
   day before the week, of the plan's sports, read and carried as Generate reads
   the fitness (`fitness_before`, `fatigue_before`, with `fatigue_by_sport`,
   `fatigue_of` and `fatigue_carried`); the sessions that stand of the week before
@@ -8787,7 +9188,19 @@ applied is the engine's (D1, D2).
   single days and a day an event closes), the limits, the preferences, the fitness
   before the week and the week before's standing sessions, read once through the
   readers an edit is judged with (`_checked`, above). The key sessions are the
-  count's less those kept, by the builder's rule (R6, 10.2).
+  count's less those kept, by the builder's rule (R6, 10.2). Since step 15 of stage
+  3, part 2, the events too: the week is built with the events near it as read now,
+  the same the week is judged against (`checked.context.events`), since its windows
+  are read now and closed by those same events; and it keeps its stored target
+  (ruling of the checker 19, made at the merge of `main` on 2026-12-09). So an event
+  added after the plan is read by the rebuild: on a B event's lighter days the week
+  made again holds no key session, no brick and only easy sessions at their least,
+  and nothing on the event's day; a locked key session kept on a lighter day is
+  kept and warned, refusing nothing. A brief stored with the plan that asks the
+  most key sessions of its phase binds the rebuild, and the builder gives up none
+  of them for an event added since: such a week is not made again, refused with the
+  builder's `no_week_passes` (`W-KEYS` in the way), and the options answer
+  `regenerates` false (ruling of the checker 20, R98).
 - **Thresholds applied** (`ApplyThreshold`). It names nothing (R10, a ruling
   approved with the plan): the server reads the thresholds in force today for the
   plan's sports with Generate's own reader (`store.snapshot_in_force`, renamed from
@@ -10089,6 +10502,27 @@ read go to no provider. The prompt (15.4) was not changed in that step, being at
 its ceiling of 2,300 words: what it says of the split and the event was brought in
 line by step C3 of the coach (15.4).
 
+Since step 15 of stage 3, part 2 (2026-12-09), `get_athlete_state` gives a B
+event's lighter days before it (`light_days`, 3 to 5, null for an A or a C event)
+beside the priority it already gave, from `GET /goals`' read; and `get_plan` gives
+the other events the newest plan read (`events`: day, priority, lighter days, from
+`GET /plan`'s `plan.events`) and those of its generated week (`week_events`: day,
+priority, whether its day is in the week, and the week's days that are lighter days
+before it, from `GET /plan/weeks`' `events`), each built field by field from the
+screens' own reads and worked out nowhere. `GET /coach` says both in what is sent
+(`SENT_BY_TOOL`, its example `coach.json` and the mock's copy, changed together),
+and names the priority `get_athlete_state` already sent. `get_week` gains nothing:
+an event's closed day shows there as a day with no session. `get_brief_options`
+gains nothing either: its key sessions' least and most are already one fewer for
+each B or C event of the week (10.2). A draft (`propose_brief`) is built with the
+events, since `draft_week` reads the week through `week_reading`, as Generate does,
+and its week built names the bricks left out with the events' sentence; a test
+(`tests/api/test_made_week.py`) holds a draft of a week with a C event equal, field by field,
+to the week Generate stores. Its result gains no field: its models are read back
+strictly (`drafts_of`, 15.5), so a field added would make every draft stored before
+no draft, and saying a draft's events is left to a later step, with the card,
+which says none (R99).
+
 Since step 21 of stage 3 (2026-12-09) a planned session's answer carries
 `edited_outside` (14.4, 16), and the coach is not told of it (decided by the
 athlete on 2026-12-09, step 21 of stage 3, pick 7): no tool names the field, no
@@ -10333,6 +10767,35 @@ step C1 every turn was sent `coach.md` alone.
   neither action: it stores and generates nothing. The test that the prompt names
   every tool reads every tool's name, not only those that start with `get_`, and
   holds that every name the prompt writes that starts as a tool's does is a tool.
+- **Not changed in step 15 of stage 3, part 2** (2026-12-09). The prompt is lane A's
+  and stands at its ceiling of 2,900 words, so the step left it as it is: it does
+  not yet speak of B and C events, nor of lighter days, though the tools now give
+  them (15.3). What it now says wrongly or only in part, by line of
+  `app/chat/prompts/coach.md`, is a follow-up for the coach's lane (R99):
+  - line 21, "covers eight weeks of base without an event": since this step a plan
+    whose event in force is a B or a C event has no A event and is eight weeks of
+    base too, weighed by the event (10.2, "B and C events as built");
+  - line 21, "says whether a threshold or the event has changed since; an event
+    whose day has passed is not a change": `event_changed` is also true when the
+    events near the generated week have changed, and those are compared even once
+    the plan's own event has passed (rulings of the checker 7 and 17);
+  - line 21, "The plan trains the profile's sports whatever the event and counts
+    back from its day": untrue for a B or a C event, which the plan does not count
+    back from; its day is closed, it stands for one of its week's key sessions, and
+    a B event has lighter days before it;
+  - line 23, "easy sessions that bring the week to its load, among them the long
+    ride or the long run": a lighter day holds easy sessions at their least, and a
+    sport whose easy sessions all fall on lighter days has no long one that week
+    (ruling of the checker 18);
+  - line 23, "With no brief the engine plans the bricks every second week": a brick
+    on an event's day or a lighter day is left out that week, with its own
+    sentence (rulings of the checker 12 and 16).
+
+  The three coach notes hold no sentence made wrong: "There is no peak phase: the
+  taper is the last phase before the event." (`polarized_80_20.coach.md` line 61,
+  `pyramidal.coach.md` line 68) still holds of the A event. None speaks of B and C
+  events, nor of the taper's last factor now weighing a lighter day (9.4); that too
+  is the coach's lane's, with the athlete's acceptance of any changed notes.
 
 The prompt says who the coach is and for whom;
 how the application works, in this spec's terms (thresholds and their sources, load
@@ -11230,6 +11693,11 @@ and a custom swim leg, and the answer gains `formats`, the named formats of a
 triathlon in the order sprint, olympic, half, full, each with its `id` and its
 legs in kilometres (`FORMATS`), before the first sync too.
 
+Since step 15 of stage 3, part 2 (2026-12-09), each goal also answers
+`light_days`, a B event's lighter days before its day, 3 to 5 (3 for a B event
+stored before migration 0027 with none), null for an A or a C event and for the
+base; and the bounds gain `light_days`, `{"min": 3, "max": 5, "default": 3}` (3.2).
+
 **`POST /goals`** takes `{"type": "event", "name": ..., "discipline": "cycling",
 "date": ..., "distance_km": ..., "duration": ..., "priority": "A" | "B" | "C"}`.
 The distance and the duration may each be null or left out, and the priority is A
@@ -11247,6 +11715,12 @@ swimming event's `format` and `legs`. A leg that is not a number reaches the
 rule's sentence, as a distance does. The server sets the sports, a named format's
 legs and a triathlon's distance, and compares the discipline, the format and the
 legs too when the same event is sent again.
+Since step 15 of stage 3, part 2, the body may hold `light_days`, a whole number or
+null, null or left out by default: read for a B event alone, none being 3, and not
+read for an A or a C event, which stores none. A B event's lighter days outside 3
+to 5 are the eighth refusal of 3.2, "A B event has 3, 4 or 5 lighter days before
+it", checked last. They are compared too
+when the same event is sent again.
 
 **`PUT /goals/{id}`** takes the same fields and `status`, `active` or `set_aside`:
 one call changes the event, sets it aside or takes it back. It answers with the
@@ -11259,7 +11733,8 @@ back while another is in force. Only the fields that differ are written, so the
 same content twice writes nothing. There is no `DELETE /goals/{id}`: nothing
 deletes a goal (3.2). Since step 15 of stage 3 the discipline and the format may
 change, read as for `POST /goals`, and the fields the server sets follow in the
-same write.
+same write. Since its part 2 so may the priority and `light_days`, read as for
+`POST /goals`: an event made an A or a C event keeps no lighter days.
 
 **`GET /availability`** answers with the athlete's time zone, whose clock the
 windows are on, the seven days Monday first, each with its windows by start,
@@ -11448,7 +11923,14 @@ writes nothing.
   true exactly when they are an apply's that stands, false when they are the
   plan's, worked out from the stored changes and never by comparing values
   (decided by the athlete on 2026-12-09, follow-up of step 14 of stage 3; 12.1,
-  R130). `POST /plan/generate` answers it as `GET /plan` does.
+  R130). `POST /plan/generate` answers it as `GET /plan` does. Since step 15 of
+  stage 3, part 2 (2026-12-09), `plan` also holds `events`, every event the plan
+  read besides its own A event, as its copy holds them (`events_planned`), in day
+  order, each with its `day`, `priority` and `light_days` (0 for a C event), empty
+  when it read none; and `event_changed` is true too when the events near the
+  plan's generated week are not those read now, compared even once the plan's own
+  event has passed (10.2, "B and C events as built"). `POST /plan/generate` answers
+  both as `GET /plan` does.
 
 **`POST /plan/generate`** takes `{"week_start": "YYYY-MM-DD", "replace": true |
 false}`: the Monday of the week meant, which is `next.week_start` of `GET /plan`,
@@ -11555,7 +12037,9 @@ first"; "Generate does not make that week now"; the sentences of what is missing
   week;
 - `days`: each planned day with its `day`, `date` and `allowed`, the plan's sports
   its windows allow, in order;
-- `keys`: `least` (`keys_least`) and `most` (`per_week.max`); `per_sport`, each of
+- `keys`: `least` (`keys_least`) and `most` (`per_week.max`; since step 15 of stage
+  3, part 2, `keys_most`, and both one fewer for each B or C event on the week's
+  days, never below 0, 10.2, "B and C events as built"); `per_sport`, each of
   the plan's sports with its `most`; `templates`, the key templates of the week's
   phase of a planned sport in the file's order, each with its `id`, `name`,
   `sport`, `levels` (how many, null without levels) and `level`, the index it
@@ -11567,7 +12051,9 @@ first"; "Generate does not make that week now"; the sentences of what is missing
   with its `least`, `most` and `lengths` (`long_bounds`, `long_lengths`), and
   `methodology`, the seconds of the session in the sport's first easy slot of the
   week built with no brief (`long_planned`), null when it has none or the week is
-  refused.
+  refused, and since step 15 of stage 3, part 2, null too when the sport's first
+  slot is on a lighter day before a B event, none of its sessions being called long
+  (ruling of the checker 18).
 
 When the week with no brief is refused, a brick day's `methodology` still says
 what the week was asked to hold (a ruling of the week brief step).
@@ -11641,6 +12127,19 @@ Since step 15 of stage 3 a week also answers `own_split`, the athlete's own spli
 its plan was made with, read from the plan's copy (`split_planned`), each `sport`
 with its `percent` in the order bike, run, swim, null when it was made with none;
 the answer of `POST /commands/apply` carries it too.
+
+Since step 15 of stage 3, part 2 (2026-12-09), a week also answers `events`: each
+event the week was built with (`events_built`, the copy's events and its own A
+event) whose day is in the week or that gives the week a lighter day, in day
+order, with its `day`, `priority`, `in_week`, whether its day is one of the week's
+seven, and `light_days`, the days of this week that are lighter days because of
+it, in day order, empty for an A or a C event and for a B event whose lighter days
+all fall in another week (`week_events`). Worked out when read from the copy, and
+empty for a plan that read none. A brick left out on an event's day or a lighter
+day says `LEFT_OUT_FOR_AN_EVENT`'s sentence in place of `LEFT_OUT`'s
+(`left_out_sentence`). The week of a coach's draft (`MadeWeek`) answers the same
+`events`, from the plan's inputs (15.3). The answer of `POST /commands/apply`
+carries them too.
 
 Since step 12 of stage 3 a week also answers `edited`, whether a session of it was
 changed by a command, skipped or deleted, a lock alone being no edit
@@ -11985,7 +12484,10 @@ public text of the application. Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one and the
 run's LTHR among the thresholds when the plan read it (15.5). Since step C3 of the
 coach it has a sentence for each of the nine tools, `get_brief_options` and
-`propose_brief` among them (4.4).
+`propose_brief` among them (4.4). Since step 15 of stage 3, part 2, the sentence of
+`get_athlete_state` names the event's priority, which it already sent, and a B
+event's lighter days, and that of `get_plan` the other events the plan read and
+those of its generated week, with their days, priorities and lighter days (15.3).
 
 **`GET /coach/conversations`** answers `conversations`: the athlete's conversations
 that hold at least one message of theirs, newest first, each with `id`, `title`,
@@ -12774,8 +13276,8 @@ Goals:
 
 15. Triathlon events, and B and C events (3.2, 10.2; R34). Part 1, events of
     every discipline and the athlete's own split, built on 2026-12-08 ("Built so
-    far", below, "Events of every discipline"); part 2, B and C events, follows
-    in its own pull request.
+    far", below, "Events of every discipline"); part 2, B and C events, built on
+    2026-12-09 ("Built so far", below, "B and C events").
 16. Marker goals (3.2, 10.2).
 17. Multi-event seasons (3.2; R42, R43).
 
@@ -14369,6 +14871,9 @@ athlete on 2026-12-08).
   cut from `main` at `fdd185b`, with `main` merged in at `3c63a21` (the coach on
   the screen, PR 56, and the week editor), again at `542c011` (the week's
   history, PR 57) and again at `b125243` (the Norwegian methodology, PR 59).
+  Merged as PR 58 (`8afefaa`) on 2026-12-09 at 11:57 UTC, and seen live on
+  2026-12-09 at 12:27 UTC, the public description of the API naming the new
+  fields; at 12:12 UTC it was not yet live.
   Migration 0026; no new dependency, and
   nothing sent to Intervals.icu. It takes the risk numbers R91 to R95 of those
   kept for lane D, R96 to R100 staying free for its part 2. Part 2, B and C
@@ -14408,6 +14913,154 @@ athlete on 2026-12-08).
       split, of a triathlon's format or of a changed event; step C3 brings it in
       line (15.3).
     - Open: R91 to R95.
+- B and C events (step 15, part 2; 3.2, 4.2, 4.4, 6, 9.4, 10.1, 10.2, 10.3, 11.1,
+  11.3, 12.1, 15.3, 15.4, 16, 18), on 2026-12-09. A B event's day is closed and
+  stands for one of its week's key sessions, and the 3, 4 or 5 days before it,
+  chosen on the event, are lighter days: no key session, no brick, every session at
+  its easy template's least, each weighing the file's last taper factor in the
+  week's target. A C event's day is closed, weighs nothing and stands for a key
+  session. Every event's day is a hard day for the days beside it. Generate reads
+  the events by their day, the plan's copy keeps them, a generated week says them,
+  an edit and a week made again are judged and built with them, and the coach is
+  given them (10.2, "B and C events as built"; 11.1, `W-EVENT`; 11.3, the eighth
+  reference athlete; 16). Planned and orchestrated on Fable, written by subagents
+  on Opus, one writer at a time, each piece's diff read and its checks run again by
+  the checker before the next. Branch `stage-3/events-b-c`, cut from `main` at
+  `8afefaa`, with `main` merged in at `4883182` (`81fe192`). Migration 0027; no new
+  dependency, and nothing sent to Intervals.icu. It takes the risk numbers R96 to
+  R100 kept for its lane, R121 to R141 being `main`'s.
+  - **Decided by the athlete** with the step's plan, approved on 2026-12-08 (picks
+    5, 6 and 7, and the planner's rulings approved with them): a B event's day is
+    closed and counts as one of the week's key sessions; the 3, 4 or 5 days before
+    it are lighter, chosen on the event, 3 by default; a lighter day holds no key
+    session and no brick, and every session lasts its easy template's least; in
+    the week's target a lighter day counts as the file's last taper factor of a
+    day and the event's day as nothing, so a Saturday B event with 3 lighter days
+    aims at (3 + 3 × 0.45) / 7 = 62% of the week's usual target; a C event's day is
+    closed, counts as nothing in the target (6/7 of the week) and as one of the
+    week's key sessions, with no lighter days; every event's day is a hard day, A,
+    B and C alike, under the file's own `max_hard_days_in_row`; an event is read by
+    its day, not by whether it has passed; the B and C rules are invariants in the
+    validator (`W-EVENT`), so an edit by hand that breaks one warns and is allowed;
+    the stored copy gains keys only when there is something to write, and a week
+    generated before this step with a B or C event compares different once; and
+    the coach is given the event's lighter days. The plan foresaw changing the
+    coach's prompt by one sentence at most after lane A's merge; it was left
+    untouched at its ceiling of 2,900 words, by the checker's word, and what it
+    now says wrongly is a follow-up for the coach's lane (15.4, R99).
+  - **Rulings of the checker** inside those picks, each told to the athlete in the
+    review report:
+    1. `light_days` is the name, not `taper_days`, and "lighter days" on the
+       screens: one word for one thing.
+    2. An event counts in `W-KEYS` overall, not per sport, and an A event is not
+       counted: an event has no sport, and an A event's week is the taper's.
+    3. `W-SPACING` and `W-CROSS` do not read events: an event has no hour and no
+       sport to measure from (R98).
+    4. A run of hard days that holds an event's day is reported once, by three
+       rules, with its own case and sentence (`too_many_beside_event`), so a
+       warning never names a day the week cannot change.
+    5. A session on a B or a C event's day stays `S-WINDOW`'s warning, its day
+       having no window, never `W-EVENT`'s: one fault, one warning.
+    6. Events are read from the Monday before a plan's first week to the Sunday
+       after its last, so a lighter day or a hard day across the week's edge is
+       seen.
+    7. `event_changed` reads the B and C events near the generated week, so a
+       week planned beside an event that changed is marked as for the A event.
+    8. The Calendar says nothing of events yet (R99): a follow-up.
+    9. A file whose taper keeps the step cycle has no factor to read: a lighter
+       day then weighs 1 and only the event's day lowers the target; no number is
+       made up. All three shipped files have a taper ending at 0.45.
+    10. `B-TAPER` compares a week with weights by the target it would have without
+        its B and C events, and leaves out a week whose weights add up to 0, so an
+        event before the taper does not make the taper's first week look heavy.
+    11. `W-KEYS`'s `above_max` is reported only when the week holds a key session:
+        events alone above the most leave nothing to give up.
+    12. A brick on a lighter day or on an event's day is left out, with a sentence
+        of its own, as any brick the builder cannot hold; Generate never refuses
+        for it.
+    13. A session of no fill template of its phase is held to no length on a
+        lighter day, as `S-LENGTH` holds it to nothing; neither the builder nor an
+        edit makes one.
+    14. A weighed week aims at the plain week's target times its weights added up
+        over its planned days, whichever of progression, ramp and ceiling set it,
+        and the ramp still holds day by day. A fault of the checker's first brief
+        that the writer of the outline found: the ramp worked out over the weighed
+        days let a week with a race on its Sunday aim above the same week without
+        it.
+    15. A week gives up one key session, at the most and at the least, for each B
+        or C event on its days, counted from what the week could reach, so a week
+        with a C event holds one key session fewer than the same week without it
+        when that week reaches its most; a brief's bounds follow (`keys_most`).
+    16. A brick a brief asks on a lighter day or an event's day is not refused: it
+        is left out and said so with the events' sentence.
+    17. The events near a generated week are compared for `event_changed` even
+        when the plan's own A event has passed, since they still shape that week.
+    18. A session on a lighter day is never called the week's long ride or long
+        run: a sport whose only slots are on lighter days has no long session that
+        week (found by the writer of the eighth reference athlete; `2c24963`).
+    19. A week made again is built with the events as read now, the same it is
+        judged against, and keeps its stored target: its windows are read now and
+        closed by those same events (made at the merge of `main`; `830b123`).
+    20. A week whose stored brief asks the most key sessions of its phase, with a
+        C event added after it was made, is not made again: the brief binds the
+        rebuild and the builder gives up no key session the athlete's own brief
+        asked, so "Make again" is refused with `no_week_passes` and not offered
+        (R98; `a39972d`). What would settle it is the athlete's choice between that
+        refusal and a rebuild that gives up the brief's last key session.
+  - **The pieces**, one commit each or a few: the event as the planner reads it
+    (`7a9d08f`); the validator's events (`1bbc81d`), `W-HARDROW` (`648b3e3`),
+    `W-EVENT` (`c0a94af`) and their strategy and properties (`2eb8695`); the
+    days' weights (`85e25ae`), the outline weighed (`83d3dce`), its strategy and
+    properties (`7e193bf`) and the fix of ruling 14 (`43a8527`); the week builder
+    and the plan taking events (`da1886f`), the reference harness giving every
+    week its A event (`c7aa4dd`), the key sessions given up (`5fde3ab`), the
+    lighter days and bricks (`17331e8`) and the drawn weeks with events
+    (`9055602`); migration 0027 (`ae25877`), the goal's rule (`45436c7`) and its
+    routes (`1d32403`); Generate reading events by day (`5f97147`), the copy
+    (`63f16cb`), `event_changed` (`9010b70`), an edit's checks (`d841c5c`) and
+    Generate against the database (`5422f52`); a generated week saying its events
+    (`8093c05`), the Goal form (`cac3c77`), Planning (`e474393`) and the mock
+    (`c6466c4`); the eighth reference athlete (`9796092`) and the fix of ruling 18
+    (`2c24963`); the merge of `main` (`81fe192`), the fix of ruling 19
+    (`830b123`) and the coach's draft with a C event (`8a0dcc7`); the coach's
+    tools (`d9e3ab4`); ruling 20's test (`a39972d`); and these documents.
+  - **The merge of `main`** on 2026-12-09, at `4883182`, brought step 14's Make
+    again and Apply thresholds (PR 61), Pyramidal's coach notes (PR 62), the
+    coach's draft of a week's brief (step C3, PR 63) and Made from answering the
+    week's thresholds (PR 64), while part 2 was being built. Both sides were kept
+    in every conflict; Make again was brought in line by ruling 19; and a test
+    holds the coach's draft of a week with a C event equal, field by field, to the
+    week Generate stores (`tests/api/test_made_week.py`).
+  - **What it changed** for an athlete with no B or C event near a week: nothing
+    in a plan. Every week, outline, ceiling and copy is byte for byte what it was,
+    as properties hold (10.2, "B and C events as built"), and the seven reference
+    fixtures of 11.3 written anew came out unchanged; the eighth is new. The
+    routes answer new fields, null or empty for such an athlete. The coach's
+    prompt and notes, `get_week` and the draft's result are unchanged.
+  - **The checker's own runs:** on 2026-12-09, on the final code at `0f50ef1` (the
+    branch with `main` at `4883182` merged in), the test database named on the
+    command line: from `backend/`, lint, format and types clean (451 files
+    formatted, 446 type-checked), and the whole suite once, 7,313 passed; the eight
+    reference fixtures written anew came out unchanged. From `frontend/`: lint,
+    format, types and build clean, 1,118 tests in 37 files passed. Before that,
+    piece by piece, the checker ran each piece's own areas at its hand-back and
+    read each diff (piece 8: 2,641 passed over the planner, the validation and the
+    methodologies; piece 9: 2,545; piece 10a: 2,022 backend and 1,023 frontend;
+    piece 10b: 4,174; piece 11: 1,803 backend and 1,045 frontend; piece 12: 2,167;
+    the merge of `main`: 3,500 over the planner, the validation, the editing, the
+    plan's routes and the coach, with the frontend's 1,118), and probed ruling 20
+    on the pure builder before it was pinned by a test. No real call was made: no
+    model, no read and no write of Intervals.icu, and no migration against a real
+    database beyond the test database.
+  - **What is left:**
+    - Several events at once, a B or a C event beside an A event in force: step 17
+      (R95).
+    - The athlete's review of the eighth reference athlete's weeks and of the
+      numbers no source backs (R96, R97), before the push.
+    - The Calendar saying a week's events, the coach's prompt and notes speaking of
+      B and C events, and a draft's card saying them (R99).
+    - Ruling 20's choice (R98).
+    - Open: R96 to R100; R30, R34 and R95 brought up to date, R34 closed.
 - Norwegian (step 19; 3.1, 4.1, 4.2, 4.4, 6, 9.1, 9.2, 9.5, 9.6, 10.2, 11.1, 11.3,
   13.2, 14.2, 14.3, 15, 16, 18), on 2026-12-08. A third methodology file ships,
   `backend/app/methodology/files/norwegian.yaml`, for the bike, the run and the
@@ -15194,11 +15847,11 @@ of it: it is stage 2.
 | R27 | The sports practiced (3.1) are collected nowhere | The base's sports, and later which models and sessions a plan uses, cannot follow the athlete's word. In stage 2 the base trains the bike, the stage's one sport (3.2) | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: the sports practiced are set on Settings and stored on the athlete's row, any of bike, run and swim, at least one, the bike alone to start with, and a save is just the new set (3.1, 4.4, 6, 16). What it left: nothing read them yet. Since step 9 of stage 3 the planner can plan any set of the three sports given it, and reads no profile. Since step 10 of stage 3 (2026-12-07) Generate plans the profile's sports, whatever the event, the base names them (3.2), and a practiced sport that no window allows is missing (4.4): the sports practiced decide which sessions a plan has. Nothing of this risk still stands; which models read them is said with each model (8) |
 | R28 | `GET/PUT /athlete` is not built (16): the time zone, the units and the sports practiced cannot be read or set on a screen. The time zone is the one Intervals.icu's profile gives at each sync | The athlete's today, and the clock the windows are on (3.3), follow Intervals.icu's setting with no way to change it here | Closed on 2026-12-05, decided by the athlete in the plan of step 1 of stage 3: `GET/PUT /athlete` is built (16), and the Profile section of Settings reads and sets the sports practiced (R27, 4.4). What it leaves: the time zone stays Intervals.icu's. The sync copies it at each sync, Settings shows it and says that it is changed there, and no route sets it. Units are metric and are not collected (3.1) |
 | R29 | A least of weekly hours is not collected: the week takes only a most (3.3), though the example of 3.3 shows both | A plan cannot be told to train at least so many hours | Closed on 2026-12-03, decided by the athlete in the plan of step 10 of stage 2: a least of weekly hours is not built. The week builder, the outline and the checks read no least (10.2) |
-| R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32) |
+| R30 | In the event's week the outline plans only the days before the event, and aims at their share of a full week (10.2) | An event early in its week leaves the taper's last week almost nothing: with the Polarized taper of two weeks, whole, and an event on a Monday or a Tuesday, the taper is in effect one week and at most a day | Open. The athlete decided on 2026-12-03 that the event's week counts only the days before the event, in proportion. That the taper's value and the ceiling follow that share in it, and that a week with no planned days aims at 0, are rulings of the planner of step 9 of stage 2, not the athlete's. Added in step 10 (decided by the athlete on 2026-12-03): the days before an A event are planned like any others, and the event's week, which plans fewer than seven days, is not held to the least of key sessions (`W-KEYS`, 11.1), so a week of no planned days is built with no session (10.2; R32). Since part 2 of step 15 of stage 3 (2026-12-09) the event's week is still worked out by its planned days alone when no B or C event weighs it; a week with a B or a C event aims at its weights added up over its planned days, of the target it would have without them (10.2, "B and C events as built"), which does not touch the taper's concern here |
 | R31 | The outline is given a reference load, the last build week it builds on, and the fitness on the day before its first week, but nothing yet says where either is read from, nor whether fitness is the bike's series or that of all sports (8.6, 10.1) | Every target of the outline follows them; a wrong one moves every week | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: both come from the bike's series. The reference load is the heaviest of the weeks of one step cycle before the week generated, four with the Polarized file; days the series does not hold yet count with what is planned on them, 0 where nothing is, for the running week and for carrying fitness to the Sunday before the week (8.6, 10.2). How the fitness on that Sunday is read in its three cases is a ruling of step 11, to review. What it leaves: R42, R43. Looked at again on 2026-12-07, decided by the athlete with the plan of step 9 of stage 3: a plan's fitness and reference load come from the daily series of the sports it is planned for, added up; for the bike alone that is the bike's series, the rule of 2026-12-04. The pure rules are `loads_done` and `fitness_of` (10.2). Since step 10 of stage 3 (2026-12-07) Generate reads the series of the planned sports from the tables through them, up to the last day of the series of all sports; a planned sport with no series adds 0 (a ruling of step 10, 10.2) |
 | R32 | The days before an A event are planned like any others (decided by the athlete on 2026-12-03, 10.2). Key sessions are placed and easy riding laid out in the event's week by the same rules as in any week | A key session can fall on the day before the event, and so can the week's longest easy ride. In the reference plan (11.3) the event's week has its one easy ride, of 155 minutes, on Saturday 27 March, the day before the event | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
 | R33 | Where a template's level comes from in stage 2 is not decided. The week builder takes each key template's level as an input, and the ladder is a function nothing calls yet (9.4, 10.1) | Every key session's length follows the levels its caller gives | Narrowed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: every template stands at its first level until stage 3, since Generate gives no levels (9.4, 10.2). Open: where the levels come from once completed sessions can be matched with planned ones (13.1). Since step 11 of stage 3 a key session's level can be set by hand (`ChangeLevel`, or a replace or an add that names a level, 12.1): it holds for that session alone, and the next week's Generate still gives every template its first level (a ruling of step 11 of stage 3). Narrowed again on 2026-12-08, decided by the athlete with the plan of the week brief of stage 3: a key session's level, when the week's brief does not set it, is the level that template was last planned at, among the key sessions that stand of the generated weeks before, else its first (`levels_last_planned`, 10.2). So a level set by hand or in a brief carries on to the next weeks. Still open: nothing raises a level by itself; the ladder of 9.4 is called by nothing, and where a rise comes from once completed sessions can be matched with planned ones (13.1) is not decided |
-| R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Open until stage 3. Part 1 of step 15 of stage 3 (2026-12-08) left it as it was; part 2 of the step, B and C events, follows in its own pull request (R95) |
+| R34 | B and C events are not handled before stage 3 (decided by the athlete on 2026-12-03, 3.2, 10.2): no short taper, no key session given up | An athlete with a B or C event in stage 2 gets no lighter days before it; only the event's day is left empty, by giving it no windows | Closed by part 2 of step 15 of stage 3 (2026-12-09): a B event has 3 to 5 lighter days before it, chosen on the event, with no key session, no brick and every session at its least, and a B or a C event stands for one of its week's key sessions and weighs its week's target (10.2, "B and C events as built"). What is left of it is in R95 to R100. Part 1 of step 15 of stage 3 (2026-12-08) had left it as it was |
 | R35 | The ceiling of a phase is exact only with one easy-ride template in play (10.2) | With two easy-ride templates of different load an hour in one week, more easy riding is not always more load, so a week built for a target can pass its phase's ceiling by a little | Open. The outline never sets a target above the ceiling's share, and a week above its target says so. The property of 11.2 holds the ceiling only with one template |
 | R36 | A week can come out above its target, and says so (`above_target`, 10.2) | A planned load over what the outline aimed at, and a projection built on the target | Closed on 2026-12-04, decided by the athlete in the plan of step 11 of stage 2: such a week is stored and shown marked, not refused (4.2, 10.2). Planning shows that it is above its target in place of what limited its easy riding (a ruling of step 11, to review) |
 | R37 | The long ride's share is not checked in a week of fewer sessions than the share needs, three at 40% (`W-LONG`, 11.1), and easy riding goes into as few rides as hold it (10.2) | A light week can come out as one key session and one long easy ride. In the reference plan (11.3) the base's recovery week, from 18 January 2027, holds one key session and one easy ride of 245 minutes, in 310 minutes in all | Open. This is what the code does. Shown to the athlete at the review of step 10 on 2026-12-03, who accepted the reference weeks as they stand and left this open; no fix decided |
@@ -15229,7 +15882,7 @@ of it: it is stage 2.
 | R62 | A brief's split steers only the easy training. The key sessions asked stay, and the walk of the easy training stops at the first state over the week's bounds (10.2, "The week brief as built"). Found in the week brief of stage 3 | A split far from the default can leave a sport with no easy session and the week lighter than it could be. The hand-worked case of `tests/planner/test_week_brief.py` with a split of 30% bike, 50% run and 20% swim plans no easy ride at all and 100 minutes of easy training where the top was 150, against 150 with no split | Open. What would settle it: the athlete looking at such weeks and deciding whether the split should bend once a sport cannot grow, as the sports' windows do when one is full (10.2), or the walk should go on past a state over the bounds |
 | R63 | What a brief does not reach. A week that has begun, or holds a locked session, is not made again from a changed brief (`ALREADY_BEGUN`, `HOLDS_LOCKED`, R57); the sports by day bind Generate and not an edit by hand, which is judged against the real windows (12.1); and a brief cannot close a day. Found in the week brief of stage 3 | A brief changed for a week under way, or for one edited by hand, changes nothing until the athlete unlocks its sessions or the week ends; an edit can put a session on a day the brief kept free of its sport; to keep a day free of every sport the athlete sets a single day on Settings (3.3) | Open. `RegenerateWeek` (step 14) rebuilds a week around its locked sessions; whether it reads the week's brief is that step's to decide. Decided by the athlete on 2026-12-09, step 14 of stage 3: "Make again" reads the brief stored with the plan, which binds the rebuild; a changed brief still needs Generate again (R124) |
 | R64 | A plan stored before the week brief for an athlete with a brick day has no `bricks_asked` in its copy of the inputs (10.2). Found in the week brief of stage 3 | The first Generate again of that week compares different though no input changed, and asks to replace it (or is refused as begun) | Open, harmless: once for each such week, and none for an athlete with no brick day |
-| R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%, since step 15 of stage 3 `STEP_PERCENT` and `LEAST_PERCENT` in `app/athlete/split.py`, which the athlete's own split is held to too (3.4); the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2) |
+| R65 | The numbers the week brief put in code from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): the split's step of 5% and least of 10%, since step 15 of stage 3 `STEP_PERCENT` and `LEAST_PERCENT` in `app/athlete/split.py`, which the athlete's own split is held to too (3.4); the bricks' default cadence, every second week and none in the first; the tie rule of `on_the_steps`, the first in the order bike, run, swim; and the 500 characters of a brief's reason. A long session asked is called `long` only with two easy sessions of its sport, so `long_planned` reads the first slot's session instead (10.2). Found in the week brief of stage 3 | A brief's form starts from and allows numbers no source backs; a week's only easy ride of the length asked shows as `fill` | Open, each a default until reviewed. Also open and small, found when the screens were looked at, beside R45: after "Replace it" is refused, the focus is not put back on a control, as it was not before the brief for a 409 (4.2). Since part 2 of step 15 of stage 3 a brief's key sessions are held to `keys_least` and `keys_most`, each one fewer for each B or C event of the week, and `long_planned` answers none for a sport whose first slot is on a lighter day (10.2) |
 | R66 | The coach's model API is paid, from the athlete's own credits, by the token, and the provider has rate limits of its own (1.4, D10). Found in step C1 of the coach | A long conversation, a load history read often, or many turns cost more than the athlete expects; a rate limit stops a turn | Bounded in the application: at most `COACH_TURNS_PER_DAY` turns a day (50), `COACH_TOOL_ROUNDS` tool rounds a turn (12 since step C3 of the coach, 8 before; R134), `COACH_TURN_SECONDS` a request (90) and `COACH_MAX_OUTPUT_TOKENS` an answer (16000), each a setting (5.6, 15.5); a turn sent again after it finished asks nothing (15.5). The stable prompt and the tools are cached, but the cache lives five minutes, so after a longer pause the next request pays for them again once (left as it is, a ruling of step C1). Every call's token counts are stored, and `GET /coach` says the day's turns (16). Outside the application, the spend limit the athlete can set on the key in Anthropic's console (README). A rate limit is said in its fixed sentence with the wait (15.5). Since step C2 the Coach section of Settings shows the day's turns out of the ceiling (4.4), and a turn on a methodology with coach notes is sent them too (R88). Open: no screen shows the tokens, which step C2 left out |
 | R67 | The number check is a net, not a proof (15.2, 15.4). Found in step C1 of the coach | A wrong number that happens to equal a number shown, such as a difference worked out from two numbers and found elsewhere, passes; a small whole number is supported by every value within a half of it; a number written in words, or after a word, is not read; the text kept from a turn that did not finish is not checked | Open. The prompt tells the coach to work out no number, and the check flags what it can; the athlete decided on 2026-12-08 that a flagged reply is shown with a warning, not hidden or regenerated. Changing what the check accepts changes that promise, and its rules are pinned by tests |
 | R68 | Training data leaves the application for a third party: each turn sends the athlete's messages and what the coach's tools read to Anthropic (15.5). Found in step C1 of the coach | The athlete's training, thresholds and plan, the reason given in a week's brief, since step C3 of the coach the coach's drafts with the week each builds, the names of activities and devices, and the event, are read by a service outside the application | By the athlete's choice: nothing is sent until a provider and its key are set, and only when the athlete sends a message (5.6, 15). What is sent, and what never is (streams, positions, the athlete's name, Intervals.icu's ids, the password; sleep, HRV, resting heart rate and the heart-rate weighting are not read at all), is listed by `GET /coach`, which the Coach section of Settings shows since step C2 (4.4), and in the README (15.3, 15.5). The coach notes sent since step C2 are public text of the application and hold nothing of the athlete, and the list says so. A new field of a tool is a new thing sent, and the list names each tool (16) |
@@ -15259,7 +15912,12 @@ of it: it is stage 2.
 | R92 | A custom triathlon's legs, and a single-sport event, change nothing in the plan but the day it counts back from: the plan trains the profile's sports with the same split, whatever the event's discipline, format or legs (3.2, 10.2). Found in step 15 of stage 3 | A triathlon with a long swim leg, or a running event, is planned like any other event of its day | Open, accepted with the athlete's decisions of 2026-12-07 and 2026-12-08: settled if the athlete asks that an event's legs or discipline shape the plan; meanwhile the athlete's own split and a week's brief are how they shape it |
 | R93 | The athlete's own split is read by every week of the plan and by the ceilings (10.2), so a split far from the windows the athlete has (a large swim share and few swim windows) lowers what a week can hold, and the ceilings with it. Found in step 15 of stage 3 | Lighter weeks than the athlete expects, with nothing but the week built to say why (`limited_by`, 10.2) | Open: settled by a warning when a split and the windows disagree, which a later step may add, or by the athlete's report that the weeks built say enough |
 | R94 | An event of a sport the profile does not name is allowed and said on Settings (`not_practiced`, 3.2, 4.4), and Generate does not refuse it: the plan then trains for it only through the profile's sports. Found in step 15 of stage 3 | A plan for a triathlon by an athlete whose profile names the bike alone holds no run and no swim | Open, accepted with the athlete's decision of 2026-12-07 that the plan trains the profile's sports: the Goal section says which sports are missing, and adding them to the profile is the athlete's choice |
-| R95 | B and C events cannot yet stand beside an A event, one event in force being the rule until step 17, and the planner does not read them as such until part 2 of step 15 (3.2, 10.2). Found in step 15 of stage 3 | An athlete with a B or C race beside their A event cannot set both; one set alone as B or C still only empties its day (R34) | Open: part 2 of step 15, B and C events, in its own pull request, and step 17, multi-event seasons |
+| R95 | B and C events cannot yet stand beside an A event, one event in force being the rule until step 17, and the planner does not read them as such until part 2 of step 15 (3.2, 10.2). Found in step 15 of stage 3 | An athlete with a B or C race beside their A event cannot set both; one set alone as B or C still only empties its day (R34) | Open: step 17, multi-event seasons. Part 2 of step 15 of stage 3 (2026-12-09) made the planner read B and C events: a B or a C event set alone is read by its day, with its lighter days and the key session it stands for, and its plan, having no A event, is eight weeks of base (10.2, "B and C events as built"); the pure planner takes several, and the eighth reference athlete of 11.3 holds a C and a B event before her A event, but the application still holds one event in force |
+| R96 | The lighter days' numbers come from no published source, defaults the athlete has not reviewed beyond approving the plan (R9): 3 to 5 lighter days before a B event, 3 by default, and a session on a lighter day held to its easy template's least rounded up to five minutes (`easy_least`; 30 minutes for a run or a swim, 45 or 60 for a ride in the Polarized file). Found in part 2 of step 15 of stage 3 | A B event's days before it may be too light or too heavy for the athlete; a lighter day cannot hold an easy session longer than its least, even where the week would carry it | Open, each a default until reviewed after a season |
+| R97 | A week with a B or a C event aims at its weights' share of the target it would have without them: a lighter day weighs the file's last taper factor (0.45 in the three shipped files), a use of the factor that is the checker's, not the file's sources'; a file with no taper factor weighs a lighter day 1 (ruling of the checker 9). The race's own load is planned nowhere and projected nowhere: the event's day weighs 0, so fitness projected through the week leaves the race out. Found in part 2 of step 15 of stage 3 | A week with a race aims lower than the race and its days make it, and the fitness projected after it is lower than the race will make it, so the week after may aim lower than it could | Open: the athlete reviews the eighth reference athlete's weeks (11.3) and the rule of the target before the push |
+| R98 | An event has no sport and no hour: it counts in `W-KEYS` overall and not per sport, and `W-SPACING` and `W-CROSS` do not read it (rulings of the checker 2 and 3). A brief stored with a plan binds "Make again", so a week whose brief asks the most key sessions of its phase, with a B or a C event added after it was made, is not made again: `no_week_passes` with `W-KEYS` in the way, and the options do not offer it (ruling of the checker 20). Found in part 2 of step 15 of stage 3 | A key ride may be planned the day after a race run, or a key session a few hours after a race, with no warning; and an athlete who asked for the most key sessions in a week's brief cannot make that week again beside an event added since, but can generate it again or edit it by hand | Open. Ruling 20 waits for the athlete's choice between that refusal and a rebuild that gives up the brief's last key session; the rest waits for an event with a sport and an hour, with step 17 |
+| R99 | Nothing says a week's events outside Planning and the coach's tools: the Calendar says nothing of them (ruling of the checker 8); the coach's prompt (`coach.md`, at its ceiling) and the three coach notes do not speak of B and C events, and five sentences of the prompt are now wrong or only partly true (15.4, listed there); and a draft's result and card say no event, since a field added to the draft's strict models would make every stored draft no draft (R141). Found in part 2 of step 15 of stage 3 | The athlete sees a week's lighter days only on Planning; the coach may say that the plan counts back from a B or a C event, or that only the A event marks a week changed | Open: follow-ups for the Calendar, and for the coach's lane (the prompt and the notes, each changed notes file accepted by the athlete again), and a draft's events with a version of the draft's models |
+| R100 | Few drawn weeks hold a session on a lighter day: about 7 in 300 of the weeks the properties draw with events, so the lighter days' rules (no key session, no brick, every session at its least, no long session there) are held mostly by tests worked out by hand and by the eighth reference athlete. Found in part 2 of step 15 of stage 3 | A fault of the lighter days in a shape no hand test has could pass the properties | Open: a strategy that draws a B event inside the week more often would hold them better |
 | R101 | Reverting an older change sets every session of it back to how it was before that change, so what later changes did to those same sessions is lost with it (decided by the athlete on 2026-12-08, step 13 of stage 3; 12.4). Found in step 13 of stage 3 | A revert of an older change can undo more than that change: the later work on its sessions | Open, accepted: the entry says so beside its Revert, "A later change also changed these sessions. Reverting this one sets them back to how they were before it, so that later change to them is lost too." (`changed_later`, 4.2), and the preview shows the week now and after like any change before anything is applied |
 | R102 | A change that reaches a day that has passed is never reverted, whole: not when a session it would set is on such a day, nor when it would be put back on one (decided by the athlete on 2026-12-08, step 13 of stage 3; `past_change`, 12.4). Found in step 13 of stage 3 | Once a day of a change has passed, none of it can be undone, its sessions still ahead included; they are changed by hand one command at a time | Open, accepted: the entry says why, "A change that reaches a day that has passed is not reverted." (4.2) |
 | R103 | After every change of a week is undone the week shows the warnings stored with the last revert, where a week never changed shows none (R80); and a week whose added session was reverted still counts as changed by hand, the row staying deleted and `manual` (12.4, "Undo as built"). Found in step 13 of stage 3 | Such a week says "This week was changed by hand." and may list rules it breaks though it holds what Generate made; Generate again makes it anew rather than answering the stored plan, and a skip or a move undone does not have that effect | Open, harmless: the warnings are true of the week as the revert stored it, and a week made anew from the same inputs is the week Generate made. A test holds that the added session's week stays edited (`tests/editing/test_store.py`) |

@@ -26,7 +26,7 @@ from tests.strategies import (
 
 def narrowed_context(inputs: WeekInputs) -> WeekContext:
     """What a week with a brief is judged in: the windows its brief's days leave, of its
-    planned days only."""
+    planned days only, and its events (none unless drawn)."""
     days = inputs.week.week.days[: inputs.week.planned_days]
     brief = inputs.brief
     windows = narrowed(inputs.windows, None if brief is None else brief.days, inputs.sports)
@@ -37,6 +37,7 @@ def narrowed_context(inputs: WeekInputs) -> WeekContext:
         fitness_before=inputs.fitness_before,
         before=inputs.before,
         planned_days=inputs.week.planned_days,
+        events=inputs.events,
     )
 
 

@@ -15,6 +15,7 @@ from app.athlete.goals import (
     DURATION_NOT_WRITTEN,
     DURATION_OUT_OF_BOUNDS,
     FORMATS,
+    LIGHT_DAYS_OUT_OF_BOUNDS,
     NAME_TOO_LONG,
     NEEDS_A_FORMAT,
     NEEDS_A_NAME,
@@ -36,12 +37,13 @@ from app.athlete.goals import (
     duration_text,
     in_force,
     last_day,
+    light_days_of,
     metres,
     seconds,
     state_of,
 )
 from app.athlete.thresholds import today_of
-from app.db.models import Athlete
+from app.db.models import Athlete, Goal
 
 TODAY = date(2026, 12, 1)
 
@@ -57,6 +59,7 @@ def sent(**changed: Any) -> dict[str, Any]:
         "distance_km": 120.0,
         "duration": None,
         "priority": "A",
+        "light_days": None,
     }
     said.update(changed)
     return said
@@ -187,6 +190,7 @@ def test_what_passes_is_kept_in_the_stored_units() -> None:
         # 5 * 3600 + 30 * 60 = 19,800.
         duration_s=19_800,
         priority="A",
+        light_days=None,
     )
 
 
@@ -293,6 +297,11 @@ def test_the_duration_is_from_0_10_to_48_00() -> None:
         ({"distance_km": 2000.0, "duration": "0:05"}, DISTANCE_OUT_OF_BOUNDS),
         ({"distance_km": None, "duration": "5:60"}, DURATION_NOT_WRITTEN),
         ({"distance_km": 50.0, "duration": "49:00"}, DURATION_OUT_OF_BOUNDS),
+        (
+            {"distance_km": 50.0, "duration": "49:00", "priority": "B", "light_days": 6},
+            DURATION_OUT_OF_BOUNDS,
+        ),
+        ({"priority": "B", "light_days": 6}, LIGHT_DAYS_OUT_OF_BOUNDS),
     ],
 )
 def test_the_first_fault_in_order_is_the_one_said(changed: dict[str, Any], sentence: str) -> None:
@@ -315,6 +324,7 @@ def test_the_sentences_are_in_the_sheets_order_and_hold_no_full_stop() -> None:
         DISTANCE_OUT_OF_BOUNDS,
         DURATION_NOT_WRITTEN,
         DURATION_OUT_OF_BOUNDS,
+        LIGHT_DAYS_OUT_OF_BOUNDS,
     ]
 
     assert sentences == [
@@ -332,6 +342,7 @@ def test_the_sentences_are_in_the_sheets_order_and_hold_no_full_stop() -> None:
         "The distance has to be between 1 and 1,000 km",
         "A duration is written as hours and minutes, like 5:30",
         "The duration has to be between 0:10 and 48:00",
+        "A B event has 3, 4 or 5 lighter days before it",
     ]
 
 
@@ -586,7 +597,9 @@ FAR = date(2028, 12, 1)
         (sent(discipline="running", distance_km=0.5, duration="abc"), DISTANCE_OUT_OF_BOUNDS),
         (sent(distance_km=0.5, duration="abc"), DISTANCE_OUT_OF_BOUNDS),
         (sent(distance_km=None, duration="5:60"), DURATION_NOT_WRITTEN),
-        (triathlon(duration="49:00"), DURATION_OUT_OF_BOUNDS),
+        # The duration, then a B event's lighter days, the last of all.
+        (triathlon(duration="49:00", priority="B", light_days=2), DURATION_OUT_OF_BOUNDS),
+        (sent(priority="B", light_days=2), LIGHT_DAYS_OUT_OF_BOUNDS),
     ],
 )
 def test_of_two_neighbouring_faults_the_earlier_is_said(
@@ -596,6 +609,55 @@ def test_of_two_neighbouring_faults_the_earlier_is_said(
         check(**body, today=TODAY)
 
     assert refused.value.sentence == sentence
+
+
+# --- a B event's lighter days ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("light_days", [3, 4, 5])
+def test_a_b_event_keeps_3_4_or_5_lighter_days(light_days: int) -> None:
+    assert check(**sent(priority="B", light_days=light_days), today=TODAY).light_days == light_days
+
+
+def test_a_b_event_with_none_said_has_3_lighter_days() -> None:
+    assert check(**sent(priority="B", light_days=None), today=TODAY).light_days == 3
+    assert check(**triathlon(priority="B"), today=TODAY).light_days == 3
+
+
+@pytest.mark.parametrize("light_days", [-1, 0, 1, 2, 6, 7, 100, True, False])
+def test_a_b_event_refuses_any_other_number_of_lighter_days(light_days: int) -> None:
+    assert refusal(priority="B", light_days=light_days) == LIGHT_DAYS_OUT_OF_BOUNDS
+
+
+@pytest.mark.parametrize("priority", ["A", "C"])
+@pytest.mark.parametrize("light_days", [None, 3, 5, 0, 6, -1, True])
+def test_an_a_or_a_c_event_reads_no_lighter_days(priority: str, light_days: int | None) -> None:
+    checked = check(**sent(priority=priority, light_days=light_days), today=TODAY)
+
+    assert checked.light_days is None
+
+
+@pytest.mark.parametrize(
+    ("priority", "stored", "light_days"),
+    [
+        ("B", 3, 3),
+        ("B", 4, 4),
+        ("B", 5, 5),
+        # A B event stored before the lighter days were kept: the default.
+        ("B", None, 3),
+        ("A", None, 0),
+        ("C", None, 0),
+        # The table holds none on an A or a C event; were one there, it is not read.
+        ("A", 4, 0),
+        ("C", 5, 0),
+        # A base or a marker has no priority.
+        (None, None, 0),
+    ],
+)
+def test_light_days_of_says_how_many_lighter_days_an_event_has(
+    priority: str | None, stored: int | None, light_days: int
+) -> None:
+    assert light_days_of(Goal(priority=priority, light_days=stored)) == light_days
 
 
 # --- units ------------------------------------------------------------------------------------

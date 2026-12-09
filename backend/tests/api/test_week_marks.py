@@ -153,6 +153,8 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "brief": None,
         # Made with no split of the athlete's (events, stage 3).
         "own_split": None,
+        # Its plan read no event near it (step 15 of stage 3, part 2).
+        "events": [],
         "edited": False,
         "warnings": [],
     }

@@ -39,6 +39,22 @@ def _span(session: PlannedSession) -> tuple[int, int]:
 def test_a_week_built_around_kept_sessions_holds_them_and_adds_no_violation(
     inputs: WeekInputs,
 ) -> None:
+    _holds_the_kept_and_adds_no_violation(inputs)
+
+
+@given(kept_week_inputs(events=True))
+def test_a_week_with_events_near_built_around_kept_sessions_holds_them_and_adds_no_violation(
+    inputs: WeekInputs,
+) -> None:
+    # A kept session on a lighter day, on an event's day or beside one is the
+    # athlete's: what it breaks alone, W-EVENT, W-HARDROW and W-KEYS with the events'
+    # count included, is in the baseline, and the week adds nothing beyond it (step 15
+    # of stage 3, part 2).
+    assert inputs.events
+    _holds_the_kept_and_adds_no_violation(inputs)
+
+
+def _holds_the_kept_and_adds_no_violation(inputs: WeekInputs) -> None:
     answer = build_week(inputs)
 
     assert isinstance(answer, BuiltWeek | Refusal)
