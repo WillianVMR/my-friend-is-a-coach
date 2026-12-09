@@ -9778,8 +9778,11 @@ turn, named by the `client_id` the client gave it.
   ends, the assistant message is stored whole, in one short transaction, with the
   call's token counts. Its tool calls are run one after another, each in a short
   database session of its own that is never committed, and each result is stored as
-  a message of its own as soon as it exists, so a cut loses none. Then the provider
-  is asked again.
+  a message of its own as soon as it exists, so a cut loses none. A tool marked
+  `once_an_answer` (since step C3 of the coach, `propose_brief` alone) runs only for
+  the first call of its name in the answer as stored, valid or not; a later call of
+  it in the same answer is answered "One brief at a time" without running and shows
+  no label. Then the provider is asked again.
 - **How a turn ends,** and what the athlete is told:
   - `end`: the coach finished. The number check runs and its list is stored on that
     message (15.4).
@@ -9787,7 +9790,8 @@ turn, named by the `client_id` the client gave it.
     its calls are not: "The reply reached its length limit. Ask the coach to go on."
   - `refused`: the model declined. Its text is kept, and the turn is left out of what
     is sent later: "The model declined to answer this".
-  - `rounds`: `COACH_TOOL_ROUNDS` rounds of tools, counted over the turn as stored,
+  - `rounds`: `COACH_TOOL_ROUNDS` rounds of tools (12 by default since step C3 of
+    the coach, 8 before; provisional, 5.6, R134), counted over the turn as stored,
     have run, and the provider is not asked again: "The coach stopped here. Ask it to
     go on."
   - `time`: `COACH_TURN_SECONDS` of this request have passed, looked at before each
@@ -9850,6 +9854,55 @@ the thread. A thread whose events nobody reads gives up after 30 seconds with a 
 queue and sets the stop. An exception of ours ends the stream with "The coach's
 answer was interrupted by an error on the server", logged by its type only, and
 leaves the turn as stored, which the same `client_id` continues.
+
+**A draft of a week's brief in a conversation** (step C3 of the coach,
+`app/chat/drafts.py`). Nothing of a draft is stored on its own, and there is no
+migration: a draft is a `propose_brief` call of an answer of the coach and its
+stored result, when the engine built a week from it. A pure function finds the drafts
+of a conversation's messages (`drafts_of`), and the conversation's read and the
+route that generates from a draft both ask it, so the two cannot disagree on what a
+draft is.
+
+- **What a draft is.** A call whose result is not an error, whose arguments parse
+  strictly with the tool's arguments model as it is now, whose result parses
+  strictly with the tool's result model and is exactly what that model writes, no
+  key too many, whose result holds a week, and whose arguments `brief_of_draft`
+  takes. Anything else is no draft: a refused try, an error, a call before the first
+  athlete message, a row the current models cannot read. Stored drafts have no
+  version, so a change of the tool's models makes earlier drafts no drafts: no card,
+  and the route answers 404 (a ruling of the orchestrator approved with the plan;
+  R141). A row holds one draft at most, the first result of it that is one.
+- **Its id** is the id of the stored row that holds its result, a UUID of ours: no
+  id of the provider leaves the server.
+- **Where it stands in the conversation.** A turn's drafts, in the order made, go on
+  the turn's last coach message (`ShownMessage.drafts`, 16), however the turn ended:
+  at a bound, by the athlete's stop or by a refusal of the model, a draft the engine
+  built is shown and offered, since the engine checked it (rulings of the
+  orchestrator approved with the plan). Each holds the tool's own result, its brief
+  and its week, so the athlete is shown what the coach was shown.
+- **Its standing,** one value worked out when read, as the tables stand, writing
+  nothing: `generated` when the newest plan of its week holds a brief equal to the
+  draft's, whoever filled it (who and why are not compared, 10.2); else `replaced`
+  when a newer draft stands in its conversation; else `offered` when Generate makes
+  its week now (`next_week`, as `GET /plan`'s `next`), with `planned` and `edited`
+  of that week as they are now, for Planning's question before a week is replaced;
+  else `past`. The offered draft is the newest draft of its conversation that built
+  a week; two conversations may each offer one for the same week. A draft stays
+  `generated` while the week's newest plan holds an equal brief, also after the
+  athlete changed the week by hand: its card then offers no button, and Planning's
+  Generate is the way (found while building, R139). The read asks each week's
+  newest plan once, whatever the number of its drafts, and nothing of the plan when
+  there is no draft. A conversation deleted is not found, and its drafts with it.
+- **Generating from it** is a route of its own (16), behind the login and asking no
+  model, so it works while the coach is not connected. It reads the brief and the
+  reason from the stored call, never from the request, and calls Generate's own
+  function (`generate_week`, 10.2) for the week the draft names, filled by `coach`.
+  So the week is made from exactly the brief the athlete was shown, the record of
+  who filled it does not rest on the browser, and Generate judges everything anew,
+  storing nothing when it refuses. Only the newest draft of its conversation can be
+  generated: an older one is refused with 409 "A newer draft replaced this one",
+  even when it is the one generated (found while building, R139). The same request
+  again answers the plan stored and writes nothing.
 
 **The Claude adapter** (`app/chat/providers/anthropic.py`), the one module that
 imports `anthropic` (5.2).
@@ -9926,14 +9979,16 @@ because its settings need a database URL, which Compose pins to the local databa
 and the key from `.env`; it opens no database connection, reads no stored data and
 sends nothing of the athlete. It loads the installed methodologies and checks their
 notes as the application does, builds the provider from the settings, as the
-application does, and asks two made-up questions, one after the other. Nothing else
+application does, and asks three made-up questions, one after the other, each only
+when the one before held (the third since step C3 of the coach). Nothing else
 in the repository asks a model anything. It is a paid call, run by the checker only
 on the athlete's yes for that run (decided by the athlete on 2026-12-08).
 
 - **The first question** (step C1). One fixed sentence of instructions, one fixed
   question and a made-up tool, `get_fixed_number`, strict, with no arguments, which
-  always gives `{"number": 42}`, beside the definitions of the seven real tools, so
-  the provider is shown every schema the coach sends. When the model calls a tool,
+  always gives `{"number": 42}`, beside the definitions of the real tools (seven
+  when it was run, nine since step C3), so the provider is shown every schema the
+  coach sends. When the model calls a tool,
   it asks once more, with the first answer sent back in its `native` form and each
   call answered, any other tool with an error result and nothing run. At most two
   calls, each of at most 2,000 output tokens. It prints the provider and the
@@ -9965,16 +10020,53 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   calls were accepted, a tool call arrived and the last answer ended with text. A
   wrong answer, a real tool called or no thinking are printed and fail nothing:
   they are observations.
+- **The third question** (step C3, decided by the athlete on 2026-12-08, the step's
+  fifth pick), asked only when the second held; otherwise the check prints "The
+  third question was not asked, since the second did not hold." It shows that a
+  model given the real instructions can draft a week's brief the tool's own schema
+  accepts, and how many calls and how long a draft takes. It is sent the same
+  instructions as the second question, with the same notes, and the real tools'
+  definitions alone, no made-up tool. The question: "This is a check of a
+  connection, with invented data only: nothing about a real athlete is involved.
+  Draft the brief for the week Generate makes now. Read first what its brief may
+  set, then draft one that sets the week's load and one key session and leaves the
+  rest to the methodology." Two real tools are answered by the command with made-up
+  results built from the tools' own result models, and nothing is run:
+  `get_brief_options` always with the same invented week of one sport, a bike plan
+  in 2027 with a key template named "Made-up threshold intervals"
+  (`MADE_UP_OPTIONS`); `propose_brief`, for the first call of it in an answer whose
+  arguments validate strictly against the tool's own arguments model, always with
+  the same invented week built (`MADE_UP_DRAFT`), whatever it asked: the result does
+  not echo the model's arguments. A draft whose arguments do not validate is
+  answered with the loop's "The arguments do not match the tool's schema", a second
+  draft in one answer with "One brief at a time", and any other real tool with a
+  fixed error. At most four calls (the options, the draft, one more try when the
+  first draft's arguments did not validate, and the final text), each held to
+  `COACH_MAX_OUTPUT_TOKENS`, with the effort, the fallback and the thinking the
+  settings give, each answer sent back as the provider gave it. For each call it
+  prints what the second question prints for a call, the thinking blocks aside;
+  then the calls made; the drafts; and, when there was one, whether
+  `get_brief_options` was read before the first draft, whether the first and the
+  last draft's arguments are valid, which parts the last draft set (each part's
+  name and yes or no, never its value), whether its reason, trimmed, holds a number
+  as the number check reads one and its length in characters; and whether a tool was
+  called twice in one answer; then "The third question held as the adapter
+  expects." when it held. It holds when every call was accepted, the model called
+  `propose_brief` at least once, the arguments of its last call validate and the
+  last answer ended with text. A draft before the options, a reason with a number or
+  a real tool called are printed and fail nothing: they are observations.
 
-It never prints the key, a header, a response body, the model's text or an
-exception's message: only counts, timings, stop reasons, model names, a
-methodology's id and yes or no. A failure is the class of the contract's error and
-its fixed sentence, and the adapter's warning line goes to standard error. Its exit
-status is 0 when both questions held, 1 when either did not (the second is not
-asked when the first did not hold), and 2 when no provider or key is set.
+It never prints the key, a header, a response body, the model's text, a value of a
+tool call's arguments, a draft's reason or an exception's message: only counts,
+timings, stop reasons, model names, a methodology's id, the names of a draft's parts
+and yes or no. A failure is the class of the contract's error and its fixed
+sentence, and the adapter's warning line goes to standard error. Its exit status is
+0 when all three questions held, 1 when any did not (a question is not asked when
+the one before did not hold), and 2 when no provider or key is set.
 
-**The second question has not been run for real** when step C2 is written: it runs
-only on the athlete's yes for that run, and is recorded here when it is.
+**The second and the third question have not been run for real** when step C3 is
+written: they run only on the athlete's yes for that run, and are recorded here when
+they are.
 **The first question was run once,** by the checker on the athlete's yes, on
 2026-12-08, on head
 `211bcdc`. The branch's worktree had no `.env` and no backend container of it was
@@ -10037,6 +10129,11 @@ on 2026-12-08):
 - How long the host lets the stream run, and whether its proxies hold the events
   (7.2, R69): the athlete's first turns on the deployed service, which no check run
   from Compose can reach.
+- That a model given the real instructions drafts a brief the tool's schema accepts,
+  reads the options first and writes a reason with no number; how many calls and
+  how long a drafting turn takes, and so whether 12 tool rounds and 90 seconds are
+  enough (5.6, R134): the third question, then the athlete's first real drafts
+  (step C3 of the coach).
 
 **What leaves the application,** in words, as `GET /coach` lists it for the Coach
 section of Settings (4.4, 16). With every turn: the athlete's messages to the
@@ -10051,7 +10148,10 @@ the athlete's name, Intervals.icu's ids, the password. Not read at all yet: slee
 HRV, resting heart rate and the heart-rate weighting. What is sent goes to
 Anthropic, a third party (R68). Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one, and
-the run's LTHR among the thresholds when the plan read it (15.3).
+the run's LTHR among the thresholds when the plan read it (15.3). Since step C3 of
+the coach the list has the sentences of `get_brief_options` and `propose_brief`,
+and those of `get_week` and `get_plan` name what they gained (4.4); a draft's
+reason and the week it builds go to the provider like any tool result.
 
 ---
 
